@@ -828,11 +828,11 @@ mod tests {
     }
 
     #[test]
-    fn windows_only_capture_capability_constants_match_target_platform() {
+    fn capture_capability_constants_match_target_platform() {
         let windows = std::env::consts::OS == "windows";
         assert_eq!(CAN_HIDE_TASKBAR, windows);
         assert_eq!(CAN_HIDE_DESKTOP_ICONS, windows);
-        assert_eq!(CAN_CORRECT_HDR, windows);
+        assert_eq!(CAN_CORRECT_HDR, windows || std::env::consts::OS == "macos");
     }
 }
 
@@ -1349,23 +1349,32 @@ pub fn prewarm_desktop_wallpaper() {
 /// HDR screenshot colour correction (`HDRScreenshotColorCorrection`): the parts of `image` (whose top left pixel is at
 /// `origin` on the desktop) on HDR displays are redone from those displays' own frames, so bright content is
 /// tone-mapped instead of clipped and SDR content has its real brightness ([`hdr`]). Whether anything was corrected;
-/// nothing is on SDR displays and on systems without it (Windows only, as in ShareX).
+/// nothing is on SDR displays and on Linux (Windows and macOS, as in ShareX on Windows).
 pub fn correct_hdr(image: &mut RgbaImage, origin: (i32, i32)) -> bool {
     let rect = PixelRect { x: origin.0, y: origin.1, width: image.width(), height: image.height() };
     if rect.width == 0 || rect.height == 0 {
         return false;
     }
+    let outputs = hdr_outputs(rect);
+    for output in &outputs {
+        hdr::merge(image, rect, output);
+    }
+    !outputs.is_empty()
+}
+
+fn hdr_outputs(rect: PixelRect) -> Vec<hdr::CorrectedOutput> {
     #[cfg(target_os = "windows")]
     {
-        let outputs = sys::windows::hdr::corrected_outputs(rect);
-        for output in &outputs {
-            hdr::merge(image, rect, output);
-        }
-        !outputs.is_empty()
+        sys::windows::hdr::corrected_outputs(rect)
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
     {
-        false
+        sys::macos::hdr_capture::corrected_outputs(rect)
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let _ = rect;
+        Vec::new()
     }
 }
 

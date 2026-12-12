@@ -14,8 +14,9 @@ pub const CAN_HIDE_TASKBAR: bool = cfg!(target_os = "windows");
 /// Whether [`crate::set_desktop_icons_visible`] can hide the desktop icons during a capture (`DesktopIconManager`, Windows).
 pub const CAN_HIDE_DESKTOP_ICONS: bool = cfg!(target_os = "windows");
 
-/// Whether [`crate::correct_hdr`] can read HDR display frames and tone-map a capture (`HDRScreenshotColorCorrection`, Windows).
-pub const CAN_CORRECT_HDR: bool = cfg!(target_os = "windows");
+/// Whether [`crate::correct_hdr`] can read HDR display frames and tone-map a capture
+/// (`HDRScreenshotColorCorrection`, Windows and macOS).
+pub const CAN_CORRECT_HDR: bool = cfg!(any(target_os = "windows", target_os = "macos"));
 
 /// One premultiplied colour channel `c` of a pixel with alpha `a` (1 to 255) as a straight one, rounded to the
 /// nearest; a channel above its alpha gives 255.
@@ -51,6 +52,12 @@ pub(crate) mod linux_x11_cursor;
 #[cfg(any(target_os = "macos", test))]
 #[path = "macos/capture.rs"]
 pub(crate) mod macos_capture;
+
+/// HDR screenshot tone-mapping (macOS, #1795). The ScreenCaptureKit calls stay in
+/// `macos/hdr_capture.rs`; the decisions here are built for the tests on every system.
+#[cfg(any(target_os = "macos", test))]
+#[path = "macos/hdr.rs"]
+pub(crate) mod macos_hdr;
 
 /// The ids of the app windows on screen (macOS layers from the normal one to below the Dock, #1509); `None` where every window xcap lists is one, or when
 /// the list can't be read.
