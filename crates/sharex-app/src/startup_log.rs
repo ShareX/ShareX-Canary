@@ -4,6 +4,27 @@
 use crate::display_diagnostics::GPUI_KIT_VERSION;
 use sharex_core::AppPaths;
 use std::ffi::OsString;
+use std::sync::OnceLock;
+use std::time::Instant;
+
+/// When the process started (`Program._startTimer`), for the `Startup time:` line.
+static PROCESS_START: OnceLock<Instant> = OnceLock::new();
+
+/// Starts the startup clock. `main` calls it first, as `Program.Main` starts its stopwatch; a later call keeps the first time.
+pub fn process_started() {
+    let _ = PROCESS_START.set(Instant::now());
+}
+
+/// `Startup time: <ms> ms`, the C# app's line, measured from [`process_started`] (or from the first call here, when
+/// `main` did not start the clock).
+fn startup_time_line(elapsed: std::time::Duration) -> String {
+    format!("Startup time: {} ms", elapsed.as_millis())
+}
+
+/// Writes the `Startup time:` line: the main window (or the tray, on a silent start) is up.
+pub(crate) fn write_startup_time() {
+    log::info!("{}", startup_time_line(PROCESS_START.get_or_init(Instant::now).elapsed()));
+}
 
 /// The Rust compiler that built this copy (`build.rs`).
 pub const RUST_VERSION: &str = env!("SHAREX_RUSTC_VERSION");
@@ -219,6 +240,12 @@ mod tests {
             flags_line(all).as_deref(),
             Some("Flags: Dev, MultiInstance, Portable, SilentRun, Sandbox, IgnoreHotkeyWarning, DisableUpdateCheck, DisableUpload, DisableLogging")
         );
+    }
+
+    #[test]
+    fn the_startup_time_line_is_the_csharp_line_in_whole_milliseconds() {
+        assert_eq!(startup_time_line(std::time::Duration::from_micros(1_234_900)), "Startup time: 1234 ms");
+        assert_eq!(startup_time_line(std::time::Duration::ZERO), "Startup time: 0 ms");
     }
 
     #[test]

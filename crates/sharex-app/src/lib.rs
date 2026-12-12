@@ -97,6 +97,7 @@ pub mod start_screen;
 pub mod settings_transfer;
 pub(crate) mod startup;
 mod startup_log;
+pub use startup_log::process_started;
 mod tool_style;
 #[cfg(test)]
 mod test_support;
@@ -829,6 +830,8 @@ fn start(options: StartOptions, silent: bool, cx: &mut App) {
         log::error!("opening the main window failed: {e:#}");
     }
     icon_pack_prompt::show_once_with_main_window(cx);
+    // `Program.StartApplicationAsync`: after the main window and the icon pack prompt, before the command line runs.
+    startup_log::write_startup_time();
     // The first start offers once to move the C# app's startup entry, Send To, Explorer menus and browser host here
     // (#1764), after the main window opened so the question shows over it.
     cx.defer(csharp_takeover::offer_once);

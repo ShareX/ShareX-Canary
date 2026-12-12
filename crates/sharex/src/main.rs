@@ -161,6 +161,7 @@ fn restart(as_admin: bool, args: &[String]) {
 }
 
 fn main() {
+    sharex_app::process_started();
     sharex_capture::profile::process_started();
     sharex_core::debug_log::log_panics();
     let (raw_args, restart_after) = take_restart_after(std::env::args().skip(1).collect());
