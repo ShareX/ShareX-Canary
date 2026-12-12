@@ -1,6 +1,6 @@
 # AGENTS.md
 
-- Never force-push `rust`.
+- Never force-push to any branch (including `--force-with-lease`).
 - Commit your changes automatically when a task is done; don't wait to be asked. Keep each commit to one logical
   change.
 - After committing, push the task branch, open a pull request against `rust` in `ShareX/ShareX-Rust` (not the
