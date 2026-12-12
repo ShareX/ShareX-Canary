@@ -108,6 +108,7 @@ history:
   HistoryWindows_Shortened_URL: "URL raccourci"
   HistoryWindows_Show_image_files_only: "Afficher uniquement les fichiers image et vidéo"
   HistoryWindows_Show_image_preview: "Afficher l’aperçu de l’image"
+  HistoryWindows_Show_preview_below_list: "Afficher l’aperçu sous la liste"
   HistoryWindows_Skip_duplicate_files: "Ignorer les fichiers en double"
   HistoryWindows_Stats: "Statistiques"
   HistoryWindows_Tags: "Étiquettes"

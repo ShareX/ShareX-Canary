@@ -108,6 +108,7 @@ history:
   HistoryWindows_Shortened_URL: "Förkortad URL"
   HistoryWindows_Show_image_files_only: "Visa endast bild- och videofiler"
   HistoryWindows_Show_image_preview: "Visa bildförhandsgranskning"
+  HistoryWindows_Show_preview_below_list: "Visa förhandsgranskning under listan"
   HistoryWindows_Skip_duplicate_files: "Hoppa över dubblettfiler"
   HistoryWindows_Stats: "Statistik"
   HistoryWindows_Tags: "Taggar"

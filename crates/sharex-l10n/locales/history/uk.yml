@@ -108,6 +108,7 @@ history:
   HistoryWindows_Shortened_URL: "Скорочена URL-адреса"
   HistoryWindows_Show_image_files_only: "Показувати лише файли зображень і відео"
   HistoryWindows_Show_image_preview: "Показувати попередній перегляд зображення"
+  HistoryWindows_Show_preview_below_list: "Показувати попередній перегляд під списком"
   HistoryWindows_Skip_duplicate_files: "Пропускати дублікати файлів"
   HistoryWindows_Stats: "Статистика"
   HistoryWindows_Tags: "Теги"

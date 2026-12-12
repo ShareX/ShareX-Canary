@@ -108,6 +108,7 @@ history:
   HistoryWindows_Shortened_URL: "Rövidített URL"
   HistoryWindows_Show_image_files_only: "Csak kép- és videófájlok megjelenítése"
   HistoryWindows_Show_image_preview: "Kép-előnézet megjelenítése"
+  HistoryWindows_Show_preview_below_list: "Előnézet megjelenítése a lista alatt"
   HistoryWindows_Skip_duplicate_files: "Ismétlődő fájlok kihagyása"
   HistoryWindows_Stats: "Statisztika"
   HistoryWindows_Tags: "Címkék"

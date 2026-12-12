@@ -108,6 +108,7 @@ history:
   HistoryWindows_Shortened_URL: "Verkorte URL"
   HistoryWindows_Show_image_files_only: "Alleen afbeeldings- en videobestanden tonen"
   HistoryWindows_Show_image_preview: "Afbeeldingsvoorbeeld tonen"
+  HistoryWindows_Show_preview_below_list: "Voorbeeld onder de lijst tonen"
   HistoryWindows_Skip_duplicate_files: "Dubbele bestanden overslaan"
   HistoryWindows_Stats: "Statistieken"
   HistoryWindows_Tags: "Tags"

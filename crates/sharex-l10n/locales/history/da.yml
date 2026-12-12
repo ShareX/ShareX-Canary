@@ -108,6 +108,7 @@ history:
   HistoryWindows_Shortened_URL: "Forkortet URL"
   HistoryWindows_Show_image_files_only: "Vis kun billed- og videofiler"
   HistoryWindows_Show_image_preview: "Vis billedeksempel"
+  HistoryWindows_Show_preview_below_list: "Vis eksempel under listen"
   HistoryWindows_Skip_duplicate_files: "Spring dubletfiler over"
   HistoryWindows_Stats: "Statistik"
   HistoryWindows_Tags: "Mærker"

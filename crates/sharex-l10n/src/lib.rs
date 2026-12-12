@@ -197,11 +197,18 @@ mod tests {
         assert_eq!(tr(image_editor::AnnotationToolbar_NewEllipsis), "New...");
         assert_eq!(set_language("de-DE"), "de");
         assert!(!tr(image_editor::AnnotationToolbar_NewEllipsis).is_empty());
-        // Rust-only English keys have no translation in other languages and must fall back to English.
-        assert_eq!(
-            tr(main::MigrationReportWindow_Title),
-            "Migration report"
-        );
+        // A key a language has not translated shows English. Every language may have every key translated, so check
+        // each key of each language instead of naming one that is not.
+        for (lang, code) in LANGUAGES.iter().enumerate() {
+            set_language(code);
+            for (catalog, &count) in CATALOG_KEY_COUNTS.iter().enumerate() {
+                for index in 0..count {
+                    let key = Key { catalog, index };
+                    let expected = slot(key, lang).or_else(|| slot(key, 0)).unwrap_or("");
+                    assert_eq!(tr(key), expected, "{code} {catalog} {index}");
+                }
+            }
+        }
         set_language("en");
         assert_eq!(language(), "en");
     }
@@ -235,14 +242,12 @@ mod tests {
                 assert!(tr(sharex).contains("ffmpeg.exe"), "{language}");
                 assert_eq!(tr(rust_only), tr(sharex).replace("ffmpeg.exe", "ffmpeg"), "{language}");
             }
-            // Keys for windows ShareX doesn't have stay English until they are translated.
-            assert_eq!(tr(main::MigrationReportWindow_Title), "Migration report", "{language}");
         }
         set_language("en");
     }
 
     #[test]
-    fn names_of_icon_only_buttons_are_english_and_fall_back() {
+    fn names_of_icon_only_buttons_are_english_and_translated() {
         let _guard = LANG_LOCK.lock().unwrap();
         let names = [
             (main::AccessibleName_Accept, "Accept"),
@@ -251,11 +256,13 @@ mod tests {
             (main::AccessibleName_Increase, "Increase"),
             (main::AccessibleName_Decrease, "Decrease"),
         ];
-        for language in ["en", "de-DE"] {
-            set_language(language);
-            for (key, english) in names {
-                assert_eq!(tr(key), english, "{language}");
-            }
+        set_language("en");
+        for (key, english) in names {
+            assert_eq!(tr(key), english);
+        }
+        set_language("de-DE");
+        for (key, english) in names {
+            assert!(!tr(key).is_empty() && tr(key) != english, "{english}");
         }
         set_language("en");
     }
@@ -289,8 +296,7 @@ mod tests {
         set_language("de");
         assert_eq!(Strings.translate("de", key).as_deref(), Some(tr(image_editor::AnnotationToolbar_NewEllipsis)));
         set_language("en");
-        // Untranslated Rust-only keys, unknown keys, catalogs and languages have no text.
-        assert_eq!(Strings.translate("de", "main.MigrationReportWindow_Title"), None);
+        // Unknown keys, catalogs and languages have no text.
         assert_eq!(Strings.translate("en", "main.NoSuchKey_12345"), None);
         assert_eq!(Strings.translate("en", "nosuchcatalog.AnnotationToolbar_NewEllipsis"), None);
         assert_eq!(Strings.translate("xx", key), None);
@@ -302,7 +308,12 @@ mod tests {
         assert_eq!(english.len(), CATALOG_KEY_COUNTS.iter().sum::<usize>());
         assert!(english.iter().any(|(k, v)| k == key && v == "New..."));
         let german = Strings.messages_for_locale("de").unwrap();
-        assert!(!german.is_empty() && german.len() < english.len());
+        assert!(!german.is_empty() && german.len() <= english.len());
         assert!(german.iter().all(|(k, v)| Strings.translate("de", k).as_deref() == Some(&**v)));
+        // A key German has not translated has no German text, so rust-i18n's fallback decides what shows.
+        let translated: std::collections::HashSet<_> = german.iter().map(|(k, _)| k.as_ref()).collect();
+        for (k, _) in english.iter().filter(|(k, _)| !translated.contains(k.as_ref())) {
+            assert_eq!(Strings.translate("de", k), None, "{k}");
+        }
     }
 }
