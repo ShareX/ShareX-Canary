@@ -140,8 +140,9 @@ have, a key that `en.yml` doesn't have, or a translation whose placeholders diff
 
 `python3 scripts/l10n-status.py` prints how many keys each language is missing (absent or empty), by catalog.
 `--lang de` lists German's missing keys with their English text (`--lang all` for every language that misses one),
-`--catalog main` limits it to one catalog, and `--check` exits with status 1 when any key is missing. CI runs it on
-Linux and warns, without failing, when a key is missing.
+`--catalog main` limits it to one catalog, and `--check` exits with status 1 when any key is missing. The
+`every_language_translates_every_key` test in `sharex-l10n` fails while any language misses a key, so a new string
+needs its translations in the same pull request.
 
 ## Keeping `target/` small
 

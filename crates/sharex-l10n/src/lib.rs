@@ -179,6 +179,30 @@ mod tests {
         assert_eq!(language(), "en");
     }
 
+    /// Every language translates every key (an empty translation counts as missing). When a string is added to an
+    /// `en.yml`, add it to every language's file too; `python3 scripts/l10n-status.py --lang all` lists what is missing
+    /// with the English text.
+    #[test]
+    fn every_language_translates_every_key() {
+        let mut missing = Vec::new();
+        for (lang, code) in LANGUAGES.iter().enumerate().skip(1) {
+            for (catalog, &count) in CATALOG_KEY_COUNTS.iter().enumerate() {
+                for index in 0..count {
+                    if slot(Key { catalog, index }, lang).is_none() {
+                        let name = slot_str(NAMES_BLOB, NAMES_SLOTS, CATALOG_NAME_OFFSETS[catalog] + index);
+                        missing.push(format!("{code} {}", name.unwrap_or("")));
+                    }
+                }
+            }
+        }
+        assert!(
+            missing.is_empty(),
+            "{} missing translations (python3 scripts/l10n-status.py --lang all lists them):\n{}",
+            missing.len(),
+            missing.iter().take(50).cloned().collect::<Vec<_>>().join("\n")
+        );
+    }
+
     #[test]
     fn rust_only_stand_ins_show_the_translated_sharex_string() {
         let _guard = LANG_LOCK.lock().unwrap();
