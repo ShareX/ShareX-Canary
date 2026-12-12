@@ -1,18 +1,18 @@
 # AGENTS.md
 
-- Never force-push to any branch (including `--force-with-lease`).
-- Commit your changes automatically when a task is done; don't wait to be asked. Keep each commit to one logical
-  change.
-- After committing, push the task branch, open a pull request against `rust` in `ShareX/ShareX-Rust` (not the
-  `upstream` remote), and merge it yourself with a merge commit (no squash or rebase).
-- When a task is complete, update the debug build with an incremental `cargo build` (no `cargo clean`) so
-  `target\debug\sharex.exe` is always up to date. If that `sharex.exe` is running, stop it first so the build can
-  replace the file. Match the process by its path, never by name alone: the C# ShareX also runs as `ShareX.exe` and
-  must be left alone.
 - All user-visible UI text must be translatable; never hard-code strings in UI code. Add each new string as a key in
   the right catalog's `crates/sharex-l10n/locales/<catalog>/en.yml` and use it through its generated key (for example
   `tr(m::AboutWindow_Changelog)`). Translate every new or changed string into all the other language files in that
   catalog folder in the same change.
+- Commit your changes automatically when a task is done; don't wait to be asked. Keep each commit to one logical
+  change.
 - Commit messages follow Conventional Commits 1.0.0: `<type>[optional scope][!]: <description>`, for example
   `feat(region): add layer-shell overlay surface` or `fix(uploaders): respect Retry-After header`. Put issue references
   in footers (`Fixes: #123`, `Refs: #123`), not in the header.
+- After committing, push the task branch, open a pull request against `rust` in `ShareX/ShareX-Rust` (not the
+  `upstream` remote), and merge it yourself with a merge commit (no squash or rebase).
+- Never force-push to any branch (including `--force-with-lease`).
+- When a task is complete, update the debug build with an incremental `cargo build` (no `cargo clean`) so
+  `target\debug\sharex.exe` is always up to date. If that `sharex.exe` is running, stop it first so the build can
+  replace the file. Match the process by its path, never by name alone: the C# ShareX also runs as `ShareX.exe` and
+  must be left alone.
