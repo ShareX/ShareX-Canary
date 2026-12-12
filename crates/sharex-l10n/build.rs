@@ -1,11 +1,9 @@
-//! Reads the rust-i18n locale files in `locales/<catalog>/<lang>.yml` with rust-i18n's own loader, checks them, so a
-//! mistake in one fails the build instead of showing English or a raw key at run time, and packs them into string
-//! tables.
+//! Reads the YAML locale files in `locales/<catalog>/<lang>.yml`, checks them, so a mistake in one fails the build
+//! instead of showing English or a raw key at run time, and packs them into string tables.
 //!
 //! Each catalog becomes a module of `Key` constants named exactly like the RESX entries the strings came from, so code
 //! can be cross-referenced with the original ShareX sources. Every language gets a table with one slot per key, and
-//! every catalog a sorted name table for lookups by name (enum descriptions: `AfterCaptureTasks_DoOCR`, and rust-i18n
-//! keys: `helpers.AfterCaptureTasks_DoOCR`).
+//! every catalog a sorted name table for lookups by name (enum descriptions: `AfterCaptureTasks_DoOCR`).
 
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
@@ -98,24 +96,26 @@ fn main() {
         }
     }
 
-    // catalog -> language -> name -> text, each catalog loaded on its own so a key in the wrong folder is caught.
+    // catalog -> language -> name -> text. Each file holds one key, its catalog's name, with the strings under it; a
+    // value that is not a string, or a deeper level, fails to parse.
     let mut catalogs: BTreeMap<&str, BTreeMap<String, BTreeMap<String, String>>> = BTreeMap::new();
     for (catalog, _) in CATALOGS {
         let dir = locales.join(catalog);
-        let loaded = rust_i18n_support::try_load_locales(dir.to_str().unwrap(), |_| false, true)
-            .unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
-        let prefix = format!("{catalog}.");
         let mut by_lang = BTreeMap::new();
-        for (lang, messages) in loaded {
-            let mut names = BTreeMap::new();
-            for (key, text) in messages {
-                let Some(name) = key.strip_prefix(&prefix) else {
-                    panic!("locales/{catalog}/{lang}.yml: {key:?} is not under the {catalog:?} key");
-                };
+        for file in fs::read_dir(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
+            let file = file.unwrap().path();
+            let lang = file.file_stem().unwrap().to_string_lossy().into_owned();
+            let text = fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+            let mut parsed: BTreeMap<String, BTreeMap<String, String>> =
+                serde_saphyr::from_str(&text).unwrap_or_else(|e| panic!("locales/{catalog}/{lang}.yml: {e}"));
+            let names = parsed.remove(*catalog).unwrap_or_default();
+            if let Some(other) = parsed.keys().next() {
+                panic!("locales/{catalog}/{lang}.yml: {other:?} is not the {catalog:?} key");
+            }
+            for name in names.keys() {
                 if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
-                    panic!("locales/{catalog}/{lang}.yml: {key:?} is not a RESX-style name");
+                    panic!("locales/{catalog}/{lang}.yml: {name:?} is not a RESX-style name");
                 }
-                names.insert(name.to_string(), text);
             }
             by_lang.insert(lang, names);
         }
@@ -175,11 +175,6 @@ fn main() {
         out.push_str(&format!(", {lang:?}"));
     }
     out.push_str("];\n\n");
-    out.push_str("/// Catalog names, indexed by each catalog module's `CATALOG`: the first part of a rust-i18n key.\n");
-    out.push_str(&format!(
-        "pub(crate) static CATALOG_NAMES: &[&str] = &{:?};\n\n",
-        CATALOGS.iter().map(|(c, _)| *c).collect::<Vec<_>>()
-    ));
 
     for (catalog_index, (catalog, about)) in CATALOGS.iter().enumerate() {
         out.push_str(&format!(
@@ -211,8 +206,8 @@ fn main() {
 
     // String tables packed as [catalog][language][index] slots into a deduplicated UTF-8 blob, avoiding ~400k static
     // `&str` pointer relocations and keeping `strings.rs` small for fast compilation. Nothing is built at run time:
-    // rust-i18n's own `i18n!` backend fills a hash map of every language on the first lookup (19 ms and 11 MB measured
-    // on Windows x64, release, 10 Dec 2026), this table costs neither.
+    // rust-i18n's `i18n!` backend, which filled a hash map of every language on the first lookup, cost 19 ms and 11 MB
+    // (measured on Windows x64, release, 10 Dec 2026); this table costs neither.
     let mut strings_blob = String::new();
     let mut strings_pool: HashMap<String, (u32, u32)> = HashMap::new();
     let mut strings_slots: Vec<u8> = Vec::new();
