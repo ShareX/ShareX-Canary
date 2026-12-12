@@ -25,7 +25,7 @@ dependencies = [
 [[package]]
 name = "accesskit_atspi_common"
 version = "0.19.1+sharex.1"
-source = "git+https://github.com/ShareX/gpui-fast?rev=8be845f8e9cf263f82422da218bf765f8c094cb2#8be845f8e9cf263f82422da218bf765f8c094cb2"
+source = "git+https://github.com/ShareX/gpui-fast?rev=de16f365f2bfb2d3be36180ab33595ff5e270e00#de16f365f2bfb2d3be36180ab33595ff5e270e00"
 dependencies = [
  "accesskit 0.24.1",
  "accesskit_consumer 0.38.0",
@@ -871,7 +871,7 @@ dependencies = [
  "bitflags 2.13.2",
  "cexpr",
  "clang-sys",
- "itertools 0.13.0",
+ "itertools 0.11.0",
  "proc-macro2",
  "quote",
  "regex",
@@ -3124,7 +3124,7 @@ dependencies = [
  "log",
  "presser",
  "thiserror 2.0.21",
- "windows 0.61.3",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -3231,8 +3231,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-fast"
-version = "0.1.22+sharex.2"
-source = "git+https://github.com/ShareX/gpui-fast?rev=8be845f8e9cf263f82422da218bf765f8c094cb2#8be845f8e9cf263f82422da218bf765f8c094cb2"
+version = "0.1.22+sharex.3"
+source = "git+https://github.com/ShareX/gpui-fast?rev=de16f365f2bfb2d3be36180ab33595ff5e270e00#de16f365f2bfb2d3be36180ab33595ff5e270e00"
 dependencies = [
  "accesskit 0.24.1",
  "anyhow",
@@ -3301,9 +3301,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-fast-apple"
-version = "0.1.22"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6d73a409cf2372fe37eab323b81541ba73ac6524ed72ce44337b91e2ee7c7e4f"
+version = "0.1.22+sharex.1"
+source = "git+https://github.com/ShareX/gpui-fast?rev=de16f365f2bfb2d3be36180ab33595ff5e270e00#de16f365f2bfb2d3be36180ab33595ff5e270e00"
 dependencies = [
  "anyhow",
  "async-task",
@@ -3360,7 +3359,7 @@ dependencies = [
 [[package]]
 name = "gpui-fast-linux"
 version = "0.1.22+sharex.8"
-source = "git+https://github.com/ShareX/gpui-fast?rev=8be845f8e9cf263f82422da218bf765f8c094cb2#8be845f8e9cf263f82422da218bf765f8c094cb2"
+source = "git+https://github.com/ShareX/gpui-fast?rev=de16f365f2bfb2d3be36180ab33595ff5e270e00#de16f365f2bfb2d3be36180ab33595ff5e270e00"
 dependencies = [
  "accesskit 0.24.1",
  "accesskit_unix 0.22.1",
@@ -3402,9 +3401,8 @@ dependencies = [
 
 [[package]]
 name = "gpui-fast-macos"
-version = "0.1.22"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6179f1452b46e61bb81ea4d865293ff32f32b4e92b3f174864581cc56990f5bc"
+version = "0.1.22+sharex.1"
+source = "git+https://github.com/ShareX/gpui-fast?rev=de16f365f2bfb2d3be36180ab33595ff5e270e00#de16f365f2bfb2d3be36180ab33595ff5e270e00"
 dependencies = [
  "accesskit 0.24.1",
  "accesskit_macos 0.26.3",
@@ -3548,7 +3546,7 @@ dependencies = [
 [[package]]
 name = "gpui-fast-windows"
 version = "0.1.22+sharex.2"
-source = "git+https://github.com/ShareX/gpui-fast?rev=8be845f8e9cf263f82422da218bf765f8c094cb2#8be845f8e9cf263f82422da218bf765f8c094cb2"
+source = "git+https://github.com/ShareX/gpui-fast?rev=de16f365f2bfb2d3be36180ab33595ff5e270e00#de16f365f2bfb2d3be36180ab33595ff5e270e00"
 dependencies = [
  "accesskit 0.24.1",
  "accesskit_windows 0.34.0",
@@ -6586,7 +6584,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "54a351c59c9045dfd196da7bc84279dbe6d891c2fc0bb19b988de169dd60f1c9"
 dependencies = [
  "libc",
- "windows-sys 0.48.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -8503,7 +8501,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b8050abb251097357e24aff63ba2c52a6309ecb7d23a5474023df960a02694d8"
 dependencies = [
  "annotate-snippets 0.12.18",
- "base64 0.23.1",
+ "base64 0.22.1",
  "encoding_rs_io",
  "granit-parser",
  "nohash-hasher",
@@ -9827,7 +9825,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "once_cell",
  "rustix 1.1.6",
  "windows-sys 0.52.0",
@@ -11097,7 +11095,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.48.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
