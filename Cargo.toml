@@ -120,12 +120,12 @@ gpui-component = { git = "https://github.com/ShareX/gpui-kit", rev = "0b5d5a9a3f
 gpui-base = { git = "https://github.com/ShareX/gpui-kit", rev = "0b5d5a9a3f7efaa342d316a91a5d9fde47bfb60f" }
 gpui-component-macros = { git = "https://github.com/ShareX/gpui-kit", rev = "0b5d5a9a3f7efaa342d316a91a5d9fde47bfb60f" }
 gpui-kit-assets = { git = "https://github.com/ShareX/gpui-kit", rev = "0b5d5a9a3f7efaa342d316a91a5d9fde47bfb60f" }
-gpui-fast-linux = { git = "https://github.com/ShareX/gpui-fast", rev = "de16f365f2bfb2d3be36180ab33595ff5e270e00" }
-gpui-fast = { git = "https://github.com/ShareX/gpui-fast", rev = "de16f365f2bfb2d3be36180ab33595ff5e270e00" }
-gpui-fast-windows = { git = "https://github.com/ShareX/gpui-fast", rev = "de16f365f2bfb2d3be36180ab33595ff5e270e00" }
-gpui-fast-apple = { git = "https://github.com/ShareX/gpui-fast", rev = "de16f365f2bfb2d3be36180ab33595ff5e270e00" }
-gpui-fast-macos = { git = "https://github.com/ShareX/gpui-fast", rev = "de16f365f2bfb2d3be36180ab33595ff5e270e00" }
-accesskit_atspi_common = { git = "https://github.com/ShareX/gpui-fast", rev = "de16f365f2bfb2d3be36180ab33595ff5e270e00" }
+gpui-fast-linux = { git = "https://github.com/ShareX/gpui-fast", rev = "7c93fc531fb47b4f2ace3dda8b6a90e78c5015ed" }
+gpui-fast = { git = "https://github.com/ShareX/gpui-fast", rev = "7c93fc531fb47b4f2ace3dda8b6a90e78c5015ed" }
+gpui-fast-windows = { git = "https://github.com/ShareX/gpui-fast", rev = "7c93fc531fb47b4f2ace3dda8b6a90e78c5015ed" }
+gpui-fast-apple = { git = "https://github.com/ShareX/gpui-fast", rev = "7c93fc531fb47b4f2ace3dda8b6a90e78c5015ed" }
+gpui-fast-macos = { git = "https://github.com/ShareX/gpui-fast", rev = "7c93fc531fb47b4f2ace3dda8b6a90e78c5015ed" }
+accesskit_atspi_common = { git = "https://github.com/ShareX/gpui-fast", rev = "7c93fc531fb47b4f2ace3dda8b6a90e78c5015ed" }
 
 [profile.dev]
 # Keep workspace crates at opt-level 0 for fast incremental UI rebuilds; hot imaging/rendering workspace crates and
