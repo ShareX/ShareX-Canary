@@ -1,22 +1,19 @@
 //! ShareX UI strings.
 //!
-//! The strings live in rust-i18n locale files, one per catalog and language: `locales/<catalog>/<lang>.yml`. They
-//! began as the RESX catalogs of the C# ShareX projects (`<Project>/Localization/Strings[.<lang>].resx`), so every
-//! translation of ShareX is there, plus the strings that exist only in the Rust app. `build.rs` reads them with
-//! rust-i18n's loader and turns each catalog's `en.yml` into a module of `Key` constants named exactly like the RESX
-//! entries, so a misspelt key fails to build and code can be cross-referenced with the original ShareX sources:
-//! `image_editor::AnnotationToolbar_NewEllipsis`. A string a language has not translated shows in English.
+//! The strings live in YAML locale files, one per catalog and language: `locales/<catalog>/<lang>.yml`. They began as
+//! the RESX catalogs of the C# ShareX projects (`<Project>/Localization/Strings[.<lang>].resx`), so every translation
+//! of ShareX is there, plus the strings that exist only in the Rust app. `build.rs` reads them and turns each
+//! catalog's `en.yml` into a module of `Key` constants named exactly like the RESX entries, so a misspelt key fails to
+//! build and code can be cross-referenced with the original ShareX sources: `image_editor::AnnotationToolbar_NewEllipsis`.
+//! A string a language has not translated shows in English.
 //!
 //! The strings are packed into static tables at build time, so a lookup is an index and nothing is built at run time.
-//! [`Strings`] serves the same tables through rust-i18n's [`Backend`](rust_i18n::Backend), by rust-i18n key
-//! (`image_editor.AnnotationToolbar_NewEllipsis`).
 //!
 //! ```
 //! use sharex_l10n::{tr, image_editor};
 //! assert_eq!(tr(image_editor::AnnotationToolbar_NewEllipsis), "New...");
 //! ```
 
-use std::borrow::Cow;
 use std::cmp::Ordering as CmpOrdering;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -119,37 +116,6 @@ fn slot(key: Key, lang: usize) -> Option<&'static str> {
     let key_count = CATALOG_KEY_COUNTS[key.catalog];
     let text = slot_str(STRINGS_BLOB, STRINGS_SLOTS, CATALOG_SLOT_OFFSETS[key.catalog] + lang * key_count + key.index);
     text.or((lang == 0).then_some(""))
-}
-
-/// ShareX's strings as a rust-i18n [`Backend`](rust_i18n::Backend), keyed `<catalog>.<RESX name>`
-/// (`helpers.AfterCaptureTasks_DoOCR`). A language that has not translated a key has no text for it, so rust-i18n's
-/// fallback decides what shows.
-pub struct Strings;
-
-impl rust_i18n::Backend for Strings {
-    fn available_locales(&self) -> Vec<Cow<'_, str>> {
-        LANGUAGES.iter().map(|l| Cow::Borrowed(*l)).collect()
-    }
-
-    fn translate(&self, locale: &str, key: &str) -> Option<Cow<'_, str>> {
-        let lang = LANGUAGES.iter().position(|l| *l == locale)?;
-        let (catalog, name) = key.split_once('.')?;
-        let catalog = CATALOG_NAMES.iter().position(|c| *c == catalog)?;
-        slot(find(catalog, name)?, lang).map(Cow::Borrowed)
-    }
-
-    fn messages_for_locale(&self, locale: &str) -> Option<Vec<(Cow<'_, str>, Cow<'_, str>)>> {
-        let lang = LANGUAGES.iter().position(|l| *l == locale)?;
-        let mut messages = Vec::new();
-        for (catalog, catalog_name) in CATALOG_NAMES.iter().enumerate() {
-            for index in 0..CATALOG_KEY_COUNTS[catalog] {
-                let Some(text) = slot(Key { catalog, index }, lang) else { continue };
-                let name = slot_str(NAMES_BLOB, NAMES_SLOTS, CATALOG_NAME_OFFSETS[catalog] + index).unwrap_or("");
-                messages.push((Cow::Owned(format!("{catalog_name}.{name}")), Cow::Borrowed(text)));
-            }
-        }
-        Some(messages)
-    }
 }
 
 /// The localized description of an enum value: `{type_name}_{value}` in the catalog of the library that defines
@@ -285,35 +251,5 @@ mod tests {
             enum_description("NoSuchEnum", "NoSuchValue", "fallback"),
             "fallback"
         );
-    }
-
-    #[test]
-    fn rust_i18n_backend_serves_the_same_strings() {
-        use rust_i18n::Backend;
-        let _guard = LANG_LOCK.lock().unwrap();
-        let key = "image_editor.AnnotationToolbar_NewEllipsis";
-        assert_eq!(Strings.translate("en", key).as_deref(), Some("New..."));
-        set_language("de");
-        assert_eq!(Strings.translate("de", key).as_deref(), Some(tr(image_editor::AnnotationToolbar_NewEllipsis)));
-        set_language("en");
-        // Unknown keys, catalogs and languages have no text.
-        assert_eq!(Strings.translate("en", "main.NoSuchKey_12345"), None);
-        assert_eq!(Strings.translate("en", "nosuchcatalog.AnnotationToolbar_NewEllipsis"), None);
-        assert_eq!(Strings.translate("xx", key), None);
-        assert_eq!(Strings.translate("en", "AnnotationToolbar_NewEllipsis"), None);
-        let locales = Strings.available_locales();
-        assert_eq!(locales.len(), LANGUAGES.len());
-        assert_eq!(locales[0], "en");
-        let english = Strings.messages_for_locale("en").unwrap();
-        assert_eq!(english.len(), CATALOG_KEY_COUNTS.iter().sum::<usize>());
-        assert!(english.iter().any(|(k, v)| k == key && v == "New..."));
-        let german = Strings.messages_for_locale("de").unwrap();
-        assert!(!german.is_empty() && german.len() <= english.len());
-        assert!(german.iter().all(|(k, v)| Strings.translate("de", k).as_deref() == Some(&**v)));
-        // A key German has not translated has no German text, so rust-i18n's fallback decides what shows.
-        let translated: std::collections::HashSet<_> = german.iter().map(|(k, _)| k.as_ref()).collect();
-        for (k, _) in english.iter().filter(|(k, _)| !translated.contains(k.as_ref())) {
-            assert_eq!(Strings.translate("de", k), None, "{k}");
-        }
     }
 }

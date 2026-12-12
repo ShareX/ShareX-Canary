@@ -117,7 +117,7 @@ measures the debug and the release build and prints their medians side by side.
 
 ## UI strings and translations
 
-Every UI string is in a rust-i18n locale file (version 1 layout), one per catalog and language:
+Every UI string is in a YAML locale file, one per catalog and language:
 `crates/sharex-l10n/locales/<catalog>/<lang>.yml`, `<catalog>` one of the catalog names in `crates/sharex-l10n/build.rs`
 and `<lang>` a language code of the original ShareX catalogs (`de`, `ja-JP`, `ar-YE`). They were converted once from the
 RESX catalogs under `legacy/`, which the build no longer reads: edit the YAML files, not the RESX ones. Each file holds
