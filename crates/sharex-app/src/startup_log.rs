@@ -34,9 +34,9 @@ pub const RUST_VERSION: &str = env!("SHAREX_RUSTC_VERSION");
 #[cfg(test)]
 pub const GPUI_VERSION: &str = "0.1.22";
 
-/// ShareX's patched copy of GPUI Fast's core crate (`[patch.crates-io]`, #1441, #1853), on every platform: what the log
+/// ShareX's patched copy of GPUI Fast's core crate (`[patch.crates-io]`, #1441, #1853, #1781), on every platform: what the log
 /// names as `GPUI (gpui-fast)`.
-pub const GPUI_CORE_VERSION: &str = "0.1.22+sharex.2";
+pub const GPUI_CORE_VERSION: &str = "0.1.22+sharex.3";
 
 /// ShareX's patched copy of GPUI Fast's Linux platform (`[patch.crates-io]`), named in the log on Linux.
 pub const GPUI_LINUX_VERSION: &str = "0.1.22+sharex.8";
