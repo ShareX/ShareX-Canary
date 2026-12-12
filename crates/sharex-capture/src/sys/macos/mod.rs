@@ -6,5 +6,6 @@
 //! parsers are built and tested on every system.
 
 pub(crate) mod cursor;
+pub(crate) mod hdr_capture;
 pub(crate) mod input;
 pub(crate) mod pointer;

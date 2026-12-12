@@ -839,8 +839,8 @@ impl Pages {
                 self.check(m::TaskSettingsWindow_CaptureClientAreaForWindowCaptures, "CaptureSettings.CaptureClientArea", g),
             ]
             .into_iter()
-            // The taskbar, the desktop icons and the HDR correction are Windows calls; elsewhere they do nothing
-            // (D164, #1532).
+            // The taskbar and the desktop icons are Windows calls. HDR correction is Windows and macOS.
+            // Elsewhere they do nothing (D164, #1532, #1795).
             .chain(
                 optional_capture_checks(
                     sharex_capture::CAN_HIDE_TASKBAR,
