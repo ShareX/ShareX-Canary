@@ -108,6 +108,7 @@ history:
   HistoryWindows_Shortened_URL: "縮網址"
   HistoryWindows_Show_image_files_only: "僅顯示圖片和影片檔案"
   HistoryWindows_Show_image_preview: "顯示圖片預覽"
+  HistoryWindows_Show_preview_below_list: "在清單下方顯示預覽"
   HistoryWindows_Skip_duplicate_files: "略過重複檔案"
   HistoryWindows_Stats: "統計"
   HistoryWindows_Tags: "標籤"

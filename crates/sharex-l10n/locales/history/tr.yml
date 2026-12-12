@@ -108,6 +108,7 @@ history:
   HistoryWindows_Shortened_URL: "Kısaltılmış adres"
   HistoryWindows_Show_image_files_only: "Yalnızca görüntü ve video dosyalarını göster"
   HistoryWindows_Show_image_preview: "Görüntü önizlemesini göster"
+  HistoryWindows_Show_preview_below_list: "Önizlemeyi listenin altında göster"
   HistoryWindows_Skip_duplicate_files: "Yinelenen dosyaları atla"
   HistoryWindows_Stats: "İstatistikler"
   HistoryWindows_Tags: "Etiketler"

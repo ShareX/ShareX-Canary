@@ -108,6 +108,7 @@ history:
   HistoryWindows_Shortened_URL: "URL yang dipersingkat"
   HistoryWindows_Show_image_files_only: "Tampilkan file gambar dan video saja"
   HistoryWindows_Show_image_preview: "Tampilkan pratinjau gambar"
+  HistoryWindows_Show_preview_below_list: "Tampilkan pratinjau di bawah daftar"
   HistoryWindows_Skip_duplicate_files: "Lewati file duplikat"
   HistoryWindows_Stats: "Statistik"
   HistoryWindows_Tags: "Tag"

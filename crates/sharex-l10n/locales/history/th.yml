@@ -108,6 +108,7 @@ history:
   HistoryWindows_Shortened_URL: "URL แบบย่อ"
   HistoryWindows_Show_image_files_only: "แสดงเฉพาะไฟล์รูปภาพและวิดีโอ"
   HistoryWindows_Show_image_preview: "แสดง ตัวอย่างรูปภาพ"
+  HistoryWindows_Show_preview_below_list: "แสดงตัวอย่างใต้รายการ"
   HistoryWindows_Skip_duplicate_files: "ข้าม ทำสำเนา ไฟล์"
   HistoryWindows_Stats: "สถิติ"
   HistoryWindows_Tags: "แท็ก"

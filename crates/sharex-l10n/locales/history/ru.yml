@@ -108,6 +108,7 @@ history:
   HistoryWindows_Shortened_URL: "Короткая ссылка"
   HistoryWindows_Show_image_files_only: "Показывать только файлы изображений и видео"
   HistoryWindows_Show_image_preview: "Показывать предпросмотр изображения"
+  HistoryWindows_Show_preview_below_list: "Показывать предпросмотр под списком"
   HistoryWindows_Skip_duplicate_files: "Пропускать дубликаты файлов"
   HistoryWindows_Stats: "Статистика"
   HistoryWindows_Tags: "Теги"

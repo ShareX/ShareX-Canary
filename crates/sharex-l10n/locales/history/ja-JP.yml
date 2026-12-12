@@ -108,6 +108,7 @@ history:
   HistoryWindows_Shortened_URL: "短縮URL"
   HistoryWindows_Show_image_files_only: "画像と動画のファイルのみ表示"
   HistoryWindows_Show_image_preview: "画像プレビューを表示"
+  HistoryWindows_Show_preview_below_list: "リストの下にプレビューを表示"
   HistoryWindows_Skip_duplicate_files: "重複ファイルをスキップ"
   HistoryWindows_Stats: "統計"
   HistoryWindows_Tags: "タグ"

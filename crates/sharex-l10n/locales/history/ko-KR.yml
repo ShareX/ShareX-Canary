@@ -108,6 +108,7 @@ history:
   HistoryWindows_Shortened_URL: "단축 URL"
   HistoryWindows_Show_image_files_only: "이미지 및 동영상 파일만 표시"
   HistoryWindows_Show_image_preview: "이미지 미리 보기 표시"
+  HistoryWindows_Show_preview_below_list: "목록 아래에 미리 보기 표시"
   HistoryWindows_Skip_duplicate_files: "중복 파일 건너뛰기"
   HistoryWindows_Stats: "통계"
   HistoryWindows_Tags: "태그"
