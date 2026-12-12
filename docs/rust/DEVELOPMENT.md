@@ -138,6 +138,10 @@ in the language's file only, in `en.yml`'s order. Keep every `{0}`-style placeho
 build fails on a folder that is not a catalog name, a file other than `<lang>.yml`, a language `locales/main/` doesn't
 have, a key that `en.yml` doesn't have, or a translation whose placeholders differ from English.
 
+`python3 scripts/l10n-status.py` prints how many keys each language is missing (absent or empty), by catalog.
+`--lang de` lists German's missing keys with their English text (`--lang all` for every language), `--catalog main`
+limits it to one catalog, and `--check` exits with status 1 when any key is missing.
+
 ## Keeping `target/` small
 
 Cargo never deletes old build output. Every source change leaves a new copy of each test binary behind, so `target/`
