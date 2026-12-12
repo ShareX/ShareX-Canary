@@ -6,11 +6,11 @@ name: Rust
 on:
   push:
     branches: [rust]
-    paths: ["crates/**", "benchmarking/**", "Cargo.toml", "Cargo.lock", ".github/workflows/rust.yml", ".github/scripts/**", "scripts/third-party-notices.py", "packaging/licenses/**", "scripts/legacy.rev", "scripts/fetch-legacy.sh", "docs/rust/DIFFERENCES.md", "scripts/check-differences.sh"]
+    paths: ["crates/**", "benchmarking/**", "Cargo.toml", "Cargo.lock", ".github/workflows/rust.yml", ".github/scripts/**", "scripts/third-party-notices.py", "packaging/licenses/**", "scripts/legacy.rev", "scripts/fetch-legacy.sh", "docs/rust/DIFFERENCES.md", "scripts/check-differences.sh", "scripts/l10n-status.py"]
   pull_request:
     branches: [rust]
     types: [opened, synchronize, reopened, labeled]
-    paths: ["crates/**", "benchmarking/**", "Cargo.toml", "Cargo.lock", ".github/workflows/rust.yml", ".github/scripts/**", "scripts/third-party-notices.py", "packaging/licenses/**", "scripts/legacy.rev", "scripts/fetch-legacy.sh", "docs/rust/DIFFERENCES.md", "scripts/check-differences.sh"]
+    paths: ["crates/**", "benchmarking/**", "Cargo.toml", "Cargo.lock", ".github/workflows/rust.yml", ".github/scripts/**", "scripts/third-party-notices.py", "packaging/licenses/**", "scripts/legacy.rev", "scripts/fetch-legacy.sh", "docs/rust/DIFFERENCES.md", "scripts/check-differences.sh", "scripts/l10n-status.py"]
   schedule:
     # 15:00 UTC is 01:00 in Brisbane. Skipped when nothing Rust changed in the last day.
     - cron: "0 15 * * *"
@@ -137,6 +137,15 @@ jobs:
       - name: Check DIFFERENCES.md
         if: runner.os == 'Linux'
         run: bash scripts/check-differences.sh
+      # A string a language has not translated shows in English, so a missing translation warns instead of failing:
+      # the log lists the missing keys and the run gets a warning annotation.
+      - name: Check translations
+        if: runner.os == 'Linux'
+        run: |
+          if ! python3 scripts/l10n-status.py --check; then
+            python3 scripts/l10n-status.py --lang all
+            echo "::warning title=Missing translations::Some UI strings are not translated, so they show in English. The Check translations step lists them; python3 scripts/l10n-status.py --lang <code> lists one language."
+          fi
 
       # `cargo test` builds libs, test binaries and binaries; `--lib --tests --bins` skips compiling examples that have no tests.
       # `--no-fail-fast` runs every test binary even after one fails, and the routes-ui run goes ahead too, so one red
