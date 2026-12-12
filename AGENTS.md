@@ -11,6 +11,8 @@
   in footers (`Fixes: #123`, `Refs: #123`), not in the header.
 - After committing, push the task branch, open a pull request against `rust` in `ShareX/ShareX-Rust` (not the
   `upstream` remote), and merge it yourself with a merge commit (no squash or rebase).
+- Once the pull request is merged, delete its branch both on GitHub and locally, so no merged branches are left
+  behind.
 - Never force-push to any branch (including `--force-with-lease`).
 - When a task is complete, update the debug build with an incremental `cargo build` (no `cargo clean`) so
   `target\debug\sharex.exe` is always up to date. If that `sharex.exe` is running, stop it first so the build can
