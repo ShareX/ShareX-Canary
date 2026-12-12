@@ -6,7 +6,7 @@ it). The languages are the ones in locales/main; a catalog without a language's 
 
     python3 scripts/l10n-status.py                    # missing keys per language
     python3 scripts/l10n-status.py --lang de          # the keys German is missing, with their English text
-    python3 scripts/l10n-status.py --lang all         # the same for every language
+    python3 scripts/l10n-status.py --lang all         # the same for every language that misses a key
     python3 scripts/l10n-status.py --catalog main     # only the main catalog
     python3 scripts/l10n-status.py --check            # exit status 1 when a key is missing
 
@@ -85,7 +85,10 @@ def main():
 
     english, missing = load(args.catalog)
     if args.lang:
-        languages = sorted(missing) if "all" in args.lang else args.lang
+        if "all" in args.lang:
+            languages = [l for l in sorted(missing) if any(missing[l].values())]
+        else:
+            languages = args.lang
         unknown = [l for l in languages if l not in missing]
         if unknown:
             sys.exit(f"unknown language: {', '.join(unknown)} (known: {', '.join(sorted(missing))})")

@@ -139,8 +139,9 @@ build fails on a folder that is not a catalog name, a file other than `<lang>.ym
 have, a key that `en.yml` doesn't have, or a translation whose placeholders differ from English.
 
 `python3 scripts/l10n-status.py` prints how many keys each language is missing (absent or empty), by catalog.
-`--lang de` lists German's missing keys with their English text (`--lang all` for every language), `--catalog main`
-limits it to one catalog, and `--check` exits with status 1 when any key is missing.
+`--lang de` lists German's missing keys with their English text (`--lang all` for every language that misses one),
+`--catalog main` limits it to one catalog, and `--check` exits with status 1 when any key is missing. CI runs it on
+Linux and warns, without failing, when a key is missing.
 
 ## Keeping `target/` small
 
