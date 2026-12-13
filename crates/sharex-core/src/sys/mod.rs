@@ -53,6 +53,13 @@ pub fn set_clipboard_image_windows(dib: &[u8], png: &[u8], html: Option<&str>) -
     windows_clipboard::set_image(dib, png, html)
 }
 
+/// `GetSystemWindowsDirectoryW`: the Windows folder shared by every user (`C:\Windows`), even in a Remote Desktop
+/// session, where `GetWindowsDirectoryW` can give a folder of the user's own. `None` when the call fails.
+#[cfg(windows)]
+pub fn windows_folder() -> Option<PathBuf> {
+    windows::windows_folder()
+}
+
 /// Restricts `path` to owner-only read/write permissions (`0600`) on Unix, so another user of the computer cannot
 /// read a file that holds a password or a token. Nothing on Windows, where the permissions of a file come from the
 /// folder it is in.

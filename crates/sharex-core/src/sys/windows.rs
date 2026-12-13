@@ -266,6 +266,25 @@ pub fn system_time_zones() -> Option<Vec<super::SystemTimeZone>> {
     Some(zones)
 }
 
+/// [`super::windows_folder`] on Windows.
+pub fn windows_folder() -> Option<std::path::PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::System::SystemInformation::GetSystemWindowsDirectoryW;
+    let mut buffer = vec![0u16; 260];
+    loop {
+        // SAFETY: `buffer` holds `buffer.len()` characters.
+        let len = unsafe { GetSystemWindowsDirectoryW(buffer.as_mut_ptr(), buffer.len() as u32) } as usize;
+        if len == 0 {
+            return None;
+        }
+        // The length without the NUL when it fit, else the size the buffer needs with the NUL.
+        if len < buffer.len() {
+            return Some(std::ffi::OsString::from_wide(&buffer[..len]).into());
+        }
+        buffer.resize(len, 0);
+    }
+}
+
 /// [`super::is_file_locked`] on Windows: opening it for reading with no sharing fails with a sharing violation.
 pub fn is_file_locked(path: &std::path::Path) -> bool {
     use std::os::windows::fs::OpenOptionsExt;

@@ -95,6 +95,26 @@ pub fn redact_url_for_log(raw: &str) -> String {
     format!("{scheme}://{host_port}")
 }
 
+/// The Windows folder the system programs below are started from, by their full path: `Command` looks for a bare name
+/// in ShareX's own folder before System32, and another program of the same name could be there. `%SystemRoot%` is not
+/// read, since whoever starts ShareX sets its environment; `C:\Windows` only when the system does not say.
+#[cfg(windows)]
+fn windows_folder() -> std::path::PathBuf {
+    crate::sys::windows_folder().unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"))
+}
+
+/// `<Windows>\System32\rundll32.exe`, which opens a URL with the system's default browser.
+#[cfg(windows)]
+fn rundll32_path(windows: &Path) -> std::path::PathBuf {
+    windows.join("System32").join("rundll32.exe")
+}
+
+/// `<Windows>\explorer.exe`, which opens a file or a folder and shows a file in its folder.
+#[cfg(windows)]
+fn explorer_path(windows: &Path) -> std::path::PathBuf {
+    windows.join("explorer.exe")
+}
+
 pub fn open_url(url: &str) {
     let Some(valid) = validate_open_url(url) else {
         log::warn!("refused to open invalid URL: {}", redact_url_for_log(url));
@@ -108,7 +128,7 @@ pub fn open_url(url: &str) {
         return;
     }
     #[cfg(target_os = "windows")]
-    let r = Command::new("rundll32")
+    let r = Command::new(rundll32_path(&windows_folder()))
         .args(["url.dll,FileProtocolHandler", valid])
         .spawn();
     #[cfg(target_os = "macos")]
@@ -123,7 +143,7 @@ pub fn open_url(url: &str) {
 /// Opens a file or folder with its default application.
 pub fn open_path(path: &Path) {
     #[cfg(target_os = "windows")]
-    let result = Command::new("explorer").arg(path).spawn();
+    let result = Command::new(explorer_path(&windows_folder())).arg(path).spawn();
     #[cfg(target_os = "macos")]
     let result = Command::new("open").arg(path).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
@@ -136,7 +156,7 @@ pub fn open_path(path: &Path) {
 /// Opens the folder of `path` with the file selected.
 pub fn show_in_explorer(path: &Path) {
     #[cfg(target_os = "windows")]
-    let result = Command::new("explorer")
+    let result = Command::new(explorer_path(&windows_folder()))
         .arg(format!("/select,{}", path.display()))
         .spawn();
     #[cfg(target_os = "macos")]
@@ -153,6 +173,23 @@ pub fn show_in_explorer(path: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_programs_start_from_the_windows_folder() {
+        let windows = Path::new(r"D:\Windows");
+        assert_eq!(rundll32_path(windows), Path::new(r"D:\Windows\System32\rundll32.exe"));
+        assert_eq!(explorer_path(windows), Path::new(r"D:\Windows\explorer.exe"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_windows_folder_is_the_systems() {
+        let windows = windows_folder();
+        assert!(windows.is_absolute(), "{}", windows.display());
+        assert!(explorer_path(&windows).is_file(), "{}", explorer_path(&windows).display());
+        assert!(rundll32_path(&windows).is_file(), "{}", rundll32_path(&windows).display());
+    }
 
     #[test]
     fn links_open_in_the_chosen_browser_when_there_is_one() {
