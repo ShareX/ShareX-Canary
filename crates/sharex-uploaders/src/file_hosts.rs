@@ -171,8 +171,8 @@ pub fn puush_delete_at(job: &Job, api_key: &str, id: &str, api_base: &str) -> bo
 // ---- MediaFire (`MediaFire.cs`) ----
 
 pub fn mediafire(job: &Job, config: &UploadersConfig, data: Arc<[u8]>, file_name: &str) -> UploadResult {
-    let app_id = option_env!("SHAREX_MEDIAFIRE_APP_ID").unwrap_or("");
-    let api_key = option_env!("SHAREX_MEDIAFIRE_API_KEY").unwrap_or("");
+    let app_id = crate::api_keys::MEDIAFIRE_APP_ID;
+    let api_key = crate::api_keys::MEDIAFIRE_API_KEY;
     mediafire_at(
         job,
         config,
