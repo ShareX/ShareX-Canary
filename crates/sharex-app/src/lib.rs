@@ -420,6 +420,33 @@ pub fn custom_uploader_destinations_text(dest: CustomUploaderDestinationType) ->
     (!list.is_empty()).then(|| list.join("/"))
 }
 
+/// The uploader as `TaskHelpers.ImportCustomUploader`'s question names it: its name (`ToString`) followed by the host
+/// its requests go to, as in `My uploader (upload.example.com)`. The name is the file's own and says nothing about
+/// where uploads go, so the host is what tells the user that. It is left out when the name is the host already, or
+/// was made from the request URL, and when the request URL has no host. A host that is a `{...}` template is shown as
+/// it is written.
+pub fn custom_uploader_import_label(item: &CustomUploaderItem) -> String {
+    let name = item.display_name();
+    let host = request_url_host(&item.request_url);
+    if item.name.is_empty() || host.is_empty() || name.eq_ignore_ascii_case(&host) {
+        name
+    } else {
+        format!("{name} ({host})")
+    }
+}
+
+/// The host (with its port) of a custom uploader's request URL, without a user name or password, or empty when the
+/// URL has none. A URL without a scheme is taken as starting with its host. Control and text direction characters
+/// are dropped, so the host shows as the characters it is made of.
+fn request_url_host(url: &str) -> String {
+    let url = url.trim();
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = authority.rsplit('@').next().unwrap_or_default();
+    let is_hidden = |c: char| c.is_control() || matches!(c, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}');
+    host.chars().filter(|&c| !is_hidden(c)).collect::<String>().trim().to_string()
+}
+
 /// `TaskHelpers.ImportCustomUploader`: reads a `.sxcu` file and asks first, as ShareX does: "add it?" for an uploader
 /// with no destination type, else "set it as the active custom uploader for images/texts/...?" (Yes adds and
 /// activates it, No only adds it, Cancel does nothing). A file that can't be read shows the error.
@@ -434,7 +461,7 @@ pub fn import_custom_uploader(path: &Path, cx: &mut App) {
             return;
         }
     };
-    let name = item.display_name();
+    let name = custom_uploader_import_label(&item);
     let destinations = custom_uploader_destinations_text(item.destination_type);
     let (text, buttons) = match &destinations {
         None => (tr(m::TaskHelpers_AddCustomUploaderConfirmation).replace("{0}", &name), Buttons::YesNo),
@@ -1473,6 +1500,31 @@ Do you want to abort the active screen recording?");
         assert_eq!(state.config.default_task_settings.image_destination, "CustomImageUploader");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_import_question_names_the_upload_host() {
+        let label = |name: &str, request_url: &str| {
+            custom_uploader_import_label(&CustomUploaderItem { name: name.into(), request_url: request_url.into(), ..Default::default() })
+        };
+        assert_eq!(label("My uploader", "https://upload.example.com/api/upload?key=1"), "My uploader (upload.example.com)");
+        assert_eq!(label("My uploader", "https://user:secret@upload.example.com:8443/"), "My uploader (upload.example.com:8443)");
+        assert_eq!(label("My uploader", "upload.example.com/api"), "My uploader (upload.example.com)");
+        // A templated host is shown as it is written.
+        assert_eq!(label("My uploader", "https://{json:servers[0]}.example.com/upload"), "My uploader ({json:servers[0]}.example.com)");
+        // The name already is the host.
+        assert_eq!(label("Upload.Example.com", "https://upload.example.com/"), "Upload.Example.com");
+        // A name that only looks like a host still gets the real one.
+        assert_eq!(label("example.com", "https://example.co/"), "example.com (example.co)");
+        // No name: the name is made from the URL already (`ToString`).
+        assert_eq!(label("", "https://www.example.com/upload"), "example.com");
+        assert_eq!(label("", ""), "Name");
+        // No host to show.
+        assert_eq!(label("My uploader", ""), "My uploader");
+        assert_eq!(label("My uploader", "https:///upload"), "My uploader");
+        assert_eq!(label("My uploader", "  {input}  "), "My uploader ({input})");
+        // Characters that would hide or reorder the host are dropped.
+        assert_eq!(label("My uploader", "https://exa\u{202E}mple.com\r\n/"), "My uploader (example.com)");
     }
 
     #[test]
