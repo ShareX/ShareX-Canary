@@ -294,10 +294,14 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
+      # The action would restore the signing module, signtool and the Artifact Signing library from the Actions cache,
+      # which any workflow run on `rust` can write, and run them here with the Azure login. They are downloaded from
+      # the PowerShell Gallery and nuget.org instead, at the versions the action pins.
       - name: Sign Windows binaries
         if: env.SIGN == 'true'
         uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2
         with:
+          cache-dependencies: false
           endpoint: ${{ vars.SIGNING_ENDPOINT }}
           signing-account-name: ${{ vars.SIGNING_ACCOUNT_NAME }}
           certificate-profile-name: ${{ vars.CERTIFICATE_PROFILE_NAME }}
