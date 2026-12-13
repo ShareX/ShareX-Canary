@@ -140,8 +140,64 @@ pub fn open_url(url: &str) {
     }
 }
 
+/// Whether `path` names a file or folder on this computer, which [`open_path`] and [`show_in_explorer`] may hand to
+/// the file manager. Paths come from history entries and other files that may not be the user's own, and opening a
+/// path on another computer connects to it, with the user's Windows sign-in, before anything is shown.
+///
+/// On Windows that is a path on a drive letter (`C:\...`, or the same as a long path, `\\?\C:\...`) or a relative
+/// path; a network path (`\\server\share`, `\\?\UNC\...`), a device path (`\\.\...`, `\\?\Volume{...}`, `\??\...`) or a
+/// path that is a URL (`file:`, `shell:`) is not. A mapped network drive is a drive letter, so it opens: the user (or
+/// their administrator) chose to connect to that share, and a path can only reach the shares already mapped. Folders
+/// on a network share that is not mapped don't open from ShareX; Explorer still opens them.
+///
+/// On Linux and macOS `xdg-open` and `open` take a URL as readily as a path, so a path that starts with a URL scheme
+/// (`smb://server/share`) is not opened either. A path that starts with `/` always is.
+pub fn is_local_path(path: &str, windows: bool) -> bool {
+    if path.trim().is_empty() {
+        return false;
+    }
+    if !windows {
+        return path.starts_with('/') || !starts_with_url_scheme(path);
+    }
+    let is_separator = |c: char| c == '\\' || c == '/';
+    let path = path.trim();
+    // `\\?\` only turns off the path's normalization; what follows it is checked as any other path.
+    let rest = match path.as_bytes() {
+        [a, b, b'?', c, ..] if [a, b, c].iter().all(|&&x| is_separator(x as char)) => &path[4..],
+        _ => path,
+    };
+    let drive = rest.len() >= 2 && rest.as_bytes()[0].is_ascii_alphabetic() && rest.as_bytes()[1] == b':';
+    let after_drive = if drive { &rest[2..] } else { rest };
+    if !drive && (rest.len() < path.len() || rest.starts_with(is_separator)) {
+        // `\\?\` followed by anything but a drive, a network path, a device path, or the root of the current drive.
+        return false;
+    }
+    // A colon past the drive's is a URL or another program's syntax, and two separators in a row are not part of any
+    // local path: the file manager could read either as the start of another path.
+    !after_drive.contains(':') && !after_drive.chars().zip(after_drive.chars().skip(1)).any(|(a, b)| is_separator(a) && is_separator(b))
+}
+
+/// Whether `path` starts as a URL does (`smb:`, `file:`, `https:`): a letter, then letters, digits, `+`, `-` or `.`,
+/// then a colon.
+fn starts_with_url_scheme(path: &str) -> bool {
+    let Some((scheme, _)) = path.split_once(':') else { return false };
+    scheme.starts_with(|c: char| c.is_ascii_alphabetic()) && scheme.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+}
+
+/// [`is_local_path`] for this system, logging a refusal.
+fn local_or_refused(path: &Path) -> bool {
+    let local = is_local_path(&path.to_string_lossy(), cfg!(windows));
+    if !local {
+        log::warn!("refused to open a path that is not on this computer: {}", path.display());
+    }
+    local
+}
+
 /// Opens a file or folder with its default application.
 pub fn open_path(path: &Path) {
+    if !local_or_refused(path) {
+        return;
+    }
     #[cfg(target_os = "windows")]
     let result = Command::new(explorer_path(&windows_folder())).arg(path).spawn();
     #[cfg(target_os = "macos")]
@@ -155,6 +211,9 @@ pub fn open_path(path: &Path) {
 
 /// Opens the folder of `path` with the file selected.
 pub fn show_in_explorer(path: &Path) {
+    if !local_or_refused(path) {
+        return;
+    }
     #[cfg(target_os = "windows")]
     let result = Command::new(explorer_path(&windows_folder()))
         .arg(format!("/select,{}", path.display()))
@@ -237,6 +296,52 @@ mod tests {
         ] {
             assert_eq!(validate_open_url(bad), None, "expected rejection for {bad:?}");
         }
+    }
+
+    #[test]
+    fn only_paths_on_this_computer_are_opened() {
+        for local in [
+            r"C:\Users\me\Documents\ShareX\Screenshots\a.png",
+            r"c:/Users/me/a b.png",
+            // A mapped network drive.
+            r"Z:\ShareX\a.png",
+            r"C:",
+            r"\\?\C:\Users\me\a.png",
+            "//?/D:/a.png",
+            r"Screenshots\a.png",
+            "  C:\\a.png  ",
+        ] {
+            assert!(is_local_path(local, true), "{local:?} is local");
+        }
+        for remote in [
+            r"\\server\share\a.png",
+            "//server/share/a.png",
+            r"\/server\share",
+            r"  \\server\share",
+            r"\\?\UNC\server\share\a.png",
+            r"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\a.png",
+            r"\\?\GLOBALROOT\Device\HarddiskVolume1\a.png",
+            r"\\.\C:\a.png",
+            r"\\.\pipe\name",
+            r"\??\UNC\server\share",
+            r"\Windows\a.png",
+            r"C:\a,\\server\share",
+            "C:\\dir/\\server/share",
+            "\\\\\u{e9}",
+            "file://server/share/a.png",
+            "shell:startup",
+            r"C:\a.png:stream",
+            "",
+        ] {
+            assert!(!is_local_path(remote, true), "{remote:?} is not local");
+        }
+        assert!(is_local_path("/home/me/Pictures/a.png", false));
+        assert!(is_local_path("/Volumes/share/a.png", false));
+        assert!(is_local_path("/tmp/smb://a.png", false));
+        assert!(is_local_path("Pictures/a.png", false));
+        assert!(!is_local_path("smb://server/share/a.png", false));
+        assert!(!is_local_path("file:///etc/hosts", false));
+        assert!(!is_local_path("https://example.com/a.png", false));
     }
 
     #[test]
