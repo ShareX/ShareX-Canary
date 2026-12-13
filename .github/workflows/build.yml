@@ -256,6 +256,22 @@ jobs:
           name: windows-build-${{ matrix.arch }}
           path: prebuilt
 
+      # ONNX Runtime and DirectML come from Microsoft's NuGet packages with Microsoft's own signature. They are shipped
+      # as they are: the ShareX certificate signs ShareX's executables only, and a library that has lost Microsoft's
+      # signature, or never had it, does not go into a release.
+      - name: Check the Microsoft libraries carry Microsoft's signature
+        shell: pwsh
+        run: |
+          $dir = $env:PREBUILT
+          foreach ($name in @("onnxruntime.dll", "onnxruntime_providers_shared.dll", "DirectML.dll")) {
+            $signature = Get-AuthenticodeSignature -LiteralPath (Join-Path $dir $name)
+            $subject = if ($signature.SignerCertificate) { $signature.SignerCertificate.Subject } else { "no signer" }
+            if ($signature.Status -ne "Valid" -or $subject -notmatch "(^|, )O=Microsoft Corporation(,|$)") {
+              throw "${name}: signature $($signature.Status), signed by $subject"
+            }
+            Write-Host "${name}: signed by $subject"
+          }
+
       - name: Ensure Inno Setup 6 is installed
         shell: pwsh
         run: |
@@ -280,7 +296,7 @@ jobs:
           signing-account-name: ${{ vars.SIGNING_ACCOUNT_NAME }}
           certificate-profile-name: ${{ vars.CERTIFICATE_PROFILE_NAME }}
           files-folder: ${{ env.PREBUILT }}
-          files-folder-filter: sharex*.exe,DirectML.dll
+          files-folder-filter: sharex*.exe
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
