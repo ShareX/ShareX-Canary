@@ -1,8 +1,9 @@
 //! What the updater needs from Windows: the atomic rename, the folders of the user, the writable
 //! folders.
 //!
-//! Windows has no Unix mode, so the modes of the files are not set here; the folders of the user are private by the
-//! access list of the account, which is what the rules of the slot root need on this system.
+//! Windows has no Unix mode, so the modes of the files are not set here. What a Unix mode says about the slot root
+//! is read from the owner and the access list of the folder instead: a folder outside the profile of the user, such
+//! as one at the top of a second drive, often lets every signed-in user write into it.
 
 use crate::error::{Result, UpdaterError};
 use std::fs::File;
@@ -90,35 +91,301 @@ pub fn is_reparse_point(metadata: &std::fs::Metadata) -> bool {
 
 /// Whether the folder can be written by the user.
 ///
-/// A folder of the user is private by its access list, so the only way to know is to try: a file is made in it and
-/// taken away again.
+/// The access list of a folder may name the user through a group, so the only sure way to know is to try: a file
+/// is made in it and taken away again. The file is made only when it is not there yet, under a name nothing else
+/// uses, so that the probe never empties a file that is already there.
 pub fn is_writable_dir(path: &Path) -> Result<bool> {
     if !path.is_dir() {
         return Ok(false);
     }
-    let probe = path.join(format!(".sharex-updater-probe-{}", std::process::id()));
-    match std::fs::File::create(&probe) {
-        Ok(_) => {
-            let _ = std::fs::remove_file(&probe);
-            Ok(true)
+    for _ in 0..4 {
+        let probe = path.join(probe_name());
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&probe) {
+            Ok(file) => {
+                drop(file);
+                let _ = std::fs::remove_file(&probe);
+                return Ok(true);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(_) => return Ok(false),
         }
-        Err(_) => Ok(false),
     }
+    Ok(false)
+}
+
+/// A name for the probe of a folder that no other file has.
+///
+/// The process, the time and a counter make the name. It does not have to be secret, only new.
+fn probe_name() -> String {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    static COUNTER: AtomicU32 = AtomicU32::new(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_nanos())
+        .unwrap_or(0);
+    let count = COUNTER.fetch_add(1, Ordering::Relaxed);
+    format!(".sharex-updater-probe-{}-{nanos:x}-{count}", std::process::id())
+}
+
+/// The rights that let somebody change a folder or what is in it: write and add files and folders, change the
+/// attributes, delete, and change the access list or the owner. The generic rights that hold them count too.
+const WRITE_RIGHTS: u32 = {
+    use windows_sys::Win32::Foundation::{GENERIC_ALL, GENERIC_WRITE};
+    use windows_sys::Win32::Storage::FileSystem::{
+        DELETE, FILE_APPEND_DATA, FILE_DELETE_CHILD, FILE_WRITE_ATTRIBUTES, FILE_WRITE_DATA, FILE_WRITE_EA, WRITE_DAC,
+        WRITE_OWNER,
+    };
+
+    FILE_WRITE_DATA
+        | FILE_APPEND_DATA
+        | FILE_WRITE_EA
+        | FILE_WRITE_ATTRIBUTES
+        | DELETE
+        | FILE_DELETE_CHILD
+        | WRITE_DAC
+        | WRITE_OWNER
+        | GENERIC_WRITE
+        | GENERIC_ALL
+};
+
+/// The accounts of the system that may own and write a folder of the user: LocalSystem, the Administrators group and
+/// TrustedInstaller. They may replace any file of the computer anyway, so a right they hold on the folder is no
+/// right that somebody gains.
+const SYSTEM_SIDS: [&str; 3] = [
+    "S-1-5-18",
+    "S-1-5-32-544",
+    "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464",
+];
+
+/// CREATOR OWNER. In an access list it only says what the creator of a new file or folder inside gets; an entry for
+/// it that applies to the folder itself matches nobody.
+const CREATOR_OWNER_SID: &str = "S-1-3-0";
+
+/// One entry of an access list that gives rights, as far as the rules of the slot root need it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct AllowEntry {
+    /// The rights the entry gives.
+    mask: u32,
+    /// Whether the entry is only handed down to what is made inside, and does not apply to the folder itself.
+    inherit_only: bool,
+    /// Who the entry is for, or nothing when that could not be read.
+    sid: Option<String>,
+}
+
+/// Whether the account is the user or one of the accounts of the system.
+fn is_trusted_sid(sid: &str, user: &str) -> bool {
+    sid == user || SYSTEM_SIDS.contains(&sid)
+}
+
+/// Whether the entries let anybody but the user and the system change the folder.
+///
+/// An entry that cannot be read is somebody else's, and a missing access list (a NULL DACL) lets everybody in. The
+/// entries that take rights away are not counted, so a folder may be refused that a deny entry actually protects:
+/// the rule errs on the side of refusing.
+fn grants_write_to_others(entries: Option<&[AllowEntry]>, user: &str) -> bool {
+    let Some(entries) = entries else {
+        return true;
+    };
+    entries.iter().any(|entry| {
+        !entry.inherit_only
+            && entry.mask & WRITE_RIGHTS != 0
+            && !entry
+                .sid
+                .as_deref()
+                .is_some_and(|sid| sid == CREATOR_OWNER_SID || is_trusted_sid(sid, user))
+    })
+}
+
+/// The owner and the access list of a file or a folder, as Windows hands them over.
+struct SecurityInfo {
+    descriptor: windows_sys::Win32::Security::PSECURITY_DESCRIPTOR,
+    owner: windows_sys::Win32::Security::PSID,
+    dacl: *mut windows_sys::Win32::Security::ACL,
+}
+
+impl SecurityInfo {
+    /// Reads the owner and the access list of the path, following a link the way opening the path would.
+    fn read(path: &Path) -> Result<SecurityInfo> {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
+        use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION};
+
+        let name: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+        let mut info = SecurityInfo {
+            descriptor: std::ptr::null_mut(),
+            owner: std::ptr::null_mut(),
+            dacl: std::ptr::null_mut(),
+        };
+        let status = unsafe {
+            GetNamedSecurityInfoW(
+                name.as_ptr(),
+                SE_FILE_OBJECT,
+                OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+                &mut info.owner,
+                std::ptr::null_mut(),
+                &mut info.dacl,
+                std::ptr::null_mut(),
+                &mut info.descriptor,
+            )
+        };
+        if status != 0 {
+            return Err(UpdaterError::Io(format!(
+                "reading the access list of {}: {}",
+                path.display(),
+                std::io::Error::from_raw_os_error(status as i32)
+            )));
+        }
+        Ok(info)
+    }
+
+    /// The entries of the access list that give rights, or nothing when the folder has no access list at all.
+    fn allow_entries(&self) -> Result<Option<Vec<AllowEntry>>> {
+        use windows_sys::Win32::Security::{GetAce, ACCESS_ALLOWED_ACE, ACE_HEADER, INHERIT_ONLY_ACE};
+        use windows_sys::Win32::System::SystemServices::{
+            ACCESS_ALLOWED_ACE_TYPE, ACCESS_ALLOWED_CALLBACK_ACE_TYPE, ACCESS_ALLOWED_CALLBACK_OBJECT_ACE_TYPE,
+            ACCESS_ALLOWED_OBJECT_ACE_TYPE,
+        };
+
+        if self.dacl.is_null() {
+            return Ok(None);
+        }
+        let count = unsafe { (*self.dacl).AceCount };
+        let mut entries = Vec::new();
+        for index in 0..u32::from(count) {
+            let mut ace: *mut std::ffi::c_void = std::ptr::null_mut();
+            if unsafe { GetAce(self.dacl, index, &mut ace) } == 0 || ace.is_null() {
+                return Err(UpdaterError::Io(format!(
+                    "reading the access list: {}",
+                    std::io::Error::last_os_error()
+                )));
+            }
+            let header = unsafe { &*(ace as *const ACE_HEADER) };
+            let inherit_only = u32::from(header.AceFlags) & INHERIT_ONLY_ACE != 0;
+            match u32::from(header.AceType) {
+                // These two share one layout: the header, the rights, and the account right after them.
+                ACCESS_ALLOWED_ACE_TYPE | ACCESS_ALLOWED_CALLBACK_ACE_TYPE => {
+                    let allowed = unsafe { &*(ace as *const ACCESS_ALLOWED_ACE) };
+                    let sid = std::ptr::addr_of!(allowed.SidStart) as windows_sys::Win32::Security::PSID;
+                    entries.push(AllowEntry {
+                        mask: allowed.Mask,
+                        inherit_only,
+                        sid: unsafe { sid_string(sid) },
+                    });
+                }
+                // An object entry belongs to Active Directory and is not expected on a file. Its account is not
+                // read, so it counts as somebody else's when it gives a right to write.
+                ACCESS_ALLOWED_OBJECT_ACE_TYPE | ACCESS_ALLOWED_CALLBACK_OBJECT_ACE_TYPE => {
+                    let allowed = unsafe { &*(ace as *const ACCESS_ALLOWED_ACE) };
+                    entries.push(AllowEntry {
+                        mask: allowed.Mask,
+                        inherit_only,
+                        sid: None,
+                    });
+                }
+                // The other entries take rights away or audit them, and give none.
+                _ => {}
+            }
+        }
+        Ok(Some(entries))
+    }
+
+    /// The account that owns the path, or nothing when it has none or it cannot be read.
+    fn owner(&self) -> Option<String> {
+        if self.owner.is_null() {
+            return None;
+        }
+        unsafe { sid_string(self.owner) }
+    }
+}
+
+impl Drop for SecurityInfo {
+    fn drop(&mut self) {
+        if !self.descriptor.is_null() {
+            unsafe {
+                windows_sys::Win32::Foundation::LocalFree(self.descriptor);
+            }
+        }
+    }
+}
+
+/// The account as text, such as `S-1-5-18`.
+///
+/// # Safety
+///
+/// `sid` has to point at a valid account for the length of the call.
+unsafe fn sid_string(sid: windows_sys::Win32::Security::PSID) -> Option<String> {
+    use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
+
+    let mut text: *mut u16 = std::ptr::null_mut();
+    if unsafe { ConvertSidToStringSidW(sid, &mut text) } == 0 || text.is_null() {
+        return None;
+    }
+    let mut length = 0usize;
+    while unsafe { *text.add(length) } != 0 {
+        length += 1;
+    }
+    let value = String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(text, length) });
+    unsafe {
+        windows_sys::Win32::Foundation::LocalFree(text.cast());
+    }
+    Some(value)
+}
+
+/// The account of the user that runs the updater, as text.
+fn current_user_sid() -> Result<String> {
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER};
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    let failed = |what: &str| UpdaterError::Io(format!("{what}: {}", std::io::Error::last_os_error()));
+
+    let mut token: HANDLE = std::ptr::null_mut();
+    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
+        return Err(failed("opening the token of the process"));
+    }
+    let result = (|| {
+        let mut needed: u32 = 0;
+        unsafe {
+            GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut needed);
+        }
+        if needed == 0 {
+            return Err(failed("reading the user of the process"));
+        }
+        // The buffer is made of u64 so that the TOKEN_USER at its start is aligned.
+        let mut buffer = vec![0u64; (needed as usize).div_ceil(8)];
+        if unsafe { GetTokenInformation(token, TokenUser, buffer.as_mut_ptr().cast(), needed, &mut needed) } == 0 {
+            return Err(failed("reading the user of the process"));
+        }
+        let user = unsafe { &*(buffer.as_ptr() as *const TOKEN_USER) };
+        unsafe { sid_string(user.User.Sid) }.ok_or_else(|| failed("reading the account of the user"))
+    })();
+    unsafe {
+        CloseHandle(token);
+    }
+    result
 }
 
 /// Whether the folder may be written by anybody else as well.
 ///
-/// The access list of a folder of the user does not let anybody else in, so this is never true here.
-pub fn is_world_writable(_path: &Path) -> Result<bool> {
-    Ok(false)
+/// The access list is read: the folder is shared when an entry that applies to the folder itself gives a right to
+/// write, delete or change its access to an account that is neither the user nor one of the system (LocalSystem,
+/// the Administrators group, TrustedInstaller), or when the folder has no access list at all.
+pub fn is_world_writable(path: &Path) -> Result<bool> {
+    let user = current_user_sid()?;
+    let info = SecurityInfo::read(path)?;
+    let entries = info.allow_entries()?;
+    Ok(grants_write_to_others(entries.as_deref(), &user))
 }
 
 /// Whether the file or folder belongs to the user that runs the updater.
 ///
-/// The files of the user are in the profile of the user, which nobody else may write; a file of another user is
-/// refused by the permissions of the account when it is opened.
-pub fn is_owned_by_user(_path: &Path) -> Result<bool> {
-    Ok(true)
+/// The owner may always change the access list, so it has to be the user or one of the system: a folder made by an
+/// elevated administrator is owned by the Administrators group, and the folders of Windows by TrustedInstaller.
+pub fn is_owned_by_user(path: &Path) -> Result<bool> {
+    let user = current_user_sid()?;
+    let info = SecurityInfo::read(path)?;
+    Ok(info.owner().is_some_and(|owner| is_trusted_sid(&owner, &user)))
 }
 
 /// Whether the folder is on a mount that is read only.
@@ -186,4 +453,90 @@ pub fn macos_team_id_of(app: &Path) -> Result<Option<String>> {
 pub fn macos_verify_notarization(app: &Path) -> Result<()> {
     let _ = app;
     Err(UpdaterError::State("only macOS can tell whether a bundle is notarized".into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A folder of the tests, made fresh in the temporary folder of the profile of the user.
+    fn temp_dir(name: &str) -> PathBuf {
+        let path = std::env::temp_dir().join(format!("sharex-updater-acl-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).expect("the folder is made");
+        path
+    }
+
+    /// Changes the access list of a folder with the icacls of the system, called by its full path.
+    fn icacls(path: &Path, arguments: &[&str]) {
+        let windows = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+        let status = std::process::Command::new(windows.join("System32").join("icacls.exe"))
+            .arg(path)
+            .args(arguments)
+            .stdout(std::process::Stdio::null())
+            .status()
+            .expect("icacls runs");
+        assert!(status.success(), "icacls {arguments:?} failed");
+    }
+
+    #[test]
+    fn a_new_folder_of_the_user_is_owned_and_private() {
+        let folder = temp_dir("private");
+        assert!(is_owned_by_user(&folder).expect("the owner is read"));
+        assert!(!is_world_writable(&folder).expect("the access list is read"));
+        assert!(is_writable_dir(&folder).expect("the folder is probed"));
+        // The probe takes its file away again.
+        assert_eq!(std::fs::read_dir(&folder).expect("the folder is read").count(), 0);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_folder_everybody_may_write_is_world_writable() {
+        let folder = temp_dir("everyone");
+        icacls(&folder, &["/grant", "*S-1-1-0:(OI)(CI)M"]);
+        assert!(is_world_writable(&folder).expect("the access list is read"));
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn an_entry_that_is_only_handed_down_does_not_count() {
+        let folder = temp_dir("inherit-only");
+        icacls(&folder, &["/grant", "*S-1-1-0:(OI)(CI)(IO)M"]);
+        assert!(!is_world_writable(&folder).expect("the access list is read"));
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn the_rule_of_the_access_list() {
+        let user = "S-1-5-21-1-2-3-1001";
+        let entry = |sid: Option<&str>, mask: u32, inherit_only: bool| AllowEntry {
+            mask,
+            inherit_only,
+            sid: sid.map(str::to_string),
+        };
+        const READ: u32 = 0x0012_0089;
+        const MODIFY: u32 = 0x0013_01bf;
+
+        // The user, the system, the administrators and TrustedInstaller may write.
+        let private = [
+            entry(Some(user), MODIFY, false),
+            entry(Some("S-1-5-18"), MODIFY, false),
+            entry(Some("S-1-5-32-544"), MODIFY, false),
+            entry(Some("S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"), MODIFY, false),
+            entry(Some("S-1-3-0"), MODIFY, false),
+            entry(Some("S-1-5-32-545"), READ, false),
+        ];
+        assert!(!grants_write_to_others(Some(&private), user));
+
+        // Everybody else may not, and neither may an account that cannot be read.
+        for sid in [Some("S-1-1-0"), Some("S-1-5-11"), Some("S-1-5-32-545"), Some("S-1-5-21-1-2-3-1002"), None] {
+            assert!(grants_write_to_others(Some(&[entry(sid, MODIFY, false)]), user), "{sid:?}");
+            assert!(grants_write_to_others(Some(&[entry(sid, 0x4000_0000, false)]), user), "{sid:?}");
+            assert!(grants_write_to_others(Some(&[entry(sid, 0x0004_0000, false)]), user), "{sid:?}");
+            assert!(!grants_write_to_others(Some(&[entry(sid, MODIFY, true)]), user), "{sid:?}");
+        }
+
+        // A folder without an access list lets everybody in.
+        assert!(grants_write_to_others(None, user));
+    }
 }
