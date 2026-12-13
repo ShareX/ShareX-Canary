@@ -11,7 +11,7 @@
 //! script runs, and the files next to the executables are compared byte for byte with the package's. When the
 //! download is not possible (offline, `CARGO_NET_OFFLINE`, `SHAREX_ONNXRUNTIME_SKIP_DOWNLOAD`), the build still
 //! succeeds with a warning; OCR and the Background remover then report that ONNX Runtime is missing, and
-//! `ORT_DYLIB_PATH` can point at a library instead.
+//! `ORT_DYLIB_PATH` can point a debug build at a library instead.
 //!
 //! On macOS it also links Apple Clang's `clang_rt.osx` static runtime, which the statically linked `ort-sys` CoreML
 //! objects needed for `___isPlatformVersionAtLeast`. Nothing links ONNX Runtime statically any more, so nothing should
