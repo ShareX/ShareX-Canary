@@ -431,6 +431,111 @@ pub fn launch_installer(path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// The signer of a program, when its Authenticode signature verifies.
+///
+/// `WinVerifyTrust` checks the signature over the file and the chain of its certificate up to a root Windows trusts,
+/// without asking the user anything and without checking revocation, so that a start is never held up by the
+/// network. The certificate of the signer is then read from the state of that check: its subject and its issuer
+/// are what two programs of the same publisher share.
+pub fn authenticode_signer(path: &Path) -> Result<Option<crate::sys::AuthenticodeSigner>> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Foundation::{TRUST_E_NOSIGNATURE, TRUST_E_PROVIDER_UNKNOWN, TRUST_E_SUBJECT_FORM_UNKNOWN};
+    use windows_sys::Win32::Security::WinTrust::{
+        WinVerifyTrust, WINTRUST_ACTION_GENERIC_VERIFY_V2, WINTRUST_DATA, WINTRUST_FILE_INFO, WTD_CHOICE_FILE,
+        WTD_REVOKE_NONE, WTD_STATEACTION_CLOSE, WTD_STATEACTION_VERIFY, WTD_UI_NONE,
+    };
+
+    let name: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let mut file: WINTRUST_FILE_INFO = unsafe { std::mem::zeroed() };
+    file.cbStruct = std::mem::size_of::<WINTRUST_FILE_INFO>() as u32;
+    file.pcwszFilePath = name.as_ptr();
+
+    let mut data: WINTRUST_DATA = unsafe { std::mem::zeroed() };
+    data.cbStruct = std::mem::size_of::<WINTRUST_DATA>() as u32;
+    data.dwUIChoice = WTD_UI_NONE;
+    data.fdwRevocationChecks = WTD_REVOKE_NONE;
+    data.dwUnionChoice = WTD_CHOICE_FILE;
+    data.Anonymous.pFile = &mut file;
+    data.dwStateAction = WTD_STATEACTION_VERIFY;
+
+    let mut action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+    let status = unsafe { WinVerifyTrust(std::ptr::null_mut(), &mut action, (&mut data as *mut WINTRUST_DATA).cast()) };
+    let result = match status {
+        0 => unsafe { signer_of_state(data.hWVTStateData) }
+            .map(Some)
+            .ok_or_else(|| UpdaterError::State(format!("the signer of {} cannot be read", path.display()))),
+        TRUST_E_NOSIGNATURE | TRUST_E_SUBJECT_FORM_UNKNOWN | TRUST_E_PROVIDER_UNKNOWN => Ok(None),
+        _ => Err(UpdaterError::State(format!(
+            "the signature of {} does not verify: {}",
+            path.display(),
+            std::io::Error::from_raw_os_error(status)
+        ))),
+    };
+
+    // The state of the check is let go of whatever the answer was.
+    data.dwStateAction = WTD_STATEACTION_CLOSE;
+    unsafe {
+        WinVerifyTrust(std::ptr::null_mut(), &mut action, (&mut data as *mut WINTRUST_DATA).cast());
+    }
+    result
+}
+
+/// The subject and the issuer of the certificate of the first signer, from the state of a check that passed.
+///
+/// # Safety
+///
+/// `state` has to be the state of a `WinVerifyTrust` check that verified and is not closed yet.
+unsafe fn signer_of_state(state: windows_sys::Win32::Foundation::HANDLE) -> Option<crate::sys::AuthenticodeSigner> {
+    use windows_sys::Win32::Security::WinTrust::{
+        WTHelperGetProvCertFromChain, WTHelperGetProvSignerFromChain, WTHelperProvDataFromStateData,
+    };
+
+    let provider = unsafe { WTHelperProvDataFromStateData(state) };
+    if provider.is_null() {
+        return None;
+    }
+    let signer = unsafe { WTHelperGetProvSignerFromChain(provider, 0, 0, 0) };
+    if signer.is_null() {
+        return None;
+    }
+    // The first certificate of the chain of the signer is its own; the others are the authorities above it.
+    let certificate = unsafe { WTHelperGetProvCertFromChain(signer, 0) };
+    if certificate.is_null() {
+        return None;
+    }
+    let context = unsafe { (*certificate).pCert };
+    if context.is_null() || unsafe { (*context).pCertInfo }.is_null() {
+        return None;
+    }
+    let info = unsafe { &*(*context).pCertInfo };
+    Some(crate::sys::AuthenticodeSigner {
+        subject: unsafe { x500_name(&info.Subject) }?,
+        issuer: unsafe { x500_name(&info.Issuer) }?,
+    })
+}
+
+/// A name of a certificate as text, such as `CN=ShareX, O=ShareX, C=US`.
+///
+/// # Safety
+///
+/// `name` has to be an encoded name of a certificate that stays alive for the length of the call.
+unsafe fn x500_name(name: &windows_sys::Win32::Security::Cryptography::CRYPT_INTEGER_BLOB) -> Option<String> {
+    use windows_sys::Win32::Security::Cryptography::{CertNameToStrW, CERT_X500_NAME_STR, X509_ASN_ENCODING};
+
+    // The length that is needed is asked first; it counts the zero that ends the text.
+    let needed = unsafe { CertNameToStrW(X509_ASN_ENCODING, name, CERT_X500_NAME_STR, std::ptr::null_mut(), 0) };
+    if needed <= 1 {
+        return None;
+    }
+    let mut buffer = vec![0u16; needed as usize];
+    let written = unsafe { CertNameToStrW(X509_ASN_ENCODING, name, CERT_X500_NAME_STR, buffer.as_mut_ptr(), needed) };
+    if written <= 1 {
+        return None;
+    }
+    buffer.truncate(written as usize - 1);
+    Some(String::from_utf16_lossy(&buffer))
+}
+
 /// Exchanges two paths in one step. Only macOS can do this.
 pub fn rename_swap(a: &Path, b: &Path) -> Result<()> {
     let _ = (a, b);
@@ -538,5 +643,21 @@ mod tests {
 
         // A folder without an access list lets everybody in.
         assert!(grants_write_to_others(None, user));
+    }
+
+    #[test]
+    fn a_program_without_a_signature_has_no_signer() {
+        // The test program is built here and carries no signature.
+        let program = std::env::current_exe().expect("the test program is known");
+        assert_eq!(authenticode_signer(&program).expect("the signature is read"), None);
+
+        // A file that is not a program has no signature either.
+        let folder = std::env::temp_dir().join(format!("sharex-updater-authenticode-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).expect("the folder is made");
+        let text = folder.join("notes.txt");
+        std::fs::write(&text, b"not a program").expect("the file is written");
+        assert_eq!(authenticode_signer(&text).expect("the signature is read"), None);
+        let _ = std::fs::remove_dir_all(&folder);
     }
 }

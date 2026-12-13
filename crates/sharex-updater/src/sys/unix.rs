@@ -173,6 +173,12 @@ pub fn launch_installer(path: &Path) -> Result<()> {
     Err(UpdaterError::State("the installer of a release can only be started on Windows".into()))
 }
 
+/// The Authenticode signer of a program. Authenticode is a Windows thing.
+pub fn authenticode_signer(path: &Path) -> Result<Option<crate::sys::AuthenticodeSigner>> {
+    let _ = path;
+    Err(UpdaterError::State("only Windows can verify an Authenticode signature".into()))
+}
+
 /// Exchanges two paths in one step.
 ///
 /// Only macOS can do this. The other systems have no such call, and a swap there is two renames, which is why

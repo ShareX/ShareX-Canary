@@ -306,6 +306,24 @@ pub fn launch_installer(path: &Path) -> Result<()> {
     platform::launch_installer(path)
 }
 
+/// Who signed a program with Authenticode: the subject and the issuer of the certificate it was signed with, as
+/// X.500 names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuthenticodeSigner {
+    /// The publisher the certificate was issued to.
+    pub subject: String,
+    /// The authority that issued the certificate.
+    pub issuer: String,
+}
+
+/// The signer of a Windows program, when its Authenticode signature verifies.
+///
+/// A program that carries no signature at all is `None`; a program whose signature does not verify (a changed
+/// file, a certificate Windows does not trust) is an error. Only Windows can tell, and the other systems refuse.
+pub fn authenticode_signer(path: &Path) -> Result<Option<AuthenticodeSigner>> {
+    platform::authenticode_signer(path)
+}
+
 /// Exchanges two paths in one step.
 ///
 /// Only macOS can do this: `renameatx_np` with `RENAME_SWAP` swaps the two names without a moment in which
