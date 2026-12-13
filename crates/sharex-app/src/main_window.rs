@@ -188,10 +188,30 @@ fn dev_mode_title(base: &str, elevated: bool) -> String {
     format!("{base} ({info})")
 }
 
+/// `ApplicationInfo.Dev`: whether this is a dev build, which the title and the startup log say. Every build is one
+/// except a release: the release workflow builds a release tag with `SHAREX_DEV=false`, as the C# workflow sets `Dev`
+/// to false for one.
+pub(crate) const DEV: bool = is_dev(option_env!("SHAREX_DEV"));
+
+/// Whether a build with `SHAREX_DEV` set to `value` is a dev build: unless it is `false`.
+const fn is_dev(value: Option<&str>) -> bool {
+    match value {
+        Some(value) => !matches!(value.as_bytes(), b"false"),
+        None => true,
+    }
+}
+
 /// The name and version part of [`title`], without what developer mode adds (`ApplicationInfo.Name` and
 /// `VersionText`); also the title before the app state exists.
 pub(crate) fn title_for(portable: bool) -> String {
-    let mut t = String::from("ShareX Rust 22.4 Dev");
+    title_with(DEV, portable)
+}
+
+fn title_with(dev: bool, portable: bool) -> String {
+    let mut t = String::from("ShareX Rust 22.4");
+    if dev {
+        t.push_str(" Dev");
+    }
     if portable {
         t.push_str(" Portable");
     }
@@ -1366,14 +1386,28 @@ pub(crate) fn monospace_font() -> &'static str {
 
 #[cfg(test)]
 mod title_tests {
-    use super::{build_name, dev_mode_title, title_for};
+    use super::{build_name, dev_mode_title, is_dev, title_with};
 
     #[test]
     fn developer_mode_adds_the_build_and_admin() {
-        let base = title_for(true);
+        let base = title_with(true, true);
         assert_eq!(base, "ShareX Rust 22.4 Dev Portable");
         assert_eq!(dev_mode_title(&base, false), format!("ShareX Rust 22.4 Dev Portable ({})", build_name()));
-        assert_eq!(dev_mode_title(&title_for(false), true), format!("ShareX Rust 22.4 Dev ({}, Admin)", build_name()));
+        assert_eq!(dev_mode_title(&title_with(true, false), true), format!("ShareX Rust 22.4 Dev ({}, Admin)", build_name()));
+    }
+
+    #[test]
+    fn a_release_build_has_no_dev_in_the_title() {
+        assert_eq!(title_with(false, false), "ShareX Rust 22.4");
+        assert_eq!(title_with(false, true), "ShareX Rust 22.4 Portable");
+    }
+
+    #[test]
+    fn only_sharex_dev_false_makes_a_release_build() {
+        assert!(is_dev(None));
+        assert!(is_dev(Some("")));
+        assert!(is_dev(Some("true")));
+        assert!(!is_dev(Some("false")));
     }
 }
 
