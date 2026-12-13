@@ -7,7 +7,10 @@ param(
     [switch]$SkipSetup,
     # Take Licenses\ThirdPartyNotices.txt from the prebuilt folder as it is instead of writing it: the release
     # workflow writes it where the Rust toolchain is and packages (and signs) in a job that has none.
-    [switch]$UsePrebuiltNotices
+    [switch]$UsePrebuiltNotices,
+    # Sign the setup and the uninstaller it carries with the ShareX certificate, through sign-file.ps1 as Inno Setup's
+    # sign tool. The release workflow's packaging job passes it once it has signed the executables.
+    [switch]$Sign
 )
 
 $ErrorActionPreference = "Stop"
@@ -169,13 +172,20 @@ try {
         }
 
         $issPath = Join-Path $PSScriptRoot "ShareX-setup.iss"
-        & $iscc.Source `
-            "/DPlatform=$Arch" `
-            "/DMyAppVersion=$Version" `
-            "/DMyAppReleaseDirectory=$stageDir" `
-            "/DMyAppOutputDirectory=$resolvedOutput" `
-            "/DMyAppRootDirectory=$repoRoot" `
-            $issPath
+        $isccArgs = @(
+            "/DPlatform=$Arch",
+            "/DMyAppVersion=$Version",
+            "/DMyAppReleaseDirectory=$stageDir",
+            "/DMyAppOutputDirectory=$resolvedOutput",
+            "/DMyAppRootDirectory=$repoRoot"
+        )
+        if ($Sign) {
+            # Inno Setup puts the quoted file name for $f and a quote for $q.
+            $signScript = Join-Path $PSScriptRoot "sign-file.ps1"
+            $isccArgs += '/Sartifact=pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $q' + $signScript + '$q $f'
+            $isccArgs += "/DSignSetup"
+        }
+        & $iscc.Source @isccArgs $issPath
         if ($LASTEXITCODE -ne 0) {
             throw "ISCC.exe failed with exit code $LASTEXITCODE"
         }

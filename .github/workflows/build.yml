@@ -307,27 +307,22 @@ jobs:
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
 
+      # When signing, Inno Setup signs the uninstaller it puts in the setup, then the setup, with the module the step
+      # above installed and the Azure login above (packaging/windows/sign-file.ps1).
       - name: Package portable zip and setup installer
         shell: pwsh
+        env:
+          SIGNING_ENDPOINT: ${{ vars.SIGNING_ENDPOINT }}
+          SIGNING_ACCOUNT_NAME: ${{ vars.SIGNING_ACCOUNT_NAME }}
+          CERTIFICATE_PROFILE_NAME: ${{ vars.CERTIFICATE_PROFILE_NAME }}
         run: |
           .\packaging\windows\package-windows.ps1 `
             -Arch "${{ matrix.arch }}" `
             -Version "${{ needs.prepare.outputs.version }}" `
             -PrebuiltDir "${{ env.PREBUILT }}" `
             -UsePrebuiltNotices `
+            -Sign:($env:SIGN -eq 'true') `
             -OutputDir "${{ runner.temp }}\package"
-
-      - name: Sign setup installer
-        if: env.SIGN == 'true'
-        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2
-        with:
-          endpoint: ${{ vars.SIGNING_ENDPOINT }}
-          signing-account-name: ${{ vars.SIGNING_ACCOUNT_NAME }}
-          certificate-profile-name: ${{ vars.CERTIFICATE_PROFILE_NAME }}
-          files: ${{ runner.temp }}\package\ShareX-${{ needs.prepare.outputs.version }}-setup-${{ matrix.arch }}.exe
-          file-digest: SHA256
-          timestamp-rfc3161: http://timestamp.acs.microsoft.com
-          timestamp-digest: SHA256
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
