@@ -149,7 +149,7 @@ pub(crate) fn command_line(args: impl IntoIterator<Item = OsString>) -> String {
 /// What `ApplicationDiagnostics.WriteStartupFlags` lists, each `true` when it applies to this run.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct StartupFlags {
-    /// `ApplicationInfo.Dev`: always, as the version says `Dev`.
+    /// `ApplicationInfo.Dev` ([`crate::main_window::DEV`]): every build except a release.
     pub dev: bool,
     /// `-multi` or `-m`.
     pub multi_instance: bool,
@@ -184,7 +184,7 @@ pub(crate) fn flags_line(f: StartupFlags) -> Option<String> {
 /// Writes the `Flags:` line for this run (`Program.Run` writes it after creating the application folders).
 pub(crate) fn write_flags(options: &crate::StartOptions, paths: &AppPaths) {
     let flags = StartupFlags {
-        dev: true,
+        dev: crate::main_window::DEV,
         multi_instance: options.commands.iter().any(|c| c.is_command && (c.check_command("multi") || c.check_command("m"))),
         portable: paths.portable,
         silent_run: options.silent,
