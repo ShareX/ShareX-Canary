@@ -675,8 +675,8 @@ fn oauth1_card(page: &'static str, photobucket: bool, ui: &Entity<DestinationUiS
 }
 
 fn open_oauth1_page(ui: &Entity<DestinationUiState>, page: &'static str, cx: &mut App) {
-    let config = &AppState::get(cx).uploaders;
-    let Some(mut info) = signed_out_v1(config.flickr_oauth_info.as_ref()) else {
+    // `UploaderOAuthClientFactory.CreateFlickr`.
+    let Some(mut info) = api_keys::oauth1_info("Flickr") else {
         return report(ui, page, tr(s::DestinationSettings_Authorization_failed), Some(false), cx);
     };
     let pending = ui.clone();
