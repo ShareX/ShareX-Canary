@@ -188,6 +188,12 @@ jobs:
           prefix-key: v2-release-${{ matrix.target }}-${{ needs.prepare.outputs.profile }}
           save-if: false
 
+      - name: Set API keys
+        shell: pwsh
+        env:
+          API_KEYS: ${{ secrets.API_KEYS }}
+        run: ./scripts/api-keys-env.ps1
+
       - name: Build Windows binaries
         shell: pwsh
         run: |
@@ -375,6 +381,12 @@ jobs:
           prefix-key: v2-release-${{ matrix.target }}-${{ needs.prepare.outputs.profile }}
           save-if: false
 
+      - name: Set API keys
+        shell: pwsh
+        env:
+          API_KEYS: ${{ secrets.API_KEYS }}
+        run: ./scripts/api-keys-env.ps1
+
       - name: Build macOS binaries
         shell: bash
         run: |
@@ -516,6 +528,12 @@ jobs:
         with:
           prefix-key: v2-release-${{ steps.target.outputs.target }}-${{ needs.prepare.outputs.profile }}
           save-if: false
+
+      - name: Set API keys
+        shell: pwsh
+        env:
+          API_KEYS: ${{ secrets.API_KEYS }}
+        run: ./scripts/api-keys-env.ps1
 
       - name: Build Linux binaries
         run: |
