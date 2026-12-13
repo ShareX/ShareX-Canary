@@ -36,47 +36,55 @@ fn authorized(id: &str) -> OAuth2Info {
     info
 }
 
+/// Disconnect removes the whole account, client included, as C# sets it to `null`.
 #[test]
-fn disconnect_drops_the_tokens_and_keeps_the_client() {
-    let info = authorized("client-id");
-    assert!(info.is_authorized());
-    let out = signed_out(Some(&info)).unwrap();
-    assert!(!out.is_authorized());
-    assert_eq!((out.client_id.as_str(), out.client_secret.as_str()), ("client-id", "client-secret"));
-    assert!(signed_out(None).is_none());
-    assert!(signed_out(Some(&OAuth2Info::new(String::new(), String::new()))).is_none());
+fn disconnect_removes_the_account() {
+    let mut config = UploadersConfig {
+        dropbox_oauth2_info: Some(authorized("client-id")),
+        google_drive_oauth2_info: Some(authorized("google-id")),
+        google_drive_user_info: Some(OAuthUserInfo { name: "someone".into(), ..Default::default() }),
+        ..Default::default()
+    };
+    let mut flickr = OAuthInfo::new("consumer", "consumer-secret");
+    flickr.user_token = "token".into();
+    flickr.user_secret = "secret".into();
+    config.flickr_oauth_info = Some(flickr);
+
+    disconnect_code(CodeProvider::Dropbox, &mut config);
+    disconnect_google(GoogleProvider::Drive, &mut config);
+    disconnect_flickr(&mut config);
+    assert!(config.dropbox_oauth2_info.is_none());
+    assert!(config.google_drive_oauth2_info.is_none() && config.google_drive_user_info.is_none());
+    assert!(config.flickr_oauth_info.is_none());
 }
 
+/// The providers sign in with ShareX's own client, by the C# factory's pairs.
 #[test]
-fn disconnect_of_an_oauth1_account_keeps_the_consumer() {
-    let mut info = OAuthInfo::new("consumer", "consumer-secret");
-    info.user_token = "token".into();
-    info.user_secret = "secret".into();
-    let out = signed_out_v1(Some(&info)).unwrap();
-    assert!(!out.is_authorized());
-    assert_eq!(out.consumer_key, "consumer");
+fn a_sign_in_uses_the_built_in_client() {
+    for provider in [CodeProvider::Imgur, CodeProvider::Gist, CodeProvider::Dropbox, CodeProvider::OneDrive, CodeProvider::Box, CodeProvider::Bitly] {
+        let expected = api_keys::oauth2_client(provider.uploader()).map(|(id, secret)| (id.to_string(), secret.to_string()));
+        assert_eq!(provider.client(), expected, "{provider:?}");
+    }
+    for provider in [GoogleProvider::Drive, GoogleProvider::YouTube, GoogleProvider::CloudStorage] {
+        assert_eq!(provider.client(), api_keys::oauth2_client("GoogleDrive").map(|(id, s)| (id.to_string(), s.to_string())));
+    }
 }
 
 #[test]
 fn a_sign_in_without_a_client_reports_authorization_failed() {
-    let config = UploadersConfig::default();
     for provider in [CodeProvider::Imgur, CodeProvider::Gist, CodeProvider::Dropbox, CodeProvider::OneDrive, CodeProvider::Box, CodeProvider::Bitly] {
-        let Err(e) = begin_code(provider, &config) else { panic!("{provider:?} began without a client") };
+        let Err(e) = begin_code_with(provider, None) else { panic!("{provider:?} began without a client") };
         assert_eq!(e, tr(s::DestinationSettings_Authorization_failed), "{provider:?}");
     }
 }
 
 #[test]
-fn a_sign_in_opens_the_providers_page_with_the_accounts_client() {
-    let config = UploadersConfig {
-        dropbox_oauth2_info: Some(OAuth2Info::new("dropbox-client", "s")),
-        bitly_oauth2_info: Some(OAuth2Info::new("bitly-client", "s")),
-        ..Default::default()
-    };
-    let (pending, url) = begin_code(CodeProvider::Dropbox, &config).unwrap();
+fn a_sign_in_opens_the_providers_page_with_the_client() {
+    let client = |id: &str| Some((id.to_string(), "s".to_string()));
+    let (pending, url) = begin_code_with(CodeProvider::Dropbox, client("dropbox-client")).unwrap();
     assert!(matches!(pending, Pending::Code(_)));
     assert!(url.contains("dropbox-client"), "{url}");
-    let (pending, url) = begin_code(CodeProvider::Bitly, &config).unwrap();
+    let (pending, url) = begin_code_with(CodeProvider::Bitly, client("bitly-client")).unwrap();
     assert!(matches!(pending, Pending::Bitly(_)));
     assert!(url.contains("bitly-client"), "{url}");
 }
@@ -108,17 +116,6 @@ fn a_signed_in_account_survives_save_and_reload() {
     assert!(loaded.dropbox_oauth2_info.as_ref().is_some_and(OAuth2Info::is_authorized));
     assert!(loaded.youtube_oauth2_info.as_ref().is_some_and(OAuth2Info::is_authorized));
     assert_eq!(loaded.youtube_user_info.as_ref().map(|u| u.name.as_str()), Some("Example"));
-}
-
-/// C# signs the three Google accounts in with one client: an account without one uses another's.
-#[test]
-fn a_google_account_uses_another_google_accounts_client() {
-    let mut config = UploadersConfig::default();
-    assert!(GoogleProvider::Drive.client(&config).is_none());
-    config.youtube_oauth2_info = Some(OAuth2Info::new("google-client", "s"));
-    assert_eq!(GoogleProvider::Drive.client(&config).map(|c| c.0), Some("google-client".into()));
-    config.google_drive_oauth2_info = Some(OAuth2Info::new("drive-client", "s"));
-    assert_eq!(GoogleProvider::Drive.client(&config).map(|c| c.0), Some("drive-client".into()));
 }
 
 #[test]
