@@ -265,6 +265,28 @@ jobs:
           name: windows-build-${{ matrix.arch }}
           path: prebuilt
 
+      # FFmpeg for screen recording and the video tools: BtbN's latest GPL build of FFmpeg 9.1, as the C# release ships.
+      # ffmpeg.exe goes next to sharex.exe, where resolve_ffmpeg_path finds it, and is signed below with ShareX's
+      # executables; its licence goes into Licenses\. The archive is only unpacked here, nothing in it is run.
+      - name: Download FFmpeg
+        shell: pwsh
+        env:
+          FFMPEG_VERSION: "9.1"
+        run: |
+          $platform = if ("${{ matrix.arch }}" -eq "arm64") { "winarm64" } else { "win64" }
+          $name = "ffmpeg-n$env:FFMPEG_VERSION-latest-$platform-gpl-$env:FFMPEG_VERSION"
+          $archive = Join-Path $env:RUNNER_TEMP "$name.zip"
+          $extract = Join-Path $env:RUNNER_TEMP "ffmpeg"
+          Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/$name.zip" -OutFile $archive
+          Expand-Archive -LiteralPath $archive -DestinationPath $extract -Force
+          foreach ($file in @("bin\ffmpeg.exe", "LICENSE.txt")) {
+            if (-not (Test-Path -LiteralPath (Join-Path $extract "$name\$file") -PathType Leaf)) {
+              throw "$file was not found in $name.zip"
+            }
+          }
+          Copy-Item -LiteralPath (Join-Path $extract "$name\bin\ffmpeg.exe") -Destination (Join-Path $env:PREBUILT "ffmpeg.exe") -Force
+          Copy-Item -LiteralPath (Join-Path $extract "$name\LICENSE.txt") -Destination (Join-Path $env:PREBUILT "Licenses\FFmpeg_license.txt") -Force
+
       # ONNX Runtime and DirectML come from Microsoft's NuGet packages with Microsoft's own signature. They are shipped
       # as they are: the ShareX certificate signs ShareX's executables only, and a library that has lost Microsoft's
       # signature, or never had it, does not go into a release.
@@ -309,7 +331,7 @@ jobs:
           signing-account-name: ${{ vars.SIGNING_ACCOUNT_NAME }}
           certificate-profile-name: ${{ vars.CERTIFICATE_PROFILE_NAME }}
           files-folder: ${{ env.PREBUILT }}
-          files-folder-filter: sharex*.exe
+          files-folder-filter: sharex*.exe,ffmpeg.exe
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256

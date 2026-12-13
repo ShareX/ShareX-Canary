@@ -98,6 +98,14 @@ try {
     Copy-Item -LiteralPath (Join-Path $resolvedPrebuilt "sharex.exe") -Destination (Join-Path $stageDir "sharex.exe") -Force
     Copy-Item -LiteralPath (Join-Path $resolvedPrebuilt "sharex-trigger.exe") -Destination (Join-Path $stageDir "sharex-trigger.exe") -Force
     Copy-Item -LiteralPath (Join-Path $resolvedPrebuilt "sharex-native-messaging-host.exe") -Destination (Join-Path $stageDir "sharex-native-messaging-host.exe") -Force
+    # FFmpeg for recording and the video tools, put in the prebuilt folder by the release workflow (its licence comes
+    # with the Licenses folder). A local package without it records with the FFmpeg the user sets up.
+    $ffmpegPath = Join-Path $resolvedPrebuilt "ffmpeg.exe"
+    if (Test-Path -LiteralPath $ffmpegPath -PathType Leaf) {
+        Copy-Item -LiteralPath $ffmpegPath -Destination (Join-Path $stageDir "ffmpeg.exe") -Force
+    } else {
+        Write-Warning "No ffmpeg.exe in $resolvedPrebuilt; the package will not include FFmpeg."
+    }
 
     Get-ChildItem -Path $resolvedPrebuilt -Filter "*.dll" -File | ForEach-Object {
         Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $stageDir $_.Name) -Force
