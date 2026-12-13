@@ -21,6 +21,8 @@ fn the_account_cards_are_on_the_csharp_pages() {
     let Some(csharp) = legacy_source("ShareX.UploadersLib/Presentation/DestinationSettings/DestinationSettingsAccounts.cs") else { return };
     let rust = include_str!("destination_accounts.rs");
     let mut expected = arms(&csharp, "public Control? Build(string pageId)", "_ => null");
+    // Photobucket is removed (D093).
+    expected.retain(|id| id != "photobucket");
     let mut actual = arms(rust, "pub(crate) fn card(", "_ => return None");
     expected.sort();
     actual.sort();
@@ -126,21 +128,6 @@ fn a_mega_disconnect_drops_the_session() {
 }
 
 #[test]
-fn photobucket_disconnect_purges_oauth_consumer_secret_and_account_info() {
-    let mut oauth = OAuthInfo::new("consumer-key", "consumer-secret");
-    oauth.user_token = "user-token".into();
-    oauth.user_secret = "user-secret".into();
-    let mut config = UploadersConfig {
-        photobucket_oauth_info: Some(oauth),
-        photobucket_account_info: Some(Default::default()),
-        ..Default::default()
-    };
-    disconnect_photobucket(&mut config);
-    assert!(config.photobucket_oauth_info.is_none());
-    assert!(config.photobucket_account_info.is_none());
-}
-
-#[test]
 fn oauth1_verifier_rejects_empty_code_and_trims_valid_code() {
     let info = OAuthInfo::new("ck", "cs");
     assert!(take_oauth1_verifier(Some(Pending::OAuth1(info.clone())), "").is_none());
@@ -214,12 +201,6 @@ fn mega_login_and_provider_disconnects_purge_unreadable_legacy_secret_blobs() {
         "MegaPassword": "$DPAPIEncrypted$bWVnYV9wd19ibG9i",
         "MegaSessionID": "$DPAPIEncrypted$bWVnYV9zaWRfYmxvYg==",
         "MegaMasterKey": "$DPAPIEncrypted$bWVnYV9ta19ibG9i",
-        "PhotobucketOAuthInfo": {
-            "ConsumerKey": "pb-ck",
-            "ConsumerSecret": "pb-cs",
-            "UserToken": "pb-ut",
-            "UserSecret": "$DPAPIEncrypted$cGJfdXNlcl9zZWNyZXQ="
-        },
         "FlickrOAuthInfo": {
             "ConsumerKey": "fl-ck",
             "ConsumerSecret": "fl-cs",
@@ -255,7 +236,6 @@ fn mega_login_and_provider_disconnects_purge_unreadable_legacy_secret_blobs() {
     );
     assert!(sharex_uploaders::legacy_secrets::refusal(&config, "Mega").is_none());
 
-    disconnect_photobucket(&mut config);
     disconnect_flickr(&mut config);
     disconnect_code(CodeProvider::Dropbox, &mut config);
     disconnect_google(GoogleProvider::Drive, &mut config);
@@ -266,13 +246,11 @@ fn mega_login_and_provider_disconnects_purge_unreadable_legacy_secret_blobs() {
         "bWVnYV9wd19ibG9i",
         "bWVnYV9zaWRfYmxvYg==",
         "bWVnYV9ta19ibG9i",
-        "cGJfdXNlcl9zZWNyZXQ=",
         "ZmxfdXNlcl9zZWNyZXQ=",
         "ZGJfYWNjZXNzX2Jsb2I=",
         "ZGJfcmVmcmVzaF9ibG9i",
         "Z2RfYWNjZXNzX2Jsb2I=",
         "Z2RfcmVmcmVzaF9ibG9i",
-        "pb-cs",
     ] {
         assert!(!saved_text.contains(old_blob), "stale secret {old_blob} survived save:\n{saved_text}");
     }
