@@ -13,6 +13,9 @@ use std::sync::{Mutex, OnceLock};
 
 use anyhow::anyhow;
 
+#[cfg(windows)]
+mod signature;
+
 /// The process's ONNX Runtime environment, built on first use. Built under a lock, so two first callers cannot race;
 /// a failed load or build is tried again next time.
 pub fn environment() -> anyhow::Result<&'static ort::environment::Environment> {
@@ -26,6 +29,12 @@ pub fn environment() -> anyhow::Result<&'static ort::environment::Environment> {
         return Ok(environment);
     }
     let path = library_path();
+    // On Windows the libraries must carry Microsoft's signature before any of their code runs (see `signature.rs`). A
+    // debug build that `ORT_DYLIB_PATH` points at a developer's own, unsigned build of the library loads it as it is.
+    #[cfg(windows)]
+    if !(cfg!(debug_assertions) && std::env::var_os("ORT_DYLIB_PATH").is_some_and(|p| !p.is_empty())) {
+        signature::check_libraries(&path)?;
+    }
     if !path.is_file() {
         return Err(anyhow!("ONNX Runtime is missing: {} was not found.", path.display()));
     }
