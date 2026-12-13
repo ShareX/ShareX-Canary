@@ -57,26 +57,30 @@ fn disconnect_of_an_oauth1_account_keeps_the_consumer() {
     assert_eq!(out.consumer_key, "consumer");
 }
 
+/// The providers sign in with ShareX's own client, by the C# factory's pairs.
+#[test]
+fn a_sign_in_uses_the_built_in_client() {
+    for provider in [CodeProvider::Imgur, CodeProvider::Gist, CodeProvider::Dropbox, CodeProvider::OneDrive, CodeProvider::Box, CodeProvider::Bitly] {
+        let expected = api_keys::oauth2_client(provider.uploader()).map(|(id, secret)| (id.to_string(), secret.to_string()));
+        assert_eq!(provider.client(), expected, "{provider:?}");
+    }
+}
+
 #[test]
 fn a_sign_in_without_a_client_reports_authorization_failed() {
-    let config = UploadersConfig::default();
     for provider in [CodeProvider::Imgur, CodeProvider::Gist, CodeProvider::Dropbox, CodeProvider::OneDrive, CodeProvider::Box, CodeProvider::Bitly] {
-        let Err(e) = begin_code(provider, &config) else { panic!("{provider:?} began without a client") };
+        let Err(e) = begin_code_with(provider, None) else { panic!("{provider:?} began without a client") };
         assert_eq!(e, tr(s::DestinationSettings_Authorization_failed), "{provider:?}");
     }
 }
 
 #[test]
-fn a_sign_in_opens_the_providers_page_with_the_accounts_client() {
-    let config = UploadersConfig {
-        dropbox_oauth2_info: Some(OAuth2Info::new("dropbox-client", "s")),
-        bitly_oauth2_info: Some(OAuth2Info::new("bitly-client", "s")),
-        ..Default::default()
-    };
-    let (pending, url) = begin_code(CodeProvider::Dropbox, &config).unwrap();
+fn a_sign_in_opens_the_providers_page_with_the_client() {
+    let client = |id: &str| Some((id.to_string(), "s".to_string()));
+    let (pending, url) = begin_code_with(CodeProvider::Dropbox, client("dropbox-client")).unwrap();
     assert!(matches!(pending, Pending::Code(_)));
     assert!(url.contains("dropbox-client"), "{url}");
-    let (pending, url) = begin_code(CodeProvider::Bitly, &config).unwrap();
+    let (pending, url) = begin_code_with(CodeProvider::Bitly, client("bitly-client")).unwrap();
     assert!(matches!(pending, Pending::Bitly(_)));
     assert!(url.contains("bitly-client"), "{url}");
 }

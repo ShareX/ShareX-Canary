@@ -69,6 +69,11 @@ impl CodeProvider {
         }
     }
 
+    /// ShareX's own client of this provider, if this build has one.
+    fn client(self) -> Option<(String, String)> {
+        api_keys::oauth2_client(self.uploader()).map(|(id, secret)| (id.to_string(), secret.to_string()))
+    }
+
     /// The uploader id [`instance_oauth`] knows; bit.ly has its own code exchange.
     fn uploader(self) -> &'static str {
         match self {
@@ -432,9 +437,14 @@ fn code_card(page: &'static str, provider: CodeProvider, ui: &Entity<Destination
     )
 }
 
-/// The pending sign-in of a pasted-code provider and the page to open, from the client the account holds.
-pub(crate) fn begin_code(provider: CodeProvider, config: &UploadersConfig) -> Result<(Pending, String), String> {
-    let client = client_of(provider.account_ref(config)).ok_or_else(|| tr(s::DestinationSettings_Authorization_failed).to_string())?;
+/// The pending sign-in of a pasted-code provider and the page to open, with ShareX's own client (`createInfo()`).
+pub(crate) fn begin_code(provider: CodeProvider) -> Result<(Pending, String), String> {
+    begin_code_with(provider, provider.client())
+}
+
+/// [`begin_code`] with the given client; `None` reports "Authorization failed".
+pub(crate) fn begin_code_with(provider: CodeProvider, client: Option<(String, String)>) -> Result<(Pending, String), String> {
+    let client = client.ok_or_else(|| tr(s::DestinationSettings_Authorization_failed).to_string())?;
     if provider == CodeProvider::Bitly {
         let url = shorteners::bitly_authorization_url(&client.0);
         return Ok((Pending::Bitly(OAuth2Info::new(client.0, client.1)), url));
@@ -446,7 +456,7 @@ pub(crate) fn begin_code(provider: CodeProvider, config: &UploadersConfig) -> Re
 }
 
 fn open_code_page(ui: &Entity<DestinationUiState>, page: &'static str, provider: CodeProvider, cx: &mut App) {
-    match begin_code(provider, &AppState::get(cx).uploaders) {
+    match begin_code(provider) {
         Ok((pending, url)) => {
             ui.update(cx, |ui, _| {
                 ui.restart(page);
