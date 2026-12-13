@@ -2,8 +2,9 @@
 //!
 //! The keys are built in at compile time from the `SHAREX_*` environment variables, as C# builds them in from
 //! `APIKeysLocal.cs`. The release workflow sets the variables from the `API_KEYS` secret
-//! (`scripts/api-keys-env.ps1`). A build without them has empty keys, as a C# build without `APIKeysLocal.cs` does: the
-//! services that need one then fail to sign in or upload.
+//! (`scripts/api-keys-env.ps1`); a local build takes them from `api-keys/APIKeysLocal.env`, which git ignores, as it
+//! does `APIKeysLocal.cs` (`build.rs`). A build without them has empty keys, as a C# build without `APIKeysLocal.cs`
+//! does: the services that need one then fail to sign in or upload.
 
 use crate::oauth::{OAuth2Info, OAuthInfo};
 
@@ -107,5 +108,17 @@ mod tests {
         let script = names(include_str!("../../../scripts/api-keys-env.ps1"));
         assert_eq!(rust.len(), 22, "{rust:?}");
         assert_eq!(script, rust);
+    }
+
+    /// The example of `APIKeysLocal.env` lists exactly the keys this module reads, so a copy of it leaves none out.
+    #[test]
+    fn the_local_example_lists_every_key() {
+        let rust = names(include_str!("api_keys.rs"));
+        let example: BTreeSet<&str> = include_str!("../api-keys/APIKeysExample.env")
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .filter_map(|line| line.split_once('=').map(|(name, _)| name.trim()))
+            .collect();
+        assert_eq!(example, rust);
     }
 }
