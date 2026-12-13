@@ -4,7 +4,10 @@ param(
     [string]$Version = "",
     [string]$PrebuiltDir = "",
     [string]$OutputDir = "Output",
-    [switch]$SkipSetup
+    [switch]$SkipSetup,
+    # Take Licenses\ThirdPartyNotices.txt from the prebuilt folder as it is instead of writing it: the release
+    # workflow writes it where the Rust toolchain is and packages (and signs) in a job that has none.
+    [switch]$UsePrebuiltNotices
 )
 
 $ErrorActionPreference = "Stop"
@@ -64,15 +67,22 @@ if (-not (Test-Path -LiteralPath $ijgNotice -PathType Leaf)) {
 
 # Every crate's and other third-party notice is written from Cargo.lock into the staged Licenses folder (#1354). Each
 # candidate is tried, because `python` and `python3` can be the Microsoft Store's stub, which only opens the Store.
-$python = @(@("py", "-3"), @("python3"), @("python")) | Where-Object {
-    $exe = $_[0]
-    $pyArgs = @($_ | Select-Object -Skip 1)
-    (Get-Command $exe -ErrorAction SilentlyContinue) -and $(try { & $exe @pyArgs --version *> $null; $LASTEXITCODE -eq 0 } catch { $false })
-} | Select-Object -First 1
-if (-not $python) {
-    throw "Python 3 is needed to write the third-party notices (scripts/third-party-notices.py)"
+if ($UsePrebuiltNotices) {
+    $prebuiltNotices = Join-Path $resolvedPrebuilt "Licenses\ThirdPartyNotices.txt"
+    if (-not (Test-Path -LiteralPath $prebuiltNotices -PathType Leaf)) {
+        throw "Missing $prebuiltNotices (-UsePrebuiltNotices takes the notices the build wrote)"
+    }
+} else {
+    $python = @(@("py", "-3"), @("python3"), @("python")) | Where-Object {
+        $exe = $_[0]
+        $pyArgs = @($_ | Select-Object -Skip 1)
+        (Get-Command $exe -ErrorAction SilentlyContinue) -and $(try { & $exe @pyArgs --version *> $null; $LASTEXITCODE -eq 0 } catch { $false })
+    } | Select-Object -First 1
+    if (-not $python) {
+        throw "Python 3 is needed to write the third-party notices (scripts/third-party-notices.py)"
+    }
+    $noticesScript = Join-Path $repoRoot "scripts\third-party-notices.py"
 }
-$noticesScript = Join-Path $repoRoot "scripts\third-party-notices.py"
 
 New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
 $resolvedOutput = (Resolve-Path $OutputDir).Path
@@ -90,10 +100,13 @@ try {
         Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $stageDir $_.Name) -Force
     }
     Copy-Item -LiteralPath (Join-Path $resolvedPrebuilt "Licenses") -Destination (Join-Path $stageDir "Licenses") -Recurse -Force
-    $pythonArgs = @($python | Select-Object -Skip 1)
-    & $python[0] @pythonArgs $noticesScript --output (Join-Path $stageDir "Licenses\ThirdPartyNotices.txt")
-    if ($LASTEXITCODE -ne 0) {
-        throw "scripts/third-party-notices.py failed"
+    # With -UsePrebuiltNotices the notices came with the Licenses folder copied above.
+    if (-not $UsePrebuiltNotices) {
+        $pythonArgs = @($python | Select-Object -Skip 1)
+        & $python[0] @pythonArgs $noticesScript --output (Join-Path $stageDir "Licenses\ThirdPartyNotices.txt")
+        if ($LASTEXITCODE -ne 0) {
+            throw "scripts/third-party-notices.py failed"
+        }
     }
 
     foreach ($manifest in @("host-manifest-chrome.json", "host-manifest-firefox.json")) {

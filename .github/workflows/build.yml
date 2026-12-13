@@ -48,18 +48,26 @@ jobs:
       profile: ${{ steps.meta.outputs.profile }}
       prerelease: ${{ steps.meta.outputs.prerelease }}
       is_tag: ${{ steps.meta.outputs.is_tag }}
+      # Whether the Windows binaries are signed in this run: only for a release tag, and only once the signing account
+      # is set up (the repository variable SIGNING_ENDPOINT; the Azure IDs are secrets of the windows-signing
+      # environment). A run started by hand never signs, whatever branch it runs on.
+      sign_windows: ${{ steps.meta.outputs.is_tag == 'true' && vars.SIGNING_ENDPOINT != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 1
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
 
       - name: Check third-party notices can be written
         run: python3 scripts/third-party-notices.py --check
 
       - id: meta
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           cargo_version="$(python3 - <<'PY'
           import re
@@ -83,6 +91,13 @@ jobs:
             tag_ver="${GITHUB_REF_NAME#v}"
             if [[ "$tag_ver" != "$cargo_version" && "${tag_ver%%-*}" != "$cargo_version" ]]; then
               echo "Error: tag '${GITHUB_REF_NAME}' does not match Cargo.toml [workspace.package] version '$cargo_version'." >&2
+              exit 1
+            fi
+            # A release is built only from a commit that is on rust: a tag can be pushed on any commit, and the
+            # build of a tag is the one that gets signed. "identical" or "behind" means rust holds the commit.
+            on_rust="$(gh api "repos/${GITHUB_REPOSITORY}/compare/rust...${GITHUB_SHA}" --jq .status)"
+            if [[ "$on_rust" != "identical" && "$on_rust" != "behind" ]]; then
+              echo "Error: tag '${GITHUB_REF_NAME}' points at ${GITHUB_SHA}, which is not on rust ($on_rust)." >&2
               exit 1
             fi
             version="$tag_ver"
@@ -123,10 +138,8 @@ jobs:
             target: aarch64-pc-windows-msvc
             linker_env: CARGO_TARGET_AARCH64_PC_WINDOWS_MSVC_LINKER
             runner: windows-latest
-    env:
-      HAS_AZURE_SIGNING: ${{ secrets.AZURE_CLIENT_ID != '' && vars.SIGNING_ENDPOINT != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 1
 
@@ -138,8 +151,9 @@ jobs:
             try { Add-MpPreference -ExclusionPath $p -ErrorAction SilentlyContinue } catch {}
           }
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: stable
           targets: ${{ matrix.target }}
 
       - name: Configure lld-link linker
@@ -157,18 +171,22 @@ jobs:
             Write-Host "lld-link.exe not found; falling back to MSVC link.exe"
           }
 
+      # A release tag builds from nothing that another run left behind: a cache can be written by any workflow run on
+      # rust, and what a release builds is what gets signed. Runs by hand keep the caches.
       - name: Cache ONNX Runtime binaries
-        uses: actions/cache@v4
+        if: needs.prepare.outputs.is_tag != 'true'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/AppData/Local/sharex-build/onnxruntime
           key: onnxruntime-Windows-${{ matrix.arch }}-${{ hashFiles('crates/sharex-onnx/build.rs') }}
           restore-keys: |
             onnxruntime-Windows-${{ matrix.arch }}-
 
-      - uses: Swatinem/rust-cache@v2
+      - if: needs.prepare.outputs.is_tag != 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           prefix-key: v2-release-${{ matrix.target }}-${{ needs.prepare.outputs.profile }}
-          save-if: ${{ github.event_name == 'push' }}
+          save-if: false
 
       - name: Build Windows binaries
         shell: pwsh
@@ -182,6 +200,62 @@ jobs:
           & "target\${{ matrix.target }}\${{ needs.prepare.outputs.profile }}\sharex.exe" --version
           & "target\${{ matrix.target }}\${{ needs.prepare.outputs.profile }}\sharex-trigger.exe" --version
 
+      # The notices are written from Cargo.lock with `cargo metadata`, so they are written here, where the toolchain is,
+      # and the packaging job (which has no toolchain and runs no build) takes them as they are.
+      - name: Write third-party notices
+        shell: pwsh
+        run: |
+          python scripts/third-party-notices.py --output "target\${{ matrix.target }}\${{ needs.prepare.outputs.profile }}\Licenses\ThirdPartyNotices.txt"
+          if ($LASTEXITCODE -ne 0) { throw "scripts/third-party-notices.py failed" }
+
+      # Unsigned: the binaries are signed in the packaging job, which builds nothing.
+      - name: Upload Windows build
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-build-${{ matrix.arch }}
+          path: |
+            target/${{ matrix.target }}/${{ needs.prepare.outputs.profile }}/sharex.exe
+            target/${{ matrix.target }}/${{ needs.prepare.outputs.profile }}/sharex-trigger.exe
+            target/${{ matrix.target }}/${{ needs.prepare.outputs.profile }}/sharex-native-messaging-host.exe
+            target/${{ matrix.target }}/${{ needs.prepare.outputs.profile }}/*.dll
+            target/${{ matrix.target }}/${{ needs.prepare.outputs.profile }}/host-manifest-*.json
+            target/${{ matrix.target }}/${{ needs.prepare.outputs.profile }}/ShareX_File_Icon.ico
+            target/${{ matrix.target }}/${{ needs.prepare.outputs.profile }}/Licenses/
+            target/${{ matrix.target }}/${{ needs.prepare.outputs.profile }}/Models/
+          if-no-files-found: error
+          retention-days: 3
+
+  # Signs and packages the Windows build. This is the only job that can reach the code signing account: it runs in the
+  # windows-signing environment (reviewers approve each run, and only release tags may deploy to it), the Azure
+  # federated credential trusts that environment alone, and the job compiles nothing, restores no cache and runs no
+  # code of the crates: a build script of a dependency never runs where the signing credential is.
+  windows-package:
+    name: Windows package (${{ matrix.arch }})
+    needs: [prepare, windows]
+    runs-on: windows-latest
+    environment: ${{ needs.prepare.outputs.sign_windows == 'true' && 'windows-signing' || '' }}
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+    env:
+      SIGN: ${{ needs.prepare.outputs.sign_windows }}
+      PREBUILT: ${{ github.workspace }}\prebuilt
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Download Windows build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: windows-build-${{ matrix.arch }}
+          path: prebuilt
+
       - name: Ensure Inno Setup 6 is installed
         shell: pwsh
         run: |
@@ -191,21 +265,21 @@ jobs:
           }
 
       - name: Azure login
-        if: env.HAS_AZURE_SIGNING == 'true'
-        uses: azure/login@v3
+        if: env.SIGN == 'true'
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Sign Windows binaries
-        if: env.HAS_AZURE_SIGNING == 'true'
-        uses: azure/artifact-signing-action@v2
+        if: env.SIGN == 'true'
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2
         with:
           endpoint: ${{ vars.SIGNING_ENDPOINT }}
           signing-account-name: ${{ vars.SIGNING_ACCOUNT_NAME }}
           certificate-profile-name: ${{ vars.CERTIFICATE_PROFILE_NAME }}
-          files-folder: ${{ github.workspace }}\target\${{ matrix.target }}\${{ needs.prepare.outputs.profile }}
+          files-folder: ${{ env.PREBUILT }}
           files-folder-filter: sharex*.exe,DirectML.dll
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
@@ -217,12 +291,13 @@ jobs:
           .\packaging\windows\package-windows.ps1 `
             -Arch "${{ matrix.arch }}" `
             -Version "${{ needs.prepare.outputs.version }}" `
-            -PrebuiltDir "target\${{ matrix.target }}\${{ needs.prepare.outputs.profile }}" `
+            -PrebuiltDir "${{ env.PREBUILT }}" `
+            -UsePrebuiltNotices `
             -OutputDir "${{ runner.temp }}\package"
 
       - name: Sign setup installer
-        if: env.HAS_AZURE_SIGNING == 'true'
-        uses: azure/artifact-signing-action@v2
+        if: env.SIGN == 'true'
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2
         with:
           endpoint: ${{ vars.SIGNING_ENDPOINT }}
           signing-account-name: ${{ vars.SIGNING_ACCOUNT_NAME }}
@@ -233,7 +308,7 @@ jobs:
           timestamp-digest: SHA256
 
       - name: Upload Windows artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ShareX-${{ needs.prepare.outputs.version }}-windows-${{ matrix.arch }}
           path: |
@@ -259,26 +334,30 @@ jobs:
       MACOS_NOTARY_TIMEOUT: 14400
       MACOSX_DEPLOYMENT_TARGET: "13.4"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 1
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: stable
           targets: ${{ matrix.target }}
 
+      # As on Windows: a release tag builds without caches.
       - name: Cache ONNX Runtime binaries
-        uses: actions/cache@v4
+        if: needs.prepare.outputs.is_tag != 'true'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/Library/Caches/sharex-build/onnxruntime
           key: onnxruntime-macOS-${{ matrix.arch }}-${{ hashFiles('crates/sharex-onnx/build.rs') }}
           restore-keys: |
             onnxruntime-macOS-${{ matrix.arch }}-
 
-      - uses: Swatinem/rust-cache@v2
+      - if: needs.prepare.outputs.is_tag != 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           prefix-key: v2-release-${{ matrix.target }}-${{ needs.prepare.outputs.profile }}
-          save-if: ${{ github.event_name == 'push' }}
+          save-if: false
 
       - name: Build macOS binaries
         shell: bash
@@ -329,7 +408,7 @@ jobs:
           "$RUNNER_TEMP/app/ShareX.app/Contents/MacOS/sharex-trigger" --version
 
       - name: Upload macOS artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ShareX-${{ needs.prepare.outputs.version }}-macos-${{ matrix.arch }}
           path: |
@@ -355,7 +434,7 @@ jobs:
     env:
       HAS_LINUX_GPG_KEY: ${{ secrets.LINUX_GPG_KEY != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 1
 
@@ -401,22 +480,26 @@ jobs:
           echo "${{ steps.target.outputs.linker_env }}=clang" >> "$GITHUB_ENV"
           echo "RUSTFLAGS=-C link-arg=-fuse-ld=mold" >> "$GITHUB_ENV"
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: stable
           targets: ${{ steps.target.outputs.target }}
 
+      # As on Windows: a release tag builds without caches.
       - name: Cache ONNX Runtime binaries
-        uses: actions/cache@v4
+        if: needs.prepare.outputs.is_tag != 'true'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/sharex-build/onnxruntime
           key: onnxruntime-Linux-${{ matrix.arch }}-${{ hashFiles('crates/sharex-onnx/build.rs') }}
           restore-keys: |
             onnxruntime-Linux-${{ matrix.arch }}-
 
-      - uses: Swatinem/rust-cache@v2
+      - if: needs.prepare.outputs.is_tag != 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           prefix-key: v2-release-${{ steps.target.outputs.target }}-${{ needs.prepare.outputs.profile }}
-          save-if: ${{ github.event_name == 'push' }}
+          save-if: false
 
       - name: Build Linux binaries
         run: |
@@ -525,7 +608,7 @@ jobs:
           fi
 
       - name: Upload Linux artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ShareX-${{ needs.prepare.outputs.version }}-linux-${{ matrix.arch }}
           path: |
@@ -537,7 +620,7 @@ jobs:
 
       - name: Upload RPM GPG public key
         if: env.HAS_LINUX_GPG_KEY == 'true' && matrix.arch == 'x64'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: RPM-GPG-KEY-ShareX.asc
           path: ${{ runner.temp }}/package/RPM-GPG-KEY-ShareX.asc
@@ -549,12 +632,13 @@ jobs:
 
   release:
     name: Release
-    needs: [prepare, windows, macos, linux]
+    needs: [prepare, windows, windows-package, macos, linux]
     if: >-
       always() &&
       !cancelled() &&
       needs.prepare.result == 'success' &&
       (needs.windows.result == 'success' || needs.windows.result == 'skipped') &&
+      (needs.windows-package.result == 'success' || needs.windows-package.result == 'skipped') &&
       (needs.macos.result == 'success' || needs.macos.result == 'skipped') &&
       (needs.linux.result == 'success' || needs.linux.result == 'skipped')
     runs-on: ubuntu-24.04
@@ -571,10 +655,19 @@ jobs:
       - name: Clean output directory
         run: rm -rf Output RELEASE_BODY.md
 
+      # The packages and the RPM key only: the unsigned Windows builds (windows-build-*) are not release assets.
       - name: Download build artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: Output
+          pattern: ShareX-*
+          merge-multiple: true
+
+      - name: Download the RPM signing key
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: Output
+          pattern: RPM-GPG-KEY-*
           merge-multiple: true
 
       # The manifest of the release: the one file the updater reads before it installs anything. It is written here
@@ -647,7 +740,7 @@ jobs:
       # asset is there. A tag with a pre-release in it is a pre-release, a stable tag is a stable release.
       - name: Publish GitHub Release (draft)
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && inputs.dry_run != true
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           repository: ${{ github.repository }}
           token: ${{ github.token }}
