@@ -982,9 +982,6 @@ impl DestinationSettingsWindow {
         let table = AppState::get(cx).routes.snapshot();
         let Some(inst) = table.instance_by_id(&id).cloned() else { return };
         if instance_oauth::is_oauth1_uploader(&inst.uploader) {
-            if inst.uploader == "Photobucket" {
-                return self.set_status(StatusKind::Error, sharex_uploaders::image_hosts::PHOTOBUCKET_UNAVAILABLE, cx);
-            }
             let (secrets, legacy) = {
                 let state = AppState::get(cx);
                 let legacy = instance_oauth::legacy_oauth1_consumer_for(&inst.uploader, &state.uploaders);
@@ -1235,8 +1232,7 @@ impl DestinationSettingsWindow {
         } else {
             "Not signed in"
         };
-        let photobucket_off = inst.uploader == "Photobucket";
-        let can_sign_in = !busy && !photobucket_off;
+        let can_sign_in = !busy;
         let row = div()
             .flex()
             .items_center()
@@ -1245,7 +1241,7 @@ impl DestinationSettingsWindow {
             .child(badge(state, signed_in && !running_here && !waiting_code, p))
             .child(div().flex_1())
             .child(
-                sharex_ui::a11y::name(compact_btn("sign-in-inst", !signed_in && !photobucket_off, can_sign_in, p), if signed_in { "Sign in again" } else { "Sign in" })
+                sharex_ui::a11y::name(compact_btn("sign-in-inst", !signed_in, can_sign_in, p), if signed_in { "Sign in again" } else { "Sign in" })
                     .child(if signed_in { "Sign in again" } else { "Sign in" })
                     .when(can_sign_in, |d| d.on_click(cx.listener(|this, _, w, cx| this.start_sign_in(w, cx)))),
             )
@@ -1260,12 +1256,6 @@ impl DestinationSettingsWindow {
                     .child("Sign out")
                     .when(signed_in && !busy, |d| d.on_click(cx.listener(|this, _, w, cx| this.sign_out_selected(w, cx)))),
             );
-        let unavailable_note = photobucket_off.then(|| {
-            div()
-                .text_size(px(12.0))
-                .text_color(hsla(p.text_secondary))
-                .child(sharex_uploaders::image_hosts::PHOTOBUCKET_UNAVAILABLE)
-        });
         // The code box of a pasted-code sign-in: one line, never shown back after it is accepted.
         let code_row = waiting_code.then(|| {
             div()
@@ -1280,7 +1270,7 @@ impl DestinationSettingsWindow {
                         .when(!busy, |d| d.on_click(cx.listener(|this, _, w, cx| this.submit_code(w, cx)))),
                 )
         });
-        div().flex().flex_col().gap(px(6.0)).child(row).children(unavailable_note).children(code_row)
+        div().flex().flex_col().gap(px(6.0)).child(row).children(code_row)
     }
 
     fn remove_selected_instance(&mut self, window: &mut Window, cx: &mut Context<Self>) {

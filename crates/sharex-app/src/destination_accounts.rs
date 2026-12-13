@@ -378,8 +378,7 @@ pub(crate) fn card(page: &'static str, ui: &Entity<DestinationUiState>, config: 
         "google-drive" => google_card(page, GoogleProvider::Drive, ui),
         "youtube" => google_card(page, GoogleProvider::YouTube, ui),
         "google-cloud-storage" => google_card(page, GoogleProvider::CloudStorage, ui),
-        "flickr" => oauth1_card(page, false, ui),
-        "photobucket" => oauth1_card(page, true, ui),
+        "flickr" => flickr_card(page, ui),
         "mega" => mega_card(page, ui),
         "imageshack" => imageshack_card(page, ui),
         "pastebin" => pastebin_card(page, ui),
@@ -608,38 +607,12 @@ fn connect_google(ui: &Entity<DestinationUiState>, page: &'static str, provider:
     *waiting.borrow_mut() = Some(window);
 }
 
-/// Photobucket Disconnect drops the entire OAuth info (including `consumer_secret`) and account info because the
-/// legacy Photobucket service is permanently unavailable over HTTPS.
-pub(crate) fn disconnect_photobucket(config: &mut UploadersConfig) {
-    config.photobucket_oauth_info = None;
-    config.photobucket_account_info = None;
-    config.legacy_secrets.forget_prefix("/PhotobucketOAuthInfo/");
-}
-
-/// Flickr and Photobucket (OAuth 1.0a). Photobucket's old API does not answer on HTTPS, so that page
-/// explains that and only offers Disconnect.
-fn oauth1_card(page: &'static str, photobucket: bool, ui: &Entity<DestinationUiState>) -> Card {
+/// Flickr (OAuth 1.0a, `FlickrOAuth`).
+fn flickr_card(page: &'static str, ui: &Entity<DestinationUiState>) -> Card {
     let status = status_row(ui, page, s::DestinationSettings_Status, move |cx| {
-        let config = &AppState::get(cx).uploaders;
-        let info = if photobucket { &config.photobucket_oauth_info } else { &config.flickr_oauth_info };
-        let connected = info.as_ref().is_some_and(OAuthInfo::is_authorized);
+        let connected = AppState::get(cx).uploaders.flickr_oauth_info.as_ref().is_some_and(OAuthInfo::is_authorized);
         (connected_text(connected).into(), Some(connected))
     });
-    if photobucket {
-        let clear = ui.clone();
-        return Card::new(
-            tr(s::DestinationSettings_Account),
-            vec![
-                status,
-                Row::hint(image_hosts::PHOTOBUCKET_UNAVAILABLE),
-                Row::buttons(vec![button(s::DestinationSettings_Disconnect, move |cx| {
-                    disconnect_photobucket(&mut AppState::get_mut(cx).uploaders);
-                    clear.update(cx, |ui, _| ui.forget(page));
-                    cx.refresh_windows();
-                })]),
-            ],
-        );
-    }
     let (open, complete, clear) = (ui.clone(), ui.clone(), ui.clone());
     Card::new(
         tr(s::DestinationSettings_Account),
