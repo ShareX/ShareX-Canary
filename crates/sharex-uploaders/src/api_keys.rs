@@ -23,8 +23,6 @@ pub const IMGUR_CLIENT_SECRET: &str = key!("SHAREX_IMGUR_CLIENT_SECRET");
 pub const IMAGESHACK_KEY: &str = key!("SHAREX_IMAGESHACK_KEY");
 pub const FLICKR_KEY: &str = key!("SHAREX_FLICKR_KEY");
 pub const FLICKR_SECRET: &str = key!("SHAREX_FLICKR_SECRET");
-pub const PHOTOBUCKET_CONSUMER_KEY: &str = key!("SHAREX_PHOTOBUCKET_CONSUMER_KEY");
-pub const PHOTOBUCKET_CONSUMER_SECRET: &str = key!("SHAREX_PHOTOBUCKET_CONSUMER_SECRET");
 
 // Text uploaders
 pub const PASTEBIN_KEY: &str = key!("SHAREX_PASTEBIN_KEY");
@@ -74,12 +72,11 @@ pub fn oauth2_info(uploader: &str) -> Option<OAuth2Info> {
     oauth2_client(uploader).map(|(id, secret)| OAuth2Info::new(id, secret))
 }
 
-/// The built-in OAuth 1.0a consumer key and secret of Flickr or Photobucket (`UploaderOAuthClientFactory.CreateFlickr`,
-/// `CreatePhotobucket`). `None` for any other uploader, or when this build has no key for it.
+/// The built-in OAuth 1.0a consumer key and secret of Flickr (`UploaderOAuthClientFactory.CreateFlickr`). `None` for
+/// any other uploader, or when this build has no key for it.
 pub fn oauth1_consumer(uploader: &str) -> Option<(&'static str, &'static str)> {
     let consumer = match uploader {
         "Flickr" => (FLICKR_KEY, FLICKR_SECRET),
-        "Photobucket" => (PHOTOBUCKET_CONSUMER_KEY, PHOTOBUCKET_CONSUMER_SECRET),
         _ => return None,
     };
     (!consumer.0.is_empty() && !consumer.1.is_empty()).then_some(consumer)
@@ -108,7 +105,7 @@ mod tests {
     fn the_workflow_sets_every_key() {
         let rust = names(include_str!("api_keys.rs"));
         let script = names(include_str!("../../../scripts/api-keys-env.ps1"));
-        assert_eq!(rust.len(), 24, "{rust:?}");
+        assert_eq!(rust.len(), 22, "{rust:?}");
         assert_eq!(script, rust);
     }
 }
