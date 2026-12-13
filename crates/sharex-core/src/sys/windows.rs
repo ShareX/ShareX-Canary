@@ -10,6 +10,19 @@ use windows_sys::Win32::System::Registry::{
 
 use super::RegistryValue;
 
+/// `SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32 | LOAD_LIBRARY_SEARCH_APPLICATION_DIR)`. It only fails on a
+/// Windows without the call (before Windows 8 without KB2533623), which ShareX does not run on, so the result is not
+/// checked.
+pub fn restrict_dll_search_path() {
+    use windows_sys::Win32::System::LibraryLoader::{
+        LOAD_LIBRARY_SEARCH_APPLICATION_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32, SetDefaultDllDirectories,
+    };
+
+    unsafe {
+        SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32 | LOAD_LIBRARY_SEARCH_APPLICATION_DIR);
+    }
+}
+
 /// `SystemOptions.GetSystemOptionString`: `HKEY_LOCAL_MACHINE\<key>`, then `HKEY_CURRENT_USER\<key>` when the
 /// first gave no string.
 pub fn system_option_string(key: &str, name: &str) -> Option<String> {

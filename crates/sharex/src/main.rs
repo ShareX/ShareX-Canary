@@ -161,6 +161,8 @@ fn restart(as_admin: bool, args: &[String]) {
 }
 
 fn main() {
+    // First, before anything loads a DLL: on Windows only System32 and the executable's folder are searched.
+    sharex_core::sys::restrict_dll_search_path();
     sharex_app::process_started();
     sharex_capture::profile::process_started();
     sharex_core::debug_log::log_panics();

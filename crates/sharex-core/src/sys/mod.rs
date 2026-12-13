@@ -16,6 +16,16 @@ mod xdg;
 
 use std::path::{Path, PathBuf};
 
+/// Narrows the folders Windows loads a DLL from to System32 and the executable's own folder, for the rest of the
+/// process. Without it a DLL loaded by name is also looked for in the working folder and the folders of the PATH,
+/// either of which may hold a file of the same name that is not ours. The executables call it first thing in `main`,
+/// before anything loads a DLL. The ONNX Runtime DLLs stay next to the executable, where they are still found. The
+/// other systems have no such call and do nothing.
+pub fn restrict_dll_search_path() {
+    #[cfg(windows)]
+    windows::restrict_dll_search_path();
+}
+
 /// The folder portable mode keeps its `ShareX` folder, `Portable` file and `PersonalPath.cfg` in: the executable's
 /// folder, except on macOS when the executable is inside an `.app` bundle, where it is the folder holding the
 /// bundle, so nothing is written into the signed bundle.

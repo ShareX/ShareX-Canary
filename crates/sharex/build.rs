@@ -1,8 +1,15 @@
 //! Embeds the ShareX icon (resource 1, which GPUI uses for its windows), the version information and the application
-//! manifest in the Windows executable.
+//! manifest in the Windows executable, and has the Windows loader take its imported DLLs from System32 only.
 
 fn main() {
     copy_file_icon();
+    // The loader takes the DLLs the executable imports from System32 only (`/DEPENDENTLOADFLAG`,
+    // `LOAD_LIBRARY_SEARCH_SYSTEM32`), not from its own folder or the PATH. Every DLL it imports is in System32, the
+    // Visual C++ runtime included (ShareX does not ship it); the ONNX Runtime DLLs next to it are loaded later, by
+    // path. MSVC's `link.exe` and `lld-link` (LLVM 18 and later) take the flag; the GNU targets have no such flag.
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
+    }
     #[cfg(windows)]
     {
         let icon = "../sharex-app/assets/ShareX.ico";
