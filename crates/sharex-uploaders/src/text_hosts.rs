@@ -97,7 +97,7 @@ fn pastebin_expiration_code(exp: PastebinExpiration) -> &'static str {
 /// Uploads text to Pastebin (`Pastebin.UploadTextCoreAsync`). Pastebin's own text format wins; the task's is used
 /// only when that is empty (`PastebinTextUploaderService.CreateUploader`).
 pub fn pastebin(job: &Job, config: &UploadersConfig, text: &str) -> UploadResult {
-    let api_key = option_env!("SHAREX_PASTEBIN_KEY").unwrap_or("");
+    let api_key = crate::api_keys::PASTEBIN_KEY;
     pastebin_to(job, config, api_key, text, PASTEBIN_POST_URL, PASTEBIN_RAW_BASE)
 }
 

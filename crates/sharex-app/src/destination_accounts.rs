@@ -19,7 +19,7 @@ use sharex_ui::settings::{Card, Row};
 use sharex_uploaders::instance_oauth::{self, PendingCode};
 use sharex_uploaders::legacy_secrets as legacy;
 use sharex_uploaders::oauth::{OAuth2Info, OAuthInfo, OAuthUserInfo};
-use sharex_uploaders::{Job, UploadersConfig, box_storage, file_hosts, image_hosts, imgur, mega, onedrive, shorteners, text_hosts};
+use sharex_uploaders::{Job, UploadersConfig, api_keys, box_storage, file_hosts, image_hosts, imgur, mega, onedrive, shorteners, text_hosts};
 use std::rc::Rc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -889,7 +889,7 @@ fn pastebin_card(page: &'static str, ui: &Entity<DestinationUiState>) -> Card {
                         cx,
                         move |job| {
                             let mut errors = Vec::new();
-                            let key = option_env!("SHAREX_PASTEBIN_KEY").unwrap_or("");
+                            let key = api_keys::PASTEBIN_KEY;
                             let ok = text_hosts::pastebin_login(&job, &mut errors, key, &mut settings);
                             if ok { Ok(settings.user_key) } else { Err(errors) }
                         },
