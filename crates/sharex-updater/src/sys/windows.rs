@@ -393,40 +393,63 @@ pub fn is_read_only_mount(_path: &Path) -> bool {
     false
 }
 
-/// Starts the installer of a release.
+/// Starts the installer of a release, when its bytes are the ones expected.
 ///
-/// Uses `ShellExecuteExW` with `SEE_MASK_NOASYNC` so Windows honours the installer's UAC manifest and prompts
-/// for elevation when updating an install under Program Files instead of failing with `ERROR_ELEVATION_REQUIRED`.
-/// The path of the installer is absolute, and the switches make the installer silent, close the ShareX that is
+/// The installer is opened once, with a handle that lets others read it but not write, rename or delete it, and it
+/// is hashed through that handle. The handle stays open until `ShellExecuteExW` has returned, which with
+/// `SEE_MASK_NOASYNC` is after the installer was started (and after the UAC prompt, when there is one): the file
+/// that was hashed is the file that runs. A link is refused, so that the name and the handle are one file.
+///
+/// `ShellExecuteExW` lets Windows honour the installer's UAC manifest and prompt for elevation when updating an
+/// install under Program Files instead of failing with `ERROR_ELEVATION_REQUIRED`. The installer starts in
+/// System32, a folder the user may not write, and not in the folder of the updates, so that nothing next to the
+/// download is found in its working folder. The switches make the installer silent, close the ShareX that is
 /// running and start it again when it is done.
-pub fn launch_installer(path: &Path) -> Result<()> {
+pub fn launch_installer(path: &Path, expected_sha256: &crate::manifest::Digest) -> Result<()> {
     use std::os::windows::ffi::OsStrExt;
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ};
     use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW};
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
+        .map_err(|error| UpdaterError::Io(format!("opening {}: {error}", path.display())))?;
+    let metadata = file
+        .metadata()
+        .map_err(|error| UpdaterError::Io(format!("reading {}: {error}", path.display())))?;
+    if is_reparse_point(&metadata) || !metadata.is_file() {
+        return Err(UpdaterError::State(format!("{} is not a file of its own", path.display())));
+    }
+    crate::sys::check_digest_of_open_file(&mut file, path, expected_sha256)?;
+
     let verb: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
-    let file: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let target: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
     let parameters: Vec<u16> = crate::sys::WINDOWS_INSTALLER_SWITCHES
         .join(" ")
         .encode_utf16()
         .chain(std::iter::once(0))
         .collect();
+    let directory = system_directory()?;
 
     let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
     info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
     info.fMask = SEE_MASK_NOASYNC;
     info.lpVerb = verb.as_ptr();
-    info.lpFile = file.as_ptr();
+    info.lpFile = target.as_ptr();
     info.lpParameters = parameters.as_ptr();
+    info.lpDirectory = directory.as_ptr();
     info.nShow = SW_SHOWNORMAL;
 
     let started = unsafe { ShellExecuteExW(&mut info) };
+    let error = std::io::Error::last_os_error();
+    // The installer has started (or failed to): only now may the file be changed again.
+    drop(file);
     if started == 0 {
-        return Err(UpdaterError::Io(format!(
-            "starting {}: {}",
-            path.display(),
-            std::io::Error::last_os_error()
-        )));
+        return Err(UpdaterError::Io(format!("starting {}: {error}", path.display())));
     }
     Ok(())
 }
@@ -534,6 +557,30 @@ unsafe fn x500_name(name: &windows_sys::Win32::Security::Cryptography::CRYPT_INT
     }
     buffer.truncate(written as usize - 1);
     Some(String::from_utf16_lossy(&buffer))
+}
+
+/// The System32 folder of Windows, as the wide characters Windows wants, with the zero that ends them.
+fn system_directory() -> Result<Vec<u16>> {
+    use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
+
+    let mut buffer = vec![0u16; 260];
+    loop {
+        let length = unsafe { GetSystemDirectoryW(buffer.as_mut_ptr(), buffer.len() as u32) } as usize;
+        if length == 0 {
+            return Err(UpdaterError::Io(format!(
+                "reading the folder of the system: {}",
+                std::io::Error::last_os_error()
+            )));
+        }
+        // A buffer that is too small is answered with the length it needs, the ending zero counted.
+        if length >= buffer.len() {
+            buffer = vec![0u16; length];
+            continue;
+        }
+        buffer.truncate(length);
+        buffer.push(0);
+        return Ok(buffer);
+    }
 }
 
 /// Exchanges two paths in one step. Only macOS can do this.
@@ -659,5 +706,29 @@ mod tests {
         std::fs::write(&text, b"not a program").expect("the file is written");
         assert_eq!(authenticode_signer(&text).expect("the signature is read"), None);
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn an_installer_that_does_not_hash_right_is_not_started_and_not_kept_locked() {
+        let folder = std::env::temp_dir().join(format!("sharex-updater-installer-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).expect("the folder is made");
+        let path = folder.join("ShareX-0.3.0-setup-x64.exe");
+        std::fs::write(&path, b"the installer").expect("the installer is written");
+
+        let expected = crate::manifest::Digest::from_bytes([0; 32]);
+        let error = launch_installer(&path, &expected).expect_err("the installer is not the one expected");
+        assert!(matches!(error, UpdaterError::Digest(_)), "{error}");
+        // The handle is let go of when the call returns.
+        std::fs::remove_file(&path).expect("the installer may be deleted again");
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn the_installer_starts_in_the_folder_of_the_system() {
+        let directory = system_directory().expect("the folder of the system is known");
+        assert_eq!(directory.last(), Some(&0));
+        let directory = String::from_utf16_lossy(&directory[..directory.len() - 1]);
+        assert!(directory.to_ascii_lowercase().ends_with(r"\system32"), "{directory}");
     }
 }
