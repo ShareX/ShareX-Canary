@@ -396,7 +396,7 @@ pub(crate) fn card(page: &'static str, ui: &Entity<DestinationUiState>, config: 
         "paste-ee" => Card::new(
             tr(s::DestinationSettings_Account),
             vec![Row::buttons(vec![open_button(s::DestinationSettings_Get_user_key, |_| {
-                Some(format!("https://paste.ee/account/api/authorize/{}", option_env!("SHAREX_PASTE_EE_KEY").unwrap_or("")))
+                Some(format!("https://paste.ee/account/api/authorize/{}", api_keys::PASTE_EE_KEY))
             })])],
         ),
         "puush" => key_login_card(page, "puush", vec![Step::Key("PuushAPIKey")], ui),

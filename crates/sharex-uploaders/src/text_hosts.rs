@@ -542,7 +542,7 @@ pub fn paste_ee_upload_at(job: &Job, config: &UploadersConfig, text: &str, endpo
     let api_key = if !config.paste_ee_user_key.trim().is_empty() {
         config.paste_ee_user_key.trim()
     } else {
-        option_env!("SHAREX_PASTE_EE_KEY").unwrap_or("")
+        crate::api_keys::PASTE_EE_KEY
     };
     if api_key.is_empty() {
         result.errors.push(tr(s::Common_API_key_is_missing).to_string());
