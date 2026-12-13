@@ -341,7 +341,7 @@ pub fn imageshack_authenticate_at(
 
 /// Uploads an image to ImageShack (`ImageShackUploader.UploadCoreAsync`).
 pub fn imageshack(job: &Job, config: &UploadersConfig, data: Arc<[u8]>, file_name: &str) -> UploadResult {
-    let api_key = option_env!("SHAREX_IMAGESHACK_KEY").unwrap_or("");
+    let api_key = crate::api_keys::IMAGESHACK_KEY;
     imageshack_at(job, config, data, file_name, api_key, IMAGESHACK_API_BASE)
 }
 
