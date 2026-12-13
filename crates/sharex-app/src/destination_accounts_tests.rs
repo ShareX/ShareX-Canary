@@ -36,25 +36,26 @@ fn authorized(id: &str) -> OAuth2Info {
     info
 }
 
+/// Disconnect removes the whole account, client included, as C# sets it to `null`.
 #[test]
-fn disconnect_drops_the_tokens_and_keeps_the_client() {
-    let info = authorized("client-id");
-    assert!(info.is_authorized());
-    let out = signed_out(Some(&info)).unwrap();
-    assert!(!out.is_authorized());
-    assert_eq!((out.client_id.as_str(), out.client_secret.as_str()), ("client-id", "client-secret"));
-    assert!(signed_out(None).is_none());
-    assert!(signed_out(Some(&OAuth2Info::new(String::new(), String::new()))).is_none());
-}
+fn disconnect_removes_the_account() {
+    let mut config = UploadersConfig {
+        dropbox_oauth2_info: Some(authorized("client-id")),
+        google_drive_oauth2_info: Some(authorized("google-id")),
+        google_drive_user_info: Some(OAuthUserInfo { name: "someone".into(), ..Default::default() }),
+        ..Default::default()
+    };
+    let mut flickr = OAuthInfo::new("consumer", "consumer-secret");
+    flickr.user_token = "token".into();
+    flickr.user_secret = "secret".into();
+    config.flickr_oauth_info = Some(flickr);
 
-#[test]
-fn disconnect_of_an_oauth1_account_keeps_the_consumer() {
-    let mut info = OAuthInfo::new("consumer", "consumer-secret");
-    info.user_token = "token".into();
-    info.user_secret = "secret".into();
-    let out = signed_out_v1(Some(&info)).unwrap();
-    assert!(!out.is_authorized());
-    assert_eq!(out.consumer_key, "consumer");
+    disconnect_code(CodeProvider::Dropbox, &mut config);
+    disconnect_google(GoogleProvider::Drive, &mut config);
+    disconnect_flickr(&mut config);
+    assert!(config.dropbox_oauth2_info.is_none());
+    assert!(config.google_drive_oauth2_info.is_none() && config.google_drive_user_info.is_none());
+    assert!(config.flickr_oauth_info.is_none());
 }
 
 /// The providers sign in with ShareX's own client, by the C# factory's pairs.

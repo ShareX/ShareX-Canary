@@ -5,9 +5,8 @@
 //! which `UploadersConfig.json` keeps as C# ShareX does. Nothing here reads or writes destination instances, routes or
 //! the secret store.
 //!
-//! C# ShareX has its API keys built in. This port has none for the OAuth providers, so a sign-in uses the client ID and
-//! secret the account in `UploadersConfig` already holds, and Disconnect removes the tokens but keeps that client, so
-//! the account can be connected again. Without a client ID the sign-in reports "Authorization failed".
+//! Every sign-in uses ShareX's own client ([`sharex_uploaders::api_keys`], C# `UploaderOAuthClientFactory`), and
+//! Disconnect removes the whole account, as C# does. A build without the keys reports "Authorization failed".
 
 use crate::destination_pages::{self as pages, Step};
 use crate::destination_settings::{DestinationUiState, status_row};
@@ -147,36 +146,22 @@ impl GoogleProvider {
     }
 }
 
-fn client_of(info: Option<&OAuth2Info>) -> Option<(String, String)> {
-    info.filter(|i| !i.client_id.is_empty()).map(|i| (i.client_id.clone(), i.client_secret.clone()))
-}
-
-/// Disconnect: the account without its tokens, with the client it signs in with.
-pub(crate) fn signed_out(info: Option<&OAuth2Info>) -> Option<OAuth2Info> {
-    client_of(info).map(|(id, secret)| OAuth2Info::new(id, secret))
-}
-
-/// Disconnect for an OAuth 1.0a account: the consumer key and secret stay.
-pub(crate) fn signed_out_v1(info: Option<&OAuthInfo>) -> Option<OAuthInfo> {
-    info.filter(|i| !i.consumer_key.is_empty()).map(|i| OAuthInfo::new(i.consumer_key.clone(), i.consumer_secret.clone()))
-}
-
-/// Disconnect for a pasted-code OAuth 2.0 provider: keeps client ID/secret and drops any preserved legacy token blobs.
+/// Disconnect for a pasted-code OAuth 2.0 provider: removes the account (`setInfo(null)`) and drops any preserved
+/// legacy token blobs.
 pub(crate) fn disconnect_code(provider: CodeProvider, config: &mut UploadersConfig) {
-    let account = provider.account(config);
-    *account = signed_out(account.as_ref());
+    *provider.account(config) = None;
     config.legacy_secrets.forget_prefix(provider.oauth_prefix());
 }
 
-/// Disconnect for a Google loopback OAuth 2.0 provider: keeps client ID/secret and drops any preserved legacy token blobs.
+/// Disconnect for a Google loopback OAuth 2.0 provider: removes the account and its user (`setAccount(null, null)`)
+/// and drops any preserved legacy token blobs.
 pub(crate) fn disconnect_google(provider: GoogleProvider, config: &mut UploadersConfig) {
-    let info = signed_out(provider.account(config).0);
-    provider.set_account(config, info, None);
+    provider.set_account(config, None, None);
 }
 
-/// Disconnect for Flickr OAuth 1.0a: keeps consumer key/secret and drops any preserved legacy token blobs.
+/// Disconnect for Flickr OAuth 1.0a: removes the account and drops any preserved legacy token blobs.
 pub(crate) fn disconnect_flickr(config: &mut UploadersConfig) {
-    config.flickr_oauth_info = signed_out_v1(config.flickr_oauth_info.as_ref());
+    config.flickr_oauth_info = None;
     config.legacy_secrets.forget_prefix("/FlickrOAuthInfo/");
 }
 
