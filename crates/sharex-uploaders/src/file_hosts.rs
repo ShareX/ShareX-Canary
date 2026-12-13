@@ -393,7 +393,7 @@ fn mediafire_next_key(secret_key: i64) -> i64 {
 // ---- SendSpace (`SendSpace.cs`, `SendSpaceManager.cs`) ----
 
 pub fn sendspace(job: &Job, config: &UploadersConfig, data: Arc<[u8]>, file_name: &str) -> UploadResult {
-    let api_key = option_env!("SHAREX_SENDSPACE_KEY").unwrap_or("");
+    let api_key = crate::api_keys::SENDSPACE_KEY;
     sendspace_at(job, config, data, file_name, api_key, SENDSPACE_API_URL)
 }
 
