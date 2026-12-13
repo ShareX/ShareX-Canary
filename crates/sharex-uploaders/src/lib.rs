@@ -3,6 +3,7 @@
 //!
 //! Uploads block; run them on a background thread. Progress and cancellation go through [`Job`].
 
+pub mod api_keys;
 pub mod azure;
 pub mod b2;
 pub mod box_storage;
