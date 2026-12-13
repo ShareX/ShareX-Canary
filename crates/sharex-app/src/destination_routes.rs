@@ -987,7 +987,10 @@ impl DestinationSettingsWindow {
             }
             let (secrets, legacy) = {
                 let state = AppState::get(cx);
-                (state.secrets.clone(), instance_oauth::legacy_oauth1_consumer_for(&inst.uploader, &state.uploaders))
+                let legacy = instance_oauth::legacy_oauth1_consumer_for(&inst.uploader, &state.uploaders);
+                // Else ShareX's own key, which C# signs every account in with.
+                let built_in = || sharex_uploaders::api_keys::oauth1_consumer(&inst.uploader).map(|(k, s)| (k.to_string(), s.to_string()));
+                (state.secrets.clone(), legacy.or_else(built_in))
             };
             let consumer = match instance_oauth::resolve_oauth1_consumer(secrets.as_ref(), &inst, legacy) {
                 Ok(consumer) => consumer,
@@ -1014,7 +1017,10 @@ impl DestinationSettingsWindow {
         }
         let (secrets, legacy) = {
             let state = AppState::get(cx);
-            (state.secrets.clone(), instance_oauth::legacy_client_for(&inst.uploader, &state.uploaders))
+            let legacy = instance_oauth::legacy_client_for(&inst.uploader, &state.uploaders);
+            // Else ShareX's own client, which C# signs every account in with.
+            let built_in = || sharex_uploaders::api_keys::oauth2_client(&inst.uploader).map(|(id, s)| (id.to_string(), s.to_string()));
+            (state.secrets.clone(), legacy.or_else(built_in))
         };
         let client = match instance_oauth::resolve_client(secrets.as_ref(), &inst, legacy) {
             Ok(client) => client,
