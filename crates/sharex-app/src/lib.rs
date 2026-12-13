@@ -627,6 +627,39 @@ fn dispatch_native_messaging_input(input: NativeMessagingInput, task: TaskSettin
     }
 }
 
+/// The start of the name of the file the browser host writes each message to
+/// (`sharex-native-messaging-<pid>-<time in hex>-<attempt>.json` in the temp folder, `create_unique` in
+/// `sharex-native-messaging-host/src/host.rs`). The host is a small executable with no dependencies, so the two keep
+/// this name each on their own: a change to one is a change to both.
+const HOST_MESSAGE_FILE_PREFIX: &str = "sharex-native-messaging-";
+
+/// Whether `path` is a message file the browser host wrote: named as the host names it, directly in `temp_dir`. Only
+/// such a file is deleted once read, so `-NativeMessagingInput` given any other path (by hand, or by another program
+/// that starts ShareX) reads it and leaves it where it is.
+fn is_host_message_file(path: &Path, temp_dir: &Path) -> bool {
+    let Some(name) = path.file_name().and_then(|n| n.to_str()) else { return false };
+    let Some(parts) = name.strip_prefix(HOST_MESSAGE_FILE_PREFIX).and_then(|rest| rest.strip_suffix(".json")) else {
+        return false;
+    };
+    let parts: Vec<&str> = parts.split('-').collect();
+    let named_by_host = match parts.as_slice() {
+        [pid, time, attempt] => {
+            let digits = |s: &str, radix: u32| !s.is_empty() && s.chars().all(|c| c.is_digit(radix));
+            digits(pid, 10) && digits(time, 16) && digits(attempt, 10)
+        }
+        _ => false,
+    };
+    if !named_by_host {
+        return false;
+    }
+    // Compared once both are resolved, so a `..`, a link or a short (8.3) name in either path doesn't tell them apart.
+    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    match (std::fs::canonicalize(parent), std::fs::canonicalize(temp_dir)) {
+        (Ok(parent), Ok(temp)) => parent == temp,
+        _ => false,
+    }
+}
+
 fn check_native_messaging_input(cmd: &CliCommand, task: TaskSettings, cx: &mut App) -> bool {
     if !cmd.check_command("NativeMessagingInput") {
         return false;
@@ -634,7 +667,9 @@ fn check_native_messaging_input(cmd: &CliCommand, task: TaskSettings, cx: &mut A
     if let Some(raw) = cmd.parameter.as_deref().filter(|s| has_extension_ignore_case(s, "json")) {
         if let Some(path) = resolve_cli_file_path(raw) {
             let content = std::fs::read_to_string(&path);
-            let _ = std::fs::remove_file(&path);
+            if is_host_message_file(&path, &std::env::temp_dir()) {
+                let _ = std::fs::remove_file(&path);
+            }
             match content.map_err(anyhow::Error::from).and_then(|s| NativeMessagingInput::from_json(&s)) {
                 Ok(input) => dispatch_native_messaging_input(input, task, cx),
                 Err(e) => log::error!("reading native messaging input {} failed: {e:#}", path.display()),
@@ -1467,6 +1502,32 @@ Do you want to abort the active screen recording?");
         assert_eq!(job("{}"), None);
         // The host's file starts with a byte order mark.
         assert_eq!(job("\u{feff}{\"Action\":4,\"Text\":\"x\"}"), Some(J::UploadText("x".into())));
+    }
+
+    #[test]
+    fn only_the_browser_hosts_own_message_files_are_deleted() {
+        let temp = temp_dir("native-messaging");
+        let other = temp_dir("native-messaging-other");
+        let host_file = |dir: &Path, name: &str| {
+            let path = dir.join(name);
+            std::fs::write(&path, "{}").unwrap();
+            path
+        };
+        assert!(is_host_message_file(&host_file(&temp, "sharex-native-messaging-4242-18a2b3c4d5e6f-0.json"), &temp));
+        assert!(is_host_message_file(&host_file(&temp, "sharex-native-messaging-1-0-99.json"), &temp));
+        // The same file reached through `..` is still the temp folder's.
+        assert!(is_host_message_file(&other.join("..").join(temp.file_name().unwrap()).join("sharex-native-messaging-1-0-99.json"), &temp));
+        // The host's name in another folder, or in a folder below the temp folder.
+        assert!(!is_host_message_file(&host_file(&other, "sharex-native-messaging-4242-18a2b3c4d5e6f-0.json"), &temp));
+        let below = temp.join("below");
+        std::fs::create_dir_all(&below).unwrap();
+        assert!(!is_host_message_file(&host_file(&below, "sharex-native-messaging-1-0-0.json"), &temp));
+        // Other names in the temp folder.
+        for name in ["input.json", "sharex-native-messaging-.json", "sharex-native-messaging-1-0.json", "sharex-native-messaging-1-xyz-0.json", "sharex-native-messaging-1-0-0-0.json", "sharex-native-messaging-1-0-0.json.json", "sharex-native-messaging-1-0-0.txt"] {
+            assert!(!is_host_message_file(&host_file(&temp, name), &temp), "{name}");
+        }
+        let _ = std::fs::remove_dir_all(&temp);
+        let _ = std::fs::remove_dir_all(&other);
     }
 
     #[test]
