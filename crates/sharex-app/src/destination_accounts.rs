@@ -141,9 +141,9 @@ impl GoogleProvider {
         config.legacy_secrets.forget_prefix(self.oauth_prefix());
     }
 
-    /// The client of this account, else of another Google account: C# signs all three in with one client.
-    fn client(self, config: &UploadersConfig) -> Option<(String, String)> {
-        [self, Self::Drive, Self::YouTube, Self::CloudStorage].into_iter().find_map(|p| client_of(p.account(config).0))
+    /// ShareX's own Google client, if this build has one: C# signs all three in with it (`CreateGoogle`).
+    fn client(self) -> Option<(String, String)> {
+        api_keys::oauth2_client(self.uploader()).map(|(id, secret)| (id.to_string(), secret.to_string()))
     }
 }
 
@@ -569,7 +569,7 @@ fn google_card(page: &'static str, provider: GoogleProvider, ui: &Entity<Destina
 }
 
 fn connect_google(ui: &Entity<DestinationUiState>, page: &'static str, provider: GoogleProvider, cx: &mut App) {
-    let client = provider.client(&AppState::get(cx).uploaders);
+    let client = provider.client();
     let (Some(client), Some(oauth)) = (client, instance_oauth::oauth2_client_config_for(provider.uploader())) else {
         return report(ui, page, tr(s::DestinationSettings_Authorization_failed), Some(false), cx);
     };

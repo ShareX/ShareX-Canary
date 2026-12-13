@@ -64,6 +64,9 @@ fn a_sign_in_uses_the_built_in_client() {
         let expected = api_keys::oauth2_client(provider.uploader()).map(|(id, secret)| (id.to_string(), secret.to_string()));
         assert_eq!(provider.client(), expected, "{provider:?}");
     }
+    for provider in [GoogleProvider::Drive, GoogleProvider::YouTube, GoogleProvider::CloudStorage] {
+        assert_eq!(provider.client(), api_keys::oauth2_client("GoogleDrive").map(|(id, s)| (id.to_string(), s.to_string())));
+    }
 }
 
 #[test]
@@ -112,17 +115,6 @@ fn a_signed_in_account_survives_save_and_reload() {
     assert!(loaded.dropbox_oauth2_info.as_ref().is_some_and(OAuth2Info::is_authorized));
     assert!(loaded.youtube_oauth2_info.as_ref().is_some_and(OAuth2Info::is_authorized));
     assert_eq!(loaded.youtube_user_info.as_ref().map(|u| u.name.as_str()), Some("Example"));
-}
-
-/// C# signs the three Google accounts in with one client: an account without one uses another's.
-#[test]
-fn a_google_account_uses_another_google_accounts_client() {
-    let mut config = UploadersConfig::default();
-    assert!(GoogleProvider::Drive.client(&config).is_none());
-    config.youtube_oauth2_info = Some(OAuth2Info::new("google-client", "s"));
-    assert_eq!(GoogleProvider::Drive.client(&config).map(|c| c.0), Some("google-client".into()));
-    config.google_drive_oauth2_info = Some(OAuth2Info::new("drive-client", "s"));
-    assert_eq!(GoogleProvider::Drive.client(&config).map(|c| c.0), Some("drive-client".into()));
 }
 
 #[test]
