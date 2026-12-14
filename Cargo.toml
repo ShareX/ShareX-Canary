@@ -97,11 +97,12 @@ uuid = { version = "1", features = ["v4", "v5", "serde"] }
 # GPUI Fast's Windows crate (`gpui-fast-windows` 0.1.22) with two ShareX changes, `sharex/gpui-fast-windows/Cargo.toml` in
 # the same repository, versioned `0.1.22+sharex.N`: quitting while a window that had shown a popup is still open no
 # longer aborts the app on exit (#1720), and `RevokeDragDrop` ignores `DRAGDROP_E_NOTREGISTERED` (#1853). Windows only.
-# GPUI Fast's macOS crates (`gpui-fast-apple` and `gpui-fast-macos` 0.1.22) with one ShareX change each,
+# GPUI Fast's macOS crates (`gpui-fast-apple` 0.1.22 with one ShareX change and `gpui-fast-macos` 0.1.22 with two),
 # `sharex/gpui-fast-apple/Cargo.toml` and `sharex/gpui-fast-macos/Cargo.toml` in the same repository, versioned
-# `0.1.22+sharex.N`: the Metal renderer says what a draw did (`Presented`, `NoDrawable` or `Failed`), and a window
+# `0.1.22+sharex.N`: the Metal renderer says what a draw did (`Presented`, `NoDrawable` or `Failed`), a window
 # that could not present its frame asks for it again (`RequestFrameOptions::require_presentation`), up to ten times,
-# until the frame reaches the screen (#1781). macOS only, so CI's `macos-latest` job builds them.
+# until the frame reaches the screen (#1781), and popup and menu panels stay at least at pop-up menu level (`101`)
+# after attachment (#1908). macOS only, so CI's `macos-latest` job builds them.
 # AccessKit's AT-SPI layer (`accesskit_atspi_common` 0.19.1, which GPUI Fast's Linux crate reaches through
 # `accesskit_unix`), `sharex/accesskit_atspi_common` in the same repository, versioned `0.19.1+sharex.N`: combo boxes and
 # submenus report their expanded state, and a combo box its value, to screen readers (#1226). Linux only.
@@ -112,7 +113,7 @@ uuid = { version = "1", features = ["v4", "v5", "serde"] }
 # override-redirect windows exactly, activates with another process's token, counts file drops as pointer input,
 # honours `focus: false` on X11, sends relative pinch deltas, keeps a drop whose data comes after the next drag, takes
 # size limits after a Wayland window opens and frees popups on quit, retries a frame macOS could not present,
-# and AccessKit's AT-SPI layer has both states.
+# keeps macOS popup panels at pop-up menu level, and AccessKit's AT-SPI layer has both states.
 [patch.crates-io]
 # ShareX's copy of GPUI Kit, with the patches in its PATCHES.md. The five crates move together, at one `rev`.
 gpui-kit = { git = "https://github.com/ShareX/gpui-kit", rev = "0b5d5a9a3f7efaa342d316a91a5d9fde47bfb60f" }
@@ -120,12 +121,12 @@ gpui-component = { git = "https://github.com/ShareX/gpui-kit", rev = "0b5d5a9a3f
 gpui-base = { git = "https://github.com/ShareX/gpui-kit", rev = "0b5d5a9a3f7efaa342d316a91a5d9fde47bfb60f" }
 gpui-component-macros = { git = "https://github.com/ShareX/gpui-kit", rev = "0b5d5a9a3f7efaa342d316a91a5d9fde47bfb60f" }
 gpui-kit-assets = { git = "https://github.com/ShareX/gpui-kit", rev = "0b5d5a9a3f7efaa342d316a91a5d9fde47bfb60f" }
-gpui-fast-linux = { git = "https://github.com/ShareX/gpui-fast", rev = "d392e773b719a4150fdc83c6fd98421e99552937" }
-gpui-fast = { git = "https://github.com/ShareX/gpui-fast", rev = "d392e773b719a4150fdc83c6fd98421e99552937" }
-gpui-fast-windows = { git = "https://github.com/ShareX/gpui-fast", rev = "d392e773b719a4150fdc83c6fd98421e99552937" }
-gpui-fast-apple = { git = "https://github.com/ShareX/gpui-fast", rev = "d392e773b719a4150fdc83c6fd98421e99552937" }
-gpui-fast-macos = { git = "https://github.com/ShareX/gpui-fast", rev = "d392e773b719a4150fdc83c6fd98421e99552937" }
-accesskit_atspi_common = { git = "https://github.com/ShareX/gpui-fast", rev = "d392e773b719a4150fdc83c6fd98421e99552937" }
+gpui-fast-linux = { git = "https://github.com/ShareX/gpui-fast", rev = "bff495beea64433c59d2cce221550adae9f31c1d" }
+gpui-fast = { git = "https://github.com/ShareX/gpui-fast", rev = "bff495beea64433c59d2cce221550adae9f31c1d" }
+gpui-fast-windows = { git = "https://github.com/ShareX/gpui-fast", rev = "bff495beea64433c59d2cce221550adae9f31c1d" }
+gpui-fast-apple = { git = "https://github.com/ShareX/gpui-fast", rev = "bff495beea64433c59d2cce221550adae9f31c1d" }
+gpui-fast-macos = { git = "https://github.com/ShareX/gpui-fast", rev = "bff495beea64433c59d2cce221550adae9f31c1d" }
+accesskit_atspi_common = { git = "https://github.com/ShareX/gpui-fast", rev = "bff495beea64433c59d2cce221550adae9f31c1d" }
 
 [profile.dev]
 # Keep workspace crates at opt-level 0 for fast incremental UI rebuilds; hot imaging/rendering workspace crates and
