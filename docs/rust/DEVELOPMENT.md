@@ -81,24 +81,24 @@ comes before the task has finished finds it.
 
 ShareX also builds four packages patched in the public
 [ShareX/gpui-fast](https://github.com/ShareX/gpui-fast) (see [DEPENDENCIES.md](DEPENDENCIES.md)): `gpui-fast-linux`,
-`gpui-fast`, `gpui-fast-windows` and `accesskit_atspi_common`. Cargo fetches it
+`gpui-fast`, `gpui-fast-macos` and `accesskit_atspi_common`. Cargo fetches it
 itself, with no clone or sign-in, and its source is under `~/.cargo/git/checkouts/`. The branch `sharex` is GPUI Fast at
-the tag that `gpui-fast-linux` was published from, plus one commit per patch in `crates/gpui_linux`, a row for each in its
-`PATCHES.md`, and `sharex/gpui-fast-linux/Cargo.toml`, the package ShareX builds (version `0.1.22+sharex.N`). To change it,
+the tag that `gpui-fast-linux` was published from, plus one commit per patch in `crates/gpui_platform_linux`, a row for each in its
+`PATCHES.md`, and `sharex/gpui-fast-linux/Cargo.toml`, the package ShareX builds (version `0.1.23+sharex.N`). To change it,
 commit on `sharex`, update `PATCHES.md`, raise N, run `cargo test --manifest-path sharex/gpui-fast-linux/Cargo.toml --lib`,
 then move `rev` in the root `Cargo.toml`, `GPUI_LINUX_VERSION` in `startup_log.rs` and the lock entry in a PR of its own.
 The core crate works the same way: its patches are commits in `crates/gpui`, the package ShareX builds is
-`sharex/gpui-fast/Cargo.toml` (also `0.1.22+sharex.N`, its own N), its tests run with
+`sharex/gpui-fast/Cargo.toml` (also `0.1.23+sharex.N`, its own N), its tests run with
 `cargo test --manifest-path sharex/gpui-fast/Cargo.toml --lib`, and its version is `GPUI_CORE_VERSION` in
 `startup_log.rs`. All four packages (these two and the two below) come from the same `rev`.
-The Windows platform is a third such package, `sharex/gpui-fast-windows/Cargo.toml` (also `0.1.22+sharex.N`, its own N),
-with its patches in `crates/gpui_windows`; its tests need Windows
-(`cargo test --manifest-path sharex/gpui-fast-windows/Cargo.toml --lib`).
+The macOS platform is a third such package, `sharex/gpui-fast-macos/Cargo.toml` (also `0.1.23+sharex.N`, its own N),
+with its patches in `crates/gpui_platform_macos`; its tests need macOS
+(`cargo test --manifest-path sharex/gpui-fast-macos/Cargo.toml --lib`).
 A crate that GPUI Fast pulls in is patched in the same repository (AGENTS.md rule 14): `sharex/accesskit_atspi_common` is
-AccessKit's published `accesskit_atspi_common` 0.19.1 (reached through `accesskit_unix`), its source in that folder,
-versioned `0.19.1+sharex.N` and tested with `cargo test --manifest-path sharex/accesskit_atspi_common/Cargo.toml`. Each of
-the two has its own `[patch.crates-io]` entry at the same `rev` (#1720, #1226), and `startup_log.rs`'s test checks that
-the lock has them.
+AccessKit's published `accesskit_atspi_common` 0.21.2 (reached through `accesskit_unix`), its source in that folder,
+versioned `0.21.2+sharex.N` and tested with `cargo test --manifest-path sharex/accesskit_atspi_common/Cargo.toml`. Each of
+the two has its own `[patch.crates-io]` entry at the same `rev` (#1908, #1921, #1226), and `startup_log.rs`'s test checks that
+the lock has them. (`gpui-fast-windows` and `gpui-fast-apple` build unpatched from crates.io as of `0.1.23`.)
 Never push `main` or a tag of that repository: a `v*` tag starts upstream's publish workflow. To move to a new GPUI Fast
 version, rebase `sharex` onto its tag, one patch at a time.
 
