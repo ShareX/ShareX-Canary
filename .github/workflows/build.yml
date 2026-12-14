@@ -632,11 +632,17 @@ jobs:
             "$RUNNER_TEMP/tar-extract/ShareX-${ver}-linux-${arch}/install.sh"
           "$RUNNER_TEMP/local/bin/sharex" --version
           "$RUNNER_TEMP/local/bin/sharex-trigger" --version
+          test -x "$RUNNER_TEMP/local/lib/sharex/app/ffmpeg"
+          test -f "$RUNNER_TEMP/local/lib/sharex/app/Licenses/FFmpeg_license.txt"
+          "$RUNNER_TEMP/local/lib/sharex/app/ffmpeg" -version >/dev/null
 
           if command -v apt-get >/dev/null 2>&1; then
             sudo apt-get install -yq "$RUNNER_TEMP/package/ShareX-${ver}-linux-${arch}.deb"
             /usr/bin/sharex --version
             /usr/bin/sharex-trigger --version
+            test ! -e /usr/lib/sharex/app/ffmpeg
+            test ! -e /usr/lib/sharex/app/Licenses/FFmpeg_license.txt
+            command -v ffmpeg >/dev/null
             sudo apt-get remove -yq sharex
           else
             ar t "$RUNNER_TEMP/package/ShareX-${ver}-linux-${arch}.deb" | grep -q '^data\.tar'
@@ -646,6 +652,9 @@ jobs:
           (cd "$RUNNER_TEMP/appimage-check" && "$RUNNER_TEMP/package/ShareX-${ver}-linux-${arch}.AppImage" --appimage-extract >/dev/null)
           "$RUNNER_TEMP/appimage-check/squashfs-root/AppRun" --version
           "$RUNNER_TEMP/appimage-check/squashfs-root/AppRun" --trigger --version
+          test -x "$RUNNER_TEMP/appimage-check/squashfs-root/usr/lib/sharex/app/ffmpeg"
+          test -f "$RUNNER_TEMP/appimage-check/squashfs-root/usr/lib/sharex/app/Licenses/FFmpeg_license.txt"
+          "$RUNNER_TEMP/appimage-check/squashfs-root/usr/lib/sharex/app/ffmpeg" -version >/dev/null
 
       - name: Verify .rpm installation on Fedora
         run: |
@@ -659,12 +668,18 @@ jobs:
                 dnf install -yq "/package/ShareX-$0-linux-$1.rpm"
                 /usr/bin/sharex --version
                 /usr/bin/sharex-trigger --version
+                test ! -e /usr/lib/sharex/app/ffmpeg
+                test ! -e /usr/lib/sharex/app/Licenses/FFmpeg_license.txt
+                command -v ffmpeg >/dev/null
               ' "$ver" "$arch"
             else
               docker run --rm -v "$RUNNER_TEMP/package:/package:ro" fedora:latest bash -euo pipefail -c '
                 dnf install -yq "/package/ShareX-$0-linux-$1.rpm"
                 /usr/bin/sharex --version
                 /usr/bin/sharex-trigger --version
+                test ! -e /usr/lib/sharex/app/ffmpeg
+                test ! -e /usr/lib/sharex/app/Licenses/FFmpeg_license.txt
+                command -v ffmpeg >/dev/null
               ' "$ver" "$arch"
             fi
           else
