@@ -1,5 +1,5 @@
-//! Embeds the ShareX icon (resource 1, which GPUI uses for its windows), the version information and the application
-//! manifest in the Windows executable, and has the Windows loader take its imported DLLs from System32 only.
+//! Embeds the ShareX icon (resource 1, which GPUI uses for its windows) and the version information in the Windows
+//! executable, and has the Windows loader take its imported DLLs from System32 only.
 
 fn main() {
     copy_file_icon();
@@ -14,13 +14,10 @@ fn main() {
     {
         let icon = "../sharex-app/assets/ShareX.ico";
         println!("cargo:rerun-if-changed={icon}");
-        // GPUI's manifest, which GPUI Kit leaves to the app (`windows-manifest-provided-by-host`): Common Controls 6
-        // (`TaskDialogIndirect`, without which the executable doesn't start), per-monitor v2 DPI awareness, Windows 10
-        // compatibility and the segment heap.
-        let manifest = "assets/sharex.manifest";
-        println!("cargo:rerun-if-changed={manifest}");
+        // GPUI Fast (`gpui-fast-windows`, enabled by GPUI Kit 1.0) embeds the application manifest (Common Controls 6,
+        // per-monitor v2 DPI awareness, Windows 10 compatibility and the segment heap), so do not embed a second one here.
         let mut res = winresource::WindowsResource::new();
-        res.set_icon(icon).set_manifest_file(manifest).set("FileDescription", "ShareX").set("ProductName", "ShareX");
+        res.set_icon(icon).set("FileDescription", "ShareX").set("ProductName", "ShareX");
         if let Err(e) = res.compile() {
             println!("cargo:warning=the Windows resources could not be compiled: {e}");
         }
