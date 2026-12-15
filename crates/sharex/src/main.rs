@@ -450,12 +450,15 @@ fn guard_record(target: &str, level: log::Level, message: &str) -> Option<String
 /// GPUI's vsync thread on Windows (`begin_vsync_thread`) walks its window handles until the UI thread drops a destroyed
 /// window from the list, so a close can log "Invalid window handle" from `PostMessageW` and `RedrawWindow` there, once or
 /// once a vsync. It is harmless, and the fix belongs in GPUI (#1208); only those two lines are dropped, so the same error
-/// from anywhere else still shows. The crate is published `gpui-fast-windows` 0.1.23 (`src/platform.rs`, lines 518 and
-/// 540). After an update that moves them, nothing is dropped.
+/// from anywhere else still shows. The crate is ShareX's `gpui-fast-windows` 0.1.23+sharex.1, built from
+/// `sharex/gpui-fast-windows` in `ShareX/gpui-fast` (`crates/gpui_platform_windows/src/platform.rs`, lines 517 and 540).
+/// After an update that moves them, nothing is dropped.
 fn is_gpui_vsync_noise(file: Option<&str>, line: Option<u32>, message: &str) -> bool {
     let Some(file) = file else { return false };
     let file = file.replace('\\', "/");
-    file.ends_with("/gpui-fast-windows-0.1.23/src/platform.rs") && matches!(line, Some(518 | 540)) && message.contains("Invalid window handle")
+    file.ends_with("/gpui-fast-windows/../../crates/gpui_platform_windows/src/platform.rs")
+        && matches!(line, Some(517 | 540))
+        && message.contains("Invalid window handle")
 }
 
 /// GPUI's error for an activation change it reports to a window it has already removed ("handling active status
@@ -637,17 +640,19 @@ mod tests {
 
     #[test]
     fn only_gpuis_two_vsync_lines_are_dropped() {
-        let file = r"C:\Users\a\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gpui-fast-windows-0.1.23\src\platform.rs";
+        let file = r"C:\Users\a\.cargo\git\checkouts\gpui-fast-8f7c0c5b1187de47\d06197e\sharex\gpui-fast-windows\..\..\crates\gpui_platform_windows\src\platform.rs";
         let message = "Invalid window handle. (0x80070578)";
-        assert!(super::is_gpui_vsync_noise(Some(file), Some(518), message));
+        assert!(super::is_gpui_vsync_noise(Some(file), Some(517), message));
         assert!(super::is_gpui_vsync_noise(Some(&file.replace('\\', "/")), Some(540), message));
         // Another line of the same file, another file, another message or another crate still logs.
+        assert!(!super::is_gpui_vsync_noise(Some(file), Some(518), message));
         assert!(!super::is_gpui_vsync_noise(Some(file), Some(303), message));
-        assert!(!super::is_gpui_vsync_noise(Some(&file.replace("platform.rs", "events.rs")), Some(518), message));
-        assert!(!super::is_gpui_vsync_noise(Some(file), Some(518), "Access is denied."));
-        assert!(!super::is_gpui_vsync_noise(Some(&file.replace("gpui-fast-windows-0.1.23", "gpui-fast-windows-0.1.22")), Some(518), message));
-        assert!(!super::is_gpui_vsync_noise(Some(&file.replace("gpui-fast-windows-0.1.23", "gpui-pre-windows-0.3.15")), Some(480), message));
-        assert!(!super::is_gpui_vsync_noise(None, Some(518), message));
+        assert!(!super::is_gpui_vsync_noise(Some(&file.replace("platform.rs", "events.rs")), Some(517), message));
+        assert!(!super::is_gpui_vsync_noise(Some(file), Some(517), "Access is denied."));
+        let published = r"C:\Users\a\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gpui-fast-windows-0.1.23\src\platform.rs";
+        assert!(!super::is_gpui_vsync_noise(Some(published), Some(518), message));
+        assert!(!super::is_gpui_vsync_noise(Some(&file.replace("gpui-fast-windows", "gpui-fast-linux")), Some(517), message));
+        assert!(!super::is_gpui_vsync_noise(None, Some(517), message));
     }
 
     #[test]
