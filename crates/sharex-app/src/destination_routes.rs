@@ -2697,6 +2697,7 @@ mod tests {
 
     #[test]
     fn explain_filename_summary_reports_override_and_broken_route() {
+        sharex_l10n::set_language("en");
         let cfg = UploadersConfig::default();
         let dests = Destinations {
             image: "Imgur".into(),
