@@ -9,3 +9,4 @@ pub(crate) mod cursor;
 pub(crate) mod hdr_capture;
 pub(crate) mod input;
 pub(crate) mod pointer;
+pub(crate) mod process_name;

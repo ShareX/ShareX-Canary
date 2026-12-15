@@ -23,6 +23,7 @@
 //! `wallpaper.rs` here, the desktop wallpaper for the editor's background, is declared in `sys/mod.rs` instead, so its
 //! parsers are built and tested on every system.
 
+pub(crate) mod process_name;
 pub(crate) mod geometry;
 pub(crate) mod wayland;
 pub(crate) mod x11;

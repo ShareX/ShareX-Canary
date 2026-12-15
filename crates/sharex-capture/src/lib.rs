@@ -1273,13 +1273,22 @@ impl Screenshot {
     }
 }
 
-/// The name of a process for file name patterns (`%pn`).
+/// The name of a process for file name patterns (`%pn`): the executable's name without its folder, as .NET's
+/// `Process.ProcessName` gives it. Empty when the process is gone or can't be read.
 pub fn process_name(pid: u32) -> String {
     #[cfg(target_os = "windows")]
     {
         sys::windows::process_name(pid)
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "linux")]
+    {
+        sys::linux::process_name::process_name(pid)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        sys::macos::process_name::process_name(pid)
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
     {
         let _ = pid;
         String::new()
