@@ -39,7 +39,7 @@ dependencies = [
 [[package]]
 name = "accesskit_atspi_common"
 version = "0.21.2+sharex.1"
-source = "git+https://github.com/ShareX/gpui-fast?rev=d06197e91d088b5b79a8b7fabf733c7941eabe0c#d06197e91d088b5b79a8b7fabf733c7941eabe0c"
+source = "git+https://github.com/ShareX/gpui-fast?rev=cc49f0ba22b47c08087953832b717ccd62834a41#cc49f0ba22b47c08087953832b717ccd62834a41"
 dependencies = [
  "accesskit 0.25.2",
  "accesskit_consumer 0.39.3",
@@ -3188,7 +3188,7 @@ dependencies = [
 [[package]]
 name = "gpui-fast"
 version = "0.1.23+sharex.1"
-source = "git+https://github.com/ShareX/gpui-fast?rev=d06197e91d088b5b79a8b7fabf733c7941eabe0c#d06197e91d088b5b79a8b7fabf733c7941eabe0c"
+source = "git+https://github.com/ShareX/gpui-fast?rev=cc49f0ba22b47c08087953832b717ccd62834a41#cc49f0ba22b47c08087953832b717ccd62834a41"
 dependencies = [
  "accesskit 0.25.2",
  "anyhow",
@@ -3337,7 +3337,7 @@ dependencies = [
 [[package]]
 name = "gpui-fast-linux"
 version = "0.1.23+sharex.1"
-source = "git+https://github.com/ShareX/gpui-fast?rev=d06197e91d088b5b79a8b7fabf733c7941eabe0c#d06197e91d088b5b79a8b7fabf733c7941eabe0c"
+source = "git+https://github.com/ShareX/gpui-fast?rev=cc49f0ba22b47c08087953832b717ccd62834a41#cc49f0ba22b47c08087953832b717ccd62834a41"
 dependencies = [
  "accesskit 0.25.2",
  "accesskit_unix 0.24.2",
@@ -3380,7 +3380,7 @@ dependencies = [
 [[package]]
 name = "gpui-fast-macos"
 version = "0.1.23+sharex.1"
-source = "git+https://github.com/ShareX/gpui-fast?rev=d06197e91d088b5b79a8b7fabf733c7941eabe0c#d06197e91d088b5b79a8b7fabf733c7941eabe0c"
+source = "git+https://github.com/ShareX/gpui-fast?rev=cc49f0ba22b47c08087953832b717ccd62834a41#cc49f0ba22b47c08087953832b717ccd62834a41"
 dependencies = [
  "accesskit 0.25.2",
  "accesskit_macos 0.27.3",
@@ -3523,7 +3523,7 @@ dependencies = [
 [[package]]
 name = "gpui-fast-windows"
 version = "0.1.23+sharex.1"
-source = "git+https://github.com/ShareX/gpui-fast?rev=d06197e91d088b5b79a8b7fabf733c7941eabe0c#d06197e91d088b5b79a8b7fabf733c7941eabe0c"
+source = "git+https://github.com/ShareX/gpui-fast?rev=cc49f0ba22b47c08087953832b717ccd62834a41#cc49f0ba22b47c08087953832b717ccd62834a41"
 dependencies = [
  "accesskit 0.25.2",
  "accesskit_windows 0.35.3",
