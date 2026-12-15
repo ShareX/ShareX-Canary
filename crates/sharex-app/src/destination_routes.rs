@@ -24,7 +24,7 @@ use gpui::{
 };
 use serde_json::Value;
 use sharex_icons::app as i;
-use sharex_l10n::{main as m, tr};
+use sharex_l10n::{main as m, tr, Key};
 use sharex_theme::Palette;
 use sharex_ui::controls::{button_icon, text_button_frame, ButtonContent};
 use sharex_ui::combo::{self, ComboKeys};
@@ -54,11 +54,11 @@ const PASTE_CODE_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// The tabs, in the order a destination is set up: add the instances, route file types to them, then override single
 /// extensions. Migration from the legacy settings is a one-off, so it has a tab of its own at the end.
-const TABS: [(&str, &str); 4] = [
-    ("Destination instances", i::SERVER),
-    ("File type routes", i::DESTINATIONS),
-    ("Extension routes", i::FILTER),
-    ("Migration", i::DOWNLOAD),
+const TABS: [(Key, &str); 4] = [
+    (m::DestinationRoutesWindow_DestinationInstances, i::SERVER),
+    (m::DestinationRoutesWindow_FileTypeRoutes, i::DESTINATIONS),
+    (m::DestinationRoutesWindow_ExtensionRoutes, i::FILTER),
+    (m::DestinationRoutesWindow_Migration, i::DOWNLOAD),
 ];
 pub const TAB_INSTANCES: usize = 0;
 pub const TAB_FILE_TYPE_ROUTES: usize = 1;
@@ -236,7 +236,7 @@ pub fn open_tab(tab: usize, cx: &mut App) {
         return;
     };
     let bounds = sharex_ui::window_place::centered(None, gpui::size(px(1020.0), px(700.0)), cx);
-    let title = SharedString::from(tr(m::MainMenuBuilder_DestinationSettings));
+    let title = SharedString::from(tr(m::DestinationRoutesWindow_Title));
     let options = gpui::WindowOptions {
         window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
         titlebar: Some(gpui::TitlebarOptions { title: Some(title.clone()), appears_transparent: false, traffic_light_position: None }),
@@ -260,6 +260,61 @@ fn closing(_: &mut Window, cx: &mut gpui::App) -> bool {
     true
 }
 
+/// A catalog string with its `{0}`, `{1}` ... placeholders filled in from `args`, in one pass, so an argument that
+/// itself holds `{1}` (an instance name, say) is never filled in again.
+pub(crate) fn fill(key: Key, args: &[&str]) -> String {
+    let template = tr(key);
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..open]);
+        rest = &rest[open..];
+        let arg = rest.find('}').and_then(|close| Some((close, args.get(rest[1..close].parse::<usize>().ok()?)?)));
+        match arg {
+            Some((close, arg)) => {
+                out.push_str(arg);
+                rest = &rest[close + 1..];
+            }
+            None => {
+                out.push('{');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The name of a premade file type in the UI language.
+fn premade_name(ft: PremadeFileType) -> &'static str {
+    tr(match ft {
+        PremadeFileType::Images => m::DestinationRoutesWindow_FileTypeImages,
+        PremadeFileType::Videos => m::DestinationRoutesWindow_FileTypeVideos,
+        PremadeFileType::Audio => m::DestinationRoutesWindow_FileTypeAudio,
+        PremadeFileType::Text => m::DestinationRoutesWindow_FileTypeText,
+        PremadeFileType::Documents => m::DestinationRoutesWindow_FileTypeDocuments,
+        PremadeFileType::Archives => m::DestinationRoutesWindow_FileTypeArchives,
+        PremadeFileType::OtherFiles => m::DestinationRoutesWindow_FileTypeOtherFiles,
+    })
+}
+
+/// The name of a file type as the window shows it: a premade type in the UI language, a custom type by its own name.
+pub(crate) fn file_type_name(table: &FileTypeRouteTable, ft: &FileTypeRef) -> String {
+    match ft {
+        FileTypeRef::Premade(pm) => premade_name(*pm).to_string(),
+        FileTypeRef::Custom(_) => table.file_type_name(ft),
+    }
+}
+
+/// What kind of data an uploader takes, as the target and uploader lists show it after the uploader's name.
+fn service_kind(svc: UploaderService) -> &'static str {
+    tr(match svc {
+        UploaderService::Image(_) => m::DestinationRoutesWindow_KindImage,
+        UploaderService::Text(_) => m::DestinationRoutesWindow_KindText,
+        UploaderService::File(_) => m::DestinationRoutesWindow_KindFile,
+    })
+}
+
 /// Parses comma-, semicolon-, or whitespace-separated extensions into normalized lowercase strings without leading dots.
 pub(crate) fn parse_extension_list(raw: &str) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
@@ -268,13 +323,13 @@ pub(crate) fn parse_extension_list(raw: &str) -> Result<Vec<String>, String> {
         if trimmed.is_empty() {
             continue;
         }
-        let norm = normalize_extension(trimmed).ok_or_else(|| format!("'{trimmed}' is not a valid file extension."))?;
+        let norm = normalize_extension(trimmed).ok_or_else(|| fill(m::DestinationRoutesWindow_InvalidExtension, &[trimmed]))?;
         if !out.contains(&norm) {
             out.push(norm);
         }
     }
     if out.is_empty() {
-        return Err("Enter at least one file extension (for example: png, mp4, md, or tar.gz).".into());
+        return Err(tr(m::DestinationRoutesWindow_NoExtension).into());
     }
     Ok(out)
 }
@@ -289,15 +344,11 @@ pub(crate) fn build_target_options(table: &FileTypeRouteTable, uploaders: &Uploa
             .unwrap_or(&inst.uploader);
         options.push(TargetOption {
             key: format!("{INSTANCE_TARGET_PREFIX}{}", inst.id),
-            label: format!("Instance: {} ({svc_label})", inst.name),
+            label: fill(m::DestinationRoutesWindow_TargetInstance, &[&inst.name, svc_label]),
         });
     }
     for svc in UploaderService::all() {
-        let kind = match svc {
-            UploaderService::Image(_) => "Image",
-            UploaderService::Text(_) => "Text",
-            UploaderService::File(_) => "File",
-        };
+        let kind = service_kind(svc);
         let key = svc.identifier().to_string();
         if !options.iter().any(|o| o.key.eq_ignore_ascii_case(&key)) {
             options.push(TargetOption {
@@ -315,7 +366,7 @@ pub(crate) fn build_target_options(table: &FileTypeRouteTable, uploaders: &Uploa
         if !options.iter().any(|o| o.key.eq_ignore_ascii_case(&key)) {
             options.push(TargetOption {
                 key,
-                label: format!("Custom: {name}"),
+                label: fill(m::DestinationRoutesWindow_TargetCustom, &[&name]),
             });
         }
     }
@@ -327,16 +378,12 @@ fn build_uploader_kind_options() -> Vec<UploaderKindOption> {
     for svc in UploaderService::all() {
         let id = svc.identifier().to_string();
         if !out.iter().any(|o: &UploaderKindOption| o.id.eq_ignore_ascii_case(&id)) {
-            let kind = match svc {
-                UploaderService::Image(_) => "Image",
-                UploaderService::Text(_) => "Text",
-                UploaderService::File(_) => "File",
-            };
+            let kind = service_kind(svc);
             out.push(UploaderKindOption { id, label: format!("{} [{kind}]", svc.service_name()) });
         }
     }
     if !out.iter().any(|o| o.id.eq_ignore_ascii_case("CustomUploader")) {
-        out.push(UploaderKindOption { id: "CustomUploader".into(), label: "Custom uploader [All]".into() });
+        out.push(UploaderKindOption { id: "CustomUploader".into(), label: tr(m::DestinationRoutesWindow_CustomUploaderAll).into() });
     }
     out
 }
@@ -351,26 +398,26 @@ pub(crate) fn explain_filename_summary(
 ) -> (bool, String, String) {
     let trimmed = file_name.trim();
     if trimmed.is_empty() {
-        return (true, "Type a filename above to preview how ShareX routes it.".into(), String::new());
+        return (true, tr(m::DestinationRoutesWindow_TestEmpty).into(), String::new());
     }
     match resolve_upload_route_for_task(uploaders, dests, table, &[], filters, None, DataKind::File, trimmed) {
         RouteOutcome::Resolved(res) => {
             let source = match &res.source {
-                RouteSource::ExplicitOverride => "Explicit override".to_string(),
-                RouteSource::TaskOverride { file_type } => format!("Task override ({file_type})"),
-                RouteSource::FileTypeRoute { extension } => format!("Extension override (.{extension})"),
-                RouteSource::DestinationRoute { file_type } => format!("File type route ({file_type})"),
-                RouteSource::LegacyUploaderFilter { uploader } => format!("Legacy uploader filter ({uploader})"),
-                RouteSource::CategoryDefault(_) => "Default category destination".to_string(),
+                RouteSource::ExplicitOverride => tr(m::DestinationRoutesWindow_SourceExplicitOverride).to_string(),
+                RouteSource::TaskOverride { file_type } => fill(m::DestinationRoutesWindow_SourceTaskOverride, &[file_type]),
+                RouteSource::FileTypeRoute { extension } => fill(m::DestinationRoutesWindow_SourceExtensionOverride, &[extension]),
+                RouteSource::DestinationRoute { file_type } => fill(m::DestinationRoutesWindow_SourceFileTypeRoute, &[file_type]),
+                RouteSource::LegacyUploaderFilter { uploader } => fill(m::DestinationRoutesWindow_SourceLegacyUploaderFilter, &[uploader]),
+                RouteSource::CategoryDefault(_) => tr(m::DestinationRoutesWindow_SourceCategoryDefault).to_string(),
             };
             let headline = format!("{}  ->  {}", trimmed, res.target.display_name());
-            let detail = format!("Source: {source}   |   {}   |   Target: {}", res.rule_description, res.target.describe());
+            let detail = fill(m::DestinationRoutesWindow_TestDetail, &[&source, &res.rule_description, &res.target.describe()]);
             (true, headline, detail)
         }
         RouteOutcome::BrokenRoute { extension, missing_target } => (
             false,
-            format!("Broken route for .{extension}: target '{missing_target}' no longer exists."),
-            "ShareX stops before uploading so files are never silently sent to the wrong host. Update or remove the route above.".into(),
+            fill(m::DestinationRoutesWindow_BrokenRoute, &[&extension, &missing_target]),
+            tr(m::DestinationRoutesWindow_BrokenRouteDetail).into(),
         ),
     }
 }
@@ -381,9 +428,9 @@ pub(crate) fn parse_instance_settings_json(raw: &str) -> Result<Value, String> {
     if trimmed.is_empty() {
         return Ok(Value::Object(serde_json::Map::new()));
     }
-    let val: Value = serde_json::from_str(trimmed).map_err(|e| format!("Invalid JSON: {e}"))?;
+    let val: Value = serde_json::from_str(trimmed).map_err(|e| fill(m::DestinationRoutesWindow_InvalidJson, &[&e.to_string()]))?;
     if !val.is_object() {
-        return Err("Instance settings must be a JSON object (`{ ... }`).".into());
+        return Err(tr(m::DestinationRoutesWindow_SettingsNotObject).into());
     }
     Ok(val)
 }
@@ -391,18 +438,18 @@ pub(crate) fn parse_instance_settings_json(raw: &str) -> Result<Value, String> {
 fn describe_route_target(raw_target: &str, table: &FileTypeRouteTable, uploaders: &UploadersConfig) -> (bool, String) {
     match RouteTarget::resolve_with_table(raw_target, uploaders, table) {
         Ok(t) => (true, t.describe()),
-        Err(_) => (false, format!("Missing target: {raw_target}")),
+        Err(_) => (false, fill(m::DestinationRoutesWindow_MissingTarget, &[raw_target])),
     }
 }
 
 fn premade_extension_preview(ft: PremadeFileType) -> String {
     let exts = ft.extensions();
     if exts.is_empty() {
-        return "Catch-all for any unmatched file or file without an extension".into();
+        return tr(m::DestinationRoutesWindow_CatchAllExtensions).into();
     }
     let shown: Vec<String> = exts.iter().take(10).map(|e| format!(".{e}")).collect();
     if exts.len() > 10 {
-        format!("{} (+{} more)", shown.join(", "), exts.len() - 10)
+        fill(m::DestinationRoutesWindow_MoreExtensions, &[&shown.join(", "), &(exts.len() - 10).to_string()])
     } else {
         shown.join(", ")
     }
@@ -472,7 +519,7 @@ impl DestinationSettingsWindow {
             Some(e) => (StatusKind::Error, e),
             None => (
                 StatusKind::Info,
-                "Changes save immediately to FileTypeRoutes.json (UploadersConfig.json is never modified).".into(),
+                tr(m::DestinationRoutesWindow_StatusIntro).into(),
             ),
         };
         let json_view = status.0 == StatusKind::Error;
@@ -589,7 +636,7 @@ impl DestinationSettingsWindow {
                 if form.has_unapplied_secret(cx) {
                     return self.set_status(
                         StatusKind::Error,
-                        "A credential was typed but not applied. Click Apply settings before switching to JSON.",
+                        tr(m::DestinationRoutesWindow_UnappliedCredential),
                         cx,
                     );
                 }
@@ -729,7 +776,7 @@ impl DestinationSettingsWindow {
             Ok(target_name) => {
                 self.ext_input.set_text(String::new(), window, cx);
                 self.open_combo = None;
-                self.set_status(StatusKind::Success, format!("Routed {} -> {target_name}.", saved.join(", ")), cx);
+                self.set_status(StatusKind::Success, fill(m::DestinationRoutesWindow_Routed, &[&saved.join(", "), &target_name]), cx);
             }
             Err(e) => self.set_status(StatusKind::Error, e, cx),
         }
@@ -739,14 +786,14 @@ impl DestinationSettingsWindow {
         self.ext_input.set_text(ext.clone(), window, cx);
         self.ext_target_key = target;
         self.open_combo = None;
-        self.set_status(StatusKind::Info, format!("Loaded .{ext} into editor. Pick a target and click Save route."), cx);
+        self.set_status(StatusKind::Info, fill(m::DestinationRoutesWindow_LoadedExtension, &[&ext]), cx);
     }
 
     fn remove_extension_route(&mut self, ext: String, cx: &mut Context<Self>) {
         let res = AppState::get(cx).routes.remove_route(&ext);
         match res {
-            Ok(true) => self.set_status(StatusKind::Success, format!("Removed extension route for .{ext}."), cx),
-            Ok(false) => self.set_status(StatusKind::Info, format!("No route found for .{ext}."), cx),
+            Ok(true) => self.set_status(StatusKind::Success, fill(m::DestinationRoutesWindow_RemovedExtensionRoute, &[&ext]), cx),
+            Ok(false) => self.set_status(StatusKind::Info, fill(m::DestinationRoutesWindow_NoExtensionRoute, &[&ext]), cx),
             Err(e) => self.set_status(StatusKind::Error, e, cx),
         }
     }
@@ -756,9 +803,9 @@ impl DestinationSettingsWindow {
     fn update_destination_route(&mut self, ft: FileTypeRef, instance_id: String, cx: &mut Context<Self>) {
         let res = AppState::get(cx).routes.update(|table| {
             table.set_destination_route(ft.clone(), &instance_id)?;
-            let ft_name = table.file_type_name(&ft);
+            let ft_name = file_type_name(table, &ft);
             let inst_name = table.instance_by_id(&instance_id).map(|i| i.name.clone()).unwrap_or(instance_id);
-            Ok::<String, String>(format!("Routed {ft_name} -> {inst_name}."))
+            Ok::<String, String>(fill(m::DestinationRoutesWindow_Routed, &[&ft_name, &inst_name]))
         });
         self.open_combo = None;
         match res {
@@ -769,9 +816,9 @@ impl DestinationSettingsWindow {
 
     fn remove_destination_route(&mut self, ft: FileTypeRef, cx: &mut Context<Self>) {
         let res = AppState::get(cx).routes.update(|table| {
-            let name = table.file_type_name(&ft);
+            let name = file_type_name(table, &ft);
             table.remove_destination_route(&ft)?;
-            Ok::<String, String>(format!("Removed route for {name}."))
+            Ok::<String, String>(fill(m::DestinationRoutesWindow_RemovedFileTypeRoute, &[&name]))
         });
         self.open_combo = None;
         match res {
@@ -782,15 +829,15 @@ impl DestinationSettingsWindow {
 
     fn add_file_type_route(&mut self, cx: &mut Context<Self>) {
         let Some(ft_key) = self.add_route_ft_key.clone() else {
-            self.set_status(StatusKind::Error, "Select a file type to route.", cx);
+            self.set_status(StatusKind::Error, tr(m::DestinationRoutesWindow_SelectFileType), cx);
             return;
         };
         let Some(inst_id) = self.add_route_inst_id.clone() else {
-            self.set_status(StatusKind::Error, "Select a compatible destination instance (add one in the Destination instances tab first if none exist).", cx);
+            self.set_status(StatusKind::Error, fill(m::DestinationRoutesWindow_SelectInstance, &[tr(m::DestinationRoutesWindow_DestinationInstances)]), cx);
             return;
         };
         let Some(ft) = FileTypeRef::from_key(&ft_key) else {
-            self.set_status(StatusKind::Error, format!("Unknown file type '{ft_key}'."), cx);
+            self.set_status(StatusKind::Error, fill(m::DestinationRoutesWindow_UnknownFileType, &[&ft_key]), cx);
             return;
         };
         self.add_route_ft_key = None;
@@ -819,7 +866,7 @@ impl DestinationSettingsWindow {
                 self.custom_exts_input.set_text(String::new(), window, cx);
                 self.set_status(
                     StatusKind::Success,
-                    format!("Added custom file type '{}' ({}).", ct.name, ct.extensions.iter().map(|e| format!(".{e}")).collect::<Vec<_>>().join(", ")),
+                    fill(m::DestinationRoutesWindow_AddedCustomFileType, &[&ct.name, &ct.extensions.iter().map(|e| format!(".{e}")).collect::<Vec<_>>().join(", ")]),
                     cx,
                 );
             }
@@ -832,7 +879,7 @@ impl DestinationSettingsWindow {
             let name = table.custom_file_types.iter().find(|c| c.id == id).map(|c| c.name.clone()).unwrap_or_else(|| id.clone());
             table.routes.retain(|r| r.file_type != FileTypeRef::Custom(id.clone()));
             table.custom_file_types.retain(|c| c.id != id);
-            Ok::<String, String>(format!("Removed custom file type '{name}'."))
+            Ok::<String, String>(fill(m::DestinationRoutesWindow_RemovedCustomFileType, &[&name]))
         });
         match res {
             Ok(msg) => self.set_status(StatusKind::Success, msg, cx),
@@ -854,7 +901,7 @@ impl DestinationSettingsWindow {
             Ok(inst) => {
                 self.new_inst_name_input.set_text(String::new(), window, cx);
                 self.select_instance(Some(inst.id.clone()), window, cx);
-                self.set_status(StatusKind::Success, format!("Added destination instance '{}' [{}].", inst.name, inst.uploader), cx);
+                self.set_status(StatusKind::Success, fill(m::DestinationRoutesWindow_AddedInstance, &[&inst.name, &inst.uploader]), cx);
             }
             Err(e) => self.set_status(StatusKind::Error, e, cx),
         }
@@ -867,7 +914,7 @@ impl DestinationSettingsWindow {
         match res {
             Ok(copy) => {
                 self.select_instance(Some(copy.id.clone()), window, cx);
-                self.set_status(StatusKind::Success, format!("Duplicated instance as '{}'.", copy.name), cx);
+                self.set_status(StatusKind::Success, fill(m::DestinationRoutesWindow_Duplicated, &[&copy.name]), cx);
             }
             Err(e) => self.set_status(StatusKind::Error, e, cx),
         }
@@ -878,7 +925,7 @@ impl DestinationSettingsWindow {
         let new_name = self.rename_input.read(cx).value().to_string();
         let res = AppState::get(cx).routes.update(|table| table.rename_instance(&id, &new_name));
         match res {
-            Ok(()) => self.set_status(StatusKind::Success, format!("Renamed instance to '{}'.", new_name.trim()), cx),
+            Ok(()) => self.set_status(StatusKind::Success, fill(m::DestinationRoutesWindow_Renamed, &[new_name.trim()]), cx),
             Err(e) => self.set_status(StatusKind::Error, e, cx),
         }
     }
@@ -887,7 +934,7 @@ impl DestinationSettingsWindow {
         let Some(id) = self.selected_instance_id.clone() else { return };
         let res = AppState::get(cx).routes.update(|table| {
             let Some(inst) = table.instance_by_id(&id) else {
-                return Err("Selected instance no longer exists.".into());
+                return Err(tr(m::DestinationRoutesWindow_InstanceGone).into());
             };
             let mut next = inst.accepts.clone();
             if next.contains(&ft) {
@@ -899,7 +946,7 @@ impl DestinationSettingsWindow {
             Ok::<(), String>(())
         });
         match res {
-            Ok(()) => self.set_status(StatusKind::Success, format!("Updated accepted file types ({}).", ft.display_name()), cx),
+            Ok(()) => self.set_status(StatusKind::Success, fill(m::DestinationRoutesWindow_UpdatedAccepts, &[premade_name(ft)]), cx),
             Err(e) => self.set_status(StatusKind::Error, e, cx),
         }
     }
@@ -934,13 +981,13 @@ impl DestinationSettingsWindow {
         if let Some(uploader) = uploader
             && let Err(e) = sharex_uploaders::instances::validate_instance_settings(&uploader, &parsed)
         {
-            self.set_status(StatusKind::Error, format!("Settings not saved. {e}"), cx);
+            self.set_status(StatusKind::Error, fill(m::DestinationRoutesWindow_SettingsNotSaved, &[&e.to_string()]), cx);
             return false;
         }
         let secrets = AppState::get(cx).secrets.clone();
         let res = AppState::get(cx).routes.update(|table| {
             let Some(inst) = table.instances.iter_mut().find(|i| i.id == id) else {
-                return Err("Selected instance no longer exists.".into());
+                return Err(tr(m::DestinationRoutesWindow_InstanceGone).into());
             };
             let name = inst.name.clone();
             // Seal a copy and replace the instance only when that worked, so a failing store never leaves a typed
@@ -949,10 +996,10 @@ impl DestinationSettingsWindow {
             candidate.settings = parsed.clone();
             // Credentials typed in the editor go to the secret store; unchanged ones stay as they are.
             sharex_uploaders::instances::seal_instance(secrets.as_ref(), &mut candidate, None)
-                .map_err(|e| format!("The credentials of '{name}' could not be stored securely: {e}"))?;
+                .map_err(|e| fill(m::DestinationRoutesWindow_CredentialsNotStored, &[&name, &e.to_string()]))?;
             let dropped = ftp_view::is_ftp(&candidate.uploader) && ftp_view::sealed_secret_dropped(&parsed, &candidate.settings);
             *inst = candidate;
-            let mut msg = format!("Saved settings for '{name}'.");
+            let mut msg = fill(m::DestinationRoutesWindow_SavedSettings, &[&name]);
             if dropped {
                 msg.push(' ');
                 msg.push_str(tr(m::DestinationSettingsFtp_SecretCleared));
@@ -996,7 +1043,7 @@ impl DestinationSettingsWindow {
             self.pending_code = None;
             let job = Job::default();
             self.sign_in = Some((id.clone(), job.cancel.clone()));
-            self.set_status(StatusKind::Info, format!("Requesting authorization URL for '{}'...", inst.name), cx);
+            self.set_status(StatusKind::Info, fill(m::DestinationRoutesWindow_RequestingAuthorization, &[&inst.name]), cx);
             let uploader = inst.uploader.clone();
             let inst_for_cb = inst.clone();
             cx.spawn_in(window, async move |this, cx| {
@@ -1031,7 +1078,7 @@ impl DestinationSettingsWindow {
         self.pending_code = None;
         let job = Job::default();
         self.sign_in = Some((id.clone(), job.cancel.clone()));
-        self.set_status(StatusKind::Info, format!("Waiting for the browser to sign in '{}'. Click Cancel to stop.", inst.name), cx);
+        self.set_status(StatusKind::Info, fill(m::DestinationRoutesWindow_WaitingForBrowserSignIn, &[&inst.name]), cx);
         let uploader = inst.uploader.clone();
         cx.spawn_in(window, async move |this, cx| {
             let result = sharex_ui::large_stack::spawn_fallible("instance-oauth-authorize", move || {
@@ -1060,7 +1107,7 @@ impl DestinationSettingsWindow {
         self.code_input.set_text(String::new(), window, cx);
         self.set_status(
             StatusKind::Info,
-            format!("Approve '{}' in the browser, then paste the code it shows below and click Submit code.", inst.name),
+            fill(m::DestinationRoutesWindow_ApproveInBrowser, &[&inst.name]),
             cx,
         );
         // The wait is bounded: an unused sign-in is dropped and nothing changes.
@@ -1072,7 +1119,7 @@ impl DestinationSettingsWindow {
                 }
                 if this.sign_in.is_none() {
                     this.pending_code = None;
-                    this.set_status(StatusKind::Error, "Sign-in timed out waiting for the code. Nothing was changed.", cx);
+                    this.set_status(StatusKind::Error, tr(m::DestinationRoutesWindow_SignInTimedOut), cx);
                 } else {
                     // A code is being checked: let that finish, and drop the sign-in if it fails.
                     this.pending_expired = true;
@@ -1091,7 +1138,7 @@ impl DestinationSettingsWindow {
         let text = self.code_input.read(cx).value().to_string();
         let job = Job::default();
         self.sign_in = Some((id.clone(), job.cancel.clone()));
-        self.set_status(StatusKind::Info, "Checking the code with the provider...", cx);
+        self.set_status(StatusKind::Info, tr(m::DestinationRoutesWindow_CheckingCodeWithProvider), cx);
         cx.spawn_in(window, async move |this, cx| {
             let result = sharex_ui::large_stack::spawn_fallible("instance-oauth-code", move || match pending {
                 PendingSignIn::OAuth2(p) => instance_oauth::complete_pasted_code(&job, &p, &text).map(CompletedSignIn::OAuth2),
@@ -1107,7 +1154,7 @@ impl DestinationSettingsWindow {
                 this.finish_sign_in(id, result, window, cx);
                 if failed && this.pending_expired {
                     this.pending_code = None;
-                    this.set_status(StatusKind::Error, "Sign-in timed out waiting for the code. Nothing was changed.", cx);
+                    this.set_status(StatusKind::Error, tr(m::DestinationRoutesWindow_SignInTimedOut), cx);
                 }
             });
         })
@@ -1116,14 +1163,14 @@ impl DestinationSettingsWindow {
 
     fn cancel_pasted_code(&mut self, cx: &mut Context<Self>) {
         if self.pending_code.take().is_some() {
-            self.set_status(StatusKind::Info, "Sign-in cancelled. Nothing was changed.", cx);
+            self.set_status(StatusKind::Info, tr(m::DestinationRoutesWindow_SignInCancelled), cx);
         }
     }
 
     fn cancel_sign_in(&mut self, cx: &mut Context<Self>) {
         if let Some((_, cancel)) = &self.sign_in {
             cancel.store(true, Ordering::Relaxed);
-            self.set_status(StatusKind::Info, "Cancelling the sign-in...", cx);
+            self.set_status(StatusKind::Info, tr(m::DestinationRoutesWindow_CancellingSignIn), cx);
         }
     }
 
@@ -1132,7 +1179,7 @@ impl DestinationSettingsWindow {
         self.sign_in = None;
         let signed = match result {
             Ok(signed) => signed,
-            Err(e) => return self.set_status(StatusKind::Error, format!("{e} Nothing was changed."), cx),
+            Err(e) => return self.set_status(StatusKind::Error, fill(m::DestinationRoutesWindow_NothingChanged, &[&e]), cx),
         };
         let secrets = AppState::get(cx).secrets.clone();
         let table_before = AppState::get(cx).routes.snapshot();
@@ -1141,7 +1188,7 @@ impl DestinationSettingsWindow {
         let res = AppState::get(cx).routes.update_or_undo(
             |table| {
                 let Some(inst) = table.instances.iter_mut().find(|i| i.id == id) else {
-                    return Err("The instance was removed while signing in. Nothing was stored.".to_string());
+                    return Err(tr(m::DestinationRoutesWindow_RemovedWhileSigningIn).to_string());
                 };
                 match &signed {
                     CompletedSignIn::OAuth2(s) => instance_oauth::commit_sign_in(secrets.as_ref(), inst, s)?,
@@ -1159,18 +1206,22 @@ impl DestinationSettingsWindow {
         self.account_cache = None;
         match res {
             Ok(name) => {
-                let mut note = String::new();
+                let mut msg = if signed.who().is_empty() {
+                    fill(m::DestinationRoutesWindow_SignedInInstance, &[&name])
+                } else {
+                    fill(m::DestinationRoutesWindow_SignedInInstanceAs, &[&name, signed.who()])
+                };
                 if self.selected_instance_id.as_deref() == Some(id.as_str()) {
                     let edited = self.settings_editor_dirty(&stored_before, cx);
                     if edited {
                         // Keep what the user typed; Apply settings with the old text would drop the stored account.
-                        note = " The settings editor has unsaved edits and still shows the old account settings: reselect the instance before applying.".into();
+                        msg.push(' ');
+                        msg.push_str(tr(m::DestinationRoutesWindow_UnsavedEditsAfterSignIn));
                     } else {
                         self.select_instance(Some(id), window, cx);
                     }
                 }
-                let who = if signed.who().is_empty() { String::new() } else { format!(" as {}", signed.who()) };
-                self.set_status(StatusKind::Success, format!("Signed in '{name}'{who}.{note}"), cx);
+                self.set_status(StatusKind::Success, msg, cx);
             }
             Err(e) => self.set_status(StatusKind::Error, e, cx),
         }
@@ -1188,10 +1239,10 @@ impl DestinationSettingsWindow {
         let res = AppState::get(cx).routes.update_or_undo(
             |table| {
                 let Some(inst) = table.instances.iter_mut().find(|i| i.id == id) else {
-                    return Err("Selected instance no longer exists.".to_string());
+                    return Err(tr(m::DestinationRoutesWindow_InstanceGone).to_string());
                 };
                 instance_oauth::sign_out_instance(secrets.as_ref(), inst)?;
-                Ok::<String, String>(format!("Signed out '{}'.", inst.name))
+                Ok::<String, String>(fill(m::DestinationRoutesWindow_SignedOut, &[&inst.name]))
             },
             || {
                 if let Some(snapshot) = &snapshot {
@@ -1221,39 +1272,40 @@ impl DestinationSettingsWindow {
         let running_here = self.sign_in.as_ref().is_some_and(|(id, _)| *id == inst.id);
         let waiting_code = self.pending_code.as_ref().is_some_and(|(id, _)| *id == inst.id);
         let busy = self.sign_in.is_some();
-        let state = if running_here && waiting_code {
-            "Checking the code..."
+        let state = tr(if running_here && waiting_code {
+            m::DestinationRoutesWindow_CheckingCode
         } else if running_here {
-            "Waiting for the browser..."
+            m::DestinationRoutesWindow_WaitingForBrowser
         } else if waiting_code {
-            "Waiting for the code..."
+            m::DestinationRoutesWindow_WaitingForCode
         } else if signed_in {
-            "Signed in"
+            m::DestinationRoutesWindow_SignedIn
         } else {
-            "Not signed in"
-        };
+            m::DestinationRoutesWindow_NotSignedIn
+        });
         let can_sign_in = !busy;
+        let sign_in_text = tr(if signed_in { m::DestinationRoutesWindow_SignInAgain } else { m::DestinationRoutesWindow_SignIn });
         let row = div()
             .flex()
             .items_center()
             .gap(px(8.0))
-            .child(field_label("Account:", p))
+            .child(field_label(tr(m::DestinationRoutesWindow_Account), p))
             .child(badge(state, signed_in && !running_here && !waiting_code, p))
             .child(div().flex_1())
             .child(
-                sharex_ui::a11y::name(compact_btn("sign-in-inst", !signed_in, can_sign_in, p), if signed_in { "Sign in again" } else { "Sign in" })
-                    .child(if signed_in { "Sign in again" } else { "Sign in" })
+                sharex_ui::a11y::name(compact_btn("sign-in-inst", !signed_in, can_sign_in, p), sign_in_text)
+                    .child(sign_in_text)
                     .when(can_sign_in, |d| d.on_click(cx.listener(|this, _, w, cx| this.start_sign_in(w, cx)))),
             )
             .when(running_here && !waiting_code, |d| {
-                d.child(sharex_ui::a11y::name(compact_btn("cancel-sign-in", false, true, p), "Cancel").child("Cancel").on_click(cx.listener(|this, _, _, cx| this.cancel_sign_in(cx))))
+                d.child(sharex_ui::a11y::name(compact_btn("cancel-sign-in", false, true, p), tr(m::DestinationRoutesWindow_Cancel)).child(tr(m::DestinationRoutesWindow_Cancel)).on_click(cx.listener(|this, _, _, cx| this.cancel_sign_in(cx))))
             })
             .when(waiting_code && !running_here, |d| {
-                d.child(sharex_ui::a11y::name(compact_btn("cancel-paste-code", false, true, p), "Cancel").child("Cancel").on_click(cx.listener(|this, _, _, cx| this.cancel_pasted_code(cx))))
+                d.child(sharex_ui::a11y::name(compact_btn("cancel-paste-code", false, true, p), tr(m::DestinationRoutesWindow_Cancel)).child(tr(m::DestinationRoutesWindow_Cancel)).on_click(cx.listener(|this, _, _, cx| this.cancel_pasted_code(cx))))
             })
             .child(
-                sharex_ui::a11y::name(compact_btn("sign-out-inst", false, signed_in && !busy, p), "Sign out")
-                    .child("Sign out")
+                sharex_ui::a11y::name(compact_btn("sign-out-inst", false, signed_in && !busy, p), tr(m::DestinationRoutesWindow_SignOut))
+                    .child(tr(m::DestinationRoutesWindow_SignOut))
                     .when(signed_in && !busy, |d| d.on_click(cx.listener(|this, _, w, cx| this.sign_out_selected(w, cx)))),
             );
         // The code box of a pasted-code sign-in: one line, never shown back after it is accepted.
@@ -1262,11 +1314,11 @@ impl DestinationSettingsWindow {
                 .flex()
                 .items_center()
                 .gap(px(8.0))
-                .child(field_label("Code:", p))
-                .child(div().flex_1().child(dense_input(&self.code_input, "Paste the code the provider shows", "Code", p, cx)))
+                .child(field_label(tr(m::DestinationRoutesWindow_CodeLabel), p))
+                .child(div().flex_1().child(dense_input(&self.code_input, tr(m::DestinationRoutesWindow_CodeWatermark), tr(m::DestinationRoutesWindow_Code), p, cx)))
                 .child(
-                    sharex_ui::a11y::name(compact_btn("submit-code", true, !busy, p), "Submit code")
-                        .child("Submit code")
+                    sharex_ui::a11y::name(compact_btn("submit-code", true, !busy, p), tr(m::DestinationRoutesWindow_SubmitCode))
+                        .child(tr(m::DestinationRoutesWindow_SubmitCode))
                         .when(!busy, |d| d.on_click(cx.listener(|this, _, w, cx| this.submit_code(w, cx)))),
                 )
         });
@@ -1280,7 +1332,7 @@ impl DestinationSettingsWindow {
         let res = AppState::get(cx).routes.update(|table| {
             let name = table.instance_by_id(&id).map(|i| i.name.clone()).unwrap_or_else(|| id.clone());
             table.remove_instance(&id, rep.as_deref(), Some(secrets.as_ref()))?;
-            Ok::<String, String>(format!("Removed instance '{name}'."))
+            Ok::<String, String>(fill(m::DestinationRoutesWindow_RemovedInstance, &[&name]))
         });
         match res {
             Ok(msg) => {
@@ -1295,12 +1347,14 @@ impl DestinationSettingsWindow {
     fn preview_legacy_migration(&mut self, cx: &mut Context<Self>) {
         let state = AppState::get(cx);
         let result = migrate_from_legacy(&state.config, &state.hotkeys, &state.uploaders);
-        let msg = format!(
-            "Migration preview: {} instance(s), {} route(s), {} hotkey override(s), {} unmapped.",
-            result.report.created_instances.len(),
-            result.report.created_routes.len(),
-            result.report.hotkey_overrides.len(),
-            result.report.unmapped.len(),
+        let msg = fill(
+            m::DestinationRoutesWindow_MigrationPreview,
+            &[
+                &result.report.created_instances.len().to_string(),
+                &result.report.created_routes.len().to_string(),
+                &result.report.hotkey_overrides.len().to_string(),
+                &result.report.unmapped.len().to_string(),
+            ],
         );
         self.migration_preview = Some(result.report);
         self.set_status(StatusKind::Info, msg, cx);
@@ -1314,17 +1368,17 @@ impl DestinationSettingsWindow {
             let preview = instances::migrate_from_legacy(&s.config, &s.hotkeys, &s.uploaders);
             let mut probe = s.hotkeys.clone();
             let missing = instances::repair_hotkey_overrides(&mut probe, &preview, &s.routes.snapshot()).changed;
-            let hint = if missing > 0 {
-                format!(" {missing} hotkey(s) are missing their own destinations: run `sharex route migrate --repair-hotkeys` to add them.")
-            } else {
-                String::new()
-            };
-            self.set_status(StatusKind::Error, format!("{e}{hint}"), cx);
+            let mut msg = e.to_string();
+            if missing > 0 {
+                msg.push(' ');
+                msg.push_str(&fill(m::DestinationRoutesWindow_MissingHotkeyOverrides, &[&missing.to_string()]));
+            }
+            self.set_status(StatusKind::Error, msg, cx);
             return;
         }
         // Sandbox saves nothing: refuse before the migration stores credentials in the real keyring.
         if AppState::get(cx).paths.sandbox {
-            self.set_status(StatusKind::Error, "Sandbox mode does not save settings, so the migration was not applied.", cx);
+            self.set_status(StatusKind::Error, tr(m::DestinationRoutesWindow_SandboxNoMigration), cx);
             return;
         }
         let (migrated, mut hotkeys, hotkeys_path, backup, sandbox, secrets) = {
@@ -1352,10 +1406,13 @@ impl DestinationSettingsWindow {
                 self.tab = TAB_INSTANCES;
                 self.set_status(
                     StatusKind::Success,
-                    format!(
-                        "Applied migration to FileTypeRoutes.json ({} instance(s), {} route(s)) and the route overrides of {changed} hotkey(s) to HotkeysConfig.json. Legacy UploadersConfig.json was not modified.",
-                        report.created_instances.len(),
-                        report.created_routes.len()
+                    fill(
+                        m::DestinationRoutesWindow_MigrationApplied,
+                        &[
+                            &report.created_instances.len().to_string(),
+                            &report.created_routes.len().to_string(),
+                            &changed.to_string(),
+                        ],
                     ),
                     cx,
                 );
@@ -1363,7 +1420,7 @@ impl DestinationSettingsWindow {
                 // window (#134, R008 §3.7). The preview above stays inline; a failed apply never gets here.
                 crate::migration_report::show_migration_report(&report, cx);
             }
-            Err(e) => self.set_status(StatusKind::Error, format!("The migration was not applied, nothing was changed. {e}"), cx),
+            Err(e) => self.set_status(StatusKind::Error, fill(m::DestinationRoutesWindow_MigrationNotApplied, &[&e.to_string()]), cx),
         }
     }
 }
@@ -1454,7 +1511,7 @@ impl DestinationSettingsWindow {
         };
         let keys = combo_keys(OpenCombo::ExtTarget, combo_open, labels.clone(), selected_idx, !options.is_empty(), select.clone(), cx);
         // Named after its placeholder: it has no label (D034).
-        let trigger = sharex_ui::a11y::name(combo("ext-target-combo", selected_label, "Select target uploader", !options.is_empty(), &p), "Select target uploader").h(px(32.0)).when(!options.is_empty(), |d| {
+        let trigger = sharex_ui::a11y::name(combo("ext-target-combo", selected_label, tr(m::DestinationRoutesWindow_SelectTarget), !options.is_empty(), &p), tr(m::DestinationRoutesWindow_SelectTarget)).h(px(32.0)).when(!options.is_empty(), |d| {
             d.on_click(cx.listener(|this, _, _, cx| {
                 this.open_combo = if this.open_combo == Some(OpenCombo::ExtTarget) { None } else { Some(OpenCombo::ExtTarget) };
                 cx.notify();
@@ -1470,24 +1527,24 @@ impl DestinationSettingsWindow {
         // Card 1: Add / Edit Extension Override
         let add_card = card(&p)
             .gap(px(8.0))
-            .child(card_title("Add or edit file extension route", &p))
-            .child(field_label("Route one or more extensions (comma-separated, e.g. png, mp4, md, tar.gz) to a specific uploader, custom uploader, or named instance.", &p))
+            .child(card_title(tr(m::DestinationRoutesWindow_AddExtensionRoute), &p))
+            .child(field_label(tr(m::DestinationRoutesWindow_AddExtensionRouteHelp), &p))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(8.0))
-                    .child(div().flex_1().child(dense_input(&self.ext_input, "e.g. md, png, mp4, tar.gz", "e.g. md, png, mp4, tar.gz", &p, cx)))
+                    .child(div().flex_1().child(dense_input(&self.ext_input, tr(m::DestinationRoutesWindow_ExtensionsWatermark), tr(m::DestinationRoutesWindow_ExtensionsWatermark), &p, cx)))
                     .child(target_combo)
                     .child(
-                        sharex_ui::a11y::name(compact_btn("save-ext-route", true, true, &p), "Save route")
+                        sharex_ui::a11y::name(compact_btn("save-ext-route", true, true, &p), tr(m::DestinationRoutesWindow_SaveRoute))
                             .child(icon(i::PLUS, 14.0, p.accent_foreground))
-                            .child("Save route")
+                            .child(tr(m::DestinationRoutesWindow_SaveRoute))
                             .on_click(cx.listener(|this, _, w, cx| this.save_extension_route(w, cx))),
                     )
                     .child(
-                        sharex_ui::a11y::name(compact_btn("clear-ext-route", false, true, &p), "Clear")
-                            .child("Clear")
+                        sharex_ui::a11y::name(compact_btn("clear-ext-route", false, true, &p), tr(m::DestinationRoutesWindow_Clear))
+                            .child(tr(m::DestinationRoutesWindow_Clear))
                             .on_click(cx.listener(|this, _, w, cx| {
                                 this.ext_input.set_text(String::new(), w, cx);
                                 cx.notify();
@@ -1543,10 +1600,10 @@ impl DestinationSettingsWindow {
                     )
                     .when(!ok, |d| d.child(icon(i::WARNING, 15.0, p.text_secondary)))
                     .child(
-                        sharex_ui::a11y::name(compact_btn(("edit-ext", idx), false, true, &p), "Edit")
+                        sharex_ui::a11y::name(compact_btn(("edit-ext", idx), false, true, &p), tr(m::DestinationRoutesWindow_Edit))
                             .h(px(28.0))
                             .child(button_icon(i::EDIT, 13.0, false, true, &p))
-                            .child("Edit")
+                            .child(tr(m::DestinationRoutesWindow_Edit))
                             .on_click(cx.listener(move |this, _, w, cx| this.edit_extension_route(ext_edit.clone(), target_edit.clone(), w, cx))),
                     )
                     .child(
@@ -1573,7 +1630,7 @@ impl DestinationSettingsWindow {
                             .flex()
                             .items_center()
                             .gap(px(8.0))
-                            .child(card_title("Active extension overrides", &p))
+                            .child(card_title(tr(m::DestinationRoutesWindow_ActiveExtensionOverrides), &p))
                             .child(badge(format!("{}", table.file_type_overrides.len()), false, &p)),
                     )
                     .child(
@@ -1587,17 +1644,17 @@ impl DestinationSettingsWindow {
                                     .pl(px(28.0))
                                     .child(div().absolute().left(px(8.0)).top_0().bottom_0().flex().items_center().child(icon(i::SEARCH, 14.0, p.text_secondary)))
                                     // Named after its watermark: it has no label (D034).
-                                    .child(div().flex_1().relative().child(sharex_ui::text_menu::input(sharex_ui::a11y::text_input(input(&self.ext_search), "Filter extensions or targets..."), &self.ext_search)).children(watermark(&self.ext_search, "Filter extensions or targets...", 0.0, cx))),
+                                    .child(div().flex_1().relative().child(sharex_ui::text_menu::input(sharex_ui::a11y::text_input(input(&self.ext_search), tr(m::DestinationRoutesWindow_FilterWatermark)), &self.ext_search)).children(watermark(&self.ext_search, tr(m::DestinationRoutesWindow_FilterWatermark), 0.0, cx))),
                             ),
                     ),
             )
             .child(if filtered.is_empty() {
-                let msg = if table.file_type_overrides.is_empty() {
-                    "No file extension overrides configured yet. Add one above (for example, .md -> GitHub Gist or .mp4 -> Amazon S3)."
+                let msg = tr(if table.file_type_overrides.is_empty() {
+                    m::DestinationRoutesWindow_NoExtensionOverrides
                 } else {
-                    "No extension overrides match your search."
-                };
-                div().flex_1().min_h(px(90.0)).relative().child(empty_state(i::FILTER, 24.0, p.text_secondary, msg, &p)).into_any_element()
+                    m::DestinationRoutesWindow_NoExtensionOverridesMatch
+                });
+                div().flex_1().min_h(px(90.0)).relative().child(empty_state(i::FILTER, 24.0, p.text_secondary, msg, &p).px(px(16.0)).text_center()).into_any_element()
             } else {
                 list.vertical_scroll_bar(&scroll, cx).into_any_element()
             });
@@ -1611,13 +1668,13 @@ impl DestinationSettingsWindow {
         let (ok, headline, detail) = explain_filename_summary(&test_name, table, uploaders, &dests, filters);
         let test_card = card(&p)
             .gap(px(6.0))
-            .child(card_title("Test file routing (live explain)", &p))
+            .child(card_title(tr(m::DestinationRoutesWindow_TestFileRouting), &p))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(8.0))
-                    .child(div().w(px(260.0)).child(dense_input(&self.test_file_input, "Filename, e.g. clip.mp4", "Filename, e.g. clip.mp4", &p, cx)))
+                    .child(div().w(px(260.0)).child(dense_input(&self.test_file_input, tr(m::DestinationRoutesWindow_FileNameWatermark), tr(m::DestinationRoutesWindow_FileNameWatermark), &p, cx)))
                     .child(
                         div()
                             .flex_1()
@@ -1648,13 +1705,13 @@ impl DestinationSettingsWindow {
         for ct in &table.custom_file_types {
             let ft = FileTypeRef::Custom(ct.id.clone());
             if !table.routes.iter().any(|r| r.file_type == ft) {
-                unrouted.push((ft.to_key(), format!("{} (custom)", ct.name), ft));
+                unrouted.push((ft.to_key(), fill(m::DestinationRoutesWindow_CustomFileTypeName, &[&ct.name]), ft));
             }
         }
         for pm in PremadeFileType::ALL {
             let ft = FileTypeRef::Premade(pm);
             if !table.routes.iter().any(|r| r.file_type == ft) {
-                unrouted.push((ft.to_key(), pm.display_name().to_string(), ft));
+                unrouted.push((ft.to_key(), premade_name(pm).to_string(), ft));
             }
         }
 
@@ -1705,7 +1762,7 @@ impl DestinationSettingsWindow {
         let trigger = combo(
             "add-route-ft-combo",
             active_add_ft.as_ref().map(|(_, label, _)| SharedString::from(label.clone())),
-            "All types routed",
+            tr(m::DestinationRoutesWindow_AllTypesRouted),
             !unrouted.is_empty(),
             &p,
         )
@@ -1742,7 +1799,7 @@ impl DestinationSettingsWindow {
         let trigger = combo(
             "add-route-inst-combo",
             add_compat.get(add_inst_idx).map(|i| SharedString::from(format!("{} [{}]", i.name, i.uploader))),
-            "No compatible instances",
+            tr(m::DestinationRoutesWindow_NoCompatibleInstances),
             !add_compat.is_empty(),
             &p,
         )
@@ -1764,7 +1821,7 @@ impl DestinationSettingsWindow {
         let mut route_rows = sharex_ui::focus::scroll_viewer(div(), &scroll).id("dest-routes-list").flex_1().min_h_0().overflow_y_scroll().track_scroll(&scroll).flex().flex_col().gap(px(5.0));
         for (idx, route) in table.routes.iter().enumerate() {
             let ft_key = route.file_type.to_key();
-            let ft_name = table.file_type_name(&route.file_type);
+            let ft_name = file_type_name(table, &route.file_type);
             let exts_desc = match &route.file_type {
                 FileTypeRef::Premade(pm) => premade_extension_preview(*pm),
                 FileTypeRef::Custom(id) => table
@@ -1797,7 +1854,7 @@ impl DestinationSettingsWindow {
             };
             let keys = combo_keys(OpenCombo::RouteRow(ft_key.clone()), row_open, row_labels.clone(), cur_idx, !compat.is_empty(), row_select.clone(), cx);
             // Named after the file type in front of it (D034).
-            let trigger = sharex_ui::a11y::name(combo(("route-inst-combo", idx), cur_label, "Missing instance", !compat.is_empty(), &p), ft_name.clone()).h(px(30.0)).when(!compat.is_empty(), |d| {
+            let trigger = sharex_ui::a11y::name(combo(("route-inst-combo", idx), cur_label, tr(m::DestinationRoutesWindow_MissingInstance), !compat.is_empty(), &p), ft_name.clone()).h(px(30.0)).when(!compat.is_empty(), |d| {
                 d.on_click(cx.listener(move |this, _, _, cx| {
                     let target = OpenCombo::RouteRow(key_toggle.clone());
                     this.open_combo = if this.open_combo.as_ref() == Some(&target) { None } else { Some(target) };
@@ -1837,7 +1894,7 @@ impl DestinationSettingsWindow {
                                     .items_center()
                                     .gap(px(6.0))
                                     .child(div().font_weight(FontWeight::SEMIBOLD).child(ft_name))
-                                    .when(is_other, |d| d.child(badge("Catch-all", false, &p))),
+                                    .when(is_other, |d| d.child(badge(tr(m::DestinationRoutesWindow_CatchAll), false, &p))),
                             )
                             .child(field_label(exts_desc, &p)),
                     )
@@ -1856,8 +1913,8 @@ impl DestinationSettingsWindow {
             .flex_1()
             .min_h(px(220.0))
             .gap(px(8.0))
-            .child(card_title("File type routes (ShareX#8868)", &p))
-            .child(field_label("Custom file types match before premade types; 'Other files' is the permanent catch-all. Each dropdown shows only compatible destination instances.", &p))
+            .child(card_title(tr(m::DestinationRoutesWindow_FileTypeRoutes), &p))
+            .child(field_label(fill(m::DestinationRoutesWindow_FileTypeRoutesHelp, &[premade_name(PremadeFileType::OtherFiles)]), &p))
             .child(
                 div()
                     .flex()
@@ -1866,9 +1923,9 @@ impl DestinationSettingsWindow {
                     .child(ft_combo)
                     .child(inst_combo)
                     .child(
-                        sharex_ui::a11y::name(compact_btn("add-dest-route", true, can_add, &p), "Add route")
+                        sharex_ui::a11y::name(compact_btn("add-dest-route", true, can_add, &p), tr(m::DestinationRoutesWindow_AddRoute))
                             .child(icon(i::PLUS, 14.0, p.accent_foreground))
-                            .child("Add route")
+                            .child(tr(m::DestinationRoutesWindow_AddRoute))
                             .when(can_add, |d| d.on_click(cx.listener(|this, _, _, cx| this.add_file_type_route(cx)))),
                     ),
             )
@@ -1881,9 +1938,11 @@ impl DestinationSettingsWindow {
                         i::DESTINATIONS,
                         24.0,
                         p.text_secondary,
-                        "No file type routes configured yet. Add instances in the 'Destination instances' tab (or bring them in from the 'Migration' tab), then assign routes here.",
+                        fill(m::DestinationRoutesWindow_NoFileTypeRoutes, &[tr(m::DestinationRoutesWindow_DestinationInstances), tr(m::DestinationRoutesWindow_Migration)]),
                         &p,
-                    ))
+                    )
+                    .px(px(16.0))
+                    .text_center())
                     .into_any_element()
             } else {
                 route_rows.vertical_scroll_bar(&scroll, cx).into_any_element()
@@ -1894,7 +1953,7 @@ impl DestinationSettingsWindow {
         for (idx, ct) in table.custom_file_types.iter().enumerate() {
             let ct_id = ct.id.clone();
             let exts = ct.extensions.iter().map(|e| format!(".{e}")).collect::<Vec<_>>().join(", ");
-            let kinds = ct.kind().into_iter().map(PremadeFileType::display_name).collect::<Vec<_>>().join(", ");
+            let kinds = ct.kind().into_iter().map(premade_name).collect::<Vec<_>>().join(", ");
             custom_list = custom_list.child(
                 div()
                     .id(("custom-ft-row", idx))
@@ -1909,7 +1968,7 @@ impl DestinationSettingsWindow {
                     .gap(px(8.0))
                     .child(badge(ct.name.clone(), true, &p))
                     .child(div().flex_1().font_weight(FontWeight::NORMAL).child(exts))
-                    .child(field_label(format!("Kind: {kinds}"), &p))
+                    .child(field_label(fill(m::DestinationRoutesWindow_CustomFileTypeKind, &[&kinds]), &p))
                     .child(
                         sharex_ui::a11y::name(compact_btn(("del-custom-ft", idx), false, true, &p), tr(m::AccessibleName_Remove))
                             .h(px(28.0))
@@ -1921,19 +1980,19 @@ impl DestinationSettingsWindow {
 
         let custom_card = card(&p)
             .gap(px(8.0))
-            .child(card_title("Custom file types", &p))
-            .child(field_label("Group extensions into named custom types (e.g. 'PNG' = png, 'JPG' = jpg, jpeg, 'Tarballs' = tar.gz). Each extension can belong to at most one custom type.", &p))
+            .child(card_title(tr(m::DestinationRoutesWindow_CustomFileTypes), &p))
+            .child(field_label(tr(m::DestinationRoutesWindow_CustomFileTypesHelp), &p))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(8.0))
-                    .child(div().w(px(180.0)).child(dense_input(&self.custom_name_input, "Name (e.g. PNG)", "Name (e.g. PNG)", &p, cx)))
-                    .child(div().flex_1().child(dense_input(&self.custom_exts_input, "Extensions (e.g. jpg, jpeg or tar.gz)", "Extensions (e.g. jpg, jpeg or tar.gz)", &p, cx)))
+                    .child(div().w(px(180.0)).child(dense_input(&self.custom_name_input, tr(m::DestinationRoutesWindow_CustomNameWatermark), tr(m::DestinationRoutesWindow_CustomNameWatermark), &p, cx)))
+                    .child(div().flex_1().child(dense_input(&self.custom_exts_input, tr(m::DestinationRoutesWindow_CustomExtensionsWatermark), tr(m::DestinationRoutesWindow_CustomExtensionsWatermark), &p, cx)))
                     .child(
-                        sharex_ui::a11y::name(compact_btn("add-custom-ft", true, true, &p), "Add custom type")
+                        sharex_ui::a11y::name(compact_btn("add-custom-ft", true, true, &p), tr(m::DestinationRoutesWindow_AddCustomType))
                             .child(icon(i::PLUS, 14.0, p.accent_foreground))
-                            .child("Add custom type")
+                            .child(tr(m::DestinationRoutesWindow_AddCustomType))
                             .on_click(cx.listener(|this, _, w, cx| this.add_custom_file_type(w, cx))),
                     ),
             )
@@ -1965,7 +2024,7 @@ impl DestinationSettingsWindow {
         };
         let keys = combo_keys(OpenCombo::NewInstanceUploader, kind_open, kind_labels.clone(), kind_idx, true, kind_select.clone(), cx);
         // Named after its placeholder: it has no label (D034).
-        let trigger = sharex_ui::a11y::name(combo("new-inst-uploader", kinds.get(kind_idx).map(|k| SharedString::from(k.label.clone())), "Uploader", true, &p), "Uploader").h(px(32.0)).on_click(cx.listener(|this, _, _, cx| {
+        let trigger = sharex_ui::a11y::name(combo("new-inst-uploader", kinds.get(kind_idx).map(|k| SharedString::from(k.label.clone())), tr(m::DestinationRoutesWindow_Uploader), true, &p), tr(m::DestinationRoutesWindow_Uploader)).h(px(32.0)).on_click(cx.listener(|this, _, _, cx| {
             this.open_combo = if this.open_combo == Some(OpenCombo::NewInstanceUploader) { None } else { Some(OpenCombo::NewInstanceUploader) };
             cx.notify();
         }));
@@ -2029,18 +2088,18 @@ impl DestinationSettingsWindow {
             .w(px(280.0))
             .flex_none()
             .gap(px(8.0))
-            .child(card_title("Destination instances", &p))
-            .child(dense_input(&self.new_inst_name_input, "Name (e.g. S3 Media)", "Name (e.g. S3 Media)", &p, cx))
+            .child(card_title(tr(m::DestinationRoutesWindow_DestinationInstances), &p))
+            .child(dense_input(&self.new_inst_name_input, tr(m::DestinationRoutesWindow_InstanceNameWatermark), tr(m::DestinationRoutesWindow_InstanceNameWatermark), &p, cx))
             .child(kind_combo)
             .child(
-                sharex_ui::a11y::name(compact_btn("add-inst", true, true, &p), "Add instance")
+                sharex_ui::a11y::name(compact_btn("add-inst", true, true, &p), tr(m::DestinationRoutesWindow_AddInstance))
                     .w_full()
                     .child(icon(i::PLUS, 14.0, p.accent_foreground))
-                    .child("Add instance")
+                    .child(tr(m::DestinationRoutesWindow_AddInstance))
                     .on_click(cx.listener(|this, _, w, cx| this.add_instance(w, cx))),
             )
             .child(if table.instances.is_empty() {
-                div().flex_1().min_h(px(120.0)).relative().child(empty_state(i::SERVER, 22.0, p.text_secondary, "No instances yet.", &p)).into_any_element()
+                div().flex_1().min_h(px(120.0)).relative().child(empty_state(i::SERVER, 22.0, p.text_secondary, tr(m::DestinationRoutesWindow_NoInstances), &p).px(px(16.0)).text_center()).into_any_element()
             } else {
                 inst_list.child(sharex_ui::list_item::exit_tracker(&pointer)).vertical_scroll_bar(&scroll, cx).into_any_element()
             });
@@ -2055,10 +2114,10 @@ impl DestinationSettingsWindow {
                     let supported = max_accepts.contains(&pm);
                     let active = inst.accepts.contains(&pm);
                     accepts_row = accepts_row.child(
-                        sharex_ui::a11y::name(compact_btn(("accept-chip", pm as usize), active, supported, &p), pm.display_name())
+                        sharex_ui::a11y::name(compact_btn(("accept-chip", pm as usize), active, supported, &p), premade_name(pm))
                             .h(px(28.0))
                             .px(px(8.0))
-                            .child(pm.display_name())
+                            .child(premade_name(pm))
                             .when(supported, |d| d.on_click(cx.listener(move |this, _, _, cx| this.toggle_selected_accepts(pm, cx)))),
                     );
                 }
@@ -2112,11 +2171,11 @@ impl DestinationSettingsWindow {
                     combo(
                         "rep-inst-combo",
                         replacements.get(rep_idx).map(|r| SharedString::from(r.name.clone())),
-                        "No compatible replacement",
+                        tr(m::DestinationRoutesWindow_NoCompatibleReplacement),
                         !replacements.is_empty(),
                         &p,
                     ),
-                    "Replace routes with",
+                    tr(m::DestinationRoutesWindow_ReplaceRoutesWithName),
                 )
                 .h(px(30.0))
                 .when(!replacements.is_empty(), |d| {
@@ -2133,6 +2192,7 @@ impl DestinationSettingsWindow {
                 }
 
                 let can_remove = referencing.is_empty() || !replacements.is_empty();
+                let json_toggle_text = tr(if self.json_view { m::DestinationRoutesWindow_EditAsForm } else { m::DestinationRoutesWindow_EditAsJson });
                 let account_row = instance_oauth::account_key_for(&inst.uploader).is_some().then(|| self.account_row(inst, &p, cx));
                 let settings_editor = if self.json_view || self.form.is_none() {
                     div()
@@ -2141,7 +2201,7 @@ impl DestinationSettingsWindow {
                         .flex()
                         .flex_col()
                         .gap(px(6.0))
-                        .child(field_label("Per-instance uploader settings JSON (independent from other instances and UploadersConfig.json):", &p))
+                        .child(field_label(tr(m::DestinationRoutesWindow_SettingsJsonLabel), &p))
                         .child(
                             text_box_for(&gpui::Focusable::focus_handle(&self.settings_json_input, cx), true, &p)
                                 .flex_1()
@@ -2158,7 +2218,7 @@ impl DestinationSettingsWindow {
                                         .right(px(6.0))
                                         .bottom(px(6.0))
                                         // Named after the label above it (D034).
-                                        .child(sharex_ui::text_area::wrap_room(&self.settings_json_input, sharex_ui::text_menu::textarea(Textarea::new(&self.settings_json_input).appearance(false).aria_label("Per-instance uploader settings JSON (independent from other instances and UploadersConfig.json)").h_full(), &self.settings_json_input), cx))
+                                        .child(sharex_ui::text_area::wrap_room(&self.settings_json_input, sharex_ui::text_menu::textarea(Textarea::new(&self.settings_json_input).appearance(false).aria_label(tr(m::DestinationRoutesWindow_SettingsJsonName)).h_full(), &self.settings_json_input), cx))
                                         .children(textarea_watermark(&self.settings_json_input, "{ }", 0.0, 0.0, cx)),
                                 ),
                         )
@@ -2287,7 +2347,7 @@ impl DestinationSettingsWindow {
                         // These pages bring their own title and cards.
                         div().flex_1().min_h_0().flex().flex_col().child(scroll)
                     } else {
-                        card(&p).flex_1().min_h_0().gap(px(8.0)).child(card_title("Settings", &p)).child(scroll)
+                        card(&p).flex_1().min_h_0().gap(px(8.0)).child(card_title(tr(sharex_l10n::uploaders::DestinationSettings_Settings), &p)).child(scroll)
                     }
                 };
                 card(&p)
@@ -2302,26 +2362,26 @@ impl DestinationSettingsWindow {
                             .gap(px(8.0))
                             .child(div().flex_1().child(card_title(format!("{}  [{}]", inst.name, inst.uploader), &p)))
                             .child(
-                                sharex_ui::a11y::name(compact_btn("dup-inst", false, true, &p), "Duplicate")
+                                sharex_ui::a11y::name(compact_btn("dup-inst", false, true, &p), tr(m::DestinationRoutesWindow_Duplicate))
                                     .child(button_icon(i::COPY, 14.0, false, true, &p))
-                                    .child("Duplicate")
+                                    .child(tr(m::DestinationRoutesWindow_Duplicate))
                                     .on_click(cx.listener(|this, _, w, cx| this.duplicate_selected_instance(w, cx))),
                             ),
                     )
-                    .child(field_label(format!("Stable ID: {}", inst.id), &p))
+                    .child(field_label(fill(m::DestinationRoutesWindow_StableId, &[&inst.id]), &p))
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .gap(px(6.0))
-                            .child(div().flex_1().child(dense_input(&self.rename_input, "Instance name", "Instance name", &p, cx)))
+                            .child(div().flex_1().child(dense_input(&self.rename_input, tr(m::DestinationRoutesWindow_InstanceName), tr(m::DestinationRoutesWindow_InstanceName), &p, cx)))
                             .child(
-                                sharex_ui::a11y::name(compact_btn("rename-inst", false, true, &p), "Rename")
-                                    .child("Rename")
+                                sharex_ui::a11y::name(compact_btn("rename-inst", false, true, &p), tr(m::DestinationRoutesWindow_Rename))
+                                    .child(tr(m::DestinationRoutesWindow_Rename))
                                     .on_click(cx.listener(|this, _, _, cx| this.rename_selected_instance(cx))),
                             ),
                     )
-                    .child(field_label("Accepted file types (narrow-only within what this uploader supports):", &p))
+                    .child(field_label(tr(m::DestinationRoutesWindow_AcceptedFileTypes), &p))
                     .child(accepts_row)
                     .children(account_row)
                     .child(settings_editor)
@@ -2331,9 +2391,9 @@ impl DestinationSettingsWindow {
                             .items_center()
                             .gap(px(8.0))
                             .child(
-                                sharex_ui::a11y::name(compact_btn("save-inst-json", true, true, &p), "Apply settings")
+                                sharex_ui::a11y::name(compact_btn("save-inst-json", true, true, &p), tr(m::DestinationRoutesWindow_ApplySettings))
                                     .child(icon(i::SAVE, 14.0, p.accent_foreground))
-                                    .child("Apply settings")
+                                    .child(tr(m::DestinationRoutesWindow_ApplySettings))
                                     .on_click(cx.listener(|this, _, w, cx| {
                                         if this.json_view {
                                             this.save_selected_instance_settings(w, cx)
@@ -2343,16 +2403,16 @@ impl DestinationSettingsWindow {
                                     })),
                             )
                             .child(
-                                sharex_ui::a11y::name(compact_btn("toggle-inst-json", false, true, &p), if self.json_view { "Edit as form" } else { "Edit as JSON" })
-                                    .child(if self.json_view { "Edit as form" } else { "Edit as JSON" })
+                                sharex_ui::a11y::name(compact_btn("toggle-inst-json", false, true, &p), json_toggle_text)
+                                    .child(json_toggle_text)
                                     .on_click(cx.listener(|this, _, w, cx| this.toggle_json_view(w, cx))),
                             )
                             .child(div().flex_1())
-                            .when(!referencing.is_empty(), |d| d.child(field_label("Replace routes with:", &p)).child(rep_combo))
+                            .when(!referencing.is_empty(), |d| d.child(field_label(tr(m::DestinationRoutesWindow_ReplaceRoutesWith), &p)).child(rep_combo))
                             .child(
-                                sharex_ui::a11y::name(compact_btn("remove-inst", false, can_remove, &p), "Remove")
+                                sharex_ui::a11y::name(compact_btn("remove-inst", false, can_remove, &p), tr(m::DestinationRoutesWindow_Remove))
                                     .child(button_icon(i::TRASH, 14.0, false, can_remove, &p))
-                                    .child("Remove")
+                                    .child(tr(m::DestinationRoutesWindow_Remove))
                                     .when(can_remove, |d| d.on_click(cx.listener(|this, _, w, cx| this.remove_selected_instance(w, cx)))),
                             ),
                     )
@@ -2363,7 +2423,7 @@ impl DestinationSettingsWindow {
                 .justify_center()
                 .gap(px(8.0))
                 .child(icon(i::SERVER, 28.0, p.text_secondary))
-                .child(field_label("Select an instance on the left or add a new one. To bring in the destinations of your legacy ShareX settings, use the Migration tab.", &p)),
+                .child(field_label(fill(m::DestinationRoutesWindow_SelectInstanceHint, &[tr(m::DestinationRoutesWindow_Migration)]), &p).text_center()),
         };
 
         div()
@@ -2372,7 +2432,8 @@ impl DestinationSettingsWindow {
             .flex()
             .gap(px(10.0))
             .child(sidebar)
-            .child(editor_card)
+            // No wider than the space left: a long hint (some translations) wraps instead of pushing the card out.
+            .child(editor_card.min_w_0())
             .into_any_element()
     }
 
@@ -2385,35 +2446,39 @@ impl DestinationSettingsWindow {
                     .flex()
                     .items_center()
                     .gap(px(8.0))
-                    .child(div().flex_1().child(card_title("Migrate from legacy ShareX settings", &p)))
+                    .child(div().flex_1().child(card_title(tr(m::DestinationRoutesWindow_MigrateTitle), &p)))
                     .child(
-                        sharex_ui::a11y::name(compact_btn("preview-mig", false, true, &p), "Preview migration")
+                        sharex_ui::a11y::name(compact_btn("preview-mig", false, true, &p), tr(m::DestinationRoutesWindow_PreviewMigration))
                             .child(button_icon(i::EYE, 14.0, false, true, &p))
-                            .child("Preview migration")
+                            .child(tr(m::DestinationRoutesWindow_PreviewMigration))
                             .on_click(cx.listener(|this, _, _, cx| this.preview_legacy_migration(cx))),
                     )
                     .child(
-                        sharex_ui::a11y::name(compact_btn("apply-mig", true, true, &p), "Apply to FileTypeRoutes.json")
+                        sharex_ui::a11y::name(compact_btn("apply-mig", true, true, &p), tr(m::DestinationRoutesWindow_ApplyMigration))
                             .child(icon(i::DOWNLOAD, 14.0, p.accent_foreground))
-                            .child("Apply to FileTypeRoutes.json")
+                            .child(tr(m::DestinationRoutesWindow_ApplyMigration))
                             .on_click(cx.listener(|this, _, w, cx| this.apply_legacy_migration(w, cx))),
                     ),
             )
-            .child(field_label("Reads ApplicationConfig.json, HotkeysConfig.json, and UploadersConfig.json losslessly (keeps legacy files untouched).", &p));
+            .child(field_label(tr(m::DestinationRoutesWindow_MigrationHelp), &p));
 
         if let Some(rep) = &self.migration_preview {
-            let mut summary = format!(
-                "Instances: {}   |   Routes: {}   |   Hotkey overrides: {}   |   Unmapped: {}",
-                rep.created_instances.len(),
-                rep.created_routes.len(),
-                rep.hotkey_overrides.len(),
-                rep.unmapped.len()
+            let mut summary = fill(
+                m::DestinationRoutesWindow_MigrationSummary,
+                &[
+                    &rep.created_instances.len().to_string(),
+                    &rep.created_routes.len().to_string(),
+                    &rep.hotkey_overrides.len().to_string(),
+                    &rep.unmapped.len().to_string(),
+                ],
             );
             if !rep.created_routes.is_empty() {
-                summary.push_str(&format!("\nRoutes: {}", rep.created_routes.join("  •  ")));
+                summary.push('\n');
+                summary.push_str(&fill(m::DestinationRoutesWindow_MigrationRoutes, &[&rep.created_routes.join("  •  ")]));
             }
             if !rep.unmapped.is_empty() {
-                summary.push_str(&format!("\nUnmapped: {}", rep.unmapped.join("; ")));
+                summary.push('\n');
+                summary.push_str(&fill(m::DestinationRoutesWindow_MigrationUnmapped, &[&rep.unmapped.join("; ")]));
             }
             mig_card = mig_card.child(
                 div()
@@ -2459,13 +2524,14 @@ impl Render for DestinationSettingsWindow {
         };
         let tabs = sharex_ui::a11y::list_box(div().id("dest-tabs"), TABS.len());
         let mut tabs = sharex_ui::focus::list_keys(tabs, &focus, TABS.len(), current, sharex_ui::focus::ListKind::Horizontal, select).flex().gap(px(4.0));
-        for (idx, (label, icon_key)) in TABS.iter().enumerate() {
+        for (idx, (key, icon_key)) in TABS.iter().enumerate() {
+            let label = tr(*key);
             let active = self.tab == idx;
             let focus = focus.clone();
             let fg = if active { p.accent_foreground } else { p.text };
             let hover = hsla(p.control_background_hover);
             tabs = tabs.child(
-                sharex_ui::a11y::OptionA11y::new(*label, idx, active, focus.is_focused(window) && active)
+                sharex_ui::a11y::OptionA11y::new(label, idx, active, focus.is_focused(window) && active)
                     .apply(div().id(("dest-tab", idx))).map(sharex_ui::focus::list_item)
                     .relative()
                     .px(px(12.0))
@@ -2479,7 +2545,7 @@ impl Render for DestinationSettingsWindow {
                     .when(active, |d| d.bg(accent_gradient(&p)))
                     .when(!active, |d| d.hover(move |s| s.bg(hover)))
                     .child(icon(icon_key, 15.0, fg))
-                    .child(*label)
+                    .child(label)
                     .when(ring && active, |d| d.child(sharex_ui::combo::focus_ring(&p)))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         sharex_ui::focus::list_clicked(&focus, idx, current, window, cx);
@@ -2552,13 +2618,13 @@ impl Render for DestinationSettingsWindow {
                             .flex_1()
                             .flex()
                             .flex_col()
-                            .child(div().text_size(px(18.0)).font_weight(FontWeight::SEMIBOLD).child(tr(m::MainMenuBuilder_DestinationSettings)))
-                            .child(field_label("Add destination instances, route file types to them, then override single file extensions.", &p)),
+                            .child(div().text_size(px(18.0)).font_weight(FontWeight::SEMIBOLD).child(tr(m::DestinationRoutesWindow_Title)))
+                            .child(field_label(tr(m::DestinationRoutesWindow_HeaderHelp), &p)),
                     )
                     .child(
-                        sharex_ui::a11y::name(compact_btn("open-custom-uploaders", false, true, &p), "Custom uploaders...")
+                        sharex_ui::a11y::name(compact_btn("open-custom-uploaders", false, true, &p), tr(m::DestinationRoutesWindow_CustomUploaders))
                             .child(button_icon(i::CUSTOM_UPLOADER_SETTINGS, 14.0, false, true, &p))
-                            .child("Custom uploaders...")
+                            .child(tr(m::DestinationRoutesWindow_CustomUploaders))
                             .on_click(|_, _, cx| crate::custom_uploader_settings::open(cx)),
                     ),
             )
@@ -2593,6 +2659,16 @@ mod tests {
     use sharex_uploaders::CustomUploaderItem;
 
     #[test]
+    fn fill_replaces_each_placeholder_once() {
+        sharex_l10n::set_language("en");
+        // An argument holding a placeholder stays as typed.
+        assert_eq!(fill(m::DestinationRoutesWindow_Routed, &["{1}", "Imgur"]), "Routed {1} -> Imgur.");
+        // Braces that are not a placeholder are kept.
+        assert_eq!(tr(m::DestinationRoutesWindow_SettingsNotObject), fill(m::DestinationRoutesWindow_SettingsNotObject, &[]));
+        assert_eq!(fill(m::DestinationRoutesWindow_MoreExtensions, &[".a, .b", "3"]), ".a, .b (+3 more)");
+    }
+
+    #[test]
     fn parse_extension_list_normalizes_and_deduplicates() {
         let exts = parse_extension_list(" .PNG, jpg ; .TAR.GZ  png ").unwrap();
         assert_eq!(exts, vec!["png", "jpg", "tar.gz"]);
@@ -2621,6 +2697,7 @@ mod tests {
 
     #[test]
     fn explain_filename_summary_reports_override_and_broken_route() {
+        sharex_l10n::set_language("en");
         let cfg = UploadersConfig::default();
         let dests = Destinations {
             image: "Imgur".into(),
@@ -2659,7 +2736,7 @@ mod tests {
     #[test]
     fn destination_routes_window_opens_for_disable_upload_setting_but_not_system_policy() {
         for (policy, setting, expected) in [
-            (false, true, &["Destination settings..."][..]),
+            (false, true, &["Destination instances and routes"][..]),
             (true, false, &[][..]),
         ] {
             crate::upload::with_disable_upload_policy_for_test(policy, || {

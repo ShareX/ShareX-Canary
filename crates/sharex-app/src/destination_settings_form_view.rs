@@ -266,7 +266,7 @@ impl SettingsForm {
         let mut body = div().flex().flex_col().gap(px(6.0));
         if self.fields.is_empty() {
             body = body.child(note(
-                "This destination has no simple settings to show here.",
+                sharex_l10n::tr(sharex_l10n::main::DestinationRoutesWindow_NoSimpleSettings),
                 p,
             ));
         }
@@ -364,10 +364,8 @@ impl SettingsForm {
         }
         if !self.unsupported.is_empty() {
             body = body.child(note(
-                format!(
-                    "Not shown here, edit as JSON: {}",
-                    self.unsupported.join(", ")
-                ),
+                sharex_l10n::tr(sharex_l10n::main::DestinationSettingsFtp_NotShown)
+                    .replace("{0}", &self.unsupported.join(", ")),
                 p,
             ));
         }

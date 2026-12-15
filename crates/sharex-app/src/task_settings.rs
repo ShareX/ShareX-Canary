@@ -17,6 +17,8 @@ use gpui::{
 use serde_json::Value;
 use sharex_core::drawing::DRect;
 #[cfg(feature = "routes-ui")]
+use crate::destination_routes::{file_type_name, fill};
+#[cfg(feature = "routes-ui")]
 use sharex_core::settings::TaskRouteOverride;
 use sharex_core::settings::{TaskSettings, UploaderFilter};
 use sharex_core::*;
@@ -1393,26 +1395,24 @@ impl Pages {
         let t = self.t;
         let table = AppState::get(cx).routes.snapshot();
         let mut rows = vec![
-            Row::hint(format!(
-                "{} extension override(s), {} file type route(s), {} destination instance(s).",
-                table.file_type_overrides.len(),
-                table.routes.len(),
-                table.instances.len()
+            Row::hint(fill(
+                m::TaskSettingsWindow_RoutesSummary,
+                &[&table.file_type_overrides.len().to_string(), &table.routes.len().to_string(), &table.instances.len().to_string()],
             )),
-            Row::button("Edit file extension & destination routes...", |_, cx| crate::destination_routes::open_tab(crate::destination_routes::TAB_EXTENSION_ROUTES, cx)),
+            Row::button(tr(m::TaskSettingsWindow_EditRoutes), |_, cx| crate::destination_routes::open_tab(crate::destination_routes::TAB_EXTENSION_ROUTES, cx)),
         ];
         if t != Target::Default && !table.routes.is_empty() {
-            rows.push(Row::hint("Per-hotkey route overrides (choose 'Use default' to inherit the global route):"));
+            rows.push(Row::hint(fill(m::TaskSettingsWindow_RouteOverridesHint, &[tr(m::TaskSettingsWindow_UseDefaultRoute)])));
             for route in &table.routes {
                 let ft_key = route.file_type.to_key();
-                let ft_name = table.file_type_name(&route.file_type);
+                let ft_name = file_type_name(&table, &route.file_type);
                 let compat = table.compatible_instances_for(&route.file_type);
-                let default_inst_name = table
-                    .instance_by_id(&route.instance_id)
-                    .map(|i| i.name.as_str())
-                    .unwrap_or("default");
+                let default_label = match table.instance_by_id(&route.instance_id) {
+                    Some(inst) => fill(m::TaskSettingsWindow_UseDefaultRouteOf, &[&inst.name]),
+                    None => tr(m::TaskSettingsWindow_UseDefaultRoute).to_string(),
+                };
                 let mut labels: Vec<SharedString> = Vec::with_capacity(compat.len() + 1);
-                labels.push(SharedString::from(format!("Use default ({default_inst_name})")));
+                labels.push(SharedString::from(default_label));
                 let mut ids: Vec<Option<String>> = Vec::with_capacity(compat.len() + 1);
                 ids.push(None);
                 for inst in compat {
