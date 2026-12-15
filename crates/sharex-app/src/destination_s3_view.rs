@@ -467,10 +467,10 @@ pub(crate) fn render<V: 'static>(
                 .text_size(px(12.0))
                 .font_weight(FontWeight::NORMAL)
                 .text_color(hsla(p.text_secondary))
-                .child(format!(
-                    "Not shown here, edit as JSON: {}",
-                    hidden.join(", ")
-                )),
+                .child(
+                    sharex_l10n::tr(sharex_l10n::main::DestinationSettingsFtp_NotShown)
+                        .replace("{0}", &hidden.join(", ")),
+                ),
         );
     }
     page
