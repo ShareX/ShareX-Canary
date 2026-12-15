@@ -1654,7 +1654,7 @@ impl DestinationSettingsWindow {
                 } else {
                     m::DestinationRoutesWindow_NoExtensionOverridesMatch
                 });
-                div().flex_1().min_h(px(90.0)).relative().child(empty_state(i::FILTER, 24.0, p.text_secondary, msg, &p)).into_any_element()
+                div().flex_1().min_h(px(90.0)).relative().child(empty_state(i::FILTER, 24.0, p.text_secondary, msg, &p).px(px(16.0)).text_center()).into_any_element()
             } else {
                 list.vertical_scroll_bar(&scroll, cx).into_any_element()
             });
@@ -1940,7 +1940,9 @@ impl DestinationSettingsWindow {
                         p.text_secondary,
                         fill(m::DestinationRoutesWindow_NoFileTypeRoutes, &[tr(m::DestinationRoutesWindow_DestinationInstances), tr(m::DestinationRoutesWindow_Migration)]),
                         &p,
-                    ))
+                    )
+                    .px(px(16.0))
+                    .text_center())
                     .into_any_element()
             } else {
                 route_rows.vertical_scroll_bar(&scroll, cx).into_any_element()
@@ -2097,7 +2099,7 @@ impl DestinationSettingsWindow {
                     .on_click(cx.listener(|this, _, w, cx| this.add_instance(w, cx))),
             )
             .child(if table.instances.is_empty() {
-                div().flex_1().min_h(px(120.0)).relative().child(empty_state(i::SERVER, 22.0, p.text_secondary, tr(m::DestinationRoutesWindow_NoInstances), &p)).into_any_element()
+                div().flex_1().min_h(px(120.0)).relative().child(empty_state(i::SERVER, 22.0, p.text_secondary, tr(m::DestinationRoutesWindow_NoInstances), &p).px(px(16.0)).text_center()).into_any_element()
             } else {
                 inst_list.child(sharex_ui::list_item::exit_tracker(&pointer)).vertical_scroll_bar(&scroll, cx).into_any_element()
             });
