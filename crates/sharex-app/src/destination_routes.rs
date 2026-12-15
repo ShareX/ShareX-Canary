@@ -261,7 +261,7 @@ fn closing(_: &mut Window, cx: &mut gpui::App) -> bool {
 }
 
 /// A catalog string with its `{0}`, `{1}` ... placeholders filled in from `args`, in order.
-fn fill(key: Key, args: &[&str]) -> String {
+pub(crate) fn fill(key: Key, args: &[&str]) -> String {
     args.iter().enumerate().fold(tr(key).to_string(), |s, (n, arg)| s.replace(&format!("{{{n}}}"), arg))
 }
 
@@ -279,7 +279,7 @@ fn premade_name(ft: PremadeFileType) -> &'static str {
 }
 
 /// The name of a file type as the window shows it: a premade type in the UI language, a custom type by its own name.
-fn file_type_name(table: &FileTypeRouteTable, ft: &FileTypeRef) -> String {
+pub(crate) fn file_type_name(table: &FileTypeRouteTable, ft: &FileTypeRef) -> String {
     match ft {
         FileTypeRef::Premade(pm) => premade_name(*pm).to_string(),
         FileTypeRef::Custom(_) => table.file_type_name(ft),
