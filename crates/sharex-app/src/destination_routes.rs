@@ -2421,7 +2421,7 @@ impl DestinationSettingsWindow {
                 .justify_center()
                 .gap(px(8.0))
                 .child(icon(i::SERVER, 28.0, p.text_secondary))
-                .child(field_label(fill(m::DestinationRoutesWindow_SelectInstanceHint, &[tr(m::DestinationRoutesWindow_Migration)]), &p)),
+                .child(field_label(fill(m::DestinationRoutesWindow_SelectInstanceHint, &[tr(m::DestinationRoutesWindow_Migration)]), &p).text_center()),
         };
 
         div()
@@ -2430,7 +2430,8 @@ impl DestinationSettingsWindow {
             .flex()
             .gap(px(10.0))
             .child(sidebar)
-            .child(editor_card)
+            // No wider than the space left: a long hint (some translations) wraps instead of pushing the card out.
+            .child(editor_card.min_w_0())
             .into_any_element()
     }
 
