@@ -98,7 +98,9 @@ A crate that GPUI Fast pulls in is patched in the same repository (AGENTS.md rul
 AccessKit's published `accesskit_atspi_common` 0.21.2 (reached through `accesskit_unix`), its source in that folder,
 versioned `0.21.2+sharex.N` and tested with `cargo test --manifest-path sharex/accesskit_atspi_common/Cargo.toml`. Each of
 the two has its own `[patch.crates-io]` entry at the same `rev` (#1908, #1921, #1226), and `startup_log.rs`'s test checks that
-the lock has them. (`gpui-fast-windows` and `gpui-fast-apple` build unpatched from crates.io as of `0.1.23`.)
+the lock has them. `sharex/gpui-fast-windows` is GPUI Fast's Windows crate with a backport of upstream
+longbridge/gpui-fast#268 (windows that asked for a frame while hidden were never drawn again), at the same `rev`, and the
+same test checks it. (`gpui-fast-apple` builds unpatched from crates.io as of `0.1.23`.)
 Never push `main` or a tag of that repository: a `v*` tag starts upstream's publish workflow. To move to a new GPUI Fast
 version, rebase `sharex` onto its tag, one patch at a time.
 
