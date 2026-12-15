@@ -26,6 +26,16 @@ fn parser_for(kind: NameParserType, metadata: &TaskMetadata) -> NameParser {
     p
 }
 
+/// Whether a window pattern can be used for this capture: the window's title is known (`TaskHelpers.GetFileName`'s own
+/// test) and so is every window value the pattern asks for. `NameParser` leaves a token it has no value for as literal
+/// text, so a pattern with `%pn` and an unknown process would name a file `%pn_aB3dE5gH7j.png`. C# has that hole
+/// too (`ProcessName != null`); here such a capture falls back to the normal pattern instead.
+fn window_pattern_usable(pattern: &str, p: &NameParser) -> bool {
+    !pattern.is_empty()
+        && p.window_text.is_some()
+        && (p.process_name.is_some() || !pattern.contains("%pn"))
+}
+
 /// The parser `TaskHelpers.GetFileName` builds: the metadata, the name length limits and, when the task uses
 /// one, its custom time zone.
 fn file_name_parser(
@@ -55,8 +65,7 @@ pub fn get_file_name(
 ) -> String {
     let upload = task.upload();
     let mut p = file_name_parser(config, task, metadata);
-    let pattern = if !upload.name_format_pattern_active_window.is_empty() && p.window_text.is_some()
-    {
+    let pattern = if window_pattern_usable(&upload.name_format_pattern_active_window, &p) {
         &upload.name_format_pattern_active_window
     } else {
         &upload.name_format_pattern
@@ -82,7 +91,7 @@ pub fn get_screenshots_folder(
         return absolute_path(&p.parse(&task.screenshots_folder));
     }
     let pattern =
-        if !config.save_image_sub_folder_pattern_window.is_empty() && p.window_text.is_some() {
+        if window_pattern_usable(&config.save_image_sub_folder_pattern_window, &p) {
             &config.save_image_sub_folder_pattern_window
         } else {
             &config.save_image_sub_folder_pattern
@@ -196,5 +205,50 @@ mod tests {
         task.upload_settings.as_mut().unwrap().use_custom_time_zone = false;
         let p = file_name_parser(&config, &task, &TaskMetadata::default());
         assert_eq!(p.custom_time_zone, None);
+    }
+
+    #[test]
+    fn window_pattern_needs_every_window_value() {
+        let mut config = ApplicationConfig::default();
+        let task = TaskSettings::default();
+        // Title known, process unknown (a platform that can't name it): the normal pattern, no literal tokens.
+        let meta = TaskMetadata { window_title: Some("Title".into()), ..Default::default() };
+        let name = get_file_name(&mut config, &task, Some("png"), &meta);
+        assert!(!name.contains('%'), "{name}");
+        assert_eq!(name.len(), 14, "{name}");
+        // Neither known.
+        let name = get_file_name(&mut config, &task, Some("png"), &TaskMetadata::default());
+        assert!(!name.contains('%'), "{name}");
+        // An empty process name counts as unknown.
+        let meta = TaskMetadata { window_title: Some("Title".into()), process_name: Some(String::new()), ..Default::default() };
+        assert!(!get_file_name(&mut config, &task, None, &meta).contains('%'));
+        // Both known: named after the app, then the random part.
+        let meta = TaskMetadata { window_title: Some("Mozilla".into()), process_name: Some("firefox".into()), ..Default::default() };
+        let name = get_file_name(&mut config, &task, Some("png"), &meta);
+        assert!(name.starts_with("firefox_") && name.ends_with(".png") && !name.contains('%'), "{name}");
+    }
+
+    #[test]
+    fn window_title_pattern_without_a_title_is_not_used() {
+        let mut config = ApplicationConfig::default();
+        let mut task = TaskSettings::default();
+        task.upload_settings.as_mut().unwrap().name_format_pattern_active_window = "%t_%pn".into();
+        let meta = TaskMetadata { process_name: Some("firefox".into()), ..Default::default() };
+        assert!(!get_file_name(&mut config, &task, None, &meta).contains('%'));
+        let meta = TaskMetadata { window_title: Some("Page".into()), process_name: Some("firefox".into()), ..Default::default() };
+        assert_eq!(get_file_name(&mut config, &task, None, &meta), "Page_firefox");
+    }
+
+    #[test]
+    fn window_sub_folder_falls_back_without_a_process_name() {
+        let paths = AppPaths { personal_folder: std::env::temp_dir().join("sharex-pn-test"), portable: false, sandbox: false };
+        let mut config = ApplicationConfig::default();
+        config.save_image_sub_folder_pattern_window = "%pn".into();
+        let task = TaskSettings::default();
+        let meta = TaskMetadata { window_title: Some("Page".into()), ..Default::default() };
+        let folder = get_screenshots_folder(&paths, &config, &task, &meta);
+        assert!(!folder.to_string_lossy().contains('%'), "{folder:?}");
+        let meta = TaskMetadata { window_title: Some("Page".into()), process_name: Some("firefox".into()), ..Default::default() };
+        assert!(get_screenshots_folder(&paths, &config, &task, &meta).ends_with("firefox"));
     }
 }
