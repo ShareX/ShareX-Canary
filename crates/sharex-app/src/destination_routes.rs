@@ -260,9 +260,29 @@ fn closing(_: &mut Window, cx: &mut gpui::App) -> bool {
     true
 }
 
-/// A catalog string with its `{0}`, `{1}` ... placeholders filled in from `args`, in order.
+/// A catalog string with its `{0}`, `{1}` ... placeholders filled in from `args`, in one pass, so an argument that
+/// itself holds `{1}` (an instance name, say) is never filled in again.
 pub(crate) fn fill(key: Key, args: &[&str]) -> String {
-    args.iter().enumerate().fold(tr(key).to_string(), |s, (n, arg)| s.replace(&format!("{{{n}}}"), arg))
+    let template = tr(key);
+    let mut out = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..open]);
+        rest = &rest[open..];
+        let arg = rest.find('}').and_then(|close| Some((close, args.get(rest[1..close].parse::<usize>().ok()?)?)));
+        match arg {
+            Some((close, arg)) => {
+                out.push_str(arg);
+                rest = &rest[close + 1..];
+            }
+            None => {
+                out.push('{');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// The name of a premade file type in the UI language.
@@ -2634,6 +2654,16 @@ impl Render for DestinationSettingsWindow {
 mod tests {
     use super::*;
     use sharex_uploaders::CustomUploaderItem;
+
+    #[test]
+    fn fill_replaces_each_placeholder_once() {
+        sharex_l10n::set_language("en");
+        // An argument holding a placeholder stays as typed.
+        assert_eq!(fill(m::DestinationRoutesWindow_Routed, &["{1}", "Imgur"]), "Routed {1} -> Imgur.");
+        // Braces that are not a placeholder are kept.
+        assert_eq!(tr(m::DestinationRoutesWindow_SettingsNotObject), fill(m::DestinationRoutesWindow_SettingsNotObject, &[]));
+        assert_eq!(fill(m::DestinationRoutesWindow_MoreExtensions, &[".a, .b", "3"]), ".a, .b (+3 more)");
+    }
 
     #[test]
     fn parse_extension_list_normalizes_and_deduplicates() {
