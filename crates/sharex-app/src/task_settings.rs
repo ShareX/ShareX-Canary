@@ -34,6 +34,7 @@ use sharex_ui::scroll_bar::ScrollBarExt;
 use sharex_ui::settings::{Card, Page, Row};
 use sharex_ui::{accent_gradient, hsla, Theme};
 use sharex_uploaders::UploaderService;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::rc::Rc;
 use sharex_ui::text_undo::SetText as _;
@@ -53,24 +54,30 @@ pub enum Target {
 }
 
 impl Target {
-    fn raw(self, cx: &App) -> TaskSettings {
+    /// The target's own settings, borrowed: the rows read them on every render, and a copy of a task holds all its
+    /// image effect presets.
+    fn raw(self, cx: &App) -> Cow<'_, TaskSettings> {
         let state = AppState::get(cx);
         match self {
-            Target::Default => state.config.default_task_settings.clone(),
-            Target::Hotkey(i) => state.hotkeys.hotkeys.get(i).map(|h| h.task_settings.clone()).unwrap_or_default(),
+            Target::Default => Cow::Borrowed(&state.config.default_task_settings),
+            Target::Hotkey(i) => state.hotkeys.hotkeys.get(i).map_or_else(|| Cow::Owned(TaskSettings::default()), |h| Cow::Borrowed(&h.task_settings)),
         }
     }
 
     /// The values shown: a hotkey's own sections, the defaults for the others.
-    fn shown(self, cx: &App) -> TaskSettings {
+    fn shown(self, cx: &App) -> Cow<'_, TaskSettings> {
         match self {
             Target::Default => self.raw(cx),
-            Target::Hotkey(_) => AppState::get(cx).resolve(&self.raw(cx)),
+            Target::Hotkey(_) => Cow::Owned(AppState::get(cx).resolve(&self.raw(cx))),
         }
     }
 
+    /// The value shown at `path`, read without copying the task ([`TaskSettings::resolved_path`]).
     fn get(self, path: &str, cx: &App) -> Value {
-        self.shown(cx).get_path(path)
+        match self {
+            Target::Default => self.raw(cx).get_path(path),
+            Target::Hotkey(_) => self.raw(cx).resolved_path(&AppState::get(cx).config.default_task_settings, path),
+        }
     }
 
     fn update(self, cx: &mut App, f: impl FnOnce(&mut TaskSettings, &TaskSettings)) {
@@ -176,14 +183,14 @@ impl Gate {
         is_default || !raw.get_path(self.section).as_bool().unwrap_or(true)
     }
 
-    /// The check box's part, from the settings the page shows.
-    fn check_open(self, shown: &TaskSettings) -> bool {
-        self.check.is_none_or(|(path, invert)| shown.get_path(path).as_bool().unwrap_or(false) != invert)
+    /// The check box's part, from the settings the page shows (`get` reads them by path).
+    fn check_open(self, get: impl Fn(&str) -> Value) -> bool {
+        self.check.is_none_or(|(path, invert)| get(path).as_bool().unwrap_or(false) != invert)
     }
 
     #[cfg(test)]
     fn allows(self, is_default: bool, raw: &TaskSettings, shown: &TaskSettings) -> bool {
-        self.section_open(is_default, raw) && self.check_open(shown)
+        self.section_open(is_default, raw) && self.check_open(|path| shown.get_path(path))
     }
 }
 
@@ -205,10 +212,7 @@ impl Pages {
 
     fn gate(&self, gate: Gate) -> impl Fn(&App) -> bool + 'static {
         let t = self.t;
-        move |cx| {
-            let raw = t.raw(cx);
-            gate.section_open(t == Target::Default, &raw) && gate.check.is_none_or(|_| gate.check_open(&t.shown(cx)))
-        }
+        move |cx| gate.section_open(t == Target::Default, &t.raw(cx)) && gate.check_open(|path| t.get(path, cx))
     }
 
     fn check(&self, label: Key, path: &'static str, section: Option<&'static str>) -> Row {
@@ -477,7 +481,7 @@ impl Pages {
                     // stretches across and to the row's 40px height, and "Browse..." (`Button.compact`) sits 6 to its
                     // right, centred; both are enabled with the override (`BindEnabled`).
                     Row::text_buttons(
-                        move |cx| t.raw(cx).screenshots_folder,
+                        move |cx| t.raw(cx).screenshots_folder.clone(),
                         move |v, cx| t.update(cx, |task, _| task.screenshots_folder = v),
                         vec![(s(m::TaskSettingsWindow_BrowseWithEllipsis), Rc::new(move |_: &mut Window, cx: &mut App| browse_screenshots_folder(t, cx)) as Rc<dyn Fn(&mut Window, &mut App)>)],
                     )

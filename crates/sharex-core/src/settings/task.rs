@@ -1626,12 +1626,98 @@ impl Default for TaskSettingsAdvanced {
 
 impl TaskSettings {
     /// A value by its JSON path (`"CaptureSettings.ShowCursor"`), whether the field is modeled or not.
+    ///
+    /// Only the member the path starts in is serialized, not the whole task: the settings windows read every row
+    /// through here on every render, and the image settings alone can hold hundreds of kilobytes of effect presets.
     pub fn get_path(&self, path: &str) -> Value {
-        let mut v = serde_json::to_value(self).unwrap_or(Value::Null);
-        for part in path.split('.') {
+        let (first, rest) = path.split_once('.').map_or((path, None), |(first, rest)| (first, Some(rest)));
+        let member = match first {
+            "GeneralSettings" => serde_json::to_value(&self.general_settings),
+            "ImageSettings" => serde_json::to_value(&self.image_settings),
+            "CaptureSettings" => serde_json::to_value(&self.capture_settings),
+            "UploadSettings" => serde_json::to_value(&self.upload_settings),
+            "ExternalPrograms" => serde_json::to_value(&self.external_programs),
+            "ToolsSettings" => serde_json::to_value(&self.tools_settings),
+            "AdvancedSettings" => serde_json::to_value(&self.advanced_settings),
+            "WatchFolderList" => serde_json::to_value(&self.watch_folder_list),
+            _ => serde_json::to_value(self.head()).map(|head| head.get(first).cloned().unwrap_or(Value::Null)),
+        };
+        let mut v = member.unwrap_or(Value::Null);
+        for part in rest.into_iter().flat_map(|rest| rest.split('.')) {
             v = v.get(part).cloned().unwrap_or(Value::Null);
         }
         v
+    }
+
+    /// The task without the members [`get_path`](Self::get_path) serializes on their own, for reading the rest.
+    fn head(&self) -> TaskSettings {
+        TaskSettings {
+            description: self.description.clone(),
+            job: self.job,
+            use_default_after_capture_job: self.use_default_after_capture_job,
+            after_capture_job: self.after_capture_job,
+            use_default_after_upload_job: self.use_default_after_upload_job,
+            after_upload_job: self.after_upload_job,
+            use_default_destinations: self.use_default_destinations,
+            image_destination: self.image_destination.clone(),
+            image_file_destination: self.image_file_destination.clone(),
+            text_destination: self.text_destination.clone(),
+            text_file_destination: self.text_file_destination.clone(),
+            file_destination: self.file_destination.clone(),
+            url_shortener_destination: self.url_shortener_destination.clone(),
+            url_sharing_service_destination: self.url_sharing_service_destination.clone(),
+            override_ftp: self.override_ftp,
+            ftp_index: self.ftp_index,
+            override_custom_uploader: self.override_custom_uploader,
+            custom_uploader_index: self.custom_uploader_index,
+            override_screenshots_folder: self.override_screenshots_folder,
+            screenshots_folder: self.screenshots_folder.clone(),
+            use_default_general_settings: self.use_default_general_settings,
+            general_settings: None,
+            use_default_image_settings: self.use_default_image_settings,
+            image_settings: None,
+            use_default_capture_settings: self.use_default_capture_settings,
+            capture_settings: None,
+            use_default_upload_settings: self.use_default_upload_settings,
+            upload_settings: None,
+            use_default_actions: self.use_default_actions,
+            external_programs: None,
+            use_default_tools_settings: self.use_default_tools_settings,
+            tools_settings: None,
+            use_default_advanced_settings: self.use_default_advanced_settings,
+            advanced_settings: None,
+            watch_folder_enabled: self.watch_folder_enabled,
+            watch_folder_list: Vec::new(),
+            route_overrides: self.route_overrides.clone(),
+            other: self.other.clone(),
+        }
+    }
+
+    /// `self.resolved(defaults).get_path(path)`, without building the resolved task: the value comes from whichever
+    /// of the two [`resolved`](Self::resolved) takes the path's member from.
+    pub fn resolved_path(&self, defaults: &TaskSettings, path: &str) -> Value {
+        let first = path.split('.').next().unwrap_or("");
+        let from_defaults = if self.is_using_default_settings() {
+            !matches!(first, "Description" | "Job")
+        } else {
+            match first {
+                "AfterCaptureJob" => self.use_default_after_capture_job,
+                "AfterUploadJob" => self.use_default_after_upload_job,
+                "ImageDestination" | "ImageFileDestination" | "TextDestination" | "TextFileDestination" | "FileDestination" | "URLShortenerDestination" | "URLSharingServiceDestination" => {
+                    self.use_default_destinations
+                }
+                "RouteOverrides" => self.route_overrides.is_empty(),
+                "GeneralSettings" => self.use_default_general_settings || self.general_settings.is_none(),
+                "ImageSettings" => self.use_default_image_settings || self.image_settings.is_none(),
+                "CaptureSettings" => self.use_default_capture_settings || self.capture_settings.is_none(),
+                "UploadSettings" => self.use_default_upload_settings || self.upload_settings.is_none(),
+                "ExternalPrograms" => self.use_default_actions || self.external_programs.is_none(),
+                "ToolsSettings" => self.use_default_tools_settings || self.tools_settings.is_none(),
+                "AdvancedSettings" => self.use_default_advanced_settings || self.advanced_settings.is_none(),
+                _ => false,
+            }
+        };
+        if from_defaults { defaults.get_path(path) } else { self.get_path(path) }
     }
 
     /// Sets a value by its JSON path, creating the objects on the way.
@@ -1701,6 +1787,88 @@ mod path_tests {
             t.get_path("CaptureSettings.FFmpegOptions.VideoCodec"),
             Value::String("libvpx".into())
         );
+    }
+
+    /// A task with every member set: its own sections, a route override and a key the model doesn't know.
+    fn full_task() -> TaskSettings {
+        let mut t = TaskSettings::default();
+        let defaults = TaskSettings::default();
+        for section in ["GeneralSettings", "ImageSettings", "CaptureSettings", "UploadSettings", "ExternalPrograms", "ToolsSettings", "AdvancedSettings"] {
+            t.ensure_section(section, &defaults);
+        }
+        t.description = "Task".into();
+        t.image_destination = "Imgur".into();
+        t.route_overrides.push(TaskRouteOverride { file_type: "Ext:png".into(), instance_id: Some("a".into()) });
+        t.other.insert("Unknown".into(), serde_json::json!({ "Inner": 5 }));
+        t.set_path("CaptureSettings.ShowCursor", Value::Bool(false));
+        t
+    }
+
+    /// Every path a task's JSON has, two levels deep, and some it doesn't.
+    fn all_paths(t: &TaskSettings) -> Vec<String> {
+        let full = serde_json::to_value(t).unwrap();
+        let mut paths = vec!["Missing".to_string(), "Missing.Inner".into(), "Description.Inner".into(), "CaptureSettings.Missing".into()];
+        for (key, value) in full.as_object().unwrap() {
+            paths.push(key.clone());
+            if let Some(inner) = value.as_object() {
+                paths.extend(inner.keys().map(|k| format!("{key}.{k}")));
+            }
+        }
+        paths
+    }
+
+    fn whole_path(t: &TaskSettings, path: &str) -> Value {
+        let mut v = serde_json::to_value(t).unwrap();
+        for part in path.split('.') {
+            v = v.get(part).cloned().unwrap_or(Value::Null);
+        }
+        v
+    }
+
+    #[test]
+    fn get_path_reads_what_the_whole_task_serializes() {
+        for t in [TaskSettings::default(), full_task()] {
+            for path in all_paths(&t) {
+                assert_eq!(t.get_path(&path), whole_path(&t, &path), "{path}");
+            }
+        }
+    }
+
+    #[test]
+    fn resolved_path_reads_what_the_resolved_task_has() {
+        let mut defaults = full_task();
+        defaults.description = "Defaults".into();
+        defaults.set_path("GeneralSettings.PlaySoundAfterCapture", Value::Bool(false));
+        let own = full_task();
+        let mut tasks = vec![TaskSettings::default(), own.clone()];
+        for flag in [
+            "UseDefaultAfterCaptureJob",
+            "UseDefaultAfterUploadJob",
+            "UseDefaultDestinations",
+            "UseDefaultGeneralSettings",
+            "UseDefaultImageSettings",
+            "UseDefaultCaptureSettings",
+            "UseDefaultUploadSettings",
+            "UseDefaultActions",
+            "UseDefaultToolsSettings",
+            "UseDefaultAdvancedSettings",
+        ] {
+            let mut own_one = TaskSettings { description: "One".into(), ..TaskSettings::default() };
+            own_one.set_path(flag, Value::Bool(false));
+            tasks.push(own_one);
+            let mut all_but_one = own.clone();
+            all_but_one.set_path(flag, Value::Bool(true));
+            tasks.push(all_but_one);
+        }
+        let mut no_routes = own.clone();
+        no_routes.route_overrides.clear();
+        tasks.push(no_routes);
+        for task in &tasks {
+            let resolved = task.resolved(&defaults);
+            for path in all_paths(&resolved).into_iter().chain(all_paths(task)) {
+                assert_eq!(task.resolved_path(&defaults, &path), resolved.get_path(&path), "{path}");
+            }
+        }
     }
 }
 
