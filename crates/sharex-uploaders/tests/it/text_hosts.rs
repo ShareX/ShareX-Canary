@@ -332,10 +332,13 @@ fn paste_ee_upaste_and_onetimesecret_work_and_handle_errors() {
     let job = Job::default();
     let mut cfg = UploadersConfig::default();
 
-    // Missing Paste.ee key reports localized error before network I/O.
-    let missing_key = paste_ee_upload_at(&job, &cfg, "hello", &format!("{base}/v1/pastes"));
-    assert!(!missing_key.is_success);
-    assert!(!missing_key.errors.is_empty());
+    // Missing Paste.ee key reports localized error before network I/O. A build with the built-in key (a local
+    // `APIKeysLocal.env`) has no missing key to report.
+    if sharex_uploaders::api_keys::PASTE_EE_KEY.is_empty() {
+        let missing_key = paste_ee_upload_at(&job, &cfg, "hello", &format!("{base}/v1/pastes"));
+        assert!(!missing_key.is_success);
+        assert!(!missing_key.errors.is_empty());
+    }
 
     cfg.paste_ee_user_key = "pe-key-123".into();
     cfg.paste_ee_encrypt_paste = true;
@@ -468,8 +471,11 @@ fn dispatch_and_instances_support_text_hosts() {
         file: "Dropbox".into(),
         url_shortener: "Isgd".into(),
     };
-    let interaction: Arc<dyn Interaction> = Arc::new(NoInteraction);
-    let res = upload(&Job::default(), &cfg_pbin, &dests, DataKind::Text, Arc::from(b"hi".to_vec()), "a.txt", &interaction);
-    assert!(!res.errors.is_empty());
-    assert!(res.errors.iter().any(|e| e.to_lowercase().contains("api key")));
+    // With the built-in Paste.ee key this would upload to paste.ee itself, so it only runs in a build without it.
+    if sharex_uploaders::api_keys::PASTE_EE_KEY.is_empty() {
+        let interaction: Arc<dyn Interaction> = Arc::new(NoInteraction);
+        let res = upload(&Job::default(), &cfg_pbin, &dests, DataKind::Text, Arc::from(b"hi".to_vec()), "a.txt", &interaction);
+        assert!(!res.errors.is_empty());
+        assert!(res.errors.iter().any(|e| e.to_lowercase().contains("api key")));
+    }
 }
