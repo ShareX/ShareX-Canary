@@ -195,9 +195,11 @@ pub(super) fn own_file_drag(window: &Window) -> bool {
 }
 
 impl MainWindow {
-    /// The task ids in display order: the most recent first, as `AddTask` inserts each new task at the top.
-    pub(super) fn ordered_ids(cx: &gpui::App) -> Vec<u64> {
-        AppState::get(cx).tasks.iter().rev().map(|t| t.id).collect()
+    /// The ids of the tasks the views show, in display order: the most recent first, as `AddTask` inserts each new
+    /// task at the top.
+    pub(super) fn ordered_ids(&self, cx: &gpui::App) -> Vec<u64> {
+        let tasks = &AppState::get(cx).tasks;
+        self.shown_indices(cx).into_iter().map(|index| tasks[index].id).collect()
     }
 
     /// A left press on a card or row (`OnThumbnailPointerPressed`).
@@ -209,7 +211,7 @@ impl MainWindow {
         self.selection.keyboard_focus = None;
         self.task_area_right_press = false;
         // The task's place now: a task may have been added since the last frame.
-        let ids = Self::ordered_ids(cx);
+        let ids = self.ordered_ids(cx);
         if let Some(index) = ids.iter().position(|&x| x == id) {
             self.selection.selection.press(&ids, index, ctrl, modifiers.shift);
         }
@@ -249,7 +251,7 @@ impl MainWindow {
     /// Moves the selection with `key`, as `TryMoveListSelection` does with the keyboard focus in the task area, and
     /// moves the focus adorner to the task. Returns the task's index in display order.
     pub(super) fn move_selection(&mut self, key: NavKey, extend: bool, cx: &mut Context<Self>) -> Option<usize> {
-        let ids = Self::ordered_ids(cx);
+        let ids = self.ordered_ids(cx);
         let index = self.selection.selection.move_key(&ids, key, extend)?;
         // `FocusTaskItem`: the card or row takes the keyboard focus, which shows its focus adorner.
         self.selection.keyboard_focus = Some(ids[index]);

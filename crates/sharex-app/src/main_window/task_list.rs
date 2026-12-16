@@ -330,8 +330,9 @@ impl MainWindow {
     pub(super) fn task_list_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         self.refresh_rows(cx);
         let show_columns = AppState::get(cx).config.show_columns;
-        let count = AppState::get(cx).tasks.len();
-        let ids: std::collections::HashSet<u64> = AppState::get(cx).tasks.iter().map(|t| t.id).collect();
+        let ids = self.ordered_ids(cx);
+        let count = ids.len();
+        let ids: std::collections::HashSet<u64> = ids.into_iter().collect();
         let pointer = sharex_ui::list_item::pointer("task-rows", |k| k.parse::<u64>().is_ok_and(|id| ids.contains(&id)), window, cx);
         self.task_list.pointer = Some(pointer.clone());
         let list = uniform_list("task-rows", count, cx.processor(|this, range, window, cx| this.task_rows(range, window, cx)))
@@ -418,8 +419,9 @@ impl MainWindow {
 
     /// The rows in `range`, newest first.
     fn task_rows(&mut self, range: std::ops::Range<usize>, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let shown = self.shown_indices(cx);
         let tasks = &AppState::get(cx).tasks;
-        let rows: Vec<TaskItem> = range.filter_map(|index| tasks.len().checked_sub(index + 1).map(|i| tasks[i].clone())).collect();
+        let rows: Vec<TaskItem> = range.filter_map(|index| shown.get(index).map(|&i| tasks[i].clone())).collect();
         rows.into_iter().map(|task| self.task_row(task, window, cx)).collect()
     }
 
