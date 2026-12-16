@@ -1,0 +1,17 @@
+D:\Dev\GitHub\ShareX\ShareX-Rust\target\ocr-ref\bin\OcrRef.exe
+D:\Dev\GitHub\ShareX\ShareX-Rust\target\ocr-ref\bin\OcrRef.deps.json
+D:\Dev\GitHub\ShareX\ShareX-Rust\target\ocr-ref\bin\OcrRef.runtimeconfig.json
+D:\Dev\GitHub\ShareX\ShareX-Rust\target\ocr-ref\bin\OcrRef.dll
+D:\Dev\GitHub\ShareX\ShareX-Rust\target\ocr-ref\bin\OcrRef.pdb
+D:\Dev\GitHub\ShareX\ShareX-Rust\scripts\ocr-parity\obj\Release\net11.0\OcrRef.csproj.AssemblyReference.cache
+D:\Dev\GitHub\ShareX\ShareX-Rust\scripts\ocr-parity\obj\Release\net11.0\OcrRef.GeneratedMSBuildEditorConfig.editorconfig
+D:\Dev\GitHub\ShareX\ShareX-Rust\scripts\ocr-parity\obj\Release\net11.0\OcrRef.AssemblyInfoInputs.cache
+D:\Dev\GitHub\ShareX\ShareX-Rust\scripts\ocr-parity\obj\Release\net11.0\OcrRef.AssemblyInfo.cs
+D:\Dev\GitHub\ShareX\ShareX-Rust\scripts\ocr-parity\obj\Release\net11.0\OcrRef.csproj.CoreCompileInputs.cache
+D:\Dev\GitHub\ShareX\ShareX-Rust\scripts\ocr-parity\obj\Release\net11.0\OcrRef.sourcelink.json
+D:\Dev\GitHub\ShareX\ShareX-Rust\scripts\ocr-parity\obj\Release\net11.0\OcrRef.csproj.Up2Date
+D:\Dev\GitHub\ShareX\ShareX-Rust\scripts\ocr-parity\obj\Release\net11.0\OcrRef.dll
+D:\Dev\GitHub\ShareX\ShareX-Rust\scripts\ocr-parity\obj\Release\net11.0\refint\OcrRef.dll
+D:\Dev\GitHub\ShareX\ShareX-Rust\scripts\ocr-parity\obj\Release\net11.0\OcrRef.pdb
+D:\Dev\GitHub\ShareX\ShareX-Rust\scripts\ocr-parity\obj\Release\net11.0\OcrRef.genruntimeconfig.cache
+D:\Dev\GitHub\ShareX\ShareX-Rust\scripts\ocr-parity\obj\Release\net11.0\ref\OcrRef.dll

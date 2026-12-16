@@ -1,0 +1,17 @@
+D:\Dev\GitHub\ShareX\ShareX-Rust\target\bg-ref\bin\BgRef.exe
+D:\Dev\GitHub\ShareX\ShareX-Rust\target\bg-ref\bin\BgRef.deps.json
+D:\Dev\GitHub\ShareX\ShareX-Rust\target\bg-ref\bin\BgRef.runtimeconfig.json
+D:\Dev\GitHub\ShareX\ShareX-Rust\target\bg-ref\bin\BgRef.dll
+D:\Dev\GitHub\ShareX\ShareX-Rust\target\bg-ref\bin\BgRef.pdb
+D:\Dev\GitHub\ShareX\ShareX-Rust\scripts\background-remover-parity\obj\Release\net11.0\BgRef.csproj.AssemblyReference.cache
+D:\Dev\GitHub\ShareX\ShareX-Rust\scripts\background-remover-parity\obj\Release\net11.0\BgRef.GeneratedMSBuildEditorConfig.editorconfig
+D:\Dev\GitHub\ShareX\ShareX-Rust\scripts\background-remover-parity\obj\Release\net11.0\BgRef.AssemblyInfoInputs.cache
+D:\Dev\GitHub\ShareX\ShareX-Rust\scripts\background-remover-parity\obj\Release\net11.0\BgRef.AssemblyInfo.cs
+D:\Dev\GitHub\ShareX\ShareX-Rust\scripts\background-remover-parity\obj\Release\net11.0\BgRef.csproj.CoreCompileInputs.cache
+D:\Dev\GitHub\ShareX\ShareX-Rust\scripts\background-remover-parity\obj\Release\net11.0\BgRef.sourcelink.json
+D:\Dev\GitHub\ShareX\ShareX-Rust\scripts\background-remover-parity\obj\Release\net11.0\BgRef.csproj.Up2Date
+D:\Dev\GitHub\ShareX\ShareX-Rust\scripts\background-remover-parity\obj\Release\net11.0\BgRef.dll
+D:\Dev\GitHub\ShareX\ShareX-Rust\scripts\background-remover-parity\obj\Release\net11.0\refint\BgRef.dll
+D:\Dev\GitHub\ShareX\ShareX-Rust\scripts\background-remover-parity\obj\Release\net11.0\BgRef.pdb
+D:\Dev\GitHub\ShareX\ShareX-Rust\scripts\background-remover-parity\obj\Release\net11.0\BgRef.genruntimeconfig.cache
+D:\Dev\GitHub\ShareX\ShareX-Rust\scripts\background-remover-parity\obj\Release\net11.0\ref\BgRef.dll
