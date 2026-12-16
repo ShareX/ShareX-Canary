@@ -252,6 +252,58 @@ pub(crate) mod tests {
             expiry: *mut i64,
         ) -> i32;
         fn QueryContextAttributesW(context: *mut SecHandle, attribute: u32, buffer: *mut c_void) -> i32;
+        fn QuerySecurityContextToken(context: *mut SecHandle, token: *mut *mut c_void) -> i32;
+    }
+
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        fn OpenProcessToken(process: *mut c_void, access: u32, token: *mut *mut c_void) -> i32;
+        fn GetTokenInformation(token: *mut c_void, class: u32, information: *mut c_void, length: u32, returned: *mut u32) -> i32;
+        fn ConvertSidToStringSidW(sid: *mut c_void, string: *mut *mut u16) -> i32;
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentProcess() -> *mut c_void;
+        fn CloseHandle(handle: *mut c_void) -> i32;
+        fn LocalFree(memory: *mut c_void) -> *mut c_void;
+    }
+
+    const TOKEN_QUERY: u32 = 0x0008;
+    const TOKEN_USER: u32 = 1;
+
+    /// The text of a null-terminated UTF-16 string.
+    fn from_wide(string: *const u16) -> String {
+        let mut len = 0;
+        while unsafe { *string.add(len) } != 0 {
+            len += 1;
+        }
+        String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(string, len) })
+    }
+
+    /// The account of an access token, as its SID (`S-1-5-21-…`), which closes the token.
+    fn token_account(token: *mut c_void) -> String {
+        let mut needed = 0u32;
+        unsafe { GetTokenInformation(token, TOKEN_USER, ptr::null_mut(), 0, &mut needed) };
+        // The buffer is made of u64 so that the TOKEN_USER at its start is aligned.
+        let mut buffer = vec![0u64; (needed as usize).div_ceil(8)];
+        let read = unsafe { GetTokenInformation(token, TOKEN_USER, buffer.as_mut_ptr().cast(), needed, &mut needed) };
+        unsafe { CloseHandle(token) };
+        assert_ne!(read, 0, "GetTokenInformation(TokenUser)");
+        // TOKEN_USER is a SID_AND_ATTRIBUTES, whose first field points at the SID.
+        let sid = unsafe { *(buffer.as_ptr() as *const *mut c_void) };
+        let mut string: *mut u16 = ptr::null_mut();
+        assert_ne!(unsafe { ConvertSidToStringSidW(sid, &mut string) }, 0, "ConvertSidToStringSid");
+        let account = from_wide(string);
+        unsafe { LocalFree(string.cast()) };
+        account
+    }
+
+    /// The account the tests run as: the logged-on user, whose credentials a sign-in without any uses.
+    fn logged_on_account() -> String {
+        let mut token = ptr::null_mut();
+        assert_ne!(unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) }, 0, "OpenProcessToken");
+        token_account(token)
     }
 
     /// The other side of [`NtAuth`]: a server context with this machine's own credentials, which tells who signed in.
@@ -307,19 +359,26 @@ pub(crate) mod tests {
             Ok((out, status == SEC_E_OK))
         }
 
-        /// The account the client signed in as (`SECPKG_ATTR_NAMES`).
+        /// The name the client signed in with (`SECPKG_ATTR_NAMES`): `DOMAIN\user`, or `MicrosoftAccount\<email>` for
+        /// a Windows account signed in with a Microsoft account.
         pub(crate) fn client_name(&mut self) -> String {
             let mut name: *mut u16 = ptr::null_mut();
             let context = self.context.as_mut().expect("signed in");
             let status = unsafe { QueryContextAttributesW(context, 1, (&mut name as *mut *mut u16).cast()) };
             assert_eq!(status, SEC_E_OK, "QueryContextAttributes(NAMES)");
-            let mut len = 0;
-            while unsafe { *name.add(len) } != 0 {
-                len += 1;
-            }
-            let s = String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(name, len) });
+            let s = from_wide(name);
             unsafe { FreeContextBuffer(name.cast()) };
             s
+        }
+
+        /// The account the client signed in as, as its SID, from the token the sign-in gives the server. Unlike the
+        /// name, it is the same as the logged-on user's whichever way that user signed in to Windows.
+        pub(crate) fn client_account(&mut self) -> String {
+            let mut token = ptr::null_mut();
+            let context = self.context.as_mut().expect("signed in");
+            let status = unsafe { QuerySecurityContextToken(context, &mut token) };
+            assert_eq!(status, SEC_E_OK, "QuerySecurityContextToken");
+            token_account(token)
         }
     }
 
@@ -334,15 +393,16 @@ pub(crate) mod tests {
         }
     }
 
-    /// Runs a whole sign-in between a client and a server on this machine: who the server saw, or its refusal.
-    pub(crate) fn sign_in(package: &str, credentials: Option<(&str, &str, &str)>) -> Result<String, String> {
+    /// Runs a whole sign-in between a client and a server on this machine: who the server saw (its name and its
+    /// account's SID), or its refusal.
+    pub(crate) fn sign_in(package: &str, credentials: Option<(&str, &str, &str)>) -> Result<(String, String), String> {
         let mut client = NtAuth::new(package, "HTTP/localhost", credentials)?;
         let mut server = Server::new(package);
         let mut challenge = Vec::new();
         for _ in 0..6 {
             let Some(token) = client.step(&challenge)? else { break };
             match server.step(&token) {
-                Ok((_, true)) => return Ok(server.client_name()),
+                Ok((_, true)) => return Ok((server.client_name(), server.client_account())),
                 Ok((next, false)) => challenge = next,
                 Err(status) => return Err(format!("refused (0x{status:08X})")),
             }
@@ -352,16 +412,14 @@ pub(crate) mod tests {
 
     #[test]
     fn ntlm_signs_in_as_the_logged_on_user_without_credentials() {
-        let who = sign_in("NTLM", None).unwrap();
-        let user = std::env::var("USERNAME").unwrap();
-        assert!(who.to_ascii_lowercase().ends_with(&format!("\\{}", user.to_ascii_lowercase())), "{who}");
+        let (name, account) = sign_in("NTLM", None).unwrap();
+        assert_eq!(account, logged_on_account(), "{name}");
     }
 
     #[test]
     fn negotiate_signs_in_as_the_logged_on_user_without_credentials() {
-        let who = sign_in("Negotiate", None).unwrap();
-        let user = std::env::var("USERNAME").unwrap();
-        assert!(who.to_ascii_lowercase().ends_with(&format!("\\{}", user.to_ascii_lowercase())), "{who}");
+        let (name, account) = sign_in("Negotiate", None).unwrap();
+        assert_eq!(account, logged_on_account(), "{name}");
     }
 
     #[test]
@@ -373,7 +431,7 @@ pub(crate) mod tests {
     }
 
     /// A proxy that signs clients in with NTLM or Negotiate on each connection, as `offered` lists them, and
-    /// answers with the account it signed in, or 407 with `Connection: close` when it refuses.
+    /// answers with the SID of the account it signed in, or 407 with `Connection: close` when it refuses.
     fn nt_proxy(offered: &'static [&'static str]) -> (u16, std::sync::Arc<std::sync::Mutex<Vec<crate::proxy_relay::tests::Seen>>>) {
         use crate::proxy_relay::tests::{challenge, fake_proxy, ok, Seen};
         use base64::Engine;
@@ -386,7 +444,7 @@ pub(crate) mod tests {
             match server.step(&b64.decode(token).unwrap()) {
                 Ok((next, false)) => (challenge(&[&format!("{scheme} {}", b64.encode(next))], false), false),
                 Ok((_, true)) => {
-                    let body = if seen.head.starts_with("CONNECT") { String::new() } else { server.client_name() };
+                    let body = if seen.head.starts_with("CONNECT") { String::new() } else { server.client_account() };
                     if body.is_empty() { ("HTTP/1.1 200 Connection established\r\n\r\n".into(), true) } else { (ok(&body), false) }
                 }
                 Err(_) => (challenge(offered, true), true),
@@ -395,8 +453,7 @@ pub(crate) mod tests {
     }
 
     fn logged_on(who: &str) -> bool {
-        let user = std::env::var("USERNAME").unwrap().to_ascii_lowercase();
-        who.to_ascii_lowercase().ends_with(&format!("\\{user}"))
+        who == logged_on_account()
     }
 
     #[test]
