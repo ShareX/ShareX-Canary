@@ -345,9 +345,10 @@ pub(super) struct ThumbnailView {
     columns: usize,
     /// The card under the pointer and the card a left press is held on, by task id; set at each render (#745).
     pointer: Option<gpui::Entity<sharex_ui::list_item::ListPointer>>,
-    /// Whether each task's file was on disk, asked again only when the task's state or file changes: every card asks on
-    /// every render, and a playing GIF hover renders each frame (as the preview keeps its own answer).
-    exists: std::collections::HashMap<u64, (TaskStatus, PathBuf, bool)>,
+    /// Each task's file size, `None` while the file isn't on disk, asked again only when the task's state or file
+    /// changes: every card asks on every render, and a playing GIF hover renders each frame (as the preview keeps its
+    /// own answer).
+    exists: std::collections::HashMap<u64, (TaskStatus, PathBuf, Option<u64>)>,
 }
 
 impl Thumbnails {
@@ -457,13 +458,19 @@ pub(crate) fn play_animation(path: PathBuf, max_size: u32, tx: async_channel::Se
 impl MainWindow {
     /// Whether the task's file is on disk, from [`ThumbnailView::exists`] while the task's state and file are unchanged.
     fn task_file_exists(&mut self, task: &TaskItem) -> bool {
-        let Some(path) = task.file_path.as_deref() else { return false };
+        self.task_file_size(task).is_some()
+    }
+
+    /// The size of the task's file, `None` while it isn't on disk, from [`ThumbnailView::exists`] while the task's
+    /// state and file are unchanged.
+    fn task_file_size(&mut self, task: &TaskItem) -> Option<u64> {
+        let path = task.file_path.as_deref()?;
         match self.thumbnails.exists.get(&task.id) {
-            Some((status, known, exists)) if *status == task.status && known == path => *exists,
+            Some((status, known, size)) if *status == task.status && known == path => *size,
             _ => {
-                let exists = path.is_file();
-                self.thumbnails.exists.insert(task.id, (task.status, path.to_path_buf(), exists));
-                exists
+                let size = std::fs::metadata(path).ok().filter(|m| m.is_file()).map(|m| m.len());
+                self.thumbnails.exists.insert(task.id, (task.status, path.to_path_buf(), size));
+                size
             }
         }
     }
@@ -702,6 +709,7 @@ impl MainWindow {
         let show_title = config.show_thumbnail_title;
         let title_location = config.thumbnail_title_location;
         let action = config.thumbnail_click_action;
+        let binary_units = config.binary_units;
         let id = task.id;
         let scale = window.scale_factor().max(1.0);
         let pixels = thumbnail_pixels(config.thumbnail_size, scale);
@@ -712,10 +720,13 @@ impl MainWindow {
         let hover_painted = hover.map(|h| h.painted.clone());
         let selected = self.selection.selection.is_selected(id);
         let keyboard_focused = self.selection.keyboard_focus == Some(id) && self.focus.is_focused(window);
-        let exists = self.task_file_exists(&task);
+        let file_size = self.task_file_size(&task);
+        let exists = file_size.is_some();
         let clickable = is_clickable(action, &task, |_| exists);
         let details = details(&task);
         let title_text = title(&task);
+        // The file's size right of the name, a little faded (not in the C# app, D283).
+        let size_text = file_size.map(|bytes| super::size_string(bytes, binary_units));
 
         let title_row = |id_suffix: &'static str| {
             let details = details.clone();
@@ -725,13 +736,18 @@ impl MainWindow {
                 .w(px(tw as f32))
                 .h(px(TITLE_HEIGHT))
                 .cursor_pointer()
-                .overflow_hidden()
+                .flex()
+                .items_center()
+                .gap(px(3.0))
+                .text_size(px(12.0))
+                // A little room at the card's edges, inside the thumbnail's width.
+                .px(px(3.0))
                 .whitespace_nowrap()
-                .text_ellipsis()
-                .text_center()
                 .font_weight(gpui::FontWeight::NORMAL)
                 .text_color(hsla(p.text))
-                .child(title_text.clone())
+                // The name on the left, cut with an ellipsis before it reaches the size.
+                .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().child(title_text.clone()))
+                .children(size_text.clone().map(|size| div().flex_none().opacity(0.6).child(size)))
                 // Regular, though the title is a `Border`: the C# tip is a `TextBlock` of its own with `FontWeight="Normal"`.
                 .when(!details.is_empty(), |d| d.button_tip(details.clone()))
                 // `OnThumbnailTitlePointerPressed`: the press is the title's, so it neither selects nor drags the card.
