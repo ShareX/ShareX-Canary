@@ -87,20 +87,27 @@ fn main() {
         }
     };
 
-    let Some(profile_dir) = profile_dir() else {
+    let profile_dirs = profile_dirs();
+    if profile_dirs.is_empty() {
         return;
-    };
+    }
     // The library goes next to the executables and next to the test binaries in `deps`, as `ort`'s `copy-dylibs` put
     // `DirectML.dll`. Each package's licence and third-party notices go in `Licenses/`, which ships beside the
     // executables as the C# app's `Licenses` folder does, named after the package as there.
     let mut files: Vec<(&Package, String, Vec<PathBuf>)> = Vec::new();
     for (package, entry) in libraries {
         let name = entry.rsplit('/').next().unwrap().to_owned();
-        let targets = vec![profile_dir.join(&name), profile_dir.join("deps").join(&name), profile_dir.join("examples").join(&name)];
+        let targets = profile_dirs
+            .iter()
+            .flat_map(|dir| [dir.join(&name), dir.join("deps").join(&name), dir.join("examples").join(&name)])
+            .collect();
         if !files.iter().any(|(p, _, _)| p.id == package.id) {
             for (notice, suffix) in [(package.license, "license"), ("ThirdPartyNotices.txt", "ThirdPartyNotices")] {
-                let target = profile_dir.join("Licenses").join(format!("{}_{suffix}.txt", package.id));
-                files.push((package, notice.to_owned(), vec![target]));
+                let targets = profile_dirs
+                    .iter()
+                    .map(|dir| dir.join("Licenses").join(format!("{}_{suffix}.txt", package.id)))
+                    .collect();
+                files.push((package, notice.to_owned(), targets));
             }
         }
         files.push((package, entry, targets));
@@ -136,11 +143,64 @@ fn main() {
     }
 }
 
-/// `<target>/<profile>`. OUT_DIR is `<target>/<profile>/build/<pkg>-<hash>/out`, or
-/// `<target>/<profile>/build/<pkg>/<hash>/out` with Cargo's newer build directory layout.
-fn profile_dir() -> Option<PathBuf> {
-    let out_dir = PathBuf::from(std::env::var_os("OUT_DIR")?);
-    out_dir.ancestors().find(|a| a.file_name().is_some_and(|n| n == "build")).and_then(Path::parent).map(Path::to_path_buf)
+/// The profile folders the files go in: the build directory's, where the test binaries run, and the target
+/// directory's, where Cargo puts the executables, when the build directory is somewhere else.
+fn profile_dirs() -> Vec<PathBuf> {
+    let Some(out_dir) = std::env::var_os("OUT_DIR") else {
+        return Vec::new();
+    };
+    let Some(build) = build_profile_dir(Path::new(&out_dir)) else {
+        return Vec::new();
+    };
+    let target = target_profile_dir(&build);
+    std::iter::once(build).chain(target).collect()
+}
+
+/// `<build-dir>/<profile>`. OUT_DIR is `<build-dir>/<profile>/build/<pkg>-<hash>/out`,
+/// `<build-dir>/<profile>/build/<pkg>/<hash>/out` with Cargo's newer build directory layout, or
+/// `<build-dir>/<profile>/build/<pkg>/<hash>/build/script/out` with a layout that keeps a script's output under
+/// `build/script` in its unit's folder.
+fn build_profile_dir(out_dir: &Path) -> Option<PathBuf> {
+    let parent = out_dir.parent()?;
+    let unit = if parent.file_name().is_some_and(|n| n == "script")
+        && parent.parent().and_then(Path::file_name).is_some_and(|n| n == "build")
+    {
+        parent.parent()?.parent()?
+    } else {
+        parent
+    };
+    unit.ancestors().find(|a| a.file_name().is_some_and(|n| n == "build")).and_then(Path::parent).map(Path::to_path_buf)
+}
+
+/// `<target-dir>/[<triple>/]<profile>` when the build directory is not the target directory, as with a `build-dir`
+/// kept in Cargo's cache: the executables are put there, and the library has to be beside them. Build scripts are not
+/// told where the target directory is, so it is `CARGO_TARGET_DIR`, or `target` in the workspace. The folder is only
+/// written when it exists (Cargo makes it before any script runs), so a target directory set elsewhere in Cargo's
+/// configuration doesn't get a `target` folder made in the workspace.
+fn target_profile_dir(build_profile: &Path) -> Option<PathBuf> {
+    println!("cargo:rerun-if-env-changed=CARGO_TARGET_DIR");
+    let target_dir = match std::env::var_os("CARGO_TARGET_DIR").filter(|v| !v.is_empty()).map(PathBuf::from) {
+        Some(dir) if dir.is_absolute() => dir,
+        Some(_) => return None,
+        None => workspace_root()?.join("target"),
+    };
+    if build_profile.starts_with(&target_dir) {
+        return None;
+    }
+    let profile = build_profile.file_name()?;
+    let triple = std::env::var("TARGET").ok()?;
+    let cross = build_profile.parent().and_then(Path::file_name).is_some_and(|n| n == triple.as_str());
+    let dir = if cross { target_dir.join(triple).join(profile) } else { target_dir.join(profile) };
+    dir.is_dir().then_some(dir)
+}
+
+/// The nearest folder above the package whose `Cargo.toml` declares a workspace.
+fn workspace_root() -> Option<PathBuf> {
+    let manifest_dir = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR")?);
+    manifest_dir
+        .ancestors()
+        .find(|dir| fs::read_to_string(dir.join("Cargo.toml")).is_ok_and(|toml| toml.lines().any(|l| l.trim() == "[workspace]")))
+        .map(Path::to_path_buf)
 }
 
 /// One cache for every checkout, as `ort-sys` kept its downloads, so another checkout doesn't download the packages again
