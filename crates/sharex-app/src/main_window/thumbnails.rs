@@ -594,7 +594,12 @@ impl MainWindow {
     /// Drops what belonged to tasks that are no longer listed, and releases the GPU images no longer shown.
     pub(super) fn sync_tasks(&mut self, window: &mut Window, cx: &App) {
         let ids: HashSet<u64> = AppState::get(cx).tasks.iter().map(|t| t.id).collect();
-        self.selection.selection.retain(&ids);
+        // A task the search hides is no longer selected, so no command or key acts on a task that isn't shown.
+        let shown: HashSet<u64> = self.ordered_ids(cx).into_iter().collect();
+        self.selection.selection.retain(&shown);
+        if self.selection.keyboard_focus.is_some_and(|id| !shown.contains(&id)) {
+            self.selection.keyboard_focus = None;
+        }
         self.thumbnails.images.retain(&ids);
         self.thumbnails.exists.retain(|id, _| ids.contains(id));
         // Gone from the list, or not painted in the last frame (scrolled away).
@@ -633,9 +638,9 @@ impl MainWindow {
         // Until the view has been measured, the window less the navigation panel's minimum width.
         let width = self.thumbnails.width.unwrap_or_else(|| f32::from(sharex_ui::own_frame::content_size(window).width) - sharex_ui::Theme::get(cx).density.nav_min_width - 3.0);
         self.thumbnails.columns = columns(width - 2.0 * LIST_MARGIN - sharex_ui::scroll_bar::reserved_width(&self.thumbnails.scroll, cx), tw, scale);
-        let count = AppState::get(cx).tasks.len();
-        let rows = count.div_ceil(self.thumbnails.columns);
-        let ids: std::collections::HashSet<u64> = AppState::get(cx).tasks.iter().map(|t| t.id).collect();
+        let ids = self.ordered_ids(cx);
+        let rows = ids.len().div_ceil(self.thumbnails.columns);
+        let ids: std::collections::HashSet<u64> = ids.into_iter().collect();
         let pointer = sharex_ui::list_item::pointer("thumbnail-cards", |k| k.parse::<u64>().is_ok_and(|id| ids.contains(&id)), window, cx);
         self.thumbnails.pointer = Some(pointer.clone());
         // The cards drawn this frame are recorded again as they are painted.
@@ -675,11 +680,12 @@ impl MainWindow {
     /// The rows in `range`, each with as many cards as fit (`UpdateThumbnailRows`).
     fn thumbnail_rows(&mut self, range: std::ops::Range<usize>, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let columns = self.thumbnails.columns.max(1);
+        let shown = self.shown_indices(cx);
         range
             .map(|row| {
                 // Only the tasks of the rows on screen, newest first.
                 let tasks = &AppState::get(cx).tasks;
-                let cards: Vec<TaskItem> = (row * columns..((row + 1) * columns).min(tasks.len())).map(|index| tasks[tasks.len() - 1 - index].clone()).collect();
+                let cards: Vec<TaskItem> = shown.iter().skip(row * columns).take(columns).map(|&index| tasks[index].clone()).collect();
                 let mut line = div().flex();
                 for task in cards {
                     line = line.child(self.thumbnail_card(task, window, cx));

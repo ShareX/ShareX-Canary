@@ -1,0 +1,342 @@
+//! The bar above the tasks (not in the C# app, D282): a search box on the left that shows only the tasks whose name or
+//! URL holds its text, beside it the All, Images and Videos filters, and on the right the
+//! thumbnail and list view buttons and Clear. The filter applies with or without a search. Ctrl+F puts the keyboard in
+//! the search box, and Escape there clears the search, then leaves the box for the tasks.
+
+use super::MainWindow;
+use crate::state::AppState;
+use crate::tasks::TaskItem;
+use gpui::component::input::{InputEvent, InputState};
+use gpui::{
+    div, prelude::FluentBuilder, px, App, AppContext, Context, Focusable, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
+    StatefulInteractiveElement, Styled, Window,
+};
+use sharex_core::files::{is_image_file, is_video_file};
+use sharex_core::TaskViewMode;
+use sharex_icons::app as i;
+use sharex_l10n::{main as m, tr};
+use sharex_theme::Palette;
+use sharex_ui::border::ScaledBorder;
+use sharex_ui::text_undo::SetText as _;
+use sharex_ui::tooltip::TooltipExt as _;
+use sharex_ui::{hsla, icon, Theme};
+
+/// The bar's height.
+pub(super) const HEIGHT: f32 = 40.0;
+/// The height of the search box and the buttons.
+const CONTROL_HEIGHT: f32 = 28.0;
+const SEARCH_WIDTH: f32 = 240.0;
+
+pub(super) struct TaskBar {
+    search: gpui::Entity<InputState>,
+    /// The search as it is matched ([`normalize`]); empty shows every task.
+    query: String,
+    filter: TaskFilter,
+}
+
+/// The kind of task the bar's filter shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum TaskFilter {
+    #[default]
+    All,
+    Images,
+    Videos,
+}
+
+impl TaskFilter {
+    /// Whether the filter shows `task`: an image or video by its file's extension (its path, else its file name). A
+    /// capture that has no file yet holds its image, so it is an image.
+    fn shows(self, task: &TaskItem) -> bool {
+        let name = task.file_path.clone().unwrap_or_else(|| task.file_name.clone().into());
+        match self {
+            TaskFilter::All => true,
+            TaskFilter::Images => is_image_file(&name) || (task.file_path.is_none() && task.image.is_some()),
+            TaskFilter::Videos => is_video_file(&name),
+        }
+    }
+}
+
+impl TaskBar {
+    pub(super) fn new(window: &mut Window, cx: &mut Context<MainWindow>) -> Self {
+        let search = cx.new(|cx| InputState::new(window, cx));
+        cx.subscribe(&search, |this: &mut MainWindow, state, e: &InputEvent, cx| {
+            if matches!(e, InputEvent::Change) {
+                let query = normalize(&state.read(cx).value());
+                this.set_query(query, cx);
+            }
+        })
+        .detach();
+        Self { search, query: String::new(), filter: TaskFilter::All }
+    }
+}
+
+/// The search text as it is matched: without the spaces around it, in lower case.
+fn normalize(text: &str) -> String {
+    text.trim().to_lowercase()
+}
+
+/// Whether the search `query` ([`normalize`]d) and `filter` show `task`: the filter takes its kind, and its title (the
+/// file name) or its URL holds the search, whatever the case. An empty search with the All filter shows every task.
+pub(super) fn matches(task: &TaskItem, query: &str, filter: TaskFilter) -> bool {
+    filter.shows(task)
+        && (query.is_empty()
+            || super::thumbnails::title(task).to_lowercase().contains(query)
+            || super::thumbnails::result_url(task).is_some_and(|url| url.to_lowercase().contains(query)))
+}
+
+impl MainWindow {
+    /// The places in `AppState::tasks` of the tasks the views show, newest first: every task, or the ones the search
+    /// and the filter show.
+    pub(super) fn shown_indices(&self, cx: &App) -> Vec<usize> {
+        let tasks = &AppState::get(cx).tasks;
+        let (query, filter) = (&self.task_bar.query, self.task_bar.filter);
+        (0..tasks.len()).rev().filter(|&index| matches(&tasks[index], query, filter)).collect()
+    }
+
+    /// Whether the search or the filter hides tasks, or would if there were any.
+    pub(super) fn is_searching(&self) -> bool {
+        !self.task_bar.query.is_empty() || self.task_bar.filter != TaskFilter::All
+    }
+
+    fn set_filter(&mut self, filter: TaskFilter, cx: &mut Context<Self>) {
+        if filter == self.task_bar.filter {
+            return;
+        }
+        self.task_bar.filter = filter;
+        // As a new search: from the newest task.
+        self.reveal_thumbnail_task(0);
+        self.reveal_list_task(0);
+        cx.notify();
+    }
+
+    /// Whether the keyboard is in the search box, which then takes the keys the window would use as shortcuts.
+    pub(super) fn search_focused(&self, window: &Window, cx: &App) -> bool {
+        self.task_bar.search.focus_handle(cx).is_focused(window)
+    }
+
+    /// Ctrl+F: the keyboard goes to the search box, with its text selected so typing replaces it.
+    pub(super) fn focus_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.task_bar.search.update(cx, |s, cx| {
+            s.focus(window, cx);
+            s.select_all(window, cx);
+        });
+    }
+
+    fn set_query(&mut self, query: String, cx: &mut Context<Self>) {
+        if query == self.task_bar.query {
+            return;
+        }
+        self.task_bar.query = query;
+        // A new search starts at the newest task.
+        self.reveal_thumbnail_task(0);
+        self.reveal_list_task(0);
+        cx.notify();
+    }
+
+    fn clear_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.task_bar.search.set_text("", window, cx);
+        self.set_query(String::new(), cx);
+    }
+
+    /// Escape in the search box clears it, and in an empty box gives the keyboard back to the tasks. Either way the
+    /// window doesn't get it, where Escape would close the window.
+    fn search_key_down(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let k = &e.keystroke;
+        if k.key != "escape" || k.modifiers.modified() {
+            return;
+        }
+        if self.task_bar.search.read(cx).value().is_empty() {
+            window.focus(&self.focus, cx);
+        } else {
+            self.clear_search(window, cx);
+        }
+        cx.stop_propagation();
+    }
+
+    /// The bar: the search box on the left, the view buttons and Clear on the right.
+    pub(super) fn task_bar(&mut self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let p = Theme::get(cx).palette.clone();
+        let list = super::is_list_view(cx);
+        let has_tasks = !AppState::get(cx).tasks.is_empty();
+        let search = self.task_bar.search.clone();
+        let searching = !search.read(cx).value().is_empty();
+        let focused = search.focus_handle(cx).is_focused(window);
+        let label = tr(m::MainWindow_SearchTasks);
+        // Its own frame rather than a `TextBox`'s, whose fill is the bar's: sunk into the bar, in the fill behind a
+        // thumbnail with the control border, which takes the accent while the box has the keyboard.
+        let search_box = sharex_ui::content_text(div())
+            .w(px(SEARCH_WIDTH))
+            .h(px(CONTROL_HEIGHT))
+            .flex()
+            .items_center()
+            .rounded(px(4.0))
+            .scaled_border(1.0)
+            .border_color(hsla(if focused { p.accent_border } else { p.control_border }))
+            .bg(hsla(p.background_panel))
+            .font_weight(FontWeight::NORMAL)
+            .text_color(hsla(p.text))
+            .child(sharex_ui::text_menu::frame(true))
+            .pl(px(8.0))
+            .pr(px(if searching { 2.0 } else { 8.0 }))
+            .gap(px(6.0))
+            .capture_key_down(cx.listener(Self::search_key_down))
+            .child(icon(i::SEARCH, 14.0, p.text_secondary))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .relative()
+                    .child(sharex_ui::text_menu::input(sharex_ui::a11y::text_input(sharex_ui::fields::input(&search).h(px(CONTROL_HEIGHT - 2.0)), label), &search))
+                    .children(sharex_ui::fields::watermark(&search, label, 1.0, cx)),
+            )
+            .when(searching, |d| {
+                d.child(
+                    bar_button("clear-search", tr(m::MainWindow_ClearSearch), i::CAPTION_CLOSE, 22.0, None, true, &p)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.clear_search(window, cx);
+                            let handle = this.task_bar.search.focus_handle(cx);
+                            window.focus(&handle, cx);
+                        })),
+                )
+            });
+        let filter = self.task_bar.filter;
+        // Each filter shows how many tasks it would show with the search as it is.
+        let count = |value: TaskFilter| AppState::get(cx).tasks.iter().filter(|t| matches(t, &self.task_bar.query, value)).count();
+        let counts = [count(TaskFilter::All), count(TaskFilter::Images), count(TaskFilter::Videos)];
+        let filter_chip = |id: &'static str, value: TaskFilter, name: &'static str, count: usize| {
+            chip(id, name, count, filter == value, &p).on_click(cx.listener(move |this, _, _, cx| this.set_filter(value, cx)))
+        };
+        let view_button = |id: &'static str, mode: TaskViewMode, name: &'static str, key: &'static str, active: bool| {
+            bar_button(id, name, key, CONTROL_HEIGHT, Some(active), true, &p)
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    if AppState::get(cx).config.task_view_mode != mode {
+                        super::switch_task_view_mode(cx);
+                    }
+                }))
+        };
+        let clear_name = tr(if list { m::MainWindow_ClearTaskList } else { m::MainWindow_ClearThumbnailView });
+        div()
+            .id("task-bar")
+            .flex_none()
+            .h(px(HEIGHT))
+            .px(px(6.0))
+            .flex()
+            .items_center()
+            .gap(px(2.0))
+            // The fill of a task's thumbnail card, so the bar stands apart from the tasks under it.
+            .bg(hsla(p.control_background))
+            .scaled_border_b(1.0)
+            .border_color(hsla(p.separator))
+            .child(search_box)
+            .child(
+                div()
+                    .ml(px(8.0))
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .child(filter_chip("filter-all", TaskFilter::All, tr(m::MainWindow_FilterAll), counts[0]))
+                    .child(filter_chip("filter-images", TaskFilter::Images, tr(m::MainWindow_FilterImages), counts[1]))
+                    .child(filter_chip("filter-videos", TaskFilter::Videos, tr(m::MainWindow_FilterVideos), counts[2])),
+            )
+            .child(div().flex_1())
+            .child(view_button("thumbnail-view", TaskViewMode::ThumbnailView, tr(m::ApplicationSettingsWindow_ThumbnailView), i::GRID, !list))
+            .child(view_button("list-view", TaskViewMode::ListView, tr(m::ApplicationSettingsWindow_ListView), i::LIST_VIEW, list))
+            .child(div().w(px(1.0)).h(px(16.0)).mx(px(4.0)).bg(hsla(p.separator)))
+            .child(
+                bar_button("clear-tasks", clear_name, i::CLEAR_LIST, CONTROL_HEIGHT, None, has_tasks, &p)
+                    .when(has_tasks, |b| b.on_click(cx.listener(|_, _, _, cx| super::clear_tasks(cx)))),
+            )
+    }
+}
+
+/// A square icon button of the bar, `size` pixels wide and high, named and with a tooltip. A view button is a toggle
+/// (`toggled`), on for the view that shows: the hover fill and the accent icon.
+fn bar_button(id: &'static str, name: &'static str, key: &'static str, size: f32, toggled: Option<bool>, enabled: bool, p: &Palette) -> gpui::Stateful<gpui::Div> {
+    let active = toggled == Some(true);
+    let hover = hsla(p.control_background_hover);
+    let color = if !enabled {
+        p.text_disabled
+    } else if active {
+        p.accent_icon
+    } else {
+        p.text_secondary
+    };
+    let mut a11y = sharex_ui::a11y::ControlA11y::button(name);
+    a11y.toggled = toggled;
+    let button = a11y.apply(div().id(id))
+        .flex_none()
+        .size(px(size))
+        .rounded(px(4.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .when(active, |d| d.bg(hover))
+        .when(enabled, |d| d.hover(move |s| s.bg(hover)))
+        .button_tip_if_enabled(enabled, name)
+        .child(icon(key, if size < CONTROL_HEIGHT { 12.0 } else { 16.0 }, color));
+    sharex_ui::focus::tab_stop(button, enabled, p)
+}
+
+/// A filter of the bar: a button with its name, followed by how many tasks it shows unless that is none, and the view
+/// buttons' corners; on (an accent tint and border) for the filter that applies.
+fn chip(id: &'static str, name: &'static str, count: usize, on: bool, p: &Palette) -> gpui::Stateful<gpui::Div> {
+    let hover = hsla(p.control_background_hover);
+    let mut a11y = sharex_ui::a11y::ControlA11y::button(name);
+    a11y.toggled = Some(on);
+    let chip = a11y
+        .apply(div().id(id))
+        .flex_none()
+        .h(px(CONTROL_HEIGHT))
+        .px(px(10.0))
+        .rounded(px(4.0))
+        .flex()
+        .items_center()
+        .scaled_border(1.0)
+        .text_size(px(12.0))
+        .whitespace_nowrap()
+        .map(|d| {
+            if on {
+                d.bg(hsla(p.accent_start.with_alpha(0x38))).border_color(hsla(p.accent_border)).text_color(hsla(p.text))
+            } else {
+                // A soft outline, the hover fill's colour, rather than the near-black control border.
+                d.border_color(hover).text_color(hsla(p.text_secondary)).hover(move |s| s.bg(hover))
+            }
+        })
+        .child(name)
+        .when(count > 0, |d| d.child(div().ml(px(6.0)).opacity(0.65).child(count.to_string())));
+    sharex_ui::focus::tab_stop(chip, true, p)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{matches, normalize, TaskFilter};
+    use crate::tasks::TaskItem;
+
+    fn task(file_name: &str) -> TaskItem {
+        TaskItem::new(1, file_name.to_string(), None, sharex_uploaders::DataKind::Image, sharex_core::TaskStatus::Completed, None)
+    }
+
+    #[test]
+    fn the_search_ignores_case_and_surrounding_spaces() {
+        assert_eq!(normalize("  Firefox "), "firefox");
+        assert!(matches(&task("firefox_Rt5mWq1Zc8.png"), &normalize("FIREFOX"), TaskFilter::All));
+        assert!(matches(&task("firefox_Rt5mWq1Zc8.png"), &normalize(" .png"), TaskFilter::All));
+        assert!(!matches(&task("firefox_Rt5mWq1Zc8.png"), &normalize("chrome"), TaskFilter::All));
+    }
+
+    #[test]
+    fn an_empty_search_shows_every_task() {
+        assert!(matches(&task("anything.png"), &normalize("   "), TaskFilter::All));
+    }
+
+    #[test]
+    fn the_filter_works_with_or_without_a_search() {
+        let (image, video) = (task("shot.png"), task("clip.mp4"));
+        assert!(matches(&image, "", TaskFilter::Images));
+        assert!(!matches(&video, "", TaskFilter::Images));
+        assert!(matches(&video, "", TaskFilter::Videos));
+        assert!(!matches(&image, "", TaskFilter::Videos));
+        assert!(matches(&video, "clip", TaskFilter::Videos));
+        assert!(!matches(&video, "shot", TaskFilter::Videos));
+    }
+}

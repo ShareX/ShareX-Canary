@@ -5,6 +5,7 @@ mod combine;
 mod drop;
 mod preview;
 mod selection;
+mod task_bar;
 mod task_list;
 pub(crate) use task_list::size_string;
 pub(crate) mod task_menu;
@@ -68,6 +69,8 @@ pub struct MainWindow {
     thumbnails: thumbnails::ThumbnailView,
     /// The task list view: column widths, row cells and the scroll position.
     task_list: task_list::TaskListView,
+    /// The bar above the tasks: the search and the view buttons.
+    task_bar: task_bar::TaskBar,
     /// The selected tasks, which both views share.
     selection: selection::TaskSelection,
     /// The image preview beside the list view.
@@ -385,12 +388,14 @@ pub fn open(cx: &mut App) -> anyhow::Result<()> {
             // `ThumbnailPanel` is `Focusable`: a tab stop, and Tab into it puts the keyboard on a task.
             let focus = cx.focus_handle().tab_stop(true);
             cx.on_focus(&focus, window, |this: &mut MainWindow, window, cx| this.task_panel_got_focus(window, cx)).detach();
+            let task_bar = task_bar::TaskBar::new(window, cx);
             MainWindow {
                 flyout: None,
                 message: None,
                 message_version: 0,
                 thumbnails: Default::default(),
                 task_list,
+                task_bar,
                 selection: Default::default(),
                 preview: Default::default(),
                 task_area_menu: None,
@@ -1077,7 +1082,7 @@ impl MainWindow {
         if !sharex_ui::focus::keyboard_focused(&self.focus, window, cx) {
             return;
         }
-        let ids = Self::ordered_ids(cx);
+        let ids = self.ordered_ids(cx);
         let Some(&id) = self.selection.selection.selected().last().or(ids.first()) else { return };
         let Some(index) = ids.iter().position(|&x| x == id) else { return };
         if !self.selection.selection.is_selected(id) {
@@ -1105,6 +1110,11 @@ impl MainWindow {
             Some(self.thumbnail_view(window, cx).into_any_element())
         };
         let hotkeys = empty.then(|| div().absolute().inset_0().child(self.hotkey_panel(window, cx)));
+        // Tasks, but the search shows none of them.
+        let no_match = (!empty && self.is_searching() && self.shown_indices(cx).is_empty()).then(|| {
+            let p = Theme::get(cx).palette.clone();
+            sharex_ui::fields::empty_state(i::SEARCH, 42.0, p.text_secondary, tr(m::MainWindow_NoMatchingTasks), &p)
+        });
         self.task_menu.start_frame();
         sharex_ui::a11y::focus_container(div().id("task-panel"))
             .size_full()
@@ -1146,6 +1156,7 @@ impl MainWindow {
                 this.task_right_press = false;
             }))
             .children(view)
+            .children(no_match)
             .children(hotkeys)
     }
 }
@@ -1184,6 +1195,7 @@ impl Render for MainWindow {
             self.sync_preview(window, cx);
         }
         self.sync_tasks(window, cx);
+        let task_bar = self.task_bar(window, cx);
         let content = self.task_area(window, cx);
         let list_drag = cx.entity();
         let task_area_menu = self.task_area_menu.clone();
@@ -1325,7 +1337,15 @@ impl Render for MainWindow {
                     .min_h_0()
                     .relative()
                     .child(navigation)
-                    .child(div().flex_1().min_w_0().relative().child(content))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .child(task_bar)
+                            .child(div().flex_1().min_h_0().relative().child(content)),
+                    )
                     .when_some(drop_overlay, |d, kind| d.child(Self::drop_overlay(kind, cx))),
             )
             // The navigation menus are `ContextMenu`s, which let the press that closes them through (a click on another

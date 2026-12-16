@@ -782,7 +782,7 @@ impl MainWindow {
         }
         // Scrolled out of view: bring it in, and open the menu once a frame has drawn it there. A next-frame callback
         // runs before that frame is drawn, so the second one runs after it.
-        let ids = Self::ordered_ids(cx);
+        let ids = self.ordered_ids(cx);
         if let Some(index) = ids.iter().position(|&x| x == id) {
             if super::is_list_view(cx) {
                 self.reveal_list_task(index);
@@ -825,6 +825,16 @@ impl MainWindow {
         }
         let menu_open = self.task_area_menu.is_some() || self.flyout.is_some();
         let dialog_open = window.has_active_prompt() || crate::message_box::blocks(window.window_handle(), cx);
+        // Typing in the search box: its keys are text, not the window's shortcuts (it takes Escape itself).
+        if self.search_focused(window, cx) {
+            return;
+        }
+        // Ctrl+F (Cmd+F on macOS): to the search box above the tasks.
+        if k.key == "f" && (k.modifiers.control || k.modifiers.platform) && !k.modifiers.shift && !k.modifiers.alt && !menu_open && !dialog_open {
+            self.focus_search(window, cx);
+            cx.stop_propagation();
+            return;
+        }
         match route_key(&k.key, k.modifiers.control || k.modifiers.platform, k.modifiers.shift, k.modifiers.alt, menu_open, dialog_open) {
             KeyRoute::Ignore => return,
             KeyRoute::CloseMenu => {
