@@ -959,7 +959,7 @@ pub fn pretty_name(os_release: &str) -> Option<String> {
     }
 }
 
-/// `ApplicationInfo.VersionText` from the main window title (`ShareX Rust 22.4 Dev Portable`).
+/// `ApplicationInfo.VersionText` from the main window title (`ShareX Rust 0.3.1 Dev Portable`).
 pub fn version_text(title: &str) -> String {
     title.strip_prefix("ShareX Rust ").unwrap_or(title).to_string()
 }
