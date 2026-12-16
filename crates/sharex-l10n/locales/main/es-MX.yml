@@ -795,7 +795,7 @@ main:
   MainWindow_FilesDroppedUploadDescription: "Los archivos soltados aquí serán subidos por ShareX."
   MainWindow_FilterAll: "Todas"
   MainWindow_FilterImages: "Imágenes"
-  MainWindow_FilterVideos: "Videos"
+  MainWindow_FilterVideos: "Videos y GIF"
   MainWindow_Folder: "Carpeta"
   MainWindow_ForumImage: "Imagen de foro"
   MainWindow_ForumLink: "Enlace de foro"

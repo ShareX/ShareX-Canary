@@ -795,7 +795,7 @@ main:
   MainWindow_FilesDroppedUploadDescription: "Fișierele plasate aici vor fi încărcate de ShareX."
   MainWindow_FilterAll: "Toate"
   MainWindow_FilterImages: "Imagini"
-  MainWindow_FilterVideos: "Videoclipuri"
+  MainWindow_FilterVideos: "Videoclipuri și GIF-uri"
   MainWindow_Folder: "Dosar"
   MainWindow_ForumImage: "Imagine forum"
   MainWindow_ForumLink: "Link forum"

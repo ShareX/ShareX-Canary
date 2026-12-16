@@ -795,7 +795,7 @@ main:
   MainWindow_FilesDroppedUploadDescription: "ここにドロップしたファイルは ShareX によってアップロードされます。"
   MainWindow_FilterAll: "すべて"
   MainWindow_FilterImages: "画像"
-  MainWindow_FilterVideos: "ビデオ"
+  MainWindow_FilterVideos: "ビデオと GIF"
   MainWindow_Folder: "フォルダー"
   MainWindow_ForumImage: "フォーラム画像"
   MainWindow_ForumLink: "フォーラムリンク"

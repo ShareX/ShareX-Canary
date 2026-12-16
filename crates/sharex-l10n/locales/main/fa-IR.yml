@@ -795,7 +795,7 @@ main:
   MainWindow_FilesDroppedUploadDescription: "فایل‌های رهاشده در اینجا توسط ShareX بارگذاری می‌شوند."
   MainWindow_FilterAll: "همه"
   MainWindow_FilterImages: "تصاویر"
-  MainWindow_FilterVideos: "ویدئوها"
+  MainWindow_FilterVideos: "ویدئوها و GIFها"
   MainWindow_Folder: "پوشه"
   MainWindow_ForumImage: "تصویر انجمن"
   MainWindow_ForumLink: "پیوند انجمن"

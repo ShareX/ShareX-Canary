@@ -812,7 +812,7 @@ main:
   MainWindow_FilesDroppedUploadDescription: "Files dropped here will be uploaded by ShareX."
   MainWindow_FilterAll: "All"
   MainWindow_FilterImages: "Images"
-  MainWindow_FilterVideos: "Videos"
+  MainWindow_FilterVideos: "Videos & GIFs"
   MainWindow_Folder: "Folder"
   MainWindow_ForumImage: "Forum image"
   MainWindow_ForumLink: "Forum link"

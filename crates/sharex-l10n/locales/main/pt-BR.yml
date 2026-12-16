@@ -795,7 +795,7 @@ main:
   MainWindow_FilesDroppedUploadDescription: "Os ficheiros largados aqui serão carregados pelo ShareX."
   MainWindow_FilterAll: "Todas"
   MainWindow_FilterImages: "Imagens"
-  MainWindow_FilterVideos: "Vídeos"
+  MainWindow_FilterVideos: "Vídeos e GIFs"
   MainWindow_Folder: "Pasta"
   MainWindow_ForumImage: "Imagem de fórum"
   MainWindow_ForumLink: "Ligação de fórum"

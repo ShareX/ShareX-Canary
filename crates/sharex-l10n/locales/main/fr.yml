@@ -795,7 +795,7 @@ main:
   MainWindow_FilesDroppedUploadDescription: "Les fichiers déposés ici seront téléversés par ShareX."
   MainWindow_FilterAll: "Toutes"
   MainWindow_FilterImages: "Images"
-  MainWindow_FilterVideos: "Vidéos"
+  MainWindow_FilterVideos: "Vidéos et GIF"
   MainWindow_Folder: "Dossier"
   MainWindow_ForumImage: "Image de forum"
   MainWindow_ForumLink: "Lien de forum"

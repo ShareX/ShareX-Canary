@@ -795,7 +795,7 @@ main:
   MainWindow_FilesDroppedUploadDescription: "Các tệp được thả vào đây sẽ được ShareX tải lên."
   MainWindow_FilterAll: "Tất cả"
   MainWindow_FilterImages: "Hình ảnh"
-  MainWindow_FilterVideos: "Video"
+  MainWindow_FilterVideos: "Video & GIF"
   MainWindow_Folder: "Thư mục"
   MainWindow_ForumImage: "Hình ảnh diễn đàn"
   MainWindow_ForumLink: "Liên kết diễn đàn"

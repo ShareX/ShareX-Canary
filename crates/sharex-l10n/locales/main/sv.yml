@@ -795,7 +795,7 @@ main:
   MainWindow_FilesDroppedUploadDescription: "Filer som släpps här laddas upp av ShareX."
   MainWindow_FilterAll: "Alla"
   MainWindow_FilterImages: "Bilder"
-  MainWindow_FilterVideos: "Videor"
+  MainWindow_FilterVideos: "Videor och GIF:ar"
   MainWindow_Folder: "Mapp"
   MainWindow_ForumImage: "Forumbild"
   MainWindow_ForumLink: "Forumlänk"

@@ -795,7 +795,7 @@ main:
   MainWindow_FilesDroppedUploadDescription: "Soubory přetažené sem budou nahrány pomocí ShareX."
   MainWindow_FilterAll: "Vše"
   MainWindow_FilterImages: "Obrázky"
-  MainWindow_FilterVideos: "Videa"
+  MainWindow_FilterVideos: "Videa a GIFy"
   MainWindow_Folder: "Složka"
   MainWindow_ForumImage: "Obrázek pro fórum"
   MainWindow_ForumLink: "Odkaz pro fórum"
