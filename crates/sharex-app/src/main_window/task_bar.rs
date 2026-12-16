@@ -8,7 +8,7 @@ use crate::state::AppState;
 use crate::tasks::TaskItem;
 use gpui::component::input::{InputEvent, InputState};
 use gpui::{
-    div, prelude::FluentBuilder, px, App, AppContext, Context, Focusable, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, ParentElement,
+    div, prelude::FluentBuilder, px, App, AppContext, Context, Focusable, FontWeight, InteractiveElement, KeyDownEvent, ParentElement,
     StatefulInteractiveElement, Styled, Window,
 };
 use sharex_core::files::{is_image_file, is_video_file};

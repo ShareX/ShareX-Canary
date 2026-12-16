@@ -66,6 +66,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     IDC_SIZENWSE, IDC_SIZEWE, LoadCursorW, GetClientRect, GetWindowRect, MINMAXINFO, PostMessageW, RegisterWindowMessageW, SetCursor,
     WM_GETMINMAXINFO, WM_ENTERSIZEMOVE, WM_MOUSEMOVE, WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_SETCURSOR, WM_SETTINGCHANGE,
 };
+use windows_sys::Win32::UI::WindowsAndMessaging::{HTCLIENT, HTCLOSE, HTMINBUTTON, WM_NCHITTEST};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     HICON, ICON_BIG, ICON_SMALL, SM_CXICON, SM_CXSMICON, SendMessageW, WM_DPICHANGED, WM_SETICON,
 };
@@ -438,6 +439,16 @@ unsafe extern "system" fn subclass_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lp
             }
             return r;
         }
+        // A window with its own title bar marks its Minimize and Close buttons as such (`WindowControlArea`), and GPUI
+        // answers `HTMINBUTTON` and `HTCLOSE` for them, ahead of the resize band along the top edge. For those answers
+        // Windows shows its own "Minimize" and "Close" tooltip when the pointer rests there, beside the tooltip the
+        // button already has. They become the client area instead, still ahead of the resize band: the pointer's
+        // moves and clicks reach the button as anywhere else in the window, and Windows shows no tooltip. Maximize keeps
+        // `HTMAXBUTTON`, which opens the snap layouts.
+        WM_NCHITTEST if STATE.with_borrow(|s| s.top_border.contains(&(hwnd as usize))) => {
+            let hit = unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) };
+            return if hides_caption_tip(hit as u32) { HTCLIENT as LRESULT } else { hit };
+        }
         WM_NCCALCSIZE if wparam != 0 && lparam != 0 && STATE.with_borrow(|s| s.top_border.contains(&(hwnd as usize))) => {
             let params = lparam as *mut NCCALCSIZE_PARAMS;
             let top = unsafe { (*params).rgrc[0].top };
@@ -469,6 +480,13 @@ unsafe extern "system" fn subclass_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lp
         _ => {}
     }
     unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
+}
+
+/// Whether the caption button GPUI answered `hit` for (`WM_NCHITTEST`) in a window with its own title bar is reported
+/// to Windows as the client area, so Windows shows no tooltip of its own there: Minimize and Close, which have
+/// ShareX's tooltip; not Maximize (the snap layouts).
+fn hides_caption_tip(hit: u32) -> bool {
+    matches!(hit, HTMINBUTTON | HTCLOSE)
 }
 
 /// The minimum size of an open window: the next `WM_GETMINMAXINFO` (a resize or a move) uses it. Windows opened through
