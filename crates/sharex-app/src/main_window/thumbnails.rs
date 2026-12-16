@@ -745,8 +745,16 @@ impl MainWindow {
                 .whitespace_nowrap()
                 .font_weight(gpui::FontWeight::NORMAL)
                 .text_color(hsla(p.text))
-                // The name on the left, cut with an ellipsis before it reaches the size.
-                .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().child(title_text.clone()))
+                // The name on the left, cut with an ellipsis before it reaches the size; centred when there is no size.
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .when(size_text.is_none(), |d| d.text_center())
+                        .child(title_text.clone()),
+                )
                 .children(size_text.clone().map(|size| div().flex_none().text_size(px(11.0)).opacity(0.6).child(size)))
                 // Regular, though the title is a `Border`: the C# tip is a `TextBlock` of its own with `FontWeight="Normal"`.
                 .when(!details.is_empty(), |d| d.button_tip(details.clone()))
