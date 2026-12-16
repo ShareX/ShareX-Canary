@@ -53,7 +53,7 @@ jobs:
       # environment). A run started by hand never signs, whatever branch it runs on.
       sign_windows: ${{ steps.meta.outputs.is_tag == 'true' && vars.SIGNING_ENDPOINT != '' }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
 
@@ -139,7 +139,7 @@ jobs:
             linker_env: CARGO_TARGET_AARCH64_PC_WINDOWS_MSVC_LINKER
             runner: windows-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
 
@@ -219,7 +219,7 @@ jobs:
 
       # Unsigned: the binaries are signed in the packaging job, which builds nothing.
       - name: Upload Windows build
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-build-${{ matrix.arch }}
           path: |
@@ -254,13 +254,13 @@ jobs:
       SIGN: ${{ needs.prepare.outputs.sign_windows }}
       PREBUILT: ${{ github.workspace }}\prebuilt
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
           persist-credentials: false
 
       - name: Download Windows build
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: windows-build-${{ matrix.arch }}
           path: prebuilt
@@ -354,7 +354,7 @@ jobs:
             -OutputDir "${{ runner.temp }}\package"
 
       - name: Upload Windows artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ShareX-${{ needs.prepare.outputs.version }}-windows-${{ matrix.arch }}
           path: |
@@ -380,7 +380,7 @@ jobs:
       MACOS_NOTARY_TIMEOUT: 14400
       MACOSX_DEPLOYMENT_TARGET: "13.4"
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
 
@@ -463,7 +463,7 @@ jobs:
           "$RUNNER_TEMP/app/ShareX.app/Contents/MacOS/sharex-trigger" --version
 
       - name: Upload macOS artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ShareX-${{ needs.prepare.outputs.version }}-macos-${{ matrix.arch }}
           path: |
@@ -489,7 +489,7 @@ jobs:
     env:
       HAS_LINUX_GPG_KEY: ${{ secrets.LINUX_GPG_KEY != '' }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
 
@@ -687,7 +687,7 @@ jobs:
           fi
 
       - name: Upload Linux artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ShareX-${{ needs.prepare.outputs.version }}-linux-${{ matrix.arch }}
           path: |
@@ -699,7 +699,7 @@ jobs:
 
       - name: Upload RPM GPG public key
         if: env.HAS_LINUX_GPG_KEY == 'true' && matrix.arch == 'x64'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: RPM-GPG-KEY-ShareX.asc
           path: ${{ runner.temp }}/package/RPM-GPG-KEY-ShareX.asc
@@ -727,7 +727,7 @@ jobs:
       # The script that writes the manifest of the release is in the repository. The checkout comes first because it
       # cleans the workspace, and the artifacts are downloaded after it. The action is pinned to a commit, like the
       # one of the signing workflow: a tag that moves under a job that holds a token is a way into the release.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
 
@@ -736,14 +736,14 @@ jobs:
 
       # The packages and the RPM key only: the unsigned Windows builds (windows-build-*) are not release assets.
       - name: Download build artifacts
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: Output
           pattern: ShareX-*
           merge-multiple: true
 
       - name: Download the RPM signing key
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: Output
           pattern: RPM-GPG-KEY-*
@@ -819,7 +819,7 @@ jobs:
       # asset is there. A tag with a pre-release in it is a pre-release, a stable tag is a stable release.
       - name: Publish GitHub Release (draft)
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && inputs.dry_run != true
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           repository: ${{ github.repository }}
           token: ${{ github.token }}

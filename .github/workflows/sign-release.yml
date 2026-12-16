@@ -35,7 +35,7 @@ jobs:
       # The public key the app bakes in is what the signature is checked against, so it comes from the branch that
       # holds it and not from the release. The action is pinned to a commit: a tag that moves under a workflow that
       # holds a key is a way into the release.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: rust
           fetch-depth: 1
