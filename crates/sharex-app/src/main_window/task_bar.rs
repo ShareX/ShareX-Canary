@@ -243,7 +243,9 @@ impl MainWindow {
             .child(div().flex_1())
             .child(view_button("thumbnail-view", TaskViewMode::ThumbnailView, tr(m::ApplicationSettingsWindow_ThumbnailView), i::GRID, !list))
             .child(view_button("list-view", TaskViewMode::ListView, tr(m::ApplicationSettingsWindow_ListView), i::LIST_VIEW, list))
-            .child(div().w(px(1.0)).h(px(16.0)).mx(px(4.0)).bg(hsla(p.separator)))
+            // The text colour at a quarter strength: the theme's separator colour is too faint on the bar's fill in the light
+            // theme.
+            .child(div().w(px(1.0)).h(px(20.0)).mx(px(4.0)).bg(hsla(p.text.with_alpha(0x40))))
             .child(
                 bar_button("clear-tasks", clear_name, i::CLEAR_LIST, CONTROL_HEIGHT, None, has_tasks, &p)
                     .when(has_tasks, |b| b.on_click(cx.listener(|_, _, _, cx| super::clear_tasks(cx)))),
