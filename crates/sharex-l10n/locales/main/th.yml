@@ -232,7 +232,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "แสดงงานล่าสุดในหน้าต่างหลักเมื่อเริ่ม"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "แสดงงานล่าสุดในเมนูถาดระบบ"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "แสดง ShareX ในเมนู \"ส่งไปยัง\""
-  ApplicationSettingsWindow_ShowTaskBar: "แสดงแถบเหนืองาน"
+  ApplicationSettingsWindow_ShowTaskBar: "แสดงแถบเครื่องมืองาน"
   ApplicationSettingsWindow_ShowTitle: "แสดง ชื่อเรื่อง"
   ApplicationSettingsWindow_ShowTrayIcon: "แสดง ไอคอนถาดระบบ"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "แสดงปุ่ม \"อัปโหลดด้วย ShareX\" ในเมนูบริบทของ Windows Explorer"

@@ -232,7 +232,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "Mostrar tareas recientes en la ventana principal al iniciar"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "Mostrar tareas recientes en el menú de bandeja"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "Mostrar ShareX en el menú \"Enviar a\""
-  ApplicationSettingsWindow_ShowTaskBar: "Mostrar la barra sobre las tareas"
+  ApplicationSettingsWindow_ShowTaskBar: "Mostrar la barra de herramientas de tareas"
   ApplicationSettingsWindow_ShowTitle: "Mostrar título"
   ApplicationSettingsWindow_ShowTrayIcon: "Mostrar icono de bandeja"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "Mostrar el botón \"Subir con ShareX\" en el menú contextual del Explorador de Windows"

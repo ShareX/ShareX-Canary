@@ -232,7 +232,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "Hiện tác vụ gần đây ở cửa sổ chính khi khởi động"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "Hiện tác vụ gần đây ở menu khay hệ thống"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "Hiện ShareX trong menu \"Send to\""
-  ApplicationSettingsWindow_ShowTaskBar: "Hiển thị thanh phía trên các tác vụ"
+  ApplicationSettingsWindow_ShowTaskBar: "Hiển thị thanh công cụ tác vụ"
   ApplicationSettingsWindow_ShowTitle: "Hiển thị tiêu đề"
   ApplicationSettingsWindow_ShowTrayIcon: "Hiện biểu tượng ở khay hệ thống"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "Hiện nút \"Tải lên với ShareX\" trong menu ngữ cảnh của Windows Explorer"

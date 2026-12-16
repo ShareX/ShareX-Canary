@@ -232,7 +232,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "Mostra attività recenti nella finestra principale all'avvio"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "Mostra attività recenti nel menu dell'area di notifica"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "Mostra ShareX nel menu \"Invia a\""
-  ApplicationSettingsWindow_ShowTaskBar: "Mostra la barra sopra le attività"
+  ApplicationSettingsWindow_ShowTaskBar: "Mostra la barra degli strumenti delle attività"
   ApplicationSettingsWindow_ShowTitle: "Mostra titolo"
   ApplicationSettingsWindow_ShowTrayIcon: "Mostra icona nell'area di notifica"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "Mostra pulsante \"Carica con ShareX\" nel menu contestuale di Esplora file"

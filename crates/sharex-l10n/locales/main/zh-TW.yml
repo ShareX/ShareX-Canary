@@ -232,7 +232,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "啟動時在主視窗中顯示最近的排程"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "在系統匣選單顯示最近的排程"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "在「傳送到」選單中顯示 ShareX"
-  ApplicationSettingsWindow_ShowTaskBar: "在工作上方顯示工具列"
+  ApplicationSettingsWindow_ShowTaskBar: "顯示工作工具列"
   ApplicationSettingsWindow_ShowTitle: "顯示標題"
   ApplicationSettingsWindow_ShowTrayIcon: "顯示系統匣圖示"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "在檔案總管的右鍵選單中顯示「使用 ShareX 上傳」按鈕"

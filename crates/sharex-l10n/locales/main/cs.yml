@@ -232,7 +232,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "Při spuštění zobrazit nedávné úlohy v hlavním okně"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "Zobrazit nedávné úlohy v nabídce oznamovací oblasti"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "Zobrazit ShareX v nabídce „Odeslat“"
-  ApplicationSettingsWindow_ShowTaskBar: "Zobrazit panel nad úlohami"
+  ApplicationSettingsWindow_ShowTaskBar: "Zobrazit panel nástrojů úloh"
   ApplicationSettingsWindow_ShowTitle: "Zobrazit název"
   ApplicationSettingsWindow_ShowTrayIcon: "Zobrazit ikonu v oznamovací oblasti"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "Zobrazit tlačítko „Nahrát pomocí ShareX“ v místní nabídce Průzkumníka Windows"

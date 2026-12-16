@@ -232,7 +232,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "Vis seneste opgaver i hovedvinduet ved start"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "Vis seneste opgaver i meddelelsesområdets menu"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "Vis ShareX på menuen ”Send til”"
-  ApplicationSettingsWindow_ShowTaskBar: "Vis bjælken over opgaverne"
+  ApplicationSettingsWindow_ShowTaskBar: "Vis opgavelinjen"
   ApplicationSettingsWindow_ShowTitle: "Vis titel"
   ApplicationSettingsWindow_ShowTrayIcon: "Vis ikon i meddelelsesområdet"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "Vis knappen ”Upload med ShareX” i Stifinders hurtigmenu"

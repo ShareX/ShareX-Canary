@@ -233,7 +233,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "Show recent tasks in main window on startup"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "Show recent tasks in tray menu"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "Show ShareX in \"Send to\" menu"
-  ApplicationSettingsWindow_ShowTaskBar: "Show the bar above the tasks"
+  ApplicationSettingsWindow_ShowTaskBar: "Show task toolbar"
   ApplicationSettingsWindow_ShowTitle: "Show title"
   ApplicationSettingsWindow_ShowTrayIcon: "Show tray icon"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "Show \"Upload with ShareX\" button in Windows Explorer context menu"

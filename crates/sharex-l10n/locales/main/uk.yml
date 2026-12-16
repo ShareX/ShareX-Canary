@@ -232,7 +232,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "Показувати останні завдання в головному вікні під час запуску"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "Показувати останні завдання в меню області сповіщень"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "Показати ShareX в меню „Надіслати“"
-  ApplicationSettingsWindow_ShowTaskBar: "Показувати панель над завданнями"
+  ApplicationSettingsWindow_ShowTaskBar: "Показувати панель інструментів завдань"
   ApplicationSettingsWindow_ShowTitle: "Показувати заголовок"
   ApplicationSettingsWindow_ShowTrayIcon: "Показувати піктограму в області сповіщень"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "Показувати кнопку „Вивантажити із ShareX“ у контекстному меню Провідника Windows"
