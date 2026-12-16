@@ -316,6 +316,31 @@ fn a_command_beside_a_running_sharex_leaves_the_slots_alone() {
     assert_eq!(store.load().expect("the state is read").active, Slot::B);
 }
 
+/// The installer writes where the slots are; the launcher follows that over its own rule.
+#[test]
+#[cfg(unix)]
+fn the_slot_root_written_by_the_installer_is_used() {
+    let root = root("written");
+    let app = root.join("app");
+    std::fs::create_dir_all(&app).expect("the app folder is made");
+    let launcher = app.join("sharex-launcher");
+    std::fs::copy(LAUNCHER, &launcher).expect("the launcher is copied");
+    let slots = root.join("slots");
+    std::fs::write(app.join("slot-root"), format!("{}\n", slots.display())).expect("the root is written");
+    let store = SlotStore::new(slots.clone());
+    slot_with_program(&store, Slot::A, &program("exit 0"));
+
+    let output = root.join("out.txt");
+    let result = Command::new(&launcher)
+        .env_remove("SHAREX_SLOT_ROOT")
+        .env("SHAREX_TEST_OUTPUT", &output)
+        .output()
+        .expect("the launcher runs");
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    let text = std::fs::read_to_string(&output).expect("the program ran");
+    assert!(text.contains(&format!("root={}", slots.display())), "{text}");
+}
+
 #[test]
 #[cfg(target_os = "linux")]
 fn an_install_under_the_local_folder_keeps_the_slots_in_the_data_folder() {

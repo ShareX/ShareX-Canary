@@ -26,6 +26,10 @@ use std::path::{Path, PathBuf};
 
 /// Locked in the slot root for as long as a ShareX that the launcher started is running.
 const RUNNING_LOCK: &str = "running.lock";
+/// Beside the launcher: the slot root the installer chose.
+const SLOT_ROOT_FILE: &str = "slot-root";
+/// Held by a restarting ShareX while it waits, so that a command cannot take the running lock ahead of it.
+const RESTART_LOCK: &str = "restart.lock";
 /// The slot that ShareX is running from, next to the lock (a locked file can't be read on Windows).
 const RUNNING_SLOT: &str = "running.slot";
 
@@ -69,7 +73,14 @@ pub fn slot_root(launcher: &Path) -> PathBuf {
     {
         return PathBuf::from(root);
     }
-    if let Some(root) = sys::default_slot_root(launcher) {
+    // Written by the installer of the Linux tarball: where it put the slots. It sees links in the home folder and an
+    // `XDG_DATA_HOME` of the terminal that the launcher, started by the desktop, may not.
+    let written = launcher
+        .parent()
+        .and_then(|folder| std::fs::read_to_string(folder.join(SLOT_ROOT_FILE)).ok())
+        .map(|text| PathBuf::from(text.trim_end_matches('\n')))
+        .filter(|root| root.is_absolute());
+    if let Some(root) = written.or_else(|| sys::default_slot_root(launcher)) {
         return root;
     }
     launcher
@@ -178,18 +189,23 @@ pub fn launch(root: &Path, launcher: &Path, arguments: &[String]) -> Result<Laun
 /// and is then the first launcher, which is what starts a staged version.
 fn running_lock(root: &Path, arguments: &[String]) -> Result<Option<File>> {
     let failed = |error: std::io::Error| UpdaterError::Io(format!("locking {}: {error}", root.display()));
-    let file = File::options()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(root.join(RUNNING_LOCK))
-        .map_err(failed)?;
+    let open = |name: &str| {
+        File::options().create(true).truncate(false).write(true).open(root.join(name)).map_err(failed)
+    };
+    let file = open(RUNNING_LOCK)?;
+    let restart = open(RESTART_LOCK)?;
     let restarting = arguments
         .iter()
         .any(|argument| argument.trim_start_matches(['-', '/']).eq_ignore_ascii_case("restart-after"));
     if restarting {
+        restart.lock().map_err(failed)?;
         file.lock().map_err(failed)?;
         return Ok(Some(file));
+    }
+    match restart.try_lock() {
+        Ok(()) => {}
+        Err(TryLockError::WouldBlock) => return Ok(None),
+        Err(TryLockError::Error(error)) => return Err(failed(error)),
     }
     match file.try_lock() {
         Ok(()) => Ok(Some(file)),

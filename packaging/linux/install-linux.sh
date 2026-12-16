@@ -28,11 +28,13 @@ USAGE
 prefix="${PREFIX:-$HOME/.local}"
 destdir="${DESTDIR:-}"
 app_dir="$prefix/lib/sharex/app"
-# Where the launcher keeps the two slots ShareX runs from: the same rule as `default_slot_root` of sharex-launcher.
+# Where the two slots ShareX runs from are kept. The install writes it in app/slot-root for the launcher; an earlier
+# install's is read so that a reinstall or uninstall clears the same folder.
 case "$app_dir/" in
   "$HOME/.local/"*) slot_root="${XDG_DATA_HOME:-$HOME/.local/share}/sharex/updater" ;;
   *) slot_root="$app_dir" ;;
 esac
+old_slot_root="$(cat "$app_dir/slot-root" 2>/dev/null || true)"
 bin_link="$prefix/bin/sharex"
 trigger_link="$prefix/bin/sharex-trigger"
 desktop_file="$prefix/share/applications/sharex.desktop"
@@ -119,7 +121,7 @@ running_pids() {
   for pid in $( (pgrep -i -x sharex; pgrep -x sharex-launcher) 2>/dev/null || true); do
     exe="$(readlink "/proc/$pid/exe" 2>/dev/null || true)"
     case "$exe" in
-      "$app_dir/"*|"$slot_root/slot_a/"*|"$slot_root/slot_b/"*) echo "$pid" ;;
+      "$app_dir/"*|"$slot_root/slot_"[ab]/*|"${old_slot_root:-$slot_root}/slot_"[ab]/*) echo "$pid" ;;
     esac
   done
   return 0
@@ -128,12 +130,17 @@ running_pids() {
 # The slots and their state, and nothing else in that folder. An install starts from empty slots: the state of an
 # earlier one names a program by its hash and would refuse the new one.
 remove_slots() {
-  case "$slot_root" in
-    /*/sharex/updater|/*/lib/sharex/app) ;;
-    *) echo "Refusing to clear the unexpected slot folder '$slot_root'" >&2; exit 1 ;;
-  esac
-  rm -rf "$slot_root/slot_a" "$slot_root/slot_b" "$slot_root"/.old-*
-  rm -f "$slot_root/slots.json" "$slot_root/running.lock" "$slot_root/running.slot"
+  local root
+  for root in "$slot_root" "$old_slot_root"; do
+    case "$root" in
+      '') continue ;;
+      /*/sharex/updater|/*/lib/sharex/app) ;;
+      *) echo "Refusing to clear the unexpected slot folder '$root'" >&2; exit 1 ;;
+    esac
+    rm -rf "$root/slot_a" "$root/slot_b" "$root"/.old-*
+    rm -f "$root/slots.json" "$root/running.lock" "$root/running.slot" "$root/restart.lock"
+    [ "$root" = "$app_dir" ] || rmdir "$root" 2>/dev/null || true
+  done
 }
 
 user_manifest_folders() {
@@ -172,7 +179,6 @@ stop_running() {
 if [ $do_uninstall -eq 1 ]; then
   stop_running
   remove_slots
-  rmdir "$slot_root" 2>/dev/null || true
   rm -rf "$app_dir"
   rm -f "$bin_link" "$trigger_link" "$desktop_file" "$icon_file" "$license_file"
   user_manifest_folders | while read -r family folder; do
@@ -350,6 +356,7 @@ if $use_slots; then
   ln -s sharex-launcher "$app_dir/sharex"
   mkdir -p -m 700 "$slot_root"
   chmod go-w "$slot_root"
+  printf '%s\n' "$slot_root" > "$app_dir/slot-root"
   cp -a "$source_app" "$slot_root/slot_a"
   chmod +x "$slot_root/slot_a/sharex"
   ln -sf "$app_dir/sharex-launcher" "$bin_link"
