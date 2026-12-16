@@ -121,7 +121,8 @@ fn imgur_anonymous_video_and_missing_user_login() {
     let res = imgur::upload_with_auth(&Job::default(), &cfg, Some(&mut empty), Arc::from(b"PNG".to_vec()), "a.png", &base);
     assert!(res.is_success, "errors: {:?}", res.errors);
     let reqs = recorded.lock().unwrap();
-    let expected = format!("Authorization: Client-ID {}\r\n", sharex_uploaders::api_keys::IMGUR_CLIENT_ID);
+    // A build without the built-in key sends `Client-ID` alone: the HTTP client trims the space after it.
+    let expected = format!("Authorization: {}\r\n", format!("Client-ID {}", sharex_uploaders::api_keys::IMGUR_CLIENT_ID).trim_end());
     assert!(reqs[0].contains(&expected), "{}", reqs[0]);
 
     // Missing user credentials fails cleanly without network call.
