@@ -1056,10 +1056,36 @@ fn switch_task_view_mode(cx: &mut App) {
 }
 
 /// `ClearTasks`: stops the running uploads and removes every task (`TaskManager.Remove`).
+/// In the thumbnail view the cards fade out first, and the tasks go once they have (D288); a task added meanwhile
+/// stays.
 fn clear_tasks(cx: &mut App) {
     crate::upload::stop_all(cx);
-    let busy = AppState::get(cx).tasks.iter().any(|t| crate::tasks::is_busy(t.status));
-    AppState::get_mut(cx).tasks.clear();
+    let ids: Vec<u64> = AppState::get(cx).tasks.iter().map(|t| t.id).collect();
+    // After the button's or the menu's click: GPUI cannot update the window while it dispatches that window's event,
+    // so the animation could not start from here.
+    cx.defer(move |cx| {
+        let handle = cx.try_global::<MainWindowGlobal>().and_then(|g| g.handle);
+        let animated = !ids.is_empty()
+            && !is_list_view(cx)
+            && handle.is_some_and(|h| h.update(cx, |this, _, cx| this.start_leaving(&ids, cx)).is_ok());
+        if !animated {
+            remove_cleared(&ids, cx);
+            return;
+        }
+        cx.spawn(async move |cx| {
+            cx.background_executor().timer(thumbnails::LEAVE_DURATION).await;
+            cx.update(|cx| remove_cleared(&ids, cx));
+        })
+        .detach();
+    });
+}
+
+/// The end of `ClearTasks`: removes the tasks of `ids` and the recent tasks.
+fn remove_cleared(ids: &[u64], cx: &mut App) {
+    let ids: std::collections::HashSet<u64> = ids.iter().copied().collect();
+    let tasks = &mut AppState::get_mut(cx).tasks;
+    let busy = tasks.iter().any(|t| ids.contains(&t.id) && crate::tasks::is_busy(t.status));
+    tasks.retain(|t| !ids.contains(&t.id));
     crate::recent_tasks::clear(cx);
     cx.defer(refresh);
     // As in `remove_tasks`: a task waiting in a dialog frees its slot here.
