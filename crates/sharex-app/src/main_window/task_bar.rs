@@ -282,7 +282,7 @@ fn chip(id: &'static str, name: &'static str, on: bool, p: &Palette) -> gpui::St
     let chip = a11y
         .apply(div().id(id))
         .flex_none()
-        .h(px(24.0))
+        .h(px(CONTROL_HEIGHT))
         .px(px(10.0))
         .rounded(px(4.0))
         .flex()
