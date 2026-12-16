@@ -28,6 +28,13 @@ USAGE
 prefix="${PREFIX:-$HOME/.local}"
 destdir="${DESTDIR:-}"
 app_dir="$prefix/lib/sharex/app"
+# Where the two slots ShareX runs from are kept. The install writes it in app/slot-root for the launcher; an earlier
+# install's is read so that a reinstall or uninstall clears the same folder.
+case "$app_dir/" in
+  "$HOME/.local/"*) slot_root="${XDG_DATA_HOME:-$HOME/.local/share}/sharex/updater" ;;
+  *) slot_root="$app_dir" ;;
+esac
+old_slot_root="$(cat "$app_dir/slot-root" 2>/dev/null || true)"
 bin_link="$prefix/bin/sharex"
 trigger_link="$prefix/bin/sharex-trigger"
 desktop_file="$prefix/share/applications/sharex.desktop"
@@ -110,10 +117,30 @@ PY
 }
 
 running_pids() {
-  for pid in $(pgrep -i -x sharex 2>/dev/null || true); do
-    [ "$(readlink "/proc/$pid/exe" 2>/dev/null || true)" = "$app_dir/sharex" ] && echo "$pid"
+  local pid exe
+  for pid in $( (pgrep -i -x sharex; pgrep -x sharex-launcher) 2>/dev/null || true); do
+    exe="$(readlink "/proc/$pid/exe" 2>/dev/null || true)"
+    case "$exe" in
+      "$app_dir/"*|"$slot_root/slot_"[ab]/*|"${old_slot_root:-$slot_root}/slot_"[ab]/*) echo "$pid" ;;
+    esac
   done
   return 0
+}
+
+# The slots and their state, and nothing else in that folder. An install starts from empty slots: the state of an
+# earlier one names a program by its hash and would refuse the new one.
+remove_slots() {
+  local root
+  for root in "$slot_root" "$old_slot_root"; do
+    case "$root" in
+      '') continue ;;
+      /*/sharex/updater|/*/lib/sharex/app) ;;
+      *) echo "Refusing to clear the unexpected slot folder '$root'" >&2; exit 1 ;;
+    esac
+    rm -rf "$root/slot_a" "$root/slot_b" "$root"/.old-*
+    rm -f "$root/slots.json" "$root/running.lock" "$root/running.slot" "$root/restart.lock"
+    [ "$root" = "$app_dir" ] || rmdir "$root" 2>/dev/null || true
+  done
 }
 
 user_manifest_folders() {
@@ -151,6 +178,7 @@ stop_running() {
 
 if [ $do_uninstall -eq 1 ]; then
   stop_running
+  remove_slots
   rm -rf "$app_dir"
   rm -f "$bin_link" "$trigger_link" "$desktop_file" "$icon_file" "$license_file"
   user_manifest_folders | while read -r family folder; do
@@ -181,18 +209,20 @@ trap 'rm -rf "$staging"' EXIT
 
 if $packaged; then
   source_app="$here/app"
+  source_launcher="$here/sharex-launcher"
   icon_source="$here/sharex.png"
   license_source="$here/LICENSE.txt"
 else
   if [ -n "$prebuilt_dir" ]; then
     [ -x "$prebuilt_dir/sharex" ] || { echo "Missing prebuilt binary: $prebuilt_dir/sharex" >&2; exit 1; }
+    [ -x "$prebuilt_dir/sharex-launcher" ] || { echo "Missing prebuilt binary: $prebuilt_dir/sharex-launcher" >&2; exit 1; }
     [ -x "$prebuilt_dir/sharex-trigger" ] || { echo "Missing prebuilt binary: $prebuilt_dir/sharex-trigger" >&2; exit 1; }
     [ -x "$prebuilt_dir/sharex-native-messaging-host" ] || { echo "Missing prebuilt binary: $prebuilt_dir/sharex-native-messaging-host" >&2; exit 1; }
     build_out="$prebuilt_dir"
   else
     command -v cargo >/dev/null || { echo "cargo is required to build from source." >&2; exit 1; }
     echo "Building ShareX ($rid, profile=dist)..."
-    cargo build --manifest-path "$repo/Cargo.toml" --profile dist -p sharex -p sharex-trigger -p sharex-native-messaging-host --locked
+    cargo build --manifest-path "$repo/Cargo.toml" --profile dist -p sharex -p sharex-launcher -p sharex-trigger -p sharex-native-messaging-host --locked
     build_out="$repo/target/dist"
   fi
 
@@ -274,6 +304,7 @@ PY
   fi
 
   source_app="$staging/app"
+  source_launcher="$build_out/sharex-launcher"
   icon_source="$repo/assets/icon.png"
   license_source="$repo/LICENSE.txt"
 fi
@@ -290,6 +321,9 @@ if [ -n "$out" ]; then
   cp -a "$icon_source" "$staging/$name/sharex.png"
   [ -f "$license_source" ] && cp -a "$license_source" "$staging/$name/LICENSE.txt"
   cp -a "${BASH_SOURCE[0]}" "$staging/$name/install.sh"
+  # Outside app/: app/ is what an update puts in a slot, and the launcher is what starts a slot.
+  cp -a "$source_launcher" "$staging/$name/sharex-launcher"
+  chmod +x "$staging/$name/sharex-launcher"
   chmod +x "$staging/$name/install.sh"
   chmod -R u+rwX,go+rX "$staging/$name"
   tar -C "$staging" -czf "$out/$name.tar.gz" "$name"
@@ -297,15 +331,43 @@ if [ -n "$out" ]; then
   exit 0
 fi
 
+# A user's own install runs from the launcher's slots, so that ShareX can update itself. A package (DESTDIR: .deb,
+# .rpm, AppImage) and an install by root are not ShareX's to change, and run the program directly.
+use_slots=false
+if [ -z "$destdir" ] && [ "$(id -u)" -ne 0 ]; then
+  use_slots=true
+  [ -x "$source_launcher" ] || { echo "Missing $source_launcher" >&2; exit 1; }
+fi
+
 [ -n "$destdir" ] || stop_running
 mkdir -p "$destdir$prefix/lib/sharex" "$destdir$prefix/bin" "$destdir$(dirname "$desktop_file")" "$destdir$(dirname "$icon_file")" "$destdir$(dirname "$license_file")"
-rm -rf "$destdir$app_dir"
-cp -a "$source_app" "$destdir$app_dir"
-chmod +x "$destdir$app_dir/sharex" "$destdir$app_dir/sharex-trigger" "$destdir$app_dir/sharex-native-messaging-host"
-if [ -f "$destdir$app_dir/ffmpeg" ]; then
-  chmod +x "$destdir$app_dir/ffmpeg"
+if $use_slots; then
+  remove_slots
 fi
-ln -sf "$app_dir/sharex" "$destdir$bin_link"
+rm -rf "$destdir$app_dir"
+if $use_slots; then
+  # Next to the launcher: what other programs start by a path that must not change with the slot.
+  mkdir -p "$app_dir"
+  cp -a "$source_launcher" "$app_dir/sharex-launcher"
+  cp -a "$source_app/sharex-trigger" "$source_app/sharex-native-messaging-host" "$app_dir/"
+  cp -a "$source_app/host-manifest-chrome.json" "$source_app/host-manifest-firefox.json" "$app_dir/"
+  chmod +x "$app_dir/sharex-launcher" "$app_dir/sharex-trigger" "$app_dir/sharex-native-messaging-host"
+  # Startup entries and compositor key bindings of an earlier install start app/sharex.
+  ln -s sharex-launcher "$app_dir/sharex"
+  mkdir -p -m 700 "$slot_root"
+  chmod go-w "$slot_root"
+  printf '%s\n' "$slot_root" > "$app_dir/slot-root"
+  cp -a "$source_app" "$slot_root/slot_a"
+  chmod +x "$slot_root/slot_a/sharex"
+  ln -sf "$app_dir/sharex-launcher" "$bin_link"
+else
+  cp -a "$source_app" "$destdir$app_dir"
+  chmod +x "$destdir$app_dir/sharex" "$destdir$app_dir/sharex-trigger" "$destdir$app_dir/sharex-native-messaging-host"
+  if [ -f "$destdir$app_dir/ffmpeg" ]; then
+    chmod +x "$destdir$app_dir/ffmpeg"
+  fi
+  ln -sf "$app_dir/sharex" "$destdir$bin_link"
+fi
 ln -sf "$app_dir/sharex-trigger" "$destdir$trigger_link"
 cp -a "$icon_source" "$destdir$icon_file"
 [ -f "$license_source" ] && cp -a "$license_source" "$destdir$license_file"

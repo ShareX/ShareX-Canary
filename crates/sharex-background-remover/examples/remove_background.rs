@@ -1,5 +1,5 @@
-//! Runs the Background remover on an image and writes the result, in the C# runner's format
-//! (`scripts/background-remover-parity`). Usage: `remove_background <model.onnx> <image> <out.png> [Auto|GPU|CPU]`
+//! Runs the Background remover on an image and writes the result.
+//! Usage: `remove_background <model.onnx> <image> <out.png> [Auto|GPU|CPU]`
 
 use sharex_background_remover::{Device, Model, Service};
 

@@ -168,9 +168,10 @@ fn store_bounds(normal: Option<sharex_ui::window_place::SavedNormal>, cx: &mut A
     }
 }
 
-/// `ApplicationInfo.Title` with "Rust" after the name, so the port is easy to tell from the C# ShareX:
-/// `ShareX Rust 22.4 Dev Portable`, and with developer mode on the build and whether ShareX runs elevated after it:
-/// `ShareX Rust 22.4 Dev Portable (Debug, Admin)`.
+/// `ApplicationInfo.Title` with "Rust" after the name, so the port is easy to tell from the C# ShareX, and the version
+/// from `Cargo.toml` (`[workspace.package] version`, which a release bumps): `ShareX Rust 0.3.1 Dev Portable`, and
+/// with developer mode on the build and whether ShareX runs elevated after it:
+/// `ShareX Rust 0.3.1 Dev Portable (Debug, Admin)`.
 pub fn title(cx: &App) -> String {
     let state = AppState::get(cx);
     let base = title_for(state.paths.portable);
@@ -211,7 +212,7 @@ pub(crate) fn title_for(portable: bool) -> String {
 }
 
 fn title_with(dev: bool, portable: bool) -> String {
-    let mut t = String::from("ShareX Rust 22.4");
+    let mut t = format!("ShareX Rust {}", env!("CARGO_PKG_VERSION"));
     if dev {
         t.push_str(" Dev");
     }
@@ -1410,16 +1411,18 @@ mod title_tests {
 
     #[test]
     fn developer_mode_adds_the_build_and_admin() {
+        let v = env!("CARGO_PKG_VERSION");
         let base = title_with(true, true);
-        assert_eq!(base, "ShareX Rust 22.4 Dev Portable");
-        assert_eq!(dev_mode_title(&base, false), format!("ShareX Rust 22.4 Dev Portable ({})", build_name()));
-        assert_eq!(dev_mode_title(&title_with(true, false), true), format!("ShareX Rust 22.4 Dev ({}, Admin)", build_name()));
+        assert_eq!(base, format!("ShareX Rust {v} Dev Portable"));
+        assert_eq!(dev_mode_title(&base, false), format!("ShareX Rust {v} Dev Portable ({})", build_name()));
+        assert_eq!(dev_mode_title(&title_with(true, false), true), format!("ShareX Rust {v} Dev ({}, Admin)", build_name()));
     }
 
     #[test]
     fn a_release_build_has_no_dev_in_the_title() {
-        assert_eq!(title_with(false, false), "ShareX Rust 22.4");
-        assert_eq!(title_with(false, true), "ShareX Rust 22.4 Portable");
+        let v = env!("CARGO_PKG_VERSION");
+        assert_eq!(title_with(false, false), format!("ShareX Rust {v}"));
+        assert_eq!(title_with(false, true), format!("ShareX Rust {v} Portable"));
     }
 
     #[test]

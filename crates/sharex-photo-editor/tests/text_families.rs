@@ -1,5 +1,5 @@
-//! Every installed family measured and outlined against the C# core (#937): `Part17` in
-//! `scripts/photo-editor-parity/Part17.cs`, compared with `tests/golden/text_families.txt`.
+//! Every installed family measured and outlined against the C# core (#937), compared with
+//! `tests/golden/text_families.txt`, which C# wrote.
 
 mod common;
 
@@ -12,7 +12,7 @@ use sharex_photo_editor::tiny_skia::PathBuilder;
 /// The width is always compared bit for bit. Near misses are printed so they stay visible (#1589).
 const BOUNDS_TOLERANCE: f32 = 1.0 / 1024.0;
 
-/// Every family C# lists, in each style the text layer asks for, measured and outlined as C# does (#937): `Part17`'s
+/// Every family C# lists, in each style the text layer asks for, measured and outlined as C# does (#937): the
 /// width and `GetTextPath` bounds of one string at 100 px. Families DirectWrite gives with simulated bold or oblique,
 /// and symbol fonts, are the cases #937 is about. Families a machine doesn't have, or has in another revision of the
 /// font, are skipped. Where the system measures and outlines text as C#'s Skia does (DirectWrite on Windows), every

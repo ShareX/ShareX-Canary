@@ -1,9 +1,5 @@
-//! Path fills against SkiaSharp's: the corpus `golden/aaa_paths.txt` (written by `scripts/aaa-parity/gen.py`), filled
-//! into A8 masks by `scripts/aaa-parity` (`golden/aaa_masks.bin`, run-length encoded), against `sharex_render::scan`.
-//!
-//! Regenerate: `python -I scripts/aaa-parity/gen.py > crates/sharex-render/tests/golden/aaa_paths.txt`, then
-//! `dotnet run --project scripts/aaa-parity -c Release -- crates/sharex-render/tests/golden/aaa_paths.txt
-//! crates/sharex-render/tests/golden/aaa_masks.bin`.
+//! Path fills against SkiaSharp's: the corpus `golden/aaa_paths.txt`, filled into A8 masks by SkiaSharp
+//! (`golden/aaa_masks.bin`, run-length encoded), against `sharex_render::scan`.
 //!
 //! `SCAN_REPORT=1 cargo test -p sharex-render --test scan_parity -- --nocapture` prints every case's difference.
 

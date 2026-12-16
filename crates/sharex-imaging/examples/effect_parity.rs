@@ -1,4 +1,5 @@
-//! Compares an image effect with the C# Image Editor's output for the same input and values.
+//! Runs, times and compares image effects, to check them against the C# Image Editor's output for the same input and
+//! values.
 //!
 //! cargo run -p sharex-imaging --example effect_parity -- gen <out.png>
 //!     writes the test image: gradients, hard edges, noise, text-like strokes and a half transparent corner.
@@ -12,7 +13,7 @@
 //! cargo run -p sharex-imaging --example effect_parity -- diff <a.png> <b.png> [diff.png]
 //!     prints how far apart two images are, and writes the difference amplified 8 times.
 //! cargo run -p sharex-imaging --example effect_parity -- list
-//!     prints the catalog in the C# runner's `list` format, to compare the two.
+//!     prints the catalog.
 //! cargo run -p sharex-imaging --example effect_parity -- impulse <out.png>
 //!     writes a 41 x 41 transparent image with one white pixel in the middle, to measure a kernel.
 //! cargo run -p sharex-imaging --example effect_parity -- row <in.png> <y>

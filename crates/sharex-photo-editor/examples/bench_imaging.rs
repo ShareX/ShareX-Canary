@@ -1,5 +1,5 @@
-//! Times the imaging operations on a 1920 x 1080 layer, the same calls `scripts/photo-editor-parity`'s
-//! `bench imaging` mode times in C#: `cargo run --release -p sharex-photo-editor --example bench_imaging`.
+//! Times the imaging operations on a 1920 x 1080 layer:
+//! `cargo run --release -p sharex-photo-editor --example bench_imaging`.
 
 use std::hint::black_box;
 use std::time::Instant;

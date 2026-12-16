@@ -5,9 +5,6 @@
 //! ported call for call from its C# `Apply` and the HelpersLib Skia helpers it calls (`SkiaImageHelpers`,
 //! `SkiaColorMatrixManager`, `SkiaConvolutionMatrixManager`, `SkiaDrawing`), on the SkiaSharp-compatible operations of
 //! `sharex_imaging::effects::skia`. Images are straight-alpha RGBA.
-//!
-//! `scripts/preset-effects/check.sh` runs an effect in the C# app and here on the same image and prints the
-//! difference.
 
 mod adjustments;
 mod drawings;

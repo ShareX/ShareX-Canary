@@ -2,8 +2,8 @@
 //! (a library recipe's `Id`), class name (the start of its smart filter key) and effect id (its entry in
 //! `sharex_imaging::effects`), and for each choice parameter the enum type and member names its values are stored
 //! under, and the sliders C# declares with `EffectParameters.IntSlider` (whose values it rounds half to even).
-//! Generated from the C# assembly's dump (`scripts/photo-editor-parity/Part10.cs`, `library_types.txt`) and the
-//! effect sources; `tests/library_filters.rs` checks it against the dump.
+//! Generated from a dump of the C# assembly (the golden `library_types.txt`) and the effect sources;
+//! `tests/library_filters.rs` checks it against the dump.
 
 use super::library_effects::{LibraryEnum, LibraryType};
 

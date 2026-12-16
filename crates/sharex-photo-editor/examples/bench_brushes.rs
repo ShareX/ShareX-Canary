@@ -1,4 +1,4 @@
-//! Times brush strokes across a 1920 x 1080 layer, as `scripts/photo-editor-parity`'s `bench brushes` mode does in C#:
+//! Times brush strokes across a 1920 x 1080 layer:
 //! `cargo run --release -p sharex-photo-editor --example bench_brushes`. Each time is the best of five and includes
 //! starting the stroke (which keeps a copy of the target).
 

@@ -642,7 +642,7 @@ impl Sink for BitWriter<'_> {
 mod tests {
     use super::*;
 
-    /// The pattern `scripts/jpeg-parity` draws for the fixtures: flat palette cells and noise in a checkerboard of
+    /// The pattern of the fixtures, which SkiaSharp encoded: flat palette cells and noise in a checkerboard of
     /// 3x2 cells, so the files have hard edges, flat runs and busy blocks.
     fn pattern(width: u32, height: u32) -> RgbaImage {
         const PALETTE: [[u8; 3]; 4] = [[255, 255, 255], [0, 0, 0], [220, 40, 30], [30, 90, 200]];

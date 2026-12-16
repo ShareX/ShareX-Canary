@@ -143,7 +143,8 @@ fn take_restart_after(args: Vec<String>) -> (Vec<String>, Option<u32>) {
 /// `RestartIfRequested`: starts ShareX again with the options that set this process up (data folder, sandbox, hotkeys,
 /// single instance), as administrator with `-silent` when asked, after this process exits.
 fn restart(as_admin: bool, args: &[String]) {
-    let Ok(exe) = std::env::current_exe() else { return log::error!("restart: the executable path is unknown") };
+    // The launcher when it started this program, so that it keeps track of the ShareX that runs.
+    let Some(exe) = sharex_core::paths::effective_executable_path() else { return log::error!("restart: the executable path is unknown") };
     let mut next: Vec<String> = args
         .iter()
         .filter(|a| (a.starts_with('-') || a.starts_with('/')) && sharex_app::is_process_setup_flag(a.trim_start_matches(['-', '/'])))

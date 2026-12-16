@@ -223,14 +223,14 @@ run_precheck_step() {
   fi
   if passthrough_has_flag "--dry-run"; then
     echo "[dry-run] Would run: cargo test --workspace --lib --tests --bins --locked --profile ci"
-    echo "[dry-run] Would run: cargo check --release -p sharex -p sharex-trigger -p sharex-native-messaging-host --locked"
+    echo "[dry-run] Would run: cargo check --release -p sharex -p sharex-launcher -p sharex-trigger -p sharex-native-messaging-host --locked"
     echo "[dry-run] Would run: python3 scripts/third-party-notices.py --check"
     return 0
   fi
 
   echo "Step 3 pre-check: running workspace tests (--profile ci) and release compile check..."
   cargo test --workspace --lib --tests --bins --locked --profile ci
-  cargo check --release -p sharex -p sharex-trigger -p sharex-native-messaging-host --locked
+  cargo check --release -p sharex -p sharex-launcher -p sharex-trigger -p sharex-native-messaging-host --locked
   python3 scripts/third-party-notices.py --check
 }
 

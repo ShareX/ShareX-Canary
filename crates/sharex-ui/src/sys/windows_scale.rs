@@ -5,8 +5,7 @@
 //! GPUI's Windows platform has no scale override: it takes the scale from `GetDpiForWindow` and `GetDpiForMonitor`.
 //! This rewrites the start of those two functions, in this process only, to answer the asked DPI, and points
 //! `AdjustWindowRectExForDpi` at `AdjustWindowRectEx` so a frame is sized at the DPI Windows really draws it at
-//! (GPUI measures its frames, Avalonia computes them). `scripts/scale-override` does the same in the C# app, so both
-//! apps get the same three answers.
+//! (GPUI measures its frames, Avalonia computes them).
 //!
 //! What that gives is a 125% client area: every length, font and image GPUI lays out is scaled and rounded as on a
 //! real 125% display. What stays at the real scale: the frame Windows draws round a window (title bar, borders), the

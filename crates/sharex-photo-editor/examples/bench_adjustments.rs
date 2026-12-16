@@ -1,5 +1,4 @@
-//! Times the adjustments, Match Color, flood fill and an adjustment layer on a 1920 x 1080 layer, the same calls
-//! `scripts/photo-editor-parity`'s `bench adjustments` mode times in C#:
+//! Times the adjustments, Match Color, flood fill and an adjustment layer on a 1920 x 1080 layer:
 //! `cargo run --release -p sharex-photo-editor --example bench_adjustments`. It reads the settings from the golden
 //! `adjustments_cases.txt`, as the parity test does.
 

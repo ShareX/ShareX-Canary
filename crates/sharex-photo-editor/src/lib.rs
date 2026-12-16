@@ -19,8 +19,8 @@
 //! ([`Surface::make_mut`]), as the C# copy-on-write surfaces are. Names shown to the user come from the C#
 //! `ShareX.PhotoEditor` catalog through `sharex-l10n`.
 //!
-//! `scripts/photo-editor-parity` runs the C# core on fixed documents and writes the golden files the tests in
-//! `tests/` compare against.
+//! The tests in `tests/` compare against golden files the C# core (ShareX 22.5's `ShareX.PhotoEditor`) wrote from
+//! fixed documents.
 
 pub mod adjustment;
 pub mod blend;
