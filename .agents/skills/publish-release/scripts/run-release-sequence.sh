@@ -549,7 +549,9 @@ ensure_release_body_and_title() {
   local changelog_line="**Changelog:** https://getsharex.com/changelog#${tag_name}"
   local release_json="" existing_body="" checksum_rows="" body_file=""
 
-  release_json="$(gh api "repos/${gh_repo}/releases/tags/${tag_name}")"
+  # `gh release view` finds a draft too; the API's releases/tags/<tag> answers 404 for one, and the release is a draft
+  # until Step 7 publishes it.
+  release_json="$(gh release view "$tag_name" --repo "$gh_repo" --json body,assets)"
   existing_body="$(printf '%s' "$release_json" | jq -r '.body // ""')"
 
   if [[ "$existing_body" == *"$changelog_line"* ]]; then
