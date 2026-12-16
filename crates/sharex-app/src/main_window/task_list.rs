@@ -34,8 +34,8 @@ const STATUS_ICON_WIDTH: f32 = 22.0;
 /// Filename, Status, Progress, Speed, Elapsed and Remaining.
 const DEFAULT_WIDTHS: [f32; 6] = [150.0, 65.0, 125.0, 80.0, 55.0, 70.0];
 const COLUMN_COUNT: usize = DEFAULT_WIDTHS.len();
-/// `Border.task-list-header`: 24px high with a 1px separator along the bottom.
-const HEADER_HEIGHT: f32 = 24.0;
+/// `Border.task-list-header` is 24px high; 28px here for a little more room. A 1px separator runs along the bottom.
+const HEADER_HEIGHT: f32 = 28.0;
 /// `Border.task-row`.
 const ROW_HEIGHT: f32 = 22.0;
 /// `TextBlock.task-header` and `TextBlock.task-cell`: 12px with 4px padding on both sides.
