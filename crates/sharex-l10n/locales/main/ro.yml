@@ -232,7 +232,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "Afisați sarcinile recente în fereastra principală la pornire"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "Afișarea sarcinilor recente în bară"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "Afișați ShareX în meniul \"Trimitere la\""
-  ApplicationSettingsWindow_ShowTaskBar: "Afișează bara de deasupra sarcinilor"
+  ApplicationSettingsWindow_ShowTaskBar: "Afișează bara de instrumente a sarcinilor"
   ApplicationSettingsWindow_ShowTitle: "Arată titlul"
   ApplicationSettingsWindow_ShowTrayIcon: "Afișare pictogramă în bară"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "Afișați butonul \"Încărcare cu ShareX\" în meniul contextual din Windows Explorer"

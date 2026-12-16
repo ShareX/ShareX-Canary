@@ -232,7 +232,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "عرض المهام الأخيرة على النافذة الرئيسية عند البدء"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "عرض المهام الأخيرة على قائمة أيقونة الإشعارات"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "عرض ShareX في قائمة \"إرسال إلى\""
-  ApplicationSettingsWindow_ShowTaskBar: "إظهار الشريط فوق المهام"
+  ApplicationSettingsWindow_ShowTaskBar: "إظهار شريط أدوات المهام"
   ApplicationSettingsWindow_ShowTitle: "عرض العنوان"
   ApplicationSettingsWindow_ShowTrayIcon: "عرض أيقونة الإشعارات"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "عرض الخيار \"رفع باستخدام ShareX\" على قائمة خيارات الملفات"

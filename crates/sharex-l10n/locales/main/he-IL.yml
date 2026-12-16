@@ -232,7 +232,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "בעת עלייה הצג משימות  אחרונות בחלון הראשי"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "הצג משימות אחרונות בתפריט המגש"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "הצג את ShareX בתפריט \"שלח אל\""
-  ApplicationSettingsWindow_ShowTaskBar: "הצגת הסרגל מעל המשימות"
+  ApplicationSettingsWindow_ShowTaskBar: "הצגת סרגל הכלים של המשימות"
   ApplicationSettingsWindow_ShowTitle: "הצג כותרת"
   ApplicationSettingsWindow_ShowTrayIcon: "הצג סמל מגש"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "הצג את כפתור \"העלה עם ShareX\" בתפריט ההקשר של סייר הקבצים"

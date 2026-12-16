@@ -232,7 +232,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "최근 작업을 프로그램을 시작할 때 메인 창에 보여주기"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "최근 작업을 트레이 메뉴에 보여주기"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "Windows 탐색기의 \"보내기\" 컨텍스트 메뉴에 ShareX 표시하기"
-  ApplicationSettingsWindow_ShowTaskBar: "작업 위에 막대 표시"
+  ApplicationSettingsWindow_ShowTaskBar: "작업 도구 모음 표시"
   ApplicationSettingsWindow_ShowTitle: "제목 표시"
   ApplicationSettingsWindow_ShowTrayIcon: "트레이 아이콘 표시하기"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "Windows 탐색기의 컨텍스트 메뉴에 \"ShareX로 업로드하기\" 표시하기"

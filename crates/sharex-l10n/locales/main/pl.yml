@@ -232,7 +232,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "Pokaż ostatnie zadania w głównym oknie przy starcie"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "Pokaż ostatnie zadania w menu zasobnika"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "Pokaż ShareX w menu \"Wyślij do\""
-  ApplicationSettingsWindow_ShowTaskBar: "Pokaż pasek nad zadaniami"
+  ApplicationSettingsWindow_ShowTaskBar: "Pokaż pasek narzędzi zadań"
   ApplicationSettingsWindow_ShowTitle: "Pokaż tytuł"
   ApplicationSettingsWindow_ShowTrayIcon: "Pokaż ikonę w zasobniku"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "Pokaż przycisk \"Prześlij za pomocą ShareX\" w menu kontekstowym Eksploratora Windows"

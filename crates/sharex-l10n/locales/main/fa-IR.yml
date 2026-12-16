@@ -232,7 +232,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "وظایف اخیر را در پنجره اصلی نشان بده"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "در Tray Menu وظایف اخیر را نشان بده"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "شیر ایکس را در منوی ارسال به ویندوز اضافه کن"
-  ApplicationSettingsWindow_ShowTaskBar: "نمایش نوار بالای وظایف"
+  ApplicationSettingsWindow_ShowTaskBar: "نمایش نوار ابزار وظایف"
   ApplicationSettingsWindow_ShowTitle: "نمایش عنوان"
   ApplicationSettingsWindow_ShowTrayIcon: "نشان دادن آیکن در نوار وظیفه:"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "شیرایکس را در راست کلیک پنجره ویندوز اکسپلورر اضافه کن"

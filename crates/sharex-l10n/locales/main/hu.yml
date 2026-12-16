@@ -232,7 +232,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "Legutóbbi feladatok megjelenítése indításkor a főablakban"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "Legutóbbi feladatok megjelenítése a tálcamenüben"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "Mutassa a ShareX-et a \"Küldés\" gyorsmenüben"
-  ApplicationSettingsWindow_ShowTaskBar: "A feladatok feletti sáv megjelenítése"
+  ApplicationSettingsWindow_ShowTaskBar: "Feladat-eszköztár megjelenítése"
   ApplicationSettingsWindow_ShowTitle: "Cím megjelenítése"
   ApplicationSettingsWindow_ShowTrayIcon: "Tálca ikon mutatása"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "Mutassa a \"Feltöltés ShareX használatával\" gombot a kontextus menüben"
