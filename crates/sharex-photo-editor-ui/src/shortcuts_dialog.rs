@@ -352,7 +352,7 @@ impl PhotoEditorWindow {
                 let kept = changed_only(&for_close.borrow());
                 let _ = handle.update(cx, |v, window, cx| {
                     v.settings.shortcuts = kept;
-                    v.save_settings(window);
+                    v.save_settings(window, cx);
                     // `RebuildMenu`: the menus read the gestures as they open.
                     cx.notify();
                 });

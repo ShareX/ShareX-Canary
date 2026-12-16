@@ -244,7 +244,7 @@ impl PhotoEditorWindow {
                     v.settings.hidden_tools = edit.hidden.iter().map(|t| t.name().to_string()).collect();
                     // `RebuildToolbar`, then `SaveSettings`.
                     v.apply_toolbar_layout();
-                    v.save_settings(window);
+                    v.save_settings(window, cx);
                     cx.notify();
                 });
             },

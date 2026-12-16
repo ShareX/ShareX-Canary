@@ -92,9 +92,11 @@ pub type TaskCallback = Box<dyn FnOnce(Option<image::RgbaImage>, &mut App)>;
 /// offered only when it is given (the start screen's screenshot links, for one).
 #[derive(Clone, Default)]
 pub struct PhotoEditorServices {
-    /// Where preferences, shortcuts and the workspace layout are stored (`PhotoEditor.json`); `None` keeps them in
-    /// memory only (the sandbox).
-    pub settings_file_path: Option<PathBuf>,
+    /// The preferences, shortcuts and workspace layout the window opens with; `None` gives the defaults.
+    pub settings: Option<EditorSettings>,
+    /// Keeps the settings when they change and when the window closes (`Settings.Save`); `None` keeps them in memory
+    /// only.
+    pub save_settings: Option<Rc<dyn Fn(&EditorSettings, &mut App)>>,
     /// Uploads an image with the host's uploader.
     pub upload_image: Option<ImageAction>,
     /// Copies an image to the clipboard.

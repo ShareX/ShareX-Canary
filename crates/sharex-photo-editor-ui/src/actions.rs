@@ -513,7 +513,7 @@ impl PhotoEditorWindow {
                 cx.notify();
             }
             "window.workspace.save" => {
-                self.save_settings(window);
+                self.save_settings(window, cx);
                 self.set_status(Some(tr(s::EditorCommands_WorkspaceSaved).to_string()), cx);
             }
             "window.nextDocument" | "window.previousDocument" => {

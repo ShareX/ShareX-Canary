@@ -1,6 +1,6 @@
 //! The right-hand dock (`UI/Panels/PanelDock.cs`): stacked groups of tabbed panels, each group collapsible and as
 //! tall as its share of the dock, with splitters between them; panels move between groups or close through the
-//! tab's menu and the Window menu. The layout is `PhotoEditor.json`'s `Panels`.
+//! tab's menu and the Window menu. The layout is the settings' `Panels`.
 //!
 //! The layout's operations are here, without the window; the window draws the groups and their panels.
 

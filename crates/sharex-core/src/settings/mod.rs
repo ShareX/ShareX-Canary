@@ -6,6 +6,7 @@ pub mod application;
 pub mod compat;
 pub mod history;
 pub mod hotkeys;
+pub mod photo_editor;
 pub mod task;
 pub mod transfer;
 

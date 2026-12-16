@@ -115,7 +115,7 @@ impl PhotoEditorWindow {
                     for entry in &mut v.docs {
                         entry.doc.history_mut().max_states = chosen.history_states.clamp(5, 1000) as usize;
                     }
-                    v.save_settings(window);
+                    v.save_settings(window, cx);
                     // `InvalidateCanvas`: the grid, the checkerboard and the guides as set.
                     for entry in &mut v.docs {
                         let bounds = entry.doc.bounds();

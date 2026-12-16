@@ -170,7 +170,7 @@ impl<E: gpui::StatefulInteractiveElement + Sized> BarTip for E {}
 /// Opens a Photo editor window where its settings say (`ApplySavedWindowState`), or centred on the host's screen. The
 /// window opens asynchronously (`sharex_ui::when_open`).
 pub(crate) fn open(services: PhotoEditorServices, task: Option<TaskSlot>, cx: &mut App) -> gpui::Task<anyhow::Result<WindowHandle<PhotoEditorWindow>>> {
-    let settings = EditorSettings::load(services.settings_file_path.as_deref());
+    let settings = services.settings.clone().unwrap_or_default().normalize();
     // GPUI's displays, or the monitors on X11, where GPUI has one display for all of them.
     let screens = sharex_ui::window_place::placement_screens(cx);
     let bounds: Vec<(f32, f32, f32, f32)> = screens.iter().map(|s| s.bounds).collect();
@@ -455,7 +455,7 @@ impl PhotoEditorWindow {
     /// `ClearRecentFiles`: the list emptied and saved, the start screen read again.
     pub(crate) fn clear_recent_files(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.settings.recent_files.clear();
-        self.save_settings(window);
+        self.save_settings(window, cx);
         self.refresh_start_screen();
         cx.notify();
     }
@@ -674,8 +674,8 @@ impl PhotoEditorWindow {
         }
     }
 
-    /// `SaveSettings`: the window's placement, then the file.
-    pub(crate) fn save_settings(&mut self, window: &Window) {
+    /// `SaveSettings`: the window's placement, then hands the settings to the host to keep.
+    pub(crate) fn save_settings(&mut self, window: &Window, cx: &mut App) {
         // The window as it is now, for a change no bounds callback reported yet (X11).
         self.track_normal_placement(window);
         // `Position` is the frame's top left corner, which GPUI's origin isn't on X11 (#1243).
@@ -723,9 +723,11 @@ impl PhotoEditorWindow {
         // `RightDockWidth = _dockColumn.ActualWidth` while the dock shows.
         let vis = layout::visibility(self.screen_mode, self.panels_hidden, &self.settings, self.active.is_some());
         if vis.dock {
-            self.settings.right_dock_width = self.dock.live_width.unwrap_or(self.settings.dock_width()) as f64;
+            self.settings.right_dock_width = self.dock.live_width.unwrap_or(crate::settings::dock_width(&self.settings)) as f64;
         }
-        self.settings.save(self.services.settings_file_path.as_deref());
+        if let Some(save) = &self.services.save_settings {
+            save(&self.settings, cx);
+        }
     }
 
     /// `OnClosing`: saves the settings, takes the task document's flattened image (`CaptureTaskResult`) and hands it
@@ -749,7 +751,7 @@ impl PhotoEditorWindow {
             );
             return false;
         }
-        self.save_settings(window);
+        self.save_settings(window, cx);
         if let Some(entry) = self.docs.iter().find(|e| e.task) {
             self.task_result = Some(entry.flattened());
         }
@@ -1643,7 +1645,7 @@ impl Render for PhotoEditorWindow {
         if self.dock.focus_on_retired_splitter(window) | self.dock.focus_on_hidden_splitter(drawn, window) {
             cx.defer_in(window, |v, window, cx| window.focus(&v.focus, cx));
         }
-        let dock_width = self.dock.live_width.unwrap_or(self.settings.dock_width());
+        let dock_width = self.dock.live_width.unwrap_or(crate::settings::dock_width(&self.settings));
         let canvas_area = div().flex_1().min_h_0().relative().map(|d| {
             if vis.start_screen { d.child(start_screen::render(self, window, cx)) } else { d.flex().flex_col().child(self.canvas_area(vis.rulers, window, cx)) }
         });

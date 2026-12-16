@@ -6,19 +6,39 @@ use crate::state::AppState;
 use gpui::App;
 use sharex_core::settings::task::TaskSettings;
 use sharex_core::task_helpers::TaskMetadata;
+use sharex_core::settings::photo_editor::EditorSettings;
 use sharex_photo_editor_ui::PhotoEditorServices;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-/// `CreatePhotoEditorServices`: the settings file in the personal folder (none in the sandbox), the task's
-/// screenshots folder, and upload, copy, pin, print, the after capture tasks and the screenshots with `task`.
-fn services(task: &TaskSettings, cx: &mut App) -> PhotoEditorServices {
+/// The file the C# app keeps the Photo editor settings in, read once as the first settings when the tools settings
+/// have none yet. It is the C# app's, so it is left as it is.
+const CSHARP_SETTINGS_FILE: &str = "PhotoEditor.json";
+
+/// The Photo editor settings of the task's tools settings (`ToolsSettingsReference`), or the C# app's file in the
+/// personal folder until the editor first saves them there (never read in the sandbox).
+fn editor_settings(task: &TaskSettings, cx: &App) -> Option<EditorSettings> {
     let state = AppState::get(cx);
-    let settings_file_path = (!state.paths.sandbox).then(|| state.paths.personal_folder.join("PhotoEditor.json"));
+    state.tools_owner(task).photo_editor_options().or_else(|| {
+        if state.paths.sandbox {
+            return None;
+        }
+        let bytes = std::fs::read(state.paths.personal_folder.join(CSHARP_SETTINGS_FILE)).ok()?;
+        EditorSettings::parse(&bytes).inspect_err(|e| log::warn!("the C# app's Photo editor settings could not be read: {e}")).ok()
+    })
+}
+
+/// `CreatePhotoEditorServices`: the settings in the task's tools settings, the task's screenshots folder, and upload,
+/// copy, pin, print, the after capture tasks and the screenshots with `task`.
+fn services(task: &TaskSettings, cx: &mut App) -> PhotoEditorServices {
+    let settings = editor_settings(task, cx);
+    let state = AppState::get(cx);
     let default_folder = sharex_core::task_helpers::get_screenshots_folder(&state.paths, &state.config, task, &TaskMetadata::default());
-    let (upload_task, pin_task, run_task, region_task, fullscreen_task) = (task.clone(), task.clone(), task.clone(), task.clone(), task.clone());
+    let (settings_task, upload_task, pin_task, run_task, region_task, fullscreen_task) = (task.clone(), task.clone(), task.clone(), task.clone(), task.clone(), task.clone());
     PhotoEditorServices {
-        settings_file_path,
+        settings,
+        // Kept with the other tools' options, which ShareX writes when it saves its settings.
+        save_settings: Some(Rc::new(move |settings, cx| AppState::get_mut(cx).tools_owner_mut(&settings_task).set_photo_editor_options(settings))),
         default_folder: Some(default_folder),
         upload_image: Some(Rc::new(move |image, cx| crate::upload_jobs::process_image_upload(image, upload_task.clone(), cx))),
         copy_image: Some(Rc::new(|image, _| {
