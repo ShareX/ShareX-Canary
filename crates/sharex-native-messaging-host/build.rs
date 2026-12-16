@@ -3,6 +3,8 @@
 //! host relative to their own folder. Packaging (zip, installer) takes them from there with the executables. It also
 //! has the Windows loader take the host's imported DLLs from System32 only.
 
+include!("../profile_dirs.rs");
+
 fn main() {
     const MANIFESTS: [&str; 2] = ["host-manifest-chrome.json", "host-manifest-firefox.json"];
     // The loader takes the DLLs the executable imports from System32 only (`/DEPENDENTLOADFLAG`,
@@ -18,17 +20,13 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
-    // OUT_DIR is `<target>/<profile>/build/<pkg>-<hash>/out`, or `<target>/<profile>/build/<pkg>/<hash>/out` with Cargo's
-    // newer build directory layout; the executables are in `<target>/<profile>`.
-    let Some(profile_dir) = std::env::var_os("OUT_DIR").and_then(|d| {
-        let out_dir = std::path::Path::new(&d);
-        out_dir.ancestors().find(|a| a.file_name().is_some_and(|n| n == "build")).and_then(std::path::Path::parent).map(std::path::Path::to_path_buf)
-    }) else {
-        return;
-    };
-    for name in MANIFESTS {
-        if let Err(e) = std::fs::copy(format!("assets/{name}"), profile_dir.join(name)) {
-            println!("cargo:warning={name} could not be copied next to the executable: {e}");
+    for profile_dir in profile_dirs() {
+        for name in MANIFESTS {
+            // Copied again when the copy is deleted.
+            println!("cargo:rerun-if-changed={}", profile_dir.join(name).display());
+            if let Err(e) = std::fs::copy(format!("assets/{name}"), profile_dir.join(name)) {
+                println!("cargo:warning={name} could not be copied next to the executable: {e}");
+            }
         }
     }
 }
