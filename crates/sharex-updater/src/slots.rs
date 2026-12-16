@@ -505,6 +505,20 @@ mod tests {
     ///
     /// On Windows a link to a folder is taken away with `remove_dir` and not with `remove_file`: a link that is left
     /// behind makes the next run of the test fail with "AlreadyExists".
+    /// Whether the link was made. `false` when Windows doesn't let this user make links, which takes an
+    /// administrator or Developer Mode (`ERROR_PRIVILEGE_NOT_HELD`): the test is then skipped, and says so.
+    fn link_made(result: std::io::Result<()>) -> bool {
+        match result {
+            Ok(()) => true,
+            #[cfg(windows)]
+            Err(error) if error.raw_os_error() == Some(1314) => {
+                eprintln!("skipped: this user may not make links ({error})");
+                false
+            }
+            Err(error) => panic!("the link is made: {error}"),
+        }
+    }
+
     fn remove_directory_link(path: &Path) {
         #[cfg(windows)]
         let _ = std::fs::remove_dir(path);
@@ -566,9 +580,12 @@ mod tests {
         let target = store.root().join("elsewhere.json");
         std::fs::write(&target, b"{}").expect("the file is written");
         #[cfg(unix)]
-        std::os::unix::fs::symlink(&target, store.root().join(STATE_FILE)).expect("the link is made");
+        let made = std::os::unix::fs::symlink(&target, store.root().join(STATE_FILE));
         #[cfg(windows)]
-        std::os::windows::fs::symlink_file(&target, store.root().join(STATE_FILE)).expect("the link is made");
+        let made = std::os::windows::fs::symlink_file(&target, store.root().join(STATE_FILE));
+        if !link_made(made) {
+            return;
+        }
 
         let error = store.load().expect_err("the state file is a link");
         assert!(matches!(error, UpdaterError::State(_)), "{error}");
@@ -583,9 +600,13 @@ mod tests {
         // The link itself is taken away, not what it points at: it is a link, not a folder.
         remove_directory_link(&link);
         #[cfg(unix)]
-        std::os::unix::fs::symlink(&real, &link).expect("the link is made");
+        let made = std::os::unix::fs::symlink(&real, &link);
         #[cfg(windows)]
-        std::os::windows::fs::symlink_dir(&real, &link).expect("the link is made");
+        let made = std::os::windows::fs::symlink_dir(&real, &link);
+        if !link_made(made) {
+            let _ = std::fs::remove_dir_all(&real);
+            return;
+        }
 
         let store = SlotStore::new(link.clone());
         let error = store.load().expect_err("the root is a link");
