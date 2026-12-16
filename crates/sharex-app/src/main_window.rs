@@ -1112,7 +1112,7 @@ impl MainWindow {
         };
         let hotkeys = empty.then(|| div().absolute().inset_0().child(self.hotkey_panel(window, cx)));
         // Tasks, but the search shows none of them.
-        let no_match = (!empty && self.is_searching() && self.shown_indices(cx).is_empty()).then(|| {
+        let no_match = (!empty && self.is_searching(cx) &&self.shown_indices(cx).is_empty()).then(|| {
             let p = Theme::get(cx).palette.clone();
             sharex_ui::fields::empty_state(i::SEARCH, 42.0, p.text_secondary, tr(m::MainWindow_NoMatchingTasks), &p)
         });
@@ -1344,7 +1344,7 @@ impl Render for MainWindow {
                             .min_w_0()
                             .flex()
                             .flex_col()
-                            .child(task_bar)
+                            .children(task_bar)
                             .child(div().flex_1().min_h_0().relative().child(content)),
                     )
                     .when_some(drop_overlay, |d, kind| d.child(Self::drop_overlay(kind, cx))),

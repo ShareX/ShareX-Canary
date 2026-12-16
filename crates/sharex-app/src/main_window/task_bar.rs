@@ -86,18 +86,24 @@ pub(super) fn matches(task: &TaskItem, query: &str, filter: TaskFilter) -> bool 
             || super::thumbnails::result_url(task).is_some_and(|url| url.to_lowercase().contains(query)))
 }
 
+/// Whether the bar shows above the tasks (`ShowTaskBar`). While it is hidden its search and filter don't apply.
+pub(super) fn is_shown(cx: &App) -> bool {
+    AppState::get(cx).config.show_task_bar
+}
+
 impl MainWindow {
     /// The places in `AppState::tasks` of the tasks the views show, newest first: every task, or the ones the search
     /// and the filter show.
     pub(super) fn shown_indices(&self, cx: &App) -> Vec<usize> {
         let tasks = &AppState::get(cx).tasks;
+        let searching = self.is_searching(cx);
         let (query, filter) = (&self.task_bar.query, self.task_bar.filter);
-        (0..tasks.len()).rev().filter(|&index| matches(&tasks[index], query, filter)).collect()
+        (0..tasks.len()).rev().filter(|&index| !searching || matches(&tasks[index], query, filter)).collect()
     }
 
-    /// Whether the search or the filter hides tasks, or would if there were any.
-    pub(super) fn is_searching(&self) -> bool {
-        !self.task_bar.query.is_empty() || self.task_bar.filter != TaskFilter::All
+    /// Whether the search or the filter hides tasks, or would if there were any. Never while the bar is hidden.
+    pub(super) fn is_searching(&self, cx: &App) -> bool {
+        is_shown(cx) && (!self.task_bar.query.is_empty() || self.task_bar.filter != TaskFilter::All)
     }
 
     fn set_filter(&mut self, filter: TaskFilter, cx: &mut Context<Self>) {
@@ -155,8 +161,11 @@ impl MainWindow {
         cx.stop_propagation();
     }
 
-    /// The bar: the search box on the left, the view buttons and Clear on the right.
-    pub(super) fn task_bar(&mut self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    /// The bar: the search box on the left, the view buttons and Clear on the right. Nothing while it is hidden.
+    pub(super) fn task_bar(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<gpui::Stateful<gpui::Div>> {
+        if !is_shown(cx) {
+            return None;
+        }
         let p = Theme::get(cx).palette.clone();
         let list = super::is_list_view(cx);
         let has_tasks = !AppState::get(cx).tasks.is_empty();
@@ -217,7 +226,7 @@ impl MainWindow {
                 }))
         };
         let clear_name = tr(if list { m::MainWindow_ClearTaskList } else { m::MainWindow_ClearThumbnailView });
-        div()
+        let bar = div()
             .id("task-bar")
             .flex_none()
             .h(px(HEIGHT))
@@ -249,7 +258,8 @@ impl MainWindow {
             .child(
                 bar_button("clear-tasks", clear_name, i::CLEAR_LIST, CONTROL_HEIGHT, None, has_tasks, &p)
                     .when(has_tasks, |b| b.on_click(cx.listener(|_, _, _, cx| super::clear_tasks(cx)))),
-            )
+            );
+        Some(bar)
     }
 }
 

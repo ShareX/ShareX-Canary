@@ -232,6 +232,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "Letzte Aufgaben beim Start im Hauptfenster anzeigen"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "Letzte Aufgaben im Infobereich-Menü anzeigen"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "ShareX im Menü „Senden an“ anzeigen"
+  ApplicationSettingsWindow_ShowTaskBar: "Leiste über den Aufgaben anzeigen"
   ApplicationSettingsWindow_ShowTitle: "Titel anzeigen"
   ApplicationSettingsWindow_ShowTrayIcon: "Taskleistensymbol anzeigen"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "Schaltfläche „Mit ShareX hochladen“ im Kontextmenü des Windows-Explorers anzeigen"

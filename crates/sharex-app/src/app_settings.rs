@@ -505,7 +505,12 @@ pub fn pages(cx: &App) -> Vec<Page> {
             icon: i::MONITOR,
             title: tr(m::ApplicationSettingsWindow_MainWindow).into(),
             cards: vec![
-                Card::untitled(vec![enum_combo!(m::ApplicationSettingsWindow_TaskViewModeLabel, TaskViewMode, task_view_mode)]).label_width(180.0),
+                Card::untitled(vec![
+                    enum_combo!(m::ApplicationSettingsWindow_TaskViewModeLabel, TaskViewMode, task_view_mode),
+                    check!(m::ApplicationSettingsWindow_ShowTaskBar, show_task_bar),
+                ])
+                .label_width(180.0)
+                .spacing(6.0),
                 Card::new(
                     tr(m::ApplicationSettingsWindow_ListView),
                     vec![

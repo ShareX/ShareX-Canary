@@ -232,6 +232,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "आरंभ में मुख्य विंडो में हाल के कार्य दिखाएँ"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "ट्रे मेनू में हाल के कार्य दिखाएँ"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "\"यहाँ भेजें\" मेनू में ShareX दिखाएँ"
+  ApplicationSettingsWindow_ShowTaskBar: "कार्यों के ऊपर बार दिखाएँ"
   ApplicationSettingsWindow_ShowTitle: "शीर्षक दिखाएँ"
   ApplicationSettingsWindow_ShowTrayIcon: "ट्रे आइकन दिखाएँ"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "Windows Explorer संदर्भ मेनू में \"ShareX से अपलोड करें\" बटन दिखाएँ"

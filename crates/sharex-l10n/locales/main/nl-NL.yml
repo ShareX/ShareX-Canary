@@ -232,6 +232,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "Recente taken bij starten in hoofdvenster weergeven"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "Recente taken in systeemvakmenu weergeven"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "ShareX weergeven in menu \"Kopiëren naar\""
+  ApplicationSettingsWindow_ShowTaskBar: "Balk boven de taken weergeven"
   ApplicationSettingsWindow_ShowTitle: "Titel weergeven"
   ApplicationSettingsWindow_ShowTrayIcon: "Systeemvakpictogram weergeven"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "Knop \"Uploaden met ShareX\" weergeven in contextmenu van Windows Verkenner"

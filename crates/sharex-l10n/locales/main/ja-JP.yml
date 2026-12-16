@@ -232,6 +232,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "起動時にメイン ウィンドウに最近使用したタスクを表示"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "最近使用したタスクをトレイメニューに表示"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "「送る」メニューにShareXを表示"
+  ApplicationSettingsWindow_ShowTaskBar: "タスクの上にバーを表示"
   ApplicationSettingsWindow_ShowTitle: "タイトルを表示"
   ApplicationSettingsWindow_ShowTrayIcon: "トレイアイコンを表示"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "エクスプローラのコンテキストメニューに「ShareXでアップロード」を表示"

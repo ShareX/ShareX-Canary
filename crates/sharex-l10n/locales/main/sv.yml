@@ -232,6 +232,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "Visa senaste uppgifter i huvudfönstret vid start"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "Visa senaste uppgifter i meddelandefältsmenyn"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "Visa ShareX på menyn ”Skicka till”"
+  ApplicationSettingsWindow_ShowTaskBar: "Visa fältet ovanför uppgifterna"
   ApplicationSettingsWindow_ShowTitle: "Visa titel"
   ApplicationSettingsWindow_ShowTrayIcon: "Visa ikon i meddelandefältet"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "Visa knappen ”Ladda upp med ShareX” i Utforskarens snabbmeny"

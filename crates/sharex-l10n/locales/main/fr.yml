@@ -232,6 +232,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "Afficher les tâches récentes dans la fenêtre principale au démarrage"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "Afficher les tâches récentes dans le menu de la zone de notification"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "Afficher ShareX dans le menu « Envoyer vers »"
+  ApplicationSettingsWindow_ShowTaskBar: "Afficher la barre au-dessus des tâches"
   ApplicationSettingsWindow_ShowTitle: "Afficher le titre"
   ApplicationSettingsWindow_ShowTrayIcon: "Afficher l’icône de la zone de notification"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "Afficher le bouton « Téléverser avec ShareX » dans le menu contextuel de l’Explorateur Windows"
