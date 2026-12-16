@@ -685,7 +685,7 @@ jobs:
           arch="${{ matrix.arch }}"
           if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
             if [ "${{ env.HAS_LINUX_GPG_KEY }}" = "true" ]; then
-              docker run --rm -v "$RUNNER_TEMP/package:/package:ro" fedora:latest bash -euo pipefail -c '
+              docker run --rm -v "$RUNNER_TEMP/package:/package:ro" registry.fedoraproject.org/fedora:latest bash -euo pipefail -c '
                 rpmkeys --import /package/RPM-GPG-KEY-ShareX.asc
                 rpmkeys -K "/package/ShareX-$0-linux-$1.rpm"
                 dnf install -yq "/package/ShareX-$0-linux-$1.rpm"
@@ -696,7 +696,7 @@ jobs:
                 command -v ffmpeg >/dev/null
               ' "$ver" "$arch"
             else
-              docker run --rm -v "$RUNNER_TEMP/package:/package:ro" fedora:latest bash -euo pipefail -c '
+              docker run --rm -v "$RUNNER_TEMP/package:/package:ro" registry.fedoraproject.org/fedora:latest bash -euo pipefail -c '
                 dnf install -yq "/package/ShareX-$0-linux-$1.rpm"
                 /usr/bin/sharex --version
                 /usr/bin/sharex-trigger --version
