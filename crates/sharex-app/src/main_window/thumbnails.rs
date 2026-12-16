@@ -54,7 +54,7 @@ const PLAY_GLYPH_SIZE: f32 = 18.0;
 const PLAY_GLYPH_COLOR: u32 = 0xFFA9A9A9;
 
 /// A new task's card fades in and slides up into place (not in the C# app, D287).
-const APPEAR_DURATION: std::time::Duration = std::time::Duration::from_millis(280);
+const APPEAR_DURATION: std::time::Duration = std::time::Duration::from_millis(400);
 const APPEAR_OFFSET: f32 = 12.0;
 
 /// The thumbnail size in layout pixels (`ThumbnailItemViewModel.Width` and `Height`).
