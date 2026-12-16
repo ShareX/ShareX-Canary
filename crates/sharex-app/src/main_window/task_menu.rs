@@ -829,8 +829,8 @@ impl MainWindow {
         if self.search_focused(window, cx) {
             return;
         }
-        // Ctrl+F (Cmd+F on macOS): to the search box above the tasks.
-        if k.key == "f" && (k.modifiers.control || k.modifiers.platform) && !k.modifiers.shift && !k.modifiers.alt && !menu_open && !dialog_open {
+        // Ctrl+F (Cmd+F on macOS): to the search box above the tasks, while the bar shows.
+        if k.key == "f" && (k.modifiers.control || k.modifiers.platform) && !k.modifiers.shift && !k.modifiers.alt && !menu_open && !dialog_open && super::task_bar::is_shown(cx) {
             self.focus_search(window, cx);
             cx.stop_propagation();
             return;

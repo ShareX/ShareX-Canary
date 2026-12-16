@@ -232,6 +232,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "在启动主窗口时显示近期任务"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "在托盘菜单显示近期任务"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "在 \"发送到\" 菜单中显示 ShareX"
+  ApplicationSettingsWindow_ShowTaskBar: "在任务上方显示工具栏"
   ApplicationSettingsWindow_ShowTitle: "显示标题"
   ApplicationSettingsWindow_ShowTrayIcon: "显示托盘图标"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "在 Windows 资源管理器右键菜单显示 \"使用 ShareX 上传\" 按钮"

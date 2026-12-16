@@ -232,6 +232,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "Başlangıçta son görevleri ana pencerede göster"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "Son görevleri tepsi menüsünde göster"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "\"Gönder\" menüsünde ShareX'i göster"
+  ApplicationSettingsWindow_ShowTaskBar: "Görevlerin üstündeki çubuğu göster"
   ApplicationSettingsWindow_ShowTitle: "Başlığı göster"
   ApplicationSettingsWindow_ShowTrayIcon: "Tepsi simgesini göster"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "Windows Gezgini bağlam menüsünde \"ShareX ile yükle\" düğmesini göster"

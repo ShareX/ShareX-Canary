@@ -44,6 +44,8 @@ pub struct ApplicationConfig {
 
     // Main window
     pub task_view_mode: TaskViewMode,
+    /// Whether the bar with the search, filters and view buttons shows above the tasks (not in ShareX, D282).
+    pub show_task_bar: bool,
     pub show_columns: bool,
     pub task_list_view_column_widths: Vec<i32>,
     pub image_preview: ImagePreviewVisibility,
@@ -166,6 +168,7 @@ impl Default for ApplicationConfig {
             save_image_sub_folder_pattern: "%y-%mo".into(),
             save_image_sub_folder_pattern_window: String::new(),
             task_view_mode: TaskViewMode::ThumbnailView,
+            show_task_bar: true,
             show_columns: true,
             task_list_view_column_widths: Vec::new(),
             image_preview: ImagePreviewVisibility::Automatic,

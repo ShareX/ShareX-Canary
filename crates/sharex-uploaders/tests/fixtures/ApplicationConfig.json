@@ -611,6 +611,7 @@
   "SaveImageSubFolderPattern": "%y-%mo",
   "SaveImageSubFolderPatternWindow": "",
   "TaskViewMode": "ThumbnailView",
+  "ShowTaskBar": true,
   "ShowColumns": true,
   "TaskListViewColumnWidths": [],
   "ImagePreview": "Automatic",

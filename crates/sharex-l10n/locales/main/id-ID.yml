@@ -232,6 +232,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "Tampilkan tugas terbaru di jendela utama saat memulai"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "Tampilkan tugas terbaru di menu baki"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "Tampilkan ShareX di menu \"Kirim ke\""
+  ApplicationSettingsWindow_ShowTaskBar: "Tampilkan bilah di atas tugas"
   ApplicationSettingsWindow_ShowTitle: "Tampilkan judul"
   ApplicationSettingsWindow_ShowTrayIcon: "Tampilkan ikon baki"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "Tampilkan \"Unggah dengan ShareX\" di menu konteks Windows Explorer"

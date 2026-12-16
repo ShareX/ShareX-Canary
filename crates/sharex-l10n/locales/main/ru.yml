@@ -232,6 +232,7 @@ main:
   ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup: "Показывать последние задачи в основном окне при запуске"
   ApplicationSettingsWindow_ShowRecentTasksInTrayMenu: "Показывать последние задачи в трее"
   ApplicationSettingsWindow_ShowShareXInSendToMenu: "Показывать ShareX в меню \"Отправить\""
+  ApplicationSettingsWindow_ShowTaskBar: "Показывать панель над задачами"
   ApplicationSettingsWindow_ShowTitle: "Показывать заголовки"
   ApplicationSettingsWindow_ShowTrayIcon: "Показывать иконку в трее"
   ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu: "Показывать пункт \"Загрузить с помощью ShareX\" в контекстном меню проводника Windows"
