@@ -54,7 +54,7 @@ pub(crate) struct Editor {
 /// The target's own folders (`_settings.WatchFolderList`): watch folders aren't a section a hotkey takes from the
 /// defaults.
 fn folders(t: Target, cx: &App) -> Vec<WatchFolderSettings> {
-    t.raw(cx).watch_folder_list
+    t.raw(cx).watch_folder_list.clone()
 }
 
 fn update_folders(t: Target, cx: &mut App, f: impl FnOnce(&mut Vec<WatchFolderSettings>)) {

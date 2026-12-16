@@ -34,6 +34,7 @@ use sharex_ui::scroll_bar::ScrollBarExt;
 use sharex_ui::settings::{Card, Page, Row};
 use sharex_ui::{accent_gradient, hsla, Theme};
 use sharex_uploaders::UploaderService;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::rc::Rc;
 use sharex_ui::text_undo::SetText as _;
@@ -53,24 +54,30 @@ pub enum Target {
 }
 
 impl Target {
-    fn raw(self, cx: &App) -> TaskSettings {
+    /// The target's own settings, borrowed: the rows read them on every render, and a copy of a task holds all its
+    /// image effect presets.
+    fn raw(self, cx: &App) -> Cow<'_, TaskSettings> {
         let state = AppState::get(cx);
         match self {
-            Target::Default => state.config.default_task_settings.clone(),
-            Target::Hotkey(i) => state.hotkeys.hotkeys.get(i).map(|h| h.task_settings.clone()).unwrap_or_default(),
+            Target::Default => Cow::Borrowed(&state.config.default_task_settings),
+            Target::Hotkey(i) => state.hotkeys.hotkeys.get(i).map_or_else(|| Cow::Owned(TaskSettings::default()), |h| Cow::Borrowed(&h.task_settings)),
         }
     }
 
     /// The values shown: a hotkey's own sections, the defaults for the others.
-    fn shown(self, cx: &App) -> TaskSettings {
+    fn shown(self, cx: &App) -> Cow<'_, TaskSettings> {
         match self {
             Target::Default => self.raw(cx),
-            Target::Hotkey(_) => AppState::get(cx).resolve(&self.raw(cx)),
+            Target::Hotkey(_) => Cow::Owned(AppState::get(cx).resolve(&self.raw(cx))),
         }
     }
 
+    /// The value shown at `path`, read without copying the task ([`TaskSettings::resolved_path`]).
     fn get(self, path: &str, cx: &App) -> Value {
-        self.shown(cx).get_path(path)
+        match self {
+            Target::Default => self.raw(cx).get_path(path),
+            Target::Hotkey(_) => self.raw(cx).resolved_path(&AppState::get(cx).config.default_task_settings, path),
+        }
     }
 
     fn update(self, cx: &mut App, f: impl FnOnce(&mut TaskSettings, &TaskSettings)) {
@@ -176,14 +183,14 @@ impl Gate {
         is_default || !raw.get_path(self.section).as_bool().unwrap_or(true)
     }
 
-    /// The check box's part, from the settings the page shows.
-    fn check_open(self, shown: &TaskSettings) -> bool {
-        self.check.is_none_or(|(path, invert)| shown.get_path(path).as_bool().unwrap_or(false) != invert)
+    /// The check box's part, from the settings the page shows (`get` reads them by path).
+    fn check_open(self, get: impl Fn(&str) -> Value) -> bool {
+        self.check.is_none_or(|(path, invert)| get(path).as_bool().unwrap_or(false) != invert)
     }
 
     #[cfg(test)]
     fn allows(self, is_default: bool, raw: &TaskSettings, shown: &TaskSettings) -> bool {
-        self.section_open(is_default, raw) && self.check_open(shown)
+        self.section_open(is_default, raw) && self.check_open(|path| shown.get_path(path))
     }
 }
 
@@ -205,10 +212,7 @@ impl Pages {
 
     fn gate(&self, gate: Gate) -> impl Fn(&App) -> bool + 'static {
         let t = self.t;
-        move |cx| {
-            let raw = t.raw(cx);
-            gate.section_open(t == Target::Default, &raw) && gate.check.is_none_or(|_| gate.check_open(&t.shown(cx)))
-        }
+        move |cx| gate.section_open(t == Target::Default, &t.raw(cx)) && gate.check_open(|path| t.get(path, cx))
     }
 
     fn check(&self, label: Key, path: &'static str, section: Option<&'static str>) -> Row {
@@ -477,7 +481,7 @@ impl Pages {
                     // stretches across and to the row's 40px height, and "Browse..." (`Button.compact`) sits 6 to its
                     // right, centred; both are enabled with the override (`BindEnabled`).
                     Row::text_buttons(
-                        move |cx| t.raw(cx).screenshots_folder,
+                        move |cx| t.raw(cx).screenshots_folder.clone(),
                         move |v, cx| t.update(cx, |task, _| task.screenshots_folder = v),
                         vec![(s(m::TaskSettingsWindow_BrowseWithEllipsis), Rc::new(move |_: &mut Window, cx: &mut App| browse_screenshots_folder(t, cx)) as Rc<dyn Fn(&mut Window, &mut App)>)],
                     )
@@ -1059,23 +1063,36 @@ impl Pages {
         }
     }
 
-    fn file_naming_page(&self) -> Page {
+    fn file_naming_page(&self, previews: &NamePreviews) -> Page {
         let g = Some("UseDefaultUploadSettings");
         let t = self.t;
         let mut cards: Vec<Card> = Vec::new();
         // `Row(Strings.TaskSettingsWindow_Preview, Hint(...))`: "Preview:" in the label column, the parsed name beside it.
-        let preview = move |window: bool| {
+        let preview = |window: bool| {
+            let previews = previews.clone();
             Row::labeled(tr(m::TaskSettingsWindow_Preview), move |_, cx| {
                 let upload = t.shown(cx).upload();
-                let pattern = if window {
-                    &upload.name_format_pattern_active_window
-                } else {
-                    &upload.name_format_pattern
+                let auto_increment_number = AppState::get(cx).config.name_parser_auto_increment_number;
+                let key = NamePreviewKey {
+                    pattern: if window { upload.name_format_pattern_active_window.clone() } else { upload.name_format_pattern.clone() },
+                    auto_increment_number,
+                    time_zone: upload.use_custom_time_zone.then(|| upload.custom_time_zone.clone()),
                 };
-                let mut parser = build_file_naming_preview_parser(&upload, AppState::get(cx).config.name_parser_auto_increment_number, window);
+                let name = {
+                    let mut previews = previews.borrow_mut();
+                    let slot = &mut previews[usize::from(window)];
+                    match slot {
+                        Some((cached, name)) if *cached == key => name.clone(),
+                        _ => {
+                            let name = SharedString::from(build_file_naming_preview_parser(&upload, auto_increment_number, window).parse(&key.pattern));
+                            *slot = Some((key, name.clone()));
+                            name
+                        }
+                    }
+                };
                 let p = sharex_ui::form::palette(cx);
                 // TextBlock.hint: 12px Normal with Margin="0,4".
-                gpui::IntoElement::into_any_element(sharex_ui::form::hint(parser.parse(pattern), &p).my(px(4.0)).font_weight(gpui::FontWeight::NORMAL))
+                gpui::IntoElement::into_any_element(sharex_ui::form::hint(name, &p).my(px(4.0)).font_weight(gpui::FontWeight::NORMAL))
             })
         };
         cards.push(Card::new(
@@ -1831,6 +1848,21 @@ struct TaskSettingsUiState {
     screen_recorder: screen_recorder::ScreenRecorderUiState,
     /// Weak handle to the owning `SettingsView` for cross-page navigation buttons.
     settings_view: Option<gpui::WeakEntity<sharex_ui::settings::SettingsView>>,
+    /// The File naming page's two previews (capture, then window capture), each with the inputs it was parsed from.
+    /// A pattern with random or time variables gives a new name on every parse, so the preview is parsed again only
+    /// when its pattern, the auto increment number or the time zone changes (`UpdateNameFormatPreviews`), not on
+    /// every render.
+    name_previews: NamePreviews,
+}
+
+type NamePreviews = Rc<std::cell::RefCell<[Option<(NamePreviewKey, SharedString)>; 2]>>;
+
+/// What a File naming preview is parsed from.
+#[derive(PartialEq)]
+struct NamePreviewKey {
+    pattern: String,
+    auto_increment_number: i64,
+    time_zone: Option<name_parser::TimeZone>,
 }
 
 impl TaskSettingsUiState {
@@ -1841,6 +1873,7 @@ impl TaskSettingsUiState {
             mouse_highlighter: None,
             screen_recorder: screen_recorder::ScreenRecorderUiState::new(),
             settings_view: None,
+            name_previews: NamePreviews::default(),
         }
     }
 }
@@ -2397,7 +2430,7 @@ fn pages(
     pages.push(child(p.screen_recorder_page(ui, cx)));
     pages.push(child(p.ocr_page()));
     pages.push(p.upload_page(cx));
-    pages.push(child(p.file_naming_page()));
+    pages.push(child(p.file_naming_page(&ui.read(cx).name_previews)));
     pages.push(child(p.clipboard_page()));
     pages.push(child(p.uploader_filters_page(filters_editor)));
     pages.push(p.tools_page(ui));
@@ -2900,7 +2933,7 @@ mod tests {
         // and buttons included (#722). The pages built from `Row`s, for a hotkey: every row but the override check
         // box has an enabled condition. (Custom rows take theirs on render.)
         let pages = Pages { t: Target::Hotkey(0) };
-        for page in [pages.region_page(), pages.thumbnail_page(), pages.file_naming_page(), pages.advanced_page(), pages.image_effects_page(), pages.ocr_page(), pages.clipboard_page()] {
+        for page in [pages.region_page(), pages.thumbnail_page(), pages.file_naming_page(&NamePreviews::default()),pages.advanced_page(), pages.image_effects_page(), pages.ocr_page(), pages.clipboard_page()] {
             let overrides = [tr(m::TaskSettingsWindow_OverrideAdvancedSettings).to_string()];
             for (label, gated) in gated_rows(&page) {
                 assert!(gated || overrides.contains(&label), "{}: {label}", page.id);

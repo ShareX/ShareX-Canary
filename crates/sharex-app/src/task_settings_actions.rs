@@ -57,7 +57,7 @@ pub(crate) struct Editor {
 
 /// The task's actions as they are shown (the defaults' while a hotkey doesn't override them).
 fn actions(t: Target, cx: &App) -> Vec<ExternalProgram> {
-    t.shown(cx).external_programs.unwrap_or_default()
+    t.shown(cx).external_programs.clone().unwrap_or_default()
 }
 
 /// Changes the target's own list, starting from the defaults' when it has none.
