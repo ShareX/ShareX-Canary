@@ -1,6 +1,5 @@
-//! The brush engine against C# (`scripts/photo-editor-parity/Part11.cs`): every stroke in `brushes_cases.txt` runs
-//! here as it ran there, and its target, coverage masks and dirty area are compared with `brushes.bin` and
-//! `brushes.txt`.
+//! The brush engine against goldens written from the C# core: every stroke in `brushes_cases.txt` runs here as it ran
+//! in C#, and its target, coverage masks and dirty area are compared with `brushes.bin` and `brushes.txt`.
 
 mod common;
 
@@ -25,7 +24,7 @@ fn color_of(fields: &[&str]) -> Color {
     Color::rgba(c[0], c[1], c[2], c[3])
 }
 
-/// One stroke as `Part11.Line` writes it.
+/// One stroke as a line of `brushes_cases.txt` holds it.
 struct Case {
     name: String,
     mask: bool,
@@ -101,7 +100,7 @@ fn cases() -> Vec<Case> {
         .collect()
 }
 
-/// `Part11.Processor`.
+/// The dab processor a case's spec describes, as C# made it.
 fn processor(spec: &str) -> Option<Box<dyn DabProcessor>> {
     let a: Vec<&str> = spec.split(':').collect();
     let fl = |i: usize| a[i].parse::<f32>().unwrap();
@@ -181,7 +180,7 @@ fn r(r: RectI) -> String {
     format!("{},{},{},{}", r.left, r.top, r.right, r.bottom)
 }
 
-/// Runs every case: the images by name, and the text `Part11.Write` prints.
+/// Runs every case: the images by name, and the text C# wrote to `brushes.txt`.
 fn run() -> (HashMap<String, Vec<u8>>, String) {
     let mut images = HashMap::new();
     let mut text = String::new();

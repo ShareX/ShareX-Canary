@@ -1,7 +1,6 @@
 //! Parity tests for the imaging port's fourth part (PE-03 part 4): the Image Editor's effects as smart filters,
-//! against what `scripts/photo-editor-parity/Part10.cs` writes from the C# code: the effect types found by
-//! reflection, every effect run through `SmartFilterFactory.LibraryFunc`, and library recipes' keys, values and
-//! restores.
+//! against goldens written from the C# core: the effect types found by reflection, every effect run through
+//! `SmartFilterFactory.LibraryFunc`, and library recipes' keys, values and restores.
 
 mod common;
 
@@ -102,7 +101,7 @@ fn premultiplication_matches_skia() {
     assert_eq!(d.channels, 0, "premultiply, every pair: max {} in {} channels", d.max, d.channels);
 }
 
-/// `Part10.Alternate`: each number about a quarter of the way from its default to its maximum (on a snapping
+/// The other values C# set: each number about a quarter of the way from its default to its maximum (on a snapping
 /// slider's ticks, whole in a number box), the other boolean, the last option, a colour, a text.
 fn alternate(values: &mut Values) {
     for (i, p) in values.params().iter().enumerate() {
@@ -121,7 +120,7 @@ fn alternate(values: &mut Values) {
     }
 }
 
-/// `Part10.Sampled`: a 48 x 48 grid of a big image.
+/// A 48 x 48 grid of a big image, sampled as C# sampled it.
 fn sampled(image: &Pixmap) -> Pixmap {
     let mut grid = Pixmap::new(48, 48).unwrap();
     let (w, h) = (image.width() as usize, image.height() as usize);
@@ -189,7 +188,7 @@ const FONT_RUNS: [(&str, &str); 6] = [
 /// setup gives, so its pixels are not compared anywhere; its size is.
 const UNFIXED_FONT_RUNS: [&str; 1] = ["macos_window/alternate"];
 
-/// Every effect run on the test image through a library recipe, as `Part10.Write` does; also the sizes.
+/// Every effect run on the test image through a library recipe, as C# ran it for the goldens; also the sizes.
 fn effect_runs() -> (HashMap<String, Pixmap>, String) {
     let mut images = HashMap::new();
     let mut sizes = String::new();

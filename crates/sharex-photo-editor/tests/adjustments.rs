@@ -1,7 +1,6 @@
 //! Parity tests for the imaging port's second part (PE-03 part 2): `Adjustments`, `ColorMatch`, `HdrToning`,
-//! `FloodFill` and adjustment layers in the compositor, against what `scripts/photo-editor-parity/Part8.cs` writes
-//! from the C# code. The settings of every case are read from `adjustments_cases.txt`, which C# writes, so both sides
-//! run the same settings.
+//! `FloodFill` and adjustment layers in the compositor, against goldens written from the C# core. The settings of
+//! every case are read from `adjustments_cases.txt`, which C# wrote, so both sides run the same settings.
 
 mod common;
 
@@ -41,7 +40,7 @@ fn points(field: &str) -> Option<Vec<Point>> {
     )
 }
 
-/// The settings cases `Part8.Describe` writes: name, settings, and the table file of a Color Lookup.
+/// The settings cases C# wrote: name, settings, and the table file of a Color Lookup.
 fn cases() -> Vec<(String, AdjustmentSettings)> {
     let lut_folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/lut");
     read_text("adjustments_cases.txt")
@@ -82,7 +81,7 @@ fn weight(x: i32, y: i32) -> f32 {
     mask(0).get(x, y) as f32 / 255.0
 }
 
-/// What `Part8.Write` puts in `adjustments.bin`, by name: images, and masks under `mask/`.
+/// What C# put in `adjustments.bin`, by name: images, and masks under `mask/`.
 fn produced(cases: &[(String, AdjustmentSettings)]) -> (HashMap<String, Pixmap>, HashMap<String, Mask>) {
     let mut images = HashMap::new();
     let mut masks = HashMap::new();

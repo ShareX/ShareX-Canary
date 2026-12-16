@@ -1,6 +1,6 @@
-//! The project file (`.sxpe`) both ways with the C# core: `Part5` in `scripts/photo-editor-parity/Part5.cs` saves the
-//! same document to `tests/golden/project_cs.sxpe` and dumps what it opens from that file (`project_cs.txt`) and from
-//! the Rust-written `project_rs.sxpe` (`project_rs.txt`).
+//! The project file (`.sxpe`) both ways with the C# core: C# saved the same document to `tests/golden/project_cs.sxpe`
+//! and dumped what it opens from that file (`project_cs.txt`) and from the Rust-written `project_rs.sxpe`
+//! (`project_rs.txt`).
 
 mod common;
 

@@ -1,6 +1,6 @@
-//! The Layer menu's commands and the document's layer operations against the C# ones: every case of
-//! `Cases.CommandCases` in `scripts/photo-editor-parity/Program.cs`, compared with `tests/golden/commands.txt` (the
-//! layer tree, names, flags, masks and pixel hashes, the active and selected layers, the history and messages).
+//! The Layer menu's commands and the document's layer operations against the C# ones: every case is compared with
+//! `tests/golden/commands.txt`, which the C# core wrote (the layer tree, names, flags, masks and pixel hashes, the
+//! active and selected layers, the history and messages).
 
 mod common;
 

@@ -1,6 +1,6 @@
-//! Times the retouching algorithms on a 1920 x 1080 layer, as `scripts/photo-editor-parity`'s `bench retouch` mode
-//! does in C#: `cargo run --release -p sharex-photo-editor --example bench_retouch`. Each time is the best of three
-//! (one for the slow ones) after a first run.
+//! Times the retouching algorithms on a 1920 x 1080 layer:
+//! `cargo run --release -p sharex-photo-editor --example bench_retouch`. Each time is the best of three (one for the
+//! slow ones) after a first run.
 
 use std::time::Instant;
 

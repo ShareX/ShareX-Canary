@@ -1,5 +1,5 @@
-//! Retouching and Content-Aware Fill against C# (`scripts/photo-editor-parity/Part12.cs`): the same inputs here,
-//! compared with `retouch.bin` and `retouch.txt`.
+//! Retouching and Content-Aware Fill against goldens written from the C# core: the same inputs here, compared with
+//! `retouch.bin` and `retouch.txt`.
 
 mod common;
 
@@ -28,13 +28,13 @@ fn rect(x: i32, y: i32, l: i32, t: i32, r: i32, b: i32) -> u8 {
     if x >= l && x < r && y >= t && y < b { 255 } else { 0 }
 }
 
-/// `Part12.Disc`.
+/// A soft-edged disc's coverage at a pixel.
 fn disc(x: i32, y: i32, cx: f32, cy: f32, radius: f32) -> u8 {
     let d = ((x as f32 - cx) * (x as f32 - cx) + (y as f32 - cy) * (y as f32 - cy)).sqrt();
     (((radius - d) * 64.0) as i32).clamp(0, 255) as u8
 }
 
-/// `Part12.Scene`.
+/// A pixel of a test scene: a disc and a box over a pattern or a plain background.
 fn scene(kind: i32, x: i32, y: i32, w: i32, h: i32) -> u32 {
     let (dx, dy) = (x - w / 3, y - h / 2);
     if dx * dx + dy * dy < (w / 5) * (w / 5) {
@@ -46,7 +46,7 @@ fn scene(kind: i32, x: i32, y: i32, w: i32, h: i32) -> u32 {
     if kind == 0 { pattern(2, x, y, w, h) } else { 0xFFF4F4F0 }
 }
 
-/// `Part12.Eyes`.
+/// A pixel of a red-eye test image: two red pupils on skin.
 fn eyes(x: i32, y: i32) -> u32 {
     for (cx, cy) in [(12, 14), (34, 15)] {
         let d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
@@ -73,7 +73,7 @@ fn points(path: &[PointI]) -> String {
 type Blend = (&'static str, i32, i32, fn(i32, i32) -> u8, Option<RectI>);
 type Fill = (&'static str, i32, i32, i32, fn(i32, i32) -> u8, i32, Option<fn(i32, i32) -> bool>);
 
-/// Runs every case: the images and masks by name, and the text `Part12.Write` prints except the gradients.
+/// Runs every case: the images and masks by name, and the text C# wrote to `retouch.txt` except the gradients.
 fn run() -> (HashMap<String, Vec<u8>>, String) {
     let mut images = HashMap::new();
     let mut text = String::new();

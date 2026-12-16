@@ -1,5 +1,4 @@
-//! Vector paths against the C# `VectorPath`: `Part2.VectorCases` in `scripts/photo-editor-parity/Part2.cs`,
-//! compared with `tests/golden/vector.txt`.
+//! Vector paths against the C# `VectorPath`: every case compared with `tests/golden/vector.txt`, which C# wrote.
 
 mod common;
 

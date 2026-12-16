@@ -1,18 +1,13 @@
-//! `sharex_render::sk_canvas` against SkiaSharp 3.119: the scene `scripts/effect-parity/Program.cs fillscene` draws
-//! (solid colour path fills, opaque, translucent and black, antialiased and aliased, Winding and EvenOdd, under
-//! no clip, one antialiased clip and two), written there as `tests/golden/fill_scene.rgba`.
+//! `sharex_render::sk_canvas` against SkiaSharp 3.119, which drew the goldens. The fill scene is solid colour path
+//! fills (opaque, translucent and black, antialiased and aliased, Winding and EvenOdd, under no clip, one antialiased
+//! clip and two), written as `tests/golden/fill_scene.rgba`.
 //!
 //! The same scene on an unpremultiplied bitmap is `fill_scene_unpremul.rgba`, straight RGBA.
 //!
-//! `hairscene` draws hairline strokes (width 0, and antialiased widths of 0.5 and 1, which Skia draws as hairlines):
-//! lines, polylines, quads, cubics, circles, round rectangles and dots, with butt, square and round caps, aliased and
-//! antialiased, many crossing the canvas edge, under no clip, an antialiased one and a rectangle, written as
-//! `tests/golden/hair_scene.rgba`.
-//!
-//! To rewrite the goldens: `dotnet build scripts/effect-parity/EffectRef.csproj -c Release -o target/effect-ref/bin`,
-//! then `target/effect-ref/bin/EffectRef fillscene crates/sharex-render/tests/golden/fill_scene.rgba` and
-//! `... fillscene crates/sharex-render/tests/golden/fill_scene_unpremul.rgba unpremul` and
-//! `... hairscene crates/sharex-render/tests/golden/hair_scene.rgba`.
+//! The hairline scene is hairline strokes (width 0, and antialiased widths of 0.5 and 1, which Skia draws as
+//! hairlines): lines, polylines, quads, cubics, circles, round rectangles and dots, with butt, square and round caps,
+//! aliased and antialiased, many crossing the canvas edge, under no clip, an antialiased one and a rectangle, written
+//! as `tests/golden/hair_scene.rgba`.
 
 use sharex_render::sk_canvas::Canvas;
 use sharex_render::sk_path::SkPath;
@@ -21,7 +16,7 @@ use tiny_skia::{FillRule, LineCap, Stroke};
 const W: u32 = 160;
 const H: u32 = 120;
 
-/// The scene's generator: the same linear congruential sequence as the C# side.
+/// The scene's generator: the same linear congruential sequence as the C# program that drew the goldens.
 struct Gen(u32);
 
 impl Gen {
@@ -127,7 +122,7 @@ fn draw(unpremul: bool) -> Vec<[u8; 4]> {
     canvas.into_pixels()
 }
 
-/// One stroke of the hairline scene, as `HairScene.Shape` draws it.
+/// One stroke of the hairline scene, as the C# program's `HairScene.Shape` drew it.
 fn hair_shape(canvas: &mut Canvas, g: &mut Gen, i: usize) {
     // Eighths of a pixel, from 10 pixels before the canvas to 10 past it.
     fn coord(g: &mut Gen, range: u32) -> f32 {

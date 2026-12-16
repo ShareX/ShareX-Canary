@@ -1,5 +1,5 @@
-//! Undo, redo, snapshots and trimming against the C# `History`: the sequence of `Cases.HistoryCases` in
-//! `scripts/photo-editor-parity/Program.cs`, compared step by step with `tests/golden/history.txt`.
+//! Undo, redo, snapshots and trimming against the C# `History`: the same sequence of steps, compared step by step
+//! with `tests/golden/history.txt`, which the C# core wrote.
 
 mod common;
 

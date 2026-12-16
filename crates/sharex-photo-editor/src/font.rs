@@ -378,7 +378,7 @@ fn glyph_path_cache() -> &'static Mutex<HashMap<GlyphPathKey, Option<Arc<Path>>>
 /// of their tags, leaving out `FFTM` and `DSIG` and zeroing `checkSumAdjustment`, `created` and `modified` in `head` and
 /// `bhed`. A tag the directory lists twice counts once, with its first table. `None` (C#'s "-") where no table is
 /// left or one can't be read: empty, or past the end of the file (`TryGetTableData` fails then).
-/// `scripts/photo-editor-parity/linux/Part19.cs` computes it the same way for the face C# drew with.
+/// The Linux glyph goldens hold it, computed the same way, for the face C# drew with.
 fn face_fingerprint(mut tables: Vec<(u32, Option<&[u8]>)>) -> Option<u64> {
     const HASH: u64 = 0xcbf2_9ce4_8422_2325;
     let fnv = |h: u64, bytes: &[u8]| bytes.iter().fold(h, |h, &b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));

@@ -1,4 +1,4 @@
-//! Checked against `testdata/`, written by the C# classes (`scripts/preset-effects/gen-schema.sh`).
+//! Checked against `testdata/`, written by the C# classes of `legacy/ShareX.ImageEffectsLib`.
 
 use super::*;
 

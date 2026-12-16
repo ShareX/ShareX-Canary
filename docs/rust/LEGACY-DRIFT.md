@@ -3,7 +3,7 @@
 `legacy/` is the C# Avalonia app that we match for parity. The repository does not track it: `scripts/legacy.rev` names
 a commit of this repository that has it, and `scripts/fetch-legacy.sh` writes that commit's `legacy/` folder into the
 checkout (git-ignored), fetching the commit first when a shallow or older clone lacks it. Run it once, and again after
-`scripts/legacy.rev` changes; the parity scripts under `scripts/` run it themselves. Without `legacy/`, the tests that
+`scripts/legacy.rev` changes. Without `legacy/`, the tests that
 compare with the C# sources skip; CI fetches it on Linux and sets `SHAREX_REQUIRE_LEGACY`, so there they cannot skip.
 
 When a newer C# app changes a legacy file we already matched, nothing used to say so. `docs/rust/legacy-fingerprints.json`
