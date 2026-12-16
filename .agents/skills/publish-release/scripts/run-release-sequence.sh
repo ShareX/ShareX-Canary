@@ -464,7 +464,9 @@ sign_release_manifest() {
     --json databaseId \
     --jq '.[0].databaseId // empty' 2>/dev/null || true)"
 
-  if ! gh workflow run sign-release.yml --repo "$gh_repo" --ref "$TARGET_BRANCH" -f "tag=$tag_name"; then
+  # It runs from the tag: the release-signing environment lets only `v*` tags deploy to it. The workflow checks the
+  # tag is on rust and takes the public key from rust, whatever ref it runs from.
+  if ! gh workflow run sign-release.yml --repo "$gh_repo" --ref "$tag_name" -f "tag=$tag_name"; then
     echo "Error: could not dispatch sign-release.yml for $tag_name." >&2
     exit 1
   fi

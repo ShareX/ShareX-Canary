@@ -5,7 +5,8 @@ name: Sign release
 # The manifest is written by the build workflow (.github/workflows/build.yml) and signed here, over its exact bytes,
 # with the key of the release-signing environment. The key is an environment secret: this workflow is the only one
 # that asks for it, the build workflow never mentions it, and a reviewer approves every run before the key is given.
-# Run it from the rust branch, which is the branch the environment allows.
+# Run it from the tag of the release, as the environment only lets `v*` tags deploy to it. Whatever ref it runs from,
+# it checks the tag is on rust and takes the public key from rust.
 on:
   workflow_dispatch:
     inputs:
