@@ -173,7 +173,6 @@ impl MainWindow {
             .child(div().flex_1())
             .child(view_button("thumbnail-view", TaskViewMode::ThumbnailView, tr(m::ApplicationSettingsWindow_ThumbnailView), i::GRID, !list))
             .child(view_button("list-view", TaskViewMode::ListView, tr(m::ApplicationSettingsWindow_ListView), i::LIST_VIEW, list))
-            .child(div().w(px(1.0)).h(px(16.0)).mx(px(4.0)).bg(hsla(p.separator)))
             .child(
                 bar_button("clear-tasks", clear_name, i::CLEAR_LIST, CONTROL_HEIGHT, None, has_tasks, &p)
                     .when(has_tasks, |b| b.on_click(cx.listener(|_, _, _, cx| super::clear_tasks(cx)))),
