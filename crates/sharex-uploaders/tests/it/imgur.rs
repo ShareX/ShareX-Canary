@@ -113,6 +113,17 @@ fn imgur_anonymous_video_and_missing_user_login() {
     assert!(reqs[0].contains("Authorization: Client-ID anon-cid"), "{}", reqs[0]);
     assert!(reqs[0].contains("name=\"video\""), "{}", reqs[0]);
 
+    drop(reqs);
+
+    // A stored account with an empty client ID uploads with the built-in one, not an empty `Client-ID`.
+    let (base, recorded) = serve_sequence(vec![("200 OK", r#"{"success":true,"status":200,"data":{"id":"img8","link":"https://i.imgur.com/img8.png"}}"#)]);
+    let mut empty = OAuth2Info::new("", "");
+    let res = imgur::upload_with_auth(&Job::default(), &cfg, Some(&mut empty), Arc::from(b"PNG".to_vec()), "a.png", &base);
+    assert!(res.is_success, "errors: {:?}", res.errors);
+    let reqs = recorded.lock().unwrap();
+    let expected = format!("Authorization: Client-ID {}\r\n", sharex_uploaders::api_keys::IMGUR_CLIENT_ID);
+    assert!(reqs[0].contains(&expected), "{}", reqs[0]);
+
     // Missing user credentials fails cleanly without network call.
     let user_cfg = UploadersConfig { imgur_account_type: AccountType::User, ..Default::default() };
     let missing = imgur::upload(&Job::default(), &user_cfg, Arc::from(b"x".to_vec()), "a.png");
