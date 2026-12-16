@@ -747,7 +747,7 @@ impl MainWindow {
                 .text_color(hsla(p.text))
                 // The name on the left, cut with an ellipsis before it reaches the size.
                 .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().child(title_text.clone()))
-                .children(size_text.clone().map(|size| div().flex_none().opacity(0.6).child(size)))
+                .children(size_text.clone().map(|size| div().flex_none().text_size(px(11.0)).opacity(0.6).child(size)))
                 // Regular, though the title is a `Border`: the C# tip is a `TextBlock` of its own with `FontWeight="Normal"`.
                 .when(!details.is_empty(), |d| d.button_tip(details.clone()))
                 // `OnThumbnailTitlePointerPressed`: the press is the title's, so it neither selects nor drags the card.
