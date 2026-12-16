@@ -15,8 +15,9 @@
 //! A right click anywhere on the bar, collapsed or expanded, opens its `ContextFlyout` at the pointer when the button
 //! is released ([`MENU`]).
 //!
-//! A wheel notch over the viewer scrolls it 50px (`WHEEL_STEP`), as `ScrollContentPresenter` does, where GPUI scrolls
-//! three of its lines (about 78px); touchpad scrolling stays GPUI's (`wheel_offset`). The innermost viewer the notch
+//! A wheel notch over the viewer scrolls it 50px (`WHEEL_STEP`) at the system's default of 3 lines a notch, as
+//! `ScrollContentPresenter` does, where GPUI scrolls three of its lines (about 78px), and further or less as the
+//! system's setting is (`notch_step`); touchpad scrolling stays GPUI's (`wheel_offset`). The innermost viewer the notch
 //! moves takes it, and one that can't passes it on to the viewers around it (`chain`). A viewer whose C# bar is hidden
 //! (a menu flyout, a tool bar) gets the same step without the bar ([`ScrollBar::wheel_only`], [`ScrollBarExt::wheel_step`]);
 //! every scroll viewer has one or the other, or [`ScrollBar::own_wheel`] (`tests/wheel_step_everywhere.rs`).
@@ -53,6 +54,15 @@ pub const REPEAT_INTERVAL: Duration = Duration::from_millis(100);
 /// `ScrollContentPresenter.OnPointerWheelChanged`: a wheel notch scrolls content that isn't `ILogicalScrollable` 50px.
 pub(crate) const WHEEL_STEP: f32 = 50.0;
 
+/// How far a wheel notch scrolls a viewer `viewport` px long on an axis where the system scrolls `amount` lines (or
+/// characters, sideways) a notch, as GPUI reads it ([`crate::sys::wheel_amounts`]): [`WHEEL_STEP`] at the platform's
+/// default ([`crate::sys::DEFAULT_WHEEL_AMOUNT`]) and in proportion to the setting, so Windows' 6 lines to scroll at a
+/// time scroll twice as far. Avalonia steps 50px whatever the setting, which left it without effect. "One screen at
+/// a time" (`WHEEL_PAGESCROLL`, which GPUI passes on as `u32::MAX` lines) scrolls a viewport.
+pub(crate) fn notch_step(amount: f32, viewport: f32) -> f32 {
+    if amount >= u32::MAX as f32 { viewport.max(0.0) } else { WHEEL_STEP * amount.max(0.0) / crate::sys::DEFAULT_WHEEL_AMOUNT }
+}
+
 /// A wheel step in notches as Avalonia's `Delta` counts them (positive up and left), from GPUI's `delta` with Shift held
 /// or not, and `amounts` lines and characters GPUI scrolls per notch ([`crate::wheel::notches_with`]). `None` for a
 /// touchpad's pixels, which stay GPUI's, and when the system scrolls neither lines nor characters per notch (Windows'
@@ -65,16 +75,16 @@ pub(crate) fn wheel_notches(delta: ScrollDelta, shift: bool, amounts: (f32, f32)
 }
 
 /// Where a scroll viewer goes after a wheel step of `notches` ([`wheel_notches`]), from `offset` (GPUI's, 0 or less
-/// on each axis) when it scrolls at most `max` px each way (0 on an axis it doesn't scroll): [`WHEEL_STEP`] a notch,
-/// clamped to the content, as `ScrollContentPresenter` does. With Shift alone and no sideways step, the step goes
+/// on each axis) when it scrolls at most `max` px each way (0 on an axis it doesn't scroll): `step` px a notch on each
+/// axis ([`notch_step`]), clamped to the content, as `ScrollContentPresenter` does. With Shift alone and no sideways step, the step goes
 /// sideways. `None` when the offset doesn't change: Avalonia leaves the event unhandled then, so the viewer around it
 /// scrolls instead (scroll chaining).
-pub(crate) fn wheel_offset(offset: (f32, f32), notches: (f64, f64), shift_only: bool, max: (f32, f32)) -> Option<(f32, f32)> {
+pub(crate) fn wheel_offset(offset: (f32, f32), notches: (f64, f64), shift_only: bool, max: (f32, f32), step: (f32, f32)) -> Option<(f32, f32)> {
     let (dx, dy) = if shift_only && notches.0 == 0.0 { (notches.1, notches.0) } else { notches };
-    let axis = |offset: f32, d: f64, max: f32| {
-        if max > 0.0 { (offset + d as f32 * WHEEL_STEP).clamp(-max, 0.0) } else { offset }
+    let axis = |offset: f32, d: f64, max: f32, step: f32| {
+        if max > 0.0 { (offset + d as f32 * step).clamp(-max, 0.0) } else { offset }
     };
-    let next = (axis(offset.0, dx, max.0), axis(offset.1, dy, max.1));
+    let next = (axis(offset.0, dx, max.0, step.0), axis(offset.1, dy, max.1, step.1));
     (next != offset).then_some(next)
 }
 
@@ -101,6 +111,8 @@ struct Offer {
     before: (f32, f32),
     /// How far it scrolls each way (0 on an axis it doesn't scroll).
     max: (f32, f32),
+    /// How far a notch scrolls it each way ([`notch_step`]).
+    step: (f32, f32),
 }
 
 /// Where each of `offers` (innermost first) goes for a wheel step of `notches`: the offset to set, or `None` to leave it.
@@ -119,7 +131,7 @@ fn chain(offers: &[Offer], notches: (f64, f64), shift_only: bool, passed_on: boo
                 // Not under the pointer, kept by a control inside, or moved by a wheel handler of the viewer's own.
                 return None;
             }
-            let next = if taken { None } else { wheel_offset(o.before, notches, shift_only, o.max) };
+            let next = if taken { None } else { wheel_offset(o.before, notches, shift_only, o.max, o.step) };
             passed_on |= o.moved && !taken && next.is_none();
             taken |= next.is_some();
             next.or(o.moved.then_some(o.before))
@@ -1200,17 +1212,20 @@ pub(crate) fn pass_on_wheel(e: &ScrollEvent, cx: &mut App) {
 fn settle_wheel(event: &WheelEvent, steps: Vec<WheelStep>, passed_on: bool, cx: &mut App) {
     let ScrollDelta::Lines(delta) = event.delta else { return };
     // The system's settings, read once for the event rather than once for each viewer.
-    let Some(notches) = wheel_notches(event.delta, event.shift, crate::sys::wheel_amounts()) else { return };
+    let amounts = crate::sys::wheel_amounts();
+    let Some(notches) = wheel_notches(event.delta, event.shift, amounts) else { return };
     let steps: Vec<&WheelStep> = steps.iter().rev().collect();
     let offers: Vec<Offer> = steps
         .iter()
         .map(|s| {
-            let range = s.handle.content_size() - s.handle.viewport_bounds().size;
+            let viewport = s.handle.viewport_bounds().size;
+            let range = s.handle.content_size() - viewport;
             Offer {
                 moved: moved_by_gpui(s.before, s.handle.offset(), delta),
                 under_pointer: s.under_pointer,
                 before: (f32::from(s.before.x), f32::from(s.before.y)),
                 max: (if s.axes.0 { f32::from(range.width).max(0.0) } else { 0.0 }, if s.axes.1 { f32::from(range.height).max(0.0) } else { 0.0 }),
+                step: (notch_step(amounts.1, f32::from(viewport.width)), notch_step(amounts.0, f32::from(viewport.height))),
             }
         })
         .collect();
@@ -1884,6 +1899,9 @@ mod tests {
         /// Linux's 3 lines a notch, as GPUI reports it.
         const LINUX: (f32, f32) = (3.0, 3.0);
 
+        /// A notch's step at the default setting.
+        const STEP: (f32, f32) = (WHEEL_STEP, WHEEL_STEP);
+
         fn lines(x: f32, y: f32) -> ScrollDelta {
             ScrollDelta::Lines(point(x, y))
         }
@@ -1891,7 +1909,7 @@ mod tests {
         /// One step down from `offset` by `lines` of GPUI's lines on a vertical viewer that scrolls `max`.
         fn down(offset: f32, lines_y: f32, max: f32) -> Option<(f32, f32)> {
             let notches = wheel_notches(lines(0.0, lines_y), false, LINUX).unwrap();
-            wheel_offset((0.0, offset), notches, false, (0.0, max))
+            wheel_offset((0.0, offset), notches, false, (0.0, max), STEP)
         }
 
         #[test]
@@ -1907,14 +1925,20 @@ mod tests {
         }
 
         #[test]
-        fn windows_lines_per_notch_count_as_one_notch() {
-            // Five lines a notch in the Mouse settings: GPUI's 5 lines are still one 50px notch, as Avalonia ignores it.
-            let notches = wheel_notches(lines(0.0, -5.0), false, (5.0, 3.0)).unwrap();
-            assert_eq!(wheel_offset((0.0, 0.0), notches, false, (0.0, 1000.0)), Some((0.0, -50.0)));
-            // "One screen at a time" (`WHEEL_PAGESCROLL`) is still a notch.
+        fn windows_lines_per_notch_set_the_step() {
+            let default = crate::sys::DEFAULT_WHEEL_AMOUNT;
+            assert_eq!(notch_step(default, 400.0), WHEEL_STEP);
+            // Twice the default lines a notch in the Mouse settings scroll twice as far: GPUI's 6 lines are one notch
+            // of 100px.
+            let notches = wheel_notches(lines(0.0, -6.0), false, (6.0, 3.0)).unwrap();
+            let step = (notch_step(3.0, 400.0), notch_step(default * 2.0, 400.0));
+            assert_eq!(step.1, WHEEL_STEP * 2.0);
+            assert_eq!(wheel_offset((0.0, 0.0), notches, false, (0.0, 1000.0), step), Some((0.0, -100.0)));
+            // "One screen at a time" (`WHEEL_PAGESCROLL`) scrolls a viewport a notch.
             let page = u32::MAX as f32;
             let notches = wheel_notches(lines(0.0, -page), false, (page, 3.0)).unwrap();
-            assert_eq!(wheel_offset((0.0, 0.0), notches, false, (0.0, 1000.0)), Some((0.0, -50.0)));
+            let step = (notch_step(3.0, 300.0), notch_step(page, 400.0));
+            assert_eq!(wheel_offset((0.0, 0.0), notches, false, (0.0, 1000.0), step), Some((0.0, -400.0)));
         }
 
         #[test]
@@ -1935,20 +1959,20 @@ mod tests {
         fn shift_alone_scrolls_sideways() {
             // X11 and Wayland move a Shift step onto x, three lines a notch.
             let notches = wheel_notches(lines(-3.0, 0.0), true, LINUX).unwrap();
-            assert_eq!(wheel_offset((0.0, 0.0), notches, true, (500.0, 1000.0)), Some((-50.0, 0.0)));
+            assert_eq!(wheel_offset((0.0, 0.0), notches, true, (500.0, 1000.0), STEP), Some((-50.0, 0.0)));
             // Windows moves it onto x too, scaled by the characters a notch.
             let notches = wheel_notches(lines(-4.0, 0.0), true, (3.0, 4.0)).unwrap();
-            assert_eq!(wheel_offset((0.0, 0.0), notches, true, (500.0, 1000.0)), Some((-50.0, 0.0)));
+            assert_eq!(wheel_offset((0.0, 0.0), notches, true, (500.0, 1000.0), STEP), Some((-50.0, 0.0)));
             // A viewer that only scrolls up and down doesn't move, so the one around it can.
-            assert_eq!(wheel_offset((0.0, 0.0), notches, true, (0.0, 1000.0)), None);
+            assert_eq!(wheel_offset((0.0, 0.0), notches, true, (0.0, 1000.0), STEP), None);
             // Shift with another modifier stays vertical, as `KeyModifiers == Shift` doesn't hold.
-            assert_eq!(wheel_offset((0.0, 0.0), notches, false, (500.0, 1000.0)), Some((0.0, -50.0)));
+            assert_eq!(wheel_offset((0.0, 0.0), notches, false, (500.0, 1000.0), STEP), Some((0.0, -50.0)));
         }
 
         #[test]
         fn a_horizontal_wheel_scrolls_sideways() {
             let notches = wheel_notches(lines(-3.0, 0.0), false, LINUX).unwrap();
-            assert_eq!(wheel_offset((0.0, 0.0), notches, false, (500.0, 1000.0)), Some((-50.0, 0.0)));
+            assert_eq!(wheel_offset((0.0, 0.0), notches, false, (500.0, 1000.0), STEP), Some((-50.0, 0.0)));
         }
 
         #[test]
@@ -1961,12 +1985,12 @@ mod tests {
             assert_eq!(wheel_notches(lines(0.0, 0.0), false, (0.0, 0.0)), None);
             // No characters a notch (sideways off) still leaves the vertical step.
             let notches = wheel_notches(lines(0.0, -3.0), false, (3.0, 0.0)).unwrap();
-            assert_eq!(wheel_offset((0.0, 0.0), notches, false, (0.0, 1000.0)), Some((0.0, -50.0)));
+            assert_eq!(wheel_offset((0.0, 0.0), notches, false, (0.0, 1000.0), STEP), Some((0.0, -50.0)));
         }
 
         /// A viewer for [`chain`], scrolling 1000px down from `y`.
         fn offer(moved: bool, under_pointer: bool, y: f32) -> Offer {
-            Offer { moved, under_pointer, before: (0.0, y), max: (0.0, 1000.0) }
+            Offer { moved, under_pointer, before: (0.0, y), max: (0.0, 1000.0), step: STEP }
         }
 
         /// A notch down, as Windows hands it out.
@@ -1998,7 +2022,7 @@ mod tests {
             // kept it from the page, but Avalonia's notch is vertical. The box goes back and the page under the pointer
             // takes the notch (#918).
             let notches = wheel_notches(lines(-4.0, 0.0), true, (3.0, 4.0)).unwrap();
-            let text = Offer { moved: true, under_pointer: true, before: (-100.0, 0.0), max: (819.0, 0.0) };
+            let text = Offer { moved: true, under_pointer: true, before: (-100.0, 0.0), max: (819.0, 0.0), step: STEP };
             let offers = [text, offer(false, true, -300.0), offer(false, false, -20.0)];
             assert_eq!(chain(&offers, notches, false, false), [Some((-100.0, 0.0)), Some((0.0, -350.0)), None]);
             // With Shift alone the box takes it sideways, 50px.
@@ -2013,12 +2037,12 @@ mod tests {
             // Ctrl+Shift, a notch up, over a text box at the left end of its long lines: GPUI Kit's text area couldn't
             // move it sideways and kept GPUI's step from the page all the same. The box marked the event passed on.
             let notches = wheel_notches(lines(4.0, 0.0), true, (3.0, 4.0)).unwrap();
-            let centred = Offer { moved: false, under_pointer: true, before: (0.0, 0.0), max: (819.0, 0.0) };
+            let centred = Offer { moved: false, under_pointer: true, before: (0.0, 0.0), max: (819.0, 0.0), step: STEP };
             let offers = [centred, offer(false, true, -300.0), offer(false, false, -20.0)];
             // The box can't move up and down, so the page under the pointer takes it.
             assert_eq!(chain(&offers, notches, false, true), [None, Some((0.0, -250.0)), None]);
             // A top-aligned box that scrolls up and down takes it itself, as Avalonia's notch stays vertical in it.
-            let top = Offer { moved: false, under_pointer: true, before: (0.0, -100.0), max: (819.0, 400.0) };
+            let top = Offer { moved: false, under_pointer: true, before: (0.0, -100.0), max: (819.0, 400.0), step: STEP };
             let offers = [top, offer(false, true, -300.0)];
             assert_eq!(chain(&offers, notches, false, true), [Some((0.0, -50.0)), None]);
             // Without the mark nothing moves, as a control that took the wheel keeps it.

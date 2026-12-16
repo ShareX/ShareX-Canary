@@ -196,6 +196,10 @@ pub(crate) fn drag_rectangle() -> (f32, f32) {
     }
 }
 
+/// What [`wheel_amounts`] gives at the platform's default: Windows' 3 lines and characters a notch, GPUI's 3 on X11 and
+/// Wayland, 1 on macOS.
+pub(crate) const DEFAULT_WHEEL_AMOUNT: f32 = if cfg!(any(windows, target_os = "linux", target_os = "freebsd")) { 3.0 } else { 1.0 };
+
 /// How many lines and characters GPUI scrolls per wheel notch ([`crate::wheel`]): the system's settings on Windows
 /// (`SPI_GETWHEELSCROLLLINES`, `SPI_GETWHEELSCROLLCHARS`), which GPUI multiplies a notch by; 3 on X11 and Wayland
 /// (GPUI's `SCROLL_LINES`, a `value120` of 120 included); on macOS GPUI passes AppKit's line delta through, taken as one
