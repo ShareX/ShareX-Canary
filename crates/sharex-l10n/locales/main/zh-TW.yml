@@ -795,7 +795,7 @@ main:
   MainWindow_FilesDroppedUploadDescription: "拖放到此處的檔案將由 ShareX 上傳。"
   MainWindow_FilterAll: "全部"
   MainWindow_FilterImages: "圖片"
-  MainWindow_FilterVideos: "影片"
+  MainWindow_FilterVideos: "影片與 GIF"
   MainWindow_Folder: "資料夾"
   MainWindow_ForumImage: "論壇影像"
   MainWindow_ForumLink: "論壇連結"

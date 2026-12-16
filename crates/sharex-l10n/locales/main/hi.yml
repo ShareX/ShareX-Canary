@@ -795,7 +795,7 @@ main:
   MainWindow_FilesDroppedUploadDescription: "यहाँ छोड़ी गई फ़ाइलें ShareX द्वारा अपलोड की जाएँगी।"
   MainWindow_FilterAll: "सभी"
   MainWindow_FilterImages: "छवियाँ"
-  MainWindow_FilterVideos: "वीडियो"
+  MainWindow_FilterVideos: "वीडियो और GIF"
   MainWindow_Folder: "फ़ोल्डर"
   MainWindow_ForumImage: "फ़ोरम छवि"
   MainWindow_ForumLink: "फ़ोरम लिंक"

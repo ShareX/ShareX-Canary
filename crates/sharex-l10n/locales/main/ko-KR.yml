@@ -795,7 +795,7 @@ main:
   MainWindow_FilesDroppedUploadDescription: "여기에 놓은 파일은 ShareX에서 업로드합니다."
   MainWindow_FilterAll: "모두"
   MainWindow_FilterImages: "이미지"
-  MainWindow_FilterVideos: "동영상"
+  MainWindow_FilterVideos: "동영상 및 GIF"
   MainWindow_Folder: "폴더"
   MainWindow_ForumImage: "포럼 이미지"
   MainWindow_ForumLink: "포럼 링크"

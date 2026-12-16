@@ -795,7 +795,7 @@ main:
   MainWindow_FilesDroppedUploadDescription: "سيتم رفع الملفات التي تُفلت هنا بواسطة ShareX."
   MainWindow_FilterAll: "الكل"
   MainWindow_FilterImages: "الصور"
-  MainWindow_FilterVideos: "الفيديو"
+  MainWindow_FilterVideos: "الفيديو و GIF"
   MainWindow_Folder: "المجلد"
   MainWindow_ForumImage: "صورة المنتدى"
   MainWindow_ForumLink: "رابط المنتدى"

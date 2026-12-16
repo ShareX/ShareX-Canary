@@ -795,7 +795,7 @@ main:
   MainWindow_FilesDroppedUploadDescription: "Bestanden die hier worden neergezet, worden door ShareX geüpload."
   MainWindow_FilterAll: "Alle"
   MainWindow_FilterImages: "Afbeeldingen"
-  MainWindow_FilterVideos: "Video's"
+  MainWindow_FilterVideos: "Video's en GIF's"
   MainWindow_Folder: "Map"
   MainWindow_ForumImage: "Forumafbeelding"
   MainWindow_ForumLink: "Forumlink"

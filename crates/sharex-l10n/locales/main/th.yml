@@ -795,7 +795,7 @@ main:
   MainWindow_FilesDroppedUploadDescription: "ไฟล์ที่วางที่นี่จะถูกอัปโหลดโดย ShareX"
   MainWindow_FilterAll: "ทั้งหมด"
   MainWindow_FilterImages: "รูปภาพ"
-  MainWindow_FilterVideos: "วิดีโอ"
+  MainWindow_FilterVideos: "วิดีโอและ GIF"
   MainWindow_Folder: "โฟลเดอร์"
   MainWindow_ForumImage: "Forum รูปภาพ"
   MainWindow_ForumLink: "Forum ลิงก์"

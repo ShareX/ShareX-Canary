@@ -795,7 +795,7 @@ main:
   MainWindow_FilesDroppedUploadDescription: "Перетащенные сюда файлы будут загружены с помощью ShareX."
   MainWindow_FilterAll: "Все"
   MainWindow_FilterImages: "Изображения"
-  MainWindow_FilterVideos: "Видео"
+  MainWindow_FilterVideos: "Видео и GIF"
   MainWindow_Folder: "Папка"
   MainWindow_ForumImage: "Изображение для форума"
   MainWindow_ForumLink: "Ссылка для форума"

@@ -1,5 +1,5 @@
 //! The bar above the tasks (not in the C# app, D282): a search box on the left that shows only the tasks whose name or
-//! URL holds its text, beside it the All, Images and Videos filters, and on the right the
+//! URL holds its text, beside it the All, Images and Videos & GIFs filters, and on the right the
 //! thumbnail and list view buttons and Clear. The filter applies with or without a search. Ctrl+F puts the keyboard in
 //! the search box, and Escape there clears the search, then leaves the box for the tasks.
 
@@ -44,14 +44,16 @@ pub(super) enum TaskFilter {
 }
 
 impl TaskFilter {
-    /// Whether the filter shows `task`: an image or video by its file's extension (its path, else its file name). A
-    /// capture that has no file yet holds its image, so it is an image.
+    /// Whether the filter shows `task`, by its file's extension (its path, else its file name): Images takes still
+    /// images, and Videos & GIFs takes videos and GIFs, which play as animations. A capture that has no file yet holds
+    /// its image, so it is an image.
     fn shows(self, task: &TaskItem) -> bool {
         let name = task.file_path.clone().unwrap_or_else(|| task.file_name.clone().into());
+        let gif = name.extension().is_some_and(|e| e.eq_ignore_ascii_case("gif"));
         match self {
             TaskFilter::All => true,
-            TaskFilter::Images => is_image_file(&name) || (task.file_path.is_none() && task.image.is_some()),
-            TaskFilter::Videos => is_video_file(&name),
+            TaskFilter::Images => (is_image_file(&name) && !gif) || (task.file_path.is_none() && task.image.is_some()),
+            TaskFilter::Videos => is_video_file(&name) || gif,
         }
     }
 }
@@ -241,7 +243,9 @@ impl MainWindow {
             .child(div().flex_1())
             .child(view_button("thumbnail-view", TaskViewMode::ThumbnailView, tr(m::ApplicationSettingsWindow_ThumbnailView), i::GRID, !list))
             .child(view_button("list-view", TaskViewMode::ListView, tr(m::ApplicationSettingsWindow_ListView), i::LIST_VIEW, list))
-            .child(div().w(px(1.0)).h(px(16.0)).mx(px(4.0)).bg(hsla(p.separator)))
+            // The text colour at a quarter strength: the theme's separator colour is too faint on the bar's fill in the light
+            // theme.
+            .child(div().w(px(1.0)).h(px(20.0)).mx(px(4.0)).bg(hsla(p.text.with_alpha(0x40))))
             .child(
                 bar_button("clear-tasks", clear_name, i::CLEAR_LIST, CONTROL_HEIGHT, None, has_tasks, &p)
                     .when(has_tasks, |b| b.on_click(cx.listener(|_, _, _, cx| super::clear_tasks(cx)))),
@@ -338,5 +342,13 @@ mod tests {
         assert!(!matches(&image, "", TaskFilter::Videos));
         assert!(matches(&video, "clip", TaskFilter::Videos));
         assert!(!matches(&video, "shot", TaskFilter::Videos));
+    }
+
+    #[test]
+    fn a_gif_is_with_the_videos_not_the_images() {
+        let gif = task("Discord_Hx2cNv7Qr5.GIF");
+        assert!(matches(&gif, "", TaskFilter::Videos));
+        assert!(!matches(&gif, "", TaskFilter::Images));
+        assert!(matches(&gif, "", TaskFilter::All));
     }
 }

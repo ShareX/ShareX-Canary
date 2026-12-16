@@ -795,7 +795,7 @@ main:
   MainWindow_FilesDroppedUploadDescription: "Buraya bırakılan dosyalar ShareX tarafından yüklenecektir."
   MainWindow_FilterAll: "Tümü"
   MainWindow_FilterImages: "Görüntüler"
-  MainWindow_FilterVideos: "Videolar"
+  MainWindow_FilterVideos: "Videolar ve GIF'ler"
   MainWindow_Folder: "Klasör"
   MainWindow_ForumImage: "Forum resmi"
   MainWindow_ForumLink: "Forum bağlantısı"

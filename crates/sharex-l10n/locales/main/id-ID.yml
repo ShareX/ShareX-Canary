@@ -795,7 +795,7 @@ main:
   MainWindow_FilesDroppedUploadDescription: "File yang dijatuhkan di sini akan diunggah oleh ShareX."
   MainWindow_FilterAll: "Semua"
   MainWindow_FilterImages: "Gambar"
-  MainWindow_FilterVideos: "Video"
+  MainWindow_FilterVideos: "Video & GIF"
   MainWindow_Folder: "Folder"
   MainWindow_ForumImage: "Gambar forum"
   MainWindow_ForumLink: "Tautan forum"

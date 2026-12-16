@@ -795,7 +795,7 @@ main:
   MainWindow_FilesDroppedUploadDescription: "Az ide ejtett fájlokat a ShareX feltölti."
   MainWindow_FilterAll: "Összes"
   MainWindow_FilterImages: "Képek"
-  MainWindow_FilterVideos: "Videók"
+  MainWindow_FilterVideos: "Videók és GIF-ek"
   MainWindow_Folder: "Mappa"
   MainWindow_ForumImage: "Fórumkép"
   MainWindow_ForumLink: "Fórumhivatkozás"
