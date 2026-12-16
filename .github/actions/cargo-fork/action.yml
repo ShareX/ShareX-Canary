@@ -47,4 +47,8 @@ runs:
     # A silent fall back to the toolchain's cargo fails here.
     - name: Check which cargo runs
       shell: bash
-      run: cargo --version | tee /dev/stderr | grep -q huacnlee
+      # Git Bash on Windows has no /dev/stderr.
+      run: |
+        version="$(cargo --version)"
+        echo "$version"
+        case "$version" in *huacnlee*) ;; *) exit 1 ;; esac
