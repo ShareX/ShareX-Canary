@@ -415,7 +415,6 @@ pub fn pages(cx: &App) -> Vec<Page> {
                     ],
                 )
                 .spacing(6.0),
-                spacing::card(),
                 Card::new(
                     tr(m::ApplicationSettingsWindow_Icons),
                     vec![Row::combo(
@@ -430,6 +429,7 @@ pub fn pages(cx: &App) -> Vec<Page> {
                     .min_width(130.0)],
                 )
                 .spacing(6.0),
+                spacing::card(),
             ],
         },
         Page {
