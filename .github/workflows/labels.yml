@@ -4,9 +4,9 @@ name: Labels
 # are labelled with the compositor, session, distribution and sandbox it reports.
 on:
   # Not on every push to a pull request: each run takes a runner, and the labels rarely change after opening.
-  # `pull_request`, not `pull_request_target`: since 2 December 2026 GitHub blocks `pull_request_target` in public
-  # repositories unless an Actions policy allows it, and every run failed at startup.
-  pull_request:
+  # `pull_request_target`, so a pull request from a fork gets a token that may label it; the job checks out nothing,
+  # and the labeler reads its rules from the base branch.
+  pull_request_target:
     types: [opened, reopened]
   issues:
     types: [opened, edited]
@@ -18,9 +18,7 @@ permissions:
 
 jobs:
   pull-request:
-    # A pull request from a fork gets a read-only token under `pull_request`, so it can't be labelled here: skip it
-    # rather than fail. Pull requests from branches in this repository are labelled as before.
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'pull_request_target'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/labeler@v5.0.0
