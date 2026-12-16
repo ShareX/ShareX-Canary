@@ -1,5 +1,5 @@
 //! `TaskManager.UpdateProgressUI`: while tasks upload, the average upload percentage is shown in the main window's
-//! title (`ShareX 22.4 Dev Portable - 50.6%`), on the tray icon and in its tooltip, and on the main window's taskbar
+//! title (`ShareX Rust 0.3.1 Dev Portable - 50.6%`), on the tray icon and in its tooltip, and on the main window's taskbar
 //! button. When no task uploads they go back to the plain title, the ShareX icon and no taskbar progress.
 
 use crate::state::AppState;
