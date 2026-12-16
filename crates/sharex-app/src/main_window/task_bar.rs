@@ -200,8 +200,11 @@ impl MainWindow {
                 )
             });
         let filter = self.task_bar.filter;
-        let filter_chip = |id: &'static str, value: TaskFilter, name: &'static str| {
-            chip(id, name, filter == value, &p).on_click(cx.listener(move |this, _, _, cx| this.set_filter(value, cx)))
+        // Each filter shows how many tasks it would show with the search as it is.
+        let count = |value: TaskFilter| AppState::get(cx).tasks.iter().filter(|t| matches(t, &self.task_bar.query, value)).count();
+        let counts = [count(TaskFilter::All), count(TaskFilter::Images), count(TaskFilter::Videos)];
+        let filter_chip = |id: &'static str, value: TaskFilter, name: &'static str, count: usize| {
+            chip(id, name, count, filter == value, &p).on_click(cx.listener(move |this, _, _, cx| this.set_filter(value, cx)))
         };
         let view_button = |id: &'static str, mode: TaskViewMode, name: &'static str, key: &'static str, active: bool| {
             bar_button(id, name, key, CONTROL_HEIGHT, Some(active), true, &p)
@@ -231,9 +234,9 @@ impl MainWindow {
                     .flex()
                     .items_center()
                     .gap(px(4.0))
-                    .child(filter_chip("filter-all", TaskFilter::All, tr(m::MainWindow_FilterAll)))
-                    .child(filter_chip("filter-images", TaskFilter::Images, tr(m::MainWindow_FilterImages)))
-                    .child(filter_chip("filter-videos", TaskFilter::Videos, tr(m::MainWindow_FilterVideos))),
+                    .child(filter_chip("filter-all", TaskFilter::All, tr(m::MainWindow_FilterAll), counts[0]))
+                    .child(filter_chip("filter-images", TaskFilter::Images, tr(m::MainWindow_FilterImages), counts[1]))
+                    .child(filter_chip("filter-videos", TaskFilter::Videos, tr(m::MainWindow_FilterVideos), counts[2])),
             )
             .child(div().flex_1())
             .child(view_button("thumbnail-view", TaskViewMode::ThumbnailView, tr(m::ApplicationSettingsWindow_ThumbnailView), i::GRID, !list))
@@ -274,8 +277,9 @@ fn bar_button(id: &'static str, name: &'static str, key: &'static str, size: f32
     sharex_ui::focus::tab_stop(button, enabled, p)
 }
 
-/// A filter of the bar: a button with its name and the view buttons' corners, on (an accent tint and border) for the filter that applies.
-fn chip(id: &'static str, name: &'static str, on: bool, p: &Palette) -> gpui::Stateful<gpui::Div> {
+/// A filter of the bar: a button with its name, followed by how many tasks it shows unless that is none, and the view
+/// buttons' corners; on (an accent tint and border) for the filter that applies.
+fn chip(id: &'static str, name: &'static str, count: usize, on: bool, p: &Palette) -> gpui::Stateful<gpui::Div> {
     let hover = hsla(p.control_background_hover);
     let mut a11y = sharex_ui::a11y::ControlA11y::button(name);
     a11y.toggled = Some(on);
@@ -298,7 +302,8 @@ fn chip(id: &'static str, name: &'static str, on: bool, p: &Palette) -> gpui::St
                 d.border_color(hover).text_color(hsla(p.text_secondary)).hover(move |s| s.bg(hover))
             }
         })
-        .child(name);
+        .child(name)
+        .when(count > 0, |d| d.child(div().ml(px(6.0)).opacity(0.65).child(count.to_string())));
     sharex_ui::focus::tab_stop(chip, true, p)
 }
 
