@@ -39,3 +39,15 @@ APIKeysLocal.cs
 APIKeysLocal.env
 ResXManager.config.xml
 .claude/skills
+
+# Personal configs and history (API keys, tokens, upload history) must never be committed.
+# Files already tracked stay tracked; JSON is allowed only in the fixture, asset and docs folders below.
+*.json
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+!crates/*/assets/**/*.json
+!crates/*/tests/**/*.json
+!crates/*/src/**/testdata/**/*.json
+!docs/**/*.json
