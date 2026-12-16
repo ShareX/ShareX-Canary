@@ -167,8 +167,8 @@ impl MainWindow {
             .flex()
             .items_center()
             .gap(px(2.0))
-            // The toolbar fill of the title bar and the navigation, so the bar stands apart from the tasks under it.
-            .bg(hsla(p.background_toolbar))
+            // The fill behind a task's thumbnail, so the bar stands apart from the tasks under it.
+            .bg(hsla(p.background_panel))
             .scaled_border_b(1.0)
             .border_color(hsla(p.separator))
             .child(search_box)
