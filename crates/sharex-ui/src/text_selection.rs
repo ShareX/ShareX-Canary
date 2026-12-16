@@ -48,6 +48,13 @@ pub fn kit_selection(p: &Palette) -> Hsla {
     Hsla { a: 1.0, ..hsla(p.accent_start) }
 }
 
+/// The colour GPUI Kit's theme `caret` takes: the text's, as Avalonia's `TextBox` draws its caret in its foreground
+/// when `CaretBrush` isn't set (ShareX sets none). The kit's own caret stays dark in the dark theme, where it can't
+/// be seen on a dark box.
+pub fn kit_caret(p: &Palette) -> Hsla {
+    hsla(p.text)
+}
+
 /// The colour of selected text: `ShareX.Brush.Accent.Foreground`.
 pub fn selected_text(p: &Palette) -> Hsla {
     hsla(p.accent_foreground)
@@ -63,14 +70,19 @@ fn decorations(range: Range<usize>, shows: bool, colour: Hsla) -> Vec<TextDecora
     vec![TextDecoration::new(range, HighlightStyle { color: Some(colour), ..Default::default() })]
 }
 
-/// Writes the accent into GPUI Kit's theme when it differs, which redraws every window.
+/// Writes the accent ([`kit_selection`]) and the caret colour ([`kit_caret`]) into GPUI Kit's theme when they differ,
+/// which redraws every window.
 fn sync_kit_selection(cx: &mut App) {
     let (Some(theme), true) = (cx.try_global::<Theme>(), cx.has_global::<gpui::component::Theme>()) else {
         return;
     };
-    let selection = kit_selection(&theme.palette);
-    if gpui::component::Theme::global(cx).selection != selection {
-        gpui::component::Theme::update(cx, |kit| kit.selection = selection);
+    let (selection, caret) = (kit_selection(&theme.palette), kit_caret(&theme.palette));
+    let kit = gpui::component::Theme::global(cx);
+    if kit.selection != selection || kit.caret != caret {
+        gpui::component::Theme::update(cx, |kit| {
+            kit.selection = selection;
+            kit.caret = caret;
+        });
     }
 }
 
@@ -190,6 +202,13 @@ mod tests {
             assert_eq!(bytes(kit_selection(&p)), [0x09, 0xAA, 0xFF, 0xFF], "{kind:?}");
             assert_eq!(bytes(selected_text(&p)), [0x11, 0x11, 0x11, 0xFF], "{kind:?}");
         }
+    }
+
+    #[test]
+    fn the_caret_is_the_text_colour() {
+        // Light on the dark theme's boxes, dark on the light theme's: #D8DADB and #4E4E4E.
+        assert_eq!(bytes(kit_caret(&Palette::get(ThemeKind::Dark))), [0xD8, 0xDA, 0xDB, 0xFF]);
+        assert_eq!(bytes(kit_caret(&Palette::get(ThemeKind::Light))), [0x4E, 0x4E, 0x4E, 0xFF]);
     }
 
     #[test]
