@@ -235,7 +235,7 @@ impl MainWindow {
                     .min_w(px(20.0))
                     .h(px(18.0))
                     .px(px(6.0))
-                    .rounded(px(9.0))
+                    .rounded(px(4.0))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -292,7 +292,7 @@ fn bar_button(id: &'static str, name: &'static str, key: &'static str, size: f32
     sharex_ui::focus::tab_stop(button, enabled, p)
 }
 
-/// A filter of the bar: a pill with its name, on (an accent tint and border) for the filter that applies.
+/// A filter of the bar: a button with its name and the view buttons' corners, on (an accent tint and border) for the filter that applies.
 fn chip(id: &'static str, name: &'static str, on: bool, p: &Palette) -> gpui::Stateful<gpui::Div> {
     let hover = hsla(p.control_background_hover);
     let mut a11y = sharex_ui::a11y::ControlA11y::button(name);
@@ -302,7 +302,7 @@ fn chip(id: &'static str, name: &'static str, on: bool, p: &Palette) -> gpui::St
         .flex_none()
         .h(px(24.0))
         .px(px(10.0))
-        .rounded(px(12.0))
+        .rounded(px(4.0))
         .flex()
         .items_center()
         .scaled_border(1.0)
