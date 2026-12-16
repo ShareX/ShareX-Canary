@@ -24,8 +24,9 @@ GLOBAL_FILES = {
     ".github/workflows/rust.yml",
     "scripts/legacy.rev",
     "scripts/fetch-legacy.sh",
+    "crates/profile_dirs.rs",
 }
-GLOBAL_DIRS = (".cargo/", ".github/scripts/")
+GLOBAL_DIRS = (".cargo/", ".github/scripts/", ".github/actions/")
 
 
 def run(*args: str) -> str:

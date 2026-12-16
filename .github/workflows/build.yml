@@ -156,6 +156,10 @@ jobs:
           toolchain: stable
           targets: ${{ matrix.target }}
 
+      - uses: ./.github/actions/cargo-fork
+        with:
+          cache: ${{ needs.prepare.outputs.is_tag != 'true' }}
+
       - name: Configure lld-link linker
         shell: pwsh
         run: |
@@ -185,8 +189,11 @@ jobs:
       - if: needs.prepare.outputs.is_tag != 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          prefix-key: v2-release-${{ matrix.target }}-${{ needs.prepare.outputs.profile }}
+          prefix-key: v3-release-${{ matrix.target }}-${{ needs.prepare.outputs.profile }}
           save-if: false
+          # The fork builds in ~/.cargo/targets; ./target only gets the executables.
+          cache-targets: false
+          cache-directories: ~/.cargo/targets/shared-deps
 
       - name: Set API keys
         shell: pwsh
@@ -389,6 +396,10 @@ jobs:
           toolchain: stable
           targets: ${{ matrix.target }}
 
+      - uses: ./.github/actions/cargo-fork
+        with:
+          cache: ${{ needs.prepare.outputs.is_tag != 'true' }}
+
       # As on Windows: a release tag builds without caches.
       - name: Cache ONNX Runtime binaries
         if: needs.prepare.outputs.is_tag != 'true'
@@ -402,8 +413,11 @@ jobs:
       - if: needs.prepare.outputs.is_tag != 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          prefix-key: v2-release-${{ matrix.target }}-${{ needs.prepare.outputs.profile }}
+          prefix-key: v3-release-${{ matrix.target }}-${{ needs.prepare.outputs.profile }}
           save-if: false
+          # The fork builds in ~/.cargo/targets; ./target only gets the executables.
+          cache-targets: false
+          cache-directories: ~/.cargo/targets/shared-deps
 
       - name: Set API keys
         shell: pwsh
@@ -540,6 +554,10 @@ jobs:
           toolchain: stable
           targets: ${{ steps.target.outputs.target }}
 
+      - uses: ./.github/actions/cargo-fork
+        with:
+          cache: ${{ needs.prepare.outputs.is_tag != 'true' }}
+
       # As on Windows: a release tag builds without caches.
       - name: Cache ONNX Runtime binaries
         if: needs.prepare.outputs.is_tag != 'true'
@@ -553,8 +571,11 @@ jobs:
       - if: needs.prepare.outputs.is_tag != 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          prefix-key: v2-release-${{ steps.target.outputs.target }}-${{ needs.prepare.outputs.profile }}
+          prefix-key: v3-release-${{ steps.target.outputs.target }}-${{ needs.prepare.outputs.profile }}
           save-if: false
+          # The fork builds in ~/.cargo/targets; ./target only gets the executables.
+          cache-targets: false
+          cache-directories: ~/.cargo/targets/shared-deps
 
       - name: Set API keys
         shell: pwsh
