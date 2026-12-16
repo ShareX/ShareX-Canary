@@ -14,7 +14,6 @@ use sharex_core::TaskViewMode;
 use sharex_icons::app as i;
 use sharex_l10n::{main as m, tr};
 use sharex_theme::Palette;
-use sharex_ui::border::ScaledBorder;
 use sharex_ui::text_undo::SetText as _;
 use sharex_ui::tooltip::TooltipExt as _;
 use sharex_ui::{hsla, icon, Theme};
@@ -167,12 +166,11 @@ impl MainWindow {
             .flex()
             .items_center()
             .gap(px(2.0))
-            .scaled_border_b(1.0)
-            .border_color(hsla(p.separator))
             .child(search_box)
             .child(div().flex_1())
             .child(view_button("thumbnail-view", TaskViewMode::ThumbnailView, tr(m::ApplicationSettingsWindow_ThumbnailView), i::GRID, !list))
             .child(view_button("list-view", TaskViewMode::ListView, tr(m::ApplicationSettingsWindow_ListView), i::LIST_VIEW, list))
+            .child(div().w(px(1.0)).h(px(16.0)).mx(px(4.0)).bg(hsla(p.separator)))
             .child(
                 bar_button("clear-tasks", clear_name, i::CLEAR_LIST, CONTROL_HEIGHT, None, has_tasks, &p)
                     .when(has_tasks, |b| b.on_click(cx.listener(|_, _, _, cx| super::clear_tasks(cx)))),
