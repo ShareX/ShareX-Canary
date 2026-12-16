@@ -1,5 +1,5 @@
-//! Times flattening a four-layer document at a few sizes, and three Image menu transforms, the same work
-//! `scripts/photo-editor-parity`'s `bench` mode times in C#: `cargo run --release -p sharex-photo-editor --example bench_compositor`.
+//! Times flattening a four-layer document at a few sizes, and three Image menu transforms:
+//! `cargo run --release -p sharex-photo-editor --example bench_compositor`.
 
 use std::time::Instant;
 

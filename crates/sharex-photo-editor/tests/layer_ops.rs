@@ -1,5 +1,5 @@
-//! Painting onto and erasing pixel layers against the C# `LayerOps` and `BlendModes`: every case of
-//! `Cases.LayerOpsCases` in `scripts/photo-editor-parity/Program.cs`, compared with `tests/golden/layer_ops.bin`.
+//! Painting onto and erasing pixel layers against the C# `LayerOps` and `BlendModes`: every case compared with
+//! `tests/golden/layer_ops.bin`, which the C# core wrote.
 
 mod common;
 

@@ -1,5 +1,5 @@
-//! Times what the first tools do per event on a 1920 x 1080 document, as `scripts/photo-editor-parity`'s
-//! `bench tools` mode does in C#: `cargo run --release -p sharex-photo-editor --example bench_tools`.
+//! Times what the first tools do per event on a 1920 x 1080 document:
+//! `cargo run --release -p sharex-photo-editor --example bench_tools`.
 
 use std::time::Instant;
 

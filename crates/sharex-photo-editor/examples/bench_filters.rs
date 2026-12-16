@@ -1,5 +1,5 @@
 //! Times every filter of the Filter menu at its defaults on a 1920 x 1080 layer, and the conversion a library smart
-//! filter adds, as `scripts/photo-editor-parity`'s `bench filters` mode does in C#: `cargo run --release -p sharex-photo-editor --example bench_filters`.
+//! filter adds: `cargo run --release -p sharex-photo-editor --example bench_filters`.
 
 use std::hint::black_box;
 use std::time::Instant;

@@ -1,5 +1,5 @@
-//! The compositor against the C# one: every case of `Cases.Compositor` in `scripts/photo-editor-parity/Program.cs`,
-//! compared with `tests/golden/compositor.bin`.
+//! The compositor against the C# one: every case compared with `tests/golden/compositor.bin`, which the C# core
+//! wrote.
 
 mod common;
 

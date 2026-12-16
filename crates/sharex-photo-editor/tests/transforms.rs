@@ -1,5 +1,5 @@
-//! The Image menu's transforms against the C# core: `Part4.Cases` in `scripts/photo-editor-parity/Part4.cs`,
-//! compared with `tests/golden/transforms.bin` (pixels, masks) and `transforms.txt` (geometry and items).
+//! The Image menu's transforms against the C# core: every case compared with `tests/golden/transforms.bin` (pixels,
+//! masks) and `transforms.txt` (geometry and items), which C# wrote.
 
 mod common;
 
@@ -29,7 +29,7 @@ fn m(v: &Matrix) -> String {
     v.values.iter().map(|&x| f(x)).collect::<Vec<_>>().join(",")
 }
 
-/// `Part4.Build`.
+/// The test document every case starts from.
 fn build() -> PhotoDocument {
     let mut doc = PhotoDocument::with_options(W, H, 72.0, false, None);
     doc.title = "Test".into();
@@ -86,7 +86,7 @@ fn add_pixmap(images: &mut Images, name: String, pixmap: &Pixmap) {
     images.insert(name, (pixmap.width() as i32, pixmap.height() as i32, pixmap.data().to_vec()));
 }
 
-/// `Part4.Write`.
+/// Adds a case's images and text, as C# wrote them.
 fn write(images: &mut Images, s: &mut String, name: &str, doc: &PhotoDocument) {
     writeln!(s, "## {name}\ndoc {}x{} res={}", doc.width(), doc.height(), f(doc.resolution)).unwrap();
     for layer in doc.root().descendants() {
@@ -153,7 +153,7 @@ fn case(images: &mut Images, s: &mut String, name: &str, transform: impl FnOnce(
     write(images, s, name, &doc);
 }
 
-/// `Part4.LargeCase`: a 64 x 44 document with a background and one smaller pixel layer.
+/// A large case: a 64 x 44 document with a background and one smaller pixel layer.
 fn large_case(images: &mut Images, s: &mut String, name: &str, transform: impl FnOnce(&mut PhotoDocument)) {
     let mut doc = PhotoDocument::with_options(64, 44, 72.0, false, None);
     doc.title = "Test".into();

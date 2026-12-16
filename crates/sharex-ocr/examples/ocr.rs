@@ -1,4 +1,4 @@
-//! Prints what the engine reads in an image, in the C# runner's format (`scripts/ocr-parity`).
+//! Prints what the engine reads in an image.
 //! Usage: `cargo run --release -p sharex-ocr --example ocr -- <models folder> <image>`
 
 use std::time::Instant;

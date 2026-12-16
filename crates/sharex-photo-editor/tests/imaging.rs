@@ -1,5 +1,5 @@
 //! Parity tests for the imaging port's first part (PE-03 part 1): `ColorMath`, `ColorLut`, `ImageOps` and `MaskOps`,
-//! against what `scripts/photo-editor-parity/Part7.cs` writes from the C# code.
+//! against goldens written from the C# core.
 //!
 //! Text goldens are compared token by token: integers exactly, floats (written as `f` and their bits) within a
 //! number of ULPs per case, which the test prints.
@@ -124,7 +124,7 @@ fn color_lut_matches_csharp() {
     compare_text("imaging_lut.txt", &s, &|_| EXACT);
 }
 
-/// `Part7.PathCase`.
+/// The test path of a case, by index.
 fn path_case(index: i32) -> SkPath {
     let mut p = PathBuilder::new();
     match index {
@@ -219,7 +219,7 @@ fn pt(p: sharex_photo_editor::Point) -> String {
     format!("{},{}", p.x, p.y)
 }
 
-/// What `Part7.OpsCases` writes: the images, the masks (by name) and the text.
+/// What C# wrote for the operation cases: the images, the masks (by name) and the text.
 fn ops_cases() -> (HashMap<String, Pixmap>, HashMap<String, Mask>, String) {
     let mut images = HashMap::new();
     let mut masks = HashMap::new();

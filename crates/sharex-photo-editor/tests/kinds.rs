@@ -1,6 +1,5 @@
-//! Fill, frame and smart object layers, layer styles and adjustment settings against the C# core:
-//! `Part3.RenderCases` and `AdjustmentCases` in `scripts/photo-editor-parity/Part3.cs`, compared with
-//! `tests/golden/kinds.bin` and `adjustments.txt`.
+//! Fill, frame and smart object layers, layer styles and adjustment settings against the C# core: rendered and
+//! described here, compared with `tests/golden/kinds.bin` and `adjustments.txt`, which C# wrote.
 
 mod common;
 
@@ -63,7 +62,7 @@ fn styled(set: impl Fn(&mut LayerStyle)) -> Layer {
     shape
 }
 
-/// A one-pixel-high tile: the first row of a pattern two pixels high (`Fixtures.Row`).
+/// A one-pixel-high tile: the first row of a pattern two pixels high.
 fn row(kind: i32, w: i32) -> Pixmap {
     let mut p = Pixmap::new(w as u32, 1).unwrap();
     for x in 0..w {

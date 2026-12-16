@@ -209,19 +209,17 @@ only antialiasing of identical shapes.
 ### At 125% and 150% on a 100% display (Windows)
 
 Neither app has a scale setting of its own on Windows: GPUI and Avalonia both take the scale from `GetDpiForWindow` and
-`GetDpiForMonitor` (`AVALONIA_GLOBAL_SCALE_FACTOR` is read on X11 only). `SHAREX_DEBUG_SCALE_FACTOR` makes one process
-see every display at another scale without changing the system's settings: a debug build of the Rust app reads it
-(`crates/sharex-ui/src/sys/windows_scale.rs`), and the C# app reads it through a .NET startup hook:
+`GetDpiForMonitor` (`AVALONIA_GLOBAL_SCALE_FACTOR` is read on X11 only). `SHAREX_DEBUG_SCALE_FACTOR` makes the Rust
+app see every display at another scale without changing the system's settings: a debug build reads it
+(`crates/sharex-ui/src/sys/windows_scale.rs`):
 
 ```sh
-dotnet build scripts/scale-override -c Release -o %TEMP%\scale-override
 set SHAREX_DEBUG_SCALE_FACTOR=1.25
 target\debug\sharex.exe -portable -multi ...
-set DOTNET_STARTUP_HOOKS=%TEMP%\scale-override\ScaleOverride.dll
-ShareX.exe -portable -multi ...
 ```
 
-Both write the same three answers over the start of `GetDpiForWindow`, `GetDpiForMonitor` and
+The repository no longer has a way to force the C# app to that scale; compare it on a display really set to it. The
+override writes three answers over the start of `GetDpiForWindow`, `GetDpiForMonitor` and
 `AdjustWindowRectExForDpi`, in that process only (x86-64). The client area is then laid out, rounded and drawn as on a
 real display at that scale; compare client areas (`PrintWindow` with `PW_CLIENTONLY`). The frame Windows draws round a
 window stays at the real scale (16 x 39 at 100% where 125% would be 18 x 47 and 150% 22 x 56), and so do the system's

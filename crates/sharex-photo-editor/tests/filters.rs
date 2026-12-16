@@ -1,6 +1,6 @@
 //! Parity tests for the imaging port's third part (PE-03 part 3): the Filter menu, `SmartFilterFactory` and smart
-//! objects drawn through their filters, against what `scripts/photo-editor-parity/Part9.cs` writes from the C# code.
-//! Every filter run is read from `filters_cases.txt`, which C# writes, so both sides run the same ones.
+//! objects drawn through their filters, against goldens written from the C# core. Every filter run is read from
+//! `filters_cases.txt`, which C# wrote, so both sides run the same ones.
 
 mod common;
 
@@ -41,7 +41,7 @@ fn by_id(id: &str) -> &'static filters::FilterDefinition {
     filters::find(id).unwrap_or_else(|| panic!("no filter {id}"))
 }
 
-/// The smart filters `Part9.Write` makes, in its order.
+/// The smart filters C# made for the goldens, in its order.
 fn made() -> Vec<SmartFilter> {
     let blur = by_id("Blur|Gaussian Blur");
     let mut v = blur.defaults();
