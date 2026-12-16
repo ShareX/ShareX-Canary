@@ -256,6 +256,66 @@ fn a_clean_exit_does_not_overwrite_a_newer_update_staged_while_running() {
     assert_eq!(pending.attempts, 0);
 }
 
+/// A command (a hotkey's `sharex -RectangleRegion`) given while ShareX runs must not try the waiting version, and
+/// the restart that follows must.
+#[test]
+fn a_command_beside_a_running_sharex_leaves_the_slots_alone() {
+    let root = root("beside");
+    let store = SlotStore::new(root.clone());
+    let started = root.join("started");
+    let release = root.join("release");
+    // With no argument the program stays until it is released; with one it is a command and ends at once.
+    let body = format!(
+        "if [ $# -eq 0 ]; then touch '{}'; while [ ! -e '{}' ]; do sleep 0.05; done; fi\nexit 0",
+        started.display(),
+        release.display()
+    );
+    slot_with_program(&store, Slot::A, &program(&body));
+    let mut running = Command::new(LAUNCHER)
+        .env("SHAREX_SLOT_ROOT", &root)
+        .env("SHAREX_TEST_OUTPUT", root.join("running.txt"))
+        .spawn()
+        .expect("the launcher runs");
+    for _ in 0..200 {
+        if started.exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(started.exists(), "the program of slot A runs");
+
+    let new = program("exit 0");
+    let archive = tarball(&new);
+    let (manifest, artifact) = manifest_for(&new, &archive);
+    stage_into_inactive_slot(&store, &manifest, &artifact, &archive).expect("the payload is staged");
+
+    let output = root.join("command.txt");
+    let result = run_launcher(&root, &["-RectangleRegion"], &output);
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    let text = std::fs::read_to_string(&output).expect("the command ran");
+    assert!(text.contains(&format!("slot={}", Slot::A.directory())), "{text}");
+    let state = store.load().expect("the state is read");
+    assert_eq!(state.active, Slot::A);
+    assert_eq!(state.pending.expect("the version still waits").attempts, 0);
+
+    // The restart is started while the old ShareX is still there, waits for it and then tries the new version.
+    let output = root.join("restart.txt");
+    let mut restart = Command::new(LAUNCHER)
+        .env("SHAREX_SLOT_ROOT", &root)
+        .env("SHAREX_TEST_OUTPUT", &output)
+        .args(["-restart-after", "1"])
+        .spawn()
+        .expect("the launcher runs");
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert!(!output.exists(), "the restart waits for the running ShareX");
+    std::fs::write(&release, "").expect("the running program is released");
+    assert!(running.wait().expect("the first launcher ends").success());
+    assert!(restart.wait().expect("the restart ends").success());
+    let text = std::fs::read_to_string(&output).expect("the new version ran");
+    assert!(text.contains(&format!("slot={}", Slot::B.directory())), "{text}");
+    assert_eq!(store.load().expect("the state is read").active, Slot::B);
+}
+
 #[test]
 #[cfg(target_os = "linux")]
 fn an_install_under_the_local_folder_keeps_the_slots_in_the_data_folder() {

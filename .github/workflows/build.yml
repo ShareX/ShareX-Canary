@@ -567,7 +567,7 @@ jobs:
           # A release tag builds without the Dev flag (main_window::DEV); every other build keeps it.
           SHAREX_DEV: ${{ needs.prepare.outputs.is_tag == 'true' && 'false' || 'true' }}
         run: |
-          cargo build --profile "${{ needs.prepare.outputs.profile }}" --target "${{ steps.target.outputs.target }}" -p sharex -p sharex-trigger -p sharex-native-messaging-host --locked
+          cargo build --profile "${{ needs.prepare.outputs.profile }}" --target "${{ steps.target.outputs.target }}" -p sharex -p sharex-launcher -p sharex-trigger -p sharex-native-messaging-host --locked
 
       - name: Install Linux packaging tools
         run: |
@@ -632,9 +632,11 @@ jobs:
             "$RUNNER_TEMP/tar-extract/ShareX-${ver}-linux-${arch}/install.sh"
           "$RUNNER_TEMP/local/bin/sharex" --version
           "$RUNNER_TEMP/local/bin/sharex-trigger" --version
-          test -x "$RUNNER_TEMP/local/lib/sharex/app/ffmpeg"
-          test -f "$RUNNER_TEMP/local/lib/sharex/app/Licenses/FFmpeg_license.txt"
-          "$RUNNER_TEMP/local/lib/sharex/app/ffmpeg" -version >/dev/null
+          # A user's install runs from the launcher's slots (beside the launcher for a PREFIX outside ~/.local).
+          test -x "$RUNNER_TEMP/local/lib/sharex/app/sharex-launcher"
+          test -x "$RUNNER_TEMP/local/lib/sharex/app/slot_a/ffmpeg"
+          test -f "$RUNNER_TEMP/local/lib/sharex/app/slot_a/Licenses/FFmpeg_license.txt"
+          "$RUNNER_TEMP/local/lib/sharex/app/slot_a/ffmpeg" -version >/dev/null
 
           if command -v apt-get >/dev/null 2>&1; then
             sudo apt-get install -yq "$RUNNER_TEMP/package/ShareX-${ver}-linux-${arch}.deb"

@@ -19,8 +19,15 @@
 pub mod sys;
 
 use sharex_updater::error::Result;
-use sharex_updater::slots::{digest_of_file, Slot, SlotStore};
+use sharex_updater::error::UpdaterError;
+use sharex_updater::slots::{digest_of_file, Slot, SlotState, SlotStore};
+use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
+
+/// Locked in the slot root for as long as a ShareX that the launcher started is running.
+const RUNNING_LOCK: &str = "running.lock";
+/// The slot that ShareX is running from, next to the lock (a locked file can't be read on Windows).
+const RUNNING_SLOT: &str = "running.slot";
 
 /// The name of the environment variable that holds the path of the launcher.
 ///
@@ -82,7 +89,16 @@ pub fn launch(root: &Path, launcher: &Path, arguments: &[String]) -> Result<Laun
     sharex_updater::sys::create_dir_all_with_mode(root, sharex_updater::sys::PRIVATE_DIR)?;
 
     let store = SlotStore::new(root.to_path_buf());
+
+    // Only the first launcher tries a waiting version and tidies the slots. While it runs, every other start
+    // (`sharex -RectangleRegion` from a hotkey) is a command for the running ShareX: it runs the same program and
+    // leaves the state alone, or a command that ends well at once would promote a version nobody has tried, and
+    // the tidying would delete the slot ShareX is running from.
+    let lock = running_lock(root, arguments)?;
     let mut state = store.load()?;
+    if lock.is_none() {
+        return launch_beside(&store, &state, launcher, root, arguments);
+    }
 
     // The slot that is left over from the last promotion is taken away now: the program that may still have
     // been running from it is gone by now. A failure here is not a reason to fail the start: on Windows a
@@ -123,6 +139,9 @@ pub fn launch(root: &Path, launcher: &Path, arguments: &[String]) -> Result<Laun
     // program be signed by the same publisher as itself.
     sys::check_signed_like_launcher(launcher, &executable)?;
 
+    std::fs::write(root.join(RUNNING_SLOT), slot.directory())
+        .map_err(|error| UpdaterError::Io(format!("noting the running slot: {error}")))?;
+
     // The program is started in the folder of its executable (the slot root or nested app folder), with the
     // launcher as its anchor.
     let environment = child_environment(launcher, root, slot);
@@ -149,6 +168,68 @@ pub fn launch(root: &Path, launcher: &Path, arguments: &[String]) -> Result<Laun
         version,
         exe_path: executable,
         healthy,
+        code,
+    })
+}
+
+/// The lock of the running ShareX, or `None` when another launcher holds it.
+///
+/// A restarting ShareX (`-restart-after <pid>`) is started while the old one is still there, so it waits for the lock
+/// and is then the first launcher, which is what starts a staged version.
+fn running_lock(root: &Path, arguments: &[String]) -> Result<Option<File>> {
+    let failed = |error: std::io::Error| UpdaterError::Io(format!("locking {}: {error}", root.display()));
+    let file = File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(root.join(RUNNING_LOCK))
+        .map_err(failed)?;
+    let restarting = arguments
+        .iter()
+        .any(|argument| argument.trim_start_matches(['-', '/']).eq_ignore_ascii_case("restart-after"));
+    if restarting {
+        file.lock().map_err(failed)?;
+        return Ok(Some(file));
+    }
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(error)) => Err(failed(error)),
+    }
+}
+
+/// Starts the program of the running slot next to the running ShareX, changing nothing in the slots.
+fn launch_beside(
+    store: &SlotStore,
+    state: &SlotState,
+    launcher: &Path,
+    root: &Path,
+    arguments: &[String],
+) -> Result<Launch> {
+    let running = std::fs::read_to_string(root.join(RUNNING_SLOT)).unwrap_or_default();
+    let slot = [Slot::A, Slot::B]
+        .into_iter()
+        .find(|slot| slot.directory() == running.trim())
+        .unwrap_or(state.active);
+    let (version, expected, exe_rel_path) = match &state.pending {
+        Some(pending) if pending.slot == slot => {
+            (pending.version.clone(), Some(pending.exe_sha256), pending.exe_rel_path.clone())
+        }
+        _ => (state.active_version.clone(), state.active_sha256, state.active_exe_rel_path.clone()),
+    };
+    // A first start has no digest yet; the first launcher records it.
+    let executable = match expected {
+        Some(digest) => store.verify_executable_at(slot, exe_rel_path.as_deref(), &digest)?,
+        None => store.resolve_executable(slot, exe_rel_path.as_deref())?,
+    };
+    sys::check_signed_like_launcher(launcher, &executable)?;
+    let working_dir = executable.parent().unwrap_or(root);
+    let code = sys::run(&executable, arguments, working_dir, &child_environment(launcher, root, slot))?;
+    Ok(Launch {
+        slot,
+        version,
+        exe_path: executable,
+        healthy: code == 0,
         code,
     })
 }
