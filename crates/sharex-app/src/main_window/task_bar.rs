@@ -1,5 +1,5 @@
 //! The bar above the tasks (not in the C# app, D282): a search box on the left that shows only the tasks whose name or
-//! URL holds its text, beside it the number of tasks shown and the All, Images and Videos filters, and on the right the
+//! URL holds its text, beside it the All, Images and Videos filters, and on the right the
 //! thumbnail and list view buttons and Clear. The filter applies with or without a search. Ctrl+F puts the keyboard in
 //! the search box, and Escape there clears the search, then leaves the box for the tasks.
 
@@ -199,7 +199,6 @@ impl MainWindow {
                         })),
                 )
             });
-        let shown = self.shown_indices(cx).len();
         let filter = self.task_bar.filter;
         let filter_chip = |id: &'static str, value: TaskFilter, name: &'static str| {
             chip(id, name, filter == value, &p).on_click(cx.listener(move |this, _, _, cx| this.set_filter(value, cx)))
@@ -226,26 +225,9 @@ impl MainWindow {
             .scaled_border_b(1.0)
             .border_color(hsla(p.separator))
             .child(search_box)
-            // The number of tasks shown, then the filters.
             .child(
                 div()
-                    .flex_none()
                     .ml(px(8.0))
-                    .mr(px(6.0))
-                    .min_w(px(20.0))
-                    .h(px(18.0))
-                    .px(px(6.0))
-                    .rounded(px(4.0))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .bg(hsla(p.control_background_hover))
-                    .text_size(px(11.0))
-                    .text_color(hsla(p.text_secondary))
-                    .child(shown.to_string()),
-            )
-            .child(
-                div()
                     .flex()
                     .items_center()
                     .gap(px(4.0))
@@ -312,7 +294,8 @@ fn chip(id: &'static str, name: &'static str, on: bool, p: &Palette) -> gpui::St
             if on {
                 d.bg(hsla(p.accent_start.with_alpha(0x38))).border_color(hsla(p.accent_border)).text_color(hsla(p.text))
             } else {
-                d.border_color(hsla(p.control_border)).text_color(hsla(p.text_secondary)).hover(move |s| s.bg(hover))
+                // A soft outline, the hover fill's colour, rather than the near-black control border.
+                d.border_color(hover).text_color(hsla(p.text_secondary)).hover(move |s| s.bg(hover))
             }
         })
         .child(name);
