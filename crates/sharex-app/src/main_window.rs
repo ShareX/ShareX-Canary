@@ -1195,7 +1195,7 @@ impl Render for MainWindow {
             self.sync_preview(window, cx);
         }
         self.sync_tasks(window, cx);
-        let task_bar = self.task_bar(cx);
+        let task_bar = self.task_bar(window, cx);
         let content = self.task_area(window, cx);
         let list_drag = cx.entity();
         let task_area_menu = self.task_area_menu.clone();
