@@ -323,6 +323,18 @@ impl TaskSettings {
             .image_editor_options = options.clone();
     }
 
+    /// The Photo editor settings stored in the tools settings (`ToolsSettings.PhotoEditorOptions`), `None` when the
+    /// editor hasn't saved any yet.
+    pub fn photo_editor_options(&self) -> Option<super::photo_editor::EditorSettings> {
+        self.tools_settings.as_ref().and_then(|t| t.photo_editor_options.clone())
+    }
+
+    pub fn set_photo_editor_options(&mut self, options: &super::photo_editor::EditorSettings) {
+        self.tools_settings
+            .get_or_insert_with(TaskSettingsTools::default)
+            .photo_editor_options = Some(options.clone());
+    }
+
     pub fn set_pin_to_screen_options(&mut self, options: &PinToScreenOptions) {
         self.tools_settings
             .get_or_insert_with(TaskSettingsTools::default)
@@ -1438,6 +1450,10 @@ pub struct TaskSettingsTools {
     pub video_thumbnail_options: VideoThumbnailOptions,
     #[serde(deserialize_with = "null_as_default")]
     pub video_converter_options: VideoConverterOptions,
+    /// The Photo editor's preferences, shortcuts and layout (the C# app keeps them in `PhotoEditor.json`); `None` until
+    /// the editor first saves them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub photo_editor_options: Option<super::photo_editor::EditorSettings>,
     #[serde(flatten)]
     pub other: Other,
 }

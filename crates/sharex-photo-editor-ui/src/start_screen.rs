@@ -278,7 +278,7 @@ pub(crate) fn render(view: &mut PhotoEditorWindow, window: &mut gpui::Window, cx
     )
     .on_click(cx.listener(|v, _, window, cx| {
         v.settings.recent_tiles = !v.settings.recent_tiles;
-        v.save_settings(window);
+        v.save_settings(window, cx);
         v.refresh_start_screen();
         cx.notify();
     }));
@@ -286,7 +286,7 @@ pub(crate) fn render(view: &mut PhotoEditorWindow, window: &mut gpui::Window, cx
         // `ClearRecentFiles`.
         d.on_click(cx.listener(|v, _, window, cx| {
             v.settings.recent_files.clear();
-            v.save_settings(window);
+            v.save_settings(window, cx);
             v.refresh_start_screen();
             cx.notify();
         }))
