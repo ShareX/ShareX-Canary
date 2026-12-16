@@ -36,8 +36,8 @@ const DEFAULT_WIDTHS: [f32; 6] = [150.0, 65.0, 125.0, 80.0, 55.0, 70.0];
 const COLUMN_COUNT: usize = DEFAULT_WIDTHS.len();
 /// `Border.task-list-header` is 24px high; 28px here for a little more room. A 1px separator runs along the bottom.
 const HEADER_HEIGHT: f32 = 28.0;
-/// `Border.task-row`.
-const ROW_HEIGHT: f32 = 22.0;
+/// `Border.task-row` is 22px high; 25px here for a little more room.
+const ROW_HEIGHT: f32 = 25.0;
 /// `TextBlock.task-header` and `TextBlock.task-cell`: 12px with 4px padding on both sides.
 const CELL_FONT_SIZE: f32 = 12.0;
 const CELL_PADDING: f32 = 4.0;
