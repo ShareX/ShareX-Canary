@@ -464,6 +464,15 @@ fn closing(window: &mut Window, cx: &mut App) -> bool {
 }
 
 /// `Close()`: the caption's close button and Escape, as the system's close does it ([`closing`]).
+/// The maximize button's tooltip names what a click does now: Restore while the window is maximized, else Maximize.
+fn maximize_tip(maximized: bool) -> sharex_l10n::Key {
+    if maximized {
+        m::MainWindow_Restore
+    } else {
+        m::MainWindow_Maximize
+    }
+}
+
 fn close(window: &mut Window, cx: &mut App) {
     if closing(window, cx) {
         window.remove_window();
@@ -790,7 +799,8 @@ impl MainWindow {
                     .child(div().mt(px(-1.0)).text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD).text_color(hsla(p.text)).child(crate::progress_ui::shown_title(cx))),
             )
             .child(
-                // `ToolTip.Tip="{Binding ThemeToggleText}"`: the only caption button with a tooltip.
+                // `ToolTip.Tip="{Binding ThemeToggleText}"`. ShareX gives the other caption buttons no tooltip; here each
+                // has one, as their glyphs alone don't say what they do (D286).
                 caption("theme-toggle", tr(if is_dark { m::ApplicationSettingsWindow_Dark } else { m::ApplicationSettingsWindow_Light }), None)
                     .button_tip(tr(if is_dark { m::ApplicationSettingsWindow_Dark } else { m::ApplicationSettingsWindow_Light }))
                     .hover(move |s| s.bg(hover))
@@ -799,6 +809,7 @@ impl MainWindow {
             )
             .child(
                 caption("topmost", tr(m::MainWindow_AlwaysOnTop), None)
+                    .button_tip(tr(m::MainWindow_AlwaysOnTop))
                     .hover(move |s| s.bg(hover))
                     .child(sharex_ui::controls::button_icon(if self.topmost { i::CAPTION_UNPIN } else { i::CAPTION_PIN }, 16.0, false, true, &p))
                     .on_click(cx.listener(|v, _, window, cx| {
@@ -812,18 +823,21 @@ impl MainWindow {
             .when(show_caption_buttons, |d| {
                 d.child(
                     caption("minimize", tr(m::MainWindow_Minimize), Some(WindowControlArea::Min))
+                        .button_tip(tr(m::MainWindow_Minimize))
                         .hover(move |s| s.bg(hover))
                         .child(sharex_ui::controls::button_icon(i::CAPTION_MINIMIZE, 16.0, false, true, &p))
                         .on_click(|_, window, _| window.minimize_window()),
                 )
                 .child(
                     caption("maximize", tr(m::MainWindow_MaximizeOrRestore), Some(WindowControlArea::Max))
+                        .button_tip(tr(maximize_tip(maximized)))
                         .hover(move |s| s.bg(hover))
                         .child(sharex_ui::controls::button_icon(if maximized { i::CAPTION_RESTORE } else { i::CAPTION_MAXIMIZE }, 16.0, false, true, &p))
                         .on_click(|_, window, _| window.zoom_window()),
                 )
                 .child(
                     caption("close", tr(m::ActionsToolbarWindow_Close), Some(WindowControlArea::Close))
+                        .button_tip(tr(m::ActionsToolbarWindow_Close))
                         .when(!maximized, |d| d.rounded_tr(px(7.0)))
                         .hover(|s| s.bg(hsla(sharex_theme::Rgba8::rgb(0xC42B1C))))
                         // ShareX sets `Foreground="White"` on the hovered button, but Fluent's content presenter setter
@@ -1431,6 +1445,18 @@ mod title_tests {
         assert!(is_dev(Some("")));
         assert!(is_dev(Some("true")));
         assert!(!is_dev(Some("false")));
+    }
+}
+
+#[cfg(test)]
+mod caption_tests {
+    use super::maximize_tip;
+    use sharex_l10n::{main as m, tr};
+
+    #[test]
+    fn the_maximize_tip_follows_the_window_state() {
+        assert_eq!(tr(maximize_tip(false)), tr(m::MainWindow_Maximize));
+        assert_eq!(tr(maximize_tip(true)), tr(m::MainWindow_Restore));
     }
 }
 
