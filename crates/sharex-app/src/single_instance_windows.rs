@@ -130,7 +130,7 @@ fn a_failed_open_is_tried_again_by_the_next_request() {
                 show(cx);
                 cx.spawn(async move |cx| {
                     turns(20).await;
-                    cx.update(&show);
+                    cx.update(show);
                 })
                 .detach();
             }),

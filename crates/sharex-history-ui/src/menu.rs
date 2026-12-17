@@ -262,7 +262,7 @@ pub(crate) fn context_menu(view: &HistoryView, cx: &mut Context<HistoryView>) ->
     // An item that runs `f` on the view.
     let act = |label: &'static str, icon: &'static str, gesture: Option<&'static str>, f: fn(&mut HistoryView, &mut Window, &mut Context<HistoryView>)| {
         let w = weak.clone();
-        let e = FlyoutEntry::item(label, icon, move |cx| with_view(&w, cx, move |v, window, cx| f(v, window, cx)));
+        let e = FlyoutEntry::item(label, icon, move |cx| with_view(&w, cx, f));
         match gesture {
             Some(g) => e.gesture(g),
             None => e,

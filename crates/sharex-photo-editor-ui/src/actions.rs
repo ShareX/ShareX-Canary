@@ -188,8 +188,8 @@ impl PhotoEditorWindow {
         if crate::doc_commands::ports(id) {
             return crate::doc_commands::can_execute(id, self.active_doc());
         }
-        if id.starts_with("window.panel.") {
-            return crate::dock::title(&id["window.panel.".len()..]).is_some();
+        if let Some(panel) = id.strip_prefix("window.panel.") {
+            return crate::dock::title(panel).is_some();
         }
         if crate::adjustment_editor::dialog_kind(id).is_some() || crate::filter_commands::filter_for_id(id).is_some() {
             return self.active_doc().is_some();

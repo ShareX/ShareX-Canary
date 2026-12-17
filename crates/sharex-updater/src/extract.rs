@@ -320,7 +320,7 @@ fn write_entry<R: Read>(
         )));
     }
     let digest = Digest::from_bytes(writer.hasher.finalize().into());
-    if &digest != &expected.sha256 {
+    if digest != expected.sha256 {
         return Err(UpdaterError::Digest(format!(
             "{} hashes to {digest}, the manifest says {}",
             expected.path, expected.sha256

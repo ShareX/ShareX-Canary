@@ -1269,7 +1269,7 @@ impl HistoryView {
         let p = Theme::get(cx).palette.clone();
         let items: Vec<SharedString> = self.search_suggestions().into_iter().map(SharedString::from).collect();
         // The `AutoCompleteBox` gets the process names as strings, so they are SemiBold `TextBlock`s in `ListBoxItem`s.
-        let list = sharex_ui::form::suggestion_list(
+        sharex_ui::form::suggestion_list(
             "search-suggestions",
             items.clone(),
             self.search_selected.unwrap_or(usize::MAX),
@@ -1282,8 +1282,7 @@ impl HistoryView {
                 }
                 this.close_search(cx);
             }),
-        );
-        list
+        )
     }
 
     fn header(&self, width: f32, cx: &mut Context<Self>) -> impl IntoElement + use<> {
