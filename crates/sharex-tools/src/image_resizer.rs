@@ -513,13 +513,18 @@ pub(crate) fn mitchell_kernel(x: f32) -> f32 {
 /// `floor(position) - 1` to `floor(position) + 2`, clamped into `size`, weights normalised to 1. `position`
 /// is in source pixels, pixel centres at whole numbers, as Skia's rectangle sampling works.
 pub(crate) fn sample_taps(position: f32, size: u32) -> ([u32; 4], [f32; 4]) {
+    sample_taps_with(mitchell_kernel, position, size)
+}
+
+/// [`sample_taps`] with another four-tap `kernel`; the weights are normalised to 1 the same way.
+pub(crate) fn sample_taps_with(kernel: fn(f32) -> f32, position: f32, size: u32) -> ([u32; 4], [f32; 4]) {
     let base = position.floor();
     let fraction = position - base;
     let mut taps = [0_u32; 4];
     let mut weights = [0.0_f32; 4];
     let mut total = 0.0;
     for (k, (tap, weight)) in taps.iter_mut().zip(weights.iter_mut()).enumerate() {
-        *weight = mitchell_kernel(k as f32 - 1.0 - fraction);
+        *weight = kernel(k as f32 - 1.0 - fraction);
         *tap = (base as i64 - 1 + k as i64).clamp(0, i64::from(size) - 1) as u32;
         total += *weight;
     }
