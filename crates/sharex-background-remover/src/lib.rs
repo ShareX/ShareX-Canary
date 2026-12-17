@@ -19,6 +19,10 @@ use ort::value::Tensor;
 
 use pixels::Premul;
 
+/// The largest model input prepared, in pixels: background removal models take 1024 x 1024 or so, and the input is
+/// held several times over (premultiplied, resized, as a tensor) in floats.
+const MAX_INPUT_PIXELS: usize = 8192 * 8192;
+
 /// A model file in the models folder (`BackgroundRemovalModel`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Model {
@@ -193,6 +197,11 @@ fn run_model(session: &mut Session, source: &RgbaImage) -> anyhow::Result<Remova
     let input = session.inputs().first().ok_or_else(|| anyhow!("The ONNX model does not expose an input tensor."))?;
     let dimensions: Vec<i64> = input.dtype().tensor_shape().map(|s| s.iter().copied().collect()).unwrap_or_default();
     let (width, height, channels_last) = pixels::input_shape(&dimensions);
+    // A model in the models folder may declare any input size; one no real model has would be allocated as it is,
+    // several times over, and abort the app instead of failing the removal.
+    if width.saturating_mul(height) > MAX_INPUT_PIXELS {
+        bail!("The ONNX model asks for an input of {width} x {height} pixels, more than this app can prepare.");
+    }
 
     let phase = Instant::now();
     let premul = Premul::from_rgba(source);

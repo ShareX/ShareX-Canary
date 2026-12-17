@@ -47,7 +47,12 @@ impl TextRecognizer {
         characters.extend(dictionary);
         characters.push(" ".to_owned());
         let shape = config.list("image_shape");
-        let dimension = |i: usize, default: usize| if shape.len() == 3 { shape[i].parse().unwrap_or(default) } else { default };
+        // A damaged configuration in the models folder keeps the default: a height of 0 made the line crops' widths
+        // `clamp(1, 0)` (a panic), and a huge one asked for more memory than there is.
+        let dimension = |i: usize, default: usize| {
+            let value = if shape.len() == 3 { shape[i].parse().unwrap_or(default) } else { default };
+            if (1..=MAX_INPUT_WIDTH).contains(&value) { value } else { default }
+        };
         let session = Session::builder(environment)?.commit_from_file(crate::model_path(model_folder)?)?;
         Ok(Self { session, input_height: dimension(1, 48), min_input_width: dimension(2, 320), characters })
     }
