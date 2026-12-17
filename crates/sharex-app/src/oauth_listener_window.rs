@@ -23,7 +23,7 @@ use crate::migration_report::dialog_button;
 const WIDTH: f32 = 500.0;
 const GUESSED_HEIGHT: f32 = 160.0;
 
-/// The open window: [`OAuthListenerWindow::finish`] closes it once the sign-in has ended.
+/// The open window: [`Waiting::finish`] closes it once the sign-in has ended.
 pub struct Waiting {
     /// The window once it has opened (GPUI opens it asynchronously).
     handle: Rc<Cell<Option<WindowHandle<OAuthListenerWindow>>>>,

@@ -732,7 +732,7 @@ fn build(id: SharedString, text: SharedString, on_click: Option<ClickAction>, ex
         // the next frame still counts. Any press first forgets an earlier press on this text (capture phase, before the
         // text's own press listeners), so a release over it after a press elsewhere neither opens a link nor the flyout.
         .child({
-            let (state, layout) = (state.clone(), layout.clone());
+            let (state, layout) = (state.clone(), layout);
             gpui::canvas(
                 |_, _, _| {},
                 move |_, _, window, _| {

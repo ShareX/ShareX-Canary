@@ -347,7 +347,7 @@ pub fn capture(kind: CaptureKind, task: TaskSettings, auto_hide: bool, cx: &mut 
         if let Some(left) = cx.update(crate::tray_menu::time_to_leave) {
             cx.background_executor().timer(left).await;
         }
-        let _ = cx.update(|cx| {
+        cx.update(|cx| {
             let overlay = opens_overlay(kind, cx);
             run_capture(kind, task, hide, cx);
             if auto_hide_notification {
@@ -860,7 +860,7 @@ pub fn open_image_beautifier(path: Option<std::path::PathBuf>, task: TaskSetting
                 if let Ok(Ok(Some(paths))) = receiver.await
                     && let Some(path) = paths.into_iter().next()
                 {
-                    let _ = cx.update(|cx| open(path, cx));
+                    cx.update(|cx| open(path, cx));
                 }
             })
             .detach();
@@ -912,7 +912,7 @@ pub fn transparent_region_from_menu(task: TaskSettings, hide: bool, cx: &mut App
         if hidden {
             cx.background_executor().timer(Duration::from_millis(250)).await;
         }
-        let _ = cx.update(|cx| transparent_region_in(task, hidden, cx));
+        cx.update(|cx| transparent_region_in(task, hidden, cx));
     })
     .detach();
 }
@@ -955,7 +955,7 @@ fn transparent_region_in(task: TaskSettings, restore_main_window: bool, cx: &mut
             if let Some(left) = cx.update(crate::tray_menu::time_to_leave) {
                 cx.background_executor().timer(left).await;
             }
-            let _ = cx.update(|cx| {
+            cx.update(|cx| {
                 let screenshot = sharex_capture::capture_all_with_cursor(show_cursor).map(|mut s| {
                     if hdr {
                         s.correct_hdr();

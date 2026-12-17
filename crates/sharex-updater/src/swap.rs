@@ -13,7 +13,7 @@
 use crate::error::{Result, UpdaterError};
 use crate::extract::{self, ArchiveFormat, Budget};
 use crate::manifest::{Artifact, Digest, ReleaseManifest};
-use crate::slots::{Slot, SlotState, SlotStore};
+use crate::slots::{Slot, SlotStore};
 use crate::sys;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -350,14 +350,6 @@ fn unique_suffix() -> String {
     format!("{stamp}-{count}")
 }
 
-/// The digest of the program of the active slot.
-///
-/// The launcher uses this to know what the program of a slot must hash to. It is `None` for a root that the
-/// updater never wrote.
-pub fn active_digest(state: &SlotState) -> Option<Digest> {
-    state.active_sha256
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -463,7 +455,7 @@ mod tests {
         let archive = tarball(&[(sys::slot_executable_name(), program)]);
         let (manifest, artifact) = manifest_with(vec![program_file(program)], &archive);
 
-        let mut other = artifact.clone();
+        let mut other = artifact;
         other.sha256 = digest(b"something else");
         let error = stage_into_inactive_slot(&store, &manifest, &other, &archive)
             .expect_err("the payload is not the one the manifest says");
@@ -525,7 +517,7 @@ mod tests {
         assert_eq!(std::fs::read(&path).expect("the installer is read"), installer);
 
         // An installer that is not the one the manifest says is not written.
-        let mut other = artifact.clone();
+        let mut other = artifact;
         other.sha256 = digest(b"something else");
         let error = prepare_windows_installer(&folder, &manifest, &other, installer)
             .expect_err("the installer is not the one the manifest says");

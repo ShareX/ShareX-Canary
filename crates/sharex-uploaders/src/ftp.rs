@@ -470,7 +470,7 @@ mod tests {
     fn urls_without_a_home_path_use_the_host_without_ftp_dot() {
         let a = account("ftp.example.com", "", "shots");
         assert_eq!(a.uri_path("a b.png", Some("shots")).unwrap(), "http://example.com/shots/a%20b.png");
-        let mut b = a.clone();
+        let mut b = a;
         b.http_home_path_auto_add_sub_folder_path = false;
         assert_eq!(b.uri_path("a.png", Some("shots")).unwrap(), "http://example.com/a.png");
         b.browser_protocol = BrowserProtocol::https;
@@ -481,7 +481,7 @@ mod tests {
     fn urls_with_a_home_path_keep_its_port_and_add_the_sub_folder() {
         let a = account("ftp.example.com", "files.example.com:8080/pub", "shots");
         assert_eq!(a.uri_path("a.png", Some("shots")).unwrap(), "http://files.example.com:8080/pub/shots/a.png");
-        let mut b = a.clone();
+        let mut b = a;
         b.http_home_path_auto_add_sub_folder_path = false;
         assert_eq!(b.uri_path("a.png", Some("shots")).unwrap(), "http://files.example.com:8080/pub/a.png");
         // No directory: the path starts at the root.
@@ -493,7 +493,7 @@ mod tests {
     fn a_home_path_query_that_ends_with_equals_takes_the_path_as_its_value() {
         let a = account("h", "example.com/view?file=", "shots");
         assert_eq!(a.uri_path("a.png", Some("shots")).unwrap(), "http://example.com/view?file=/shots/a.png");
-        let mut b = a.clone();
+        let mut b = a;
         b.http_home_path_auto_add_sub_folder_path = false;
         assert_eq!(b.uri_path("a.png", Some("shots")).unwrap(), "http://example.com/view?file=a.png");
         // A query that does not end with "=" stays where it is and the path grows before it.

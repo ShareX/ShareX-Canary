@@ -318,6 +318,7 @@ image_effects:
   ImageEffectsConfirmationWindow_Title: "ShareX - Konfirmasi"
   ImageEffectsConfirmationWindow_Yes: "Ya"
   ImageEffectsWindow_Add_effect: "Tambah efek"
+  ImageEffectsWindow_Apply_failed: "Gagal menerapkan efek."
   ImageEffectsWindow_Cancel: "Batal"
   ImageEffectsWindow_Clear_confirmation: "Hapus semua efek dari prasetel yang dipilih?"
   ImageEffectsWindow_Clear_effects: "Bersihkan Efek"

@@ -318,6 +318,7 @@ image_effects:
   ImageEffectsConfirmationWindow_Title: "ShareX – Bekräftelse"
   ImageEffectsConfirmationWindow_Yes: "Ja"
   ImageEffectsWindow_Add_effect: "Lägg till effekt"
+  ImageEffectsWindow_Apply_failed: "Det gick inte att tillämpa effekterna."
   ImageEffectsWindow_Cancel: "Avbryt"
   ImageEffectsWindow_Clear_confirmation: "Rensa alla effekter från den valda förinställningen?"
   ImageEffectsWindow_Clear_effects: "Rensa effekter"

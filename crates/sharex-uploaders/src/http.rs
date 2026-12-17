@@ -870,6 +870,15 @@ struct ClientProxy {
     resolver: Option<Ipv6ProxyResolver>,
 }
 
+/// The crypto provider of every TLS connection the uploaders make (SMTP, FTPS, https proxies).
+///
+/// rustls 0.23.48 deprecated its *ring* provider for lacking post-quantum key exchange; the default one, aws-lc-rs,
+/// needs CMake and NASM to build on Windows. Kept in one place so that move is a one-line change.
+pub fn tls_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    #[allow(deprecated)]
+    Arc::new(rustls::crypto::ring::default_provider())
+}
+
 /// The roots an https proxy's certificate is checked against: the web roots, as for an upload
 /// target's (ureq's own). Tests put their own authority here.
 fn proxy_tls_config() -> Arc<rustls::ClientConfig> {
@@ -1798,7 +1807,7 @@ mod tests {
         params.subject_alt_names = vec![rcgen::SanType::IpAddress("127.0.0.1".parse().unwrap())];
         let key = rcgen::KeyPair::generate().unwrap();
         let cert = params.self_signed(&key).unwrap();
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = super::tls_provider();
         let server = rustls::ServerConfig::builder_with_provider(provider.clone())
             .with_safe_default_protocol_versions()
             .unwrap()
@@ -1941,7 +1950,7 @@ mod tests {
             for cert in rustls::pki_types::CertificateDer::pem_file_iter(&ca).unwrap() {
                 roots.add(cert.unwrap()).unwrap();
             }
-            let provider = Arc::new(rustls::crypto::ring::default_provider());
+            let provider = super::tls_provider();
             let config = rustls::ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions().unwrap().with_root_certificates(roots).with_no_client_auth();
             PROXY_TLS.with(|c| *c.borrow_mut() = Some(Arc::new(config)));
         }

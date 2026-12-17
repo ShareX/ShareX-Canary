@@ -175,7 +175,7 @@ impl ErrorWindow {
             .items_center()
             .gap(px(10.0))
             .child(
-                crate::tool_style::header_icon_tile(i::WARNING, &p),
+                crate::tool_style::header_icon_tile(i::WARNING, p),
             )
             .child(
                 div()

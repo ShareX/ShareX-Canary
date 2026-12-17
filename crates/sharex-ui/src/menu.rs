@@ -305,7 +305,7 @@ impl RenderOnce for Menu {
                     let dismiss = self.on_dismiss.clone();
                     let group = SharedString::from(format!("menu-item-{i}"));
                     let hover_icon = enabled.then(|| (group.clone(), p.accent_foreground));
-                    crate::a11y::MenuItemA11y::new(label.clone(), None, None, gesture.clone(), false)
+                    crate::a11y::MenuItemA11y::new(label, None, None, gesture.clone(), false)
                         .apply(div().id(i))
                         .group(group.clone())
                         .mx(px(item_mx))
@@ -368,7 +368,7 @@ impl RenderOnce for Menu {
                         .child(icon_column(icon_key, text, Some((group.clone(), p.accent_foreground)), is_open))
                         .child(div().flex_1().child(label))
                         .when_some(columns.gesture, |d, width| d.child(div().ml(px(GESTURE_MARGIN)).min_w(px(width))))
-                        .child(chevron_column(Some((crate::flyout::ChevronState::of(true, is_open), group.clone()))));
+                        .child(chevron_column(Some((crate::flyout::ChevronState::of(true, is_open), group))));
                     let mut wrapper = div().relative().child(row);
                     if is_open {
                         // The submenu is a layer of its own (it places itself, [`Menu`]'s render): its top-left at the
@@ -502,7 +502,7 @@ mod tests {
     fn a_trimmed_item_keeps_the_end_of_its_label(cx: &mut gpui::TestAppContext) {
         cx.update(|cx| cx.set_global(Theme::new(sharex_theme::ThemeKind::Dark)));
         let path = format!("C:\\{}\\image.png", "folder\\".repeat(20));
-        let entries = vec![MenuEntry::item(None, path.clone(), None::<&str>, |_, _| {}).text_block_header(300.0)];
+        let entries = vec![MenuEntry::item(None, path, None::<&str>, |_, _| {}).text_block_header(300.0)];
         let window = cx.open_window(gpui::size(px(800.0), px(300.0)), move |_, _| Host { entries, at: gpui::point(px(10.0), px(10.0)), closed: Rc::default() });
         let mut cx = gpui::VisualTestContext::from_window(window.into(), cx);
         cx.update(|window, cx| window.draw(cx).clear(cx));

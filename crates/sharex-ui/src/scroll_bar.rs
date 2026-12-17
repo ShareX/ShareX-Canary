@@ -1060,7 +1060,7 @@ fn open_menu(state: &Entity<BarState>, i: usize, o: Orientation, handle: Rc<dyn 
             }
         })
         .collect();
-    let close = weak.clone();
+    let close = weak;
     let menu = cx.new(|_| FlyoutMenu::menu_flyout("scroll-bar-menu", move |_| entries.clone(), move |_, cx| close_menu(&close, view, cx)).focused(0));
     menu.update(cx, |menu, cx| menu.take_focus(window, cx));
     state.update(cx, |s, _| s.menu = Some((position, menu)));

@@ -51,7 +51,7 @@ global-hotkey = "0.11"
 fancy-regex = "0.14"
 async-channel = "2"
 # Watch folders: `FileSystemWatcher`'s created-file events (ReadDirectoryChangesW, inotify, FSEvents/kqueue).
-notify = "8"
+notify = "9"
 indexmap = "2"
 # The toast's line breaks, UAX #14 as Avalonia's `LineBreakEnumerator` finds them. Already built for cosmic-text and
 # GPUI Kit, so no new crate.

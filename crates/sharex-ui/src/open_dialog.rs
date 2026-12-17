@@ -209,7 +209,7 @@ mod tests {
         let file = here.join(format!("sharex-ui-start-folder-{}.txt", std::process::id()));
         std::fs::write(&file, b"x").unwrap();
         assert_eq!(existing_folder(&file), None);
-        assert_eq!(folder_of(&file), Some(here.clone()));
+        assert_eq!(folder_of(&file), Some(here));
         std::fs::remove_file(&file).unwrap();
     }
 

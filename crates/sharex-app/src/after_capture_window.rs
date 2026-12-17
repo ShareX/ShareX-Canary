@@ -281,7 +281,7 @@ fn destination_valid(name: &str, config: &UploadersConfig) -> bool {
     }
 }
 
-/// `GetCustomDestinationLabel`: "Custom [name]" with the task's custom uploader when it overrides it
+/// `GetCustomDestinationLabel`: "Custom \[name\]" with the task's custom uploader when it overrides it
 /// (`BetweenOrDefault`), else the selected one, or the destination's own label when there is none.
 fn custom_label(index: i32, task: &TaskSettings, config: &UploadersConfig, fallback: &str) -> String {
     let count = config.custom_uploaders_list.len() as i32;
@@ -631,7 +631,7 @@ impl AfterCaptureWindow {
             .items_center()
             .gap(px(10.0))
             .child(
-                crate::tool_style::header_icon_tile(i::IMAGE, &p),
+                crate::tool_style::header_icon_tile(i::IMAGE, p),
             )
             .child(
                 div()

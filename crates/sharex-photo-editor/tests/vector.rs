@@ -46,7 +46,7 @@ fn produce() -> String {
         s += &format!("{} anchor={anchor} segment={segment} sub={sub}\n", p(q));
     }
 
-    let mut inserted = path.clone();
+    let mut inserted = path;
     inserted.insert_anchor(0, 0, 0.3);
     inserted.insert_anchor(0, 2, 0.5);
     inserted.insert_anchor(0, 4, 0.25);

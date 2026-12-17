@@ -2,6 +2,8 @@
 //! (`ShareX/ShareX#8868`, `R008 §3.10`, ported from `XerahS.CLI/Commands/RouteCommand.cs`).
 //!
 //! Usage:
+//!
+//! ```text
 //!   sharex instance list
 //!   sharex instance add <uploader> <name>
 //!   sharex instance duplicate <source> [new-name]
@@ -13,6 +15,7 @@
 //!   sharex route explain [--as-file] <file>
 //!   sharex route migrate [--apply | --repair-hotkeys]
 //!   sharex upload [--as-file] [--explain] [--instance <name-or-id> | --uploader <target>] <file>
+//! ```
 
 use sharex_core::AppPaths;
 use sharex_core::settings::{self, ApplicationConfig, HotkeysConfig};

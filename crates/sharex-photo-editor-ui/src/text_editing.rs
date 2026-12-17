@@ -696,7 +696,7 @@ mod tests {
         assert_eq!(before.active, Some(background));
         // The panels are drawn with the old focus, which goes back afterwards.
         let after = LayerFocus::of(&doc);
-        let live = before.clone().swap_into(&mut doc);
+        let live = before.swap_into(&mut doc);
         assert_eq!(doc.active_layer, Some(background));
         live.swap_into(&mut doc);
         assert_eq!(LayerFocus::of(&doc), after);
@@ -768,7 +768,7 @@ mod tests {
         assert!(freeze.tab(&doc, &view).is_none());
         // Also when the Layers panel isn't drawn meanwhile (Channels picked in its group, then Layers): the tabs, drawn
         // every frame, see the dock change.
-        let freeze = PanelFreeze::new(&doc, id, before.clone(), view.clone());
+        let freeze = PanelFreeze::new(&doc, id, before, view.clone());
         assert!(freeze.tab(&doc, &other).is_none());
         assert!(freeze.shown(&doc, &view).is_none());
     }
@@ -877,7 +877,7 @@ mod tests {
         // #1293: the footer runs the commands without ending the editing first. Its trash deletes the new layer itself
         // (Background stays), and the panels show the layers as they are from then on.
         let (mut doc, background, id, before) = new_type_layer();
-        let freeze = PanelFreeze::new(&doc, id, before.clone(), ViewMark::default());
+        let freeze = PanelFreeze::new(&doc, id, before, ViewMark::default());
         doc.delete_layers();
         assert!(doc.find_layer(id).is_none());
         assert_eq!(doc.active_layer, Some(background));

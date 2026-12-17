@@ -354,7 +354,7 @@ pub fn pick(options: ScreenColorPickerOptions, cx: &mut App, done: impl FnOnce(O
     // copy is taken a moment later (C# waits 250ms before a pick from the Color picker window).
     cx.spawn(async move |cx| {
         cx.background_executor().timer(CAPTURE_DELAY).await;
-        let _ = cx.update(move |cx| {
+        cx.update(move |cx| {
             if let Err((e, done)) = try_open(options, done, cx) {
                 log::error!("screen color picker: {e:#}");
                 cx.default_global::<PickerOpen>().0 = false;

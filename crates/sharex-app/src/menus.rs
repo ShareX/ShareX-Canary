@@ -82,9 +82,9 @@ pub fn navigation(cx: &App) -> Vec<NavSection> {
         v.push(menu(tr(m::MainMenuBuilder_AfterUploadTasks), i::AFTER_UPLOAD_TASKS, after_upload_menu));
         v.push(menu(tr(m::MainMenuBuilder_Destinations), i::DESTINATIONS, destinations_menu));
     }
-    v.push(command(tr(m::MainMenuBuilder_ApplicationSettings), i::SETTINGS, |cx| crate::app_settings::open(cx)));
-    v.push(command(tr(m::MainMenuBuilder_TaskSettings), i::SLIDERS, |cx| crate::task_settings::open_default(cx)));
-    v.push(command(tr(m::MainMenuBuilder_HotkeySettings), i::KEYBOARD, |cx| crate::hotkey_settings::open(cx)));
+    v.push(command(tr(m::MainMenuBuilder_ApplicationSettings), i::SETTINGS, crate::app_settings::open));
+    v.push(command(tr(m::MainMenuBuilder_TaskSettings), i::SLIDERS, crate::task_settings::open_default));
+    v.push(command(tr(m::MainMenuBuilder_HotkeySettings), i::KEYBOARD, crate::hotkey_settings::open));
     if uploader_settings {
         v.push(command(tr(m::MainMenuBuilder_DestinationSettings), i::DESTINATION_SETTINGS, |cx: &mut App| crate::destination_settings::open(cx)));
         v.push(command(tr(m::MainMenuBuilder_CustomUploaderSettings), i::CUSTOM_UPLOADER_SETTINGS, |cx: &mut App| crate::custom_uploader_settings::open(cx)));
@@ -262,7 +262,7 @@ fn workflow_entries(hotkeys: &[sharex_core::settings::HotkeySettings], only_edit
     if !items.is_empty() {
         items.push(FlyoutEntry::Separator);
     }
-    items.push(FlyoutEntry::item(tr(m::MainMenuBuilder_AddWorkflowsFromHotkeySettings), i::KEYBOARD, |cx| crate::hotkey_settings::open(cx)));
+    items.push(FlyoutEntry::item(tr(m::MainMenuBuilder_AddWorkflowsFromHotkeySettings), i::KEYBOARD, crate::hotkey_settings::open));
     items
 }
 
@@ -714,7 +714,7 @@ pub fn destination_entries(cx: &App, binding: &DestinationBinding, with_settings
     let mut items: Vec<FlyoutEntry> = model.sections.iter().map(|s| section_entry(binding, s, accent_text)).collect();
     if with_settings_item {
         items.push(FlyoutEntry::Separator);
-        items.push(FlyoutEntry::item(model.settings_item, i::DESTINATION_SETTINGS, |cx| crate::destination_settings::open(cx)));
+        items.push(FlyoutEntry::item(model.settings_item, i::DESTINATION_SETTINGS, crate::destination_settings::open));
     }
     items
 }
@@ -875,17 +875,17 @@ pub fn tray_menu(cx: &App) -> Vec<FlyoutEntry> {
         v.push(FlyoutEntry::parent(tr(m::MainMenuBuilder_Destinations), i::DESTINATIONS, destinations_menu));
     }
     v.push(FlyoutEntry::Separator);
-    v.push(FlyoutEntry::item(tr(m::MainMenuBuilder_ApplicationSettings), i::SETTINGS, |cx| crate::app_settings::open(cx)));
-    v.push(FlyoutEntry::item(tr(m::MainMenuBuilder_TaskSettings), i::SLIDERS, |cx| crate::task_settings::open_default(cx)));
-    v.push(FlyoutEntry::item(tr(m::MainMenuBuilder_HotkeySettings), i::KEYBOARD, |cx| crate::hotkey_settings::open(cx)));
+    v.push(FlyoutEntry::item(tr(m::MainMenuBuilder_ApplicationSettings), i::SETTINGS, crate::app_settings::open));
+    v.push(FlyoutEntry::item(tr(m::MainMenuBuilder_TaskSettings), i::SLIDERS, crate::task_settings::open_default));
+    v.push(FlyoutEntry::item(tr(m::MainMenuBuilder_HotkeySettings), i::KEYBOARD, crate::hotkey_settings::open));
     v.push(FlyoutEntry::item(
         if hotkeys_disabled { tr(m::MainMenuBuilder_EnableHotkeys) } else { tr(m::MainMenuBuilder_DisableHotkeys) },
         if hotkeys_disabled { i::KEYBOARD } else { i::KEYBOARD_OFF },
         job(HotkeyType::DisableHotkeys),
     ));
     if uploader_settings {
-        v.push(FlyoutEntry::item(tr(m::MainMenuBuilder_DestinationSettings), i::DESTINATION_SETTINGS, |cx| crate::destination_settings::open(cx)));
-        v.push(FlyoutEntry::item(tr(m::MainMenuBuilder_CustomUploaderSettings), i::CUSTOM_UPLOADER_SETTINGS, |cx| crate::custom_uploader_settings::open(cx)));
+        v.push(FlyoutEntry::item(tr(m::MainMenuBuilder_DestinationSettings), i::DESTINATION_SETTINGS, crate::destination_settings::open));
+        v.push(FlyoutEntry::item(tr(m::MainMenuBuilder_CustomUploaderSettings), i::CUSTOM_UPLOADER_SETTINGS, crate::custom_uploader_settings::open));
     }
     v.push(FlyoutEntry::Separator);
     v.push(FlyoutEntry::item(tr(m::MainMenuBuilder_ScreenshotsFolder), i::SCREENSHOTS_FOLDER, job(HotkeyType::OpenScreenshotsFolder)));

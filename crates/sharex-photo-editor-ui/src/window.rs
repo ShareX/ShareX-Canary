@@ -876,7 +876,6 @@ impl PhotoEditorWindow {
                     gpui::canvas(
                         |_, _, _| (),
                         move |_, _, window, _| {
-                            let hover = hover.clone();
                             window.on_mouse_event(move |e: &MouseMoveEvent, phase, window, cx| {
                                 if phase == gpui::DispatchPhase::Bubble {
                                     let _ = hover.update(cx, |v, cx| {
@@ -1061,7 +1060,7 @@ pub fn caption_button(id: &'static str, tip: &'static str, path: &str, area: Win
 pub fn access_text(text: &str) -> (String, Option<usize>) {
     let mut shown = String::with_capacity(text.len());
     let mut key = None;
-    let mut chars = text.chars().peekable();
+    let mut chars = text.chars();
     while let Some(c) = chars.next() {
         if c == '_' {
             match chars.next() {
@@ -1814,7 +1813,6 @@ impl Render for PhotoEditorWindow {
                     gpui::canvas(
                         |_, _, _| (),
                         move |_, _, window, _| {
-                            let view = view.clone();
                             window.on_mouse_event(move |e: &MouseMoveEvent, phase, window, cx| {
                                 if phase == gpui::DispatchPhase::Bubble {
                                     let _ = view.update(cx, |v, cx| v.on_pan_move(e, window, cx));
@@ -1834,7 +1832,7 @@ impl Render for PhotoEditorWindow {
                 gpui::canvas(
                     |_, _, _| (),
                     move |_, _, window, _| {
-                        let (moved, released, pressed, menu) = (view.clone(), view.clone(), view.clone(), view.clone());
+                        let (moved, released, pressed, menu) = (view.clone(), view.clone(), view.clone(), view);
                         // `OnPreviewPointerPressed` and `RootPointerPressed`: a press hides the access keys, and one
                         // outside the menu bar and its menu ends its use.
                         window.on_mouse_event(move |e: &gpui::MouseDownEvent, phase, window, cx| {

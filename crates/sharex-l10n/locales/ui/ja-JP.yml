@@ -1,4 +1,7 @@
 ui:
+  FileDialog_Open_file: "ファイルを開く"
+  FileDialog_Open_folder: "フォルダーを開く"
+  FileDialog_Save_file: "ファイルを保存"
   MessageBox_Abort: "中止"
   MessageBox_Cancel: "キャンセル"
   MessageBox_Continue: "続行"

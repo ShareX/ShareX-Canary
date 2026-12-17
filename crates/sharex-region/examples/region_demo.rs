@@ -35,7 +35,7 @@ fn main() {
             for py in 0..h {
                 for px in 0..w {
                     let c = if py < 32 { [32, 32, 36, 255] } else { [230 - 30 * i as u8, 230, 225, 255] };
-                    if let Some(p) = image.get_pixel_mut_checked((x as u32 + px) as u32, (y as u32 + py) as u32) {
+                    if let Some(p) = image.get_pixel_mut_checked(x as u32 + px, y as u32 + py) {
                         p.0 = c;
                     }
                 }

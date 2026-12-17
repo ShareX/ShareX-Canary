@@ -187,7 +187,7 @@ fn custom_index(list: List, task: &TaskSettings, config: &UploadersConfig) -> Op
     usize::try_from(index).ok().filter(|i| *i < config.custom_uploaders_list.len())
 }
 
-/// `GetDestinationLabel`: "Custom [name]" for a custom destination with an uploader, else the destination's name.
+/// `GetDestinationLabel`: "Custom \[name\]" for a custom destination with an uploader, else the destination's name.
 fn label(list: List, name: &'static str, task: &TaskSettings, config: &UploadersConfig) -> String {
     let fallback = list.destinations().describe(name).to_string();
     if !is_custom(name) {
@@ -364,7 +364,7 @@ impl BeforeUploadWindow {
             .items_center()
             .gap(px(10.0))
             .child(
-                crate::tool_style::header_icon_tile(i::UPLOAD, &p),
+                crate::tool_style::header_icon_tile(i::UPLOAD, p),
             )
             .child(
                 div()

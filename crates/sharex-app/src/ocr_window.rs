@@ -544,7 +544,7 @@ impl OcrWindow {
         let task = self.task.clone();
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
-            let _ = cx.update(|cx| {
+            cx.update(|cx| {
                 crate::jobs::capture_region_image(
                     &task,
                     Box::new(move |image, cx| {

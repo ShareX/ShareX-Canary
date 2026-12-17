@@ -33,7 +33,6 @@ use sharex_updater::mode::InstallMode;
 use sharex_updater::slots::SlotStore;
 use sharex_updater::swap;
 use sharex_uploaders::http::{self, Body, Job, Method};
-use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -63,106 +62,8 @@ const MAX_ARTIFACT_BYTES: usize = 1024 * 1024 * 1024;
 /// The most bytes the manifest of a release and its signature may have.
 const MAX_MANIFEST_BYTES: usize = 4 * 1024 * 1024;
 
-/// A version number: `18.0.1`, `v1.2`, `0.2.0-rc.1`. Build metadata (`+...`) is ignored.
-#[derive(Clone, Debug)]
-pub struct Version {
-    numbers: Vec<u64>,
-    pre: Option<String>,
-}
-
-impl Version {
-    /// Parses a tag or version; `None` when it is not up to four dot separated numbers with an optional
-    /// `-pre-release` tag.
-    pub fn parse(text: &str) -> Option<Version> {
-        let text = text.trim();
-        let text = text.strip_prefix('v').or_else(|| text.strip_prefix('V')).unwrap_or(text);
-        let text = text.split('+').next()?;
-        let (core, pre) = match text.split_once('-') {
-            Some((core, pre)) if !pre.is_empty() && pre.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-') => (core, Some(pre.to_string())),
-            Some(_) => return None,
-            None => (text, None),
-        };
-        let numbers: Vec<u64> = core.split('.').map(|p| if p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit()) { None } else { p.parse().ok() }).collect::<Option<_>>()?;
-        if numbers.is_empty() || numbers.len() > 4 {
-            return None;
-        }
-        Some(Version { numbers, pre })
-    }
-
-    pub fn is_pre_release(&self) -> bool {
-        self.pre.is_some()
-    }
-}
-
-impl std::fmt::Display for Version {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let numbers: Vec<String> = self.numbers.iter().map(u64::to_string).collect();
-        write!(f, "{}", numbers.join("."))?;
-        if let Some(pre) = &self.pre {
-            write!(f, "-{pre}")?;
-        }
-        Ok(())
-    }
-}
-
-impl PartialEq for Version {
-    fn eq(&self, other: &Self) -> bool {
-        self.cmp(other) == Ordering::Equal
-    }
-}
-
-impl Eq for Version {}
-
-impl Ord for Version {
-    fn cmp(&self, other: &Self) -> Ordering {
-        let len = self.numbers.len().max(other.numbers.len());
-        for index in 0..len {
-            let a = self.numbers.get(index).copied().unwrap_or(0);
-            let b = other.numbers.get(index).copied().unwrap_or(0);
-            match a.cmp(&b) {
-                Ordering::Equal => {}
-                other => return other,
-            }
-        }
-        match (&self.pre, &other.pre) {
-            (None, None) => Ordering::Equal,
-            // A release is newer than its own pre-releases.
-            (None, Some(_)) => Ordering::Greater,
-            (Some(_), None) => Ordering::Less,
-            (Some(a), Some(b)) => compare_pre(a, b),
-        }
-    }
-}
-
-impl PartialOrd for Version {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-/// Compares two pre-release tags identifier by identifier: numbers numerically and below text, text by letters, a
-/// shorter tag below a longer one that starts the same.
-fn compare_pre(a: &str, b: &str) -> Ordering {
-    let (mut a, mut b) = (a.split('.'), b.split('.'));
-    loop {
-        match (a.next(), b.next()) {
-            (None, None) => return Ordering::Equal,
-            (None, Some(_)) => return Ordering::Less,
-            (Some(_), None) => return Ordering::Greater,
-            (Some(x), Some(y)) => {
-                let ordering = match (x.parse::<u64>(), y.parse::<u64>()) {
-                    (Ok(x), Ok(y)) => x.cmp(&y),
-                    (Ok(_), Err(_)) => Ordering::Less,
-                    (Err(_), Ok(_)) => Ordering::Greater,
-                    (Err(_), Err(_)) => x.cmp(y),
-                };
-                if ordering != Ordering::Equal {
-                    return ordering;
-                }
-            }
-        }
-    }
-}
+/// A version number: `18.0.1`, `v1.2`, `0.2.0-rc.1`. The launcher compares versions with the same type.
+pub use sharex_updater::version::Version;
 
 /// Which tags are Rust app releases. The Rust app is on the 0.x line (and will stay below the C# app's 8.x and later
 /// tags), so only versions with a major number up to this are ever offered: a C# tag such as `v22.4.0` can never be
@@ -276,7 +177,7 @@ pub fn newest_update(releases: &[Release], current: &Version, include_pre_releas
         .iter()
         .filter(|r| !r.draft)
         .filter_map(|r| r.version().map(|v| (v, r)))
-        .filter(|(v, _)| v.numbers[0] <= MAX_RUST_MAJOR)
+        .filter(|(v, _)| v.major() <= MAX_RUST_MAJOR)
         .filter(|(v, r)| include_pre_release || !(r.prerelease || v.is_pre_release()))
         .filter(|(v, _)| v > current)
         .max_by(|a, b| a.0.cmp(&b.0))
@@ -322,18 +223,6 @@ pub fn check(base_url: &str, job: &Job, current: &str, include_pre_release: bool
             UpdateStatus::Failed
         }
     }
-}
-
-/// [`check`] on its own thread, awaitable: the caller waits on a channel, so no pool thread is blocked.
-pub async fn check_on_thread(base_url: String, job: Job, current: String, include_pre_release: bool, timeout: Duration) -> UpdateStatus {
-    let (sender, receiver) = async_channel::bounded(1);
-    let spawned = std::thread::Builder::new().name("update-check".into()).spawn(move || {
-        let _ = sender.send_blocking(check(&base_url, &job, &current, include_pre_release, timeout));
-    });
-    if spawned.is_err() {
-        return UpdateStatus::Failed;
-    }
-    receiver.recv().await.unwrap_or(UpdateStatus::Failed)
 }
 
 fn include_pre_release(channel: UpdateChannel) -> bool {
@@ -383,12 +272,6 @@ struct Staged {
     bundle: Option<PathBuf>,
 }
 impl gpui::Global for Staged {}
-
-/// What the updater staged, when something is ready to be applied.
-pub fn staged_action(cx: &mut App) -> Option<StagedAction> {
-    cx.default_global::<Staged>();
-    cx.global::<Staged>().action.clone()
-}
 
 /// What the updater staged for `tag`, when a matching release is ready to be applied.
 fn staged_action_for(cx: &mut App, tag: &str) -> Option<StagedAction> {

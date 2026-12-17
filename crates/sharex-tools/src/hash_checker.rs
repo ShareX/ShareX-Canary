@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 use crc32fast::Hasher as Crc32Hasher;
 use md5::{Digest as _, Md5};
 use sha1::Sha1;
-use sha2::{Digest as _, Sha256, Sha384, Sha512};
+use sha2::{Sha256, Sha384, Sha512};
 
 /// A hash algorithm the tool offers. Legacy spells these `HashType` in `ShareX.HelpersLib` and
 /// `HashCheckerAlgorithm` in `ShareX.Tools`; the two enums mirror each other by value, so one Rust

@@ -169,7 +169,7 @@ impl DisplayDiagnosticsWindow {
     fn toolbar(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let button = crate::debug_log_window::compact_button;
         div()
-            .docked_top_toolbar(&p)
+            .docked_top_toolbar(p)
             .flex()
             .gap(px(6.0))
             .child(

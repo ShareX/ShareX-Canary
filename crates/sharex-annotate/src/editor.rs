@@ -1344,6 +1344,150 @@ fn proportional_resize(r: Rect, rotation: f32, (hx, hy): (i32, i32), local: Poin
     Some(Rect::new(world.x - nw / 2.0, world.y - nh / 2.0, world.x + nw / 2.0, world.y + nh / 2.0))
 }
 
+impl Editor {
+    /// The text annotation being edited.
+    pub fn editing_text(&self) -> Option<Uuid> {
+        self.text_edit.as_ref().map(|(id, _)| *id)
+    }
+
+    /// The text annotation whose text box is open and that did not exist before the edit (a new text).
+    pub fn creating_text(&self) -> Option<Uuid> {
+        let (id, before) = self.text_edit.as_ref()?;
+        (!before.annotations.iter().any(|a| a.id == *id)).then_some(*id)
+    }
+
+    /// Starts editing an existing text annotation or speech balloon (double click).
+    pub fn begin_text_edit(&mut self, id: Uuid) -> Changes {
+        if !matches!(self.document.find(id).map(|a| &a.kind), Some(Kind::Text { .. } | Kind::SpeechBalloon { .. })) {
+            return Changes::NONE;
+        }
+        self.finish_pending();
+        let before = self.snapshot();
+        self.start_text_edit(id, before);
+        Changes::SELECTION
+    }
+
+    /// Opens the text box. A speech balloon too small for one (a click or a short drag) first fits its text, so it
+    /// is ready to grow as it is typed ([`Self::set_editing_text`]).
+    fn start_text_edit(&mut self, id: Uuid, before: Snapshot) {
+        let small = |a: &Annotation| matches!(a.kind, Kind::SpeechBalloon { .. }) && (a.rect().width() < 50.0 || a.rect().height() < 30.0);
+        if self.document.find(id).is_some_and(small) {
+            self.fit_balloon(id);
+        }
+        self.selected = Some(id);
+        self.text_edit = Some((id, before));
+    }
+
+    fn finish_pending(&mut self) {
+        self.cancel_interaction();
+    }
+
+    /// The body size that fits a speech balloon's text (`MeasureTextFitSize`).
+    fn balloon_fit_size(&self, a: &Annotation) -> Option<(f32, f32)> {
+        let Kind::SpeechBalloon { text, style, .. } = &a.kind else { return None };
+        let (measured, has_width) = crate::balloon::text_to_measure(text);
+        let (w, h) = self.measure.measure_styled(&measured, style);
+        Some(crate::balloon::text_fit_size(if has_width { w } else { 0.0 }, h, a.stroke_width))
+    }
+
+    #[cfg(test)]
+    fn font_fit_for_test(&self, text: &str, id: Uuid) -> (f32, f32) {
+        let mut a = self.document.find(id).unwrap().clone();
+        if let Kind::SpeechBalloon { text: t, .. } = &mut a.kind {
+            *t = text.to_string();
+        }
+        self.balloon_fit_size(&a).unwrap()
+    }
+
+    /// Sizes a speech balloon's body to its text.
+    fn fit_balloon(&mut self, id: Uuid) {
+        let Some(size) = self.document.find(id).and_then(|a| self.balloon_fit_size(a)) else { return };
+        if let Some(a) = self.document.find_mut(id) {
+            a.fit_balloon_to_text(size);
+        }
+    }
+
+    /// Commits the edited text. `natural_size` is the text box size for the text (`MeasureNaturalSize`). Empty
+    /// text removes a text annotation; a speech balloon stays without text. Returns the changes.
+    pub fn finish_text_edit(&mut self, text: &str, natural_size: impl Fn(&Annotation) -> (f32, f32)) -> Changes {
+        let Some((id, before)) = self.text_edit.take() else { return Changes::NONE };
+        if let Some(a) = self.document.find_mut(id) {
+            if let Kind::SpeechBalloon { text: t, .. } = &mut a.kind {
+                *t = text.to_string();
+                if before.annotations.iter().find(|b| b.id == id) != Some(&*a) {
+                    self.push_undo(before);
+                }
+                self.selected = Some(id);
+                return Changes::SELECTION;
+            }
+        }
+        if text.trim().is_empty() {
+            self.document.annotations.retain(|a| a.id != id);
+            self.selected = None;
+            // An edit that removed existing text is undoable; a new empty box leaves no trace.
+            if before.annotations.iter().any(|a| a.id == id) {
+                self.push_undo(before);
+            }
+            return Changes::SELECTION;
+        }
+        let Some(a) = self.document.find_mut(id) else { return Changes::NONE };
+        if let Kind::Text { text: t, .. } = &mut a.kind {
+            *t = text.to_string();
+        }
+        let (w, h) = natural_size(a);
+        if w > 0.0 && h > 0.0 {
+            let start = Point::new(a.start.x.min(a.end.x), a.start.y.min(a.end.y));
+            a.start = start;
+            a.end = Point::new(start.x + w, start.y + h);
+        }
+        let changed = before.annotations.iter().find(|b| b.id == id) != Some(&*a);
+        if changed {
+            self.push_undo(before);
+        }
+        self.selected = Some(id);
+        Changes::SELECTION
+    }
+
+    /// Sizes the text being typed to `(width, height)`, its text's natural size, so it is drawn as it will be when
+    /// committed ([`Self::finish_text_edit`] sizes every text so). A speech balloon keeps its size.
+    pub fn size_editing_text(&mut self, (width, height): (f32, f32)) -> Changes {
+        let Some(id) = self.editing_text() else { return Changes::NONE };
+        let Some(a) = self.document.find_mut(id).filter(|a| matches!(a.kind, Kind::Text { .. })) else { return Changes::NONE };
+        let start = Point::new(a.start.x.min(a.end.x), a.start.y.min(a.end.y));
+        let end = Point::new(start.x + width, start.y + height);
+        if a.start == start && a.end == end {
+            return Changes::NONE;
+        }
+        a.start = start;
+        a.end = end;
+        Changes::CONTENT
+    }
+
+    /// Updates the text while it is typed, so the annotation previews it.
+    pub fn set_editing_text(&mut self, text: &str) -> Changes {
+        let Some((id, _)) = &self.text_edit else { return Changes::NONE };
+        let id = *id;
+        let Some(a) = self.document.find_mut(id) else { return Changes::NONE };
+        match &mut a.kind {
+            Kind::Text { text: t, .. } => {
+                *t = text.to_string();
+                Changes::CONTENT
+            }
+            // A balloon fits its text as it is typed, as a text does; resized afterwards, it keeps that size until
+            // its text is typed again.
+            Kind::SpeechBalloon { text: t, .. } => {
+                if t == text {
+                    return Changes::NONE;
+                }
+                *t = text.to_string();
+                self.fit_balloon(id);
+                Changes::CONTENT
+            }
+            _ => Changes::NONE,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1999,149 +2143,5 @@ mod tests {
         assert_eq!(e.document.annotations[0].start, Point::new(70.0, 45.0));
         e.undo();
         assert!(e.document.annotations.is_empty());
-    }
-}
-
-impl Editor {
-    /// The text annotation being edited.
-    pub fn editing_text(&self) -> Option<Uuid> {
-        self.text_edit.as_ref().map(|(id, _)| *id)
-    }
-
-    /// The text annotation whose text box is open and that did not exist before the edit (a new text).
-    pub fn creating_text(&self) -> Option<Uuid> {
-        let (id, before) = self.text_edit.as_ref()?;
-        (!before.annotations.iter().any(|a| a.id == *id)).then_some(*id)
-    }
-
-    /// Starts editing an existing text annotation or speech balloon (double click).
-    pub fn begin_text_edit(&mut self, id: Uuid) -> Changes {
-        if !matches!(self.document.find(id).map(|a| &a.kind), Some(Kind::Text { .. } | Kind::SpeechBalloon { .. })) {
-            return Changes::NONE;
-        }
-        self.finish_pending();
-        let before = self.snapshot();
-        self.start_text_edit(id, before);
-        Changes::SELECTION
-    }
-
-    /// Opens the text box. A speech balloon too small for one (a click or a short drag) first fits its text, so it
-    /// is ready to grow as it is typed ([`Self::set_editing_text`]).
-    fn start_text_edit(&mut self, id: Uuid, before: Snapshot) {
-        let small = |a: &Annotation| matches!(a.kind, Kind::SpeechBalloon { .. }) && (a.rect().width() < 50.0 || a.rect().height() < 30.0);
-        if self.document.find(id).is_some_and(small) {
-            self.fit_balloon(id);
-        }
-        self.selected = Some(id);
-        self.text_edit = Some((id, before));
-    }
-
-    fn finish_pending(&mut self) {
-        self.cancel_interaction();
-    }
-
-    /// The body size that fits a speech balloon's text (`MeasureTextFitSize`).
-    fn balloon_fit_size(&self, a: &Annotation) -> Option<(f32, f32)> {
-        let Kind::SpeechBalloon { text, style, .. } = &a.kind else { return None };
-        let (measured, has_width) = crate::balloon::text_to_measure(text);
-        let (w, h) = self.measure.measure_styled(&measured, style);
-        Some(crate::balloon::text_fit_size(if has_width { w } else { 0.0 }, h, a.stroke_width))
-    }
-
-    #[cfg(test)]
-    fn font_fit_for_test(&self, text: &str, id: Uuid) -> (f32, f32) {
-        let mut a = self.document.find(id).unwrap().clone();
-        if let Kind::SpeechBalloon { text: t, .. } = &mut a.kind {
-            *t = text.to_string();
-        }
-        self.balloon_fit_size(&a).unwrap()
-    }
-
-    /// Sizes a speech balloon's body to its text.
-    fn fit_balloon(&mut self, id: Uuid) {
-        let Some(size) = self.document.find(id).and_then(|a| self.balloon_fit_size(a)) else { return };
-        if let Some(a) = self.document.find_mut(id) {
-            a.fit_balloon_to_text(size);
-        }
-    }
-
-    /// Commits the edited text. `natural_size` is the text box size for the text (`MeasureNaturalSize`). Empty
-    /// text removes a text annotation; a speech balloon stays without text. Returns the changes.
-    pub fn finish_text_edit(&mut self, text: &str, natural_size: impl Fn(&Annotation) -> (f32, f32)) -> Changes {
-        let Some((id, before)) = self.text_edit.take() else { return Changes::NONE };
-        if let Some(a) = self.document.find_mut(id) {
-            if let Kind::SpeechBalloon { text: t, .. } = &mut a.kind {
-                *t = text.to_string();
-                if before.annotations.iter().find(|b| b.id == id) != Some(&*a) {
-                    self.push_undo(before);
-                }
-                self.selected = Some(id);
-                return Changes::SELECTION;
-            }
-        }
-        if text.trim().is_empty() {
-            self.document.annotations.retain(|a| a.id != id);
-            self.selected = None;
-            // An edit that removed existing text is undoable; a new empty box leaves no trace.
-            if before.annotations.iter().any(|a| a.id == id) {
-                self.push_undo(before);
-            }
-            return Changes::SELECTION;
-        }
-        let Some(a) = self.document.find_mut(id) else { return Changes::NONE };
-        if let Kind::Text { text: t, .. } = &mut a.kind {
-            *t = text.to_string();
-        }
-        let (w, h) = natural_size(a);
-        if w > 0.0 && h > 0.0 {
-            let start = Point::new(a.start.x.min(a.end.x), a.start.y.min(a.end.y));
-            a.start = start;
-            a.end = Point::new(start.x + w, start.y + h);
-        }
-        let changed = before.annotations.iter().find(|b| b.id == id) != Some(&*a);
-        if changed {
-            self.push_undo(before);
-        }
-        self.selected = Some(id);
-        Changes::SELECTION
-    }
-
-    /// Sizes the text being typed to `(width, height)`, its text's natural size, so it is drawn as it will be when
-    /// committed ([`Self::finish_text_edit`] sizes every text so). A speech balloon keeps its size.
-    pub fn size_editing_text(&mut self, (width, height): (f32, f32)) -> Changes {
-        let Some(id) = self.editing_text() else { return Changes::NONE };
-        let Some(a) = self.document.find_mut(id).filter(|a| matches!(a.kind, Kind::Text { .. })) else { return Changes::NONE };
-        let start = Point::new(a.start.x.min(a.end.x), a.start.y.min(a.end.y));
-        let end = Point::new(start.x + width, start.y + height);
-        if a.start == start && a.end == end {
-            return Changes::NONE;
-        }
-        a.start = start;
-        a.end = end;
-        Changes::CONTENT
-    }
-
-    /// Updates the text while it is typed, so the annotation previews it.
-    pub fn set_editing_text(&mut self, text: &str) -> Changes {
-        let Some((id, _)) = &self.text_edit else { return Changes::NONE };
-        let id = *id;
-        let Some(a) = self.document.find_mut(id) else { return Changes::NONE };
-        match &mut a.kind {
-            Kind::Text { text: t, .. } => {
-                *t = text.to_string();
-                Changes::CONTENT
-            }
-            // A balloon fits its text as it is typed, as a text does; resized afterwards, it keeps that size until
-            // its text is typed again.
-            Kind::SpeechBalloon { text: t, .. } => {
-                if t == text {
-                    return Changes::NONE;
-                }
-                *t = text.to_string();
-                self.fit_balloon(id);
-                Changes::CONTENT
-            }
-            _ => Changes::NONE,
-        }
     }
 }

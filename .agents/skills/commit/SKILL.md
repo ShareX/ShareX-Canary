@@ -58,7 +58,7 @@ Commit the current changes to the branch that is already checked out, following 
   - `Fixes: #123`
   - `Closes: #123`
   - `Refs: #123`
-- Never add `Co-Authored-By` trailers or mention AI/models (`AGENTS.md` §6).
+- Never add `Co-Authored-By` trailers or mention AI/models.
 
 ## Rules
 

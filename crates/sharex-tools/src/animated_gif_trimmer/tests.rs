@@ -478,7 +478,7 @@ fn a_full_opaque_frame_starts_composition_afresh() {
     let structure = &document.gif;
     assert_eq!(structure.independent_start(0), 0);
     assert_eq!(structure.independent_start(2), 0);
-    let mut cleared = gif.frames.clone();
+    let mut cleared = gif.frames;
     cleared[2] = TestFrame::solid(4, 4, GREEN, 10).disposal(2);
     let cleared = TestGif::new(4, 4, cleared).document();
     assert_eq!(cleared.gif.independent_start(2), 2, "full and opaque");

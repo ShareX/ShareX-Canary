@@ -99,7 +99,7 @@ fn tip_element(image: Option<Arc<RenderImage>>, size: f32) -> impl IntoElement {
     canvas(
         |_, _, _| (),
         move |bounds, _, window, _| {
-            if let Some(image) = image.clone() {
+            if let Some(image) = image {
                 let _ = window.paint_image(bounds, bounds, Corners::default(), image, 0, false);
             }
         },

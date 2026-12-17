@@ -318,6 +318,7 @@ image_effects:
   ImageEffectsConfirmationWindow_Title: "ShareX - Xác nhận"
   ImageEffectsConfirmationWindow_Yes: "Có"
   ImageEffectsWindow_Add_effect: "Thêm hiệu ứng"
+  ImageEffectsWindow_Apply_failed: "Áp dụng hiệu ứng không thành công."
   ImageEffectsWindow_Cancel: "Hủy"
   ImageEffectsWindow_Clear_confirmation: "Xóa tất cả hiệu ứng khỏi thiết lập sẵn đã chọn?"
   ImageEffectsWindow_Clear_effects: "Xóa Hiệu ứng"

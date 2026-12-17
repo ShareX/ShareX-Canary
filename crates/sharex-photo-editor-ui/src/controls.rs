@@ -127,7 +127,6 @@ pub fn slider(
         }
     };
     let key = {
-        let on_change = on_change.clone();
         move |e: &KeyDownEvent, window: &mut Window, cx: &mut App| {
             let m = &e.keystroke.modifiers;
             if m.control || m.alt || m.shift || m.platform {
@@ -153,7 +152,7 @@ pub fn slider(
             .border_color(hsla(SLIDER_THUMB_RING))
             .bg(hsla(SLIDER_THUMB)),
     );
-    let element = div()
+    div()
         .id(id)
         .track_focus(focus)
         .relative()
@@ -162,7 +161,7 @@ pub fn slider(
         .child(track)
         .child(thumb)
         .child({
-            let (bounds, dragging, set_at) = (bounds.clone(), dragging.clone(), set_at.clone());
+            let (bounds, dragging, set_at) = (bounds, dragging.clone(), set_at.clone());
             canvas(
                 move |b, _, _| bounds.set(b),
                 move |_, _, window, _| {
@@ -206,14 +205,12 @@ pub fn slider(
         })
         // A release off the slider ends the drag too, also one that comes before the frame after the press.
         .on_mouse_up_out(MouseButton::Left, {
-            let dragging = dragging.clone();
             move |_, _, _| dragging.set(false)
         })
         .on_key_down(key)
         // The focus adorner while the keyboard focused it; Enter goes on to the dialog's default button, as the
         // slider doesn't take it.
-        .child(sharex_ui::focus::adorner_for(focus, &p));
-    element
+        .child(sharex_ui::focus::adorner_for(focus, &p))
 }
 
 /// `TextBox` in the editor theme around an input: a #262626 field with a 1px #454545 border (#5C5C5C under the
@@ -482,6 +479,21 @@ const CHECK_TEXT_DISABLED: Rgba8 = Rgba8::rgb(0x848484);
 const CHECKED_DISABLED: Rgba8 = Rgba8::rgb(0x525252);
 const CHECK_GLYPH_DISABLED: Rgba8 = Rgba8::rgb(0x9E9E9E);
 
+/// A document colour as a theme colour, for drawing it in the UI.
+pub(crate) fn color8(c: Color) -> Rgba8 {
+    Rgba8 { r: c.r, g: c.g, b: c.b, a: c.a }
+}
+
+/// The editor theme's palette (`PhotoEditorTheme`), derived from the app theme.
+pub(crate) fn editor_palette(cx: &App) -> sharex_theme::Palette {
+    sharex_theme::photo_editor::palette(&Theme::get(cx).palette)
+}
+
+/// The marker color of the rulers, the active tab's top edge and focused fields (`PhotoEditorTheme.AccentBorderBrush`).
+pub(crate) fn accent_border(cx: &App) -> Rgba8 {
+    editor_palette(cx).accent_border
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -513,19 +525,4 @@ mod tests {
         assert_eq!(device(1.5), 9.0);
         assert_eq!(text_inset_at(6.0, 1.0), 5.0);
     }
-}
-
-/// A document colour as a theme colour, for drawing it in the UI.
-pub(crate) fn color8(c: Color) -> Rgba8 {
-    Rgba8 { r: c.r, g: c.g, b: c.b, a: c.a }
-}
-
-/// The editor theme's palette (`PhotoEditorTheme`), derived from the app theme.
-pub(crate) fn editor_palette(cx: &App) -> sharex_theme::Palette {
-    sharex_theme::photo_editor::palette(&Theme::get(cx).palette)
-}
-
-/// The marker color of the rulers, the active tab's top edge and focused fields (`PhotoEditorTheme.AccentBorderBrush`).
-pub(crate) fn accent_border(cx: &App) -> Rgba8 {
-    editor_palette(cx).accent_border
 }

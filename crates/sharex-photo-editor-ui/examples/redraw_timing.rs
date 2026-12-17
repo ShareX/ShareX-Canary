@@ -28,7 +28,7 @@ fn main() {
         let mut full = Vec::new();
         for i in 0..15 {
             // A 40px brush dab (C# inflates the dab's area by 2px).
-            let (x, y) = (100 + (i * 37) as i32 % (w as i32 - 200), 100 + (i * 53) as i32 % (h as i32 - 200));
+            let (x, y) = (100 + (i * 37) % (w as i32 - 200), 100 + (i * 53) % (h as i32 - 200));
             entry.display.mark_dirty(Some(RectI::new(x - 22, y - 22, x + 22, y + 22)), bounds);
             let t = Instant::now();
             entry.update_display();

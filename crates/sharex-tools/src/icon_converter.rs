@@ -43,6 +43,8 @@ use flate2::write::ZlibEncoder;
 use image::codecs::png::PngEncoder;
 use image::{ImageReader, Rgba, RgbaImage};
 
+use crate::image_resizer::unpremultiply;
+
 /// The sizes `IconConverterService.SupportedSizes` offers, in ascending order.
 pub const SUPPORTED_SIZES: &[u32] = &[16, 32, 48, 64, 128, 256];
 
@@ -503,39 +505,9 @@ fn catmull_rom_kernel(x: f32) -> f32 {
 /// Skia's rectangle sampling works. Clamped taps are normalised, where Skia keeps their raw
 /// weights: this port's own edge arithmetic, as the image resizer's already is.
 fn sample_taps(position: f32, size: u32) -> ([u32; 4], [f32; 4]) {
-    let base = position.floor();
-    let fraction = position - base;
-    let mut taps = [0_u32; 4];
-    let mut weights = [0.0_f32; 4];
-    let mut total = 0.0;
-    for (k, (tap, weight)) in taps.iter_mut().zip(weights.iter_mut()).enumerate() {
-        *weight = catmull_rom_kernel(k as f32 - 1.0 - fraction);
-        *tap = (base as i64 - 1 + k as i64).clamp(0, i64::from(size) - 1) as u32;
-        total += *weight;
-    }
-    for weight in &mut weights {
-        *weight /= total;
-    }
-    (taps, weights)
+    crate::image_resizer::sample_taps_with(catmull_rom_kernel, position, size)
 }
 
-/// The straight-alpha pixel for a premultiplied `[colour * alpha * 255, ..., alpha]` accumulator,
-/// the colour legacy's `SKBitmap.GetPixel` hands its encoders. A zero alpha carries no colour, as
-/// unpremultiplying legacy's zeroed premul bytes gives black-transparent.
-fn unpremultiply(accumulator: &[f32; 4]) -> Rgba<u8> {
-    let alpha = accumulator[3].round().clamp(0.0, 255.0);
-    if alpha <= 0.0 {
-        return Rgba([0, 0, 0, 0]);
-    }
-    let mut pixel = [0_u8; 4];
-    for channel in 0..3 {
-        pixel[channel] = (accumulator[channel] / accumulator[3])
-            .round()
-            .clamp(0.0, 255.0) as u8;
-    }
-    pixel[3] = alpha as u8;
-    Rgba(pixel)
-}
 
 #[cfg(test)]
 mod tests {

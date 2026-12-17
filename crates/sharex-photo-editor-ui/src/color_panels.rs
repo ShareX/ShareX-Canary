@@ -467,7 +467,7 @@ impl PhotoEditorWindow {
                     canvas(
                         |_, _, _| (),
                         move |_, _, window, _| {
-                            let (moved, released) = (view.clone(), view.clone());
+                            let (moved, released) = (view.clone(), view);
                             window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
                                 if phase == gpui::DispatchPhase::Bubble {
                                     let _ = moved.update(cx, |v, cx| match (v.colors.dragging, e.pressed_button) {
@@ -502,7 +502,7 @@ impl PhotoEditorWindow {
                 canvas(
                     |_, _, _| (),
                     move |_, _, window, _| {
-                        let (view, hex_box) = (view.clone(), hex_box.clone());
+                        let (view, hex_box) = (view.clone(), hex_box);
                         window.on_mouse_event(move |e: &MouseDownEvent, phase, _, cx| {
                             // A press in the box itself leaves the keyboard there.
                             if phase == gpui::DispatchPhase::Capture && !hex_box.get().contains(&e.position) {

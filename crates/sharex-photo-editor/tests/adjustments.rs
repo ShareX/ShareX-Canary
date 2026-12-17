@@ -190,7 +190,7 @@ fn produced(cases: &[(String, AdjustmentSettings)]) -> (HashMap<String, Pixmap>,
         d.add_to_group(root, isolated, None);
         d.add_to_group(root, pass, None);
         d.add_to_group(isolated_id, raster_at("Inner", 2, 12, 12, 2, 2), None);
-        d.add_to_group(isolated_id, Layer::adjustment("Adjust", settings.clone()), None);
+        d.add_to_group(isolated_id, Layer::adjustment("Adjust", settings), None);
         d.add_to_group(pass_id, masked, None);
         images.insert(format!("layer/{name}/groups"), compositor::flatten(&d));
     }

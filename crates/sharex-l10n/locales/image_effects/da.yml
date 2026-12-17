@@ -318,6 +318,7 @@ image_effects:
   ImageEffectsConfirmationWindow_Title: "ShareX – Bekræftelse"
   ImageEffectsConfirmationWindow_Yes: "Ja"
   ImageEffectsWindow_Add_effect: "Tilføj effekt"
+  ImageEffectsWindow_Apply_failed: "Anvendelse af effekterne mislykkedes."
   ImageEffectsWindow_Cancel: "Annuller"
   ImageEffectsWindow_Clear_confirmation: "Ryd alle effekter fra den valgte forudindstilling?"
   ImageEffectsWindow_Clear_effects: "Ryd effekter"

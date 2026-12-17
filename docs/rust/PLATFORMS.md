@@ -1,7 +1,7 @@
 # Platforms
 
 Windows, Linux and macOS are all first-class targets. CI (`.github/workflows/rust.yml`) builds and tests on all three systems
-for every pull request and push to `rust`, and the whole workspace nightly (AGENTS.md §2 rule 2). Status:
+for every pull request and push to `rust`, and the whole workspace nightly. Status:
 
 | | Windows | Linux | macOS |
 | --- | --- | --- | --- |
@@ -29,7 +29,7 @@ One Linux binary has to work on X11 and on every Wayland compositor (planning re
 - Platform crates keep their OS code under `src/sys/`: `windows/`, `macos/`, `linux/x11/<rung>.rs` and `linux/wayland/<protocol>.rs`, one file per rung of the ladder. A module is named after a protocol or an interface, never after a distribution. A compositor gets a module only for an interface nobody else has (KWin's `ScreenShot2`). `sharex-capture` has this layout, and so do the hotkeys (`sharex-app/src/sys/hotkeys_linux.rs`) and the layer-shell windows (`sharex-app/src/sys/layer_*_linux.rs`); `sharex-region`'s overlay still uses `cfg` inline.
 - `sharex --diagnose` prints the profile and the plan. `sharex --diagnose --export-profile` prints the recorded environment as JSON: save it as a new file in `crates/sharex-session/tests/profiles/`, add what the plan must be under `expect`, and CI replays it. Add one for every desktop you test on.
 
-Labels: Linux work is tracked by `compositor:*`, `session:*`, `distro:*`, `sandbox:*` and `portal` labels (see AGENTS.md §5). Report a problem with the Linux desktop report issue form: it asks for `sharex --diagnose` and labels the issue from it.
+Labels: Linux work is tracked by `compositor:*`, `session:*`, `distro:*`, `sandbox:*` and `portal` labels (`.github/labeler.yml`, `.github/workflows/labels.yml`). Report a problem with the Linux desktop report issue form: it asks for `sharex --diagnose` and labels the issue from it.
 
 Status: detection and planning are implemented and tested. The `wlr-screencopy` rung captures directly where the compositor has it; the other native Wayland capture rungs (`ext-image-copy-capture`, KWin's `ScreenShot2`) are not written yet; the plan lists them, and capture otherwise goes through xcap. The Region overlay is a layer-shell surface per output, global hotkeys go through the GlobalShortcuts portal or Hyprland, and `sharex-trigger` is the client for desktops that bind keys themselves (see STATUS.md). Wayland globals are not probed yet, so the plan keeps every rung until they are.
 

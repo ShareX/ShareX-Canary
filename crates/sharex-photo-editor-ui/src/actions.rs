@@ -618,7 +618,7 @@ impl PhotoEditorWindow {
         window.minimize_window();
         cx.spawn(async move |_, cx| {
             cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
-            let _ = cx.update(|cx| {
+            cx.update(|cx| {
                 request(
                     Box::new(move |image, cx| {
                         let _ = handle.update(cx, |v, window, cx| {

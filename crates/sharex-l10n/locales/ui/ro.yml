@@ -1,4 +1,7 @@
 ui:
+  FileDialog_Open_file: "Deschidere fișier"
+  FileDialog_Open_folder: "Deschidere dosar"
+  FileDialog_Save_file: "Salvare fișier"
   MessageBox_Abort: "Abandon"
   MessageBox_Cancel: "Anulați"
   MessageBox_Continue: "Continuare"

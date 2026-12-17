@@ -191,7 +191,7 @@ fn browse_folder(title: impl Into<gpui::SharedString>, set: fn(String, &mut App)
     cx.spawn(async move |cx| {
         if let Ok(Ok(Some(paths))) = receiver.await {
             if let Some(folder) = paths.into_iter().next() {
-                let _ = cx.update(|cx| {
+                cx.update(|cx| {
                     set(folder.display().to_string(), cx);
                     cx.refresh_windows();
                 });
@@ -442,11 +442,11 @@ pub fn pages(cx: &App) -> Vec<Page> {
                     tr(m::ApplicationSettingsWindow_ShareXPersonalFolder),
                     vec![
                         Row::text_buttons(
-                            |cx| personal_path_text(cx),
-                            |v, cx| set_personal_path_text(v, cx),
+                            personal_path_text,
+                            set_personal_path_text,
                             vec![
                                 (tr(m::ApplicationSettingsWindow_Browse).into(), std::rc::Rc::new(|_, cx| browse_personal_folder(cx))),
-                                (tr(m::ApplicationSettingsWindow_Open).into(), std::rc::Rc::new(|window, cx| open_personal_folder(window, cx))),
+                                (tr(m::ApplicationSettingsWindow_Open).into(), std::rc::Rc::new(open_personal_folder)),
                             ],
                         ),
                         Row::hint(personal),
@@ -792,7 +792,7 @@ pub fn open(cx: &mut App) {
     let Some(opening) = sharex_ui::single_window::begin("application settings", cx) else { return };
     integration::refresh(cx);
     cx.set_global(PersonalPathEdit { text: sharex_core::paths::read_personal_path_config(&sharex_core::paths::personal_path_config_file()), dirty: false });
-    let opened = sharex_ui::settings::open_settings_window(tr(m::ApplicationSettingsWindow_WindowTitle), pages, |cx| crate::main_window::refresh(cx), cx);
+    let opened = sharex_ui::settings::open_settings_window(tr(m::ApplicationSettingsWindow_WindowTitle), pages, crate::main_window::refresh, cx);
     opening.when_open(opened, cx, |opened, cx| match opened {
         Ok(handle) => {
             cx.set_global(OpenWindow(Some(handle)));

@@ -447,7 +447,7 @@ impl VideoThumbnailerWindow {
                 }
                 if upload {
                     let paths: Vec<PathBuf> = list.iter().map(|t| t.path.clone()).collect();
-                    let _ = cx.update(|cx| {
+                    cx.update(|cx| {
                         for path in paths {
                             crate::upload_jobs::upload_file(path, task.clone(), cx);
                         }

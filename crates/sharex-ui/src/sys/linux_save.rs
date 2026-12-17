@@ -16,7 +16,7 @@ pub(crate) fn prompt_for_new_path(directory: &Path, suggested_name: Option<&str>
     let directory = directory.to_path_buf();
     let suggested_name = suggested_name.map(str::to_owned);
     let types = types.to_vec();
-    let title = title.unwrap_or("Save File").to_owned();
+    let title = title.unwrap_or(sharex_l10n::tr(sharex_l10n::ui::FileDialog_Save_file)).to_owned();
     let owner = cx.active_window();
     cx.spawn(async move |cx| {
         let parent = owner_identifier(owner, cx).await;

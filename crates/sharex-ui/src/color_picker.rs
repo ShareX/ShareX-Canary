@@ -449,7 +449,7 @@ impl ColorPicker {
                 }
 
                 let e = entity.clone();
-                let hb = hitbox.clone();
+                let hb = hitbox;
                 window.on_mouse_event(move |ev: &MouseDownEvent, phase, window, cx| {
                     if phase == DispatchPhase::Bubble && ev.button == MouseButton::Left && hb.is_hovered(window) {
                         e.update(cx, |this, cx| {

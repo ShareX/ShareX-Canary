@@ -1955,7 +1955,7 @@ fn tracked_characters_blend_one_by_one() {
     assert!((127..=129).contains(&single), "{single}");
     assert!((190..=193).contains(&doubled), "{doubled}");
     // Faux bold grows each glyph, filled once: still two blends where they overlap, as in Skia.
-    let bold = TextContent { faux_bold: true, ..base.clone() };
+    let bold = TextContent { faux_bold: true, ..base };
     let bold_doubled = max_alpha(&TextContent { text: "HH".into(), tracking: -bold.font().measure_text("H") * 1000.0 / 40.0, ..bold.clone() });
     assert!((127..=129).contains(&max_alpha(&bold)), "{}", max_alpha(&bold));
     assert!((190..=193).contains(&bold_doubled), "{bold_doubled}");

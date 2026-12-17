@@ -1,4 +1,7 @@
 ui:
+  FileDialog_Open_file: "Otevřít soubor"
+  FileDialog_Open_folder: "Otevřít složku"
+  FileDialog_Save_file: "Uložit soubor"
   MessageBox_Abort: "Přerušit"
   MessageBox_Cancel: "Zrušit"
   MessageBox_Continue: "Pokračovat"

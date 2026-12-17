@@ -235,7 +235,7 @@ impl PhotoEditorWindow {
                     });
                 })
             };
-            let (for_form, for_preview, for_close) = (values.clone(), preview.clone(), values.clone());
+            let (for_form, for_preview, for_close) = (values.clone(), preview.clone(), values);
             crate::dialogs::show(
                 handle.into(),
                 name.clone(),
@@ -343,8 +343,8 @@ impl PhotoEditorWindow {
                     });
                 })
             };
-            let (for_form, for_preview, for_on) = (values.clone(), preview.clone(), preview_on.clone());
-            let for_close = values.clone();
+            let (for_form, for_preview, for_on) = (values.clone(), preview.clone(), preview_on);
+            let for_close = values;
             crate::dialogs::show(
                 handle.into(),
                 name.clone(),

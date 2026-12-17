@@ -373,6 +373,17 @@ pub fn center(space: f32, child: f32, scale: f32) -> f32 {
     ((offset * s).round_ties_even() / s) as f32
 }
 
+/// GPUI's rounding of an authored length to device pixels (`round_to_device_pixel`: half toward zero).
+pub(crate) fn device_px(logical: f32, scale: f32) -> f32 {
+    let v = logical * scale;
+    (v.abs() - 0.5).ceil().copysign(v)
+}
+
+/// A `scaled_border(logical)` in device pixels ([`crate::border::width_at`]).
+pub(crate) fn device_stroke(logical: f32, scale: f32) -> f32 {
+    if logical == 0.0 { 0.0 } else { (crate::border::width_at(logical.max(0.0), scale) * scale).round() }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{auto_star, center, content_offset, grid_columns, grid_tracks, margin_at, round, round_up, stack, AutoStar, Measured};
@@ -533,15 +544,4 @@ mod tests {
         assert_eq!(round_up(13.0 * 2724.0 / 2048.0, 1.0), 18.0);
         assert_eq!(round_up(13.0 * 2724.0 / 2048.0, 1.5) * 1.5, 26.0);
     }
-}
-
-/// GPUI's rounding of an authored length to device pixels (`round_to_device_pixel`: half toward zero).
-pub(crate) fn device_px(logical: f32, scale: f32) -> f32 {
-    let v = logical * scale;
-    (v.abs() - 0.5).ceil().copysign(v)
-}
-
-/// A `scaled_border(logical)` in device pixels ([`crate::border::width_at`]).
-pub(crate) fn device_stroke(logical: f32, scale: f32) -> f32 {
-    if logical == 0.0 { 0.0 } else { (crate::border::width_at(logical.max(0.0), scale) * scale).round() }
 }

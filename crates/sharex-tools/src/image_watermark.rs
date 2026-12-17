@@ -550,7 +550,7 @@ mod tests {
         assert!(reds > 50, "{reds} red pixels");
 
         // Two lines are taller than one, and "\r\n" counts as one line break.
-        let two = create_text_watermark(&ImageWatermarkOptions { text: "Share\r\nX".into(), ..options.clone() }).unwrap();
+        let two = create_text_watermark(&ImageWatermarkOptions { text: "Share\r\nX".into(), ..options }).unwrap();
         assert!(two.height() > watermark.height());
     }
 

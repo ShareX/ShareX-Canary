@@ -199,6 +199,19 @@ fn drag_files(files: &[PathBuf], allowed: DROPEFFECT) -> windows::core::Result<(
     result.ok()
 }
 
+/// The lines and characters GPUI scrolls per wheel notch (vertical, and Shift or horizontal), as it reads them; 3 when
+/// a setting can't be read.
+pub(crate) fn wheel_amounts() -> (f32, f32) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETWHEELSCROLLCHARS, SPI_GETWHEELSCROLLLINES};
+    let setting = |action: u32| {
+        let mut value: u32 = 0;
+        // SAFETY: both actions write one u32 into `value`.
+        let ok = unsafe { SystemParametersInfoW(action, 0, &mut value as *mut u32 as *mut _, 0) } != 0;
+        if ok { value as f32 } else { 3.0 }
+    };
+    (setting(SPI_GETWHEELSCROLLLINES), setting(SPI_GETWHEELSCROLLCHARS))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -219,17 +232,4 @@ mod tests {
         assert_eq!(allowed_effects(Effects::Copy), DROPEFFECT(1));
         assert_eq!(allowed_effects(Effects::CopyOrMove), DROPEFFECT(3), "copy and move, as the toast offers them");
     }
-}
-
-/// The lines and characters GPUI scrolls per wheel notch (vertical, and Shift or horizontal), as it reads them; 3 when
-/// a setting can't be read.
-pub(crate) fn wheel_amounts() -> (f32, f32) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETWHEELSCROLLCHARS, SPI_GETWHEELSCROLLLINES};
-    let setting = |action: u32| {
-        let mut value: u32 = 0;
-        // SAFETY: both actions write one u32 into `value`.
-        let ok = unsafe { SystemParametersInfoW(action, 0, &mut value as *mut u32 as *mut _, 0) } != 0;
-        if ok { value as f32 } else { 3.0 }
-    };
-    (setting(SPI_GETWHEELSCROLLLINES), setting(SPI_GETWHEELSCROLLCHARS))
 }

@@ -318,6 +318,7 @@ image_effects:
   ImageEffectsConfirmationWindow_Title: "ShareX - אישור"
   ImageEffectsConfirmationWindow_Yes: "כן"
   ImageEffectsWindow_Add_effect: "הוספת אפקט"
+  ImageEffectsWindow_Apply_failed: "החלת האפקטים נכשלה."
   ImageEffectsWindow_Cancel: "ביטול"
   ImageEffectsWindow_Clear_confirmation: "לנקות את כל האפקטים מההגדרה הקבועה מראש שנבחרה?"
   ImageEffectsWindow_Clear_effects: "נקה אפקטים"

@@ -325,7 +325,7 @@ fn curve_control(settings: Rc<RefCell<AdjustmentSettings>>, channel: Rc<Cell<usi
             }
         }
     };
-    let (for_press, for_bounds, for_drag, for_changed) = (settings.clone(), bounds.clone(), drag.clone(), changed.clone());
+    let (for_press, for_bounds, for_drag, for_changed) = (settings, bounds, drag, changed.clone());
     let press = move |e: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
         let b = for_bounds.get();
         // The control is the plot; its border is the `Border` around it, which takes no press.
@@ -754,7 +754,7 @@ pub(crate) fn build(form: &mut FormView, settings: Rc<RefCell<AdjustmentSettings
             // A `TextBlock`: its line's height rounded up to device pixels (19 at 125%, where GPUI's line rounds to 18).
             form.full(|_, _, cx| div().text_size(px(11.0)).min_h(crate::controls::up(11.0 * sharex_ui::Theme::get(cx).line_height)).child(sharex_ui::line_text::wrapping(tr(s::AdjustmentEditor_CurvesHint))).into_any_element());
             form.gap_before_next(6.0);
-            let (for_reset, reset_channel, changed_reset) = (settings.clone(), channel.clone(), changed.clone());
+            let (for_reset, reset_channel, changed_reset) = (settings.clone(), channel, changed.clone());
             form.full(move |_, _, cx| {
                 let (settings, channel, changed) = (for_reset.clone(), reset_channel.clone(), changed_reset.clone());
                 div()
@@ -800,7 +800,7 @@ pub(crate) fn build(form: &mut FormView, settings: Rc<RefCell<AdjustmentSettings
                                     changed(cx);
                                 }
                                 Err(e) => {
-                                    let text = tr(s::ColorLookupEditor_CouldNotLoad).replacen("{0}", &e.to_string(), 1);
+                                    let text = tr(s::ColorLookupEditor_CouldNotLoad).replacen("{0}", &e, 1);
                                     crate::dialogs::message(owner, tr(s::Adjustments_ColorLookup).to_string(), text, |_| {}, cx);
                                 }
                             });
@@ -880,7 +880,7 @@ fn match_statistics(form: &mut FormView, settings: Rc<RefCell<AdjustmentSettings
     // `MeasureSource`, then `_changed()`: the source is the editor's document, measured after the event.
     let editor = host.editor;
     let measure: Rc<dyn Fn(&mut FormView, &mut Context<FormView>)> = {
-        let (settings, changed, docs, use_source, doc_choice, layer_choice) = (settings.clone(), changed.clone(), docs.clone(), use_source.clone(), doc_choice.clone(), layer_choice.clone());
+        let (settings, changed, docs, use_source, doc_choice, layer_choice) = (settings.clone(), changed.clone(), docs.clone(), use_source, doc_choice.clone(), layer_choice.clone());
         // The panel's own adjustment layer and its document.
         let own_layer = context.as_ref().filter(|c| c.live_target).and_then(|c| Some((c.target_doc, c.target_layer?)));
         Rc::new(move |_, cx| {
@@ -931,7 +931,7 @@ fn match_statistics(form: &mut FormView, settings: Rc<RefCell<AdjustmentSettings
         form.on_change(source_row, move |form, _, cx| measure(form, cx));
     }
     {
-        let (settings, changed, target, use_target) = (settings.clone(), changed.clone(), target.clone(), use_target.clone());
+        let (settings, changed, target, use_target) = (settings.clone(), changed.clone(), target.clone(), use_target);
         let (target_doc, live) = (context.as_ref().map(|c| c.target_doc), context.as_ref().is_some_and(|c| c.live_target));
         form.on_change(target_row, move |_, _, cx| {
             // The document's selection as it is now (and, in the Properties panel, the image as shown now), read from the
@@ -955,7 +955,7 @@ fn match_statistics(form: &mut FormView, settings: Rc<RefCell<AdjustmentSettings
         });
     }
     {
-        let (measure, docs, doc_choice, layer_choice) = (measure.clone(), docs.clone(), doc_choice.clone(), layer_choice.clone());
+        let (measure, docs, doc_choice, layer_choice) = (measure.clone(), docs, doc_choice, layer_choice);
         form.on_change(doc_row, move |form, _, cx| {
             let doc = doc_choice.get().checked_sub(1).and_then(|i| docs.get(i));
             // `useSource.IsEnabled`: a source with a selection; `RebuildLayers`: Merged and the source's layers.
@@ -1188,8 +1188,8 @@ fn replace_color_editor(form: &mut FormView, settings: Rc<RefCell<AdjustmentSett
     }
     form.section(1);
     add_slider(form, s::EditorCommands_FuzzinessColon, "fuzziness", 0.0, 200.0, 40.0, window, cx);
-    if let (Some(source), Some(thumbnail)) = (source, thumbnail.clone()) {
-        let (settings, mode, update, refresh, shown, show_image, focus, editor) = (settings.clone(), mode.clone(), update.clone(), refresh.clone(), shown.clone(), show_image.clone(), focus.clone(), host.editor);
+    if let (Some(source), Some(thumbnail)) = (source, thumbnail) {
+        let (settings, mode, update, refresh, shown, show_image, focus, editor) = (settings.clone(), mode, update.clone(), refresh.clone(), shown, show_image, focus, host.editor);
         let bounds: Rc<Cell<gpui::Bounds<gpui::Pixels>>> = Rc::default();
         form.full(move |_, window, cx| {
             let (w, h) = (thumbnail.width() as f32, thumbnail.height() as f32);
@@ -1425,7 +1425,7 @@ fn hdr_editor(form: &mut FormView, settings: Rc<RefCell<AdjustmentSettings>>, ch
     show_groups(form, &groups, shown_group, cx);
     let groups = Rc::new(groups);
     {
-        let (settings, changed, groups, open) = (settings.clone(), changed.clone(), groups.clone(), open.clone());
+        let (settings, changed, groups, open) = (settings.clone(), changed.clone(), groups, open.clone());
         form.on_change(method_row, move |form, _, cx| {
             let chosen = method.get();
             settings.borrow_mut().set("method", chosen as f32);
@@ -1502,7 +1502,7 @@ impl PhotoEditorWindow {
         if let Some(LayerContent::SmartObject(smart)) = layer.map(|l| &l.content) {
             let source = histograms_of(smart.source.pixmap());
             host.source = Some(Rc::new(smart.source.pixmap().clone()));
-            let (for_form, host2) = (settings.clone(), host.clone());
+            let (for_form, host2) = (settings.clone(), host);
             // The smart object the dialog was opened on (C#'s captured `smart`), whichever document is active at OK.
             let (doc_id, layer_id) = (self.active_doc_id(), layer.map(|l| l.id()));
             crate::dialogs::show(
@@ -1554,7 +1554,7 @@ impl PhotoEditorWindow {
                 });
             })
         };
-        let (for_form, for_changed, for_preview) = (settings.clone(), changed.clone(), preview_on.clone());
+        let (for_form, for_changed, for_preview) = (settings.clone(), changed.clone(), preview_on);
         crate::dialogs::show(
             handle.into(),
             name.clone(),

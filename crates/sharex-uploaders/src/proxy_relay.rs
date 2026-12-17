@@ -818,7 +818,6 @@ pub(crate) mod tests {
         c.get("response") == Some(expected.as_str())
     }
     use md5::Digest as _;
-    use sha2::Digest as _;
 
     #[test]
     fn digest_signs_in_for_a_plain_http_target_and_sends_the_body_again() {

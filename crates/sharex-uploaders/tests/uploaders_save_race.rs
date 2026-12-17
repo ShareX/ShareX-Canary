@@ -57,7 +57,7 @@ fn folder(label: &str) -> (AppPaths, PathBuf) {
     let dir = std::env::temp_dir().join(format!("sharex-uploaders-race-{label}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let paths = AppPaths { personal_folder: dir.clone(), portable: false, sandbox: false };
+    let paths = AppPaths { personal_folder: dir, portable: false, sandbox: false };
     // The values go into the secret store, as they do off Windows.
     sharex_uploaders::legacy_secrets::set_up_secret_store(&paths);
     let path = paths.uploaders_config_file("", false);

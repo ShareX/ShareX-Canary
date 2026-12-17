@@ -1,9 +1,8 @@
 //! A version number, and which of two is newer.
 //!
-//! The rules are the ones of the update check of the app (`crates/sharex-app/src/update_check.rs`): up to four dot
-//! separated numbers, an optional `-pre-release` tag and ignored build metadata. The app's version type cannot be
-//! used here, because it lives in a crate with a UI framework in it and this crate is built into the launcher, which
-//! must stay small and must not pull a windowing library in. The two must be changed together.
+//! Up to four dot separated numbers, an optional `-pre-release` tag and ignored build metadata. The app's update check
+//! (`crates/sharex-app/src/update_check.rs`) and the launcher use this one type, so they always agree on which release
+//! is newer.
 
 use std::cmp::Ordering;
 
@@ -31,6 +30,11 @@ impl Version {
             return None;
         }
         Some(Version { numbers, pre })
+    }
+
+    /// The first number: `18` of `18.0.1`.
+    pub fn major(&self) -> u64 {
+        self.numbers[0]
     }
 
     /// Whether this is a pre-release rather than a release.

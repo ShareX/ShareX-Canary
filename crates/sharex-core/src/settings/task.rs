@@ -1876,7 +1876,7 @@ mod path_tests {
             all_but_one.set_path(flag, Value::Bool(true));
             tasks.push(all_but_one);
         }
-        let mut no_routes = own.clone();
+        let mut no_routes = own;
         no_routes.route_overrides.clear();
         tasks.push(no_routes);
         for task in &tasks {

@@ -318,6 +318,7 @@ image_effects:
   ImageEffectsConfirmationWindow_Title: "ShareX - 確認"
   ImageEffectsConfirmationWindow_Yes: "はい"
   ImageEffectsWindow_Add_effect: "エフェクトを追加"
+  ImageEffectsWindow_Apply_failed: "エフェクトを適用できませんでした。"
   ImageEffectsWindow_Cancel: "キャンセル"
   ImageEffectsWindow_Clear_confirmation: "選択したプリセットからすべてのエフェクトを削除しますか？"
   ImageEffectsWindow_Clear_effects: "クリア効果"

@@ -370,7 +370,7 @@ impl Hotkey {
     /// number pad's (`NumPad1`) when that key is down, else the number row's (`D1`).
     pub fn from_keystroke(key: &str, modifiers: HotkeyModifiers) -> Option<Hotkey> {
         let (name, shifted) = key_name(key)?;
-        let name = match row_digit(&name).and_then(sharex_capture::input::number_pad_digit_down) {
+        let name = match row_digit(name).and_then(sharex_capture::input::number_pad_digit_down) {
             Some(true) => format!("NumPad{}", &name[1..]),
             _ => name.to_string(),
         };
@@ -378,7 +378,7 @@ impl Hotkey {
         if shifted {
             modifiers.shift = true;
         }
-        Some(Hotkey { key: name.into(), modifiers })
+        Some(Hotkey { key: name, modifiers })
     }
 }
 
@@ -394,7 +394,7 @@ fn row_digit(name: &str) -> Option<u8> {
 
 /// `ToolbarHotkeyHelper.Matches` against a GPUI keystroke (its `key` and modifiers).
 pub fn hotkey_matches(hotkey: &str, key: &str, modifiers: HotkeyModifiers) -> bool {
-    let pad = key_name(key).and_then(|(name, _)| row_digit(&name)).and_then(sharex_capture::input::number_pad_digit_down);
+    let pad = key_name(key).and_then(|(name, _)| row_digit(name)).and_then(sharex_capture::input::number_pad_digit_down);
     hotkey_matches_with(hotkey, key, modifiers, pad)
 }
 

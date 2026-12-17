@@ -1563,7 +1563,7 @@ impl Render for RegionCapture {
         let monitor_index = self.slot(window).map(|s| s.monitor).unwrap_or(0);
         let entity: Entity<Self> = cx.entity();
 
-        let paint_entity = entity.clone();
+        let paint_entity = entity;
         let surface = canvas(
             move |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
             move |_, hitbox, window, _| {
@@ -1744,7 +1744,7 @@ fn info_panel(text: String, centered: bool, p: &sharex_theme::Palette) -> impl I
         .flex()
         .flex_col()
         .when(centered, |d| d.items_center())
-        .children(text.lines().map(|l| div().child(l.to_string())).collect::<Vec<_>>())
+        .children(text.lines().map(|l| div().child(l.to_string())))
 }
 
 impl RegionCapture {
@@ -1798,7 +1798,7 @@ impl RegionCapture {
                     h += f32::from(sz.height);
                     col = col.child(
                         canvas(|_, _, _| (), move |bounds, _, window, _| {
-                            let _ = window.paint_image(bounds, bounds, Corners::default(), image.clone(), 0, false);
+                            let _ = window.paint_image(bounds, bounds, Corners::default(), image, 0, false);
                         })
                         .w(sz.width)
                         .h(sz.height),

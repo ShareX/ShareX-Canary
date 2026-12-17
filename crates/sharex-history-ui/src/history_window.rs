@@ -1880,7 +1880,7 @@ impl Render for HistoryView {
                                 });
                             }
                         });
-                        let v = view.clone();
+                        let v = view;
                         window.on_mouse_event(move |e: &MouseUpEvent, phase, _, cx| {
                             if phase == DispatchPhase::Bubble && e.button == MouseButton::Left {
                                 v.update(cx, |this, cx| {
@@ -2041,7 +2041,7 @@ mod tests {
             url: "https://example.com/remote.png".into(),
             ..Default::default()
         };
-        assert_eq!(preview_source(&local_item), Some(PreviewSource::LocalFile(img_path.clone())));
+        assert_eq!(preview_source(&local_item), Some(PreviewSource::LocalFile(img_path)));
 
         let missing_local_with_url = HistoryItem {
             file_path: dir.join("missing.png").to_string_lossy().into_owned(),

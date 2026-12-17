@@ -178,7 +178,7 @@ pub fn watch_system(cx: &mut App) {
             while receiver.recv().await.is_ok() {
                 // Several changes in a row (Windows sends one per color) apply once.
                 while receiver.try_recv().is_ok() {}
-                let _ = cx.update(system_colors_changed);
+                cx.update(system_colors_changed);
             }
         })
         .detach();

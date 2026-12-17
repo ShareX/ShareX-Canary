@@ -299,7 +299,7 @@ impl PhotoEditorWindow {
         canvas(
             |_, _, _| (),
             move |_, _, window, _| {
-                let (moved, released) = (view.clone(), view.clone());
+                let (moved, released) = (view.clone(), view);
                 window.on_mouse_event(move |e: &MouseMoveEvent, phase, window, cx| {
                     if phase == gpui::DispatchPhase::Capture {
                         let _ = moved.update(cx, |v, cx| {
@@ -851,7 +851,7 @@ impl PhotoEditorWindow {
                 .with_priority(4),
             )
         });
-        sharex_ui::a11y::button(div().id(ElementId::Name(key.clone())), "")
+        sharex_ui::a11y::button(div().id(ElementId::Name(key)), "")
             .relative()
             .flex_none()
             .px(px(2.0))

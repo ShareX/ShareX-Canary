@@ -210,7 +210,7 @@ fn to_hotkey(info: &HotkeyInfo) -> Option<HotKey> {
         mods |= Modifiers::ALT;
     }
     if info.win {
-        mods |= Modifiers::SUPER;
+        mods |= Modifiers::META;
     }
     Some(HotKey::new((!mods.is_empty()).then_some(mods), code(info.hotkey.key_code())?))
 }

@@ -320,8 +320,8 @@ impl PhotoEditorWindow {
         let Some(handle) = PhotoEditorWindow::handle(window) else { return };
         let edits = Rc::new(RefCell::new(self.settings.shortcuts.clone()));
         let view: Rc<RefCell<Option<WeakEntity<ShortcutsView>>>> = Rc::default();
-        let (for_view, for_reset, for_close) = (edits.clone(), edits.clone(), edits.clone());
-        let (set_view, reset_view) = (view.clone(), view.clone());
+        let (for_view, for_reset, for_close) = (edits.clone(), edits.clone(), edits);
+        let (set_view, reset_view) = (view.clone(), view);
         // `Use Defaults`: every gesture back to its default.
         let reset = crate::dialogs::ExtraButton {
             // `new Button { Content = ... }`, no class.

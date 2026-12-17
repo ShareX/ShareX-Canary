@@ -49,7 +49,7 @@ const USER: &str = "tester";
 const PASSWORD: &str = "s3cret-pass-1234";
 
 fn provider() -> Arc<rustls::crypto::CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
+    sharex_uploaders::http::tls_provider()
 }
 
 /// A server TLS config for 127.0.0.1 and its certificate as a PEM file the account can name.

@@ -1,4 +1,7 @@
 ui:
+  FileDialog_Open_file: "打开文件"
+  FileDialog_Open_folder: "打开文件夹"
+  FileDialog_Save_file: "保存文件"
   MessageBox_Abort: "中止"
   MessageBox_Cancel: "取消"
   MessageBox_Continue: "继续"

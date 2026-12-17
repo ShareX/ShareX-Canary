@@ -188,7 +188,7 @@ impl PhotoEditorWindow {
         doc.invalidate(None);
         cx.notify();
         let (smooth, feather, contrast, shift) = (cell(0.0), cell(0.0), cell(0.0), cell(0.0));
-        let values = (smooth.clone(), feather.clone(), contrast.clone(), shift.clone());
+        let values = (smooth, feather, contrast, shift);
         let preview = original.clone();
         dialogs::show(
             handle.into(),

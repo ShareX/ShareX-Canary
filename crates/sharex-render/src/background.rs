@@ -807,7 +807,7 @@ mod tests {
             // Boxes too wide for 16-bit blur sums.
             Settings { margin: 40.0, padding: 10.0, corner_radius: 30.0, shadow_radius: 300.0, fill: fills[3].clone(), ..base.clone() },
             // A shadow larger than the margin, cut by the output's edge.
-            Settings { margin: 8.0, corner_radius: 400.0, shadow_radius: 60.0, shadow_color: shadows[1], ..base.clone() },
+            Settings { margin: 8.0, corner_radius: 400.0, shadow_radius: 60.0, shadow_color: shadows[1], ..base },
         ];
         // Settings picked from the lists below by a fixed sequence, so every value meets several others.
         let mut seed = 12345u32;

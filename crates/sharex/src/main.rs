@@ -1,12 +1,15 @@
 //! ShareX entry point.
 //!
 //! Usage:
+//!
+//! ```text
 //!   sharex [-portable|-p] [-sandbox] [-silent] [-<Job>]   Start ShareX; `-RectangleRegion`, `-PrintScreen`, ... run a job.
 //!   sharex -ImageEditor [FILE]                             Run the Image editor job in ShareX (the app's task settings; Upload and Pin work).
 //!   sharex --image-editor [FILE]                           Open only the standalone Image Editor (`ShareX.ImageEditor.App`).
 //!   sharex instance list|add|duplicate|rename|remove ...   Manage named destination instances (R008, ShareX#8868).
 //!   sharex route list|set|remove|explain|migrate ...       Manage, explain, or migrate file type routes (R008 §3.10).
 //!   sharex upload [--as-file] [--explain] [--instance X] F Upload a file or explain its route without uploading.
+//! ```
 
 // A GUI application on Windows; it attaches to the console of a terminal it was started from, for logs.
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
@@ -222,7 +225,7 @@ fn main() {
     };
     let _socket_cleanup = listener.as_ref().map(sys::Listener::cleanup);
 
-    let restart_args = raw_args.clone();
+    let restart_args = raw_args;
     sharex_ui::run(move |cx| {
         gpui::init(cx);
         if let Some(detected) = forwarded_errors {

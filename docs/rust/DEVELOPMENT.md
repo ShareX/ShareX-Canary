@@ -1,6 +1,6 @@
 # Development
 
-How we work together (branches, ownership, what makes a PR done) is in [AGENTS.md](../../AGENTS.md); who is doing what is in [STATUS.md](STATUS.md).
+How we work together (commits, pull requests, translations) is in [AGENTS.md](../../AGENTS.md); who is doing what is in [STATUS.md](STATUS.md).
 
 ## Build and run
 
@@ -94,7 +94,7 @@ The core crate works the same way: its patches are commits in `crates/gpui`, the
 The macOS platform is a third such package, `sharex/gpui-fast-macos/Cargo.toml` (also `0.1.23+sharex.N`, its own N),
 with its patches in `crates/gpui_platform_macos`; its tests need macOS
 (`cargo test --manifest-path sharex/gpui-fast-macos/Cargo.toml --lib`).
-A crate that GPUI Fast pulls in is patched in the same repository (AGENTS.md rule 14): `sharex/accesskit_atspi_common` is
+A crate that GPUI Fast pulls in is patched in the same repository rather than a fork of its own: `sharex/accesskit_atspi_common` is
 AccessKit's published `accesskit_atspi_common` 0.21.2 (reached through `accesskit_unix`), its source in that folder,
 versioned `0.21.2+sharex.N` and tested with `cargo test --manifest-path sharex/accesskit_atspi_common/Cargo.toml`. Each of
 the two has its own `[patch.crates-io]` entry at the same `rev` (#1908, #1921, #1226), and `startup_log.rs`'s test checks that

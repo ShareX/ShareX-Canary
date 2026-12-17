@@ -164,7 +164,7 @@ impl HistoryView {
         let Some(item) = self.primary_item().cloned() else { return };
         let values = [&item.file_name, &item.file_path, &item.kind, &item.host, &item.url, &item.thumbnail_url, &item.deletion_url, &item.shortened_url];
         let fields = values.iter().map(|v| {
-            let v = v.to_string();
+            let v = (*v).clone();
             cx.new(|cx| InputState::new(window, cx).default_value(v))
         });
         let fields: Vec<_> = fields.collect();
@@ -560,20 +560,6 @@ fn rename_error_box(e: &std::io::Error) -> sharex_ui::message_box::MessageBox {
     MessageBox::new(format!("{}\n{e}", sharex_l10n::tr(h::FileHelpers_Rename_file_error)), caption, Buttons::Ok).icon(Icon::Error)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn tags() {
-        let t = parse_tags("WindowTitle=Notepad\nFavorite\n=x\n\nTag= a=b");
-        assert_eq!(t.get("WindowTitle"), Some(&Some("Notepad".into())));
-        assert_eq!(t.get("Favorite"), Some(&None));
-        assert_eq!(t.get("Tag"), Some(&Some(" a=b".into())));
-        assert_eq!(t.len(), 3);
-    }
-}
-
 impl HistoryView {
     /// Asks before opening a file that is not an image, text or video (`ImageHistoryWindow_ConfirmOpenFileFormat`).
     pub(crate) fn confirm_open_file(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -740,4 +726,18 @@ fn number_box(id: &'static str, name: &'static str, state: &Entity<InputState>, 
                 .child(button("down", false, cx.listener(spin(-step)))),
         )
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tags() {
+        let t = parse_tags("WindowTitle=Notepad\nFavorite\n=x\n\nTag= a=b");
+        assert_eq!(t.get("WindowTitle"), Some(&Some("Notepad".into())));
+        assert_eq!(t.get("Favorite"), Some(&None));
+        assert_eq!(t.get("Tag"), Some(&Some(" a=b".into())));
+        assert_eq!(t.len(), 3);
+    }
 }

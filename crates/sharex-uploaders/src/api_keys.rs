@@ -6,7 +6,7 @@
 //! does `APIKeysLocal.cs` (`build.rs`). A build without them has empty keys, as a C# build without `APIKeysLocal.cs`
 //! does: the services that need one then fail to sign in or upload.
 
-use crate::oauth::{OAuth2Info, OAuthInfo};
+use crate::oauth::OAuthInfo;
 
 /// The value of the build's environment variable `$name`, else empty.
 macro_rules! key {
@@ -66,11 +66,6 @@ pub fn oauth2_client(uploader: &str) -> Option<(&'static str, &'static str)> {
         _ => return None,
     };
     (!client.0.is_empty()).then_some(client)
-}
-
-/// [`oauth2_client`] as a fresh, signed-out account.
-pub fn oauth2_info(uploader: &str) -> Option<OAuth2Info> {
-    oauth2_client(uploader).map(|(id, secret)| OAuth2Info::new(id, secret))
 }
 
 /// The built-in OAuth 1.0a consumer key and secret of Flickr (`UploaderOAuthClientFactory.CreateFlickr`). `None` for

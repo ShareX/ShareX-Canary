@@ -381,7 +381,7 @@ impl ColorPickerWindow {
         cx.spawn(async move |_, cx| {
             // `await Task.Delay(250)`.
             cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
-            let _ = cx.update(|cx| {
+            cx.update(|cx| {
                 let options = view.upgrade().map(|v| v.read(cx).screen_options.clone()).unwrap_or_default();
                 crate::screen_color_picker::pick(options, cx, move |result, cx| {
                     let _ = handle.update(cx, |_, window, cx| {

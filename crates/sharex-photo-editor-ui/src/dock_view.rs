@@ -291,7 +291,6 @@ fn splitter<V: DockHost>(v: &mut V, above: usize, cx: &mut Context<V>) -> AnyEle
                 canvas(
                     |_, _, _| (),
                     move |_, _, window, _| {
-                        let view = view.clone();
                         window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
                             if phase != gpui::DispatchPhase::Bubble {
                                 return;
@@ -455,7 +454,6 @@ pub fn dock_gutter<V: DockHost>(v: &mut V, width: f32, cx: &mut Context<V>) -> A
                 canvas(
                     |_, _, _| (),
                     move |_, _, window, _| {
-                        let view = view.clone();
                         window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
                             if phase != gpui::DispatchPhase::Bubble {
                                 return;
@@ -523,7 +521,7 @@ fn open_dock_menu<V: DockHost>(v: &mut V, group: usize, id: String, at: Point<Pi
     if !entries.is_empty() {
         entries.push(FlyoutEntry::Separator);
     }
-    let (move_id, close_id) = (id.clone(), id.clone());
+    let (move_id, close_id) = (id.clone(), id);
     let group_panels = this.panels.clone();
     entries.push(FlyoutEntry::item(texts.move_to_new_group.to_string(), "", act(Rc::new(move |d| dock::move_to(&mut d.layout, &move_id, None)))));
     let collapse = if this.collapsed { texts.expand } else { texts.collapse };

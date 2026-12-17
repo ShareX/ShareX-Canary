@@ -318,6 +318,7 @@ image_effects:
   ImageEffectsConfirmationWindow_Title: "ShareX - تأیید"
   ImageEffectsConfirmationWindow_Yes: "بله"
   ImageEffectsWindow_Add_effect: "افزودن جلوه"
+  ImageEffectsWindow_Apply_failed: "اعمال جلوه‌ها ناموفق بود."
   ImageEffectsWindow_Cancel: "انصراف"
   ImageEffectsWindow_Clear_confirmation: "همه جلوه‌های پیش‌تنظیم انتخاب‌شده پاک شوند؟"
   ImageEffectsWindow_Clear_effects: "پاک کردن جلوه‌ها"

@@ -3,7 +3,7 @@
 use crate::sys;
 use base64::Engine as _;
 use sha1::{Digest as _, Sha1};
-use sha2::{Digest as _, Sha256, Sha512};
+use sha2::{Sha256, Sha512};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub fn hex_lower(bytes: &[u8]) -> String {

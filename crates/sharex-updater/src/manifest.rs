@@ -424,11 +424,6 @@ pub fn select_artifact<'a>(manifest: &'a ReleaseManifest, os: &str, arch: &str, 
     Ok(first)
 }
 
-/// The artifact of this system and this kind, for the system this build runs on.
-pub fn select_artifact_for_this_system<'a>(manifest: &'a ReleaseManifest, kind: ArtifactKind) -> Result<&'a Artifact> {
-    select_artifact(manifest, std::env::consts::OS, std::env::consts::ARCH, kind)
-}
-
 /// Whether the system of the manifest is this one.
 ///
 /// The names of the manifest (`windows`, `linux`, `macos`) are the ones Rust uses, with the other spellings of
@@ -522,7 +517,7 @@ mod tests {
     #[test]
     fn a_retired_key_is_refused() {
         let (bytes, signature) = signed(&manifest_bytes());
-        let mut keys = test_keyring().to_vec();
+        let mut keys = test_keyring().clone();
         keys[0].valid_until = Some("2020-01-01");
         let error = verify_at(&bytes, &signature, &keys, now(), running_version()).expect_err("the key is retired");
         assert!(matches!(error, UpdaterError::UnknownKey(_)), "{error}");

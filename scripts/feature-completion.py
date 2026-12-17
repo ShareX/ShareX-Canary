@@ -3,7 +3,7 @@
 
 Rows marked n/a or Not planned are left out. Deferred cells (the uploader checks, picked up outside of development)
 are counted in their own column and left out of the percentages and the row count. "Verified" counts Done as 1 and Partial as one half: a platform column only
-says Done after the feature was run and works on that platform (AGENTS.md §5). "Built" also counts Not checked,
+says Done after the feature was run and works on that platform. "Built" also counts Not checked,
 which is written code that has not been run there yet. Prints the lines for the table in docs/rust/STATUS.md.
 """
 import collections

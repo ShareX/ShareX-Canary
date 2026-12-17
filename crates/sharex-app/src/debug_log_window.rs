@@ -175,7 +175,7 @@ impl DebugLogWindow {
     /// log on the right.
     fn toolbar(&self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         div()
-            .docked_top_toolbar(&p)
+            .docked_top_toolbar(p)
             .flex()
             .gap(px(6.0))
             .child(compact_button("loaded-assemblies", i::BLOCKS, tr(m::DebugLogWindow_LoadedAssemblies), true, p).on_click(cx.listener(|this, _, _, _| this.log_loaded_assemblies())))

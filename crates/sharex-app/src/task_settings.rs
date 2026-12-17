@@ -2576,6 +2576,46 @@ pub(crate) fn update_editor<S: ListEditorState>(state: &gpui::Entity<S>, cx: &mu
     cx.refresh_windows();
 }
 
+/// Customize toolbar... of the Image Editor options (`ShowImageEditorToolbarEditor`).
+fn open_editor_toolbar_editor(t: Target, cx: &mut App) {
+    let options = t.shown(cx).image_editor_options();
+    let layout = sharex_editor::toolbar_items::ToolbarLayout::editor(&options.toolbar_items);
+    let defaults = sharex_editor::toolbar_items::ToolbarLayout::editor(&[]);
+    let result = sharex_editor::open_toolbar_customization(
+        layout,
+        defaults,
+        move |items, cx| {
+            t.update(cx, |task, defaults| {
+                task.ensure_section("ToolsSettings", defaults);
+                let mut o = task.image_editor_options();
+                o.toolbar_items = items;
+                task.set_image_editor_options(&o);
+            });
+        },
+        cx,
+    );
+    sharex_ui::open_detached(result, "toolbar customization window", cx);
+}
+
+/// Customize toolbar... of Region Capture (`ShowRegionCaptureToolbarEditor`): the region items and the annotation tools.
+fn open_region_toolbar_editor(t: Target, cx: &mut App) {
+    let rc = t.shown(cx).capture().region_capture_options;
+    let saved: Vec<sharex_annotate::ToolbarItemOptions> = serde_json::from_value(rc.toolbar_items.clone()).unwrap_or_default();
+    let layout = sharex_region::region_toolbar_layout(&saved, true);
+    let defaults = sharex_region::region_toolbar_layout(&[], true);
+    let result = sharex_editor::open_toolbar_customization(
+        layout,
+        defaults,
+        move |items, cx| {
+            if let Ok(value) = serde_json::to_value(&items) {
+                t.set("CaptureSettings.RegionCaptureOptions.ToolbarItems", value, cx);
+            }
+        },
+        cx,
+    );
+    sharex_ui::open_detached(result, "toolbar customization window", cx);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3187,44 +3227,4 @@ mod tests {
         hotkey.cleanup();
         assert!(hotkey.tools_settings.is_none());
     }
-}
-
-/// Customize toolbar... of the Image Editor options (`ShowImageEditorToolbarEditor`).
-fn open_editor_toolbar_editor(t: Target, cx: &mut App) {
-    let options = t.shown(cx).image_editor_options();
-    let layout = sharex_editor::toolbar_items::ToolbarLayout::editor(&options.toolbar_items);
-    let defaults = sharex_editor::toolbar_items::ToolbarLayout::editor(&[]);
-    let result = sharex_editor::open_toolbar_customization(
-        layout,
-        defaults,
-        move |items, cx| {
-            t.update(cx, |task, defaults| {
-                task.ensure_section("ToolsSettings", defaults);
-                let mut o = task.image_editor_options();
-                o.toolbar_items = items;
-                task.set_image_editor_options(&o);
-            });
-        },
-        cx,
-    );
-    sharex_ui::open_detached(result, "toolbar customization window", cx);
-}
-
-/// Customize toolbar... of Region Capture (`ShowRegionCaptureToolbarEditor`): the region items and the annotation tools.
-fn open_region_toolbar_editor(t: Target, cx: &mut App) {
-    let rc = t.shown(cx).capture().region_capture_options;
-    let saved: Vec<sharex_annotate::ToolbarItemOptions> = serde_json::from_value(rc.toolbar_items.clone()).unwrap_or_default();
-    let layout = sharex_region::region_toolbar_layout(&saved, true);
-    let defaults = sharex_region::region_toolbar_layout(&[], true);
-    let result = sharex_editor::open_toolbar_customization(
-        layout,
-        defaults,
-        move |items, cx| {
-            if let Ok(value) = serde_json::to_value(&items) {
-                t.set("CaptureSettings.RegionCaptureOptions.ToolbarItems", value, cx);
-            }
-        },
-        cx,
-    );
-    sharex_ui::open_detached(result, "toolbar customization window", cx);
 }

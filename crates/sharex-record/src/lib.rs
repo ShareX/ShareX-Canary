@@ -826,7 +826,7 @@ mod tests {
         bad.system_audio_gain = f32::NAN;
         assert!(bad.validate().is_err());
 
-        let mut bad = base.clone();
+        let mut bad = base;
         bad.microphone_gain = 4.1;
         assert!(bad.validate().is_err());
     }

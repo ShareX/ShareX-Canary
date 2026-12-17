@@ -536,7 +536,7 @@ impl PhotoEditorWindow {
                     canvas(
                         |_, _, _| (),
                         move |_, _, window, _| {
-                            let (moved, released) = (view.clone(), view.clone());
+                            let (moved, released) = (view.clone(), view);
                             window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
                                 if phase == gpui::DispatchPhase::Bubble {
                                     let _ = moved.update(cx, |v, cx| {

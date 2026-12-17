@@ -1358,7 +1358,7 @@ impl EditorView {
                 }
             }
             None => {
-                let dir = self.file_path.as_ref().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_else(|| std::env::temp_dir());
+                let dir = self.file_path.as_ref().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_else(std::env::temp_dir);
                 let name = self.file_path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "image.png".into());
                 // `FileTypeChoices`: PNG, JPEG and WebP.
                 let types = [
@@ -2093,7 +2093,7 @@ impl Render for EditorView {
         surface::drop_images(window, self.stale.drain(..));
 
         let entity: Entity<Self> = cx.entity();
-        let paint_entity = entity.clone();
+        let paint_entity = entity;
         self.update_background_layers(&p);
         let frame = self.canvas_frame(p.clone());
         let canvas_el = canvas(
@@ -2129,7 +2129,7 @@ impl Render for EditorView {
                         v.update(cx, |this, cx| this.on_pinch(e, cx));
                     }
                 });
-                let v = view.clone();
+                let v = view;
                 let hb = hitbox.clone();
                 window.on_mouse_event(move |e: &ScrollEvent, phase, window, cx| {
                     if phase == DispatchPhase::Bubble && hb.is_hovered(window) {

@@ -92,8 +92,9 @@ pub fn appimage_variables() -> (Option<OsString>, Option<OsString>) {
 
 pub use sharex_session::own_appimage;
 
-/// The program that startup and file manager entries start: this copy's AppImage file ([`own_appimage`]), else the
+/// The program that the file manager entries start: this copy's AppImage file ([`own_appimage`]), else the
 /// running executable `current`.
+#[cfg_attr(windows, allow(dead_code))] // `integration::file_manager` is not built on Windows.
 pub fn own_launch_path(appimage: Option<OsString>, appdir: Option<OsString>, current: std::io::Result<PathBuf>) -> std::io::Result<PathBuf> {
     let exe = current?;
     Ok(own_appimage(appimage, appdir, &exe).unwrap_or(exe))
