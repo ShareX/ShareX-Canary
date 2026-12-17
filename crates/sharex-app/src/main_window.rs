@@ -193,8 +193,8 @@ fn dev_mode_title(base: &str, elevated: bool) -> String {
 }
 
 /// `ApplicationInfo.Dev`: whether this is a dev build, which the title and the startup log say. Every build is one
-/// except a release: the release workflow builds a release tag with `SHAREX_DEV=false`, as the C# workflow sets `Dev`
-/// to false for one.
+/// unless it is built with `SHAREX_DEV=false`. While ShareX is in beta, releases keep the flag too: the release
+/// workflow no longer sets `SHAREX_DEV=false` for a release tag (the step is commented out in `build.yml`).
 pub(crate) const DEV: bool = is_dev(option_env!("SHAREX_DEV"));
 
 /// Whether a build with `SHAREX_DEV` set to `value` is a dev build: unless it is `false`.
