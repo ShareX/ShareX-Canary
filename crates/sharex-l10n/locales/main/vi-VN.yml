@@ -6,7 +6,6 @@ main:
   AboutWindow_Links: "Liên kết"
   AboutWindow_MicrosoftStoreBuild: "Bản dựng Microsoft Store"
   AboutWindow_NewVersionAvailable: "Có phiên bản ShareX mới hơn"
-  AboutWindow_PreviewUpdateEffect: "Xem trước hiệu ứng khởi động lại"
   AboutWindow_PrivacyPolicy: "Chính sách riêng tư"
   AboutWindow_ProjectPage: "Trang dự án"
   AboutWindow_SteamBuild: "Bản dựng Steam"

@@ -6,7 +6,6 @@ main:
   AboutWindow_Links: "Links"
   AboutWindow_MicrosoftStoreBuild: "Microsoft Store-versie"
   AboutWindow_NewVersionAvailable: "Er is een nieuwere versie van ShareX beschikbaar"
-  AboutWindow_PreviewUpdateEffect: "Herstarteffect voorvertonen"
   AboutWindow_PrivacyPolicy: "Privacybeleid"
   AboutWindow_ProjectPage: "Projectpagina"
   AboutWindow_SteamBuild: "Steam-versie"
