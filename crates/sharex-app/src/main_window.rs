@@ -1436,7 +1436,8 @@ impl Render for MainWindow {
                 )
             }))
             // A message box over the window, where the system does not disable it: the window takes no clicks.
-            .children(crate::message_box::owner_blocker(window.window_handle(), cx));
+            .children(crate::message_box::owner_blocker(window.window_handle(), cx))
+            .children(crate::update_fx::render_overlay(window, cx));
         sharex_ui::own_frame::frame(window, resizable, main)
     }
 }

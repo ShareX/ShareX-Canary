@@ -113,6 +113,7 @@ pub mod upload;
 pub mod upload_confirmation_window;
 pub mod upload_dialogs;
 pub mod update_check;
+pub mod update_fx;
 pub mod upload_info;
 pub mod upload_jobs;
 pub mod video_converter_window;

@@ -1226,20 +1226,37 @@ impl Render for UpdateWindow {
 fn apply_staged_update(action: Option<StagedAction>, cx: &mut App) {
     clear_staged_action(cx);
     match action {
-        Some(StagedAction::RestartToSlot) => restart_to_update(cx),
+        Some(StagedAction::RestartToSlot) => {
+            crate::update_fx::play_restart_sweep(
+                tr(m::UpdateMessageWindow_RestartToUpdate).into(),
+                false,
+                restart_to_update,
+                cx,
+            );
+        }
         Some(StagedAction::SwapAppImageAndRestart) => {
             let Some(bytes) = take_appimage(cx) else { return };
             if !swap_appimage(&bytes) {
                 return;
             }
-            restart_to_update(cx);
+            crate::update_fx::play_restart_sweep(
+                tr(m::UpdateMessageWindow_RestartToUpdate).into(),
+                false,
+                restart_to_update,
+                cx,
+            );
         }
         Some(StagedAction::SwapMacOsBundleAndRestart) => {
             let Some(bundle) = take_bundle(cx) else { return };
             if !swap_macos_bundle(&bundle) {
                 return;
             }
-            restart_to_update(cx);
+            crate::update_fx::play_restart_sweep(
+                tr(m::UpdateMessageWindow_RestartToUpdate).into(),
+                false,
+                restart_to_update,
+                cx,
+            );
         }
         Some(StagedAction::LaunchInstaller { path, sha256 }) => install_update(&path, &sha256, cx),
         None => {}

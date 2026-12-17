@@ -6,6 +6,7 @@ main:
   AboutWindow_Links: "ลิงก์"
   AboutWindow_MicrosoftStoreBuild: "Microsoft จัดเก็บ รุ่น"
   AboutWindow_NewVersionAvailable: "มี ShareX เวอร์ชันใหม่กว่า"
+  AboutWindow_PreviewUpdateEffect: "แสดงตัวอย่างเอฟเฟกต์การรีสตาร์ท"
   AboutWindow_PrivacyPolicy: "นโยบายความเป็นส่วนตัว"
   AboutWindow_ProjectPage: "โครงการ หน้า"
   AboutWindow_SteamBuild: "Steam รุ่น"

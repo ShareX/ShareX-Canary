@@ -6,6 +6,7 @@ main:
   AboutWindow_Links: "Odkazy"
   AboutWindow_MicrosoftStoreBuild: "Sestavení Microsoft Store"
   AboutWindow_NewVersionAvailable: "Je dostupná novější verze ShareX"
+  AboutWindow_PreviewUpdateEffect: "Náhled efektu restartu"
   AboutWindow_PrivacyPolicy: "Zásady ochrany osobních údajů"
   AboutWindow_ProjectPage: "Stránka projektu"
   AboutWindow_SteamBuild: "Sestavení Steam"

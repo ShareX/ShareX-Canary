@@ -6,6 +6,7 @@ main:
   AboutWindow_Links: "Länkar"
   AboutWindow_MicrosoftStoreBuild: "Microsoft Store-version"
   AboutWindow_NewVersionAvailable: "En nyare version av ShareX finns tillgänglig"
+  AboutWindow_PreviewUpdateEffect: "Förhandsgranska omstartseffekt"
   AboutWindow_PrivacyPolicy: "Integritetspolicy"
   AboutWindow_ProjectPage: "Projektsida"
   AboutWindow_SteamBuild: "Steam-version"
