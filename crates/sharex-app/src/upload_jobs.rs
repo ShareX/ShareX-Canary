@@ -231,7 +231,7 @@ fn prompt_active_multi_upload(count: usize, cx: &mut App) {
     let answer = crate::upload_confirmation_window::ask(crate::upload_confirmation_window::Kind::MultiUpload(count), cx);
     cx.spawn(async move |cx| {
         let answer = answer.recv().await.unwrap_or_default();
-        let _ = cx.update(|cx| {
+        cx.update(|cx| {
             if answer.dont_show_again {
                 let state = AppState::get_mut(cx);
                 state.config.show_multi_upload_warning = false;
@@ -304,7 +304,7 @@ pub fn upload_file_dialog(task: TaskSettings, cx: &mut App) {
     );
     cx.spawn(async move |cx| {
         if let Ok(Ok(Some(paths))) = receiver.await {
-            let _ = cx.update(|cx| {
+            cx.update(|cx| {
                 if let Some(dir) = paths.first().and_then(|p| p.parent()) {
                     AppState::get_mut(cx).config.file_upload_default_directory = dir.to_string_lossy().into_owned();
                 }
@@ -326,7 +326,7 @@ pub fn upload_folder_dialog(task: TaskSettings, cx: &mut App) {
     cx.spawn(async move |cx| {
         if let Ok(Ok(Some(paths))) = receiver.await {
             if let Some(dir) = paths.into_iter().next() {
-                let _ = cx.update(|cx| {
+                cx.update(|cx| {
                     AppState::get_mut(cx).config.file_upload_default_directory = dir.to_string_lossy().into_owned();
                     upload_file(dir, task, cx);
                 });
@@ -377,7 +377,7 @@ pub fn drag_drop_upload(upload: sharex_ui::drop_target::DropUpload, task: TaskSe
             let decoding = sharex_ui::large_stack::spawn_opt("drop-upload-decode", move || bitmap.decode());
             cx.spawn(async move |cx| {
                 let image = decoding.await;
-                let _ = cx.update(|cx| match image {
+                cx.update(|cx| match image {
                     Some(image) => crate::tasks::run_capture_task(image, TaskMetadata::default(), task, cx),
                     None => {
                         if let Some(text) = or_text {
@@ -607,7 +607,7 @@ fn download_url(url: String, upload: bool, task: TaskSettings, cx: &mut App) {
         });
         // "Ask what to do" waits for the File exists window here, with the row still "Starting".
         let path = crate::file_exist_window::handle_exists_file(requested, task.image().file_exist_action, cx).await;
-        let _ = cx.update(|cx| {
+        cx.update(|cx| {
             let kind = find_data_type(Path::new(&file_name), &task);
             let proceed = match AppState::get_mut(cx).tasks.iter_mut().find(|t| t.id == id) {
                 Some(t) => finish_head(t, file_name, path.clone(), kind),

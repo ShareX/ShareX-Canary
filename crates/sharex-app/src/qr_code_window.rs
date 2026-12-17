@@ -175,7 +175,7 @@ impl QrCodeWindow {
         let handle = window.window_handle();
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
-            let _ = cx.update(|cx| {
+            cx.update(|cx| {
                 // The decode, which tries hard and inverted over the whole desktop, runs off the UI thread; the window
                 // comes back with what it found. The capture stays where every capture runs.
                 let scan = move |image: Option<RgbaImage>, cx: &mut App| {

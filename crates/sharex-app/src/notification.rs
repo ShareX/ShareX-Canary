@@ -653,7 +653,7 @@ pub fn init(cx: &mut App) {
     let _ = SYSTEM_RESPONSES.set(sender);
     cx.spawn(async move |cx| {
         while let Ok((tag, action_id)) = receiver.recv().await {
-            let _ = cx.update(|cx| {
+            cx.update(|cx| {
                 let global = cx.default_global::<NotificationGlobal>();
                 let Some(config) = global.system.iter().find(|(t, _)| *t == tag).map(|(_, c)| c.clone()) else { return };
                 let action = match &action_id {

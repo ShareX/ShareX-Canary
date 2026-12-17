@@ -675,7 +675,7 @@ fn begin(
         }
         let mut result = result;
         let refreshed = result.refreshed_oauth.take();
-        let _ = cx.update(|cx| {
+        cx.update(|cx| {
             if let Some(refreshed) = refreshed {
                 store_refreshed_oauth(AppState::get_mut(cx), &refreshed);
             }

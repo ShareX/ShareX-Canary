@@ -771,7 +771,7 @@ pub fn show_input_box(title: &str, default: &str, ok_text: &'static str, cancel_
             Ok(PromptOutcome::Resolved(value)) => value,
             Ok(PromptOutcome::Unavailable) | Err(_) => None,
         };
-        let _ = cx.update(|cx| done(value, cx));
+        cx.update(|cx| done(value, cx));
     })
     .detach();
 }

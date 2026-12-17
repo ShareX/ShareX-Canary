@@ -110,7 +110,7 @@ pub fn update_progress(average: Option<f64>, cx: &mut App) {
     let icon = sharex_ui::large_stack::spawn_opt("tray-progress-icon", move || progress_icon(progress, size, UPLOAD_PROGRESS_FILL));
     cx.spawn(async move |cx| {
         let icon = icon.await;
-        let _ = cx.update(|cx| {
+        cx.update(|cx| {
             // A newer percentage may have taken over meanwhile.
             if cx.try_global::<Tray>().is_some_and(|t| t.progress == progress) {
                 set_icon(icon, cx);
@@ -217,7 +217,7 @@ fn listen(cx: &mut App) {
     }));
     cx.spawn(async move |cx| {
         while let Ok(event) = receiver.recv().await {
-            let _ = cx.update(|cx| on_event(event, cx));
+            cx.update(|cx| on_event(event, cx));
         }
     })
     .detach();
@@ -286,7 +286,7 @@ fn left_click(cx: &mut App) {
         cx.global_mut::<Tray>().pending_click = Some(at);
         cx.spawn(async move |cx| {
             cx.background_executor().timer(double_click_time()).await;
-            let _ = cx.update(|cx| check_single_click(at, cx));
+            cx.update(|cx| check_single_click(at, cx));
         })
         .detach();
     }
@@ -722,7 +722,7 @@ mod linux {
                 break;
             }
             while let Ok(message) = rx.try_recv() {
-                let _ = cx.update(|cx| match message {
+                cx.update(|cx| match message {
                     ToolMessage::Activate => {
                         let click = cx.try_global::<super::ToolClicks>().and_then(|t| t.0.get(id).cloned());
                         if let Some(click) = click {
@@ -761,7 +761,7 @@ mod linux {
         cx.spawn(async move |cx| loop {
             cx.background_executor().timer(Duration::from_millis(30)).await;
             while let Ok(message) = rx.try_recv() {
-                let _ = cx.update(|cx| match message {
+                cx.update(|cx| match message {
                     TrayMessage::Refresh(reply) => {
                         let (generation, nodes) = build_menu(cx);
                         // The tray gave up waiting: nothing shows this menu, so its actions must not push out the

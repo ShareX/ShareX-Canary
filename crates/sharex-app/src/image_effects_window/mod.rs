@@ -119,7 +119,7 @@ fn apply_preset_index(image: RgbaImage, presets: &[ImageEffectPreset], selected:
     let work = sharex_ui::large_stack::spawn_opt("image-effects-preset", move || sharex_image_effects::apply_preset(&preset, &image));
     cx.spawn(async move |cx| {
         let result = work.await;
-        let _ = cx.update(|cx| done(result, cx));
+        cx.update(|cx| done(result, cx));
     })
     .detach();
 }
@@ -182,7 +182,7 @@ pub fn show_tool(path: Option<PathBuf>, task: Option<TaskSettings>, cx: &mut App
                 if let Ok(Ok(Some(paths))) = receiver.await
                     && let Some(path) = paths.into_iter().next()
                 {
-                    let _ = cx.update(|cx| open_file(&path, task, cx));
+                    cx.update(|cx| open_file(&path, task, cx));
                 }
             })
             .detach();

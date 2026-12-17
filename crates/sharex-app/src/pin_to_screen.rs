@@ -751,7 +751,7 @@ fn choose_image_file(cx: &mut App, done: impl FnOnce(Option<PathBuf>, &mut App) 
     let receiver = sharex_ui::open_dialog::prompt_for_paths(sharex_ui::open_dialog::OpenOptions::file().file_types(sharex_ui::open_dialog::image_file_types()), cx);
     cx.spawn(async move |cx| {
         let path = receiver.await.ok().and_then(|r| r.ok()).flatten().and_then(|paths| paths.into_iter().next());
-        let _ = cx.update(|cx| done(path, cx));
+        cx.update(|cx| done(path, cx));
     })
     .detach();
 }
@@ -814,7 +814,7 @@ impl StartupWindow {
         let handle = window.window_handle();
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(std::time::Duration::from_millis(200)).await;
-            let _ = cx.update(|cx| {
+            cx.update(|cx| {
                 let done = Box::new(move |selection: Option<(RgbaImage, (i32, i32))>, cx: &mut App| {
                     let _ = handle.update(cx, |_, window, cx| {
                         let _ = this.update(cx, |this, cx| {

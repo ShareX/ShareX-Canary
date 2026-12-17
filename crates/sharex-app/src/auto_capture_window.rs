@@ -378,7 +378,7 @@ impl AutoCaptureWindow {
         });
         cx.spawn(async move |_, cx| match work.await {
             Ok(image) => {
-                let _ = cx.update(|cx| crate::tasks::run_capture_task_directly(image, Default::default(), task, cx));
+                cx.update(|cx| crate::tasks::run_capture_task_directly(image, Default::default(), task, cx));
             }
             Err(e) => log::error!("auto capture failed: {e:#}"),
         })

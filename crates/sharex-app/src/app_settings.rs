@@ -191,7 +191,7 @@ fn browse_folder(title: impl Into<gpui::SharedString>, set: fn(String, &mut App)
     cx.spawn(async move |cx| {
         if let Ok(Ok(Some(paths))) = receiver.await {
             if let Some(folder) = paths.into_iter().next() {
-                let _ = cx.update(|cx| {
+                cx.update(|cx| {
                     set(folder.display().to_string(), cx);
                     cx.refresh_windows();
                 });
