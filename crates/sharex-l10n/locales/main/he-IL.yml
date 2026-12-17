@@ -6,6 +6,7 @@ main:
   AboutWindow_Links: "קישורים"
   AboutWindow_MicrosoftStoreBuild: "גרסת Microsoft Store"
   AboutWindow_NewVersionAvailable: "זמינה גרסה חדשה יותר של ShareX"
+  AboutWindow_PreviewUpdateEffect: "תצוגה מקדימה של אפקט ההפעלה מחדש"
   AboutWindow_PrivacyPolicy: "מדיניות פרטיות"
   AboutWindow_ProjectPage: "דף הפרויקט"
   AboutWindow_SteamBuild: "גרסת Steam"
