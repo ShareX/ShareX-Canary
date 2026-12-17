@@ -1104,6 +1104,8 @@ fn gpui_key_code(key: &str) -> Option<i32> {
         "pagedown" => 34,
         "insert" => 45,
         "delete" => 46,
+        // XKB reports Print Screen as Print, or Sys_Req with Alt held.
+        "print" | "sys_req" => InputKey::PRINT_SCREEN,
         k if k.len() == 1 => {
             let c = k.chars().next()?.to_ascii_uppercase();
             if c.is_ascii_alphanumeric() { c as i32 } else { return None }
@@ -1158,6 +1160,13 @@ fn close_shortcut_use(capturing: Option<usize>, close_key_held: bool) -> CloseSh
 #[cfg(test)]
 mod tests {
     use super::{close_shortcut_use, hotkey_column_width, row_a11y, row_fill, toolbar_required_width, CloseShortcutUse};
+
+    #[test]
+    fn gpui_captures_print_screen_and_alt_print_screen() {
+        for key in ["print", "sys_req"] {
+            assert_eq!(super::gpui_key_code(key), Some(super::InputKey::PRINT_SCREEN));
+        }
+    }
 
     /// Cmd+W while a row takes a hotkey sets it; held down, its repeats don't close the window until it comes up.
     #[test]
