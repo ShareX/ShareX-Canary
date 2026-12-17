@@ -13,7 +13,7 @@
 use crate::error::{Result, UpdaterError};
 use crate::extract::{self, ArchiveFormat, Budget};
 use crate::manifest::{Artifact, Digest, ReleaseManifest};
-use crate::slots::{Slot, SlotState, SlotStore};
+use crate::slots::{Slot, SlotStore};
 use crate::sys;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -348,14 +348,6 @@ fn unique_suffix() -> String {
         .unwrap_or_default();
     let count = COUNTER.fetch_add(1, Ordering::Relaxed);
     format!("{stamp}-{count}")
-}
-
-/// The digest of the program of the active slot.
-///
-/// The launcher uses this to know what the program of a slot must hash to. It is `None` for a root that the
-/// updater never wrote.
-pub fn active_digest(state: &SlotState) -> Option<Digest> {
-    state.active_sha256
 }
 
 #[cfg(test)]

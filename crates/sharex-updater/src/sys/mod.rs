@@ -66,11 +66,6 @@ pub const SLOT_ROOT_ENV: &str = "SHAREX_SLOT_ROOT";
 /// The name of the environment variable that holds the slot that is running.
 pub const ACTIVE_SLOT_ENV: &str = "SHAREX_ACTIVE_SLOT";
 
-/// Creates a folder that only the user may enter.
-pub fn create_private_dir(path: &Path) -> Result<()> {
-    create_dir_with_mode(path, PRIVATE_DIR)
-}
-
 /// Creates a folder with the given mode.
 pub fn create_dir_with_mode(path: &Path, mode: u32) -> Result<()> {
     match std::fs::create_dir(path) {

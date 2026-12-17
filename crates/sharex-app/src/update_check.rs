@@ -324,18 +324,6 @@ pub fn check(base_url: &str, job: &Job, current: &str, include_pre_release: bool
     }
 }
 
-/// [`check`] on its own thread, awaitable: the caller waits on a channel, so no pool thread is blocked.
-pub async fn check_on_thread(base_url: String, job: Job, current: String, include_pre_release: bool, timeout: Duration) -> UpdateStatus {
-    let (sender, receiver) = async_channel::bounded(1);
-    let spawned = std::thread::Builder::new().name("update-check".into()).spawn(move || {
-        let _ = sender.send_blocking(check(&base_url, &job, &current, include_pre_release, timeout));
-    });
-    if spawned.is_err() {
-        return UpdateStatus::Failed;
-    }
-    receiver.recv().await.unwrap_or(UpdateStatus::Failed)
-}
-
 fn include_pre_release(channel: UpdateChannel) -> bool {
     channel == UpdateChannel::PreRelease
 }
@@ -383,12 +371,6 @@ struct Staged {
     bundle: Option<PathBuf>,
 }
 impl gpui::Global for Staged {}
-
-/// What the updater staged, when something is ready to be applied.
-pub fn staged_action(cx: &mut App) -> Option<StagedAction> {
-    cx.default_global::<Staged>();
-    cx.global::<Staged>().action.clone()
-}
 
 /// What the updater staged for `tag`, when a matching release is ready to be applied.
 fn staged_action_for(cx: &mut App, tag: &str) -> Option<StagedAction> {

@@ -424,11 +424,6 @@ pub fn select_artifact<'a>(manifest: &'a ReleaseManifest, os: &str, arch: &str, 
     Ok(first)
 }
 
-/// The artifact of this system and this kind, for the system this build runs on.
-pub fn select_artifact_for_this_system<'a>(manifest: &'a ReleaseManifest, kind: ArtifactKind) -> Result<&'a Artifact> {
-    select_artifact(manifest, std::env::consts::OS, std::env::consts::ARCH, kind)
-}
-
 /// Whether the system of the manifest is this one.
 ///
 /// The names of the manifest (`windows`, `linux`, `macos`) are the ones Rust uses, with the other spellings of
