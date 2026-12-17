@@ -19,6 +19,7 @@ use std::io::Write;
 use std::sync::Mutex;
 use std::time::Duration;
 use tokio::io::AsyncReadExt;
+use sharex_l10n::{tr, uploaders as s};
 
 /// The SFTP account's storage.
 pub struct SftpStorage {
@@ -64,7 +65,7 @@ fn text(s: &russh_sftp::protocol::SftpString) -> String {
 }
 
 fn failed(action: &str, e: &SftpError) -> OpError {
-    OpError::Failed(format!("{action} failed: {e}"))
+    OpError::Failed(tr(s::RemoteStorage_Action_failed_detail).replace("{0}", action).replace("{1}", &e.to_string()))
 }
 
 fn stop_if_cancelled(job: &Job) -> std::result::Result<(), OpError> {
@@ -170,7 +171,7 @@ impl RemoteStorageProvider for SftpStorage {
         let directory = normalize(path);
         let remote = to_remote(&directory);
         self.call(job, async |sftp| {
-            let entries = sftp.read_dir(remote.clone()).await.map_err(|e| failed("Listing the folder", &e))?;
+            let entries = sftp.read_dir(remote.clone()).await.map_err(|e| failed(tr(s::RemoteStorage_Listing_folder), &e))?;
             let mut items: Vec<RemoteStorageItem> = entries
                 .map(|entry| {
                     let name = text(&entry.file_name());
@@ -195,15 +196,15 @@ impl RemoteStorageProvider for SftpStorage {
         validate_file(item)?;
         let remote = to_remote(&item.path);
         self.call(job, async |sftp| {
-            let mut file = sftp.open(remote.clone()).await.map_err(|e| failed("Opening the file", &e))?;
+            let mut file = sftp.open(remote.clone()).await.map_err(|e| failed(tr(s::RemoteStorage_Opening_file), &e))?;
             let mut buffer = vec![0u8; crate::http::buffer_size()];
             loop {
                 stop_if_cancelled(job)?;
-                let n = file.read(&mut buffer).await.map_err(|e| OpError::Failed(format!("The download failed: {e}")))?;
+                let n = file.read(&mut buffer).await.map_err(|e| OpError::Failed(tr(s::RemoteStorage_Download_failed).replace("{0}", &e.to_string())))?;
                 if n == 0 {
                     break;
                 }
-                destination.write_all(&buffer[..n]).map_err(|e| OpError::Failed(format!("The file could not be written: {e}")))?;
+                destination.write_all(&buffer[..n]).map_err(|e| OpError::Failed(tr(s::RemoteStorage_File_not_written).replace("{0}", &e.to_string())))?;
             }
             let _ = file.close().await;
             Ok(())
@@ -212,20 +213,20 @@ impl RemoteStorageProvider for SftpStorage {
 
     fn upload(&self, job: &Job, directory_path: &str, file_name: &str, data: &[u8]) -> Result<()> {
         if !self.allow_upload {
-            return Err(RemoteStorageError::Invalid("Uploading is disabled.".into()));
+            return Err(RemoteStorageError::Invalid(tr(s::RemoteStorage_Upload_disabled).into()));
         }
         validate_name(file_name)?;
         let remote = to_remote(&combine(&normalize(directory_path), file_name));
         self.call(job, async |sftp| {
             use tokio::io::AsyncWriteExt;
             // `canOverride: true`: an existing file is replaced.
-            let mut file = sftp.create(remote.clone()).await.map_err(|e| failed("Creating the file", &e))?;
+            let mut file = sftp.create(remote.clone()).await.map_err(|e| failed(tr(s::RemoteStorage_Creating_file), &e))?;
             for chunk in data.chunks(crate::http::buffer_size()) {
                 stop_if_cancelled(job)?;
-                file.write_all(chunk).await.map_err(|e| OpError::Failed(format!("The upload failed: {e}")))?;
+                file.write_all(chunk).await.map_err(|e| OpError::Failed(tr(s::RemoteTransfer_Upload_failed).replace("{0}", &e.to_string())))?;
             }
-            file.flush().await.map_err(|e| OpError::Failed(format!("The upload failed: {e}")))?;
-            file.close().await.map_err(|e| OpError::Failed(format!("The upload could not be completed: {e}")))?;
+            file.flush().await.map_err(|e| OpError::Failed(tr(s::RemoteTransfer_Upload_failed).replace("{0}", &e.to_string())))?;
+            file.close().await.map_err(|e| OpError::Failed(tr(s::RemoteTransfer_Upload_not_completed).replace("{0}", &e.to_string())))?;
             Ok(())
         })
     }
@@ -233,7 +234,7 @@ impl RemoteStorageProvider for SftpStorage {
     fn create_folder(&self, job: &Job, directory_path: &str, folder_name: &str) -> Result<()> {
         validate_name(folder_name)?;
         let remote = to_remote(&combine(&normalize(directory_path), folder_name));
-        self.call(job, async |sftp| sftp.create_dir(remote.clone()).await.map_err(|e| failed("Creating the folder", &e)))
+        self.call(job, async |sftp| sftp.create_dir(remote.clone()).await.map_err(|e| failed(tr(s::RemoteStorage_Creating_folder), &e)))
     }
 
     fn rename(&self, job: &Job, item: &RemoteStorageItem, new_name: &str) -> Result<()> {
@@ -247,13 +248,13 @@ impl RemoteStorageProvider for SftpStorage {
         validate_folder(folder)?;
         let remote = to_remote(&folder.path);
         // `read_dir` leaves out `.` and `..` (`DirectoryHasItemsAsync`).
-        self.call(job, async |sftp| Ok(sftp.read_dir(remote.clone()).await.map_err(|e| failed("Listing the folder", &e))?.next().is_some()))
+        self.call(job, async |sftp| Ok(sftp.read_dir(remote.clone()).await.map_err(|e| failed(tr(s::RemoteStorage_Listing_folder), &e))?.next().is_some()))
     }
 
     fn delete(&self, job: &Job, item: &RemoteStorageItem) -> Result<()> {
         if !item.is_folder {
             let remote = to_remote(&item.path);
-            return self.call(job, async |sftp| sftp.remove_file(remote.clone()).await.map_err(|e| failed("Deleting the file", &e)));
+            return self.call(job, async |sftp| sftp.remove_file(remote.clone()).await.map_err(|e| failed(tr(s::RemoteStorage_Deleting_file), &e)));
         }
         let root = normalize(&item.path);
         // `DeleteDirectoryAsync`, without recursion: a folder's files go first, then its folders, then the folder.
@@ -262,17 +263,17 @@ impl RemoteStorageProvider for SftpStorage {
             while let Some((dir, emptied)) = stack.pop() {
                 stop_if_cancelled(job)?;
                 if emptied {
-                    sftp.remove_dir(to_remote(&dir)).await.map_err(|e| failed("Deleting the folder", &e))?;
+                    sftp.remove_dir(to_remote(&dir)).await.map_err(|e| failed(tr(s::RemoteStorage_Deleting_folder), &e))?;
                     continue;
                 }
                 stack.push((dir.clone(), true));
-                for entry in sftp.read_dir(to_remote(&dir)).await.map_err(|e| failed("Listing the folder", &e))? {
+                for entry in sftp.read_dir(to_remote(&dir)).await.map_err(|e| failed(tr(s::RemoteStorage_Listing_folder), &e))? {
                     stop_if_cancelled(job)?;
                     let child = combine(&dir, &text(&entry.file_name()));
                     if entry.metadata().is_dir() {
                         stack.push((child, false));
                     } else {
-                        sftp.remove_file(to_remote(&child)).await.map_err(|e| failed("Deleting the file", &e))?;
+                        sftp.remove_file(to_remote(&child)).await.map_err(|e| failed(tr(s::RemoteStorage_Deleting_file), &e))?;
                     }
                 }
             }

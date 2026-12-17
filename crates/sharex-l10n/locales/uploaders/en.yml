@@ -465,6 +465,52 @@ uploaders:
   Puush_Checksum_error: "Checksum error."
   Puush_Connection_error: "Connection error."
   Puush_Insufficient_account_storage: "The account does not have enough storage remaining."
+  # Remote storage browser. {0} is what was being done ("Listing the folder").
+  RemoteStorage_Action_failed: "{0} failed."
+  # Remote storage browser. {0} is what was being done, {1} the technical reason.
+  RemoteStorage_Action_failed_detail: "{0} failed: {1}"
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Checking_folder_contents: "Checking the folder contents"
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Creating_file: "Creating the file"
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Creating_folder: "Creating the folder"
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Deleting_file: "Deleting the file"
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Deleting_folder: "Deleting the folder"
+  # Remote storage browser: what was being done, used in "{0} failed.". {0} here is the object's name.
+  RemoteStorage_Deleting_named: "Deleting '{0}'"
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Deleting_object: "Deleting the object"
+  # Remote storage browser. {0} is the technical reason.
+  RemoteStorage_Download_failed: "The download failed: {0}"
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Downloading_object: "Downloading the object"
+  # Remote storage browser. {0} is the technical reason.
+  RemoteStorage_File_not_written: "The file could not be written: {0}"
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Listing_folder: "Listing the folder"
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Listing_folder_contents: "Listing the folder contents"
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Listing_objects: "Listing objects"
+  RemoteStorage_Name_invalid: "The name is not valid."
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Opening_file: "Opening the file"
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Removing_original: "Removing the original object after rename"
+  # Remote storage browser: what was being done, used in "{0} failed.". {0} here is the object's name.
+  RemoteStorage_Removing_original_named: "Removing the original object '{0}' after rename"
+  # Remote storage browser: what was being done, used in "{0} failed.". {0} here is the object's name.
+  RemoteStorage_Renaming_named: "Renaming '{0}'"
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Renaming_object: "Renaming the object"
+  RemoteStorage_Requires_file: "The operation requires a file."
+  RemoteStorage_Requires_folder: "The operation requires a folder."
+  RemoteStorage_Upload_disabled: "Uploading is disabled."
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Uploading_object: "Uploading the object"
   # Why a server certificate was refused; follows "because".
   RemoteTransfer_Certificate_authority: "it is a certificate authority's own certificate, as a self-signed certificate often is"
   # Why a server certificate was refused; follows "because".

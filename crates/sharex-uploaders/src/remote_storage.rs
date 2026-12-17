@@ -9,6 +9,7 @@ use crate::ftp::{FtpAccount, FtpProtocol};
 use crate::http::Job;
 use crate::remote::TransferOptions;
 use std::cmp::Ordering;
+use sharex_l10n::{tr, uploaders as s};
 
 /// `RemoteStorageProviderCapabilities`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -55,7 +56,7 @@ pub enum RemoteStorageError {
 impl std::fmt::Display for RemoteStorageError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Cancelled => f.write_str("The operation was canceled."),
+            Self::Cancelled => f.write_str(tr(sharex_l10n::tools::VideoTrimmer_Cancelled)),
             Self::Invalid(m) | Self::Failed(m) => f.write_str(m),
         }
     }
@@ -140,7 +141,7 @@ pub fn to_remote_path(path: &str) -> String {
 /// slash.
 pub fn validate_name(name: &str) -> Result<()> {
     if name.trim().is_empty() || name == "." || name == ".." || name.contains('/') || name.contains('\\') {
-        return Err(RemoteStorageError::Invalid("The name is not valid.".into()));
+        return Err(RemoteStorageError::Invalid(tr(s::RemoteStorage_Name_invalid).into()));
     }
     Ok(())
 }
@@ -148,7 +149,7 @@ pub fn validate_name(name: &str) -> Result<()> {
 /// `ValidateFile`: the call needs a file, not a folder.
 pub fn validate_file(item: &RemoteStorageItem) -> Result<()> {
     if item.is_folder {
-        return Err(RemoteStorageError::Invalid("The operation requires a file.".into()));
+        return Err(RemoteStorageError::Invalid(tr(s::RemoteStorage_Requires_file).into()));
     }
     Ok(())
 }
@@ -156,7 +157,7 @@ pub fn validate_file(item: &RemoteStorageItem) -> Result<()> {
 /// `ValidateFolder`: the call needs a folder.
 pub fn validate_folder(item: &RemoteStorageItem) -> Result<()> {
     if !item.is_folder {
-        return Err(RemoteStorageError::Invalid("The operation requires a folder.".into()));
+        return Err(RemoteStorageError::Invalid(tr(s::RemoteStorage_Requires_folder).into()));
     }
     Ok(())
 }
@@ -168,7 +169,7 @@ pub fn check_cancelled(job: &Job) -> Result<()> {
 
 /// `CreateOperationException(action)`: `"<action> failed."`.
 pub fn operation_failed(action: &str) -> RemoteStorageError {
-    RemoteStorageError::Failed(format!("{action} failed."))
+    RemoteStorageError::Failed(tr(s::RemoteStorage_Action_failed).replace("{0}", action))
 }
 
 /// `OrderByDescending(IsFolder).ThenBy(Name, StringComparer.CurrentCultureIgnoreCase)`.

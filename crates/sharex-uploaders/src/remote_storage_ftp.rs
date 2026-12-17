@@ -17,6 +17,7 @@ use std::sync::Mutex;
 use std::time::SystemTime;
 use suppaftp::list::{File as ListEntry, ListParser};
 use suppaftp::FtpError;
+use sharex_l10n::{tr, uploaders as s};
 
 /// The FTP or FTPS account's storage.
 pub struct FtpStorage {
@@ -238,10 +239,10 @@ impl RemoteStorageProvider for FtpStorage {
                     Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
                     Err(e) => {
                         check_cancelled(job)?;
-                        return Err(RemoteStorageError::Failed(format!("The download failed: {e}")));
+                        return Err(RemoteStorageError::Failed(tr(s::RemoteStorage_Download_failed).replace("{0}", &e.to_string())));
                     }
                 };
-                destination.write_all(&buffer[..n]).map_err(|e| RemoteStorageError::Failed(format!("The file could not be written: {e}")))?;
+                destination.write_all(&buffer[..n]).map_err(|e| RemoteStorageError::Failed(tr(s::RemoteStorage_File_not_written).replace("{0}", &e.to_string())))?;
             }
             session.sockets.release_data();
             stream.finish().map_err(|e| this.fail(&e))
@@ -250,7 +251,7 @@ impl RemoteStorageProvider for FtpStorage {
 
     fn upload(&self, job: &Job, directory_path: &str, file_name: &str, data: &[u8]) -> Result<()> {
         if !self.allow_upload {
-            return Err(RemoteStorageError::Invalid("Uploading is disabled.".into()));
+            return Err(RemoteStorageError::Invalid(tr(s::RemoteStorage_Upload_disabled).into()));
         }
         validate_name(file_name)?;
         let remote = to_remote_path(&combine_path(&normalize_path(directory_path), file_name));
@@ -268,7 +269,7 @@ impl RemoteStorageProvider for FtpStorage {
             session.ftp.mkdir(&remote).map_err(|e| {
                 // `FTP.CreateDirectory` logs the reason and says only that it failed.
                 log::debug!("FTP folder {remote} not created: {}", describe(&this.account, &e));
-                operation_failed("Creating the folder")
+                operation_failed(tr(s::RemoteStorage_Creating_folder))
             })
         })
     }

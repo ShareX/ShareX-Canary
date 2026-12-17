@@ -14,6 +14,7 @@ use crate::s3::{self, S3ObjectInfo};
 use std::collections::HashMap;
 use std::io::Write;
 use std::sync::Arc;
+use sharex_l10n::{tr, uploaders as s};
 
 /// The bucket's storage.
 pub struct S3Storage {
@@ -119,18 +120,18 @@ impl S3Storage {
     /// `RenameFolderAsync`: every object under the prefix is copied to the new prefix, then the old ones deleted. A
     /// copy that fails removes the copies made so far.
     fn rename_folder(&self, job: &Job, source_prefix: &str, destination_prefix: &str) -> Result<()> {
-        let objects: Vec<String> = self.list(job, source_prefix, "", None, "Listing the folder contents")?.into_iter().filter(|o| !o.is_folder).map(|o| o.key).collect();
+        let objects: Vec<String> = self.list(job, source_prefix, "", None, tr(s::RemoteStorage_Listing_folder_contents))?.into_iter().filter(|o| !o.is_folder).map(|o| o.key).collect();
         let mut copied = Vec::new();
         for key in &objects {
             let destination = format!("{destination_prefix}{}", &key[source_prefix.len().min(key.len())..]);
-            if let Err(e) = self.copy(job, key, &destination, &format!("Renaming '{key}'")) {
+            if let Err(e) = self.copy(job, key, &destination, &tr(s::RemoteStorage_Renaming_named).replace("{0}", key)) {
                 self.undo_copies(job, &copied);
                 return Err(e);
             }
             copied.push(destination);
         }
         for key in &objects {
-            self.delete_object(job, key, &format!("Removing the original object '{key}' after rename"))?;
+            self.delete_object(job, key, &tr(s::RemoteStorage_Removing_original_named).replace("{0}", key))?;
         }
         Ok(())
     }
@@ -164,7 +165,7 @@ impl RemoteStorageProvider for S3Storage {
 
     fn items(&self, job: &Job, path: &str) -> Result<Vec<RemoteStorageItem>> {
         let prefix = normalize_directory_path(path);
-        let objects = self.list(job, &prefix, "/", None, "Listing objects")?;
+        let objects = self.list(job, &prefix, "/", None, tr(s::RemoteStorage_Listing_objects))?;
         check_cancelled(job)?;
         Ok(items_from_listing(&prefix, &objects))
     }
@@ -172,18 +173,18 @@ impl RemoteStorageProvider for S3Storage {
     fn download(&self, job: &Job, item: &RemoteStorageItem, destination: &mut dyn Write) -> Result<()> {
         validate_file(item)?;
         check_cancelled(job)?;
-        s3::download_object(job, &self.settings, &item.path, destination).map_err(|e| self.failure(job, "Downloading the object", e))?;
+        s3::download_object(job, &self.settings, &item.path, destination).map_err(|e| self.failure(job, tr(s::RemoteStorage_Downloading_object), e))?;
         check_cancelled(job)
     }
 
     fn upload(&self, job: &Job, directory_path: &str, file_name: &str, data: &[u8]) -> Result<()> {
         if !self.allow_upload {
-            return Err(RemoteStorageError::Invalid("Uploading is disabled.".into()));
+            return Err(RemoteStorageError::Invalid(tr(s::RemoteStorage_Upload_disabled).into()));
         }
         validate_name(file_name)?;
         check_cancelled(job)?;
         let key = format!("{}{file_name}", normalize_directory_path(directory_path));
-        s3::upload_object(job, &self.settings, &key, Arc::from(data)).map_err(|e| self.failure(job, "Uploading the object", e))?;
+        s3::upload_object(job, &self.settings, &key, Arc::from(data)).map_err(|e| self.failure(job, tr(s::RemoteStorage_Uploading_object), e))?;
         check_cancelled(job)
     }
 
@@ -191,7 +192,7 @@ impl RemoteStorageProvider for S3Storage {
         validate_name(folder_name)?;
         check_cancelled(job)?;
         let key = format!("{}{folder_name}/", normalize_directory_path(directory_path));
-        s3::upload_object(job, &self.settings, &key, Arc::from(Vec::new())).map_err(|e| self.failure(job, "Creating the folder", e))?;
+        s3::upload_object(job, &self.settings, &key, Arc::from(Vec::new())).map_err(|e| self.failure(job, tr(s::RemoteStorage_Creating_folder), e))?;
         check_cancelled(job)
     }
 
@@ -202,8 +203,8 @@ impl RemoteStorageProvider for S3Storage {
             return self.rename_folder(job, &normalize_directory_path(&item.path), &normalize_directory_path(&format!("{parent}{new_name}")));
         }
         let destination = format!("{}{new_name}", file_parent_path(&item.path));
-        self.copy(job, &item.path, &destination, "Renaming the object")?;
-        if let Err(e) = self.delete_object(job, &item.path, "Removing the original object after rename") {
+        self.copy(job, &item.path, &destination, tr(s::RemoteStorage_Renaming_object))?;
+        if let Err(e) = self.delete_object(job, &item.path, tr(s::RemoteStorage_Removing_original)) {
             self.undo_copies(job, std::slice::from_ref(&destination));
             return Err(e);
         }
@@ -213,17 +214,17 @@ impl RemoteStorageProvider for S3Storage {
     fn has_children(&self, job: &Job, folder: &RemoteStorageItem) -> Result<bool> {
         validate_folder(folder)?;
         let prefix = normalize_directory_path(&folder.path);
-        let objects = self.list(job, &prefix, "", Some(2), "Checking the folder contents")?;
+        let objects = self.list(job, &prefix, "", Some(2), tr(s::RemoteStorage_Checking_folder_contents))?;
         Ok(objects.iter().any(|o| o.key != prefix))
     }
 
     fn delete(&self, job: &Job, item: &RemoteStorageItem) -> Result<()> {
         if !item.is_folder {
-            return self.delete_object(job, &item.path, "Deleting the object");
+            return self.delete_object(job, &item.path, tr(s::RemoteStorage_Deleting_object));
         }
-        let objects = self.list(job, &normalize_directory_path(&item.path), "", None, "Listing the folder contents")?;
+        let objects = self.list(job, &normalize_directory_path(&item.path), "", None, tr(s::RemoteStorage_Listing_folder_contents))?;
         for object in objects.iter().filter(|o| !o.is_folder) {
-            self.delete_object(job, &object.key, &format!("Deleting '{}'", object.key))?;
+            self.delete_object(job, &object.key, &tr(s::RemoteStorage_Deleting_named).replace("{0}", &object.key))?;
         }
         Ok(())
     }
