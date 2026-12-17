@@ -8,7 +8,6 @@ license.workspace = true
 [dependencies]
 sharex-core.workspace = true
 sharex-imaging.workspace = true
-sharex-render.workspace = true
 image.workspace = true
 tiny-skia.workspace = true
 serde_json.workspace = true

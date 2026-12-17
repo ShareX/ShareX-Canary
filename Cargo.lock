@@ -8410,7 +8410,6 @@ dependencies = [
  "serde_json",
  "sharex-core",
  "sharex-imaging",
- "sharex-render",
  "tiny-skia 0.11.4",
  "zip",
 ]
@@ -8527,8 +8526,6 @@ dependencies = [
  "gpui-kit",
  "image",
  "log",
- "serde",
- "serde_json",
  "sharex-core",
  "sharex-icons",
  "sharex-l10n",
