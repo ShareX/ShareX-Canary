@@ -99,7 +99,7 @@ pub fn chevereto(job: &Job, config: &UploadersConfig, data: Arc<[u8]>, file_name
     let mut result = UploadResult::default();
     let upload_url = config.chevereto_uploader.upload_url.as_deref().unwrap_or("").trim();
     if upload_url.is_empty() {
-        result.errors.push("Chevereto upload URL is empty.".into());
+        result.errors.push(tr(s::Chevereto_Upload_URL_empty).into());
         return result;
     }
     let api_key = config.chevereto_uploader.api_key.as_deref().unwrap_or("").trim();
@@ -132,10 +132,7 @@ pub fn chevereto(job: &Job, config: &UploadersConfig, data: Arc<[u8]>, file_name
         if let Some(msg) = parsed.error.map(|e| e.message).filter(|m| !m.is_empty()) {
             result.errors.push(msg);
         } else if http_ok {
-            result.errors.push(format!(
-                "Chevereto upload failed (status_code {}).",
-                parsed.status_code.unwrap_or_default()
-            ));
+            result.errors.push(tr(s::Chevereto_Upload_failed).replace("{0}", &parsed.status_code.unwrap_or_default().to_string()));
         }
         return result;
     }

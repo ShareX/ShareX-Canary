@@ -12,6 +12,7 @@ use crate::result::UploadResult;
 use crate::services::invalid_config;
 use base64::Engine;
 use rustls::pki_types::ServerName;
+use sharex_l10n::{tr, uploaders as s};
 use std::io::{self, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::atomic::Ordering;
@@ -53,7 +54,7 @@ impl SmtpConfig {
     /// Creates an [`SmtpConfig`] from [`UploadersConfig`] using [`SmtpSecurity::Auto`].
     pub fn from_uploaders_config(config: &UploadersConfig) -> Result<Self, String> {
         if !check_config(config) {
-            return Err("Email SMTP settings are incomplete (server, port, sender address, and password are required).".into());
+            return Err(tr(s::Email_Settings_incomplete).into());
         }
         Ok(Self {
             smtp_server: config.email_smtp_server.trim().to_string(),
@@ -261,14 +262,14 @@ pub fn send_email(job: &Job, config: &SmtpConfig, message: &EmailMessage<'_>) ->
         return Ok(());
     }
     if config.smtp_server.trim().is_empty() {
-        return Err("SMTP server host is empty.".into());
+        return Err(tr(s::Email_Host_empty).into());
     }
     if config.smtp_port == 0 {
-        return Err("SMTP server port must be greater than 0.".into());
+        return Err(tr(s::Email_Port_invalid).into());
     }
 
-    let from_addr = parse_single_address(message.from).map_err(|e| format!("Invalid sender email address: {e}"))?;
-    let recipients = parse_recipient_addresses(message.to).map_err(|e| format!("Invalid recipient email address: {e}"))?;
+    let from_addr = parse_single_address(message.from).map_err(|e| tr(s::Email_Invalid_sender).replace("{0}", &e.to_string()))?;
+    let recipients = parse_recipient_addresses(message.to).map_err(|e| tr(s::Email_Invalid_recipient).replace("{0}", &e.to_string()))?;
     let ehlo_domain = extract_ehlo_domain(&from_addr);
     let raw_message = build_mime_message(message, &ehlo_domain)?;
 
@@ -290,7 +291,7 @@ pub fn send_email(job: &Job, config: &SmtpConfig, message: &EmailMessage<'_>) ->
 
     if security == SmtpSecurity::StartTls {
         if !capabilities.starttls {
-            return Err(format!("SMTP server {}:{} does not advertise STARTTLS.", config.smtp_server, config.smtp_port));
+            return Err(tr(s::Email_No_starttls).replace("{0}", &format!("{}:{}", config.smtp_server, config.smtp_port)));
         }
         send_command(&mut stream, "STARTTLS")?;
         let reply = read_reply(&mut stream)?;

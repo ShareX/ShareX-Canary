@@ -398,11 +398,11 @@ impl LocalhostAccount {
 pub fn shared_folder(job: &Job, account: Option<&LocalhostAccount>, data: &[u8], file_name: &str) -> UploadResult {
     let mut result = UploadResult::default();
     let Some(account) = account else {
-        result.errors.push("Shared folder: no account is selected.".into());
+        result.errors.push(tr(s::SharedFolder_No_account).into());
         return result;
     };
     let Some(path) = account.local_path(file_name) else {
-        result.errors.push("Shared folder: the localhost root is not configured.".into());
+        result.errors.push(tr(s::SharedFolder_No_localhost_root).into());
         return result;
     };
     if job.is_cancelled() {
@@ -540,7 +540,7 @@ pub fn shorten(job: &Job, config: &UploadersConfig, kind: &str, long_url: &str, 
             }
         }
         "CustomURLShortener" => return custom(job, config, CustomUploaderDestinationType::URLShortener, config.custom_url_shortener_selected, None, "", long_url, interaction),
-        other => result.errors.push(format!("The URL shortener {other} is not available in this version.")),
+        other => result.errors.push(tr(s::URLShortener_Not_available).replace("{0}", other)),
     }
     result
 }
@@ -606,7 +606,7 @@ pub fn share_url(job: &Job, config: &UploadersConfig, kind: &str, target_url: &s
         "Email" => crate::email::share_url(job, config, target_url, interaction),
         other => {
             let name = sharex_core::destinations::URL_SHARING_SERVICES.describe(other);
-            result.errors.push(format!("{name}: this URL sharing service is not available in this version yet."));
+            result.errors.push(tr(s::URLSharingService_Not_available).replace("{0}", &name));
             result
         }
     }
