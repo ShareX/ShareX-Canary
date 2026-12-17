@@ -25,12 +25,6 @@ const BYTE_ORDER_16_BIG: u32 = 3 << 12;
 /// `kCGImageByteOrder32Big`.
 const BYTE_ORDER_32_BIG: u32 = 4 << 12;
 
-/// `kCVPixelFormatType_64RGBAHalf` (`'RGhA'`). ScreenCaptureKit documents this pixel format for
-/// `SCCaptureDynamicRangeHDRLocalDisplay`. The capture path checks the image depth; this is the
-/// fourcc those depths belong to.
-#[allow(dead_code)]
-pub const RGBA_HALF_FOURCC: u32 = u32::from_be_bytes(*b"RGhA");
-
 /// Headroom from `NSScreen`, as a multiple of SDR white. 1.0 is an SDR display.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EdrHeadroom {
@@ -177,11 +171,6 @@ mod tests {
 
     fn head(potential: f32, current: f32) -> EdrHeadroom {
         EdrHeadroom { potential, current }
-    }
-
-    #[test]
-    fn rgba_half_fourcc_is_rgha() {
-        assert_eq!(RGBA_HALF_FOURCC, 0x5247_6841);
     }
 
     #[test]
