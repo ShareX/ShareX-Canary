@@ -27,6 +27,7 @@ const SCRIPT: &str = r#"#!/bin/sh
   echo "launcher=$SHAREX_LAUNCHER_PATH"
   echo "root=$SHAREX_SLOT_ROOT"
   echo "slot=$SHAREX_ACTIVE_SLOT"
+  echo "no_updates=$SHAREX_LAUNCHER_NO_UPDATES"
   echo "cwd=$(pwd)"
   echo "arg=$1"
 } > "$SHAREX_TEST_OUTPUT"
@@ -108,6 +109,20 @@ fn manifest_for(program: &[u8], archive: &[u8]) -> (ReleaseManifest, Artifact) {
         artifacts: vec![artifact.clone()],
     };
     (manifest, artifact)
+}
+
+/// Runs a launcher a test has just copied. Another test that starts a program at that moment holds the copy open
+/// for writing until its own program is running, and Linux does not run a file that is open for writing.
+fn output_of_copy(command: &mut Command) -> Output {
+    for _ in 0..200 {
+        match command.output() {
+            Err(error) if error.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            result => return result.expect("the launcher runs"),
+        }
+    }
+    command.output().expect("the launcher runs")
 }
 
 /// Runs the launcher and gives what it said and what it ended with.
@@ -331,11 +346,9 @@ fn the_slot_root_written_by_the_installer_is_used() {
     slot_with_program(&store, Slot::A, &program("exit 0"));
 
     let output = root.join("out.txt");
-    let result = Command::new(&launcher)
-        .env_remove("SHAREX_SLOT_ROOT")
-        .env("SHAREX_TEST_OUTPUT", &output)
-        .output()
-        .expect("the launcher runs");
+    let mut command = Command::new(&launcher);
+    command.env_remove("SHAREX_SLOT_ROOT").env("SHAREX_TEST_OUTPUT", &output);
+    let result = output_of_copy(&mut command);
     assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
     let text = std::fs::read_to_string(&output).expect("the program ran");
     assert!(text.contains(&format!("root={}", slots.display())), "{text}");
@@ -367,4 +380,211 @@ fn the_slots_are_not_in_the_data_folder_on_this_system() {
 #[test]
 fn the_slots_are_next_to_the_launcher_when_it_is_not_in_the_local_folder() {
     assert_eq!(default_slot_root(Path::new("/opt/sharex/sharex-launcher")), None);
+}
+
+/// A portable zip just unzipped: the launcher at the top, under the name people start, the marker and ShareX in `app`.
+fn portable_zip(root: &Path, app: &[u8]) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let launcher = root.join("sharex");
+    std::fs::copy(LAUNCHER, &launcher).expect("the launcher is copied");
+    std::fs::write(root.join("Portable"), b"").expect("the marker is written");
+    std::fs::create_dir_all(root.join("app")).expect("the app folder is made");
+    let program = root.join("app").join(sharex_updater::sys::slot_executable_name());
+    std::fs::write(&program, app).expect("the program is written");
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("the program may be run");
+    launcher
+}
+
+/// Like [`run_portable`], for a start that may fail.
+fn start_portable(launcher: &Path, output: &Path) -> Output {
+    let mut command = Command::new(launcher);
+    command.env_remove("SHAREX_SLOT_ROOT");
+    command.env("SHAREX_TEST_OUTPUT", output);
+    output_of_copy(&mut command)
+}
+
+/// Runs the launcher of a portable folder, as a double click does: nothing tells it where the slots are.
+fn run_portable(launcher: &Path, output: &Path) -> String {
+    let result = start_portable(launcher, output);
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    std::fs::read_to_string(output).expect("the program wrote what it knows")
+}
+
+#[test]
+fn a_portable_zip_moves_its_app_into_a_slot_and_updates_into_the_other() {
+    let root = root("portable");
+    let store = SlotStore::new(root.clone());
+    let launcher = portable_zip(&root, &program("exit 0"));
+    let output = root.join("out.txt");
+
+    let text = run_portable(&launcher, &output);
+    assert!(text.contains(&format!("slot={}", Slot::B.directory())), "{text}");
+    assert!(text.contains(&format!("launcher={}", launcher.display())), "{text}");
+    assert!(text.lines().any(|line| line == "no_updates="), "a program in a slot is updated: {text}");
+    assert!(text.contains(&format!("cwd={}", store.slot_dir(Slot::B).join("app").display())), "{text}");
+    assert!(!root.join("app").exists(), "the app is in its slot");
+
+    // An update stages into the other slot, and the next start runs and promotes it.
+    let new = program("exit 0 # new");
+    let archive = tarball(&new);
+    let (manifest, artifact) = manifest_for(&new, &archive);
+    let staged = stage_into_inactive_slot(&store, &manifest, &artifact, &archive).expect("the payload is staged");
+    assert_eq!(staged.slot, Slot::A);
+    let text = run_portable(&launcher, &output);
+    assert!(text.contains(&format!("slot={}", Slot::A.directory())), "{text}");
+    assert_eq!(store.load().expect("the state is read").active, Slot::A);
+}
+
+#[test]
+fn a_portable_folder_that_cannot_hold_slots_still_starts() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = root("portable-shared");
+    let launcher = portable_zip(&root, &program("exit 0"));
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o777)).expect("the folder is shared");
+    let output = std::env::temp_dir().join(format!("sharex-launcher-shared-{}.txt", std::process::id()));
+
+    let text = run_portable(&launcher, &output);
+    assert!(text.contains(&format!("cwd={}", root.join("app").display())), "{text}");
+    assert!(text.contains(&format!("launcher={}", launcher.display())), "{text}");
+    assert!(root.join("app").exists(), "nothing was moved");
+    assert!(!root.join("slots.json").exists(), "nothing was written");
+    let _ = std::fs::remove_file(output);
+}
+
+/// A first start that was stopped before it could move `app` into a slot: the next one finishes the move.
+#[test]
+fn a_first_start_that_was_cut_short_is_finished_by_the_next_one() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = root("cut-short");
+    let launcher = portable_zip(&root, &program("exit 0"));
+    let app = root.join("app");
+    let output = root.join("out.txt");
+
+    // A folder that may not be written cannot be moved to another parent: the state is saved and `app` stays.
+    std::fs::set_permissions(&app, std::fs::Permissions::from_mode(0o500)).expect("locked");
+    let first = start_portable(&launcher, &output);
+    assert!(first.status.success(), "{}", String::from_utf8_lossy(&first.stderr));
+    assert!(app.exists(), "app stayed where it was");
+
+    std::fs::set_permissions(&app, std::fs::Permissions::from_mode(0o700)).expect("unlocked");
+    for start in ["second", "third"] {
+        let result = start_portable(&launcher, &output);
+        assert!(result.status.success(), "{start}: {}", String::from_utf8_lossy(&result.stderr));
+        let text = std::fs::read_to_string(&output).expect("the program ran");
+        // The state of the first try names slot B, so the move that works takes the other one.
+        assert!(text.contains(&format!("cwd={}", root.join("slot_a").join("app").display())), "{start}: {text}");
+    }
+    assert!(!app.exists());
+}
+
+/// A program in a slot that no state names, as a start cut short between the move and the state used to leave it:
+/// it is neither run nor deleted, and unzipping again brings ShareX back.
+#[test]
+fn a_program_stranded_in_a_slot_without_a_state_is_not_deleted() {
+    let root = root("stranded");
+    let launcher = portable_zip(&root, &program("exit 0"));
+    let stranded = root.join("slot_b").join("app");
+    std::fs::create_dir_all(root.join("slot_b")).expect("the slot is made");
+    std::fs::rename(root.join("app"), &stranded).expect("the app is moved");
+    let exe = stranded.join(sharex_updater::sys::slot_executable_name());
+
+    let output = root.join("out.txt");
+    let result = start_portable(&launcher, &output);
+    assert!(!result.status.success(), "nothing says what the program should be");
+    assert!(!output.exists(), "it did not run");
+    assert!(exe.is_file(), "and it was not deleted");
+
+    // The zip is unzipped over the folder again.
+    let app = root.join("app");
+    std::fs::create_dir_all(&app).expect("the app folder is made");
+    std::fs::copy(&exe, app.join(sharex_updater::sys::slot_executable_name())).expect("unzipped");
+    let result = start_portable(&launcher, &output);
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    assert!(output.exists());
+}
+
+/// Slot folders that hold other things are somebody's files: ShareX runs from `app` and leaves them alone.
+#[test]
+fn slot_folders_of_somebody_else_are_left_alone() {
+    let root = root("foreign");
+    let launcher = portable_zip(&root, &program("exit 0"));
+    for name in ["slot_a", "slot_b"] {
+        std::fs::create_dir_all(root.join(name)).expect("the folder is made");
+        std::fs::write(root.join(name).join("notes.txt"), name).expect("the file is written");
+    }
+
+    let output = root.join("out.txt");
+    for _ in 0..2 {
+        let result = start_portable(&launcher, &output);
+        assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    }
+    assert!(root.join("app").exists());
+    for name in ["slot_a", "slot_b"] {
+        assert_eq!(std::fs::read_to_string(root.join(name).join("notes.txt")).expect("still there"), name);
+    }
+}
+
+/// Slot A holds somebody's files and slot B is free, so `app` runs outside the slots: the program is told no slot
+/// and no root, and to stage no update, or it would stage into B and offer a restart that runs the old `app` again.
+#[test]
+fn a_start_outside_the_slots_names_no_slot_and_stages_no_update() {
+    let root = root("outside-slots");
+    let launcher = portable_zip(&root, &program("exit 0"));
+    std::fs::create_dir_all(root.join("slot_a")).expect("the folder is made");
+    std::fs::write(root.join("slot_a").join("notes.txt"), "mine").expect("the file is written");
+
+    let output = root.join("out.txt");
+    let mut command = Command::new(&launcher);
+    // What a start before left in the environment does not carry over.
+    command
+        .env("SHAREX_SLOT_ROOT", "")
+        .env("SHAREX_ACTIVE_SLOT", "slot_b")
+        .env("SHAREX_TEST_OUTPUT", &output);
+    let result = output_of_copy(&mut command);
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    let text = std::fs::read_to_string(&output).expect("the program ran");
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(lines.contains(&format!("launcher={}", launcher.display()).as_str()), "{text}");
+    assert!(lines.contains(&format!("cwd={}", root.join("app").display()).as_str()), "{text}");
+    for expected in ["root=", "slot=", "no_updates=1"] {
+        assert!(lines.contains(&expected), "{expected}: {text}");
+    }
+    assert!(!root.join("slot_b").exists(), "slot B stays free");
+}
+
+/// A folder that became open to others after ShareX moved into its slot: no slot is run, only a fresh `app`.
+#[test]
+fn a_folder_others_may_write_never_runs_a_slot() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = root("opened-up");
+    let launcher = portable_zip(&root, &program("exit 0"));
+    let output = root.join("out.txt");
+    assert!(start_portable(&launcher, &output).status.success());
+    std::fs::remove_file(&output).expect("removed");
+
+    // Somebody else puts a newer program in the other slot.
+    let planted = root.join("slot_a").join("app");
+    std::fs::create_dir_all(&planted).expect("the slot is made");
+    std::fs::write(planted.join(sharex_updater::sys::slot_executable_name()), program("exit 0")).expect("planted");
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o777)).expect("opened");
+
+    let result = start_portable(&launcher, &output);
+    assert!(!result.status.success());
+    assert!(!output.exists(), "no slot was run");
+
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)).expect("closed");
+}
+
+#[test]
+fn a_linked_app_folder_is_refused() {
+    let root = root("linked");
+    let launcher = portable_zip(&root, &program("exit 0"));
+    let elsewhere = self::root("linked-target").join("app");
+    std::fs::rename(root.join("app"), &elsewhere).expect("moved");
+    std::os::unix::fs::symlink(&elsewhere, root.join("app")).expect("linked");
+
+    let output = root.join("out.txt");
+    let result = start_portable(&launcher, &output);
+    assert!(!result.status.success());
+    assert!(!output.exists(), "the link was not followed");
 }

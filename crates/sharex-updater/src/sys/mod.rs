@@ -66,6 +66,10 @@ pub const SLOT_ROOT_ENV: &str = "SHAREX_SLOT_ROOT";
 /// The name of the environment variable that holds the slot that is running.
 pub const ACTIVE_SLOT_ENV: &str = "SHAREX_ACTIVE_SLOT";
 
+/// The name of the environment variable the launcher sets to `1` when it started the program outside its update
+/// slots (a portable folder that cannot keep slots): the program only tells about a new version and stages none.
+pub const NO_UPDATES_ENV: &str = "SHAREX_LAUNCHER_NO_UPDATES";
+
 /// Creates a folder with the given mode.
 pub fn create_dir_with_mode(path: &Path, mode: u32) -> Result<()> {
     match std::fs::create_dir(path) {
@@ -292,6 +296,12 @@ pub fn sync_dir(path: &Path) -> Result<()> {
 /// Removes a folder and everything in it.
 pub fn remove_dir_all(path: &Path) -> Result<()> {
     std::fs::remove_dir_all(path).map_err(|error| UpdaterError::Io(format!("removing {}: {error}", path.display())))
+}
+
+/// Opens a program that is about to be checked and started, so that nobody may change it until the handle is closed.
+#[cfg(windows)]
+pub fn pin_file(path: &Path) -> Result<std::fs::File> {
+    platform::pin_file(path)
 }
 
 /// Starts the installer of a release with the switches that keep it quiet, when its bytes are the ones expected.

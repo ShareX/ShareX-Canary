@@ -62,9 +62,10 @@ impl AppLocation {
         AppLocation { application: format!("\"{exe}\""), file_icon: format!("\"{icon}\"") }
     }
 
-    /// The running executable (`Environment.ProcessPath`).
+    /// The running executable (`Environment.ProcessPath`), or the launcher when it started the program: an entry
+    /// that named the program in a slot would be left behind by the next update.
     pub fn current() -> Option<Self> {
-        std::env::current_exe().ok().map(|exe| Self::new(&exe))
+        sharex_core::paths::effective_executable_path().map(|exe| Self::new(&exe))
     }
 }
 

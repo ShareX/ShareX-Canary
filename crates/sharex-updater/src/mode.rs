@@ -67,6 +67,8 @@ pub struct InstallContext {
     pub program_files_x86: Option<PathBuf>,
     /// The Apple team the bundle is signed with, when it is signed with Developer ID.
     pub team_id: Option<String>,
+    /// Whether the launcher started the program outside its update slots.
+    pub launcher_without_slots: bool,
 }
 
 impl InstallContext {
@@ -84,12 +86,20 @@ impl InstallContext {
             program_files: sys::program_files(),
             program_files_x86: sys::program_files_x86(),
             team_id: sys::macos_team_id(),
+            launcher_without_slots: std::env::var_os(sys::NO_UPDATES_ENV).is_some_and(|value| value == "1"),
         }
     }
 }
 
 /// What the updater may do in this install.
 pub fn detect(context: &InstallContext) -> InstallMode {
+    // The launcher could not use its slots: a version staged now would never be started, and the folder of the
+    // program is not a slot root.
+    if context.launcher_without_slots {
+        return InstallMode::NotifyOnly {
+            reason: "the launcher started the program outside its update slots".to_string(),
+        };
+    }
     // The package managers of the system own their install and replace it themselves.
     if context.flatpak {
         return InstallMode::NotifyOnly {
@@ -146,17 +156,20 @@ fn windows_path_under(folder: &Path, base: &Path) -> bool {
 
 /// A program of Windows.
 fn detect_windows(context: &InstallContext) -> InstallMode {
-    // If the running binary is already inside `slot_a` or `slot_b`, the slot root is its parent folder so
-    // subsequent updates do not nest `slot_a/slot_b` infinitely.
+    // If the running binary is already inside `slot_a` or `slot_b` (at the top, or in the `app` folder of a portable
+    // zip), the slot root is the folder of the slots so subsequent updates do not nest `slot_a/slot_b` infinitely.
+    let named = |folder: &Path, expected: &str| {
+        folder.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.eq_ignore_ascii_case(expected))
+    };
+    let is_slot = |folder: &Path| named(folder, "slot_a") || named(folder, "slot_b");
     let folder = folder_of(&context.exe_path).map(|folder| {
-        let is_slot = folder
-            .file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| name.eq_ignore_ascii_case("slot_a") || name.eq_ignore_ascii_case("slot_b"));
-        if is_slot {
-            folder.parent().map(Path::to_path_buf).unwrap_or(folder)
-        } else {
-            folder
+        let slot = match folder.parent() {
+            Some(parent) if named(&folder, "app") && is_slot(parent) => parent,
+            _ => &folder,
+        };
+        match slot.parent() {
+            Some(root) if is_slot(slot) => root.to_path_buf(),
+            _ => folder.clone(),
         }
     });
     let in_program_files = folder.as_ref().is_some_and(|folder| {
@@ -428,6 +441,42 @@ mod tests {
         let context = InstallContext {
             os: "windows".to_string(),
             exe_path: slot_dir.join("sharex.exe"),
+            program_files: Some(PathBuf::from("C:/Program Files")),
+            local_app_data: Some(PathBuf::from("C:/Users/user/AppData/Local")),
+            ..InstallContext::default()
+        };
+        assert_eq!(detect(&context), InstallMode::AbSlot { root: folder });
+    }
+
+    /// A portable `app` the launcher started outside its slots is only told about updates, on every system.
+    #[test]
+    fn a_program_started_outside_the_slots_only_tells_about_updates() {
+        let folder = temp_dir("outside-slots");
+        let app = folder.join("app");
+        std::fs::create_dir_all(&app).expect("the app folder is made");
+        for os in ["windows", "linux", "macos"] {
+            let context = InstallContext {
+                os: os.to_string(),
+                exe_path: app.join("sharex.exe"),
+                home: Some(PathBuf::from("/home/user")),
+                local_app_data: Some(PathBuf::from("C:/Users/user/AppData/Local")),
+                launcher_without_slots: true,
+                ..InstallContext::default()
+            };
+            let mode = detect(&context);
+            assert!(matches!(mode, InstallMode::NotifyOnly { .. }), "{os}: {mode:?}");
+        }
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_windows_program_in_the_app_folder_of_a_slot_uses_the_folder_of_the_slots() {
+        let folder = temp_dir("portable-slot-app");
+        let app = folder.join("slot_b").join("app");
+        std::fs::create_dir_all(&app).expect("the slot folder is made");
+        let context = InstallContext {
+            os: "windows".to_string(),
+            exe_path: app.join("sharex.exe"),
             program_files: Some(PathBuf::from("C:/Program Files")),
             local_app_data: Some(PathBuf::from("C:/Users/user/AppData/Local")),
             ..InstallContext::default()

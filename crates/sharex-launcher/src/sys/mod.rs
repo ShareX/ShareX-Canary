@@ -31,10 +31,27 @@ pub fn restrict_dll_search_path() {
     platform::restrict_dll_search_path();
 }
 
-/// Starts a program, waits for it and gives the code it ended with.
-pub fn run(program: &Path, arguments: &[String], folder: &Path, environment: &[(String, String)]) -> Result<i32> {
-    platform::run(program, arguments, folder, environment)
+/// Takes the console of the terminal that started the launcher, so that the program can print there.
+#[cfg(windows)]
+pub fn attach_parent_console() {
+    platform::attach_parent_console();
 }
+
+/// Starts a program, waits for it and gives the code it ended with.
+///
+/// `pinned` is what [`check_signed_like_launcher`] gave: it is let go of as soon as the program has started.
+pub fn run(
+    program: &Path,
+    arguments: &[String],
+    folder: &Path,
+    environment: &[(String, String)],
+    pinned: Pinned,
+) -> Result<i32> {
+    platform::run(program, arguments, folder, environment, pinned)
+}
+
+/// The hold on a program that was checked and is about to start.
+pub use platform::Pinned;
 
 /// The root of the slots, when it is not next to the launcher.
 pub fn default_slot_root(launcher: &Path) -> Option<PathBuf> {
@@ -47,7 +64,10 @@ pub fn default_slot_root(launcher: &Path) -> Option<PathBuf> {
 /// too and was made by the same publisher: the subject and the issuer of the two certificates are the same. A
 /// launcher without a signature is a build of a developer and starts what it is given, as before. The other systems
 /// have no such signature and check nothing here.
-pub fn check_signed_like_launcher(launcher: &Path, program: &Path) -> Result<()> {
+///
+/// On Windows the program is held open from before the check until [`run`] has started it, so that what was checked
+/// is what starts.
+pub fn check_signed_like_launcher(launcher: &Path, program: &Path) -> Result<Pinned> {
     platform::check_signed_like_launcher(launcher, program)
 }
 

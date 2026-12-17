@@ -80,6 +80,13 @@ pub fn stage_into_inactive_slot(
     let mut state = store.load()?;
     let slot = state.active.other();
     let target = store.slot_dir(slot);
+    if !store.slot_is_free(slot)? {
+        let _ = sys::remove_dir_all(&staging);
+        return Err(UpdaterError::State(format!(
+            "{} holds files that are not ShareX's",
+            target.display()
+        )));
+    }
 
     if let Err(error) = swap_directory(&staging, &target, store.root()) {
         let _ = sys::remove_dir_all(&staging);
@@ -114,6 +121,11 @@ pub fn stage_into_inactive_slot(
 /// `<dir>/app/<exe>` (the Linux release tarball layout).
 fn find_slot_program(files: &[crate::manifest::ManifestFile]) -> Option<&crate::manifest::ManifestFile> {
     let exe = sys::slot_executable_name();
+    // The Windows portable zip: the program is in `app`, and the one at the top is the launcher.
+    let in_app = format!("app/{exe}");
+    if let Some(app) = files.iter().find(|file| file.path == in_app) {
+        return Some(app);
+    }
     if let Some(top) = files.iter().find(|file| file.path == exe) {
         return Some(top);
     }
@@ -449,6 +461,22 @@ mod tests {
     }
 
     #[test]
+    fn a_slot_folder_of_somebody_else_takes_no_update() {
+        let store = root("stage-foreign");
+        let theirs = store.slot_dir(Slot::B).join("notes.txt");
+        std::fs::create_dir_all(store.slot_dir(Slot::B)).expect("the folder is made");
+        std::fs::write(&theirs, b"mine").expect("the file is written");
+        let program = b"the new program";
+        let archive = tarball(&[(sys::slot_executable_name(), program)]);
+        let (manifest, artifact) = manifest_with(vec![program_file(program)], &archive);
+
+        let error = stage_into_inactive_slot(&store, &manifest, &artifact, &archive)
+            .expect_err("the folder is not ours");
+        assert!(matches!(error, UpdaterError::State(_)), "{error}");
+        assert_eq!(std::fs::read(&theirs).expect("still there"), b"mine");
+    }
+
+    #[test]
     fn a_payload_that_is_not_the_one_the_manifest_says_is_refused() {
         let store = root("stage-bad");
         let program = b"the new program";
@@ -636,6 +664,27 @@ mod tests {
 
         store.mark_healthy(&mut state).expect("healthy");
         assert_eq!(state.active_exe_rel_path.as_deref(), Some(rel.as_str()));
+    }
+
+    #[test]
+    fn the_windows_portable_layout_starts_the_program_in_app_and_not_the_launcher() {
+        let store = root("stage-portable");
+        let exe = sys::slot_executable_name();
+        let rel = format!("app/{exe}");
+        let launcher: &[u8] = b"the launcher";
+        let program: &[u8] = b"the program";
+        let archive = tarball(&[(exe, launcher), (&rel, program)]);
+        let file = |path: &str, bytes: &[u8]| ManifestFile {
+            path: path.to_string(),
+            sha256: digest(bytes),
+            size: bytes.len() as u64,
+        };
+        let (manifest, artifact) = manifest_with(vec![file(exe, launcher), file(&rel, program)], &archive);
+
+        let staged = stage_into_inactive_slot(&store, &manifest, &artifact, &archive).expect("the payload is staged");
+        assert_eq!(staged.exe_path, store.slot_dir(Slot::B).join("app").join(exe));
+        let state = store.load().expect("the state is read");
+        assert_eq!(state.pending.and_then(|pending| pending.exe_rel_path), Some(rel));
     }
 
     #[cfg(unix)]
