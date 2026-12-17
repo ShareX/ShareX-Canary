@@ -12,6 +12,7 @@ use crate::ftp::{directory_path, directory_prefixes, FtpAccount, FtpProtocol, Ft
 use crate::http::{Job, ProgressManager};
 use crate::remote::{check_account, failure, redact, ConnectionTest, Plan, RemoteTransfer, TransferOptions};
 use crate::result::UploadResult;
+use sharex_l10n::{tr, uploaders as s};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::client::WebPkiServerVerifier;
 use rustls::crypto::CryptoProvider;
@@ -179,7 +180,7 @@ impl Session {
                 if job.is_cancelled() {
                     return Err(StoreError::Cancelled);
                 }
-                return Err(StoreError::Failed(format!("The upload failed: {e}")));
+                return Err(StoreError::Failed(tr(s::RemoteTransfer_Upload_failed).replace("{0}", &e.to_string())));
             }
             progress.report(job, chunk.len() as u64);
         }
@@ -213,9 +214,9 @@ impl FtpTransfer {
 /// Connects, logs in, sets binary mode and the data connection mode. A cancel during the connect is an empty error.
 pub(crate) fn connect(a: &FtpAccount, options: &TransferOptions, job: &Job) -> Result<Session, String> {
     check_account(a)?;
-    let port = u16::try_from(a.port).ok().filter(|p| *p > 0).ok_or_else(|| format!("The port {} is not valid.", a.port))?;
+    let port = u16::try_from(a.port).ok().filter(|p| *p > 0).ok_or_else(|| tr(s::RemoteTransfer_Port_invalid).replace("{0}", &a.port.to_string()))?;
     let timeout = options.timeout;
-    let addrs: Vec<SocketAddr> = (a.host(), port).to_socket_addrs().map_err(|e| format!("Could not find {}: {e}", a.host()))?.collect();
+    let addrs: Vec<SocketAddr> = (a.host(), port).to_socket_addrs().map_err(|e| tr(s::RemoteTransfer_Host_not_found).replace("{0}", a.host()).replace("{1}", &e.to_string()))?.collect();
     if job.is_cancelled() {
         return Err(String::new());
     }
@@ -242,14 +243,14 @@ pub(crate) fn connect(a: &FtpAccount, options: &TransferOptions, job: &Job) -> R
                 }
                 Err(mpsc::RecvTimeoutError::Timeout) if Instant::now() > deadline => {
                     sockets.shutdown_all();
-                    return Err(format!("Connecting to {}:{port} timed out.", a.host()));
+                    return Err(tr(s::RemoteTransfer_Connect_timed_out).replace("{0}", &format!("{}:{port}", a.host())));
                 }
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
-                Err(mpsc::RecvTimeoutError::Disconnected) => return Err("The connection could not be opened.".into()),
+                Err(mpsc::RecvTimeoutError::Disconnected) => return Err(tr(s::RemoteTransfer_Connection_not_opened).into()),
             }
         }
     } else {
-        let tcp = connect_tcp(&addrs, timeout).map_err(|e| format!("Could not connect to {}:{port}: {e}", a.host()))?;
+        let tcp = connect_tcp(&addrs, timeout).map_err(|e| tr(s::RemoteTransfer_Connect_failed).replace("{0}", &format!("{}:{port}", a.host())).replace("{1}", &e.to_string()))?;
         sockets.add_control(&tcp);
         let ftp = RustlsFtpStream::connect_with_stream(tcp).map_err(|e| describe(a, &e))?;
         match &tls {
@@ -261,7 +262,7 @@ pub(crate) fn connect(a: &FtpAccount, options: &TransferOptions, job: &Job) -> R
     let pass = a.password.as_deref().unwrap_or("");
     let pass = if pass.is_empty() && user == "anonymous" { "anonymous@" } else { pass };
     ftp.login(user, pass).map_err(|e| match &e {
-        FtpError::UnexpectedResponse(_) => format!("The server did not accept the login ({})", describe(a, &e)),
+        FtpError::UnexpectedResponse(_) => tr(s::RemoteTransfer_Login_rejected_reply).replace("{0}", &describe(a, &e)),
         _ => describe(a, &e),
     })?;
     if implicit {
@@ -338,50 +339,53 @@ impl Drop for StopWatcher {
     }
 }
 
-const TRUST_HINT: &str = "If you trust this server, add its certificate file to the account or turn on accepting an invalid certificate.";
+/// How to trust a server whose certificate was refused.
+fn trust_hint() -> &'static str {
+    tr(s::RemoteTransfer_Certificate_trust_hint)
+}
 
 /// A TLS failure in words. A refused server certificate says why in plain words instead of rustls' debug text
 /// (`invalid peer certificate: Other(OtherError(CaUsedAsEndEntity))`), and how to trust the server.
 fn tls_message(detail: &str) -> String {
     let lower = detail.to_ascii_lowercase();
     if !lower.contains("cert") {
-        return format!("TLS error: {detail}");
+        return tr(s::RemoteTransfer_TLS_error).replace("{0}", detail);
     }
     match certificate_problem(&lower) {
-        Some(reason) => format!("TLS error: the server's certificate was refused because {reason}. {TRUST_HINT}"),
-        None => format!("TLS error: {detail}. {TRUST_HINT}"),
+        Some(reason) => tr(s::RemoteTransfer_Certificate_refused).replace("{0}", reason).replace("{1}", trust_hint()),
+        None => tr(s::RemoteTransfer_TLS_error_hint).replace("{0}", detail).replace("{1}", trust_hint()),
     }
 }
 
 /// Why rustls refused the server certificate, from its error text (`CertificateError` names, or the wording of the
 /// variants that carry context), already lower-cased.
 pub(crate) fn certificate_problem(lower: &str) -> Option<&'static str> {
-    const PROBLEMS: &[(&[&str], &str)] = &[
-        (&["causedasendentity"], "it is a certificate authority's own certificate, as a self-signed certificate often is"),
-        (&["unknownissuer"], "it is not signed by a trusted authority (it may be self-signed)"),
-        (&["notvalidforname", "not valid for name"], "it was issued for another host name"),
-        (&["notvalidyet", "not valid yet"], "it is not valid yet"),
-        (&["expired"], "it has expired"),
-        (&["revoked"], "it has been revoked"),
-        (&["badsignature"], "its signature is not valid"),
+    const PROBLEMS: &[(&[&str], sharex_l10n::Key)] = &[
+        (&["causedasendentity"], s::RemoteTransfer_Certificate_authority),
+        (&["unknownissuer"], s::RemoteTransfer_Certificate_unknown_issuer),
+        (&["notvalidforname", "not valid for name"], s::RemoteTransfer_Certificate_other_host),
+        (&["notvalidyet", "not valid yet"], s::RemoteTransfer_Certificate_not_yet_valid),
+        (&["expired"], s::RemoteTransfer_Certificate_expired),
+        (&["revoked"], s::RemoteTransfer_Certificate_revoked),
+        (&["badsignature"], s::RemoteTransfer_Certificate_bad_signature),
     ];
-    PROBLEMS.iter().find(|(needles, _)| needles.iter().any(|n| lower.contains(n))).map(|(_, reason)| *reason)
+    PROBLEMS.iter().find(|(needles, _)| needles.iter().any(|n| lower.contains(n))).map(|(_, reason)| tr(*reason))
 }
 
 /// A short message for an FTP error, with no credential.
 pub(crate) fn describe(account: &FtpAccount, e: &FtpError) -> String {
     let text = match e {
         FtpError::ConnectionError(io) if io.to_string().to_ascii_lowercase().contains("peer certificate") => tls_message(&io.to_string()),
-        FtpError::ConnectionError(io) => format!("Connection error: {io}"),
+        FtpError::ConnectionError(io) => tr(s::RemoteTransfer_Connection_error).replace("{0}", &io.to_string()),
         FtpError::SecureError(s) => tls_message(s),
         FtpError::UnexpectedResponse(r) => {
             let body = String::from_utf8_lossy(&r.body);
             let line = body.lines().next().unwrap_or("").trim();
-            format!("The server replied {}{}{line}", r.status as u32, if line.is_empty() { "" } else { " " })
+            tr(s::RemoteTransfer_Server_replied).replace("{0}", format!("{}{}{line}", r.status as u32, if line.is_empty() { "" } else { " " }).trim_end())
         }
-        FtpError::BadResponse => "The server's reply could not be read.".into(),
-        FtpError::InvalidAddress(_) => "The server sent an address that is not valid.".into(),
-        FtpError::DataConnectionAlreadyOpen => "A transfer is already open.".into(),
+        FtpError::BadResponse => tr(s::RemoteTransfer_Reply_unreadable).into(),
+        FtpError::InvalidAddress(_) => tr(s::RemoteTransfer_Reply_invalid_address).into(),
+        FtpError::DataConnectionAlreadyOpen => tr(s::RemoteTransfer_Transfer_open).into(),
     };
     redact(account, &text)
 }
@@ -410,17 +414,17 @@ fn read_certificates(path: &str) -> Result<Vec<CertificateDer<'static>>, String>
     use rustls::pki_types::pem::PemObject;
     let lower = path.to_ascii_lowercase();
     if lower.ends_with(".pfx") || lower.ends_with(".p12") {
-        return Err(format!("The certificate file '{path}' is a PKCS#12 bundle. ShareX uses this file to trust the server's certificate, not as a client certificate: give the server's certificate as a .pem, .crt or .cer file."));
+        return Err(tr(s::RemoteTransfer_Certificate_file_pkcs12).replace("{0}", path));
     }
     let bytes = match std::fs::read(path) {
         Ok(b) => b,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(format!("The certificate file '{path}' was not found.")),
-        Err(_) => return Err(format!("The certificate file '{path}' could not be read.")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(tr(s::RemoteTransfer_Certificate_file_not_found).replace("{0}", path)),
+        Err(_) => return Err(tr(s::RemoteTransfer_Certificate_file_unreadable).replace("{0}", path)),
     };
     if bytes.windows(10).any(|w| w == b"-----BEGIN") {
         let certs: Vec<_> = CertificateDer::pem_slice_iter(&bytes).filter_map(Result::ok).collect();
         if certs.is_empty() {
-            return Err(format!("The certificate file '{path}' holds no certificate."));
+            return Err(tr(s::RemoteTransfer_Certificate_file_empty).replace("{0}", path));
         }
         Ok(certs)
     } else {
@@ -470,11 +474,11 @@ pub(crate) fn tls_config(account: &FtpAccount) -> Result<Arc<ClientConfig>, Stri
     if !location.is_empty() {
         for cert in read_certificates(location)? {
             // A file that is not a certificate (the wrong format) is an error, never a pin of nothing.
-            roots.add(cert.clone()).map_err(|_| format!("The certificate file '{location}' is not a PEM or DER certificate."))?;
+            roots.add(cert.clone()).map_err(|_| tr(s::RemoteTransfer_Certificate_file_not_certificate).replace("{0}", location))?;
             pins.push(cert);
         }
     }
-    let inner = WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider).build().map_err(|e| format!("The certificate settings are not usable: {e}"))?;
+    let inner = WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider).build().map_err(|e| tr(s::RemoteTransfer_Certificate_settings_unusable).replace("{0}", &e.to_string()))?;
     let config = builder.dangerous().with_custom_certificate_verifier(Arc::new(PinnedOrWebPki { pins, inner })).with_no_client_auth();
     Ok(Arc::new(config))
 }
@@ -536,10 +540,10 @@ mod tests {
         for (detail, reason) in cases {
             let m = tls_message(detail);
             assert!(m.starts_with("TLS error: the server's certificate was refused because "), "{m}");
-            assert!(m.contains(reason) && m.ends_with(TRUST_HINT) && !m.contains("OtherError"), "{detail}: {m}");
+            assert!(m.contains(reason) && m.ends_with(trust_hint()) && !m.contains("OtherError"), "{detail}: {m}");
         }
         // An unknown certificate problem keeps rustls' text, with the hint; anything else is passed on as it is.
-        assert_eq!(tls_message("invalid peer certificate: Something"), format!("TLS error: invalid peer certificate: Something. {TRUST_HINT}"));
+        assert_eq!(tls_message("invalid peer certificate: Something"), format!("TLS error: invalid peer certificate: Something. {}", trust_hint()));
         assert_eq!(tls_message("handshake failure"), "TLS error: handshake failure");
     }
 }

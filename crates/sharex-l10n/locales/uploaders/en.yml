@@ -380,8 +380,101 @@ uploaders:
   Puush_Checksum_error: "Checksum error."
   Puush_Connection_error: "Connection error."
   Puush_Insufficient_account_storage: "The account does not have enough storage remaining."
+  # Why a server certificate was refused; follows "because".
+  RemoteTransfer_Certificate_authority: "it is a certificate authority's own certificate, as a self-signed certificate often is"
+  # Why a server certificate was refused; follows "because".
+  RemoteTransfer_Certificate_bad_signature: "its signature is not valid"
+  # Why a server certificate was refused; follows "because".
+  RemoteTransfer_Certificate_expired: "it has expired"
+  # FTPS account error. {0} is the certificate file's path.
+  RemoteTransfer_Certificate_file_empty: "The certificate file '{0}' holds no certificate."
+  # FTPS account error. {0} is the certificate file's path.
+  RemoteTransfer_Certificate_file_not_certificate: "The certificate file '{0}' is not a PEM or DER certificate."
+  # FTPS account error. {0} is the certificate file's path.
+  RemoteTransfer_Certificate_file_not_found: "The certificate file '{0}' was not found."
+  # FTPS account error. {0} is the certificate file's path.
+  RemoteTransfer_Certificate_file_pkcs12: "The certificate file '{0}' is a PKCS#12 bundle. ShareX uses this file to trust the server's certificate, not as a client certificate: give the server's certificate as a .pem, .crt or .cer file."
+  # FTPS account error. {0} is the certificate file's path.
+  RemoteTransfer_Certificate_file_unreadable: "The certificate file '{0}' could not be read."
+  # Why a server certificate was refused; follows "because".
+  RemoteTransfer_Certificate_not_yet_valid: "it is not valid yet"
+  # Why a server certificate was refused; follows "because".
+  RemoteTransfer_Certificate_other_host: "it was issued for another host name"
+  # FTPS connection error. {0} is the reason ("it has expired"), {1} the hint how to trust the server.
+  RemoteTransfer_Certificate_refused: "TLS error: the server's certificate was refused because {0}. {1}"
+  # Why a server certificate was refused; follows "because".
+  RemoteTransfer_Certificate_revoked: "it has been revoked"
+  # FTPS account error. {0} is the technical reason.
+  RemoteTransfer_Certificate_settings_unusable: "The certificate settings are not usable: {0}"
+  # Follows a refused server certificate.
+  RemoteTransfer_Certificate_trust_hint: "If you trust this server, add its certificate file to the account or turn on accepting an invalid certificate."
+  # Why a server certificate was refused; follows "because".
+  RemoteTransfer_Certificate_unknown_issuer: "it is not signed by a trusted authority (it may be self-signed)"
+  # FTP/SFTP connection error. {0} is host:port, {1} the technical reason.
+  RemoteTransfer_Connect_failed: "Could not connect to {0}: {1}"
+  # FTP/SFTP connection error. {0} is host:port.
+  RemoteTransfer_Connect_timed_out: "Connecting to {0} timed out."
   # Test connection result. {0} is the host name, {1} the protocol: FTP, FTPS or SFTP.
   RemoteTransfer_Connected: "Connected to {0} over {1}."
+  # FTP error. {0} is the technical reason.
+  RemoteTransfer_Connection_error: "Connection error: {0}"
+  RemoteTransfer_Connection_not_opened: "The connection could not be opened."
+  # SFTP upload error. {0} is the technical reason.
+  RemoteTransfer_File_not_created: "The file could not be created: {0}"
+  RemoteTransfer_Host_certificate_unsupported: "The server presented a host certificate, which is not supported."
+  RemoteTransfer_Host_empty: "The host is empty."
+  # SFTP connection error. {0} is the host, {1} and {2} the remembered and the new key fingerprints.
+  RemoteTransfer_Host_key_changed: "The host key of {0} has changed (remembered {1}, now {2}). The connection was refused: if the server was reinstalled, remove its line from the known hosts file."
+  # FTP connection error. {0} is the host, {1} the technical reason.
+  RemoteTransfer_Host_not_found: "Could not find {0}: {1}"
+  RemoteTransfer_Host_spaces: "The host must not contain spaces."
+  RemoteTransfer_Key_algorithm_unsupported: "The key uses an algorithm that is not supported."
+  RemoteTransfer_Key_encrypted: "The key is encrypted: enter its passphrase in the account's settings."
+  # SFTP account error. {0} is the key file's path.
+  RemoteTransfer_Key_file_not_found: "The key file '{0}' was not found."
+  RemoteTransfer_Key_file_unreadable: "The key file could not be read."
+  # SFTP key error. {0} is the key type.
+  RemoteTransfer_Key_type_unsupported: "The key type '{0}' is not supported."
+  RemoteTransfer_Key_unusable: "The key could not be used: check that the file is a private key (OpenSSH or PEM) and that the passphrase is right."
+  RemoteTransfer_Known_hosts_missing: "The known hosts file is missing, so there is no place to remember the host key and the connection was refused."
+  # SFTP connection error. {0} is the technical reason.
+  RemoteTransfer_Known_hosts_unusable: "The known hosts file could not be used: {0}"
+  # SFTP login error. {0} is the technical reason.
+  RemoteTransfer_Login_failed: "The login failed: {0}"
+  RemoteTransfer_Login_rejected: "The server did not accept the login."
+  # FTP login error. {0} is the server's reply.
+  RemoteTransfer_Login_rejected_reply: "The server did not accept the login ({0})"
+  RemoteTransfer_Login_timed_out: "The login timed out."
+  RemoteTransfer_No_credentials: "The SFTP account does not contain valid authentication credentials."
+  RemoteTransfer_No_host_key_store: "There is no place to remember host keys, so the connection is refused."
+  # SFTP error. {0} is the technical reason.
+  RemoteTransfer_No_session: "The server refused a session: {0}"
+  # SFTP error. {0} is the technical reason.
+  RemoteTransfer_No_sftp_subsystem: "The server has no SFTP subsystem: {0}"
+  RemoteTransfer_No_user_name: "The SFTP account has no user name."
+  # FTP/SFTP account error. {0} is the port number.
+  RemoteTransfer_Port_invalid: "The port {0} is not valid."
+  # {0} is the reason ("it has expired").
+  RemoteTransfer_Proxy_certificate_refused: "The https proxy's certificate was refused because {0}."
+  # {0} is the technical reason.
+  RemoteTransfer_Proxy_tls_failed: "The TLS connection to the https proxy could not be established: {0}"
+  RemoteTransfer_Reply_invalid_address: "The server sent an address that is not valid."
+  RemoteTransfer_Reply_unreadable: "The server's reply could not be read."
+  RemoteTransfer_Saved_passphrase_encrypted: "The saved key passphrase was stored encrypted by ShareX and cannot be read here. Enter the key passphrase again in the account's settings."
+  RemoteTransfer_Saved_password_encrypted: "The saved password was stored encrypted by ShareX and cannot be read here. Enter the password again in the account's settings."
+  # FTP error. {0} is the server's reply code and text.
+  RemoteTransfer_Server_replied: "The server replied {0}"
+  # SFTP error. {0} is the technical reason.
+  RemoteTransfer_Session_not_started: "The SFTP session could not start: {0}"
+  # FTPS error. {0} is the technical reason.
+  RemoteTransfer_TLS_error: "TLS error: {0}"
+  # FTPS error. {0} is the technical reason, {1} the hint how to trust the server.
+  RemoteTransfer_TLS_error_hint: "TLS error: {0}. {1}"
+  RemoteTransfer_Transfer_open: "A transfer is already open."
+  # FTP/SFTP upload error. {0} is the technical reason.
+  RemoteTransfer_Upload_failed: "The upload failed: {0}"
+  # SFTP upload error. {0} is the technical reason.
+  RemoteTransfer_Upload_not_completed: "The upload could not be completed: {0}"
   ResponseWindow_Copy_URL: "Copy URL"
   ResponseWindow_Copy_deletion_URL: "Copy deletion URL"
   ResponseWindow_Copy_response: "Copy response"
