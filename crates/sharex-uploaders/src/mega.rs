@@ -8,6 +8,7 @@ use crate::crypto;
 use crate::http::{self, Body, Job, Method};
 use crate::result::UploadResult;
 use crate::url;
+use sharex_l10n::{tr, uploaders as s};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -75,12 +76,12 @@ pub fn upload_at(
             key
         }
         _ => {
-            result.errors.push("MEGA login is required. Log in from Destination settings.".into());
+            result.errors.push(tr(s::Mega_Login_required).into());
             return result;
         }
     };
     if session_id.is_empty() {
-        result.errors.push("MEGA login is required. Log in from Destination settings.".into());
+        result.errors.push(tr(s::Mega_Login_required).into());
         return result;
     }
 
@@ -137,7 +138,7 @@ pub fn upload_at(
             Ok(r) => r,
             Err(e) => {
                 if !job.is_cancelled() {
-                    result.errors.push(format!("MEGA rejected the upload request: {e}"));
+                    result.errors.push(tr(s::Mega_Upload_rejected).replace("{0}", &e.to_string()));
                 }
                 return result;
             }
@@ -151,7 +152,7 @@ pub fn upload_at(
             return result;
         }
         if !resp.is_success() {
-            result.errors.push(format!("MEGA upload chunk failed with HTTP status {}.", resp.status));
+            result.errors.push(tr(s::Mega_Chunk_failed).replace("{0}", &resp.status.to_string()));
             return result;
         }
 
@@ -160,7 +161,7 @@ pub fn upload_at(
         } else if !resp.bytes.is_empty() {
             result
                 .errors
-                .push(format!("MEGA returned an invalid upload token ({} bytes).", resp.bytes.len()));
+                .push(tr(s::Mega_Invalid_upload_token).replace("{0}", &resp.bytes.len().to_string()));
             return result;
         }
 
@@ -171,7 +172,7 @@ pub fn upload_at(
     }
 
     let Some(completion_handle) = completion_handle.filter(|h| !h.trim().is_empty()) else {
-        result.errors.push("MEGA did not return an upload completion handle.".into());
+        result.errors.push(tr(s::Mega_No_completion_handle).into());
         return result;
     };
 
@@ -216,7 +217,7 @@ pub fn upload_at(
         .and_then(Value::as_str)
         .filter(|s| !s.trim().is_empty());
     let Some(node_id) = node_id else {
-        result.errors.push("MEGA created the file but did not return its node handle.".into());
+        result.errors.push(tr(s::Mega_No_node_handle).into());
         return result;
     };
 
@@ -228,7 +229,7 @@ pub fn upload_at(
         }
     };
     let Some(public_handle) = public_handle_resp.as_str().filter(|s| !s.trim().is_empty()) else {
-        result.errors.push("MEGA did not return a public file handle.".into());
+        result.errors.push(tr(s::Mega_No_public_handle).into());
         return result;
     };
 
@@ -272,10 +273,10 @@ pub fn login_at(
     let enc_k = login_resp
         .get("k")
         .and_then(Value::as_str)
-        .ok_or_else(|| "MEGA login response did not include an encrypted master key.".to_string())?;
+        .ok_or_else(|| tr(s::Mega_No_master_key).to_string())?;
     let master_key_vec = crypto::aes128_ecb_transform(&auth.password_key, &crypto::base64url_decode(enc_k)?, false)?;
     if master_key_vec.len() != 16 {
-        return Err("MEGA returned an invalid master key length.".into());
+        return Err(tr(s::Mega_Invalid_master_key).into());
     }
     let mut master_key = [0u8; 16];
     master_key.copy_from_slice(&master_key_vec);
@@ -284,13 +285,13 @@ pub fn login_at(
         let privk_str = login_resp
             .get("privk")
             .and_then(Value::as_str)
-            .ok_or_else(|| "MEGA login response did not include an encrypted private key.".to_string())?;
+            .ok_or_else(|| tr(s::Mega_No_private_key).to_string())?;
         let privk = crypto::base64url_decode(privk_str)?;
         decrypt_session_id(csid, &privk, &master_key)?
     } else {
         let tsid = login_resp.get("tsid").and_then(Value::as_str).unwrap_or("");
         if !validate_temporary_session_id(tsid, &master_key) {
-            return Err("MEGA returned an invalid login session.".into());
+            return Err(tr(s::Mega_Invalid_login_session).into());
         }
         tsid.to_string()
     };
@@ -317,7 +318,7 @@ pub fn get_folders_at(
     let session_id = session_id.trim();
     let master_key_vec = crypto::base64url_decode(master_key_b64)?;
     if session_id.is_empty() || master_key_vec.len() != 16 {
-        return Err("MEGA login is required. Log in from Destination settings.".into());
+        return Err(tr(s::Mega_Login_required).into());
     }
     let mut master_key = [0u8; 16];
     master_key.copy_from_slice(&master_key_vec);
@@ -335,7 +336,7 @@ pub fn get_folders_at(
             .and_then(Value::as_str)
             .filter(|s| !s.trim().is_empty())
             .map(str::to_string)
-            .ok_or_else(|| "MEGA did not return the Cloud Drive root folder.".to_string())?,
+            .ok_or_else(|| tr(s::Mega_No_root_folder).to_string())?,
     };
 
     let mut folders: Vec<MegaFolderInfo> = nodes
@@ -358,19 +359,19 @@ pub fn get_folders_at(
 pub fn generate_hashcash_token(challenge: &str, job: &Job) -> Result<String, String> {
     let parts: Vec<&str> = challenge.split(':').collect();
     if parts.len() < 4 || parts[0] != "1" {
-        return Err("MEGA returned an invalid proof-of-work challenge.".into());
+        return Err(tr(s::Mega_Invalid_pow_challenge).into());
     }
     let easiness: u8 = parts[1]
         .parse()
-        .map_err(|_| "MEGA returned an invalid proof-of-work challenge.".to_string())?;
+        .map_err(|_| tr(s::Mega_Invalid_pow_challenge).to_string())?;
     let token_text = parts[3];
     let token = crypto::base64url_decode(token_text)
-        .map_err(|_| "MEGA returned an invalid proof-of-work token.".to_string())?;
+        .map_err(|_| tr(s::Mega_Invalid_pow_token).to_string())?;
     const TOKEN_LENGTH: usize = 48;
     const PREFIX_LENGTH: usize = 4;
     const REPEAT_COUNT: usize = 262_144;
     if token.len() != TOKEN_LENGTH {
-        return Err("MEGA returned an invalid proof-of-work token.".into());
+        return Err(tr(s::Mega_Invalid_pow_token).into());
     }
 
     let token_area_len = REPEAT_COUNT * TOKEN_LENGTH;
@@ -395,7 +396,7 @@ pub fn generate_hashcash_token(challenge: &str, job: &Job) -> Result<String, Str
             return Ok(format!("1:{token_text}:{}", crypto::base64url_encode(&buffer[..PREFIX_LENGTH])));
         }
     }
-    Err("MEGA proof-of-work verification failed.".into())
+    Err(tr(s::Mega_Pow_failed).into())
 }
 
 /// Derives MEGA v1 or v2 authentication credentials (`Mega.CreateAuthenticationInfo`).
@@ -423,7 +424,7 @@ pub fn create_authentication_info(
         let user_hash = create_legacy_user_hash(&email.to_lowercase(), &password_key);
         return Ok(MegaAuthenticationInfo { password_key, user_hash });
     }
-    Err(format!("MEGA account version {account_version} is not supported."))
+    Err(tr(s::Mega_Account_version_unsupported).replace("{0}", &account_version.to_string()))
 }
 
 /// Converts a MEGA password into 4-byte-padded Latin-1 bytes (`Mega.PasswordToBytes`).
@@ -495,7 +496,7 @@ pub fn decrypt_session_id(
     let modulus = crypto::mul_be(p, q);
     let decrypted = crypto::mod_pow_be(encrypted_session, d, &modulus)?;
     if decrypted.len() < 43 {
-        return Err("MEGA returned an invalid encrypted session.".into());
+        return Err(tr(s::Mega_Invalid_encrypted_session).into());
     }
     Ok(crypto::base64url_encode(&decrypted[..43]))
 }
@@ -519,13 +520,13 @@ pub fn validate_temporary_session_id(temporary_session_id: &str, account_master_
 
 fn read_mpi<'a>(data: &'a [u8], offset: &mut usize) -> Result<&'a [u8], String> {
     if *offset + 2 > data.len() {
-        return Err("Invalid MEGA MPI value.".into());
+        return Err(tr(s::Mega_Invalid_mpi).into());
     }
     let bit_length = (data[*offset] as usize) * 256 + (data[*offset + 1] as usize);
     let byte_length = bit_length.div_ceil(8);
     *offset += 2;
     if byte_length == 0 || *offset + byte_length > data.len() {
-        return Err("Invalid MEGA MPI value.".into());
+        return Err(tr(s::Mega_Invalid_mpi).into());
     }
     let slice = &data[*offset..*offset + byte_length];
     *offset += byte_length;
@@ -685,19 +686,19 @@ impl MegaFileCipher {
 /// Maps MEGA numeric API error codes to their user-facing messages (`MegaApiException.GetErrorMessage`).
 pub fn mega_api_error_message(code: i64) -> String {
     match code {
-        -3 => "MEGA reported a temporary error. Please try again.".into(),
-        -4 => "MEGA is rate limiting requests. Please try again later.".into(),
-        -9 => "The requested MEGA item was not found.".into(),
-        -11 => "MEGA denied access to the requested item.".into(),
-        -14 => "MEGA rejected an encryption key.".into(),
-        -15 => "The MEGA session is invalid or expired.".into(),
-        -16 => "The MEGA account is blocked.".into(),
-        -17 => "The MEGA storage quota has been exceeded.".into(),
-        -18 => "MEGA is temporarily unavailable.".into(),
-        -26 => "MEGA requires a two-factor authentication code.".into(),
-        -27 => "The MEGA two-factor authentication code is invalid.".into(),
-        -29 => "MEGA requires additional proof-of-work verification for this request.".into(),
-        _ => format!("MEGA API error: {code}."),
+        -3 => tr(s::Mega_Api_temporary_error).into(),
+        -4 => tr(s::Mega_Api_rate_limited).into(),
+        -9 => tr(s::Mega_Api_not_found).into(),
+        -11 => tr(s::Mega_Api_access_denied).into(),
+        -14 => tr(s::Mega_Api_key_rejected).into(),
+        -15 => tr(s::Mega_Api_session_expired).into(),
+        -16 => tr(s::Mega_Api_account_blocked).into(),
+        -17 => tr(s::Mega_Api_quota_exceeded).into(),
+        -18 => tr(s::Mega_Api_unavailable).into(),
+        -26 => tr(s::Mega_Api_two_factor_required).into(),
+        -27 => tr(s::Mega_Api_two_factor_invalid).into(),
+        -29 => tr(s::Mega_Api_pow_required).into(),
+        _ => tr(s::Mega_Api_error).replace("{0}", &code.to_string()),
     }
 }
 
@@ -726,7 +727,7 @@ impl MegaClient {
             .and_then(Value::as_str)
             .filter(|s| !s.trim().is_empty())
             .map(str::to_string)
-            .ok_or_else(|| "MEGA did not return the Cloud Drive root folder.".to_string())
+            .ok_or_else(|| tr(s::Mega_No_root_folder).to_string())
     }
 
     fn get_upload_url(&self, job: &Job, file_size: u64) -> Result<String, String> {
@@ -739,7 +740,7 @@ impl MegaClient {
             .and_then(Value::as_str)
             .filter(|s| !s.trim().is_empty())
             .map(|u| u.trim_end_matches('/').to_string())
-            .ok_or_else(|| "MEGA did not return an upload URL.".to_string())
+            .ok_or_else(|| tr(s::Mega_No_upload_url).to_string())
     }
 
     fn send_api_request(&self, job: &Job, request: &Value, include_session: bool) -> Result<Value, String> {
@@ -768,38 +769,37 @@ impl MegaClient {
                 &headers,
                 Body::json(payload.clone()),
             )
-            .map_err(|e| format!("MEGA API request failed: {e}"))?;
+            .map_err(|e| tr(s::Mega_Request_failed).replace("{0}", &e.to_string()))?;
 
             if resp.status == 402 {
                 let challenge = resp.header("X-Hashcash").unwrap_or("");
                 if attempt > 0 || challenge.trim().is_empty() {
-                    return Err("MEGA proof-of-work verification failed.".into());
+                    return Err(tr(s::Mega_Pow_failed).into());
                 }
                 hashcash = Some(generate_hashcash_token(challenge, job)?);
                 continue;
             }
 
             if !resp.is_success() {
-                return Err(format!("MEGA API request failed with HTTP status {}.", resp.status));
+                return Err(tr(s::Mega_Http_status).replace("{0}", &resp.status.to_string()));
             }
             if resp.text.trim().is_empty() {
-                return Err("MEGA returned an empty API response.".into());
+                return Err(tr(s::Mega_Empty_response).into());
             }
 
             let parsed: Value = serde_json::from_str(&resp.text).map_err(|_| {
                 let cmd = request.get("a").and_then(Value::as_str).unwrap_or("unknown");
-                let kind = if resp.text.trim_start().starts_with('<') {
-                    "HTML".to_string()
+                if resp.text.trim_start().starts_with('<') {
+                    tr(s::Mega_Returned_html).replace("{0}", cmd)
                 } else {
-                    format!("a {}-character payload", resp.text.len())
-                };
-                format!("MEGA returned {kind} instead of JSON for API command '{cmd}'.")
+                    tr(s::Mega_Returned_payload).replace("{0}", &resp.text.len().to_string()).replace("{1}", cmd)
+                }
             })?;
 
             let mut token = match parsed {
                 Value::Array(mut arr) => {
                     if arr.is_empty() {
-                        return Err("MEGA returned an empty API response.".into());
+                        return Err(tr(s::Mega_Empty_response).into());
                     }
                     arr.remove(0)
                 }
@@ -820,7 +820,7 @@ impl MegaClient {
             return Ok(token);
         }
 
-        Err("MEGA proof-of-work verification failed.".into())
+        Err(tr(s::Mega_Pow_failed).into())
     }
 }
 
