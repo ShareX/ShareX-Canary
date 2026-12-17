@@ -6,11 +6,11 @@ name: Rust
 on:
   push:
     branches: [rust]
-    paths: ["crates/**", "benchmarking/**", "Cargo.toml", "Cargo.lock", ".github/workflows/rust.yml", ".github/scripts/**", ".github/actions/**", "scripts/third-party-notices.py", "packaging/licenses/**", "scripts/legacy.rev", "scripts/fetch-legacy.sh", "docs/rust/DIFFERENCES.md", "scripts/check-differences.sh"]
+    paths: ["crates/**", "benchmarking/**", "Cargo.toml", "Cargo.lock", ".github/workflows/rust.yml", ".github/scripts/**", "scripts/third-party-notices.py", "packaging/licenses/**", "scripts/legacy.rev", "scripts/fetch-legacy.sh", "docs/rust/DIFFERENCES.md", "scripts/check-differences.sh"]
   pull_request:
     branches: [rust]
     types: [opened, synchronize, reopened, labeled]
-    paths: ["crates/**", "benchmarking/**", "Cargo.toml", "Cargo.lock", ".github/workflows/rust.yml", ".github/scripts/**", ".github/actions/**", "scripts/third-party-notices.py", "packaging/licenses/**", "scripts/legacy.rev", "scripts/fetch-legacy.sh", "docs/rust/DIFFERENCES.md", "scripts/check-differences.sh"]
+    paths: ["crates/**", "benchmarking/**", "Cargo.toml", "Cargo.lock", ".github/workflows/rust.yml", ".github/scripts/**", "scripts/third-party-notices.py", "packaging/licenses/**", "scripts/legacy.rev", "scripts/fetch-legacy.sh", "docs/rust/DIFFERENCES.md", "scripts/check-differences.sh"]
   schedule:
     # 15:00 UTC is 01:00 in Brisbane. Skipped when nothing Rust changed in the last day.
     - cron: "0 15 * * *"
@@ -45,7 +45,7 @@ jobs:
           fetch-depth: 100
       - id: check
         run: |
-          last=$(git log -1 --format=%ct -- crates benchmarking scripts/legacy.rev Cargo.toml Cargo.lock .github/workflows/rust.yml .github/scripts .github/actions)
+          last=$(git log -1 --format=%ct -- crates benchmarking scripts/legacy.rev Cargo.toml Cargo.lock .github/workflows/rust.yml .github/scripts)
           age=$(( $(date +%s) - ${last:-0} ))
           echo "Last Rust change ${age}s ago"
           echo "changed=$([ "$age" -lt 90000 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
@@ -80,8 +80,6 @@ jobs:
           echo "RUSTFLAGS=-C link-arg=-fuse-ld=mold" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable
-
-      - uses: ./.github/actions/cargo-fork
 
       - name: Choose packages
         id: packages
@@ -120,10 +118,7 @@ jobs:
       # packages until the next lock change. A new prefix starts a cache for the updated ci profile.
       - uses: Swatinem/rust-cache@v2
         with:
-          prefix-key: v3-ci
-          # The fork builds in ~/.cargo/targets; the dependencies are what is worth keeping.
-          cache-targets: false
-          cache-directories: ~/.cargo/targets/shared-deps
+          prefix-key: v4-ci
           save-if: ${{ github.ref == 'refs/heads/rust' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
 
       # The C# app is not tracked: fetch it (scripts/legacy.rev) for the tests that compare with its sources. Linux
