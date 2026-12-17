@@ -41,6 +41,10 @@ updates:
       # `x11rb`). It moves with them, by hand.
       - dependency-name: x11rb
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Kept at the version the GPUI forks build, so it adds no second copy of resvg, usvg and their font stack. It
+      # moves with the forks, by hand.
+      - dependency-name: resvg
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   # The workflows pin every action by commit, which only moves when something moves it: one PR a month for all of them.
   - package-ecosystem: github-actions
     directory: /
