@@ -44,7 +44,7 @@ sharex-capture.workspace = true
 # The Mouse highlighter on X11 (TL-05): XInput 2 raw events for the pointer and its buttons, and click-through ARGB
 # overlay windows (Shape's input region). GPUI's X11 backend already builds `xinput`, and `sharex-record`'s `xfixes`
 # brings `shape`, so nothing new is compiled.
-x11rb = { version = "0.13", default-features = false, features = ["xinput", "shape"] }
+x11rb = { version = "0.14", default-features = false, features = ["xinput", "shape"] }
 
 [target.'cfg(unix)'.dependencies]
 socket2 = "0.6"

@@ -20,7 +20,7 @@ serde_json.workspace = true
 wayland-client = "0.31"
 # Scrolling capture's input on X11 sessions: XTest's fake key presses and wheel buttons, and the EWMH
 # `_NET_ACTIVE_WINDOW` request, XRandR for the monitors' exact rectangles, and XFixes for the cursor's image (#1594) (pure Rust connection, the version `sharex-record` already builds).
-x11rb = { version = "0.13", default-features = false, features = ["randr", "xfixes", "xtest"] }
+x11rb = { version = "0.14", default-features = false, features = ["randr", "xfixes", "xtest"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Scrolling capture's input: Quartz events for the keys and the wheel, and `NSRunningApplication` to bring the
