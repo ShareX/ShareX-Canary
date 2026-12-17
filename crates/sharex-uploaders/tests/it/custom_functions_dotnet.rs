@@ -77,5 +77,6 @@ fn lenient_and_unsupported_cases() {
     let html = parser("(a)");
     let error = html.parse(r"{regex:(?<open>\\()[^()]*(?<close-open>\\))}").unwrap_err();
     assert!(error.contains("balancing groups"), "{error}");
-    assert!(html.parse(r"{regex:(?<=\\(\\w+)\\)}").is_err());
+    // A variable-length lookbehind, which .NET and `fancy_regex` 0.21 both match.
+    assert_eq!(html.parse(r"{regex:(?<=\\(\\w+)\\)}").unwrap(), ")");
 }
