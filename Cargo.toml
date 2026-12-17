@@ -63,8 +63,8 @@ kurbo = "0.13"
 # General.
 # A thread pool started once, for the renderer's passes over bands of rows (already built for GPUI, same version).
 rayon = "1.12"
-md-5 = "0.10"
-sha1 = "0.10"
+md-5 = "0.11"
+sha1 = "0.11"
 sha2 = "0.11"
 crc32fast = "1"
 anyhow = "1"
