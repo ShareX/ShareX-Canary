@@ -34,6 +34,7 @@ use sharex_updater::slots::SlotStore;
 use sharex_updater::swap;
 use sharex_uploaders::http::{self, Body, Job, Method};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use crate::migration_report::{close, dialog_button};
@@ -270,8 +271,21 @@ struct Staged {
     appimage: Option<Vec<u8>>,
     /// The bundle of macOS that is ready, when the bundle is the thing that is swapped.
     bundle: Option<PathBuf>,
+    /// A check is downloading a release now: no other check starts a download.
+    downloading: bool,
+    /// The release tag whose download was last tried this run, whether it was staged or not.
+    tried: Option<String>,
 }
 impl gpui::Global for Staged {}
+
+impl Staged {
+    /// Whether a check that found the release `tag` downloads it now (see [`begin_staging`]).
+    fn should_download(&self, tag: &str, caller: CheckCaller) -> bool {
+        !self.downloading
+            && self.tag.as_deref() != Some(tag)
+            && !(caller == CheckCaller::Person && self.tried.as_deref() == Some(tag))
+    }
+}
 
 /// What the updater staged for `tag`, when a matching release is ready to be applied.
 fn staged_action_for(cx: &mut App, tag: &str) -> Option<StagedAction> {
@@ -556,46 +570,124 @@ fn check_request(config: &sharex_core::settings::ApplicationConfig) -> Option<Ch
 }
 
 /// What the check found, and what was staged for it.
+#[cfg(test)]
 struct Outcome {
     status: UpdateStatus,
     staged: Option<StagedUpdate>,
 }
 
-/// Runs a check with the app's proxy and update channel off the UI thread and hands the status to `done` on it.
+/// Runs a check with the app's proxy and update channel off the UI thread and hands the status to `done` on it as
+/// soon as GitHub answers: the About window shows it at once and never waits for a download.
 ///
-/// When the install may be updated by the app itself, the release is downloaded and put in place on the same
-/// thread, before the status is handed over: the window of the update then offers the update that is ready.
+/// When the install may be updated by the app itself, the release is then downloaded and put in place, once: see
+/// [`begin_staging`].
 pub fn check_in_background(cx: &mut App, done: impl FnOnce(UpdateStatus, &mut App) + 'static) {
+    run_check(cx, CheckCaller::Person, done);
+}
+
+/// Who asked for a check.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CheckCaller {
+    /// The About window: the status is handed over as soon as GitHub answers, and a release whose download was
+    /// already tried this run is not downloaded again.
+    Person,
+    /// The hourly check: the status is handed over once the release is staged, so the update window it opens
+    /// offers the update that is ready. A download that failed is tried again.
+    Timer,
+}
+
+/// The check, then the staging of the release it found, each on a thread of its own; see [`CheckCaller`].
+fn run_check(cx: &mut App, caller: CheckCaller, done: impl FnOnce(UpdateStatus, &mut App) + 'static) {
     // `SystemOptions.DisableUpdateCheck`, read before every request: nothing is sent and `done` never runs.
     let Some(request) = check_request(&AppState::get(cx).config) else {
         return;
     };
+    let request = Arc::new(request);
     cx.spawn(async move |cx| {
-        let outcome = check_and_stage_on_thread(request).await;
-        cx.update(|cx| {
-            replace_staged(cx, outcome.staged);
-            done(outcome.status, cx);
-        });
+        let checking = request.clone();
+        let status = on_thread(move || {
+            check(&checking.base_url, &checking.job, &checking.current, checking.include_pre_release, checking.timeout)
+        })
+        .await
+        .unwrap_or(UpdateStatus::Failed);
+        let release = match &status {
+            UpdateStatus::Available(release) if request.self_update => Some(release.clone()),
+            _ => None,
+        };
+        let stage = cx.update(|cx| begin_staging(cx, &status, release.as_ref(), caller));
+        let mut done = Some(done);
+        if (caller == CheckCaller::Person || !stage)
+            && let Some(done) = done.take()
+        {
+            let status = status.clone();
+            cx.update(|cx| done(status, cx));
+        }
+        if stage && let Some(release) = release {
+            let tag = release.tag_name.clone();
+            let staging = request.clone();
+            let staged = on_thread(move || stage_in_background(&staging, &release)).await.flatten();
+            cx.update(|cx| {
+                finish_staging(cx, &tag, staged);
+                if let Some(done) = done.take() {
+                    done(status, cx);
+                }
+            });
+        }
     })
     .detach();
 }
 
-/// The check, and the staging of the release it found, on one thread of their own.
-async fn check_and_stage_on_thread(request: CheckRequest) -> Outcome {
+/// Runs `work` on a thread of its own and gives back its result, or `None` when the thread could not start.
+async fn on_thread<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
     let (sender, receiver) = async_channel::bounded(1);
-    let spawned = std::thread::Builder::new().name("update-check".into()).spawn(move || {
-        let _ = sender.send_blocking(check_and_stage(&request));
-    });
-    if spawned.is_err() {
-        return Outcome {
-            status: UpdateStatus::Failed,
-            staged: None,
-        };
+    std::thread::Builder::new()
+        .name("update-check".into())
+        .spawn(move || {
+            let _ = sender.send_blocking(work());
+        })
+        .ok()?;
+    receiver.recv().await.ok()
+}
+
+/// Whether the release the check found is downloaded now, decided on the UI thread so that two checks never
+/// download at once. A release is downloaded once: not while another check downloads, not when it is staged
+/// already, and not again for the About window when its download was tried this run. With no release to stage,
+/// what was staged before is dropped, unless the check failed (offline keeps the update that is ready).
+fn begin_staging(cx: &mut App, status: &UpdateStatus, release: Option<&Release>, caller: CheckCaller) -> bool {
+    cx.default_global::<Staged>();
+    let global = cx.global::<Staged>();
+    if global.downloading {
+        return false;
     }
-    receiver.recv().await.unwrap_or(Outcome {
-        status: UpdateStatus::Failed,
-        staged: None,
-    })
+    let Some(release) = release else {
+        if !matches!(status, UpdateStatus::Failed) {
+            replace_staged(cx, None);
+        }
+        return false;
+    };
+    if !global.should_download(&release.tag_name, caller) {
+        return false;
+    }
+    let global = cx.global_mut::<Staged>();
+    global.downloading = true;
+    global.tried = Some(release.tag_name.clone());
+    true
+}
+
+/// Keeps what the download of `tag` staged, and hands it to the update window of that release when it is open.
+fn finish_staging(cx: &mut App, tag: &str, staged: Option<StagedUpdate>) {
+    cx.default_global::<Staged>();
+    cx.global_mut::<Staged>().downloading = false;
+    replace_staged(cx, staged);
+    let action = staged_action_for(cx, tag);
+    if let Some(handle) = cx.try_global::<OpenUpdateWindow>().and_then(|w| w.0) {
+        let _ = handle.update(cx, |window: &mut UpdateWindow, _, cx| {
+            if window.release.tag_name == tag && window.staged.is_none() && action.is_some() {
+                window.staged = action;
+                cx.notify();
+            }
+        });
+    }
 }
 
 /// The check, and the staging of the release it found, on the thread that calls it.
@@ -604,6 +696,7 @@ async fn check_and_stage_on_thread(request: CheckRequest) -> Outcome {
 /// offers the update that is ready. When the install may not be updated by the app itself, or when anything about
 /// the release is not what it must be, nothing is staged and the status is the one of the release: the window
 /// then offers the release page and nothing else.
+#[cfg(test)]
 fn check_and_stage(request: &CheckRequest) -> Outcome {
     let status = check(&request.base_url, &request.job, &request.current, request.include_pre_release, request.timeout);
     let staged = match &status {
@@ -740,7 +833,7 @@ fn check_now(cx: &mut App) {
     if cx.global::<AutoUpdate>().declined || update_window_open(cx) {
         return;
     }
-    check_in_background(cx, |status, cx| {
+    run_check(cx, CheckCaller::Timer, |status, cx| {
         if let UpdateStatus::Available(release) = status
             && !cx.global::<AutoUpdate>().declined
         {
@@ -781,7 +874,7 @@ fn timer_tick(cx: &mut App) {
     if cx.global::<AutoUpdate>().declined || update_window_open(cx) {
         return;
     }
-    check_in_background(cx, |status, cx| {
+    run_check(cx, CheckCaller::Timer, |status, cx| {
         let activate = !cx.global::<AutoUpdate>().checked_once;
         cx.global_mut::<AutoUpdate>().checked_once = true;
         if let UpdateStatus::Available(release) = status
@@ -1198,6 +1291,27 @@ mod tests {
         assert!(Opener::Timer { activate: true }.takes_focus());
         assert!(!Opener::Timer { activate: false }.takes_focus());
         assert_eq!(AUTO_CHECK_INTERVAL, Duration::from_secs(3600));
+    }
+
+    #[test]
+    fn a_release_is_downloaded_once() {
+        let fresh = Staged::default();
+        assert!(fresh.should_download("v0.4.0", CheckCaller::Person));
+        assert!(fresh.should_download("v0.4.0", CheckCaller::Timer));
+        // Staged already: neither the About window nor the hourly check downloads it again.
+        let staged = Staged { tag: Some("v0.4.0".into()), tried: Some("v0.4.0".into()), ..Default::default() };
+        assert!(!staged.should_download("v0.4.0", CheckCaller::Person));
+        assert!(!staged.should_download("v0.4.0", CheckCaller::Timer));
+        // A newer release is downloaded.
+        assert!(staged.should_download("v0.5.0", CheckCaller::Person));
+        // Another check is downloading: nobody starts a second download.
+        let busy = Staged { downloading: true, ..Default::default() };
+        assert!(!busy.should_download("v0.4.0", CheckCaller::Person));
+        assert!(!busy.should_download("v0.4.0", CheckCaller::Timer));
+        // The download was tried and failed: reopening the About window does not try again, the hourly check does.
+        let failed = Staged { tried: Some("v0.4.0".into()), ..Default::default() };
+        assert!(!failed.should_download("v0.4.0", CheckCaller::Person));
+        assert!(failed.should_download("v0.4.0", CheckCaller::Timer));
     }
 
     const T: Duration = Duration::from_secs(5);
