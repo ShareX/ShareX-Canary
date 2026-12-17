@@ -149,7 +149,7 @@ pub(crate) fn command_line(args: impl IntoIterator<Item = OsString>) -> String {
 /// What `ApplicationDiagnostics.WriteStartupFlags` lists, each `true` when it applies to this run.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct StartupFlags {
-    /// `ApplicationInfo.Dev` ([`crate::main_window::DEV`]): every build except a release.
+    /// `ApplicationInfo.Dev` ([`crate::main_window::DEV`]): every build not built with `SHAREX_DEV=false`.
     pub dev: bool,
     /// `-multi` or `-m`.
     pub multi_instance: bool,
