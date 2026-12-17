@@ -264,7 +264,7 @@ fn windows_zone(id: &str) -> Option<chrono_tz::Tz> {
         .get_or_init(|| {
             WINDOWS_ZONE_DATA
                 .lines()
-                .filter_map(|l| l.split_once(" = ").map(|(w, i)| (w, i)))
+                .filter_map(|l| l.split_once(" = "))
                 .collect()
         })
         .iter()
