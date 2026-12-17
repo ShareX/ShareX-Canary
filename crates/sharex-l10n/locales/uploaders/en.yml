@@ -9,8 +9,22 @@ uploaders:
   AzureStorage_Access_key_must_not_be_empty: "'Access key' must not be empty."
   AzureStorage_Account_name_must_not_be_empty: "'Account name' must not be empty."
   AzureStorage_Container_must_not_be_empty: "'Container' must not be empty."
+  # Azure Storage upload error. {0} is the technical reason.
+  AzureStorage_Invalid_access_key: "Invalid Azure Storage access key (base64): {0}"
+  BackblazeB2_Connection_failed: "Connection failed."
   BackblazeB2_Could_not_authenticate: "Could not authenticate with B2: {0}"
   BackblazeB2_Could_not_get_upload_URL: "Could not get B2 upload URL: {0}"
+  # B2 error. {0} is the API call (b2_authorize_account), {1} the technical reason.
+  BackblazeB2_Could_not_parse_response: "Could not parse the {0} response: {1}"
+  # B2 error. {0} is the HTTP status, {1} B2's error code.
+  BackblazeB2_Got_status: "Got status {0} ({1})"
+  # B2 error. {0} is the HTTP status, {1} B2's error code, {2} its message.
+  BackblazeB2_Got_status_message: "Got status {0} ({1}): {2}"
+  BackblazeB2_Key_not_allowed: "Your key does not allow uploading to this bucket."
+  BackblazeB2_Name_prefix_conflict: "Your upload path conflicts with the key's name prefix setting."
+  BackblazeB2_No_permission: "No permission to upload to this bucket. Are you using the right application key?"
+  # B2 error. {0} is the HTTP status.
+  BackblazeB2_Unknown_status: "Status {0}, unknown error."
   BackblazeB2_Unknown_upload_error: "B2 uploader: An unknown error occurred while calling b2_upload_file()."
   BackblazeB2_Upload_failed_after_attempts: "B2 upload failed: Could not upload the file after {0} attempts."
   BackblazeB2_Upload_failed_with_error: "B2 upload failed: {0}"
@@ -24,6 +38,9 @@ uploaders:
   BrowserProtocol_http: "http://"
   BrowserProtocol_https: "https://"
   BrowserProtocol_sftp: "sftp://"
+  Chevereto_Upload_URL_empty: "Chevereto upload URL is empty."
+  # {0} is the status code Chevereto returned.
+  Chevereto_Upload_failed: "Chevereto upload failed (status_code {0})."
   Common_API_key_is_missing: "API key is missing."
   Common_Error: "Error"
   Common_Unknown_error: "Unknown error"
@@ -270,6 +287,15 @@ uploaders:
   EmailWindow_Subject: "Subject"
   EmailWindow_To_email: "To email"
   EmailWindow_name_example_com: "name@example.com"
+  Email_Host_empty: "SMTP server host is empty."
+  # {0} is the technical reason.
+  Email_Invalid_recipient: "Invalid recipient email address: {0}"
+  # {0} is the technical reason.
+  Email_Invalid_sender: "Invalid sender email address: {0}"
+  # {0} is the SMTP server and port.
+  Email_No_starttls: "SMTP server {0} does not advertise STARTTLS."
+  Email_Port_invalid: "SMTP server port must be greater than 0."
+  Email_Settings_incomplete: "Email SMTP settings are incomplete (server, port, sender address, and password are required)."
   FTPProtocol_FTP: "FTP"
   FTPProtocol_FTPS: "FTPS (FTP over SSL)"
   FTPProtocol_SFTP: "SFTP (SSH FTP)"
@@ -569,6 +595,8 @@ uploaders:
   SendSpace_Session_key_is_missing: "The session key is missing."
   SendSpace_Token_is_missing: "The token is missing."
   SendSpace_Upload_information_is_missing: "Upload information is missing."
+  SharedFolder_No_account: "Shared folder: no account is selected."
+  SharedFolder_No_localhost_root: "Shared folder: the localhost root is not configured."
   Streamable_Could_not_create_video: "Could not create the video."
   Sul_Generic_error_contact_support: "A generic error occurred. Contact support@s-ul.eu."
   TextDestination_CustomTextUploader: "Custom text uploader"
@@ -590,6 +618,8 @@ uploaders:
   TextUploadWindow_ShareX_Text_upload: "ShareX - Text upload"
   TextUploadWindow_Text_upload: "Text upload"
   TextUploadWindow_Upload: "Upload"
+  # {0} is the service's name.
+  URLSharingService_Not_available: "{0}: this URL sharing service is not available in this version yet."
   URLSharingServices_BingVisualSearch: "Bing Visual Search"
   URLSharingServices_CustomURLSharingService: "Custom URL sharing service"
   URLSharingServices_Delicious: "Delicious"
@@ -603,6 +633,8 @@ uploaders:
   URLSharingServices_StumbleUpon: "StumbleUpon"
   URLSharingServices_Tumblr: "Tumblr"
   URLSharingServices_VK: "VK"
+  # {0} is the shortener's name.
+  URLShortener_Not_available: "The URL shortener {0} is not available in this version."
   UploaderErrors_Login_is_required: "Login is required."
   UploaderErrors_Refresh_access_token_failed: "Refreshing the access token failed."
   UploaderErrors_Service_login_is_required: "{0} login is required."

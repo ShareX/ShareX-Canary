@@ -198,12 +198,12 @@ fn authorize(job: &Job, authorize_url: &str, key_id: &str, key: &str) -> Result<
     let headers = vec![http::basic_auth_header(key_id, key)];
     let mut ignored = Vec::new();
     let Some(res) = http::request(job, &mut ignored, Method::Get, authorize_url, &headers, Body::None) else {
-        return Err("Connection failed.".into());
+        return Err(tr(s::BackblazeB2_Connection_failed).into());
     };
     if res.status != 200 {
         return Err(stringify_b2_error(&res));
     }
-    serde_json::from_str(&res.text).map_err(|e| format!("Could not parse b2_authorize_account response: {e}"))
+    serde_json::from_str(&res.text).map_err(|e| tr(s::BackblazeB2_Could_not_parse_response).replace("{0}", "b2_authorize_account").replace("{1}", &e.to_string()))
 }
 
 fn get_bucket_id(job: &Job, auth: &B2Authorization, bucket_name: &str) -> Result<String, String> {
@@ -219,7 +219,7 @@ fn get_bucket_id(job: &Job, auth: &B2Authorization, bucket_name: &str) -> Result
         &headers,
         Body::Bytes(body.into_bytes(), Some(APPLICATION_JSON.into())),
     ) else {
-        return Err("Connection failed.".into());
+        return Err(tr(s::BackblazeB2_Connection_failed).into());
     };
     if res.status != 200 {
         return Err(stringify_b2_error(&res));
@@ -243,17 +243,17 @@ fn check_authorized(auth: &B2Authorization, bucket_id: &str, destination_path: &
     if let Some(allowed_bucket) = &allowed.bucket_id
         && bucket_id != allowed_bucket
     {
-        return Err("No permission to upload to this bucket. Are you using the right application key?".into());
+        return Err(tr(s::BackblazeB2_No_permission).into());
     }
     if let Some(prefix) = &allowed.name_prefix
         && !destination_path.starts_with(prefix)
     {
-        return Err("Your upload path conflicts with the key's name prefix setting.".into());
+        return Err(tr(s::BackblazeB2_Name_prefix_conflict).into());
     }
     if let Some(caps) = &allowed.capabilities
         && !caps.iter().any(|c| c == "writeFiles")
     {
-        return Err("Your key does not allow uploading to this bucket.".into());
+        return Err(tr(s::BackblazeB2_Key_not_allowed).into());
     }
     Ok(())
 }
@@ -271,12 +271,12 @@ fn get_upload_url(job: &Job, auth: &B2Authorization, bucket_id: &str) -> Result<
         &headers,
         Body::Bytes(body.into_bytes(), Some(APPLICATION_JSON.into())),
     ) else {
-        return Err("Connection failed.".into());
+        return Err(tr(s::BackblazeB2_Connection_failed).into());
     };
     if res.status != 200 {
         return Err(stringify_b2_error(&res));
     }
-    serde_json::from_str(&res.text).map_err(|e| format!("Could not parse b2_get_upload_url response: {e}"))
+    serde_json::from_str(&res.text).map_err(|e| tr(s::BackblazeB2_Could_not_parse_response).replace("{0}", "b2_get_upload_url").replace("{1}", &e.to_string()))
 }
 
 fn upload_file(job: &Job, upload_url: &B2UploadUrl, destination_path: &str, data: Arc<[u8]>, sha1_hex: &str) -> UploadAttempt {
@@ -316,14 +316,14 @@ fn upload_file(job: &Job, upload_url: &B2UploadUrl, destination_path: &str, data
 
 fn stringify_b2_error(res: &ResponseInfo) -> String {
     let Ok(err) = serde_json::from_str::<B2Error>(&res.text) else {
-        return format!("Status {}, unknown error.", res.status);
+        return tr(s::BackblazeB2_Unknown_status).replace("{0}", &res.status.to_string());
     };
     let code = err.code.as_deref().unwrap_or("");
     let message = err.message.as_deref().unwrap_or("");
     if message.trim().is_empty() {
-        format!("Got status {} ({code})", err.status)
+        tr(s::BackblazeB2_Got_status).replace("{0}", &err.status.to_string()).replace("{1}", code)
     } else {
-        format!("Got status {} ({code}): {message}", err.status)
+        tr(s::BackblazeB2_Got_status_message).replace("{0}", &err.status.to_string()).replace("{1}", code).replace("{2}", message)
     }
 }
 

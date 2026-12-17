@@ -74,7 +74,7 @@ pub fn sign_put_request(
     let cleaned_key: String = access_key_b64.chars().filter(|c| !c.is_ascii_whitespace()).collect();
     let key_bytes = base64::engine::general_purpose::STANDARD
         .decode(cleaned_key)
-        .map_err(|e| format!("Invalid Azure Storage access key (base64): {e}"))?;
+        .map_err(|e| tr(s::AzureStorage_Invalid_access_key).replace("{0}", &e.to_string()))?;
 
     let mut headers = vec![
         ("x-ms-date".to_string(), date_rfc1123.to_string()),
