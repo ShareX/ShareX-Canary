@@ -302,8 +302,8 @@ impl IconConverterWindow {
     /// The source panel: `Image`, the path (or "No image selected") and Browse.
     fn source_panel(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
         let p = &theme.palette;
-        // `TargetNullValue='No image selected'` is a literal in the XAML, not a localized string.
-        let path = self.image_path.as_ref().map(|f| f.to_string_lossy().into_owned()).unwrap_or_else(|| "No image selected".into());
+        // `TargetNullValue='No image selected'`, a literal in the XAML, translated here.
+        let path = self.image_path.as_ref().map(|f| f.to_string_lossy().into_owned()).unwrap_or_else(|| tr(s::ImageComparerWindow_No_image_selected).into());
         let enabled = !self.busy;
         panel(p)
             .p(px(12.0))

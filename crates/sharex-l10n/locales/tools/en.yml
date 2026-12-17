@@ -287,6 +287,8 @@ tools:
   ImageComparerWindow_Diff_View: "Diff View"
   ImageComparerWindow_Image_1: "Image 1"
   ImageComparerWindow_Image_2: "Image 2"
+  # In place of a file path while no image is chosen (Image comparer, Icon converter, Background remover).
+  ImageComparerWindow_No_image_selected: "No image selected"
   ImageComparerWindow_Select_Image_1_and_Image_2_to_show_the_comparison_preview: "Select Image 1 and Image 2 to show the comparison preview."
   ImageComparerWindow_ShareX_Image_Comparer: "ShareX - Image Comparer"
   ImageComparerWindow_Slider: "Slider"

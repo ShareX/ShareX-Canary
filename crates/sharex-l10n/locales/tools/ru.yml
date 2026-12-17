@@ -287,6 +287,7 @@ tools:
   ImageComparerWindow_Diff_View: "Просмотр различий"
   ImageComparerWindow_Image_1: "Изображение 1"
   ImageComparerWindow_Image_2: "Изображение 2"
+  ImageComparerWindow_No_image_selected: "Изображение не выбрано"
   ImageComparerWindow_Select_Image_1_and_Image_2_to_show_the_comparison_preview: "Выберите изображения 1 и 2 для предварительного просмотра сравнения."
   ImageComparerWindow_ShareX_Image_Comparer: "ShareX — сравнение изображений"
   ImageComparerWindow_Slider: "Ползунок"

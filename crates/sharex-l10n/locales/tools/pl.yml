@@ -287,6 +287,7 @@ tools:
   ImageComparerWindow_Diff_View: "Widok różnic"
   ImageComparerWindow_Image_1: "Obraz 1"
   ImageComparerWindow_Image_2: "Obraz 2"
+  ImageComparerWindow_No_image_selected: "Nie wybrano obrazu"
   ImageComparerWindow_Select_Image_1_and_Image_2_to_show_the_comparison_preview: "Wybierz Obraz 1 i Obraz 2, aby wyświetlić podgląd porównania."
   ImageComparerWindow_ShareX_Image_Comparer: "ShareX — porównywanie obrazów"
   ImageComparerWindow_Slider: "Suwak"

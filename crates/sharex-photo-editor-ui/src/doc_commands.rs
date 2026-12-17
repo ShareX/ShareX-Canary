@@ -222,7 +222,9 @@ pub fn is_checked(id: &str, doc: Option<&PhotoDocument>) -> Option<bool> {
 }
 
 /// The reason the reference gives when a bitmap can't be made (SkiaSharp's `SKBitmap` constructor).
-pub(crate) const ALLOC_FAILED: &str = "Unable to allocate pixels for the bitmap.";
+pub(crate) fn alloc_failed() -> &'static str {
+    tr(s::PhotoEditorWindow_BitmapAllocationFailed)
+}
 
 /// Whether a bitmap of `width` x `height` can be made (tiny-skia's limits: a row and the whole image within
 /// `i32::MAX` bytes); past them the reference's allocation fails and the command says so.
@@ -232,13 +234,13 @@ pub fn fits_bitmap(width: i32, height: i32) -> bool {
 
 /// `EditorCommands_CouldNotActionReason` for a bitmap that can't be made, as a whole-document edit reports it.
 pub(crate) fn could_not(action: &str) -> String {
-    tr(s::EditorCommands_CouldNotActionReason).replacen("{0}", action, 1).replacen("{1}", ALLOC_FAILED, 1)
+    tr(s::EditorCommands_CouldNotActionReason).replacen("{0}", action, 1).replacen("{1}", alloc_failed(), 1)
 }
 
 /// `PhotoEditorWindow_CouldNotComplete` for a bitmap that can't be made, as `Execute` reports a command that throws.
 pub(crate) fn could_not_complete(id: &str) -> String {
     let text = crate::commands::get(id).map(|c| c.text.replace("...", "")).unwrap_or_default();
-    tr(s::PhotoEditorWindow_CouldNotComplete).replacen("{0}", &text, 1).replacen("{1}", ALLOC_FAILED, 1)
+    tr(s::PhotoEditorWindow_CouldNotComplete).replacen("{0}", &text, 1).replacen("{1}", alloc_failed(), 1)
 }
 
 /// Whether a bitmap covering both rectangles (left, top, width, height, in wide arithmetic: a layer's offset can be
@@ -527,7 +529,7 @@ impl PhotoEditorWindow {
                         // The canvas it would make has to be one a bitmap can hold: checked before anything moves.
                         let (l, t) = (bounds.left as i64, bounds.top as i64);
                         if !union_fits((l, t, bounds.right as i64 - l, bounds.bottom as i64 - t), (l, t, 1, 1)) {
-                            return Err(ALLOC_FAILED.to_string());
+                            return Err(alloc_failed().to_string());
                         }
                         let matrix = Matrix::translation(-bounds.left as f32, -bounds.top as f32);
                         transforms::apply_matrix(d, &matrix, bounds.width(), bounds.height(), sharex_photo_editor::ResampleMethod::NearestNeighbor, Some(background), true);
@@ -629,7 +631,7 @@ impl PhotoEditorWindow {
             }
             // A canvas no bitmap can hold isn't taken: the reference's edit fails making it.
             if !fits_bitmap(work.width(), work.height()) {
-                return Err(ALLOC_FAILED.to_string());
+                return Err(alloc_failed().to_string());
             }
             Ok(Some(work.capture_state()))
         })) {

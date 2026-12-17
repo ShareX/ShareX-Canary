@@ -1111,6 +1111,7 @@ photo_editor:
   PenTools_RubberBand: "نوار لاستیکی"
   PenTools_SelectionEllipsis: "انتخاب..."
   PhotoDocument_UntitledNumber: "بی‌نام-{0}"
+  PhotoEditorWindow_BitmapAllocationFailed: "تخصیص پیکسل‌ها برای بیت‌مپ ممکن نیست."
   PhotoEditorWindow_CouldNotComplete: "تکمیل «{0}» ممکن نیست: {1}"
   PhotoEditorWindow_DocumentInfo: "{0} × {1} px ({2:0} ppi)   سند: {3:0.0} MB"
   PhotoEditorWindow_DocumentWindowTitle: "{0} - ویرایشگر عکس - ShareX"

@@ -1111,6 +1111,7 @@ photo_editor:
   PenTools_RubberBand: "Gumka recepturka"
   PenTools_SelectionEllipsis: "Zaznaczenie..."
   PhotoDocument_UntitledNumber: "Bez tytułu-{0}"
+  PhotoEditorWindow_BitmapAllocationFailed: "Nie można przydzielić pikseli dla mapy bitowej."
   PhotoEditorWindow_CouldNotComplete: "Nie można ukończyć „{0}”: {1}"
   PhotoEditorWindow_DocumentInfo: "{0} × {1} px ({2:0} ppi)   Dok.: {3:0.0} MB"
   PhotoEditorWindow_DocumentWindowTitle: "{0} - Edytor zdjęć - ShareX"

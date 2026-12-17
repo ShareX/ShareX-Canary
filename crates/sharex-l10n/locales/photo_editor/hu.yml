@@ -1111,6 +1111,7 @@ photo_editor:
   PenTools_RubberBand: "Gumiszalag"
   PenTools_SelectionEllipsis: "Kijelölés..."
   PhotoDocument_UntitledNumber: "Névtelen-{0}"
+  PhotoEditorWindow_BitmapAllocationFailed: "Nem sikerült képpontokat lefoglalni a bitképhez."
   PhotoEditorWindow_CouldNotComplete: "Nem sikerült befejezni ezt: „{0}”: {1}"
   PhotoEditorWindow_DocumentInfo: "{0} × {1} px ({2:0} ppi)   Dok.: {3:0.0} MB"
   PhotoEditorWindow_DocumentWindowTitle: "{0} - Fotószerkesztő - ShareX"

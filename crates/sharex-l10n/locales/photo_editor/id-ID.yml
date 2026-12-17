@@ -1111,6 +1111,7 @@ photo_editor:
   PenTools_RubberBand: "Pita karet"
   PenTools_SelectionEllipsis: "Pilihan..."
   PhotoDocument_UntitledNumber: "Tanpa judul-{0}"
+  PhotoEditorWindow_BitmapAllocationFailed: "Tidak dapat mengalokasikan piksel untuk bitmap."
   PhotoEditorWindow_CouldNotComplete: "Tidak dapat menyelesaikan \"{0}\": {1}"
   PhotoEditorWindow_DocumentInfo: "{0} × {1} px ({2:0} ppi)   Dok: {3:0.0} MB"
   PhotoEditorWindow_DocumentWindowTitle: "{0} - Editor foto - ShareX"

@@ -1111,6 +1111,7 @@ photo_editor:
   PenTools_RubberBand: "Elastiek"
   PenTools_SelectionEllipsis: "Selectie..."
   PhotoDocument_UntitledNumber: "Naamloos-{0}"
+  PhotoEditorWindow_BitmapAllocationFailed: "Kan geen pixels toewijzen voor de bitmap."
   PhotoEditorWindow_CouldNotComplete: "Kan \"{0}\" niet voltooien: {1}"
   PhotoEditorWindow_DocumentInfo: "{0} × {1} px ({2:0} ppi)   Doc: {3:0.0} MB"
   PhotoEditorWindow_DocumentWindowTitle: "{0} - Foto-editor - ShareX"

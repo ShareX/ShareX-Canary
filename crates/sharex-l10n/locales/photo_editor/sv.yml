@@ -1111,6 +1111,7 @@ photo_editor:
   PenTools_RubberBand: "Gummiband"
   PenTools_SelectionEllipsis: "Markering..."
   PhotoDocument_UntitledNumber: "Namnlös-{0}"
+  PhotoEditorWindow_BitmapAllocationFailed: "Det gick inte att allokera pixlar för bitmappen."
   PhotoEditorWindow_CouldNotComplete: "Det gick inte att slutföra ”{0}”: {1}"
   PhotoEditorWindow_DocumentInfo: "{0} × {1} px ({2:0} ppi)   Dok: {3:0.0} MB"
   PhotoEditorWindow_DocumentWindowTitle: "{0} - Fotoredigerare - ShareX"

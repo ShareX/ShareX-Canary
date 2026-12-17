@@ -287,6 +287,7 @@ tools:
   ImageComparerWindow_Diff_View: "차이 보기"
   ImageComparerWindow_Image_1: "이미지 1"
   ImageComparerWindow_Image_2: "이미지 2"
+  ImageComparerWindow_No_image_selected: "선택한 이미지 없음"
   ImageComparerWindow_Select_Image_1_and_Image_2_to_show_the_comparison_preview: "비교 미리 보기를 표시하려면 이미지 1과 이미지 2를 선택하세요."
   ImageComparerWindow_ShareX_Image_Comparer: "ShareX - 이미지 비교기"
   ImageComparerWindow_Slider: "슬라이더"

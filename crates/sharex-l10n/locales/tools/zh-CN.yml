@@ -287,6 +287,7 @@ tools:
   ImageComparerWindow_Diff_View: "差异视图"
   ImageComparerWindow_Image_1: "图像 1"
   ImageComparerWindow_Image_2: "图像 2"
+  ImageComparerWindow_No_image_selected: "未选择图像"
   ImageComparerWindow_Select_Image_1_and_Image_2_to_show_the_comparison_preview: "选择图像 1 和图像 2 以显示比较预览。"
   ImageComparerWindow_ShareX_Image_Comparer: "ShareX - 图像比较器"
   ImageComparerWindow_Slider: "滑块"

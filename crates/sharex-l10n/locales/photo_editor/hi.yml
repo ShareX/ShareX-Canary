@@ -1111,6 +1111,7 @@ photo_editor:
   PenTools_RubberBand: "रबर बैंड"
   PenTools_SelectionEllipsis: "चयन..."
   PhotoDocument_UntitledNumber: "शीर्षकहीन-{0}"
+  PhotoEditorWindow_BitmapAllocationFailed: "बिटमैप के लिए पिक्सेल आवंटित नहीं किए जा सके।"
   PhotoEditorWindow_CouldNotComplete: "\"{0}\" पूरा नहीं हो सका: {1}"
   PhotoEditorWindow_DocumentInfo: "{0} × {1} px ({2:0} ppi)   दस्तावेज़: {3:0.0} MB"
   PhotoEditorWindow_DocumentWindowTitle: "{0} - फ़ोटो एडिटर - ShareX"

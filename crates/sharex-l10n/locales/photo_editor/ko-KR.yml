@@ -1111,6 +1111,7 @@ photo_editor:
   PenTools_RubberBand: "고무 밴드"
   PenTools_SelectionEllipsis: "선택 영역..."
   PhotoDocument_UntitledNumber: "제목 없음-{0}"
+  PhotoEditorWindow_BitmapAllocationFailed: "비트맵의 픽셀을 할당할 수 없습니다."
   PhotoEditorWindow_CouldNotComplete: "\"{0}\"을(를) 완료할 수 없습니다: {1}"
   PhotoEditorWindow_DocumentInfo: "{0} × {1} px({2:0}ppi)   문서: {3:0.0} MB"
   PhotoEditorWindow_DocumentWindowTitle: "{0} - 사진 편집기 - ShareX"

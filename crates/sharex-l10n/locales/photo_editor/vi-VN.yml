@@ -1111,6 +1111,7 @@ photo_editor:
   PenTools_RubberBand: "Dây chun"
   PenTools_SelectionEllipsis: "Vùng chọn..."
   PhotoDocument_UntitledNumber: "Không tên-{0}"
+  PhotoEditorWindow_BitmapAllocationFailed: "Không thể cấp phát điểm ảnh cho ảnh bitmap."
   PhotoEditorWindow_CouldNotComplete: "Không thể hoàn tất \"{0}\": {1}"
   PhotoEditorWindow_DocumentInfo: "{0} × {1} px ({2:0} ppi)   Tài liệu: {3:0.0} MB"
   PhotoEditorWindow_DocumentWindowTitle: "{0} - Trình chỉnh sửa ảnh - ShareX"

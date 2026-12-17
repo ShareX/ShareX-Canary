@@ -287,6 +287,7 @@ tools:
   ImageComparerWindow_Diff_View: "Forskelsvisning"
   ImageComparerWindow_Image_1: "Billede 1"
   ImageComparerWindow_Image_2: "Billede 2"
+  ImageComparerWindow_No_image_selected: "Intet billede valgt"
   ImageComparerWindow_Select_Image_1_and_Image_2_to_show_the_comparison_preview: "Vælg Billede 1 og Billede 2 for at vise sammenligningseksemplet."
   ImageComparerWindow_ShareX_Image_Comparer: "ShareX – Billedsammenligning"
   ImageComparerWindow_Slider: "Skyder"

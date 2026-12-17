@@ -598,7 +598,7 @@ impl Render for BackgroundRemoverWindow {
             window.request_animation_frame();
             pulse(self.guide_since.elapsed().as_secs_f32())
         });
-        let path_text = self.image_path.as_ref().map_or_else(|| "No image selected".to_owned(), |p| p.display().to_string());
+        let path_text = self.image_path.as_ref().map_or_else(|| tr(t::ImageComparerWindow_No_image_selected).to_owned(), |p| p.display().to_string());
         let label = |text: &'static str| div().flex_none().child(text);
         let image_row = div()
             .flex()

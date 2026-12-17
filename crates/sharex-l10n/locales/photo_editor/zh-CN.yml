@@ -1111,6 +1111,7 @@ photo_editor:
   PenTools_RubberBand: "橡皮带"
   PenTools_SelectionEllipsis: "选区..."
   PhotoDocument_UntitledNumber: "未标题-{0}"
+  PhotoEditorWindow_BitmapAllocationFailed: "无法为位图分配像素。"
   PhotoEditorWindow_CouldNotComplete: "无法完成“{0}”：{1}"
   PhotoEditorWindow_DocumentInfo: "{0} × {1} 像素（{2:0} ppi）   文档：{3:0.0} MB"
   PhotoEditorWindow_DocumentWindowTitle: "{0} - 照片编辑器 - ShareX"
