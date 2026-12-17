@@ -19,7 +19,7 @@ chrono.workspace = true
 serde_json.workspace = true
 # The Metadata viewer: zlib-compressed PNG chunks (zTXt, iTXt, iCCP) and XMP packets.
 flate2 = "1"
-roxmltree = "0.20"
+roxmltree = "0.21"
 # The Image watermark: drawing, rotation and text (the editor's text engine, with font fallback).
 tiny-skia.workspace = true
 sharex-imaging.workspace = true
