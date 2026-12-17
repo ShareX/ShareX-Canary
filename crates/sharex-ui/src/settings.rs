@@ -714,7 +714,7 @@ struct PageScrolls(HashMap<&'static str, gpui::ScrollHandle>);
 impl PageScrolls {
     /// The scroll position of the page `id`: at the top the first time.
     fn page(&mut self, id: &'static str) -> gpui::ScrollHandle {
-        self.0.entry(id).or_insert_with(gpui::ScrollHandle::new).clone()
+        self.0.entry(id).or_default().clone()
     }
 }
 

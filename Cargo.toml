@@ -174,18 +174,21 @@ opt-level = 0
 [profile.ci.package.sharex-photo-editor]
 opt-level = 0
 
-# Fast optimized build without cross-crate LTO, for day-to-day local deploys and perf testing.
+# Fast optimized build without cross-crate LTO, for day-to-day local deploys and perf testing. The release workflow
+# builds 0.x and pre-release tags, and runs started by hand, with it.
 [profile.release-fast]
 inherits = "release"
 lto = false
 incremental = true
 
 [profile.release]
-# Keep default parallel codegen-units (16) so ThinLTO and large crates like `sharex-app` compile across all cores.
+# Keep default parallel codegen-units (16) so ThinLTO and large crates like `sharex-app` compile across all cores. The
+# release workflow builds release tags from 1.0 on with it.
 lto = "thin"
 strip = true
 
-# Maximum single-CGU ThinLTO for tagged public releases (`cargo build --profile dist`).
+# Maximum single-CGU ThinLTO (`cargo build --profile dist`), what the packaging scripts in `packaging/` build when run
+# on their own, and a choice for a release workflow run started by hand.
 [profile.dist]
 inherits = "release"
 codegen-units = 1

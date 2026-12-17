@@ -33,3 +33,19 @@ updates:
       # Its Direct2D types have to be the ones the `windows` crate uses, so it moves with `windows`, by hand.
       - dependency-name: windows-numerics
         update-types: ["version-update:semver-major"]
+  # The workflows pin every action by commit, which only moves when something moves it: one PR a month for all of them.
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: rust
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    labels:
+      - dependencies
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns:
+          - "*"

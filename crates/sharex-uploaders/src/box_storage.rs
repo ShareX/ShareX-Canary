@@ -106,9 +106,7 @@ fn refreshed_token(
     info: &OAuth2Info,
     token_url: &str,
 ) -> Option<OAuth2Token> {
-    let Some(existing_refresh) = info.refresh_token_value() else {
-        return None;
-    };
+    let existing_refresh = info.refresh_token_value()?;
     refreshed_token_with(job, errors, info, token_url, &existing_refresh)
 }
 
