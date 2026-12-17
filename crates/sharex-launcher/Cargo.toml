@@ -23,7 +23,7 @@ sharex-updater.workspace = true
 [target.'cfg(windows)'.dependencies]
 # The narrow DLL search path (SetDefaultDllDirectories) and the start of the program of the slot
 # (CreateProcessW). The version is the one already in Cargo.lock, so it adds no new packages.
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_LibraryLoader", "Win32_System_Threading"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Security", "Win32_System_LibraryLoader", "Win32_System_Threading"] }
 
 [dev-dependencies]
 # The payload of a release for the tests: a gzipped tarball with a program in it. Both are already in

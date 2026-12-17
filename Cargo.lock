@@ -384,7 +384,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
  "wl-clipboard-rs",
  "x11rb",
 ]
@@ -2287,7 +2287,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -7647,7 +7647,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -8131,7 +8131,7 @@ dependencies = [
  "tray-icon",
  "unicode-linebreak",
  "windows 0.101.0",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -8166,7 +8166,7 @@ dependencies = [
  "wayland-client",
  "windows 0.101.0",
  "windows-core 0.101.0",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "x11rb",
  "xcap",
 ]
@@ -8191,7 +8191,7 @@ dependencies = [
  "sharex-imaging",
  "sharex-l10n",
  "uuid",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "wl-clipboard-rs",
  "zip",
 ]
@@ -8287,7 +8287,7 @@ version = "0.3.1"
 dependencies = [
  "log",
  "serde_json",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -8304,7 +8304,7 @@ dependencies = [
  "flate2",
  "sharex-updater",
  "tar",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -8322,7 +8322,7 @@ name = "sharex-native-messaging-host"
 version = "0.3.1"
 dependencies = [
  "serde_json",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -8343,7 +8343,7 @@ dependencies = [
  "ort",
  "sha2",
  "ureq",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "zip",
 ]
 
@@ -8389,7 +8389,7 @@ dependencies = [
  "sharex-theme",
  "sharex-ui",
  "tiny-skia",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -8497,7 +8497,7 @@ dependencies = [
  "socket2",
  "tiny-skia",
  "webp",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "x11rb",
 ]
 
@@ -8535,7 +8535,7 @@ dependencies = [
  "unicode-bidi",
  "windows 0.101.0",
  "windows-core 0.101.0",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "x11rb",
 ]
 
@@ -8552,7 +8552,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tar",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "zip",
 ]
 
@@ -9119,7 +9119,7 @@ dependencies = [
  "getrandom 0.4.4",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -10292,7 +10292,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.48.0",
 ]
 
 [[package]]
@@ -10907,7 +10907,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d6f32a0ff4a9f6f01231eb2059cc85479330739333e0e58cadf03b6af2cca10"
 dependencies = [
  "cfg-if",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
