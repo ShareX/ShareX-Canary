@@ -26,7 +26,7 @@ sharex-imaging.workspace = true
 # The QR code tool: ZXing's encoder and multi-format reader (`BarcodeWriter`, `BarcodeReader.DecodeMultiple`).
 rxing.workspace = true
 # Analyze image: the image in the providers' JSON requests (the same crate and version `sharex-uploaders` uses).
-base64 = "0.22"
+base64 = "0.23"
 # Directory indexer: names sorted as .NET's culture comparison does (the ICU root collation), accents and non-Latin scripts included.
 icu_collator = "2"
 
