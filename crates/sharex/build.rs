@@ -19,7 +19,14 @@ fn main() {
         // GPUI Fast (`gpui-fast-windows`, enabled by GPUI Kit 1.0) embeds the application manifest (Common Controls 6,
         // per-monitor v2 DPI awareness, Windows 10 compatibility and the segment heap), so do not embed a second one here.
         let mut res = winresource::WindowsResource::new();
-        res.set_icon(icon).set("FileDescription", "ShareX").set("ProductName", "ShareX");
+        // The same company, product and copyright as the C# ShareX (`Directory.Build.props`) and the installer.
+        res.set_icon(icon)
+            .set("FileDescription", "ShareX")
+            .set("ProductName", "ShareX")
+            .set("CompanyName", "ShareX Team")
+            .set("LegalCopyright", "Copyright (c) 2007-2026 ShareX Team")
+            .set("OriginalFilename", "sharex.exe")
+            .set("InternalName", "sharex");
         if let Err(e) = res.compile() {
             println!("cargo:warning=the Windows resources could not be compiled: {e}");
         }
