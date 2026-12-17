@@ -1254,12 +1254,13 @@ pub(crate) fn unreadable_report(config: &UploadersConfig) -> Vec<String> {
         .unreadable()
         .map(|p| {
             let field = split_pointer(p).map_or_else(String::new, |(_, last)| last);
-            let what = destination_of_pointer(p).unwrap_or("Settings");
-            if is_oauth_pointer(p) {
-                format!("{what}: the saved sign-in ({field}) was stored encrypted by ShareX and cannot be read here. Sign in again.")
+            let what = destination_of_pointer(p).unwrap_or_else(|| tr(s::LegacySecrets_Settings_fallback));
+            let key = if is_oauth_pointer(p) {
+                s::LegacySecrets_Migration_oauth_encrypted
             } else {
-                format!("{what}: the saved {field} was stored encrypted by ShareX and cannot be read here. Enter it again in the destination settings.")
-            }
+                s::LegacySecrets_Migration_field_encrypted
+            };
+            crate::routes::fill(key, &[what, &field])
         })
         .collect()
 }

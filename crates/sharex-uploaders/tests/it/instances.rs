@@ -93,6 +93,7 @@ fn premade_file_types_are_non_overlapping_and_cover_ogg_and_ogv() {
 
 #[test]
 fn issue_8868_scenarios_a_b_c_and_task_overrides() {
+    sharex_l10n::set_language("en");
     let cfg = UploadersConfig::default();
     let dests = default_dests();
     let mut table = FileTypeRouteTable::default();
@@ -284,6 +285,7 @@ fn duplicate_instances_upload_independently_and_clone_or_delete_secrets() {
 
 #[test]
 fn legacy_migration_preserves_exact_routing_and_keeps_legacy_json_compatible() {
+    sharex_l10n::set_language("en");
     // Load the real legacy UploadersConfig.json fixture and verify migration never breaks round-trip compatibility.
     let legacy_raw = include_str!("../fixtures/UploadersConfig.json");
     let mut uploaders: UploadersConfig = serde_json::from_str(legacy_raw.trim_start_matches('\u{feff}')).unwrap();

@@ -308,6 +308,7 @@ fn upload_png(
 
 #[test]
 fn an_invalid_instance_sends_nothing_and_the_picker_offers_only_valid_ones() {
+    sharex_l10n::set_language("en");
     let (endpoint, recorded, _listener) = serve_once();
     let store = MemorySecretStore::new();
     let (table, broken_id, working_id) = broken_and_working(&endpoint, &store);
