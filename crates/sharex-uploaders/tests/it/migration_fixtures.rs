@@ -87,6 +87,7 @@ fn without_id(line: &str) -> String {
 
 #[test]
 fn migration_report_lists_the_expected_instances_and_routes() {
+    sharex_l10n::set_language("en");
     let (app, hotkeys, uploaders, _) = load(UPLOADERS[1].1);
     let store = MemorySecretStore::new();
     let migrated = migrate_from_legacy_with_secrets(&app, &hotkeys, &uploaders, Some(&store));
@@ -628,6 +629,7 @@ fn repair_maps_overrides_onto_an_existing_migrated_table() {
 
 #[test]
 fn repair_refuses_ambiguous_swapped_or_edited_matches_and_keeps_existing_overrides() {
+    sharex_l10n::set_language("en");
     let (app, hotkeys, uploaders, _) = load(UPLOADERS[1].1);
     let first = migrate_from_legacy_with_secrets(&app, &hotkeys, &uploaders, Some(&MemorySecretStore::new()));
     let mut table = sharex_uploaders::FileTypeRouteTable::default();

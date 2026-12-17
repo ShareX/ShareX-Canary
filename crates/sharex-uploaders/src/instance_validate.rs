@@ -4,7 +4,8 @@
 use crate::config::{AccountType, UploadersConfig};
 use crate::instance_secrets::try_apply_instance_to_config_with_secrets;
 use crate::oauth::secrets::SecretStore;
-use crate::routes::{FileTypeRouteTable, RouteTarget};
+use crate::routes::{FileTypeRouteTable, RouteTarget, fill};
+use sharex_l10n::uploaders as s;
 
 fn validate_custom_index(config: &UploadersConfig, index: usize, name: &str) -> Result<(), String> {
     match config.custom_uploaders_list.get(index) {
@@ -100,11 +101,11 @@ pub fn validate_target_config(
         RouteTarget::BuiltIn(svc) => validate_uploader_config(svc.identifier(), config),
         RouteTarget::CustomUploader { name, index, .. } => validate_custom_index(config, *index, name),
         RouteTarget::Instance { id, name, uploader } => {
-            let inst = routes.instance_by_id(id).ok_or_else(|| format!("Destination instance '{name}' ({id}) was removed."))?;
+            let inst = routes.instance_by_id(id).ok_or_else(|| fill(s::DestinationInstance_Removed, &[name, id]))?;
             let (applied, custom_idx) = try_apply_instance_to_config_with_secrets(config, inst, secret_store)?;
             match custom_idx {
                 Some(idx) => validate_custom_index(&applied, idx, name),
-                None => validate_uploader_config(uploader, &applied).map_err(|e| format!("Destination instance '{name}': {e}")),
+                None => validate_uploader_config(uploader, &applied).map_err(|e| fill(s::DestinationInstance_Validation_prefix, &[name, &e])),
             }
         }
     }

@@ -65,22 +65,60 @@ uploaders:
   CustomUploaderParser_Invalid_function_name: "Invalid function name: {0}"
   CustomUploaderParser_Minimum_parameter_count: "The minimum parameter count for function \"{0}\" is {1}."
   CustomUploader_Unsupported_request_format: "Unsupported request format: {0}"
+  DestinationInstance_Accepts_at_least_one: "An instance must accept at least one file type."
   # {0} is the destination's name, {1} the technical reason.
   DestinationInstance_Account_not_removed: "The account of '{0}' could not be removed: {1}"
   # {0} is the destination's name, {1} the technical reason.
   DestinationInstance_Account_not_stored: "The account of '{0}' could not be stored securely: {1}. Nothing was changed."
+  # {0} is the instance name.
+  DestinationInstance_Already_exists: "An instance named '{0}' already exists."
   DestinationInstance_Changed_while_signing_in: "The instance changed while signing in. Nothing was stored."
   DestinationInstance_Consumer_required: "Consumer key and secret are required to sign in."
+  # {0} is the base name of a copied instance or file type.
+  DestinationInstance_Copy: "{0} (copy)"
+  # {0} is the base name, {1} is the copy number.
+  DestinationInstance_Copy_numbered: "{0} (copy {1})"
+  # {0} is the instance name.
+  DestinationInstance_Credentials_could_not_copy: "The credentials of '{0}' could not be copied, so it was not duplicated."
   # {0} is the destination's name.
   DestinationInstance_Credentials_missing: "The credentials of '{0}' are missing from the secure store."
+  # {0} is the instance name, {1} the technical reason.
+  DestinationInstance_Credentials_not_stored: "Credentials of '{0}' could not be stored securely: {1}"
+  # {0} is the technical reason.
+  DestinationInstance_Credentials_store_failed: "The credentials could not be stored securely: {0}"
   # {0} is the destination's name, {1} the technical reason.
   DestinationInstance_Credentials_unreadable: "The credentials of '{0}' could not be read: {1}"
+  # {0} is the instance name, {1} the uploader id, {2} the file type name.
+  DestinationInstance_Does_not_accept: "Instance '{0}' ({1}) does not accept '{2}' files."
+  DestinationInstance_Empty_name: "Instance name must not be empty."
+  DestinationInstance_Empty_new_name: "New instance name must not be empty."
+  # {0} is the instance name, {1} the comma-separated route names.
+  DestinationInstance_In_use_by_routes: "Instance '{0}' is used by route(s): {1}. Specify a replacement instance first."
+  # {0} is the instance name or id query.
+  DestinationInstance_No_match: "No instance matches '{0}'."
+  DestinationInstance_No_secure_store: "There is no secure store for this instance's credentials, so it was not added."
   # {0} is the destination's name, {1} the technical reason.
   DestinationInstance_Refreshed_not_stored: "The account of '{0}' was refreshed but the new token could not be stored ({1}). If its provider replaced the refresh token, sign in to this destination again."
+  # {0} is the instance name, {1} the instance id.
+  DestinationInstance_Removed: "Destination instance '{0}' ({1}) was removed."
+  # {0} is the replacement instance query.
+  DestinationInstance_Replacement_not_found: "Replacement instance '{0}' not found."
+  DestinationInstance_Replacement_same: "Replacement instance must be different from the instance being removed."
+  # {0} is the comma-separated JSON field names.
+  DestinationInstance_Settings_invalid_for: "Invalid value for: {0}."
+  DestinationInstance_Settings_invalid_ftp: "Invalid value for: FTPAccountList (it must hold exactly one account)."
+  DestinationInstance_Settings_mismatch: "The settings do not match what this uploader expects."
+  DestinationInstance_Settings_not_object: "Instance settings must be a JSON object."
   # {0} is the destination's name.
   DestinationInstance_Store_unavailable: "The credentials of '{0}' are in a secure store that is not available."
   # {0} is the destination's name.
   DestinationInstance_Token_not_refreshed: "The access token of '{0}' could not be refreshed."
+  # {0} is the instance name, {1} the uploader id.
+  DestinationInstance_Unknown_uploader: "Instance '{0}': unknown uploader '{1}'."
+  # {0} is the uploader id, {1} the file type name.
+  DestinationInstance_Unsupported_file_type: "Uploader '{0}' does not support '{1}' and cannot widen its accepted file types."
+  # {0} is the instance name, {1} the validation error.
+  DestinationInstance_Validation_prefix: "Destination instance '{0}': {1}"
   DestinationSettingsWindow_ShareX_Destination_settings: "ShareX - Destination settings"
   DestinationSettings_API_key: "API key:"
   DestinationSettings_API_key_retrieved: "API key retrieved"
@@ -366,8 +404,13 @@ uploaders:
   Lambda_Upload_failed_check_API_key: "The upload failed for an unknown reason. Check your API key."
   # {0} is the setting's name (Password).
   LegacySecrets_Field_encrypted: "The saved {0} of this destination was stored encrypted by ShareX and cannot be read here. Enter it again in the destination settings."
+  # {0} is the destination name, {1} the JSON field name.
+  LegacySecrets_Migration_field_encrypted: "{0}: the saved {1} was stored encrypted by ShareX and cannot be read here. Enter it again in the destination settings."
+  # {0} is the destination name, {1} the OAuth account field name.
+  LegacySecrets_Migration_oauth_encrypted: "{0}: the saved sign-in ({1}) was stored encrypted by ShareX and cannot be read here. Sign in again."
   # An upload refused before sending. {0} is why.
   LegacySecrets_Nothing_sent: "{0} Nothing was sent."
+  LegacySecrets_Settings_fallback: "Settings"
   LinkFormatEnum_ForumImage: "Full Image for Forums"
   LinkFormatEnum_ForumLinkedImage: "Linked Thumbnail for Forums"
   LinkFormatEnum_HTMLImage: "Full Image as HTML"
@@ -427,6 +470,76 @@ uploaders:
   Mega_Returned_payload: "MEGA returned a {0}-character payload instead of JSON for API command '{1}'."
   # MEGA upload error. {0} is the technical reason.
   Mega_Upload_rejected: "MEGA rejected the upload request: {0}"
+  Migration_Already_migrated: "Destinations or routes already exist, so the migration was not applied. Remove them first to migrate again."
+  # {0} is the migration context, {1} the configured index, {2} the count.
+  Migration_Custom_index_out_of_range: "{0}: custom uploader index {1} is out of range ({2} configured); routed to Other files."
+  # {0} is the 1-based index.
+  Migration_Custom_uploader_default_name: "Custom uploader {0}"
+  Migration_Default_images: "Default Images"
+  Migration_Default_other_files: "Default Other files"
+  Migration_Default_text: "Default Text"
+  # {0} is the comma-separated extensions.
+  Migration_Extensions_do_not_fit_images: "Extensions ({0}) from your Images list do not fit the destination; routing works, but Destination settings may show another instance there."
+  # {0} is the comma-separated extensions.
+  Migration_Extensions_do_not_fit_other_files: "Extensions ({0}) from your Other files list do not fit the destination; routing works, but Destination settings may show another instance there."
+  # {0} is the comma-separated extensions.
+  Migration_Extensions_do_not_fit_text: "Extensions ({0}) from your Text list do not fit the destination; routing works, but Destination settings may show another instance there."
+  # {0} is the number of ignored entries.
+  Migration_Extensions_ignored: "{0} entries of your extension lists can never match and were ignored."
+  # {0} is the 1-based index.
+  Migration_Ftp_account_default_name: "FTP account {0}"
+  # {0} is the migration context, {1} the configured index, {2} the count.
+  Migration_Ftp_out_of_range: "{0}: FTP account index {1} is out of range ({2} configured); routed to Other files."
+  # {0} is the 0-based hotkey index.
+  Migration_Hotkey_context_images: "Hotkey #{0} Images"
+  # {0} is the 0-based hotkey index.
+  Migration_Hotkey_context_other_files: "Hotkey #{0} Other files"
+  # {0} is the 0-based hotkey index.
+  Migration_Hotkey_context_text: "Hotkey #{0} Text"
+  # {0} is the 0-based hotkey index.
+  Migration_Hotkey_extensions_not_migrated: "Hotkey #{0}: its own image and text extension lists are not migrated; it uses the default lists."
+  # {0} is the 0-based hotkey index, {1} the file type key.
+  Migration_Hotkey_override_kept: "Hotkey #{0}: {1} already has its own destination; kept."
+  # {0} is the 0-based hotkey index, {1} the job type, {2} the override count.
+  Migration_Hotkey_override_summary: "Hotkey #{0} ({1}): {2} override(s)"
+  # {0} is the 0-based hotkey index, {1} the file type key, {2} the instance name.
+  Migration_Hotkey_override_unmatched: "Hotkey #{0}: {1} -> {2} has no matching destination in the table."
+  # {0} is the 0-based hotkey index.
+  Migration_Hotkey_screenshots_folder: "Hotkey #{0}: screenshots folder override is not a destination route; it stays in the hotkey's task settings."
+  # {0} is the 0-based hotkey index, {1} the service name.
+  Migration_Hotkey_sharing_service: "Hotkey #{0}: URL sharing service override ({1}) is not a destination route; it stays in the hotkey's task settings."
+  # {0} is the 0-based hotkey index, {1} the shortener name.
+  Migration_Hotkey_shortener: "Hotkey #{0}: URL shortener override ({1}) is not a destination route; it stays in the hotkey's task settings."
+  # {0} is the file path, {1} the parse error.
+  Migration_Hotkeys_parse_failed: "could not parse {0}: {1}"
+  # {0} is the file path, {1} the read error.
+  Migration_Hotkeys_read_failed: "could not read {0}: {1}"
+  # {0} is the primary error, {1} the restore error.
+  Migration_Hotkeys_restore_failed: "{0}. The hotkeys file could not be put back as it was: {1}"
+  # {0} is the file path, {1} the save error.
+  Migration_Hotkeys_save_failed: "could not save {0}: {1}"
+  Migration_Repair_sandbox: "Sandbox mode does not save settings, so nothing was repaired."
+  # {0} is the count.
+  Migration_Report_hotkey_overrides: "Hotkey route overrides ({0}):"
+  # {0} is the count.
+  Migration_Report_instances_created: "Instances created ({0}):"
+  # {0} is the count.
+  Migration_Report_needs_attention: "Needs attention ({0}):"
+  # {0} is the count.
+  Migration_Report_routes_created: "Routes created ({0}):"
+  Migration_Sandbox: "Sandbox mode does not save settings, so the migration was not applied."
+  # {0} is the comma-separated extensions.
+  Migration_Settings_custom_type_images: "Images in your ShareX settings ({0})"
+  # {0} is the comma-separated extensions.
+  Migration_Settings_custom_type_other_files: "Other files in your ShareX settings ({0})"
+  # {0} is the comma-separated extensions.
+  Migration_Settings_custom_type_text: "Text in your ShareX settings ({0})"
+  # {0} is the 1-based index.
+  Migration_Shared_folder_default_name: "Shared folder {0}"
+  # {0} is the migration context, {1} the configured index, {2} the count.
+  Migration_Shared_folder_out_of_range: "{0}: Shared folder index {1} is out of range ({2} configured); routed to Other files."
+  # {0} is the migration context, {1} the destination name.
+  Migration_Unknown_destination: "{0}: unknown destination '{1}'; routed to Other files."
   OAuthInfo_New_account: "New account"
   OAuthListenerWindow_Cancel: "Cancel"
   OAuthListenerWindow_ShareX_Authorization: "ShareX - Authorization"
@@ -467,6 +580,13 @@ uploaders:
   PastebinPrivacy_Unlisted: "Unlisted"
   Pastebin_Login_failed: "Pastebin login failed."
   Plik_Host_is_empty: "The Plik host is empty."
+  PremadeFileType_Archives: "Archives"
+  PremadeFileType_Audio: "Audio"
+  PremadeFileType_Documents: "Documents"
+  PremadeFileType_Images: "Images"
+  PremadeFileType_OtherFiles: "Other files"
+  PremadeFileType_Text: "Text"
+  PremadeFileType_Videos: "Videos"
   PrivateBinExpiration_D1: "1day"
   PrivateBinExpiration_H1: "1hour"
   PrivateBinExpiration_M1: "1month"
@@ -654,6 +774,59 @@ uploaders:
   ResponseWindow_Upload_response: "Upload response"
   ResponseWindow_XML_format: "XML format"
   ResponseWindow_XML_formatting_failed: "Formatting failed."
+  # {0} is the extension or route label, {1} the missing target.
+  Route_Broken_upload: "Route for '{0}' points to '{1}', which is missing or removed. Nothing was sent. Fix or remove the route before uploading."
+  # {0} is the described target, {1} the extension without leading dot.
+  Route_Cannot_take_extension_image: "{0} is an Image uploader and cannot take .{1} files."
+  # {0} is the described target, {1} the extension without leading dot.
+  Route_Cannot_take_extension_text: "{0} is a Text uploader and cannot take .{1} files."
+  Route_Category_file: "File"
+  Route_Category_image: "Image"
+  Route_Category_text: "Text"
+  # {0} is the custom file type name.
+  Route_Custom_file_type_already_exists: "Custom file type '{0}' already exists."
+  Route_Custom_file_type_empty_name: "Custom file type name must not be empty."
+  # {0} is the extension without leading dot, {1} the claiming custom file type.
+  Route_Custom_file_type_extension_claimed: "Extension '.{0}' is already claimed by custom file type '{1}'."
+  Route_Custom_file_type_needs_extension: "A custom file type needs at least one extension."
+  # {0} is the file type name.
+  Route_Custom_file_type_reserved: "'{0}' is reserved for a premade file type."
+  # {0} is the custom file type id or name.
+  Route_Custom_file_type_unknown: "Unknown custom file type '{0}'."
+  # {0} is the invalid extension text.
+  Route_Invalid_extension: "'{0}' is not a valid extension."
+  # {0} is the invalid extension text.
+  Route_Invalid_file_extension: "'{0}' is not a valid file extension."
+  Route_Other_files_cannot_remove: "The 'Other files' catch-all route cannot be removed."
+  # {0} is the route label, {1} the target name, {2} the refusal reason.
+  Route_Refused_destination: "The destination for '{0}', {1}, cannot take this upload: {2} Nothing was sent. Fix its settings or pick another destination."
+  Route_Rule_catch_all: "Catch-all 'Other files' route."
+  # {0} is the no-route note.
+  Route_Rule_category_default_file: "File upload; default File uploader. {0}"
+  # {0} is the no-route note.
+  Route_Rule_category_default_image: "Image upload; default Image uploader. {0}"
+  # {0} is the no-route note.
+  Route_Rule_category_default_text: "Text upload; default Text uploader. {0}"
+  # {0} is the custom file type name, {1} the matched extension.
+  Route_Rule_custom_file_type: "Custom file type '{0}' matched .{1}."
+  Route_Rule_explicit_override: "Explicit destination chosen for this upload."
+  # {0} is the extension without leading dot.
+  Route_Rule_file_type_route: "File type route for .{0} (applies to image, text and file uploads alike)."
+  # {0} is the extension without leading dot.
+  Route_Rule_legacy_filter: "Legacy uploader filter matched .{0}."
+  # {0} is the extension without leading dot.
+  Route_Rule_no_route_extension: "No file type route for .{0}."
+  Route_Rule_no_route_without_extension: "No route for files without an extension."
+  # {0} is the originally routed target name.
+  Route_Rule_picked_instead: "Picked for this upload instead of {0}"
+  # {0} is the premade file type name, {1} the matched extension.
+  Route_Rule_premade_file_type: "Premade file type '{0}' matched .{1}."
+  # {0} is the file type name.
+  Route_Rule_task_override: "Task/hotkey override for '{0}'."
+  # {0} is the query, {1} the comma-separated matches.
+  Route_Target_ambiguous: "'{0}' matches several uploaders: {1}."
+  # {0} is the query.
+  Route_Target_not_found: "No uploader matches '{0}'."
   SFTP_Key_file_not_found: "Key file does not exist."
   Seafile_API_URL_is_empty: "The Seafile API URL is empty."
   Seafile_Authentication_token_is_empty: "The Seafile authentication token is empty."

@@ -150,6 +150,7 @@ fn a_normal_route_keeps_its_tags() {
 
 #[test]
 fn a_cancelled_picker_sends_nothing_and_reports_no_destination() {
+    sharex_l10n::set_language("en");
     let (endpoint, recorded, listener) = serve_once();
     listener.set_nonblocking(true).unwrap();
     let store = MemorySecretStore::new();

@@ -130,6 +130,7 @@ fn route_wins_over_every_category_and_longest_extension_wins() {
 
 #[test]
 fn compatibility_validation_bad_extensions_and_labels() {
+    sharex_l10n::set_language("en");
     let cfg = UploadersConfig::default();
     let imgur = RouteTarget::resolve("Imgur", &cfg).unwrap();
     let gist = RouteTarget::resolve("Gist", &cfg).unwrap();
@@ -178,6 +179,7 @@ fn renaming_preserves_multi_part_override_extension() {
 
 #[test]
 fn broken_route_stops_instead_of_silently_redirecting() {
+    sharex_l10n::set_language("en");
     let cfg = UploadersConfig::default();
     let dests = default_dests();
     let table = FileTypeRouteTable {
