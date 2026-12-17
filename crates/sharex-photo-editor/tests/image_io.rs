@@ -532,3 +532,11 @@ fn a_jpeg_cut_inside_its_sos_header_does_not_open() {
     let _ = std::fs::remove_dir_all(&dir);
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// A damaged TIFF whose header claims 4 043 309 065 x 127 pixels (found by fuzzing) fails to open: the decoder's own
+/// buffer is checked against the limit before it is allocated, where it asked for 2 TB and aborted the app.
+#[test]
+fn a_tiff_claiming_a_huge_size_fails_instead_of_aborting() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/oversized/claims-4043309065x127.tif");
+    assert!(sharex_photo_editor::image_io::decode_image(&path).is_none());
+}
