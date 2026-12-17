@@ -6,4 +6,4 @@ edition.workspace = true
 license.workspace = true
 
 [build-dependencies]
-serde-saphyr = { version = "1.3.0", default-features = false, features = ["deserialize"] }
+serde-saphyr = { version = "3.0.0", default-features = false, features = ["deserialize"] }
