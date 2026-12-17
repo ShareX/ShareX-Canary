@@ -2,8 +2,9 @@
 
 ## Start every session
 
-Before planning, editing or building, including when resuming work, check `git status -sb`,
-`git branch -vv` and `git remote -v` in each checkout. Confirm the branch and its upstream.
+Follow [grow-together](https://github.com/BriarForge/skills/blob/main/grow-together/SKILL.md)
+before planning, editing or building, including when resuming work. In each checkout,
+check `git status -sb`, `git branch -vv` and `git remote -v`. Confirm the branch and its upstream.
 
 On `rust`, pull with `git pull --no-rebase --ff-only origin rust` before creating a task branch.
 For a dependency fork, first pull its tracked working branch, then run
