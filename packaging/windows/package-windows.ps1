@@ -39,7 +39,7 @@ if (-not $Version) {
 $targetTriple = if ($Arch -eq "arm64") { "aarch64-pc-windows-msvc" } else { "x86_64-pc-windows-msvc" }
 if (-not $PrebuiltDir) {
     Write-Host "Building ShareX $Version for $targetTriple (profile=dist)..."
-    & cargo build --manifest-path $cargoTomlPath --profile dist --target $targetTriple -p sharex -p sharex-trigger -p sharex-native-messaging-host --locked
+    & cargo build --manifest-path $cargoTomlPath --profile dist --target $targetTriple -p sharex -p sharex-launcher -p sharex-trigger -p sharex-native-messaging-host --locked
     if ($LASTEXITCODE -ne 0) {
         throw "cargo build failed with exit code $LASTEXITCODE"
     }
@@ -47,7 +47,7 @@ if (-not $PrebuiltDir) {
 }
 
 $resolvedPrebuilt = (Resolve-Path $PrebuiltDir).Path
-foreach ($requiredExe in @("sharex.exe", "sharex-trigger.exe", "sharex-native-messaging-host.exe")) {
+foreach ($requiredExe in @("sharex.exe", "sharex-launcher.exe", "sharex-trigger.exe", "sharex-native-messaging-host.exe")) {
     $exePath = Join-Path $resolvedPrebuilt $requiredExe
     if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) {
         throw "Missing prebuilt Windows binary: $exePath"
@@ -149,9 +149,16 @@ try {
 
     Copy-Item -LiteralPath (Join-Path $repoRoot "LICENSE.txt") -Destination (Join-Path $stageDir "LICENSE.txt") -Force
 
-    # Portable archive (adds empty `Portable` marker file at the root)
+    # Portable archive. The `sharex.exe` at its root is the launcher and ShareX itself is in `app\`, which the launcher
+    # moves into a slot on the first start; an update unpacks this same zip into the other slot. The `Portable` marker,
+    # the settings and what browsers and scripts start stay at the root. The setup has no launcher.
     $portableStage = Join-Path $tempRoot "portable"
-    Copy-Item -LiteralPath $stageDir -Destination $portableStage -Recurse -Force
+    New-Item -ItemType Directory -Path $portableStage -Force | Out-Null
+    Copy-Item -LiteralPath $stageDir -Destination (Join-Path $portableStage "app") -Recurse -Force
+    Copy-Item -LiteralPath (Join-Path $resolvedPrebuilt "sharex-launcher.exe") -Destination (Join-Path $portableStage "sharex.exe") -Force
+    foreach ($file in @("sharex-trigger.exe", "sharex-native-messaging-host.exe", "host-manifest-chrome.json", "host-manifest-firefox.json", "ShareX_File_Icon.ico", "LICENSE.txt")) {
+        Copy-Item -LiteralPath (Join-Path $stageDir $file) -Destination (Join-Path $portableStage $file) -Force
+    }
     New-Item -ItemType File -Path (Join-Path $portableStage "Portable") -Force | Out-Null
 
     $portableZip = Join-Path $resolvedOutput "ShareX-$Version-portable-$Arch.zip"

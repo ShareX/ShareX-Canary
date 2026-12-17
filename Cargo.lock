@@ -8340,6 +8340,7 @@ dependencies = [
  "sharex-updater",
  "tar",
  "windows-sys 0.101.0",
+ "winresource",
 ]
 
 [[package]]

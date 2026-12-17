@@ -114,6 +114,11 @@ pub fn stage_into_inactive_slot(
 /// `<dir>/app/<exe>` (the Linux release tarball layout).
 fn find_slot_program(files: &[crate::manifest::ManifestFile]) -> Option<&crate::manifest::ManifestFile> {
     let exe = sys::slot_executable_name();
+    // The Windows portable zip: the program is in `app`, and the one at the top is the launcher.
+    let in_app = format!("app/{exe}");
+    if let Some(app) = files.iter().find(|file| file.path == in_app) {
+        return Some(app);
+    }
     if let Some(top) = files.iter().find(|file| file.path == exe) {
         return Some(top);
     }
@@ -636,6 +641,27 @@ mod tests {
 
         store.mark_healthy(&mut state).expect("healthy");
         assert_eq!(state.active_exe_rel_path.as_deref(), Some(rel.as_str()));
+    }
+
+    #[test]
+    fn the_windows_portable_layout_starts_the_program_in_app_and_not_the_launcher() {
+        let store = root("stage-portable");
+        let exe = sys::slot_executable_name();
+        let rel = format!("app/{exe}");
+        let launcher: &[u8] = b"the launcher";
+        let program: &[u8] = b"the program";
+        let archive = tarball(&[(exe, launcher), (&rel, program)]);
+        let file = |path: &str, bytes: &[u8]| ManifestFile {
+            path: path.to_string(),
+            sha256: digest(bytes),
+            size: bytes.len() as u64,
+        };
+        let (manifest, artifact) = manifest_with(vec![file(exe, launcher), file(&rel, program)], &archive);
+
+        let staged = stage_into_inactive_slot(&store, &manifest, &artifact, &archive).expect("the payload is staged");
+        assert_eq!(staged.exe_path, store.slot_dir(Slot::B).join("app").join(exe));
+        let state = store.load().expect("the state is read");
+        assert_eq!(state.pending.and_then(|pending| pending.exe_rel_path), Some(rel));
     }
 
     #[cfg(unix)]

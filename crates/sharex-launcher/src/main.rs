@@ -9,6 +9,8 @@ fn main() {
     // The first thing the launcher does on Windows is to narrow the folders a DLL may be loaded from, before
     // anything else of the system is called.
     sharex_launcher::sys::restrict_dll_search_path();
+    #[cfg(windows)]
+    sharex_launcher::sys::attach_parent_console();
 
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let launcher = match std::env::current_exe() {

@@ -368,3 +368,66 @@ fn the_slots_are_not_in_the_data_folder_on_this_system() {
 fn the_slots_are_next_to_the_launcher_when_it_is_not_in_the_local_folder() {
     assert_eq!(default_slot_root(Path::new("/opt/sharex/sharex-launcher")), None);
 }
+
+/// A portable zip just unzipped: the launcher at the top, under the name people start, the marker and ShareX in `app`.
+fn portable_zip(root: &Path, app: &[u8]) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let launcher = root.join("sharex");
+    std::fs::copy(LAUNCHER, &launcher).expect("the launcher is copied");
+    std::fs::write(root.join("Portable"), b"").expect("the marker is written");
+    std::fs::create_dir_all(root.join("app")).expect("the app folder is made");
+    let program = root.join("app").join(sharex_updater::sys::slot_executable_name());
+    std::fs::write(&program, app).expect("the program is written");
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("the program may be run");
+    launcher
+}
+
+/// Runs the launcher of a portable folder, as a double click does: nothing tells it where the slots are.
+fn run_portable(launcher: &Path, output: &Path) -> String {
+    let mut command = Command::new(launcher);
+    command.env_remove("SHAREX_SLOT_ROOT");
+    command.env("SHAREX_TEST_OUTPUT", output);
+    let result = command.output().expect("the launcher runs");
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    std::fs::read_to_string(output).expect("the program wrote what it knows")
+}
+
+#[test]
+fn a_portable_zip_moves_its_app_into_a_slot_and_updates_into_the_other() {
+    let root = root("portable");
+    let store = SlotStore::new(root.clone());
+    let launcher = portable_zip(&root, &program("exit 0"));
+    let output = root.join("out.txt");
+
+    let text = run_portable(&launcher, &output);
+    assert!(text.contains(&format!("slot={}", Slot::B.directory())), "{text}");
+    assert!(text.contains(&format!("launcher={}", launcher.display())), "{text}");
+    assert!(text.contains(&format!("cwd={}", store.slot_dir(Slot::B).join("app").display())), "{text}");
+    assert!(!root.join("app").exists(), "the app is in its slot");
+
+    // An update stages into the other slot, and the next start runs and promotes it.
+    let new = program("exit 0 # new");
+    let archive = tarball(&new);
+    let (manifest, artifact) = manifest_for(&new, &archive);
+    let staged = stage_into_inactive_slot(&store, &manifest, &artifact, &archive).expect("the payload is staged");
+    assert_eq!(staged.slot, Slot::A);
+    let text = run_portable(&launcher, &output);
+    assert!(text.contains(&format!("slot={}", Slot::A.directory())), "{text}");
+    assert_eq!(store.load().expect("the state is read").active, Slot::A);
+}
+
+#[test]
+fn a_portable_folder_that_cannot_hold_slots_still_starts() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = root("portable-shared");
+    let launcher = portable_zip(&root, &program("exit 0"));
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o777)).expect("the folder is shared");
+    let output = std::env::temp_dir().join(format!("sharex-launcher-shared-{}.txt", std::process::id()));
+
+    let text = run_portable(&launcher, &output);
+    assert!(text.contains(&format!("cwd={}", root.join("app").display())), "{text}");
+    assert!(text.contains(&format!("launcher={}", launcher.display())), "{text}");
+    assert!(root.join("app").exists(), "nothing was moved");
+    assert!(!root.join("slots.json").exists(), "nothing was written");
+    let _ = std::fs::remove_file(output);
+}

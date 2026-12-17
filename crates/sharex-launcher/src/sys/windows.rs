@@ -18,6 +18,16 @@ pub fn restrict_dll_search_path() {
     }
 }
 
+/// Takes the console of the terminal that started the launcher, when there is one, so that ShareX, which looks for
+/// the console of its parent, can still print there.
+pub fn attach_parent_console() {
+    use windows_sys::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+
+    unsafe {
+        AttachConsole(ATTACH_PARENT_PROCESS);
+    }
+}
+
 /// Starts the program of the slot and waits for it.
 ///
 /// The path of the program is absolute and is given to `CreateProcessW` as the program to run, so that the

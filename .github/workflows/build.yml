@@ -202,7 +202,7 @@ jobs:
         #   # A release tag builds without the Dev flag (main_window::DEV); every other build keeps it.
         #   SHAREX_DEV: ${{ needs.prepare.outputs.is_tag == 'true' && 'false' || 'true' }}
         run: |
-          cargo build --profile "${{ needs.prepare.outputs.profile }}" --target "${{ matrix.target }}" -p sharex -p sharex-trigger -p sharex-native-messaging-host --locked
+          cargo build --profile "${{ needs.prepare.outputs.profile }}" --target "${{ matrix.target }}" -p sharex -p sharex-launcher -p sharex-trigger -p sharex-native-messaging-host --locked
 
       - name: Smoke check x64 binary
         if: matrix.arch == 'x64'
@@ -226,6 +226,7 @@ jobs:
           name: windows-build-${{ matrix.arch }}
           path: |
             target/${{ matrix.target }}/${{ needs.prepare.outputs.profile }}/sharex.exe
+            target/${{ matrix.target }}/${{ needs.prepare.outputs.profile }}/sharex-launcher.exe
             target/${{ matrix.target }}/${{ needs.prepare.outputs.profile }}/sharex-trigger.exe
             target/${{ matrix.target }}/${{ needs.prepare.outputs.profile }}/sharex-native-messaging-host.exe
             target/${{ matrix.target }}/${{ needs.prepare.outputs.profile }}/*.dll

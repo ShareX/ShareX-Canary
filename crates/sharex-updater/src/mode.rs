@@ -146,17 +146,20 @@ fn windows_path_under(folder: &Path, base: &Path) -> bool {
 
 /// A program of Windows.
 fn detect_windows(context: &InstallContext) -> InstallMode {
-    // If the running binary is already inside `slot_a` or `slot_b`, the slot root is its parent folder so
-    // subsequent updates do not nest `slot_a/slot_b` infinitely.
+    // If the running binary is already inside `slot_a` or `slot_b` (at the top, or in the `app` folder of a portable
+    // zip), the slot root is the folder of the slots so subsequent updates do not nest `slot_a/slot_b` infinitely.
+    let named = |folder: &Path, expected: &str| {
+        folder.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.eq_ignore_ascii_case(expected))
+    };
+    let is_slot = |folder: &Path| named(folder, "slot_a") || named(folder, "slot_b");
     let folder = folder_of(&context.exe_path).map(|folder| {
-        let is_slot = folder
-            .file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| name.eq_ignore_ascii_case("slot_a") || name.eq_ignore_ascii_case("slot_b"));
-        if is_slot {
-            folder.parent().map(Path::to_path_buf).unwrap_or(folder)
-        } else {
-            folder
+        let slot = match folder.parent() {
+            Some(parent) if named(&folder, "app") && is_slot(parent) => parent,
+            _ => &folder,
+        };
+        match slot.parent() {
+            Some(root) if is_slot(slot) => root.to_path_buf(),
+            _ => folder.clone(),
         }
     });
     let in_program_files = folder.as_ref().is_some_and(|folder| {
@@ -428,6 +431,21 @@ mod tests {
         let context = InstallContext {
             os: "windows".to_string(),
             exe_path: slot_dir.join("sharex.exe"),
+            program_files: Some(PathBuf::from("C:/Program Files")),
+            local_app_data: Some(PathBuf::from("C:/Users/user/AppData/Local")),
+            ..InstallContext::default()
+        };
+        assert_eq!(detect(&context), InstallMode::AbSlot { root: folder });
+    }
+
+    #[test]
+    fn a_windows_program_in_the_app_folder_of_a_slot_uses_the_folder_of_the_slots() {
+        let folder = temp_dir("portable-slot-app");
+        let app = folder.join("slot_b").join("app");
+        std::fs::create_dir_all(&app).expect("the slot folder is made");
+        let context = InstallContext {
+            os: "windows".to_string(),
+            exe_path: app.join("sharex.exe"),
             program_files: Some(PathBuf::from("C:/Program Files")),
             local_app_data: Some(PathBuf::from("C:/Users/user/AppData/Local")),
             ..InstallContext::default()
