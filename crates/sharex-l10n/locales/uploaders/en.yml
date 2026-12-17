@@ -65,6 +65,22 @@ uploaders:
   CustomUploaderParser_Invalid_function_name: "Invalid function name: {0}"
   CustomUploaderParser_Minimum_parameter_count: "The minimum parameter count for function \"{0}\" is {1}."
   CustomUploader_Unsupported_request_format: "Unsupported request format: {0}"
+  # {0} is the destination's name, {1} the technical reason.
+  DestinationInstance_Account_not_removed: "The account of '{0}' could not be removed: {1}"
+  # {0} is the destination's name, {1} the technical reason.
+  DestinationInstance_Account_not_stored: "The account of '{0}' could not be stored securely: {1}. Nothing was changed."
+  DestinationInstance_Changed_while_signing_in: "The instance changed while signing in. Nothing was stored."
+  DestinationInstance_Consumer_required: "Consumer key and secret are required to sign in."
+  # {0} is the destination's name.
+  DestinationInstance_Credentials_missing: "The credentials of '{0}' are missing from the secure store."
+  # {0} is the destination's name, {1} the technical reason.
+  DestinationInstance_Credentials_unreadable: "The credentials of '{0}' could not be read: {1}"
+  # {0} is the destination's name, {1} the technical reason.
+  DestinationInstance_Refreshed_not_stored: "The account of '{0}' was refreshed but the new token could not be stored ({1}). If its provider replaced the refresh token, sign in to this destination again."
+  # {0} is the destination's name.
+  DestinationInstance_Store_unavailable: "The credentials of '{0}' are in a secure store that is not available."
+  # {0} is the destination's name.
+  DestinationInstance_Token_not_refreshed: "The access token of '{0}' could not be refreshed."
   DestinationSettingsWindow_ShareX_Destination_settings: "ShareX - Destination settings"
   DestinationSettings_API_key: "API key:"
   DestinationSettings_API_key_retrieved: "API key retrieved"
@@ -348,6 +364,10 @@ uploaders:
   Imgur_Error_details: "Status: {0}, Request: {1}, Error: {2}"
   Imgur_Upload_failed: "Imgur upload failed: ({0}) {1}"
   Lambda_Upload_failed_check_API_key: "The upload failed for an unknown reason. Check your API key."
+  # {0} is the setting's name (Password).
+  LegacySecrets_Field_encrypted: "The saved {0} of this destination was stored encrypted by ShareX and cannot be read here. Enter it again in the destination settings."
+  # An upload refused before sending. {0} is why.
+  LegacySecrets_Nothing_sent: "{0} Nothing was sent."
   LinkFormatEnum_ForumImage: "Full Image for Forums"
   LinkFormatEnum_ForumLinkedImage: "Linked Thumbnail for Forums"
   LinkFormatEnum_HTMLImage: "Full Image as HTML"
@@ -465,6 +485,52 @@ uploaders:
   Puush_Checksum_error: "Checksum error."
   Puush_Connection_error: "Connection error."
   Puush_Insufficient_account_storage: "The account does not have enough storage remaining."
+  # Remote storage browser. {0} is what was being done ("Listing the folder").
+  RemoteStorage_Action_failed: "{0} failed."
+  # Remote storage browser. {0} is what was being done, {1} the technical reason.
+  RemoteStorage_Action_failed_detail: "{0} failed: {1}"
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Checking_folder_contents: "Checking the folder contents"
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Creating_file: "Creating the file"
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Creating_folder: "Creating the folder"
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Deleting_file: "Deleting the file"
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Deleting_folder: "Deleting the folder"
+  # Remote storage browser: what was being done, used in "{0} failed.". {0} here is the object's name.
+  RemoteStorage_Deleting_named: "Deleting '{0}'"
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Deleting_object: "Deleting the object"
+  # Remote storage browser. {0} is the technical reason.
+  RemoteStorage_Download_failed: "The download failed: {0}"
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Downloading_object: "Downloading the object"
+  # Remote storage browser. {0} is the technical reason.
+  RemoteStorage_File_not_written: "The file could not be written: {0}"
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Listing_folder: "Listing the folder"
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Listing_folder_contents: "Listing the folder contents"
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Listing_objects: "Listing objects"
+  RemoteStorage_Name_invalid: "The name is not valid."
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Opening_file: "Opening the file"
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Removing_original: "Removing the original object after rename"
+  # Remote storage browser: what was being done, used in "{0} failed.". {0} here is the object's name.
+  RemoteStorage_Removing_original_named: "Removing the original object '{0}' after rename"
+  # Remote storage browser: what was being done, used in "{0} failed.". {0} here is the object's name.
+  RemoteStorage_Renaming_named: "Renaming '{0}'"
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Renaming_object: "Renaming the object"
+  RemoteStorage_Requires_file: "The operation requires a file."
+  RemoteStorage_Requires_folder: "The operation requires a folder."
+  RemoteStorage_Upload_disabled: "Uploading is disabled."
+  # Remote storage browser: what was being done, used in "{0} failed.".
+  RemoteStorage_Uploading_object: "Uploading the object"
   # Why a server certificate was refused; follows "because".
   RemoteTransfer_Certificate_authority: "it is a certificate authority's own certificate, as a self-signed certificate often is"
   # Why a server certificate was refused; follows "because".

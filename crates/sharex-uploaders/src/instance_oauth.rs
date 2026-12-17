@@ -25,6 +25,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::time::Duration;
+use sharex_l10n::{tr, uploaders as s};
 
 /// Held while this module reads and changes an instance's secret entry, so a refresh finishing late, a sign-in and a
 /// sign-out in this process never interleave their read-modify-write of one entry.
@@ -156,7 +157,7 @@ pub fn resolve_client(
 ) -> Result<(String, String), String> {
     let key = oauth2_account_key_for(&instance.uploader).ok_or_else(|| format!("{} does not sign in with OAuth 2.0.", instance.uploader))?;
     let secrets = load_instance_secrets(store, instance.secret_ref.as_deref())
-        .map_err(|e| format!("The credentials of '{}' could not be read: {e}", instance.name))?;
+        .map_err(|e| tr(s::DestinationInstance_Credentials_unreadable).replace("{0}", &instance.name).replace("{1}", &e.to_string()))?;
     let id = instance
         .settings
         .get(key)
@@ -391,7 +392,7 @@ fn set_account_object(settings: &mut Value, key: &str, client_id: &str) {
 /// browser opened), so a settings change made meanwhile is kept.
 pub fn commit_sign_in(store: &dyn SecretStore, instance: &mut DestinationInstance, signed: &SignedIn) -> Result<(), String> {
     if oauth2_account_key_for(&instance.uploader) != Some(signed.account_key) {
-        return Err("The instance changed while signing in. Nothing was stored.".into());
+        return Err(tr(s::DestinationInstance_Changed_while_signing_in).into());
     }
     let mut candidate = instance.clone();
     set_account_object(&mut candidate.settings, signed.account_key, &signed.info.client_id);
@@ -399,7 +400,7 @@ pub fn commit_sign_in(store: &dyn SecretStore, instance: &mut DestinationInstanc
     let extra = account_extra(signed.account_key, &signed.info);
     let _guard = entry_guard();
     seal_instance(store, &mut candidate, Some(&extra))
-        .map_err(|e| format!("The account of '{}' could not be stored securely: {e}. Nothing was changed.", instance.name))?;
+        .map_err(|e| tr(s::DestinationInstance_Account_not_stored).replace("{0}", &instance.name).replace("{1}", &e.to_string()))?;
     *instance = candidate;
     Ok(())
 }
@@ -444,7 +445,7 @@ pub fn resolve_oauth1_consumer(
     let key = oauth1_account_key_for(&instance.uploader)
         .ok_or_else(|| format!("{} does not sign in with OAuth 1.0a.", instance.uploader))?;
     let secrets = load_instance_secrets(store, instance.secret_ref.as_deref())
-        .map_err(|e| format!("The credentials of '{}' could not be read: {e}", instance.name))?;
+        .map_err(|e| tr(s::DestinationInstance_Credentials_unreadable).replace("{0}", &instance.name).replace("{1}", &e.to_string()))?;
     let consumer_key = instance
         .settings
         .get(key)
@@ -535,7 +536,7 @@ pub fn begin_oauth1_at(
     let account_key = oauth1_account_key_for(uploader)
         .ok_or_else(|| format!("{uploader} does not sign in with OAuth 1.0a."))?;
     if consumer.0.is_empty() || consumer.1.is_empty() {
-        return Err("Consumer key and secret are required to sign in.".into());
+        return Err(tr(s::DestinationInstance_Consumer_required).into());
     }
     let mut info = OAuthInfo::new(consumer.0, consumer.1);
     let mut errors = Vec::new();
@@ -617,14 +618,14 @@ pub fn commit_oauth1_sign_in(
     signed: &SignedInOAuth1,
 ) -> Result<(), String> {
     if oauth1_account_key_for(&instance.uploader) != Some(signed.account_key) {
-        return Err("The instance changed while signing in. Nothing was stored.".into());
+        return Err(tr(s::DestinationInstance_Changed_while_signing_in).into());
     }
     let mut candidate = instance.clone();
     set_oauth1_account_object(&mut candidate.settings, signed.account_key, &signed.info.consumer_key);
     let extra = oauth1_account_extra(signed.account_key, &signed.info);
     let _guard = entry_guard();
     seal_instance(store, &mut candidate, Some(&extra))
-        .map_err(|e| format!("The account of '{}' could not be stored securely: {e}. Nothing was changed.", instance.name))?;
+        .map_err(|e| tr(s::DestinationInstance_Account_not_stored).replace("{0}", &instance.name).replace("{1}", &e.to_string()))?;
     *instance = candidate;
     Ok(())
 }
@@ -651,7 +652,7 @@ pub fn sign_out_instance(store: &dyn SecretStore, instance: &mut DestinationInst
     }
     let _guard = entry_guard();
     seal_instance(store, &mut candidate, Some(&extra))
-        .map_err(|e| format!("The account of '{}' could not be removed: {e}", instance.name))?;
+        .map_err(|e| tr(s::DestinationInstance_Account_not_removed).replace("{0}", &instance.name).replace("{1}", &e.to_string()))?;
     *instance = candidate;
     Ok(())
 }
@@ -720,7 +721,7 @@ pub fn refresh_before_upload_at(
         }
     };
     if !ok {
-        return Err(format!("The access token of '{}' could not be refreshed.", instance.name));
+        return Err(tr(s::DestinationInstance_Token_not_refreshed).replace("{0}", &instance.name));
     }
     // This upload uses the refreshed account whether or not it could be stored.
     let stored = persist_token(store, secret_ref, key, &started, &fresh);
@@ -728,10 +729,7 @@ pub fn refresh_before_upload_at(
         *slot = Some(fresh);
     }
     let warning = stored.err().map(|e| {
-        format!(
-            "The account of '{}' was refreshed but the new token could not be stored ({e}). If its provider replaced the refresh token, sign in to this destination again.",
-            instance.name
-        )
+        tr(s::DestinationInstance_Refreshed_not_stored).replace("{0}", &instance.name).replace("{1}", &e.to_string())
     });
     Ok(RefreshReport { refreshed: true, warning })
 }
@@ -777,7 +775,7 @@ pub struct EntrySnapshot {
 /// Remembers the entry `instance` is (or would be) stored under. Take it before [`commit_sign_in`] or [`sign_out_instance`].
 pub fn snapshot_entry(store: &dyn SecretStore, instance: &DestinationInstance) -> Result<EntrySnapshot, String> {
     let key = instance.secret_ref.clone().unwrap_or_else(|| instance_secret_key(&instance.uploader, &instance.id));
-    let raw = store.get(&key).map_err(|e| format!("The credentials of '{}' could not be read: {e}", instance.name))?;
+    let raw = store.get(&key).map_err(|e| tr(s::DestinationInstance_Credentials_unreadable).replace("{0}", &instance.name).replace("{1}", &e.to_string()))?;
     Ok(EntrySnapshot { key, raw })
 }
 
