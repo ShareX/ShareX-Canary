@@ -432,8 +432,7 @@ pub(crate) fn account_for_test(request: &TestRequest, store: &dyn SecretStore) -
 /// `secrets` is replaced), on one line and not longer than [`MAX_RESULT_CHARS`].
 pub(crate) fn format_test_result(test: &ConnectionTest, secrets: &[&str]) -> String {
     let mut line = test.message.clone();
-    // The SFTP transfer's own message already names the host key and whether it was just remembered.
-    if let Some(key) = test.host_key.as_ref().filter(|k| !test.message.contains(&k.fingerprint)) {
+    if let Some(key) = &test.host_key {
         let status = if key.newly_trusted {
             tr(m::DestinationSettingsFtp_HostKeyRemembered)
         } else {
@@ -1171,18 +1170,12 @@ mod tests {
     fn the_result_line_is_one_short_line_without_credentials() {
         let ok = ConnectionTest { ok: true, message: "Connected to example.com over FTP.".into(), host_key: None };
         assert_eq!(format_test_result(&ok, &[]), "Connected to example.com over FTP.");
-        let new_key = ConnectionTest {
+        // The SSH host key's status follows the message.
+        let bare = ConnectionTest {
             ok: true,
-            // The text sftp.rs writes.
-            message: "Connected to example.com over SFTP. Host key SHA256:abc (ssh-ed25519), remembered now.".into(),
+            message: "Connected to example.com over SFTP.".into(),
             host_key: Some(HostKeyInfo { algorithm: "ssh-ed25519".into(), fingerprint: "SHA256:abc".into(), newly_trusted: true }),
         };
-        // The fingerprint appears once.
-        let line = format_test_result(&new_key, &[]);
-        assert_eq!(line, "Connected to example.com over SFTP. Host key SHA256:abc (ssh-ed25519), remembered now.");
-        assert_eq!(line.matches("SHA256:abc").count(), 1);
-        // A message without the fingerprint gets the status appended.
-        let bare = ConnectionTest { message: "Connected to example.com over SFTP.".into(), ..new_key.clone() };
         assert_eq!(
             format_test_result(&bare, &[]),
             "Connected to example.com over SFTP. SSH host key SHA256:abc was not known before and is now remembered."

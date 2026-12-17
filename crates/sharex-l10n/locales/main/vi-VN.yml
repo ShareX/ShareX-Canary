@@ -795,6 +795,7 @@ main:
   MainWindow_CombineImages: "Kết hợp hình ảnh"
   MainWindow_CombineImagesDialog: "Kết hợp hình ảnh..."
   MainWindow_Copy: "Sao chép"
+  MainWindow_DeleteFilesNotTrashed: "Không thể chuyển các tệp này vào thùng rác và chúng chưa bị xóa:"
   MainWindow_DeleteItemRemotely: "Xóa mục từ xa..."
   MainWindow_DeleteItemRemotelyConfirmation: "Bạn có thực sự muốn xóa mục này từ xa không?"
   MainWindow_DeleteSelectedFile: "Xóa tệp đã chọn..."

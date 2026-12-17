@@ -1111,6 +1111,7 @@ photo_editor:
   PenTools_RubberBand: "Bandă elastică"
   PenTools_SelectionEllipsis: "Selecție..."
   PhotoDocument_UntitledNumber: "Fără titlu-{0}"
+  PhotoEditorWindow_BitmapAllocationFailed: "Nu se pot aloca pixelii pentru imaginea bitmap."
   PhotoEditorWindow_CouldNotComplete: "„{0}” nu a putut fi finalizat: {1}"
   PhotoEditorWindow_DocumentInfo: "{0} × {1} px ({2:0} ppi)   Doc: {3:0.0} MB"
   PhotoEditorWindow_DocumentWindowTitle: "{0} - Editor foto - ShareX"

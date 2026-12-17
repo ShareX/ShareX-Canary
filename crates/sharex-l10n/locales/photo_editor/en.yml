@@ -1111,6 +1111,8 @@ photo_editor:
   PenTools_RubberBand: "Rubber Band"
   PenTools_SelectionEllipsis: "Selection..."
   PhotoDocument_UntitledNumber: "Untitled-{0}"
+  # Why an image could not be made: too large for memory. Shown after "Could not ...".
+  PhotoEditorWindow_BitmapAllocationFailed: "Unable to allocate pixels for the bitmap."
   PhotoEditorWindow_CouldNotComplete: "Could not complete \"{0}\": {1}"
   PhotoEditorWindow_DocumentInfo: "{0} × {1} px ({2:0} ppi)   Doc: {3:0.0}M"
   PhotoEditorWindow_DocumentWindowTitle: "{0} - Photo editor - ShareX"

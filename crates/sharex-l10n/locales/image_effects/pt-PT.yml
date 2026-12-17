@@ -330,6 +330,7 @@ image_effects:
   ImageEffectsWindow_Effects: "Efeitos"
   ImageEffectsWindow_Enter_preset_name: "Introduza um nome para a predefinição antes de criar um pacote."
   ImageEffectsWindow_Image_effects_page: "Página de efeitos de imagem..."
+  ImageEffectsWindow_Invalid_number: "A cadeia de entrada '{0}' não estava num formato correto."
   ImageEffectsWindow_Load_from_clipboard: "Carregar Da área de transferência"
   ImageEffectsWindow_Move_down: "Mover para baixo"
   ImageEffectsWindow_Move_up: "Mover para cima"

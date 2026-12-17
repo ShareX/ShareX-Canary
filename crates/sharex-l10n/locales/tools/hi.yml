@@ -287,6 +287,7 @@ tools:
   ImageComparerWindow_Diff_View: "अंतर दृश्य"
   ImageComparerWindow_Image_1: "छवि 1"
   ImageComparerWindow_Image_2: "छवि 2"
+  ImageComparerWindow_No_image_selected: "कोई छवि चयनित नहीं"
   ImageComparerWindow_Select_Image_1_and_Image_2_to_show_the_comparison_preview: "तुलना पूर्वावलोकन दिखाने के लिए छवि 1 और छवि 2 चुनें।"
   ImageComparerWindow_ShareX_Image_Comparer: "ShareX - छवि तुलनाकर्ता"
   ImageComparerWindow_Slider: "स्लाइडर"

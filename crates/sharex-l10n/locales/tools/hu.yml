@@ -287,6 +287,7 @@ tools:
   ImageComparerWindow_Diff_View: "Eltérésnézet"
   ImageComparerWindow_Image_1: "1. kép"
   ImageComparerWindow_Image_2: "2. kép"
+  ImageComparerWindow_No_image_selected: "Nincs kiválasztott kép"
   ImageComparerWindow_Select_Image_1_and_Image_2_to_show_the_comparison_preview: "Az összehasonlítás előnézetéhez válassza ki az 1. és a 2. képet."
   ImageComparerWindow_ShareX_Image_Comparer: "ShareX – Kép-összehasonlító"
   ImageComparerWindow_Slider: "Csúszka"

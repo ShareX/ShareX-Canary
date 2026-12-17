@@ -287,6 +287,7 @@ tools:
   ImageComparerWindow_Diff_View: "Zobrazení rozdílů"
   ImageComparerWindow_Image_1: "Obrázek 1"
   ImageComparerWindow_Image_2: "Obrázek 2"
+  ImageComparerWindow_No_image_selected: "Není vybrán žádný obrázek"
   ImageComparerWindow_Select_Image_1_and_Image_2_to_show_the_comparison_preview: "Výběrem obrázku 1 a obrázku 2 zobrazíte náhled porovnání."
   ImageComparerWindow_ShareX_Image_Comparer: "ShareX – Porovnání obrázků"
   ImageComparerWindow_Slider: "Posuvník"

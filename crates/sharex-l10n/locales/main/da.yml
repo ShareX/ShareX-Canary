@@ -795,6 +795,7 @@ main:
   MainWindow_CombineImages: "Kombinér billeder"
   MainWindow_CombineImagesDialog: "Kombinér billeder..."
   MainWindow_Copy: "Kopiér"
+  MainWindow_DeleteFilesNotTrashed: "Disse filer kunne ikke flyttes til papirkurven og blev ikke slettet:"
   MainWindow_DeleteItemRemotely: "Slet elementet eksternt..."
   MainWindow_DeleteItemRemotelyConfirmation: "Vil du virkelig slette dette element eksternt?"
   MainWindow_DeleteSelectedFile: "Fjern valgt fil..."

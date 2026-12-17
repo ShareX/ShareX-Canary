@@ -330,6 +330,7 @@ image_effects:
   ImageEffectsWindow_Effects: "Efektler"
   ImageEffectsWindow_Enter_preset_name: "Paket oluşturmadan önce bir ön ayar adı girin."
   ImageEffectsWindow_Image_effects_page: "Görüntü efektleri sayfası..."
+  ImageEffectsWindow_Invalid_number: "'{0}' giriş dizesi doğru biçimde değildi."
   ImageEffectsWindow_Load_from_clipboard: "Yükle Panodan"
   ImageEffectsWindow_Move_down: "Aşağı taşı"
   ImageEffectsWindow_Move_up: "Yukarı taşı"

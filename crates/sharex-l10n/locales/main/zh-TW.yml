@@ -795,6 +795,7 @@ main:
   MainWindow_CombineImages: "合併影像"
   MainWindow_CombineImagesDialog: "合併影像..."
   MainWindow_Copy: "複製"
+  MainWindow_DeleteFilesNotTrashed: "以下檔案無法移至資源回收筒，未被刪除："
   MainWindow_DeleteItemRemotely: "從遠端刪除項目..."
   MainWindow_DeleteItemRemotelyConfirmation: "您確定要從遠端刪除此項目嗎？"
   MainWindow_DeleteSelectedFile: "刪除選取的檔案..."

@@ -330,6 +330,7 @@ image_effects:
   ImageEffectsWindow_Effects: "효과"
   ImageEffectsWindow_Enter_preset_name: "패키지를 만들기 전에 프리셋 이름을 입력하세요."
   ImageEffectsWindow_Image_effects_page: "이미지 효과 페이지..."
+  ImageEffectsWindow_Invalid_number: "입력 문자열 '{0}'의 형식이 잘못되었습니다."
   ImageEffectsWindow_Load_from_clipboard: "불러오기클립보드에서"
   ImageEffectsWindow_Move_down: "아래로 이동"
   ImageEffectsWindow_Move_up: "위로 이동"

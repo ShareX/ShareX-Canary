@@ -287,6 +287,7 @@ tools:
   ImageComparerWindow_Diff_View: "نمای تفاوت"
   ImageComparerWindow_Image_1: "تصویر ۱"
   ImageComparerWindow_Image_2: "تصویر ۲"
+  ImageComparerWindow_No_image_selected: "هیچ تصویری انتخاب نشده است"
   ImageComparerWindow_Select_Image_1_and_Image_2_to_show_the_comparison_preview: "برای نمایش پیش‌نمایش مقایسه، تصویر ۱ و تصویر ۲ را انتخاب کنید."
   ImageComparerWindow_ShareX_Image_Comparer: "ShareX - مقایسه‌کننده تصویر"
   ImageComparerWindow_Slider: "لغزنده"

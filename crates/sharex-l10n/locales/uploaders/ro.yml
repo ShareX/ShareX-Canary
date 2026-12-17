@@ -380,6 +380,7 @@ uploaders:
   Puush_Checksum_error: "Eroare sumă de control."
   Puush_Connection_error: "Eroare de conexiune."
   Puush_Insufficient_account_storage: "Contul nu mai are suficient spațiu de stocare."
+  RemoteTransfer_Connected: "Conectat la {0} prin {1}."
   ResponseWindow_Copy_URL: "Copiază URL-ul"
   ResponseWindow_Copy_deletion_URL: "Copiază URL-ul de ștergere"
   ResponseWindow_Copy_response: "Copiază răspunsul"

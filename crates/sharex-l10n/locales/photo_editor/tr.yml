@@ -1111,6 +1111,7 @@ photo_editor:
   PenTools_RubberBand: "Lastik bant"
   PenTools_SelectionEllipsis: "Seçim..."
   PhotoDocument_UntitledNumber: "Adsız-{0}"
+  PhotoEditorWindow_BitmapAllocationFailed: "Bit eşlem için pikseller ayrılamadı."
   PhotoEditorWindow_CouldNotComplete: "\"{0}\" tamamlanamadı: {1}"
   PhotoEditorWindow_DocumentInfo: "{0} × {1} px ({2:0} ppi)   Belge: {3:0.0} MB"
   PhotoEditorWindow_DocumentWindowTitle: "{0} - Fotoğraf düzenleyici - ShareX"

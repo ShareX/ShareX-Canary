@@ -795,6 +795,7 @@ main:
   MainWindow_CombineImages: "Görüntüleri birleştir"
   MainWindow_CombineImagesDialog: "Resimleri birleştir..."
   MainWindow_Copy: "Kopyala"
+  MainWindow_DeleteFilesNotTrashed: "Bu dosyalar geri dönüşüm kutusuna taşınamadı ve silinmedi:"
   MainWindow_DeleteItemRemotely: "Öğeyi uzaktan sil..."
   MainWindow_DeleteItemRemotelyConfirmation: "Bu öğeyi gerçekten uzaktan silmek istiyor musunuz?"
   MainWindow_DeleteSelectedFile: "Seçili dosyayı sil..."

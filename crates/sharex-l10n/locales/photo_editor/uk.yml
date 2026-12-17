@@ -1111,6 +1111,7 @@ photo_editor:
   PenTools_RubberBand: "Гумова стрічка"
   PenTools_SelectionEllipsis: "Виділення..."
   PhotoDocument_UntitledNumber: "Без назви-{0}"
+  PhotoEditorWindow_BitmapAllocationFailed: "Не вдалося виділити пікселі для растрового зображення."
   PhotoEditorWindow_CouldNotComplete: "Не вдалося виконати «{0}»: {1}"
   PhotoEditorWindow_DocumentInfo: "{0} × {1} пкс ({2:0} ppi)   Док: {3:0.0} МБ"
   PhotoEditorWindow_DocumentWindowTitle: "{0} - Фоторедактор - ShareX"

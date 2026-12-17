@@ -1111,6 +1111,7 @@ photo_editor:
   PenTools_RubberBand: "ยางยืด"
   PenTools_SelectionEllipsis: "ส่วนที่เลือก..."
   PhotoDocument_UntitledNumber: "ไม่มีชื่อ-{0}"
+  PhotoEditorWindow_BitmapAllocationFailed: "ไม่สามารถจัดสรรพิกเซลสำหรับบิตแมปได้"
   PhotoEditorWindow_CouldNotComplete: "ไม่สามารถทำ \"{0}\" ให้เสร็จได้: {1}"
   PhotoEditorWindow_DocumentInfo: "{0} × {1} px ({2:0} ppi)   เอกสาร: {3:0.0} MB"
   PhotoEditorWindow_DocumentWindowTitle: "{0} - โปรแกรมแก้ไขรูปภาพ - ShareX"

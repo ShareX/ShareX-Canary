@@ -795,6 +795,7 @@ main:
   MainWindow_CombineImages: "Combină imaginile"
   MainWindow_CombineImagesDialog: "Combină imaginile..."
   MainWindow_Copy: "Copiere"
+  MainWindow_DeleteFilesNotTrashed: "Aceste fișiere nu au putut fi mutate în coșul de gunoi și nu au fost șterse:"
   MainWindow_DeleteItemRemotely: "Șterge elementul de la distanță..."
   MainWindow_DeleteItemRemotelyConfirmation: "Sigur doriți să ștergeți acest element de la distanță?"
   MainWindow_DeleteSelectedFile: "Șterge fișierul selectat..."

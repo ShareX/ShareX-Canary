@@ -297,7 +297,7 @@ impl RemoteTransfer for FtpTransfer {
         match self.connect(job) {
             Ok(mut s) => {
                 let _ = s.ftp.quit();
-                ConnectionTest { ok: true, message: format!("Connected to {} over {label}.", self.account.host()), host_key: None }
+                ConnectionTest::connected(self.account.host(), label, None)
             }
             Err(e) => ConnectionTest { ok: false, message: redact(&self.account, &e), host_key: None },
         }

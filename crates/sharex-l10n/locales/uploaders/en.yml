@@ -380,6 +380,8 @@ uploaders:
   Puush_Checksum_error: "Checksum error."
   Puush_Connection_error: "Connection error."
   Puush_Insufficient_account_storage: "The account does not have enough storage remaining."
+  # Test connection result. {0} is the host name, {1} the protocol: FTP, FTPS or SFTP.
+  RemoteTransfer_Connected: "Connected to {0} over {1}."
   ResponseWindow_Copy_URL: "Copy URL"
   ResponseWindow_Copy_deletion_URL: "Copy deletion URL"
   ResponseWindow_Copy_response: "Copy response"

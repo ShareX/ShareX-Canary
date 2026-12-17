@@ -795,6 +795,7 @@ main:
   MainWindow_CombineImages: "Spojit obrázky"
   MainWindow_CombineImagesDialog: "Spojit obrázky..."
   MainWindow_Copy: "Kopírovat"
+  MainWindow_DeleteFilesNotTrashed: "Tyto soubory nebylo možné přesunout do koše a nebyly odstraněny:"
   MainWindow_DeleteItemRemotely: "Odstranit položku vzdáleně..."
   MainWindow_DeleteItemRemotelyConfirmation: "Opravdu chcete tuto položku vzdáleně odstranit?"
   MainWindow_DeleteSelectedFile: "Odstranit vybraný soubor..."

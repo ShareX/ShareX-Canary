@@ -1111,6 +1111,7 @@ photo_editor:
   PenTools_RubberBand: "Резиновая лента"
   PenTools_SelectionEllipsis: "Выделение..."
   PhotoDocument_UntitledNumber: "Без имени-{0}"
+  PhotoEditorWindow_BitmapAllocationFailed: "Не удалось выделить пиксели для растрового изображения."
   PhotoEditorWindow_CouldNotComplete: "Не удалось выполнить «{0}»: {1}"
   PhotoEditorWindow_DocumentInfo: "{0} × {1} пикс. ({2:0} пикс./дюйм)   Док: {3:0.0} МБ"
   PhotoEditorWindow_DocumentWindowTitle: "{0} - Фоторедактор - ShareX"

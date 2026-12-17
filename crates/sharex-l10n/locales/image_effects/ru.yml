@@ -330,6 +330,7 @@ image_effects:
   ImageEffectsWindow_Effects: "Эффекты"
   ImageEffectsWindow_Enter_preset_name: "Введите имя предустановки перед созданием пакета."
   ImageEffectsWindow_Image_effects_page: "Страница эффектов изображения..."
+  ImageEffectsWindow_Invalid_number: "Входная строка '{0}' имеет неверный формат."
   ImageEffectsWindow_Load_from_clipboard: "Загрузить Из буфера обмена"
   ImageEffectsWindow_Move_down: "Переместить вниз"
   ImageEffectsWindow_Move_up: "Переместить вверх"

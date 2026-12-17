@@ -380,6 +380,7 @@ uploaders:
   Puush_Checksum_error: "Kesalahan checksum."
   Puush_Connection_error: "Kesalahan koneksi."
   Puush_Insufficient_account_storage: "Akun tidak memiliki cukup ruang penyimpanan tersisa."
+  RemoteTransfer_Connected: "Terhubung ke {0} melalui {1}."
   ResponseWindow_Copy_URL: "Salin URL"
   ResponseWindow_Copy_deletion_URL: "Salin URL penghapusan"
   ResponseWindow_Copy_response: "Salin respons"

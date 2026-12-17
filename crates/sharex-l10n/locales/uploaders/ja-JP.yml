@@ -380,6 +380,7 @@ uploaders:
   Puush_Checksum_error: "チェックサム エラー。"
   Puush_Connection_error: "接続エラー。"
   Puush_Insufficient_account_storage: "アカウントの空き容量が不足しています。"
+  RemoteTransfer_Connected: "{1} で {0} に接続しました。"
   ResponseWindow_Copy_URL: "URL をコピー"
   ResponseWindow_Copy_deletion_URL: "削除 URL をコピー"
   ResponseWindow_Copy_response: "応答をコピー"

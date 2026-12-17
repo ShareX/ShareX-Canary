@@ -287,6 +287,7 @@ tools:
   ImageComparerWindow_Diff_View: "תצוגת הבדלים"
   ImageComparerWindow_Image_1: "תמונה 1"
   ImageComparerWindow_Image_2: "תמונה 2"
+  ImageComparerWindow_No_image_selected: "לא נבחרה תמונה"
   ImageComparerWindow_Select_Image_1_and_Image_2_to_show_the_comparison_preview: "בחר תמונה 1 ותמונה 2 כדי להציג תצוגה מקדימה של ההשוואה."
   ImageComparerWindow_ShareX_Image_Comparer: "ShareX - משווה תמונות"
   ImageComparerWindow_Slider: "מחוון"

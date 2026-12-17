@@ -132,7 +132,7 @@ impl ImageEffectsWindow {
         let Some(editor) = self.editors.get(row) else { return };
         let prop = editor.prop;
         let values: Vec<String> = editor.inputs.iter().map(|s| s.read(cx).value().to_string()).collect();
-        let invalid = |text: &str| format!("The input string '{text}' was not in a correct format.");
+        let invalid = |text: &str| tr(s::ImageEffectsWindow_Invalid_number).replace("{0}", text);
         let Some(effect) = self.model.effect_mut() else { return };
         let result: Result<(), String> = match prop.kind {
             PropKind::Int { .. } | PropKind::Byte { .. } => parse_int(&values[0]).map(|v| effect.set_int(prop.name, v)).ok_or_else(|| invalid(&values[0])),

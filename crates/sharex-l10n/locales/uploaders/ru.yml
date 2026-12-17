@@ -380,6 +380,7 @@ uploaders:
   Puush_Checksum_error: "Ошибка контрольной суммы."
   Puush_Connection_error: "Ошибка подключения."
   Puush_Insufficient_account_storage: "В учётной записи недостаточно свободного места."
+  RemoteTransfer_Connected: "Подключено к {0} по {1}."
   ResponseWindow_Copy_URL: "Копировать URL"
   ResponseWindow_Copy_deletion_URL: "Копировать URL удаления"
   ResponseWindow_Copy_response: "Копировать ответ"

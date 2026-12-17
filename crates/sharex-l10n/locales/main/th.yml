@@ -795,6 +795,7 @@ main:
   MainWindow_CombineImages: "รวม รูปภาพ"
   MainWindow_CombineImagesDialog: "รวมรูปภาพ..."
   MainWindow_Copy: "คัดลอก"
+  MainWindow_DeleteFilesNotTrashed: "ไม่สามารถย้ายไฟล์เหล่านี้ไปยังถังขยะได้ และไฟล์ยังไม่ถูกลบ:"
   MainWindow_DeleteItemRemotely: "ลบรายการจากระยะไกล..."
   MainWindow_DeleteItemRemotelyConfirmation: "คุณต้องการลบรายการนี้จากระยะไกลจริงหรือไม่?"
   MainWindow_DeleteSelectedFile: "ลบ ไฟล์ที่เลือก..."

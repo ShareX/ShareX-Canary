@@ -330,6 +330,7 @@ image_effects:
   ImageEffectsWindow_Effects: "אפקטים"
   ImageEffectsWindow_Enter_preset_name: "הזן שם להגדרה הקבועה מראש לפני יצירת חבילה."
   ImageEffectsWindow_Image_effects_page: "דף אפקטי תמונה..."
+  ImageEffectsWindow_Invalid_number: "מחרוזת הקלט '{0}' אינה בתבנית הנכונה."
   ImageEffectsWindow_Load_from_clipboard: "טעינה מהלוח"
   ImageEffectsWindow_Move_down: "העבר למטה"
   ImageEffectsWindow_Move_up: "העבר למעלה"

@@ -127,7 +127,7 @@ impl ImageComparerWindow {
     fn panel(index: usize, chosen: Option<&Chosen>, p: &Palette, cx: &mut Context<Self>) -> gpui::Div {
         let title = tr(if index == 0 { t::ImageComparerWindow_Image_1 } else { t::ImageComparerWindow_Image_2 });
         // `TargetNullValue='No image selected'`.
-        let path = chosen.map_or_else(|| "No image selected".to_string(), |c| c.path.display().to_string());
+        let path = chosen.map_or_else(|| tr(t::ImageComparerWindow_No_image_selected).to_string(), |c| c.path.display().to_string());
         let choose = tr(t::ImageComparerWindow_Choose);
         div()
             .flex_1()

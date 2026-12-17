@@ -25,7 +25,7 @@ use sharex_ui::hsla;
 use sharex_ui::save_dialog::FileType;
 
 use crate::dialogs;
-use crate::doc_commands::{could_not, fits_bitmap, ALLOC_FAILED};
+use crate::doc_commands::{alloc_failed, could_not, fits_bitmap};
 use crate::form::{FormView, cell};
 use crate::window::PhotoEditorWindow;
 
@@ -343,7 +343,7 @@ impl PhotoEditorWindow {
                     let (w, h) = (width.get() as i32, height.get() as i32);
                     // The reference's bitmap fails past the limits, and it says so.
                     if !fits_bitmap(w, h) {
-                        return v.show_message(format(tr(s::EditorCommands_CouldNotCreateDocument), &[ALLOC_FAILED]), window, cx);
+                        return v.show_message(format(tr(s::EditorCommands_CouldNotCreateDocument), &[alloc_failed()]), window, cx);
                     }
                     let mut doc = PhotoDocument::with_options(w, h, resolution.get() as f32, true, Some(new_document_fill(fill.get(), v.background)));
                     doc.title = name;

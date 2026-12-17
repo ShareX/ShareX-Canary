@@ -330,6 +330,7 @@ image_effects:
   ImageEffectsWindow_Effects: "Effecten"
   ImageEffectsWindow_Enter_preset_name: "Voer een naam voor de voorinstelling in voordat u een pakket maakt."
   ImageEffectsWindow_Image_effects_page: "Pagina met afbeeldingseffecten..."
+  ImageEffectsWindow_Invalid_number: "De invoertekenreeks '{0}' heeft een onjuiste indeling."
   ImageEffectsWindow_Load_from_clipboard: "Laden Van het klembord"
   ImageEffectsWindow_Move_down: "Omlaag"
   ImageEffectsWindow_Move_up: "Omhoog"

@@ -795,6 +795,7 @@ main:
   MainWindow_CombineImages: "이미지 결합"
   MainWindow_CombineImagesDialog: "이미지 결합..."
   MainWindow_Copy: "복사"
+  MainWindow_DeleteFilesNotTrashed: "다음 파일을 휴지통으로 이동할 수 없어 삭제하지 않았습니다:"
   MainWindow_DeleteItemRemotely: "항목을 원격으로 삭제..."
   MainWindow_DeleteItemRemotelyConfirmation: "이 항목을 원격으로 삭제하시겠습니까?"
   MainWindow_DeleteSelectedFile: "선택한 파일 삭제..."

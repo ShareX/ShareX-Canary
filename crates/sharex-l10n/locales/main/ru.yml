@@ -795,6 +795,7 @@ main:
   MainWindow_CombineImages: "Объединить изображения"
   MainWindow_CombineImagesDialog: "Объединить изображения..."
   MainWindow_Copy: "Копировать"
+  MainWindow_DeleteFilesNotTrashed: "Эти файлы не удалось переместить в корзину, и они не были удалены:"
   MainWindow_DeleteItemRemotely: "Удалить элемент с сервера..."
   MainWindow_DeleteItemRemotelyConfirmation: "Вы действительно хотите удалить этот элемент с сервера?"
   MainWindow_DeleteSelectedFile: "Удалить выбранный файл..."

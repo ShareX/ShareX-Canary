@@ -330,6 +330,7 @@ image_effects:
   ImageEffectsWindow_Effects: "التأثيرات"
   ImageEffectsWindow_Enter_preset_name: "أدخل اسمًا للإعداد المسبق قبل إنشاء الحزمة."
   ImageEffectsWindow_Image_effects_page: "صفحة تأثيرات الصور..."
+  ImageEffectsWindow_Invalid_number: "سلسلة الإدخال '{0}' ليست بتنسيق صحيح."
   ImageEffectsWindow_Load_from_clipboard: "تحميل من الحافظة"
   ImageEffectsWindow_Move_down: "تحريك لأسفل"
   ImageEffectsWindow_Move_up: "تحريك لأعلى"

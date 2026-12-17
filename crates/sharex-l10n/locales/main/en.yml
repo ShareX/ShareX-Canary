@@ -812,6 +812,8 @@ main:
   MainWindow_CombineImages: "Combine images"
   MainWindow_CombineImagesDialog: "Combine images..."
   MainWindow_Copy: "Copy"
+  # Error box after Delete file: the file paths follow, one per line.
+  MainWindow_DeleteFilesNotTrashed: "These files could not be moved to the trash and were not deleted:"
   MainWindow_DeleteItemRemotely: "Delete item remotely..."
   MainWindow_DeleteItemRemotelyConfirmation: "Do you really want to delete this item remotely?"
   MainWindow_DeleteSelectedFile: "Delete selected file..."

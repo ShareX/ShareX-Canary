@@ -1111,6 +1111,7 @@ photo_editor:
   PenTools_RubberBand: "ラバーバンド"
   PenTools_SelectionEllipsis: "選択範囲..."
   PhotoDocument_UntitledNumber: "名称未設定-{0}"
+  PhotoEditorWindow_BitmapAllocationFailed: "ビットマップのピクセルを割り当てられません。"
   PhotoEditorWindow_CouldNotComplete: "「{0}」を完了できませんでした: {1}"
   PhotoEditorWindow_DocumentInfo: "{0} × {1} px ({2:0} ppi)   ドキュメント: {3:0.0} MB"
   PhotoEditorWindow_DocumentWindowTitle: "{0} - フォトエディター - ShareX"

@@ -330,6 +330,7 @@ image_effects:
   ImageEffectsWindow_Effects: "Efek"
   ImageEffectsWindow_Enter_preset_name: "Masukkan nama prasetel sebelum membuat paket."
   ImageEffectsWindow_Image_effects_page: "Halaman efek gambar..."
+  ImageEffectsWindow_Invalid_number: "String input '{0}' tidak dalam format yang benar."
   ImageEffectsWindow_Load_from_clipboard: "Muat Dari papan klip"
   ImageEffectsWindow_Move_down: "Pindah ke bawah"
   ImageEffectsWindow_Move_up: "Pindah ke atas"

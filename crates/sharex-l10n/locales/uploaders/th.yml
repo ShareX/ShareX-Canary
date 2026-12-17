@@ -380,6 +380,7 @@ uploaders:
   Puush_Checksum_error: "ผลรวมตรวจสอบ ข้อผิดพลาด."
   Puush_Connection_error: "การเชื่อมต่อ ข้อผิดพลาด."
   Puush_Insufficient_account_storage: "บัญชีมีพื้นที่เก็บข้อมูลเหลือไม่เพียงพอ"
+  RemoteTransfer_Connected: "เชื่อมต่อกับ {0} ผ่าน {1} แล้ว"
   ResponseWindow_Copy_URL: "คัดลอก URL"
   ResponseWindow_Copy_deletion_URL: "คัดลอก URL สำหรับลบ"
   ResponseWindow_Copy_response: "คัดลอก การตอบกลับ"

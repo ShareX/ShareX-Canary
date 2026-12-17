@@ -380,6 +380,7 @@ uploaders:
   Puush_Checksum_error: "Ellenőrzőösszeg-hiba."
   Puush_Connection_error: "Kapcsolódási hiba."
   Puush_Insufficient_account_storage: "Nincs elegendő szabad tárhely a fiókban."
+  RemoteTransfer_Connected: "Csatlakozva ide: {0} ({1})."
   ResponseWindow_Copy_URL: "URL másolása"
   ResponseWindow_Copy_deletion_URL: "Törlési URL másolása"
   ResponseWindow_Copy_response: "Válasz másolása"

@@ -330,6 +330,7 @@ image_effects:
   ImageEffectsWindow_Effects: "Hiệu ứng"
   ImageEffectsWindow_Enter_preset_name: "Nhập tên thiết lập sẵn trước khi tạo gói."
   ImageEffectsWindow_Image_effects_page: "Trang hiệu ứng hình ảnh..."
+  ImageEffectsWindow_Invalid_number: "Chuỗi đầu vào '{0}' không đúng định dạng."
   ImageEffectsWindow_Load_from_clipboard: "Tải Từ bảng tạm"
   ImageEffectsWindow_Move_down: "Di chuyển xuống"
   ImageEffectsWindow_Move_up: "Di chuyển lên"

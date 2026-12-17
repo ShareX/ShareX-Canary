@@ -355,15 +355,9 @@ impl RemoteTransfer for SftpTransfer {
             Ok::<_, String>(c.host_key)
         };
         match run(job, work) {
-            Ok(Some(Ok(host_key))) => {
-                let mut message = format!("Connected to {} over SFTP.", a.host());
-                if let Some(k) = &host_key {
-                    message.push_str(&format!(" Host key {} ({}){}.", k.fingerprint, k.algorithm, if k.newly_trusted { ", remembered now" } else { "" }));
-                }
-                ConnectionTest { ok: true, message, host_key }
-            }
+            Ok(Some(Ok(host_key))) => ConnectionTest::connected(a.host(), "SFTP", host_key),
             Ok(Some(Err(e))) | Err(e) => ConnectionTest { ok: false, message: redact(a, &e), host_key: None },
-            Ok(None) => ConnectionTest { ok: false, message: "Cancelled.".into(), host_key: None },
+            Ok(None) => ConnectionTest::cancelled(),
         }
     }
 

@@ -380,6 +380,7 @@ uploaders:
   Puush_Checksum_error: "Prüfsummenfehler."
   Puush_Connection_error: "Verbindungsfehler."
   Puush_Insufficient_account_storage: "Das Konto verfügt nicht über genügend freien Speicherplatz."
+  RemoteTransfer_Connected: "Mit {0} über {1} verbunden."
   ResponseWindow_Copy_URL: "URL kopieren"
   ResponseWindow_Copy_deletion_URL: "Lösch-URL kopieren"
   ResponseWindow_Copy_response: "Antwort kopieren"

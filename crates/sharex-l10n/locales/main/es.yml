@@ -795,6 +795,7 @@ main:
   MainWindow_CombineImages: "Combinar imágenes"
   MainWindow_CombineImagesDialog: "Combinar imágenes..."
   MainWindow_Copy: "Copiar"
+  MainWindow_DeleteFilesNotTrashed: "Estos archivos no se pudieron mover a la papelera y no se eliminaron:"
   MainWindow_DeleteItemRemotely: "Eliminar elemento de forma remota..."
   MainWindow_DeleteItemRemotelyConfirmation: "¿Realmente quieres eliminar este elemento de forma remota?"
   MainWindow_DeleteSelectedFile: "Eliminar archivo seleccionado..."

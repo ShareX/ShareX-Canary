@@ -1111,6 +1111,7 @@ photo_editor:
   PenTools_RubberBand: "Banda elástica"
   PenTools_SelectionEllipsis: "Selección..."
   PhotoDocument_UntitledNumber: "Sin título-{0}"
+  PhotoEditorWindow_BitmapAllocationFailed: "No se pudieron asignar los píxeles del mapa de bits."
   PhotoEditorWindow_CouldNotComplete: "No se pudo completar \"{0}\": {1}"
   PhotoEditorWindow_DocumentInfo: "{0} × {1} px ({2:0} ppp)   Doc.: {3:0.0} MB"
   PhotoEditorWindow_DocumentWindowTitle: "{0} - Editor de fotos - ShareX"
