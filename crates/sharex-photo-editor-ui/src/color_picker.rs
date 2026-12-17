@@ -694,7 +694,6 @@ impl Render for ColorPickerView {
                             });
                         }
                     });
-                    let view = view.clone();
                     window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
                         if phase != gpui::DispatchPhase::Bubble {
                             return;

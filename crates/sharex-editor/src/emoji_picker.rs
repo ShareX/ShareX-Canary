@@ -251,7 +251,7 @@ impl Render for EmojiPicker {
             .children(sharex_ui::fields::watermark(&self.search, placeholder, 8.0, cx));
 
         let empty = self.results.is_empty();
-        let ce = entity.clone();
+        let ce = entity;
         div()
             .id("emoji-picker")
             .w(px(width))

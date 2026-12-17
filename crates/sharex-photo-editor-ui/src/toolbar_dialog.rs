@@ -224,8 +224,8 @@ impl PhotoEditorWindow {
         let names: std::collections::HashMap<ToolId, String> = manager.all().map(|t| (t.id(), t.name().to_string())).collect();
         let hidden: Vec<ToolId> = self.settings.hidden_tools.iter().filter_map(|n| ToolId::parse(n)).collect();
         let edit = Rc::new(RefCell::new(ToolbarEdit { groups, hidden, selected: None }));
-        let names: Rc<dyn Fn(ToolId) -> String> = Rc::new(move |id| names.get(&id).cloned().unwrap_or_else(|| id.name().to_string()));
-        let (for_view, for_close) = (edit.clone(), edit.clone());
+        let names: Rc<dyn Fn(ToolId) -> String> = Rc::new(move |id| names.get(&id).cloned().unwrap_or_else(|| id.name()));
+        let (for_view, for_close) = (edit.clone(), edit);
         crate::dialogs::show(
             handle.into(),
             tr(s::ToolbarCustomizeDialog_Title).to_string(),
@@ -240,8 +240,8 @@ impl PhotoEditorWindow {
                 }
                 let edit = for_close.borrow().clone();
                 let _ = handle.update(cx, |v, window, cx| {
-                    v.settings.toolbar = edit.groups.iter().map(|g| ToolbarGroupLayout { tools: g.iter().map(|t| t.name().to_string()).collect() }).collect();
-                    v.settings.hidden_tools = edit.hidden.iter().map(|t| t.name().to_string()).collect();
+                    v.settings.toolbar = edit.groups.iter().map(|g| ToolbarGroupLayout { tools: g.iter().map(|t| t.name()).collect() }).collect();
+                    v.settings.hidden_tools = edit.hidden.iter().map(|t| t.name()).collect();
                     // `RebuildToolbar`, then `SaveSettings`.
                     v.apply_toolbar_layout();
                     v.save_settings(window, cx);

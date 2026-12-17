@@ -546,7 +546,7 @@ impl FileTypeRouteTable {
             }
             return self.add_instance(name, uploader, settings, accepts);
         };
-        let mut sealed = settings.clone();
+        let mut sealed = settings;
         let mut inst = self.add_instance(name, uploader, std::mem::take(&mut sealed), accepts)?;
         if let Err(e) = crate::instance_secrets::seal_instance(store, &mut inst, Some(&extra)) {
             self.instances.retain(|i| i.id != inst.id);
@@ -1350,7 +1350,7 @@ pub fn upload_routed_for_task_with_secrets(
                     target: chosen.clone(),
                     source: RouteSource::ExplicitOverride,
                     rule_description: format!("Picked for this upload instead of {}", res.target.display_name()),
-                    route_name: res.route_name.clone(),
+                    route_name: res.route_name,
                 };
                 target = chosen;
             }

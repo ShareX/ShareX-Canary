@@ -39,7 +39,7 @@ fn the_schema_lists_every_effect_once_in_the_add_menus_order() {
         assert!(all.effects.iter().any(|e| e.type_name() == def.type_name), "{}", def.type_name);
     }
     let groups: Vec<EffectGroup> = EFFECTS.iter().map(|d| d.group).collect();
-    let mut sorted = groups.clone();
+    let mut sorted = groups;
     sorted.dedup();
     assert_eq!(sorted, EffectGroup::ALL);
 }

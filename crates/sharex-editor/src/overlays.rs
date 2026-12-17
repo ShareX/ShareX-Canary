@@ -69,7 +69,7 @@ impl EditorView {
         let position = self.context_menu?;
         let view = cx.entity();
         let entries = self.context_menu_entries(cx);
-        let dismiss = view.clone();
+        let dismiss = view;
         // At the pointer; the menu keeps itself on the screen, past the window's edge where it can ([`Menu`]).
         Some(
             gpui::deferred(

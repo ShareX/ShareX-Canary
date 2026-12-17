@@ -212,7 +212,7 @@ pub fn ctrl_click(
         })
         // After the box has painted, so its layout is this frame's: whether the hand should show.
         .child({
-            let (pointer, state) = (pointer.clone(), state.clone());
+            let (pointer, state) = (pointer, state.clone());
             gpui::canvas(
                 |_, _, _| (),
                 move |_, _, window, cx| {

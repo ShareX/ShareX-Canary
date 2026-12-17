@@ -339,7 +339,7 @@ pub fn date_picker(id: impl Into<ElementId>, picker: DatePicker, p: &Palette, wi
     let hover_bg = hsla(p.control_background_hover);
     let hover_border = hsla(p.border);
     let spacer = hsla(spacer_color(p));
-    let mut button = crate::a11y::button(div().id(id.clone()), button_name(picker.order, picker.date, &picker.month_names))
+    let mut button = crate::a11y::button(div().id(id), button_name(picker.order, picker.date, &picker.month_names))
         .track_focus(&focus)
         .child(crate::focus::reveal(&focus))
         .relative()

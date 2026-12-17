@@ -295,7 +295,7 @@ impl PhotoEditorWindow {
         let style = layer.style.get_or_insert_with(LayerStyle::default).clone();
         let modes = blend::layer_modes();
         let cells = Cells::new(layer, &style, &modes);
-        let for_view = (cells.clone(), modes.clone());
+        let for_view = (cells, modes);
         dialogs::show(
             handle.into(),
             tr(s::EditorCommands_LayerStyle).to_string(),
@@ -485,7 +485,7 @@ impl LayerStyleView {
             section(s::LayerStyleDialog_InnerShadow, Some(cells.inner_shadow.clone()), inner),
             section(s::LayerStyleDialog_ColorOverlay, Some(cells.color_overlay.clone()), overlay),
             section(s::LayerStyleDialog_OuterGlow, Some(cells.outer_glow.clone()), glow),
-            section(s::LayerStyleDialog_DropShadow, Some(cells.drop_shadow.clone()), shadow),
+            section(s::LayerStyleDialog_DropShadow, Some(cells.drop_shadow), shadow),
         ];
         cx.new(|_| LayerStyleView { sections, selected: 0, changed })
     }

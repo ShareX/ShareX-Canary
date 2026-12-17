@@ -164,7 +164,7 @@ impl HistoryView {
         let Some(item) = self.primary_item().cloned() else { return };
         let values = [&item.file_name, &item.file_path, &item.kind, &item.host, &item.url, &item.thumbnail_url, &item.deletion_url, &item.shortened_url];
         let fields = values.iter().map(|v| {
-            let v = v.to_string();
+            let v = (*v).clone();
             cx.new(|cx| InputState::new(window, cx).default_value(v))
         });
         let fields: Vec<_> = fields.collect();

@@ -1106,7 +1106,7 @@ mod tests {
             std::env::set_var(LAUNCHER_PATH_ENV, &launcher);
         }
         assert_eq!(launcher_path(), Some(launcher.clone()));
-        assert_eq!(effective_executable_path(), Some(launcher.clone()));
+        assert_eq!(effective_executable_path(), Some(launcher));
         assert_eq!(portable_base_folder(), dir);
         // The folder of the program that is running is still the folder of the program: the libraries of this copy
         // are next to it and not next to the launcher.
@@ -1137,7 +1137,7 @@ mod tests {
         unsafe {
             std::env::set_var(LAUNCHER_PATH_ENV, &launcher);
         }
-        assert_eq!(launcher_path(), Some(launcher.clone()));
+        assert_eq!(launcher_path(), Some(launcher));
 
         // A relative path is not accepted: the launcher path must be absolute.
         unsafe {

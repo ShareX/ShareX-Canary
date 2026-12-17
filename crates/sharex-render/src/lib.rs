@@ -1928,7 +1928,7 @@ mod caret_tests {
                 Kind::Step {
                     number: 12,
                     step_type: sharex_annotate::StepType::Numeric,
-                    text: style.clone(),
+                    text: style,
                     tail: None,
                     tail_enabled: false,
                 },

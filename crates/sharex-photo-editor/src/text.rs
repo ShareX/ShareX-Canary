@@ -730,7 +730,7 @@ mod tests {
             ..TextContent::default()
         };
         let (_, base_pm) = base.rendered_bitmap();
-        let (_, repeat_pm) = base.clone().rendered_bitmap();
+        let (_, repeat_pm) = base.rendered_bitmap();
         assert!(Arc::ptr_eq(&base_pm, &repeat_pm));
 
         let mut variants: Vec<(&str, TextContent)> = vec![

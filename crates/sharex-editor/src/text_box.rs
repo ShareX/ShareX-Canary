@@ -303,7 +303,7 @@ pub fn text_box_element<H: TextBoxHost>(host: &H, to_window: impl Fn(sharex_anno
     let frame = (!balloon).then_some(if tb.creating { Rgba8::WHITE } else { Rgba8::argb(0xFF808080) });
     let caret_color = Rgba8 { a: 255, ..style.color };
     let paint = {
-        let (state, caret, layout) = (tb.state.clone(), tb.caret.clone(), layout.clone());
+        let (state, caret, layout) = (tb.state.clone(), tb.caret.clone(), layout);
         canvas(
             |_, _, _| (),
             move |_, _, window, cx| {

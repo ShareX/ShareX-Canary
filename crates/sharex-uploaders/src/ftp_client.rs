@@ -228,7 +228,7 @@ pub(crate) fn connect(a: &FtpAccount, options: &TransferOptions, job: &Job) -> R
         // The TCP connect inside suppaftp has no timeout, so it runs on a thread this call can walk away from.
         let (tx, rx) = mpsc::channel();
         let connector = tracking(tls.as_ref().unwrap());
-        let (addrs2, host) = (addrs.clone(), a.host().to_string());
+        let (addrs2, host) = (addrs, a.host().to_string());
         std::thread::spawn(move || {
             let _ = tx.send(RustlsFtpStream::connect_secure_implicit(addrs2.as_slice(), connector, &host));
         });
@@ -488,7 +488,7 @@ mod tests {
         let a = FtpAccount { protocol: FtpProtocol::FTPS, ..Default::default() };
         assert!(!a.ftps_accept_invalid_certificate, "off by default, so validation is on");
         assert!(tls_config(&a).is_ok());
-        let off = FtpAccount { ftps_accept_invalid_certificate: true, ..a.clone() };
+        let off = FtpAccount { ftps_accept_invalid_certificate: true, ..a };
         assert!(tls_config(&off).is_ok());
     }
 

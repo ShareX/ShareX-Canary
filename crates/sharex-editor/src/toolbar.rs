@@ -528,7 +528,7 @@ thread_local! {
 pub fn options_toolbar<H: ToolbarHost>(host: &H, window: &mut Window, cx: &mut Context<H>) -> Option<impl IntoElement + use<H>> {
     let viewport = window.viewport_size();
     let theme = Theme::get(cx).clone();
-    let p = theme.palette.clone();
+    let p = theme.palette;
     let editor = host.editor();
     let tool = effective_tool(editor);
     let vis = ToolOptionVisibility::for_tool(tool);
@@ -679,7 +679,7 @@ pub fn options_toolbar<H: ToolbarHost>(host: &H, window: &mut Window, cx: &mut C
             let image = crate::cursors::preview(t, 28);
             div().size(px(24.0)).flex_none().children(image.map(|img| {
                 gpui::canvas(|_, _, _| (), move |bounds, _, window, _| {
-                    let _ = window.paint_image(bounds, bounds, gpui::Corners::default(), img.clone(), 0, false);
+                    let _ = window.paint_image(bounds, bounds, gpui::Corners::default(), img, 0, false);
                 })
                 .size_full()
             }))

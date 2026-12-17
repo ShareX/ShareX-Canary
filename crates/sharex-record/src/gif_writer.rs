@@ -1240,7 +1240,7 @@ mod tests {
             &long_dir,
             w,
             h,
-            &[(a.clone(), 0), (b.clone(), 100_000_000), (b.clone(), 200_000_000)],
+            &[(a, 0), (b.clone(), 100_000_000), (b.clone(), 200_000_000)],
             700_000_000_000,
         );
         let (_, _, decoded_long) = decode(&out_long);

@@ -138,7 +138,7 @@ mod tests {
         let mut s = EditorSettings::default();
         let p = Preferences::read(&s);
         assert_eq!((p.history_states, p.checker, p.grid_spacing, p.grid_subdivisions, p.resample), (50, 1, 64.0, 4, 2));
-        let mut changed = p.clone();
+        let mut changed = p;
         changed.history_states = 200;
         changed.checker = 2;
         changed.resample = 5;

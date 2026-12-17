@@ -1541,7 +1541,7 @@ mod tests {
             "FTPAccountList": [{"Name": "a", "Password": "x"}, {"Name": "b", "Password": "$DPAPIEncrypted$AQAA"}],
             "FTPSelectedFile": 0
         });
-        let mut raw = file.clone();
+        let mut raw = file;
         let found = unprotect_tree(&mut raw, &|_| None);
         let mut config: UploadersConfig = serde_json::from_value(raw).unwrap();
         config.legacy_secrets = LegacySecrets::build(&legacy_value(&config).unwrap(), found);
@@ -1579,7 +1579,7 @@ mod tests {
         let mut routes = crate::FileTypeRouteTable::default();
         // No secret store of its own: it uploads with the legacy account, so the unreadable password applies.
         let inst = routes.add_instance("My Mega", "Mega", json!({}), None).unwrap();
-        let target = crate::RouteTarget::Instance { id: inst.id.clone(), name: inst.name.clone(), uploader: inst.uploader.clone() };
+        let target = crate::RouteTarget::Instance { id: inst.id.clone(), name: inst.name.clone(), uploader: inst.uploader };
         let interaction: std::sync::Arc<dyn crate::Interaction> = std::sync::Arc::new(crate::NoInteraction);
         let r = crate::routes::upload_resolved(&crate::Job::default(), &config, &routes, &target, std::sync::Arc::from(&b"x"[..]), "x.png", &interaction);
         assert!(r.is_error() && r.errors_text().contains("MegaPassword") && r.errors_text().contains("Nothing was sent"), "{}", r.errors_text());

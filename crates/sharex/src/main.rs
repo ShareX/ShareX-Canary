@@ -222,7 +222,7 @@ fn main() {
     };
     let _socket_cleanup = listener.as_ref().map(sys::Listener::cleanup);
 
-    let restart_args = raw_args.clone();
+    let restart_args = raw_args;
     sharex_ui::run(move |cx| {
         gpui::init(cx);
         if let Some(detected) = forwarded_errors {

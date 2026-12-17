@@ -127,7 +127,6 @@ pub fn slider(
         }
     };
     let key = {
-        let on_change = on_change.clone();
         move |e: &KeyDownEvent, window: &mut Window, cx: &mut App| {
             let m = &e.keystroke.modifiers;
             if m.control || m.alt || m.shift || m.platform {
@@ -162,7 +161,7 @@ pub fn slider(
         .child(track)
         .child(thumb)
         .child({
-            let (bounds, dragging, set_at) = (bounds.clone(), dragging.clone(), set_at.clone());
+            let (bounds, dragging, set_at) = (bounds, dragging.clone(), set_at.clone());
             canvas(
                 move |b, _, _| bounds.set(b),
                 move |_, _, window, _| {
@@ -206,7 +205,6 @@ pub fn slider(
         })
         // A release off the slider ends the drag too, also one that comes before the frame after the press.
         .on_mouse_up_out(MouseButton::Left, {
-            let dragging = dragging.clone();
             move |_, _, _| dragging.set(false)
         })
         .on_key_down(key)

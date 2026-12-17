@@ -490,7 +490,7 @@ fn stats_row(id: SharedString, label: String, label_width: f32, fraction: f32, v
         .flex()
         .items_center()
         .gap(px(10.0))
-        .tip(tooltip.clone())
+        .tip(tooltip)
         .child(
             div()
                 .w(px(label_width))
@@ -566,7 +566,7 @@ impl StatsView {
                         let tip = SharedString::from(tr(s::StatsWindow_ShareToolTip));
                         d.child(
                             action("stats-share", i::SHARE, tr(s::StatsWindow_Share), share_disabled)
-                                .button_tip_if_enabled(!share_disabled, tip.clone())
+                                .button_tip_if_enabled(!share_disabled, tip)
                                 .when(!share_disabled, |d| d.on_click(cx.listener(|this, _, window, cx| this.share_page(window, cx)))),
                         )
                     }),
@@ -639,7 +639,7 @@ impl StatsView {
                     .rounded(px(3.0))
                     .bg(normal)
                     .hover(move |s| s.bg(peak))
-                    .tip(tip.clone()),
+                    .tip(tip),
             );
         }
         let legend = KINDS.iter().map(|&kind| {

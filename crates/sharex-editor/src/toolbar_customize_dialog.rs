@@ -750,7 +750,7 @@ impl Render for ToolbarCustomizationDialog {
                         cx.stop_propagation();
                     }
                 });
-                let released = view.clone();
+                let released = view;
                 window.on_mouse_event(move |e: &MouseUpEvent, phase, _, cx| {
                     if phase != gpui::DispatchPhase::Capture || e.button != MouseButton::Left {
                         return;
