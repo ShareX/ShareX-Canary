@@ -127,14 +127,14 @@ pub(crate) fn failure(account: &FtpAccount, message: &str) -> UploadResult {
 pub(crate) fn check_account(account: &FtpAccount) -> Result<(), String> {
     let host = account.host();
     if host.trim().is_empty() {
-        return Err("The host is empty.".into());
+        return Err(tr(s::RemoteTransfer_Host_empty).into());
     }
     if host.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Err("The host must not contain spaces.".into());
+        return Err(tr(s::RemoteTransfer_Host_spaces).into());
     }
-    for (what, value) in [("password", &account.password), ("key passphrase", &account.passphrase)] {
+    for (message, value) in [(s::RemoteTransfer_Saved_password_encrypted, &account.password), (s::RemoteTransfer_Saved_passphrase_encrypted, &account.passphrase)] {
         if value.as_deref().is_some_and(crate::legacy_secrets::is_protected) {
-            return Err(format!("The saved {what} was stored encrypted by ShareX and cannot be read here. Enter the {what} again in the account's settings."));
+            return Err(tr(message).into());
         }
     }
     Ok(())

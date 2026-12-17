@@ -217,8 +217,8 @@ fn connect(shared: &Shared) -> Result<MaybeTls, String> {
 fn proxy_tls_message(detail: &str) -> String {
     let lower = detail.to_ascii_lowercase();
     match crate::ftp_client::certificate_problem(&lower) {
-        Some(reason) if lower.contains("cert") => format!("The https proxy's certificate was refused because {reason}."),
-        _ => format!("The TLS connection to the https proxy could not be established: {detail}"),
+        Some(reason) if lower.contains("cert") => sharex_l10n::tr(sharex_l10n::uploaders::RemoteTransfer_Proxy_certificate_refused).replace("{0}", reason),
+        _ => sharex_l10n::tr(sharex_l10n::uploaders::RemoteTransfer_Proxy_tls_failed).replace("{0}", detail),
     }
 }
 

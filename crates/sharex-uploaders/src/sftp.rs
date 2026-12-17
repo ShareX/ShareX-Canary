@@ -9,6 +9,7 @@ use crate::ftp::{directory_path, directory_prefixes, FtpAccount};
 use crate::http::{Job, ProgressManager};
 use crate::remote::{check_account, failure, redact, ConnectionTest, HostKeyInfo, Plan, RemoteTransfer, TransferOptions};
 use crate::result::UploadResult;
+use sharex_l10n::{tr, uploaders as s};
 use russh::client::{self, Handle};
 use russh::keys::{Algorithm, HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate};
 use russh_sftp::client::error::Error as SftpError;
@@ -115,13 +116,13 @@ impl client::Handler for Client {
     async fn check_server_key(&mut self, key: &PublicKeyOrCertificate) -> Result<bool, Self::Error> {
         let mut out = self.outcome.lock().unwrap();
         let PublicKeyOrCertificate::PublicKey { key, .. } = key else {
-            out.problem = Some("The server presented a host certificate, which is not supported.".into());
+            out.problem = Some(tr(s::RemoteTransfer_Host_certificate_unsupported).into());
             return Ok(false);
         };
         let algorithm = key.algorithm().to_string();
         let fingerprint = key.fingerprint(HashAlg::Sha256).to_string();
         let Some(store) = &self.store else {
-            out.problem = Some("There is no place to remember host keys, so the connection is refused.".into());
+            out.problem = Some(tr(s::RemoteTransfer_No_host_key_store).into());
             return Ok(false);
         };
         match check_host_key(store, &self.id, &algorithm, &fingerprint) {
@@ -139,7 +140,7 @@ impl client::Handler for Client {
                 Ok(false)
             }
             Err(e) => {
-                out.problem = Some(format!("The known hosts file could not be used: {e}"));
+                out.problem = Some(tr(s::RemoteTransfer_Known_hosts_unusable).replace("{0}", &e.to_string()));
                 Ok(false)
             }
         }
@@ -188,12 +189,12 @@ struct Connected {
 
 /// Connects, checks the host key and logs in.
 async fn connect(account: &FtpAccount, options: &TransferOptions) -> Result<Connected, String> {
-    let port = u16::try_from(account.port).ok().filter(|p| *p > 0).ok_or_else(|| format!("The port {} is not valid.", account.port))?;
+    let port = u16::try_from(account.port).ok().filter(|p| *p > 0).ok_or_else(|| tr(s::RemoteTransfer_Port_invalid).replace("{0}", &account.port.to_string()))?;
     check_account(account)?;
-    let user = account.username.as_deref().filter(|u| !u.trim().is_empty()).ok_or("The SFTP account has no user name.")?;
+    let user = account.username.as_deref().filter(|u| !u.trim().is_empty()).ok_or(tr(s::RemoteTransfer_No_user_name))?;
     if options.known_hosts.is_none() {
         // Before any connection: a host key is never accepted without being remembered.
-        return Err("The known hosts file is missing, so there is no place to remember the host key and the connection was refused.".into());
+        return Err(tr(s::RemoteTransfer_Known_hosts_missing).into());
     }
     let id = host_id(account.host(), port);
     let timeout = options.timeout;
@@ -202,7 +203,7 @@ async fn connect(account: &FtpAccount, options: &TransferOptions) -> Result<Conn
     let key = match account.keypath.as_deref().filter(|k| !k.trim().is_empty()) {
         Some(path) => {
             if !Path::new(path).exists() {
-                return Err(format!("The key file '{path}' was not found."));
+                return Err(tr(s::RemoteTransfer_Key_file_not_found).replace("{0}", path));
             }
             let pass = account.passphrase.as_deref().filter(|p| !p.is_empty());
             Some(russh::keys::load_secret_key(path, pass).map_err(|e| key_error(&e))?)
@@ -210,7 +211,7 @@ async fn connect(account: &FtpAccount, options: &TransferOptions) -> Result<Conn
         None => None,
     };
     if key.is_none() && account.password.as_deref().is_none_or(str::is_empty) {
-        return Err("The SFTP account does not contain valid authentication credentials.".into());
+        return Err(tr(s::RemoteTransfer_No_credentials).into());
     }
 
     // A host that is known must present a key of the kind remembered.
@@ -229,17 +230,17 @@ async fn connect(account: &FtpAccount, options: &TransferOptions) -> Result<Conn
     let handler = Client { id: id.clone(), store: options.known_hosts.clone(), outcome: outcome.clone() };
     let attempt = tokio::time::timeout(timeout, client::connect(config, (account.host(), port), handler)).await;
     let mut handle = match attempt {
-        Err(_) => return Err(format!("Connecting to {}:{port} timed out.", account.host())),
+        Err(_) => return Err(tr(s::RemoteTransfer_Connect_timed_out).replace("{0}", &format!("{}:{port}", account.host()))),
         Ok(Ok(h)) => h,
         Ok(Err(e)) => {
             let out = outcome.lock().unwrap();
             if let Some((was, now)) = &out.changed {
-                return Err(format!("The host key of {} has changed (remembered {was}, now {now}). The connection was refused: if the server was reinstalled, remove its line from the known hosts file.", account.host()));
+                return Err(tr(s::RemoteTransfer_Host_key_changed).replace("{0}", account.host()).replace("{1}", was).replace("{2}", now));
             }
             if let Some(p) = &out.problem {
                 return Err(p.clone());
             }
-            return Err(format!("Could not connect to {}:{port}: {e}", account.host()));
+            return Err(tr(s::RemoteTransfer_Connect_failed).replace("{0}", &format!("{}:{port}", account.host())).replace("{1}", &e.to_string()));
         }
     };
     let host_key = outcome.lock().unwrap().info.clone();
@@ -252,9 +253,9 @@ async fn connect(account: &FtpAccount, options: &TransferOptions) -> Result<Conn
         None => tokio::time::timeout(timeout, handle.authenticate_password(user, account.password.clone().unwrap_or_default())).await,
     };
     match authenticated {
-        Err(_) => Err("The login timed out.".into()),
-        Ok(Err(e)) => Err(format!("The login failed: {e}")),
-        Ok(Ok(r)) if !r.success() => Err("The server did not accept the login.".into()),
+        Err(_) => Err(tr(s::RemoteTransfer_Login_timed_out).into()),
+        Ok(Err(e)) => Err(tr(s::RemoteTransfer_Login_failed).replace("{0}", &e.to_string())),
+        Ok(Ok(r)) if !r.success() => Err(tr(s::RemoteTransfer_Login_rejected).into()),
         Ok(Ok(_)) => Ok(Connected { handle, host_key }),
     }
 }
@@ -285,21 +286,21 @@ impl SftpConnection {
 }
 
 async fn open_sftp(handle: &Handle<Client>, timeout: Duration) -> Result<SftpSession, String> {
-    let channel = handle.channel_open_session().await.map_err(|e| format!("The server refused a session: {e}"))?;
-    channel.request_subsystem(true, "sftp").await.map_err(|e| format!("The server has no SFTP subsystem: {e}"))?;
+    let channel = handle.channel_open_session().await.map_err(|e| tr(s::RemoteTransfer_No_session).replace("{0}", &e.to_string()))?;
+    channel.request_subsystem(true, "sftp").await.map_err(|e| tr(s::RemoteTransfer_No_sftp_subsystem).replace("{0}", &e.to_string()))?;
     let cfg = russh_sftp::client::Config { request_timeout_secs: timeout.as_secs().max(1), ..Default::default() };
-    SftpSession::new_with_config(channel.into_stream(), cfg).await.map_err(|e| format!("The SFTP session could not start: {e}"))
+    SftpSession::new_with_config(channel.into_stream(), cfg).await.map_err(|e| tr(s::RemoteTransfer_Session_not_started).replace("{0}", &e.to_string()))
 }
 
 /// What went wrong with a key file, without the key or the passphrase.
 fn key_error(e: &russh::keys::Error) -> String {
     use russh::keys::Error as E;
     match e {
-        E::UnsupportedKeyType { key_type_string, .. } => format!("The key type '{key_type_string}' is not supported."),
-        E::UnknownAlgorithm(_) => "The key uses an algorithm that is not supported.".into(),
-        E::KeyIsEncrypted => "The key is encrypted: enter its passphrase in the account's settings.".into(),
-        E::IO(_) => "The key file could not be read.".into(),
-        _ => "The key could not be used: check that the file is a private key (OpenSSH or PEM) and that the passphrase is right.".into(),
+        E::UnsupportedKeyType { key_type_string, .. } => tr(s::RemoteTransfer_Key_type_unsupported).replace("{0}", key_type_string),
+        E::UnknownAlgorithm(_) => tr(s::RemoteTransfer_Key_algorithm_unsupported).into(),
+        E::KeyIsEncrypted => tr(s::RemoteTransfer_Key_encrypted).into(),
+        E::IO(_) => tr(s::RemoteTransfer_Key_file_unreadable).into(),
+        _ => tr(s::RemoteTransfer_Key_unusable).into(),
     }
 }
 
@@ -325,20 +326,20 @@ impl SftpTransfer {
                         }
                     }
                 }
-                sftp.create(plan.remote_path.clone()).await.map_err(|e| format!("The file could not be created: {e}"))?
+                sftp.create(plan.remote_path.clone()).await.map_err(|e| tr(s::RemoteTransfer_File_not_created).replace("{0}", &e.to_string()))?
             }
-            Err(e) => return Err(format!("The file could not be created: {e}")),
+            Err(e) => return Err(tr(s::RemoteTransfer_File_not_created).replace("{0}", &e.to_string())),
         };
         let mut progress = ProgressManager::new(data.len() as u64, Instant::now());
         for chunk in data.chunks(crate::http::buffer_size()) {
             if job.is_cancelled() {
                 return Ok(());
             }
-            file.write_all(chunk).await.map_err(|e| format!("The upload failed: {e}"))?;
+            file.write_all(chunk).await.map_err(|e| tr(s::RemoteTransfer_Upload_failed).replace("{0}", &e.to_string()))?;
             progress.report(job, chunk.len() as u64);
         }
-        file.flush().await.map_err(|e| format!("The upload failed: {e}"))?;
-        file.close().await.map_err(|e| format!("The upload could not be completed: {e}"))?;
+        file.flush().await.map_err(|e| tr(s::RemoteTransfer_Upload_failed).replace("{0}", &e.to_string()))?;
+        file.close().await.map_err(|e| tr(s::RemoteTransfer_Upload_not_completed).replace("{0}", &e.to_string()))?;
         let _ = c.handle.disconnect(russh::Disconnect::ByApplication, "", "en").await;
         Ok(())
     }
