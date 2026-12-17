@@ -109,6 +109,13 @@ fn decode_rows(bytes: &[u8], format: Option<image::ImageFormat>, orient: bool, k
     // A TIFF with associated alpha stores premultiplied samples, which GDI+ keeps as they are.
     let premultiplied = format == Some(image::ImageFormat::Tiff) && tiff_alpha_is_associated(bytes);
     let mut decoder = reader.into_decoder().map_err(|e| e.to_string())?;
+    // `into_decoder` hands the limits to the decoder, but only `ImageReader::decode` reserves the image's own buffer
+    // against `max_alloc`: `from_decoder` allocates whatever the header claims (a damaged TIFF asked for 2 TB and
+    // aborted the app). The RGBA copy below needs four bytes a pixel too.
+    let (w, h) = decoder.dimensions();
+    if decoder.total_bytes() > MAX_DECODE_BYTES || u64::from(w) * u64::from(h) * 4 > MAX_DECODE_BYTES {
+        return Err("the image is too large to decode".into());
+    }
     let orientation = if orient { decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms) } else { image::metadata::Orientation::NoTransforms };
     let mut image = image::DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
     if let Some(keep) = keep_rows {
