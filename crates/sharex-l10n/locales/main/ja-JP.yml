@@ -6,7 +6,6 @@ main:
   AboutWindow_Links: "リンク"
   AboutWindow_MicrosoftStoreBuild: "Microsoft Store ビルド"
   AboutWindow_NewVersionAvailable: "新しいバージョンの ShareX を利用できます"
-  AboutWindow_PreviewUpdateEffect: "再起動エフェクトをプレビュー"
   AboutWindow_PrivacyPolicy: "プライバシーポリシー"
   AboutWindow_ProjectPage: "プロジェクトページ"
   AboutWindow_SteamBuild: "Steam ビルド"

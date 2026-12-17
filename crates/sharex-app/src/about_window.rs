@@ -187,50 +187,8 @@ impl AboutWindow {
                 .child(sharex_ui::progress::indeterminate_bar(self.opened.elapsed(), 4.0, p, window))
                 .child(text(tr(m::AboutWindow_CheckingForUpdates)))
                 .into_any_element(),
-            UpdateStatus::UpToDate | UpdateStatus::Failed => {
-                let status_label = if matches!(self.update, UpdateStatus::UpToDate) {
-                    tr(m::AboutWindow_UpToDate)
-                } else {
-                    tr(m::AboutWindow_UpdateCheckFailed)
-                };
-                let scale = window.scale_factor();
-                div()
-                    .w_full()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap(px(6.0))
-                    .child(text(status_label))
-                    .child(
-                        div()
-                            .id("about-preview-restart-fx")
-                            .text_font(theme.content_font_family)
-                            .line_height(px(sharex_ui::layout_round::round_up(
-                                LINK_FONT_SIZE * theme.content_line_height,
-                                scale,
-                            )))
-                            .text_size(px(LINK_FONT_SIZE))
-                            .font_weight(FontWeight::NORMAL)
-                            .text_color(hsla(p.link))
-                            .scaled_border(1.0)
-                            .border_color(gpui::transparent_black())
-                            .underline()
-                            .cursor_pointer()
-                            .on_click(cx.listener(|_, _, window, cx| {
-                                cx.global_mut::<OpenAboutWindow>().0 = None;
-                                window.remove_window();
-                                crate::update_fx::play_restart_sweep(
-                                    tr(m::UpdateMessageWindow_RestartToUpdate).into(),
-                                    true,
-                                    |_| {},
-                                    cx,
-                                );
-                            }))
-                            .map(|d| sharex_ui::focus::tab_stop(d, true, &theme.palette))
-                            .child(tr(m::AboutWindow_PreviewUpdateEffect)),
-                    )
-                    .into_any_element()
-            }
+            UpdateStatus::UpToDate => text(tr(m::AboutWindow_UpToDate)).into_any_element(),
+            UpdateStatus::Failed => text(tr(m::AboutWindow_UpdateCheckFailed)).into_any_element(),
             UpdateStatus::Available(release) => {
                 let release = release.clone();
                 // The line rounded as the section links' is ([`Self::sections_view`]), and the 1px transparent border scaled.

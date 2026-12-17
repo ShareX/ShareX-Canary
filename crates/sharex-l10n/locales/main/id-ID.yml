@@ -6,7 +6,6 @@ main:
   AboutWindow_Links: "Tautan"
   AboutWindow_MicrosoftStoreBuild: "Versi Microsoft Store"
   AboutWindow_NewVersionAvailable: "Versi ShareX yang lebih baru tersedia"
-  AboutWindow_PreviewUpdateEffect: "Pratinjau efek mulai ulang"
   AboutWindow_PrivacyPolicy: "Kebijakan privasi"
   AboutWindow_ProjectPage: "Halaman proyek"
   AboutWindow_SteamBuild: "Versi Steam"
