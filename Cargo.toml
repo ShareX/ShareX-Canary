@@ -174,7 +174,7 @@ opt-level = 0
 [profile.ci.package.sharex-photo-editor]
 opt-level = 0
 
-# Fast optimized build without cross-crate LTO, for day-to-day local deploys (AGENTS.md rule 11) and perf testing.
+# Fast optimized build without cross-crate LTO, for day-to-day local deploys and perf testing.
 [profile.release-fast]
 inherits = "release"
 lto = false

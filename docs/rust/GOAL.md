@@ -44,7 +44,7 @@ It must be:
 
 | Need | Where |
 |---|---|
-| Parity checklist and tasks | [FEATURES.md](FEATURES.md) (status per feature; per-platform columns are still to add) |
+| Parity checklist and tasks | [FEATURES.md](FEATURES.md) (status per feature and platform) |
 | Who is doing what | [STATUS.md](STATUS.md) |
 | Architecture, platforms, dependencies | [ARCHITECTURE.md](ARCHITECTURE.md), [PLATFORMS.md](PLATFORMS.md), [DEPENDENCIES.md](DEPENDENCIES.md) |
 | Decisions and their reasons (what a decision record is for) | `sharex-planning`: `decisions/README.md` and the R-specs |

@@ -138,7 +138,7 @@ jobs:
       - name: Check third-party notices can be written
         if: runner.os == 'Linux'
         run: python3 scripts/third-party-notices.py --check
-      # AGENTS.md §4: every chosen difference from the C# app has a complete row whose test exists.
+      # Every chosen difference from the C# app has a complete row whose test exists.
       - name: Check DIFFERENCES.md
         if: runner.os == 'Linux'
         run: bash scripts/check-differences.sh

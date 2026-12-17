@@ -23,7 +23,7 @@ jobs:
           days-before-pr-close: 7
           stale-issue-label: "Stale"
           stale-pr-label: "Stale"
-          # The work list (AGENTS.md §5): tracked tasks stay open however long they wait.
+          # Issues are the work list: tracked tasks stay open however long they wait.
           exempt-issue-labels: "bug,enhancement,like-for-like,spec-gap,blocked,later"
           exempt-pr-labels: "blocked"
           operations-per-run: 100

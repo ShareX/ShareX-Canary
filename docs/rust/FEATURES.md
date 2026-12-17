@@ -8,7 +8,7 @@ and works as the Notes describe) · **Partial** (what is missing is listed) · *
 (written, but not yet run on that platform) · **Deferred** (written, but not run during development on purpose: the
 uploader checks, which need live accounts and outside services; they get picked up outside of development, and what was
 run so far stays in the cell). A platform column only says Done after the feature was run and works
-there (AGENTS.md §5); until then it says Not checked. Visual parity with the C# app (GOAL.md) is still tracked
+there; until then it says Not checked. Visual parity with the C# app (GOAL.md) is still tracked
 per row: a Done cell that was not compared on screen with the reference says so. Task rows in the Main application
 section link to their GitHub issue.
 

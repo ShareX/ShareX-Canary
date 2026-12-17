@@ -35,7 +35,7 @@ touched. States: `not started`, `in progress`, `working`, `checked` (compared ag
 
 From the Windows, Linux and macOS columns of [FEATURES.md](FEATURES.md), up to 228 rows per platform (n/a, Not planned and Deferred left out).
 **Verified** counts Done as 1 and Partial as a half: a platform only says Done after the feature was run and works on
-it (AGENTS.md §5). **Built** also counts Not checked, which is code that exists but has not been run on that
+it. **Built** also counts Not checked, which is code that exists but has not been run on that
 platform yet. **Deferred** cells are the uploader checks, which need live accounts and outside services: they are not
 run during development and get picked up outside of it (10 Dec 2026), so they are counted on their own and left out of
 the percentages. Regenerate the rows with `scripts/feature-completion.py` and update the date when you change FEATURES.md.
@@ -53,5 +53,4 @@ Hyprland, and FEATURES.md notes which rows were compared with the reference. Lin
 3 Dec 2026; not compared with C#" were run end to end in an isolated headless sway session (Wayland, XWayland on); they
 count as Done, and the note stays until they are compared on screen with the C# cross-platform app.
 
-The specialists here are those of `AGENTS.md` §3: areas are specialties, not gates (rule 5), so anyone may work in any
-area.
+Areas are specialties, not gates: anyone may work in any area.
