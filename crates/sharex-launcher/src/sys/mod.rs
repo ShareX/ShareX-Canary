@@ -31,6 +31,12 @@ pub fn restrict_dll_search_path() {
     platform::restrict_dll_search_path();
 }
 
+/// Takes the console of the terminal that started the launcher, so that the program can print there.
+#[cfg(windows)]
+pub fn attach_parent_console() {
+    platform::attach_parent_console();
+}
+
 /// Starts a program, waits for it and gives the code it ended with.
 pub fn run(program: &Path, arguments: &[String], folder: &Path, environment: &[(String, String)]) -> Result<i32> {
     platform::run(program, arguments, folder, environment)
