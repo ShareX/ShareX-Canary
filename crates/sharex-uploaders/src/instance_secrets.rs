@@ -11,6 +11,7 @@ use crate::oauth::secrets::{SecretError, SecretStore};
 use crate::oauth::{OAuth2Info, OAuth2Token, OAuthInfo};
 use serde_json::Value;
 use std::collections::BTreeMap;
+use sharex_l10n::{tr, uploaders as s};
 
 /// Setting names that hold a credential, matched at any depth of an instance's settings.
 pub const SECRET_KEYS: &[&str] = &[
@@ -531,12 +532,12 @@ pub fn try_apply_instance_to_config_with_secrets(
     let secrets = match (instance.secret_ref.as_deref(), store) {
         (None, _) => BTreeMap::new(),
         (Some(_), None) => {
-            return Err(format!("The credentials of '{}' are in a secure store that is not available.", instance.name));
+            return Err(tr(s::DestinationInstance_Store_unavailable).replace("{0}", &instance.name));
         }
         (Some(key), Some(store)) => match store.get(key) {
-            Ok(Some(_)) => load_instance_secrets(store, Some(key)).map_err(|e| format!("The credentials of '{}' could not be read: {e}", instance.name))?,
-            Ok(None) => return Err(format!("The credentials of '{}' are missing from the secure store.", instance.name)),
-            Err(e) => return Err(format!("The credentials of '{}' could not be read: {e}", instance.name)),
+            Ok(Some(_)) => load_instance_secrets(store, Some(key)).map_err(|e| tr(s::DestinationInstance_Credentials_unreadable).replace("{0}", &instance.name).replace("{1}", &e.to_string()))?,
+            Ok(None) => return Err(tr(s::DestinationInstance_Credentials_missing).replace("{0}", &instance.name)),
+            Err(e) => return Err(tr(s::DestinationInstance_Credentials_unreadable).replace("{0}", &instance.name).replace("{1}", &e.to_string())),
         },
     };
     let mut inst = instance.clone();

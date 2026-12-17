@@ -22,6 +22,7 @@ use base64::Engine as _;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
+use sharex_l10n::{tr, uploaders as s};
 
 /// The tag `DPAPIEncryptedStringValueProvider` puts before the base64 of the encrypted value.
 pub const PREFIX: &str = "$DPAPIEncrypted$";
@@ -1379,14 +1380,12 @@ pub fn refusal(config: &UploadersConfig, destination: &str) -> Option<String> {
     pending.retain(|p| value.pointer(p).and_then(Value::as_str).is_some_and(str::is_empty));
     let pointer = blob.as_deref().or(pending.first().copied())?;
     let field = split_pointer(pointer).map_or_else(String::new, |(_, last)| last);
-    Some(format!(
-        "The saved {field} of this destination was stored encrypted by ShareX and cannot be read here. Enter it again in the destination settings."
-    ))
+    Some(tr(s::LegacySecrets_Field_encrypted).replace("{0}", &field))
 }
 
 /// [`refusal`] as a failed upload.
 pub(crate) fn refuse(config: &UploadersConfig, destination: &str) -> Option<crate::UploadResult> {
-    refusal(config, destination).map(|m| crate::UploadResult::error(format!("{m} Nothing was sent.")))
+    refusal(config, destination).map(|m| crate::UploadResult::error(tr(s::LegacySecrets_Nothing_sent).replace("{0}", &m)))
 }
 
 #[cfg(test)]
