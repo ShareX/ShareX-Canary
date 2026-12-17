@@ -180,14 +180,14 @@ impl CustomizeModel {
         for item in &self.items {
             for hotkey in item.hotkeys() {
                 if Hotkey::parse(hotkey).is_none() {
-                    return Some(tr(s::ToolbarCustomizationDialogView_InvalidHotkey).replace("{0}", &tr(item.name)));
+                    return Some(tr(s::ToolbarCustomizationDialogView_InvalidHotkey).replace("{0}", tr(item.name)));
                 }
                 let normalized = normalize_hotkey(hotkey);
                 if let Some((_, other)) = used.iter().find(|(h, other)| h.eq_ignore_ascii_case(&normalized) && other.id != item.id) {
                     return Some(
                         tr(s::ToolbarCustomizationDialogView_DuplicateHotkey)
-                            .replace("{0}", &tr(item.name))
-                            .replace("{1}", &tr(other.name))
+                            .replace("{0}", tr(item.name))
+                            .replace("{1}", tr(other.name))
                             .replace("{2}", &sharex_ui::keys::shortcut_text(&normalized)),
                     );
                 }

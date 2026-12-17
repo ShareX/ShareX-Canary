@@ -231,7 +231,7 @@ fn migration_maps_only_the_three_file_type_destinations_of_a_hotkey() {
     assert_ne!(app.default_task_settings.url_sharing_service_destination, hk7.url_sharing_service_destination);
     assert!(!hk7.use_default_after_upload_job);
     assert_eq!(
-        serde_json::to_value(&hk7.after_upload_job).unwrap(),
+        serde_json::to_value(hk7.after_upload_job).unwrap(),
         Value::String("UseURLShortener, CopyURLToClipboard".into())
     );
     assert!(hk7.override_ftp);

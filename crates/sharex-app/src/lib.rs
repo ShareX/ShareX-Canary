@@ -231,7 +231,7 @@ pub struct NativeMessagingInput {
 
 impl NativeMessagingInput {
     pub fn from_json(text: &str) -> anyhow::Result<Self> {
-        let v: serde_json::Value = serde_json::from_str(sharex_core::settings::strip_bom(&text))?;
+        let v: serde_json::Value = serde_json::from_str(sharex_core::settings::strip_bom(text))?;
         let obj = v.as_object().ok_or_else(|| anyhow::anyhow!("NativeMessagingInput must be a JSON object"))?;
         let field = |name: &str| obj.get(name).or_else(|| obj.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v));
         let get_str = |name: &str| field(name).and_then(|v| v.as_str()).unwrap_or_default().to_string();

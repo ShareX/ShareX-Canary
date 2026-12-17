@@ -132,7 +132,7 @@ pub fn text_area_box(
             let room = move || crate::text_menu::beside_text(div().flex_1().flex_basis(px(0.0)).mx(inset).when(enabled, |d| d.cursor_text()));
             let bars = cx.try_global::<CentredBars>().and_then(|b| b.0.get(&state.entity_id()).cloned());
             // The last frame's overflow: the bar's own row while it always stays expanded.
-            let overflows = bars.as_ref().is_some_and(|b| b.borrow().as_ref().is_some_and(|c| Sideways::overflows(c)));
+            let overflows = bars.as_ref().is_some_and(|b| b.borrow().as_ref().is_some_and(Sideways::overflows));
             let reserved = crate::scroll_bar::reserved_space(crate::Theme::get(cx).always_expand_scroll_bars, overflows);
             let wheel_state = state.clone();
             let wheel_bars = bars.clone();

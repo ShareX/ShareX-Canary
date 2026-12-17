@@ -2543,7 +2543,7 @@ mod tests {
         let outputs = convert_images(
             [&first, &missing, &broken, &second],
             &ConvertOptions::default(), // The view model's default: PNG, Automatic bit depth.
-            &default_output_folder(&first), // AddFiles' rule: output lands in the sources' folder.
+            default_output_folder(&first), // AddFiles' rule: output lands in the sources' folder.
             DEFAULT_OUTPUT_FILE_NAME,
         )
         .unwrap();

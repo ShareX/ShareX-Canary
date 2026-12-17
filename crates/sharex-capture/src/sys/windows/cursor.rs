@@ -115,7 +115,7 @@ unsafe fn draw(icon: HICON, w: i32, h: i32, background: impl Fn(i32, i32) -> [u8
         bi.bmiHeader.biHeight = -h;
         bi.bmiHeader.biPlanes = 1;
         bi.bmiHeader.biBitCount = 32;
-        bi.bmiHeader.biCompression = BI_RGB as u32;
+        bi.bmiHeader.biCompression = BI_RGB;
         let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
         let dib = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
         if dib.is_null() || bits.is_null() {

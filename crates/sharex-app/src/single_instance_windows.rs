@@ -100,7 +100,7 @@ fn two_requests_in_one_turn_open_one_window() {
 #[test]
 fn one_request_opens_one_window() {
     for (name, show) in windows() {
-        assert_eq!(opened_by(name, move |cx| show(cx)), 1, "{name}");
+        assert_eq!(opened_by(name, show), 1, "{name}");
     }
 }
 
@@ -130,7 +130,7 @@ fn a_failed_open_is_tried_again_by_the_next_request() {
                 show(cx);
                 cx.spawn(async move |cx| {
                     turns(20).await;
-                    cx.update(|cx| show(cx));
+                    cx.update(&show);
                 })
                 .detach();
             }),

@@ -364,7 +364,7 @@ impl BeforeUploadWindow {
             .items_center()
             .gap(px(10.0))
             .child(
-                crate::tool_style::header_icon_tile(i::UPLOAD, &p),
+                crate::tool_style::header_icon_tile(i::UPLOAD, p),
             )
             .child(
                 div()

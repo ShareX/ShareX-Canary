@@ -153,7 +153,7 @@ pub fn slider(
             .border_color(hsla(SLIDER_THUMB_RING))
             .bg(hsla(SLIDER_THUMB)),
     );
-    let element = div()
+    div()
         .id(id)
         .track_focus(focus)
         .relative()
@@ -212,8 +212,7 @@ pub fn slider(
         .on_key_down(key)
         // The focus adorner while the keyboard focused it; Enter goes on to the dialog's default button, as the
         // slider doesn't take it.
-        .child(sharex_ui::focus::adorner_for(focus, &p));
-    element
+        .child(sharex_ui::focus::adorner_for(focus, &p))
 }
 
 /// `TextBox` in the editor theme around an input: a #262626 field with a 1px #454545 border (#5C5C5C under the

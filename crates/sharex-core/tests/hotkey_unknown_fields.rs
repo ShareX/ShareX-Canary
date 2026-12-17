@@ -111,7 +111,7 @@ fn hotkeys_without_unknown_fields_have_no_other_key() {
     assert_no_other_key(&serde_json::to_value(&config).unwrap());
 
     // Defaults and API-built hotkeys serialize clean as well.
-    assert_no_other_key(&serde_json::to_value(&HotkeysConfig::default()).unwrap());
+    assert_no_other_key(&serde_json::to_value(HotkeysConfig::default()).unwrap());
     let hotkey = HotkeySettings::new(
         HotkeyType::RectangleRegion,
         InputKey::new(InputKey::PRINT_SCREEN, true, false, false),

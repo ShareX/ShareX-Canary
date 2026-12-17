@@ -436,7 +436,7 @@ impl AfterUploadWindow {
             .items_center()
             .gap(px(10.0))
             .child(
-                crate::tool_style::header_icon_tile(i::CIRCLE_CHECK, &p),
+                crate::tool_style::header_icon_tile(i::CIRCLE_CHECK, p),
             )
             .child(
                 div()

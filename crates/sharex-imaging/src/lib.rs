@@ -103,7 +103,7 @@ pub fn convert_icc_to_srgb(image: &mut RgbaImage, icc_profile: &[u8]) {
 /// The format for a file extension, PNG when unknown.
 pub fn format_for(path: &Path) -> ImageFormat {
     path.extension()
-        .and_then(|e| ImageFormat::from_extension(e))
+        .and_then(ImageFormat::from_extension)
         .unwrap_or(ImageFormat::Png)
 }
 

@@ -45,7 +45,7 @@ impl CurrentUserRegistry {
 
 impl Registry for CurrentUserRegistry {
     fn get_string(&self, path: &str, name: Option<&str>) -> Option<String> {
-        let path = wide(&self.full(path));
+        let path = wide(self.full(path));
         let name = name.map(wide);
         let name_ptr = name.as_ref().map_or(std::ptr::null(), |n| n.as_ptr());
         // `RegistryKey.GetValue` returns strings, with `REG_EXPAND_SZ` expanded, and nothing for other types.
@@ -69,7 +69,7 @@ impl Registry for CurrentUserRegistry {
     }
 
     fn set_string(&mut self, path: &str, name: Option<&str>, value: &str) -> std::io::Result<()> {
-        let path = wide(&self.full(path));
+        let path = wide(self.full(path));
         let mut key: HKEY = std::ptr::null_mut();
         check(unsafe {
             RegCreateKeyExW(
@@ -94,7 +94,7 @@ impl Registry for CurrentUserRegistry {
     }
 
     fn delete_tree(&mut self, path: &str) -> std::io::Result<()> {
-        let path = wide(&self.full(path));
+        let path = wide(self.full(path));
         match unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, path.as_ptr()) } {
             ERROR_FILE_NOT_FOUND => Ok(()),
             status => check(status),
