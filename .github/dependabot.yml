@@ -37,6 +37,10 @@ updates:
       # with `image`, by hand.
       - dependency-name: moxcms
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # Kept at the version GPUI, arboard and global-hotkey build, so it adds no second copy (docs/rust/DEPENDENCIES.md,
+      # `x11rb`). It moves with them, by hand.
+      - dependency-name: x11rb
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   # The workflows pin every action by commit, which only moves when something moves it: one PR a month for all of them.
   - package-ecosystem: github-actions
     directory: /
