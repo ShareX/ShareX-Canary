@@ -318,6 +318,7 @@ image_effects:
   ImageEffectsConfirmationWindow_Title: "ShareX - Confirmare"
   ImageEffectsConfirmationWindow_Yes: "Da"
   ImageEffectsWindow_Add_effect: "Adăugați efect"
+  ImageEffectsWindow_Apply_failed: "Aplicarea efectelor a eșuat."
   ImageEffectsWindow_Cancel: "Anulare"
   ImageEffectsWindow_Clear_confirmation: "Ștergeți toate efectele din presetarea selectată?"
   ImageEffectsWindow_Clear_effects: "Golește Efecte"

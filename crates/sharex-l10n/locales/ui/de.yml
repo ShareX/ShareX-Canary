@@ -1,4 +1,7 @@
 ui:
+  FileDialog_Open_file: "Datei öffnen"
+  FileDialog_Open_folder: "Ordner öffnen"
+  FileDialog_Save_file: "Datei speichern"
   MessageBox_Abort: "Abbrechen"
   MessageBox_Cancel: "Abbrechen"
   MessageBox_Continue: "Fortfahren"

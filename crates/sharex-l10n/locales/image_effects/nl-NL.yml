@@ -318,6 +318,7 @@ image_effects:
   ImageEffectsConfirmationWindow_Title: "ShareX - Bevestiging"
   ImageEffectsConfirmationWindow_Yes: "Ja"
   ImageEffectsWindow_Add_effect: "Effect toevoegen"
+  ImageEffectsWindow_Apply_failed: "Het toepassen van de effecten is mislukt."
   ImageEffectsWindow_Cancel: "Annuleren"
   ImageEffectsWindow_Clear_confirmation: "Alle effecten uit de geselecteerde voorinstelling wissen?"
   ImageEffectsWindow_Clear_effects: "Wissen Effecten"

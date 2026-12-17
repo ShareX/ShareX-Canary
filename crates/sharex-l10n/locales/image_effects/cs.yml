@@ -318,6 +318,7 @@ image_effects:
   ImageEffectsConfirmationWindow_Title: "ShareX – Potvrzení"
   ImageEffectsConfirmationWindow_Yes: "Ano"
   ImageEffectsWindow_Add_effect: "Přidat efekt"
+  ImageEffectsWindow_Apply_failed: "Použití efektů se nezdařilo."
   ImageEffectsWindow_Cancel: "Zrušit"
   ImageEffectsWindow_Clear_confirmation: "Vymazat všechny efekty z vybrané předvolby?"
   ImageEffectsWindow_Clear_effects: "Vymazat efekty"

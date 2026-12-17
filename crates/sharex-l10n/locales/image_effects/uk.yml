@@ -318,6 +318,7 @@ image_effects:
   ImageEffectsConfirmationWindow_Title: "ShareX — Підтвердження"
   ImageEffectsConfirmationWindow_Yes: "Так"
   ImageEffectsWindow_Add_effect: "Додати ефект"
+  ImageEffectsWindow_Apply_failed: "Не вдалося застосувати ефекти."
   ImageEffectsWindow_Cancel: "Скасувати"
   ImageEffectsWindow_Clear_confirmation: "Видалити всі ефекти з вибраного попереднього налаштування?"
   ImageEffectsWindow_Clear_effects: "Очистити Ефекти"

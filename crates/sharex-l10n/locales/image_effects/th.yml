@@ -318,6 +318,7 @@ image_effects:
   ImageEffectsConfirmationWindow_Title: "ShareX - การยืนยัน"
   ImageEffectsConfirmationWindow_Yes: "ใช่"
   ImageEffectsWindow_Add_effect: "เพิ่ม เอฟเฟกต์"
+  ImageEffectsWindow_Apply_failed: "ใช้เอฟเฟกต์ไม่สำเร็จ"
   ImageEffectsWindow_Cancel: "ยกเลิก"
   ImageEffectsWindow_Clear_confirmation: "ล้างเอฟเฟกต์ทั้งหมดจากค่าที่ตั้งไว้ที่เลือกหรือไม่"
   ImageEffectsWindow_Clear_effects: "ล้างเอฟเฟกต์"

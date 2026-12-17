@@ -635,7 +635,7 @@ impl ImageEffectsWindow {
                         this.set_preview(Some(preview), window);
                     }
                     // `ApplyEffects` returned null, or an effect failed: the old preview stays, with why.
-                    None => this.error = "Applying the effects failed.".into(),
+                    None => this.error = tr(s::ImageEffectsWindow_Apply_failed).into(),
                 }
                 cx.notify();
             });

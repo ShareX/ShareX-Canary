@@ -318,6 +318,7 @@ image_effects:
   ImageEffectsConfirmationWindow_Title: "ShareX - पुष्टि"
   ImageEffectsConfirmationWindow_Yes: "हाँ"
   ImageEffectsWindow_Add_effect: "प्रभाव जोड़ें"
+  ImageEffectsWindow_Apply_failed: "प्रभाव लागू करना विफल रहा।"
   ImageEffectsWindow_Cancel: "रद्द करें"
   ImageEffectsWindow_Clear_confirmation: "चुने गए प्रीसेट से सभी प्रभाव साफ़ करें?"
   ImageEffectsWindow_Clear_effects: "प्रभाव साफ़ करें"

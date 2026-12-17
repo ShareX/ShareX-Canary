@@ -350,7 +350,7 @@ pub fn set(homes: &Homes, exe: &Path, labels: &Labels, action: Action, on: bool,
             continue;
         }
         if manager == Manager::Nemo && exe_text.contains('%') {
-            errors.push("Nemo cannot start an executable whose path contains a percent sign.".to_string());
+            errors.push(sharex_l10n::tr(sharex_l10n::main::IntegrationHelpers_NemoPercentSign).to_string());
             continue;
         }
         let path = dir.join(manager.file_name(action, label));
@@ -360,7 +360,7 @@ pub fn set(homes: &Homes, exe: &Path, labels: &Labels, action: Action, on: bool,
         }
     }
     if on && written == 0 && errors.is_empty() {
-        errors.push("No supported file manager found (Dolphin, Nemo, Nautilus, Thunar or Caja).".into());
+        errors.push(sharex_l10n::tr(sharex_l10n::main::IntegrationHelpers_NoFileManagerFound).into());
     }
     if errors.is_empty() { Ok(()) } else { Err(errors.join("\n")) }
 }

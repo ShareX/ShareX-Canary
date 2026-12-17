@@ -318,6 +318,7 @@ image_effects:
   ImageEffectsConfirmationWindow_Title: "ShareX - Onay"
   ImageEffectsConfirmationWindow_Yes: "Evet"
   ImageEffectsWindow_Add_effect: "Efekt ekle"
+  ImageEffectsWindow_Apply_failed: "Efektler uygulanamadı."
   ImageEffectsWindow_Cancel: "İptal"
   ImageEffectsWindow_Clear_confirmation: "Seçili ön ayardaki tüm efektler temizlensin mi?"
   ImageEffectsWindow_Clear_effects: "Temizle Efektler"

@@ -318,6 +318,7 @@ image_effects:
   ImageEffectsConfirmationWindow_Title: "ShareX - 确认"
   ImageEffectsConfirmationWindow_Yes: "是"
   ImageEffectsWindow_Add_effect: "添加效果"
+  ImageEffectsWindow_Apply_failed: "应用效果失败。"
   ImageEffectsWindow_Cancel: "取消"
   ImageEffectsWindow_Clear_confirmation: "清除所选预设中的所有效果？"
   ImageEffectsWindow_Clear_effects: "清空效果"

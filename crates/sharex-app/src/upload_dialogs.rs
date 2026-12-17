@@ -1590,7 +1590,7 @@ impl PromptDialog {
             PromptBody::Select(_) => (i::CLIPBOARD_LIST, tr(u::ParserSelectWindow_ShareX_Select).into()),
             PromptBody::OutputBox { title, .. } => (i::TERMINAL, output_box_display_title(title).to_string().into()),
             PromptBody::Email { .. } => (i::EDIT, tr(u::EmailWindow_ShareX_Send_email).into()),
-            PromptBody::PickInstance(_) => (i::UPLOAD, "Choose destination".into()),
+            PromptBody::PickInstance(_) => (i::UPLOAD, tr(m::InstancePickerWindow_ChooseDestination).into()),
             PromptBody::YouTube { .. } => (i::UPLOAD, tr(u::YouTubeVideoOptionsWindow_ShareX_YouTube_video_options).into()),
         };
         div()
@@ -1977,7 +1977,7 @@ impl PromptDialog {
                 row = row
                     .child(div().flex_1())
                     .child(content_text(dialog_button("cancel", tr(h::MyMessageBox_MyMessageBox_Cancel), 96.0, false, true, p)).on_click(cx.listener(|this, _, window, cx| this.cancel(window, cx))))
-                    .child(content_text(dialog_button("upload-selected", "Upload to selected", 96.0, true, enabled, p)).when(enabled, |b| b.on_click(cx.listener(|this, _, window, cx| this.submit(window, cx)))));
+                    .child(content_text(dialog_button("upload-selected", tr(m::InstancePickerWindow_UploadToSelected), 96.0, true, enabled, p)).when(enabled, |b| b.on_click(cx.listener(|this, _, window, cx| this.submit(window, cx)))));
             }
             PromptBody::OutputBox { text, .. } => {
                 // `OutputBoxWindow.axaml`: Copy all (`Button.compact`) left, Close (primary, `IsDefault` and `IsCancel`)

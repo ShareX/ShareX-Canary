@@ -83,9 +83,10 @@ pub fn target_manifests(home: &Path, layout: Layout, browser: Browser) -> Vec<Pa
 
 /// The error turning on shows when none of the browsers is there (macOS only: Linux always has a manifest to write).
 pub fn not_installed(browser: Browser) -> &'static str {
+    use sharex_l10n::{main as m, tr};
     match browser {
-        Browser::Chrome => "Google Chrome, Chromium, Brave or Microsoft Edge was not found for this user. Open the browser once, then try again.",
-        Browser::Firefox => "Firefox was not found for this user. Open Firefox once, then try again.",
+        Browser::Chrome => tr(m::IntegrationHelpers_ChromeNotFound),
+        Browser::Firefox => tr(m::IntegrationHelpers_FirefoxNotFound),
     }
 }
 

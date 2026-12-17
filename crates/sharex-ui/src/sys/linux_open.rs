@@ -34,8 +34,8 @@ pub(crate) fn prompt_for_paths(options: OpenOptions, cx: &gpui::App) -> OpenRece
 fn title(options: &OpenOptions) -> &str {
     match options.title.as_deref() {
         Some(title) if !title.is_empty() => title,
-        _ if options.folders => "Open Folder",
-        _ => "Open File",
+        _ if options.folders => sharex_l10n::tr(sharex_l10n::ui::FileDialog_Open_folder),
+        _ => sharex_l10n::tr(sharex_l10n::ui::FileDialog_Open_file),
     }
 }
 

@@ -318,6 +318,7 @@ image_effects:
   ImageEffectsConfirmationWindow_Title: "ShareX – Megerősítés"
   ImageEffectsConfirmationWindow_Yes: "Igen"
   ImageEffectsWindow_Add_effect: "Effektus hozzáadása"
+  ImageEffectsWindow_Apply_failed: "Az effektusok alkalmazása sikertelen volt."
   ImageEffectsWindow_Cancel: "Mégse"
   ImageEffectsWindow_Clear_confirmation: "Törli az összes effektust a kijelölt előbeállításból?"
   ImageEffectsWindow_Clear_effects: "Törlés Effektusok"

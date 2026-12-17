@@ -60,9 +60,6 @@ impl Global for OpenWindow {}
 const WIDTH: f32 = 680.0;
 const MIN_WIDTH: f32 = 620.0;
 
-/// The Wayland snippet button's text (Linux only, not in the C# app).
-const SNIPPET_LABEL: &str = "Snippet";
-
 /// The width `FitMinWidthToToolbar` gives the window for a toolbar whose text buttons' labels are `labels` wide:
 /// `Math.Ceiling(Toolbar.DesiredSize.Width + ContentGrid.Margin.Left + ContentGrid.Margin.Right)`.
 ///
@@ -95,7 +92,7 @@ fn toolbar_min_width(cx: &App) -> f32 {
         tr(m::HotkeySettingsWindow_ResetWithEllipsis),
     ];
     if crate::hotkeys::wayland_snippet_context(cx).is_some() {
-        labels.push(SNIPPET_LABEL);
+        labels.push(tr(m::HotkeySettingsWindow_Snippet));
     }
     let widths: Vec<f32> = labels.iter().map(|l| shaper.width(l, &font, 13.0)).collect();
     toolbar_required_width(&widths)
@@ -552,12 +549,12 @@ impl Render for HotkeySettingsWindow {
             .child(div().flex_1())
             .when(wayland_snippet.is_some(), |d| {
                 d.child(
-                    self.toolbar_button("compositor-snippet", i::CODE, SNIPPET_LABEL, true, cx, |v, cx| {
+                    self.toolbar_button("compositor-snippet", i::CODE, tr(m::HotkeySettingsWindow_Snippet), true, cx, |v, cx| {
                         v.show_snippet = !v.show_snippet;
                         v.snippet_copied = false;
                         cx.notify();
                     })
-                    .button_tip("Compositor hotkey snippet"),
+                    .button_tip(tr(m::HotkeySettingsWindow_CompositorHotkeySnippet)),
                 )
             })
             .child(self.toolbar_button("reset", i::RESET, tr(m::HotkeySettingsWindow_ResetWithEllipsis), true, cx, |v, cx| {
@@ -891,10 +888,10 @@ impl Render for HotkeySettingsWindow {
                                     div()
                                         .flex_1()
                                         .font_weight(FontWeight::NORMAL)
-                                        .child(format!("Global shortcuts use compositor bindings on {}.", ctx.compositor.name())),
+                                        .child(tr(m::HotkeySettingsWindow_GlobalShortcutsUseCompositorBindings).replace("{0}", ctx.compositor.name())),
                                 )
                                 .child(
-                                    sharex_ui::form::compact_button("banner-compositor-snippet", "Compositor snippet", true, &p, move |_, cx| {
+                                    sharex_ui::form::compact_button("banner-compositor-snippet", tr(m::HotkeySettingsWindow_CompositorSnippet), true, &p, move |_, cx| {
                                         e.update(cx, |v, cx| {
                                             v.show_snippet = true;
                                             v.snippet_copied = false;
@@ -990,13 +987,13 @@ impl Render for HotkeySettingsWindow {
                     sharex_session::Compositor::Unknown => "Wayland",
                     other => other.name(),
                 };
-                let title = format!("Compositor hotkey snippet ({compositor_label})");
+                let title = tr(m::HotkeySettingsWindow_CompositorHotkeySnippetFor).replace("{0}", compositor_label);
                 let snippet_scroll = sharex_ui::focus::keyed_scroll("hotkey-snippet", window, cx);
                 let e_copy = cx.entity();
                 let e_close = cx.entity();
                 let mut footer = div().flex().items_center().justify_end().gap(px(8.0));
                 if self.snippet_copied {
-                    footer = footer.child(div().text_size(px(12.0)).font_weight(FontWeight::NORMAL).text_color(hsla(p.text_secondary)).child("Copied"));
+                    footer = footer.child(div().text_size(px(12.0)).font_weight(FontWeight::NORMAL).text_color(hsla(p.text_secondary)).child(tr(m::HotkeySettingsWindow_Copied)));
                 }
                 d.child(
                     sharex_ui::focus::modal_scope(div()).absolute().inset_0().bg(hsla(p.overlay_modal)).flex().items_center().justify_center().child(
@@ -1025,7 +1022,7 @@ impl Render for HotkeySettingsWindow {
                                 div()
                                     .font_weight(FontWeight::NORMAL)
                                     .text_color(hsla(p.text_secondary))
-                                    .child("Copy these read-only bindings into your compositor config; ShareX does not edit your config files."),
+                                    .child(tr(m::HotkeySettingsWindow_CopyTheseBindings)),
                             )
                             .child(
                                 div()
@@ -1061,8 +1058,8 @@ impl Render for HotkeySettingsWindow {
                             .child(
                                 footer
                                     .child(
-                                        sharex_ui::a11y::name(sharex_ui::dialog::button("snippet-copy", &p), "Copy")
-                                            .child("Copy")
+                                        sharex_ui::a11y::name(sharex_ui::dialog::button("snippet-copy", &p), tr(m::HotkeySettingsWindow_Copy))
+                                            .child(tr(m::HotkeySettingsWindow_Copy))
                                             .on_click(move |_, _, cx| {
                                                 cx.write_to_clipboard(ClipboardItem::new_string(snippet_for_copy.clone()));
                                                 e_copy.update(cx, |v, cx| {
@@ -1072,8 +1069,8 @@ impl Render for HotkeySettingsWindow {
                                             }),
                                     )
                                     .child(
-                                        sharex_ui::a11y::name(sharex_ui::dialog::button("snippet-close", &p), "Close")
-                                            .child("Close")
+                                        sharex_ui::a11y::name(sharex_ui::dialog::button("snippet-close", &p), tr(m::HotkeySettingsWindow_Close))
+                                            .child(tr(m::HotkeySettingsWindow_Close))
                                             .on_click(move |_, _, cx| {
                                                 e_close.update(cx, |v, cx| {
                                                     v.show_snippet = false;

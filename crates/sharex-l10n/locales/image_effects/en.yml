@@ -318,6 +318,7 @@ image_effects:
   ImageEffectsConfirmationWindow_Title: "ShareX - Confirmation"
   ImageEffectsConfirmationWindow_Yes: "Yes"
   ImageEffectsWindow_Add_effect: "Add effect"
+  ImageEffectsWindow_Apply_failed: "Applying the effects failed."
   ImageEffectsWindow_Cancel: "Cancel"
   ImageEffectsWindow_Clear_confirmation: "Clear all effects from the selected preset?"
   ImageEffectsWindow_Clear_effects: "Clear effects"
