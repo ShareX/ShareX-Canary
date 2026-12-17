@@ -639,15 +639,30 @@ fn timer_check(cx: &mut App, done: impl FnOnce(UpdateStatus, &mut App) + 'static
     cx.spawn(async move |cx| {
         let status = check_on_thread(request.clone()).await;
         cx.update(|cx| {
+            // The settings may have changed while GitHub answered: an answer for automatic checks that were turned
+            // off, or for the channel that was left, changes nothing (the channel change runs a check of its own).
+            let config = &AppState::get(cx).config;
+            let auto_check = should_auto_check(config);
+            let now = check_request(config).map(|r| (r.self_update, r.include_pre_release));
+            if !timer_answer_counts(request.include_pre_release, auto_check, now) {
+                log::info!("an update check answer is dropped: the update settings changed while it ran");
+                return;
+            }
+            let self_update = now.is_some_and(|(self_update, _)| self_update);
             let found = match &status {
-                UpdateStatus::Available(release) if request.self_update => Some(release.clone()),
+                UpdateStatus::Available(release) if self_update => Some(release.clone()),
                 _ => None,
             };
             let failed = status == UpdateStatus::Failed;
             let step = cx.default_global::<Staged>().timer_step(found.as_ref().map(|r| r.tag_name.as_str()), failed);
             match (step, found) {
                 (TimerStep::Defer, _) => cx.global_mut::<Staged>().recheck = true,
-                (TimerStep::Download, Some(release)) => start_download(cx, request, release, move |cx| done(status, cx)),
+                (TimerStep::Download, Some(release)) => start_download(cx, request, release, move |cx| {
+                    // Automatic checks turned off while it downloaded: the update is kept, but no window opens.
+                    if should_auto_check(&AppState::get(cx).config) {
+                        done(status, cx);
+                    }
+                }),
                 (TimerStep::ClearAndReport, _) => {
                     replace_staged(cx, None);
                     done(status, cx);
@@ -683,7 +698,8 @@ fn start_download(cx: &mut App, request: Arc<CheckRequest>, release: Release, th
                     cleanup_staged_bundle(staged.bundle);
                 }
             }
-            if recheck {
+            // A check that waited runs only while automatic checks are still on.
+            if recheck && should_auto_check(&AppState::get(cx).config) {
                 timer_tick(cx);
             }
         });
@@ -695,6 +711,13 @@ fn start_download(cx: &mut App, request: Arc<CheckRequest>, release: Release, th
 /// settings now as `(self_update, include_pre_release)`, or `None` when update checks are off.
 fn still_wanted(started_pre_release: bool, now: Option<(bool, bool)>) -> bool {
     now.is_some_and(|(self_update, pre_release)| self_update && pre_release == started_pre_release)
+}
+
+/// Whether GitHub's answer to an automatic check that started on the pre-release channel (`started_pre_release`)
+/// still counts: automatic checks are still on (`auto_check`) and the channel is the same. `now` is the settings
+/// now as `(self_update, include_pre_release)`, or `None` when update checks are off.
+fn timer_answer_counts(started_pre_release: bool, auto_check: bool, now: Option<(bool, bool)>) -> bool {
+    auto_check && now.is_some_and(|(_, pre_release)| pre_release == started_pre_release)
 }
 
 /// Runs `work` on a thread of its own and gives back its result, or `None` when the thread could not start.
@@ -1369,6 +1392,20 @@ mod tests {
         // Once it ends with v0.4.0 staged, the check that runs again reports it with the button ready.
         let done = Staged { tag: Some("v0.4.0".into()), ..Default::default() };
         assert_eq!(done.timer_step(Some("v0.4.0"), false), TimerStep::Report);
+    }
+
+    #[test]
+    fn an_automatic_check_answer_after_a_settings_change_is_dropped() {
+        // Automatic checks turned off while GitHub answered: nothing is cleared, staged or opened.
+        assert!(!timer_answer_counts(false, false, Some((true, false))));
+        // Update checks turned off altogether.
+        assert!(!timer_answer_counts(false, true, None));
+        // Pre-release to stable (or back) while GitHub answered: the old channel's answer is dropped.
+        assert!(!timer_answer_counts(true, true, Some((true, false))));
+        assert!(!timer_answer_counts(false, true, Some((true, true))));
+        // Nothing changed: it counts, also with self-update off (the window then offers the release page).
+        assert!(timer_answer_counts(false, true, Some((true, false))));
+        assert!(timer_answer_counts(true, true, Some((false, true))));
     }
 
     #[test]
