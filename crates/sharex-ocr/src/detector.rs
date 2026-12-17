@@ -60,8 +60,15 @@ impl TextDetector {
         let input = Tensor::from_array(([1usize, 3, input_height, input_width], input))?;
         let outputs = self.session.run(ort::inputs![input])?;
         let (shape, probabilities) = outputs[0].try_extract_tensor::<f32>()?;
-        let map_height = shape[shape.len() - 2] as usize;
-        let map_width = shape[shape.len() - 1] as usize;
+        // A model of another kind in the models folder gives another shape: an error, not a panic.
+        let &[.., map_height, map_width] = &shape[..] else {
+            anyhow::bail!("the text detection model returned an output of shape {shape:?}, not a probability map");
+        };
+        let (map_height, map_width) = (usize::try_from(map_height).unwrap_or(0), usize::try_from(map_width).unwrap_or(0));
+        let Some(count) = map_width.checked_mul(map_height).filter(|&n| n > 0 && n <= probabilities.len()) else {
+            anyhow::bail!("the text detection model returned an output of shape {shape:?}, not a probability map");
+        };
+        let probabilities = &probabilities[..count];
 
         let scale_x = image.width as f32 / map_width as f32;
         let scale_y = image.height as f32 / map_height as f32;
