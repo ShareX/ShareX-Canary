@@ -30,7 +30,7 @@ libc = "0.2"
 # owner and the access list of the slot root (GetNamedSecurityInfoW), and reading who signed a program
 # (WinVerifyTrust). The version is the one already in Cargo.lock through sharex-app and sharex-native-messaging-host,
 # so it adds no new packages.
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authorization",
