@@ -310,8 +310,12 @@ pub fn capture(kind: CaptureKind, task: TaskSettings, auto_hide: bool, cx: &mut 
         // Hidden from the task, not here: a menu item runs inside the main window's click, where the window cannot
         // be updated, so hiding it here did nothing.
         let hide = auto_hide && crate::main_window::hide_for_capture_after_frame(cx).await;
-        if delay > 0.0 {
-            cx.background_executor().timer(Duration::from_secs_f64(delay)).await;
+        // A delay too long for a `Duration` (an edited settings file) waits not at all, as the recording delays do,
+        // rather than panicking.
+        if let Ok(delay) = Duration::try_from_secs_f64(delay)
+            && !delay.is_zero()
+        {
+            cx.background_executor().timer(delay).await;
         }
         // `CaptureInternalAsync`: after the delay the notification closes, so one shown meanwhile is not captured,
         // then, with the main window or the desktop icons hidden, 250 ms let them disappear from the screen.
