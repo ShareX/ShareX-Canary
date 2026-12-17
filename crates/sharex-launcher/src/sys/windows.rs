@@ -39,10 +39,10 @@ pub fn attach_parent_console() {
 /// started well: a program that ended well makes its slot the active one.
 pub fn run(program: &Path, arguments: &[String], folder: &Path, environment: &[(String, String)]) -> Result<i32> {
     use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Foundation::{CloseHandle, FALSE, WAIT_OBJECT_0};
+    use windows_sys::Win32::Foundation::{CloseHandle, TRUE, WAIT_OBJECT_0};
     use windows_sys::Win32::System::Threading::{
-        CreateProcessW, GetExitCodeProcess, WaitForSingleObject, CREATE_UNICODE_ENVIRONMENT, INFINITE,
-        PROCESS_INFORMATION, STARTUPINFOW,
+        CreateProcessW, GetExitCodeProcess, GetStartupInfoW, WaitForSingleObject, CREATE_UNICODE_ENVIRONMENT,
+        INFINITE, PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOW,
     };
 
     let application: Vec<u16> = program.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
@@ -64,6 +64,16 @@ pub fn run(program: &Path, arguments: &[String], folder: &Path, environment: &[(
 
     let mut startup: STARTUPINFOW = unsafe { std::mem::zeroed() };
     startup.cb = std::mem::size_of::<STARTUPINFOW>() as u32;
+    // The output of ShareX goes where the launcher was told to send its own (a script that reads what a command of
+    // ShareX prints), so the handles are inherited, and the ones the caller named are named again.
+    let mut own: STARTUPINFOW = unsafe { std::mem::zeroed() };
+    unsafe { GetStartupInfoW(&mut own) };
+    if own.dwFlags & STARTF_USESTDHANDLES != 0 {
+        startup.dwFlags = STARTF_USESTDHANDLES;
+        startup.hStdInput = own.hStdInput;
+        startup.hStdOutput = own.hStdOutput;
+        startup.hStdError = own.hStdError;
+    }
     let mut information: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
 
     let started = unsafe {
@@ -72,7 +82,7 @@ pub fn run(program: &Path, arguments: &[String], folder: &Path, environment: &[(
             command.as_mut_ptr(),
             std::ptr::null(),
             std::ptr::null(),
-            FALSE,
+            TRUE,
             CREATE_UNICODE_ENVIRONMENT,
             block.as_ptr() as *const std::ffi::c_void,
             current.as_ptr(),

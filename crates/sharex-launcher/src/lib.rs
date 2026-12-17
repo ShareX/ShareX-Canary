@@ -176,8 +176,8 @@ pub fn launch(root: &Path, launcher: &Path, arguments: &[String]) -> Result<Laun
     // launcher as its anchor.
     let environment = child_environment(launcher, root, slot);
     let slot_dir = store.slot_dir(slot);
-    let working_dir = executable.parent().unwrap_or(&slot_dir);
-    let code = sys::run(&executable, arguments, working_dir, &environment)?;
+    let working_dir = working_folder(&executable, &slot_dir);
+    let code = sys::run(&executable, arguments, &working_dir, &environment)?;
 
     // A program that ended well proved that its slot is good: reload the state first so a newer update staged
     // while this process ran is never overwritten with stale boot-time state.
@@ -260,8 +260,8 @@ fn launch_without_slots(
             .ok_or_else(|| UpdaterError::Io(format!("there is no {name} under {}", root.display())))?
     };
     sys::check_signed_like_launcher(launcher, &executable)?;
-    let working_dir = executable.parent().unwrap_or(root);
-    let code = sys::run(&executable, arguments, working_dir, &child_environment(launcher, root, slot))?;
+    let working_dir = working_folder(&executable, root);
+    let code = sys::run(&executable, arguments, &working_dir, &child_environment(launcher, root, slot))?;
     Ok(Launch {
         slot,
         version: SlotState::default().active_version,
@@ -269,6 +269,15 @@ fn launch_without_slots(
         healthy: code == 0,
         code,
     })
+}
+
+/// The folder ShareX is started in: the one of its program. On Windows it is the caller's, as it is without the
+/// launcher, so that a file named relative to it (`sharex photo.png` in a terminal) is found.
+fn working_folder(executable: &Path, fallback: &Path) -> PathBuf {
+    if cfg!(windows) && let Ok(folder) = std::env::current_dir() {
+        return folder;
+    }
+    executable.parent().unwrap_or(fallback).to_path_buf()
 }
 
 /// The lock of the running ShareX, or `None` when another launcher holds it.
@@ -327,8 +336,8 @@ fn launch_beside(
         None => store.resolve_executable(slot, exe_rel_path.as_deref())?,
     };
     sys::check_signed_like_launcher(launcher, &executable)?;
-    let working_dir = executable.parent().unwrap_or(root);
-    let code = sys::run(&executable, arguments, working_dir, &child_environment(launcher, root, slot))?;
+    let working_dir = working_folder(&executable, root);
+    let code = sys::run(&executable, arguments, &working_dir, &child_environment(launcher, root, slot))?;
     Ok(Launch {
         slot,
         version,
