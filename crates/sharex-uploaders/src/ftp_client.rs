@@ -457,7 +457,7 @@ impl ServerCertVerifier for PinnedOrWebPki {
 
 /// The TLS settings of an FTPS account.
 pub(crate) fn tls_config(account: &FtpAccount) -> Result<Arc<ClientConfig>, String> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = crate::http::tls_provider();
     let builder = ClientConfig::builder_with_provider(provider.clone()).with_safe_default_protocol_versions().map_err(|e| e.to_string())?;
     if account.ftps_accept_invalid_certificate {
         log::warn!("FTPS account '{}' accepts any server certificate: the connection is encrypted but the server is not verified.", account.name());
