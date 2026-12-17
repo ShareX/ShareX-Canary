@@ -2,11 +2,11 @@
 //! from. `UseWhiteShareXIcon` swaps it for the white one everywhere at once (`MainForm.ApplyIconSetting`, which sets the
 //! `ShareX.WindowIcon` resource every window's `Icon` is bound to).
 //!
-//! - The windows' frames, the taskbar and Alt+Tab: [`init`] hands [`image`] to `sharex_ui::window_icon`, which gives
+//! - The windows' frames, the taskbar and Alt+Tab: [`init`] hands [`image()`] to `sharex_ui::window_icon`, which gives
 //!   it to every window ShareX opens and again to the open ones when [`set_use_white_icon`] changes it.
 //! - The title bars ShareX draws itself (the main window, the Photo editor): [`render_image`], asked every
 //!   frame.
-//! - The tray (`tray::refresh_icon`) and the notifications (`notification`): [`image`] and [`use_white_icon`].
+//! - The tray (`tray::refresh_icon`) and the notifications (`notification`): [`image()`] and [`use_white_icon`].
 
 use gpui::RenderImage;
 use std::sync::Arc;

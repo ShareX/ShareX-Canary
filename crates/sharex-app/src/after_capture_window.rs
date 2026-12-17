@@ -281,7 +281,7 @@ fn destination_valid(name: &str, config: &UploadersConfig) -> bool {
     }
 }
 
-/// `GetCustomDestinationLabel`: "Custom [name]" with the task's custom uploader when it overrides it
+/// `GetCustomDestinationLabel`: "Custom \[name\]" with the task's custom uploader when it overrides it
 /// (`BetweenOrDefault`), else the selected one, or the destination's own label when there is none.
 fn custom_label(index: i32, task: &TaskSettings, config: &UploadersConfig, fallback: &str) -> String {
     let count = config.custom_uploaders_list.len() as i32;

@@ -3,7 +3,7 @@
 //!
 //! The keys, values and command lines are worked out here, without touching the system, so they are tested on every
 //! platform. They are written through a [`Registry`]: the current user's hive on Windows (`sys::shell`), a map in
-//! the tests. The C# app runs on Windows only, so on macOS and Linux [`sys::shell::AVAILABLE`] is false and the
+//! the tests. The C# app runs on Windows only, so on macOS and Linux [`crate::sys::shell::AVAILABLE`] is false and the
 //! Integration page shows none of these options; the browser extensions' native messaging host is registered there
 //! with manifest files instead ([`native_messaging`]).
 
