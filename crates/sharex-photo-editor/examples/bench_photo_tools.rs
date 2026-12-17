@@ -1,5 +1,5 @@
 //! Times what the first tools do per event on a 1920 x 1080 document:
-//! `cargo run --release -p sharex-photo-editor --example bench_tools`.
+//! `cargo run --release -p sharex-photo-editor --example bench_photo_tools`.
 
 use std::time::Instant;
 
