@@ -67,32 +67,6 @@ pub fn cursor_image(t: CursorType) -> Option<RgbaImage> {
         .clone()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn bundled_cursors_decode() {
-        for t in CursorType::ALL {
-            if let Some(data) = bundled(t) {
-                let image = decode_cur(data).unwrap_or_else(|| panic!("{t:?} did not decode"));
-                assert!(image.width() > 0 && image.pixels().any(|p| p.0[3] > 0), "{t:?} is empty");
-            }
-        }
-    }
-
-    /// #1517: every type has an image on every platform, as the Cursor tool places nothing without one.
-    #[cfg(not(target_os = "windows"))]
-    #[test]
-    fn every_cursor_type_has_an_image_off_windows() {
-        for t in CursorType::ALL {
-            let image = cursor_image(t).unwrap_or_else(|| panic!("{t:?} has no image"));
-            assert!(image.width() > 0 && image.pixels().any(|p| p.0[3] > 0), "{t:?} is empty");
-        }
-        assert!(cursor_image(CursorType::Default).is_some() && cursor_image(CursorType::Arrow).is_some());
-    }
-}
-
 /// The cursor fitted into a `size` square for the picker (`GetPreviewBitmap`: scaled to the square less 4 px, centred).
 pub fn preview(t: CursorType, size: u32) -> Option<std::sync::Arc<gpui::RenderImage>> {
     thread_local! {
@@ -149,4 +123,30 @@ pub fn display_name(t: CursorType) -> &'static str {
         CursorType::VSplit => s::CursorTypeDisplayNameConverter_VSplit,
         CursorType::WaitCursor => s::CursorTypeDisplayNameConverter_WaitCursor,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bundled_cursors_decode() {
+        for t in CursorType::ALL {
+            if let Some(data) = bundled(t) {
+                let image = decode_cur(data).unwrap_or_else(|| panic!("{t:?} did not decode"));
+                assert!(image.width() > 0 && image.pixels().any(|p| p.0[3] > 0), "{t:?} is empty");
+            }
+        }
+    }
+
+    /// #1517: every type has an image on every platform, as the Cursor tool places nothing without one.
+    #[cfg(not(target_os = "windows"))]
+    #[test]
+    fn every_cursor_type_has_an_image_off_windows() {
+        for t in CursorType::ALL {
+            let image = cursor_image(t).unwrap_or_else(|| panic!("{t:?} has no image"));
+            assert!(image.width() > 0 && image.pixels().any(|p| p.0[3] > 0), "{t:?} is empty");
+        }
+        assert!(cursor_image(CursorType::Default).is_some() && cursor_image(CursorType::Arrow).is_some());
+    }
 }

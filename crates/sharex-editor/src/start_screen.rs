@@ -331,6 +331,15 @@ impl EditorView {
     }
 }
 
+impl EditorView {
+    /// Enter on the start screen loads the URL when its box is open.
+    pub(crate) fn start_enter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.start_screen_mut().is_some_and(|s| s.url.is_some() && !s.loading) {
+            self.start_submit_url(window, cx);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -342,14 +351,5 @@ mod tests {
         assert!(!is_web_url("ftp://x.y/a.png"));
         assert!(!is_web_url("https://"));
         assert!(!is_web_url("C:\\a.png"));
-    }
-}
-
-impl EditorView {
-    /// Enter on the start screen loads the URL when its box is open.
-    pub(crate) fn start_enter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.start_screen_mut().is_some_and(|s| s.url.is_some() && !s.loading) {
-            self.start_submit_url(window, cx);
-        }
     }
 }

@@ -481,6 +481,21 @@ const CHECK_TEXT_DISABLED: Rgba8 = Rgba8::rgb(0x848484);
 const CHECKED_DISABLED: Rgba8 = Rgba8::rgb(0x525252);
 const CHECK_GLYPH_DISABLED: Rgba8 = Rgba8::rgb(0x9E9E9E);
 
+/// A document colour as a theme colour, for drawing it in the UI.
+pub(crate) fn color8(c: Color) -> Rgba8 {
+    Rgba8 { r: c.r, g: c.g, b: c.b, a: c.a }
+}
+
+/// The editor theme's palette (`PhotoEditorTheme`), derived from the app theme.
+pub(crate) fn editor_palette(cx: &App) -> sharex_theme::Palette {
+    sharex_theme::photo_editor::palette(&Theme::get(cx).palette)
+}
+
+/// The marker color of the rulers, the active tab's top edge and focused fields (`PhotoEditorTheme.AccentBorderBrush`).
+pub(crate) fn accent_border(cx: &App) -> Rgba8 {
+    editor_palette(cx).accent_border
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -512,19 +527,4 @@ mod tests {
         assert_eq!(device(1.5), 9.0);
         assert_eq!(text_inset_at(6.0, 1.0), 5.0);
     }
-}
-
-/// A document colour as a theme colour, for drawing it in the UI.
-pub(crate) fn color8(c: Color) -> Rgba8 {
-    Rgba8 { r: c.r, g: c.g, b: c.b, a: c.a }
-}
-
-/// The editor theme's palette (`PhotoEditorTheme`), derived from the app theme.
-pub(crate) fn editor_palette(cx: &App) -> sharex_theme::Palette {
-    sharex_theme::photo_editor::palette(&Theme::get(cx).palette)
-}
-
-/// The marker color of the rulers, the active tab's top edge and focused fields (`PhotoEditorTheme.AccentBorderBrush`).
-pub(crate) fn accent_border(cx: &App) -> Rgba8 {
-    editor_palette(cx).accent_border
 }
