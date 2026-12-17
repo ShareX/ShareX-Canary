@@ -26,7 +26,7 @@ GLOBAL_FILES = {
     "scripts/fetch-legacy.sh",
     "crates/profile_dirs.rs",
 }
-GLOBAL_DIRS = (".cargo/", ".github/scripts/", ".github/actions/")
+GLOBAL_DIRS = (".cargo/", ".github/scripts/")
 
 
 def run(*args: str) -> str:
