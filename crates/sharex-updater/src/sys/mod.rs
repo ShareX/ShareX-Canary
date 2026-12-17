@@ -294,6 +294,12 @@ pub fn remove_dir_all(path: &Path) -> Result<()> {
     std::fs::remove_dir_all(path).map_err(|error| UpdaterError::Io(format!("removing {}: {error}", path.display())))
 }
 
+/// Opens a program that is about to be checked and started, so that nobody may change it until the handle is closed.
+#[cfg(windows)]
+pub fn pin_file(path: &Path) -> Result<std::fs::File> {
+    platform::pin_file(path)
+}
+
 /// Starts the installer of a release with the switches that keep it quiet, when its bytes are the ones expected.
 ///
 /// The path of the installer is absolute, so that the installer of another program in the folder of the programs

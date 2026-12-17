@@ -169,6 +169,8 @@ struct AllowEntry {
     mask: u32,
     /// Whether the entry is only handed down to what is made inside, and does not apply to the folder itself.
     inherit_only: bool,
+    /// Whether files or folders made inside get the entry.
+    inherits: bool,
     /// Who the entry is for, or nothing when that could not be read.
     sid: Option<String>,
 }
@@ -188,7 +190,7 @@ fn grants_write_to_others(entries: Option<&[AllowEntry]>, user: &str) -> bool {
         return true;
     };
     entries.iter().any(|entry| {
-        !entry.inherit_only
+        (!entry.inherit_only || entry.inherits)
             && entry.mask & WRITE_RIGHTS != 0
             && !entry
                 .sid
@@ -241,7 +243,9 @@ impl SecurityInfo {
 
     /// The entries of the access list that give rights, or nothing when the folder has no access list at all.
     fn allow_entries(&self) -> Result<Option<Vec<AllowEntry>>> {
-        use windows_sys::Win32::Security::{GetAce, ACCESS_ALLOWED_ACE, ACE_HEADER, INHERIT_ONLY_ACE};
+        use windows_sys::Win32::Security::{
+            GetAce, ACCESS_ALLOWED_ACE, ACE_HEADER, CONTAINER_INHERIT_ACE, INHERIT_ONLY_ACE, OBJECT_INHERIT_ACE,
+        };
         use windows_sys::Win32::System::SystemServices::{
             ACCESS_ALLOWED_ACE_TYPE, ACCESS_ALLOWED_CALLBACK_ACE_TYPE, ACCESS_ALLOWED_CALLBACK_OBJECT_ACE_TYPE,
             ACCESS_ALLOWED_OBJECT_ACE_TYPE,
@@ -262,6 +266,7 @@ impl SecurityInfo {
             }
             let header = unsafe { &*(ace as *const ACE_HEADER) };
             let inherit_only = u32::from(header.AceFlags) & INHERIT_ONLY_ACE != 0;
+            let inherits = u32::from(header.AceFlags) & (OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE) != 0;
             match u32::from(header.AceType) {
                 // These two share one layout: the header, the rights, and the account right after them.
                 ACCESS_ALLOWED_ACE_TYPE | ACCESS_ALLOWED_CALLBACK_ACE_TYPE => {
@@ -270,6 +275,7 @@ impl SecurityInfo {
                     entries.push(AllowEntry {
                         mask: allowed.Mask,
                         inherit_only,
+                        inherits,
                         sid: unsafe { sid_string(sid) },
                     });
                 }
@@ -280,6 +286,7 @@ impl SecurityInfo {
                     entries.push(AllowEntry {
                         mask: allowed.Mask,
                         inherit_only,
+                        inherits,
                         sid: None,
                     });
                 }
@@ -368,9 +375,10 @@ fn current_user_sid() -> Result<String> {
 
 /// Whether the folder may be written by anybody else as well.
 ///
-/// The access list is read: the folder is shared when an entry that applies to the folder itself gives a right to
-/// write, delete or change its access to an account that is neither the user nor one of the system (LocalSystem,
-/// the Administrators group, TrustedInstaller), or when the folder has no access list at all.
+/// The access list is read: the folder is shared when an entry that applies to the folder itself, or is handed down to
+/// what is made inside, gives a right to write, delete or change its access to an account that is neither the user nor
+/// one of the system (LocalSystem, the Administrators group, TrustedInstaller) nor CREATOR OWNER, or when the folder
+/// has no access list at all.
 pub fn is_world_writable(path: &Path) -> Result<bool> {
     let user = current_user_sid()?;
     let info = SecurityInfo::read(path)?;
@@ -393,6 +401,29 @@ pub fn is_read_only_mount(_path: &Path) -> bool {
     false
 }
 
+/// Opens a program that is about to be checked and started, and holds it as it is.
+///
+/// The handle lets others read the file but not write, rename or delete it, so that as long as it is open the file
+/// that was checked is the file that starts. A link or a junction is not followed, and is refused.
+pub fn pin_file(path: &Path) -> Result<std::fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ};
+
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
+        .map_err(|error| UpdaterError::Io(format!("opening {}: {error}", path.display())))?;
+    let metadata = file
+        .metadata()
+        .map_err(|error| UpdaterError::Io(format!("reading {}: {error}", path.display())))?;
+    if is_reparse_point(&metadata) || !metadata.is_file() {
+        return Err(UpdaterError::State(format!("{} is not a file of its own", path.display())));
+    }
+    Ok(file)
+}
+
 /// Starts the installer of a release, when its bytes are the ones expected.
 ///
 /// The installer is opened once, with a handle that lets others read it but not write, rename or delete it, and it
@@ -407,23 +438,10 @@ pub fn is_read_only_mount(_path: &Path) -> bool {
 /// running and start it again when it is done.
 pub fn launch_installer(path: &Path, expected_sha256: &crate::manifest::Digest) -> Result<()> {
     use std::os::windows::ffi::OsStrExt;
-    use std::os::windows::fs::OpenOptionsExt;
-    use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ};
     use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW};
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
-    let mut file = std::fs::OpenOptions::new()
-        .read(true)
-        .share_mode(FILE_SHARE_READ)
-        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
-        .open(path)
-        .map_err(|error| UpdaterError::Io(format!("opening {}: {error}", path.display())))?;
-    let metadata = file
-        .metadata()
-        .map_err(|error| UpdaterError::Io(format!("reading {}: {error}", path.display())))?;
-    if is_reparse_point(&metadata) || !metadata.is_file() {
-        return Err(UpdaterError::State(format!("{} is not a file of its own", path.display())));
-    }
+    let mut file = pin_file(path)?;
     crate::sys::check_digest_of_open_file(&mut file, path, expected_sha256)?;
 
     let verb: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
@@ -651,9 +669,17 @@ mod tests {
     }
 
     #[test]
-    fn an_entry_that_is_only_handed_down_does_not_count() {
+    fn a_right_to_write_that_is_handed_down_to_what_is_inside_counts() {
         let folder = temp_dir("inherit-only");
         icacls(&folder, &["/grant", "*S-1-1-0:(OI)(CI)(IO)M"]);
+        assert!(is_world_writable(&folder).expect("the access list is read"));
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn the_entry_of_the_creator_owner_is_allowed() {
+        let folder = temp_dir("creator-owner");
+        icacls(&folder, &["/grant", "*S-1-3-0:(OI)(CI)(IO)F"]);
         assert!(!is_world_writable(&folder).expect("the access list is read"));
         let _ = std::fs::remove_dir_all(&folder);
     }
@@ -664,6 +690,7 @@ mod tests {
         let entry = |sid: Option<&str>, mask: u32, inherit_only: bool| AllowEntry {
             mask,
             inherit_only,
+            inherits: inherit_only,
             sid: sid.map(str::to_string),
         };
         const READ: u32 = 0x0012_0089;
@@ -675,8 +702,9 @@ mod tests {
             entry(Some("S-1-5-18"), MODIFY, false),
             entry(Some("S-1-5-32-544"), MODIFY, false),
             entry(Some("S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"), MODIFY, false),
-            entry(Some("S-1-3-0"), MODIFY, false),
+            entry(Some("S-1-3-0"), MODIFY, true),
             entry(Some("S-1-5-32-545"), READ, false),
+            entry(Some("S-1-5-32-545"), READ, true),
         ];
         assert!(!grants_write_to_others(Some(&private), user));
 
@@ -685,7 +713,10 @@ mod tests {
             assert!(grants_write_to_others(Some(&[entry(sid, MODIFY, false)]), user), "{sid:?}");
             assert!(grants_write_to_others(Some(&[entry(sid, 0x4000_0000, false)]), user), "{sid:?}");
             assert!(grants_write_to_others(Some(&[entry(sid, 0x0004_0000, false)]), user), "{sid:?}");
-            assert!(!grants_write_to_others(Some(&[entry(sid, MODIFY, true)]), user), "{sid:?}");
+            assert!(grants_write_to_others(Some(&[entry(sid, MODIFY, true)]), user), "{sid:?}");
+            // An entry that neither applies here nor is handed down gives nothing.
+            let dead = AllowEntry { inherits: false, ..entry(sid, MODIFY, true) };
+            assert!(!grants_write_to_others(Some(&[dead]), user), "{sid:?}");
         }
 
         // A folder without an access list lets everybody in.
