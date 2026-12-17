@@ -8499,7 +8499,7 @@ name = "sharex-tools"
 version = "0.3.1"
 dependencies = [
  "anyhow",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "crc32fast",
  "flate2",
@@ -8562,7 +8562,7 @@ dependencies = [
 name = "sharex-updater"
 version = "0.3.1"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "ed25519-dalek",
  "flate2",
@@ -8580,7 +8580,7 @@ name = "sharex-uploaders"
 version = "0.3.1"
 dependencies = [
  "anyhow",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "fancy-regex",
  "fastrand",
