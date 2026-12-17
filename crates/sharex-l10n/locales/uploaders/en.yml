@@ -335,6 +335,52 @@ uploaders:
   LinkFormatEnum_WikiLinkedImage: "Linked Thumbnail for Wiki"
   MediaFire_Could_not_upload_file: "Could not upload the file: {0}"
   MediaFire_Invalid_response: "Invalid response"
+  # MEGA upload error. {0} is a number.
+  Mega_Account_version_unsupported: "MEGA account version {0} is not supported."
+  Mega_Api_access_denied: "MEGA denied access to the requested item."
+  Mega_Api_account_blocked: "The MEGA account is blocked."
+  # MEGA upload error. {0} is MEGA's error code.
+  Mega_Api_error: "MEGA API error: {0}."
+  Mega_Api_key_rejected: "MEGA rejected an encryption key."
+  Mega_Api_not_found: "The requested MEGA item was not found."
+  Mega_Api_pow_required: "MEGA requires additional proof-of-work verification for this request."
+  Mega_Api_quota_exceeded: "The MEGA storage quota has been exceeded."
+  Mega_Api_rate_limited: "MEGA is rate limiting requests. Please try again later."
+  Mega_Api_session_expired: "The MEGA session is invalid or expired."
+  Mega_Api_temporary_error: "MEGA reported a temporary error. Please try again."
+  Mega_Api_two_factor_invalid: "The MEGA two-factor authentication code is invalid."
+  Mega_Api_two_factor_required: "MEGA requires a two-factor authentication code."
+  Mega_Api_unavailable: "MEGA is temporarily unavailable."
+  # MEGA upload error. {0} is the HTTP status code.
+  Mega_Chunk_failed: "MEGA upload chunk failed with HTTP status {0}."
+  Mega_Empty_response: "MEGA returned an empty API response."
+  # MEGA upload error. {0} is the HTTP status code.
+  Mega_Http_status: "MEGA API request failed with HTTP status {0}."
+  Mega_Invalid_encrypted_session: "MEGA returned an invalid encrypted session."
+  Mega_Invalid_login_session: "MEGA returned an invalid login session."
+  Mega_Invalid_master_key: "MEGA returned an invalid master key length."
+  Mega_Invalid_mpi: "Invalid MEGA MPI value."
+  Mega_Invalid_pow_challenge: "MEGA returned an invalid proof-of-work challenge."
+  Mega_Invalid_pow_token: "MEGA returned an invalid proof-of-work token."
+  # MEGA upload error. {0} is a number of bytes.
+  Mega_Invalid_upload_token: "MEGA returned an invalid upload token ({0} bytes)."
+  Mega_Login_required: "MEGA login is required. Log in from Destination settings."
+  Mega_No_completion_handle: "MEGA did not return an upload completion handle."
+  Mega_No_master_key: "MEGA login response did not include an encrypted master key."
+  Mega_No_node_handle: "MEGA created the file but did not return its node handle."
+  Mega_No_private_key: "MEGA login response did not include an encrypted private key."
+  Mega_No_public_handle: "MEGA did not return a public file handle."
+  Mega_No_root_folder: "MEGA did not return the Cloud Drive root folder."
+  Mega_No_upload_url: "MEGA did not return an upload URL."
+  Mega_Pow_failed: "MEGA proof-of-work verification failed."
+  # MEGA upload error. {0} is the technical reason.
+  Mega_Request_failed: "MEGA API request failed: {0}"
+  # MEGA error. {0} is the name of the API command.
+  Mega_Returned_html: "MEGA returned HTML instead of JSON for API command '{0}'."
+  # MEGA error. {0} is a number of characters, {1} the name of the API command.
+  Mega_Returned_payload: "MEGA returned a {0}-character payload instead of JSON for API command '{1}'."
+  # MEGA upload error. {0} is the technical reason.
+  Mega_Upload_rejected: "MEGA rejected the upload request: {0}"
   OAuthInfo_New_account: "New account"
   OAuthListenerWindow_Cancel: "Cancel"
   OAuthListenerWindow_ShareX_Authorization: "ShareX - Authorization"
