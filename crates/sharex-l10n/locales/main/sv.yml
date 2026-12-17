@@ -795,6 +795,7 @@ main:
   MainWindow_CombineImages: "Kombinera bilder"
   MainWindow_CombineImagesDialog: "Kombinera bilder..."
   MainWindow_Copy: "Kopiera"
+  MainWindow_DeleteFilesNotTrashed: "De här filerna kunde inte flyttas till papperskorgen och har inte tagits bort:"
   MainWindow_DeleteItemRemotely: "Ta bort objektet på distans..."
   MainWindow_DeleteItemRemotelyConfirmation: "Vill du verkligen ta bort det här objektet på distans?"
   MainWindow_DeleteSelectedFile: "Ta bort vald fil..."

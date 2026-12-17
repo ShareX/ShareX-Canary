@@ -380,6 +380,7 @@ uploaders:
   Puush_Checksum_error: "Chyba kontrolního součtu."
   Puush_Connection_error: "Chyba připojení."
   Puush_Insufficient_account_storage: "Na účtu není dostatek volného úložného prostoru."
+  RemoteTransfer_Connected: "Připojeno k {0} přes {1}."
   ResponseWindow_Copy_URL: "Kopírovat adresu URL"
   ResponseWindow_Copy_deletion_URL: "Kopírovat adresu URL pro odstranění"
   ResponseWindow_Copy_response: "Kopírovat odpověď"

@@ -380,6 +380,7 @@ uploaders:
   Puush_Checksum_error: "校验和錯誤。"
   Puush_Connection_error: "连接錯誤。"
   Puush_Insufficient_account_storage: "帳戶剩余儲存空間空间不足。"
+  RemoteTransfer_Connected: "已透過 {1} 連線至 {0}。"
   ResponseWindow_Copy_URL: "複製 URL"
   ResponseWindow_Copy_deletion_URL: "複製删除 URL"
   ResponseWindow_Copy_response: "複製回應"

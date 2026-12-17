@@ -330,6 +330,7 @@ image_effects:
   ImageEffectsWindow_Effects: "Ефекти"
   ImageEffectsWindow_Enter_preset_name: "Введіть назву попереднього налаштування перед створенням пакета."
   ImageEffectsWindow_Image_effects_page: "Сторінка ефектів зображення..."
+  ImageEffectsWindow_Invalid_number: "Вхідний рядок '{0}' має неправильний формат."
   ImageEffectsWindow_Load_from_clipboard: "Завантажити З буфера обміну"
   ImageEffectsWindow_Move_down: "Перемістити вниз"
   ImageEffectsWindow_Move_up: "Перемістити вгору"

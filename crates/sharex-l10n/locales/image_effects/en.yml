@@ -330,6 +330,8 @@ image_effects:
   ImageEffectsWindow_Effects: "Effects"
   ImageEffectsWindow_Enter_preset_name: "Enter a preset name before creating a package."
   ImageEffectsWindow_Image_effects_page: "Image effects page..."
+  # Under the effect options when a typed number can't be read. {0} is the text typed.
+  ImageEffectsWindow_Invalid_number: "The input string '{0}' was not in a correct format."
   ImageEffectsWindow_Load_from_clipboard: "Load from clipboard"
   ImageEffectsWindow_Move_down: "Move down"
   ImageEffectsWindow_Move_up: "Move up"

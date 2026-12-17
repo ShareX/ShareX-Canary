@@ -330,6 +330,7 @@ image_effects:
   ImageEffectsWindow_Effects: "Effekter"
   ImageEffectsWindow_Enter_preset_name: "Angiv et navn på forudindstillingen, før du opretter en pakke."
   ImageEffectsWindow_Image_effects_page: "Side for billedeffekter..."
+  ImageEffectsWindow_Invalid_number: "Inputstrengen '{0}' havde ikke et korrekt format."
   ImageEffectsWindow_Load_from_clipboard: "Læs in fra Udklipsholder"
   ImageEffectsWindow_Move_down: "Flyt ned"
   ImageEffectsWindow_Move_up: "Flyt op"

@@ -330,6 +330,7 @@ image_effects:
   ImageEffectsWindow_Effects: "Effektusok"
   ImageEffectsWindow_Enter_preset_name: "Csomag létrehozása előtt adja meg az előbeállítás nevét."
   ImageEffectsWindow_Image_effects_page: "Képeffektusok oldala..."
+  ImageEffectsWindow_Invalid_number: "A(z) '{0}' bemeneti karakterlánc formátuma nem megfelelő."
   ImageEffectsWindow_Load_from_clipboard: "Betöltés A vágólapról"
   ImageEffectsWindow_Move_down: "Mozgatás lefelé"
   ImageEffectsWindow_Move_up: "Mozgatás felfelé"

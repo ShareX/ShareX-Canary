@@ -330,6 +330,7 @@ image_effects:
   ImageEffectsWindow_Effects: "Efekty"
   ImageEffectsWindow_Enter_preset_name: "Před vytvořením balíčku zadejte název předvolby."
   ImageEffectsWindow_Image_effects_page: "Stránka obrazových efektů..."
+  ImageEffectsWindow_Invalid_number: "Vstupní řetězec '{0}' nemá správný formát."
   ImageEffectsWindow_Load_from_clipboard: "Načíst ze schránky"
   ImageEffectsWindow_Move_down: "Posunout dolů"
   ImageEffectsWindow_Move_up: "Posunout nahoru"

@@ -795,6 +795,7 @@ main:
   MainWindow_CombineImages: "שילוב תמונות"
   MainWindow_CombineImagesDialog: "שילוב תמונות..."
   MainWindow_Copy: "העתק"
+  MainWindow_DeleteFilesNotTrashed: "לא ניתן היה להעביר קבצים אלה לסל המיחזור והם לא נמחקו:"
   MainWindow_DeleteItemRemotely: "מחיקת הפריט מרחוק..."
   MainWindow_DeleteItemRemotelyConfirmation: "האם באמת למחוק את הפריט הזה מרחוק?"
   MainWindow_DeleteSelectedFile: "מחק קובץ נבחר..."

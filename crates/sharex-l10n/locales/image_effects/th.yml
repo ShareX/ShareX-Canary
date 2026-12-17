@@ -330,6 +330,7 @@ image_effects:
   ImageEffectsWindow_Effects: "เอฟเฟกต์"
   ImageEffectsWindow_Enter_preset_name: "ป้อนชื่อค่าที่ตั้งไว้ก่อนสร้างแพ็กเกจ"
   ImageEffectsWindow_Image_effects_page: "เอฟเฟกต์รูปภาพ หน้า..."
+  ImageEffectsWindow_Invalid_number: "สตริงอินพุต '{0}' มีรูปแบบไม่ถูกต้อง"
   ImageEffectsWindow_Load_from_clipboard: "โหลด จากคลิปบอร์ด"
   ImageEffectsWindow_Move_down: "ย้ายลง"
   ImageEffectsWindow_Move_up: "ย้ายขึ้น"

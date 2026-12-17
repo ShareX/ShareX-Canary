@@ -330,6 +330,7 @@ image_effects:
   ImageEffectsWindow_Effects: "جلوه‌ها"
   ImageEffectsWindow_Enter_preset_name: "پیش از ایجاد بسته، نام پیش‌تنظیم را وارد کنید."
   ImageEffectsWindow_Image_effects_page: "صفحه جلوه‌های تصویر..."
+  ImageEffectsWindow_Invalid_number: "رشته ورودی '{0}' قالب درستی ندارد."
   ImageEffectsWindow_Load_from_clipboard: "بارگیری از حافظه موقت"
   ImageEffectsWindow_Move_down: "انتقال به پایین"
   ImageEffectsWindow_Move_up: "انتقال به بالا"

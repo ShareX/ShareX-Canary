@@ -380,6 +380,7 @@ uploaders:
   Puush_Checksum_error: "Kontrollsummefel."
   Puush_Connection_error: "Anslutningsfel."
   Puush_Insufficient_account_storage: "Kontot har inte tillräckligt med lagringsutrymme kvar."
+  RemoteTransfer_Connected: "Ansluten till {0} via {1}."
   ResponseWindow_Copy_URL: "Kopiera URL"
   ResponseWindow_Copy_deletion_URL: "Kopiera raderings-URL"
   ResponseWindow_Copy_response: "Kopiera svar"

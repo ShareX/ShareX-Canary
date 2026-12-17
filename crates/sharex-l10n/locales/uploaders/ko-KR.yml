@@ -380,6 +380,7 @@ uploaders:
   Puush_Checksum_error: "체크섬 오류."
   Puush_Connection_error: "연결 오류."
   Puush_Insufficient_account_storage: "계정에 남은 저장 공간이 부족합니다."
+  RemoteTransfer_Connected: "{1}(으)로 {0}에 연결했습니다."
   ResponseWindow_Copy_URL: "URL 복사"
   ResponseWindow_Copy_deletion_URL: "삭제 URL 복사"
   ResponseWindow_Copy_response: "응답 복사"

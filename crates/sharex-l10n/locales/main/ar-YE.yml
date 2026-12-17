@@ -795,6 +795,7 @@ main:
   MainWindow_CombineImages: "دمج الصور"
   MainWindow_CombineImagesDialog: "دمج الصور..."
   MainWindow_Copy: "نسخ"
+  MainWindow_DeleteFilesNotTrashed: "تعذّر نقل هذه الملفات إلى سلة المحذوفات ولم يتم حذفها:"
   MainWindow_DeleteItemRemotely: "حذف العنصر عن بُعد..."
   MainWindow_DeleteItemRemotelyConfirmation: "هل تريد حقًا حذف هذا العنصر عن بُعد؟"
   MainWindow_DeleteSelectedFile: "حذف الملف المحدد..."

@@ -795,6 +795,7 @@ main:
   MainWindow_CombineImages: "合并图像"
   MainWindow_CombineImagesDialog: "合并图像..."
   MainWindow_Copy: "复制"
+  MainWindow_DeleteFilesNotTrashed: "以下文件无法移到回收站，未被删除："
   MainWindow_DeleteItemRemotely: "远程删除项目..."
   MainWindow_DeleteItemRemotelyConfirmation: "确实要远程删除此项目吗？"
   MainWindow_DeleteSelectedFile: "删除所选文件..."

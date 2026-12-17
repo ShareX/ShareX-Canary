@@ -380,6 +380,7 @@ uploaders:
   Puush_Checksum_error: "Помилка контрольної суми."
   Puush_Connection_error: "Помилка підключення."
   Puush_Insufficient_account_storage: "В обліковому записі недостатньо вільного місця."
+  RemoteTransfer_Connected: "Підключено до {0} через {1}."
   ResponseWindow_Copy_URL: "Копіювати URL"
   ResponseWindow_Copy_deletion_URL: "Копіювати URL видалення"
   ResponseWindow_Copy_response: "Копіювати відповідь"

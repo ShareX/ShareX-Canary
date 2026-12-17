@@ -795,6 +795,7 @@ main:
   MainWindow_CombineImages: "छवियाँ जोड़ें"
   MainWindow_CombineImagesDialog: "छवियाँ जोड़ें..."
   MainWindow_Copy: "कॉपी करें"
+  MainWindow_DeleteFilesNotTrashed: "इन फ़ाइलों को रीसायकल बिन में नहीं ले जाया जा सका और इन्हें हटाया नहीं गया:"
   MainWindow_DeleteItemRemotely: "आइटम को रिमोट रूप से हटाएं..."
   MainWindow_DeleteItemRemotelyConfirmation: "क्या आप वाकई इस आइटम को रिमोट रूप से हटाना चाहते हैं?"
   MainWindow_DeleteSelectedFile: "चुनी गई फ़ाइल हटाएँ..."

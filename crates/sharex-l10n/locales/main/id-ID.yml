@@ -795,6 +795,7 @@ main:
   MainWindow_CombineImages: "Gabungkan gambar"
   MainWindow_CombineImagesDialog: "Gabungkan gambar..."
   MainWindow_Copy: "Salin"
+  MainWindow_DeleteFilesNotTrashed: "File berikut tidak dapat dipindahkan ke tempat sampah dan tidak dihapus:"
   MainWindow_DeleteItemRemotely: "Hapus item dari jarak jauh..."
   MainWindow_DeleteItemRemotelyConfirmation: "Apakah Anda yakin ingin menghapus item ini dari jarak jauh?"
   MainWindow_DeleteSelectedFile: "Hapus file terpilih..."

@@ -795,6 +795,7 @@ main:
   MainWindow_CombineImages: "Połącz obrazy"
   MainWindow_CombineImagesDialog: "Połącz obrazy..."
   MainWindow_Copy: "Kopiuj"
+  MainWindow_DeleteFilesNotTrashed: "Tych plików nie udało się przenieść do kosza i nie zostały usunięte:"
   MainWindow_DeleteItemRemotely: "Usuń element zdalnie..."
   MainWindow_DeleteItemRemotelyConfirmation: "Czy na pewno chcesz zdalnie usunąć ten element?"
   MainWindow_DeleteSelectedFile: "Usuń wybrany plik..."

@@ -380,6 +380,7 @@ uploaders:
   Puush_Checksum_error: "خطأ في المجموع الاختباري."
   Puush_Connection_error: "خطأ في الاتصال."
   Puush_Insufficient_account_storage: "لا توجد مساحة تخزين كافية متبقية في الحساب."
+  RemoteTransfer_Connected: "تم الاتصال بـ {0} عبر {1}."
   ResponseWindow_Copy_URL: "نسخ عنوان URL"
   ResponseWindow_Copy_deletion_URL: "نسخ عنوان URL للحذف"
   ResponseWindow_Copy_response: "نسخ الاستجابة"

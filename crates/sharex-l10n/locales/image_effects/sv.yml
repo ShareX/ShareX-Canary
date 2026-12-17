@@ -330,6 +330,7 @@ image_effects:
   ImageEffectsWindow_Effects: "Effekter"
   ImageEffectsWindow_Enter_preset_name: "Ange ett namn på förinställningen innan ett paket skapas."
   ImageEffectsWindow_Image_effects_page: "Sida för bildeffekter..."
+  ImageEffectsWindow_Invalid_number: "Indatasträngen '{0}' har ett felaktigt format."
   ImageEffectsWindow_Load_from_clipboard: "Läs in från Urklipp"
   ImageEffectsWindow_Move_down: "Flytta ned"
   ImageEffectsWindow_Move_up: "Flytta upp"

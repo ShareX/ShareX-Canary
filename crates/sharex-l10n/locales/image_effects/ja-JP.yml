@@ -330,6 +330,7 @@ image_effects:
   ImageEffectsWindow_Effects: "効果"
   ImageEffectsWindow_Enter_preset_name: "パッケージを作成する前にプリセット名を入力してください。"
   ImageEffectsWindow_Image_effects_page: "画像エフェクトのページ..."
+  ImageEffectsWindow_Invalid_number: "入力文字列 '{0}' の形式が正しくありません。"
   ImageEffectsWindow_Load_from_clipboard: "読み込むクリップボードから"
   ImageEffectsWindow_Move_down: "下へ移動"
   ImageEffectsWindow_Move_up: "上へ移動"

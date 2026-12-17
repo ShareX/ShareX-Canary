@@ -545,7 +545,7 @@ pub(super) fn ids_to_remove(ids: &[u64], failed: &[u64], remove_failed: bool) ->
 pub(super) fn delete_failed_message(files: &[PathBuf]) -> MessageBox {
     let list: Vec<String> = files.iter().map(|f| f.display().to_string()).collect();
     MessageBox::new(
-        format!("These files could not be moved to the trash and were not deleted:\n{}", list.join("\n")),
+        format!("{}\n{}", tr(m::MainWindow_DeleteFilesNotTrashed), list.join("\n")),
         "ShareX",
         Buttons::Ok,
     )

@@ -330,6 +330,7 @@ image_effects:
   ImageEffectsWindow_Effects: "Efekty"
   ImageEffectsWindow_Enter_preset_name: "Przed utworzeniem pakietu wprowadź nazwę ustawienia wstępnego."
   ImageEffectsWindow_Image_effects_page: "Strona efektów obrazu..."
+  ImageEffectsWindow_Invalid_number: "Ciąg wejściowy '{0}' ma nieprawidłowy format."
   ImageEffectsWindow_Load_from_clipboard: "Wczytaj Ze schowka"
   ImageEffectsWindow_Move_down: "Przenieś w dół"
   ImageEffectsWindow_Move_up: "Przenieś w górę"

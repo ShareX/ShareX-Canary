@@ -380,6 +380,7 @@ uploaders:
   Puush_Checksum_error: "Controlesomfout."
   Puush_Connection_error: "Verbindingsfout."
   Puush_Insufficient_account_storage: "Het account heeft onvoldoende resterende opslagruimte."
+  RemoteTransfer_Connected: "Verbonden met {0} via {1}."
   ResponseWindow_Copy_URL: "URL kopiëren"
   ResponseWindow_Copy_deletion_URL: "Verwijderings-URL kopiëren"
   ResponseWindow_Copy_response: "Antwoord kopiëren"

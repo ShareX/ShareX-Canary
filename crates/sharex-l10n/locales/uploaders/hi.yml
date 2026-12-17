@@ -380,6 +380,7 @@ uploaders:
   Puush_Checksum_error: "चेकसम त्रुटि।"
   Puush_Connection_error: "कनेक्शन त्रुटि।"
   Puush_Insufficient_account_storage: "खाते में पर्याप्त भंडारण स्थान शेष नहीं है।"
+  RemoteTransfer_Connected: "{1} के माध्यम से {0} से कनेक्ट हो गया।"
   ResponseWindow_Copy_URL: "URL कॉपी करें"
   ResponseWindow_Copy_deletion_URL: "हटाने का URL कॉपी करें"
   ResponseWindow_Copy_response: "प्रतिक्रिया कॉपी करें"

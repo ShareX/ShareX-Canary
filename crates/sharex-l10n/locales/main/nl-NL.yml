@@ -795,6 +795,7 @@ main:
   MainWindow_CombineImages: "Afbeeldingen combineren"
   MainWindow_CombineImagesDialog: "Afbeeldingen combineren..."
   MainWindow_Copy: "Kopieer"
+  MainWindow_DeleteFilesNotTrashed: "Deze bestanden konden niet naar de prullenbak worden verplaatst en zijn niet verwijderd:"
   MainWindow_DeleteItemRemotely: "Item extern verwijderen..."
   MainWindow_DeleteItemRemotelyConfirmation: "Wilt u dit item echt extern verwijderen?"
   MainWindow_DeleteSelectedFile: "Geselecteerd bestand verwijderen..."

@@ -795,6 +795,7 @@ main:
   MainWindow_CombineImages: "画像を結合"
   MainWindow_CombineImagesDialog: "画像を結合..."
   MainWindow_Copy: "コピー"
+  MainWindow_DeleteFilesNotTrashed: "次のファイルはごみ箱に移動できなかったため、削除されていません:"
   MainWindow_DeleteItemRemotely: "項目をリモートから削除..."
   MainWindow_DeleteItemRemotelyConfirmation: "この項目をリモートから削除してもよろしいですか？"
   MainWindow_DeleteSelectedFile: "選択したファイルを削除..."

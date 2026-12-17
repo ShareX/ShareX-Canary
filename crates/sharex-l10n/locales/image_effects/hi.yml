@@ -330,6 +330,7 @@ image_effects:
   ImageEffectsWindow_Effects: "प्रभाव"
   ImageEffectsWindow_Enter_preset_name: "पैकेज बनाने से पहले प्रीसेट नाम दर्ज करें।"
   ImageEffectsWindow_Image_effects_page: "छवि प्रभाव पृष्ठ..."
+  ImageEffectsWindow_Invalid_number: "इनपुट स्ट्रिंग '{0}' सही प्रारूप में नहीं थी।"
   ImageEffectsWindow_Load_from_clipboard: "क्लिपबोर्ड से लोड करें"
   ImageEffectsWindow_Move_down: "नीचे ले जाएँ"
   ImageEffectsWindow_Move_up: "ऊपर ले जाएँ"

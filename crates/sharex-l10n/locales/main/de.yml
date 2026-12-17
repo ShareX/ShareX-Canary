@@ -795,6 +795,7 @@ main:
   MainWindow_CombineImages: "Bilder kombinieren"
   MainWindow_CombineImagesDialog: "Bilder kombinieren..."
   MainWindow_Copy: "Kopieren"
+  MainWindow_DeleteFilesNotTrashed: "Diese Dateien konnten nicht in den Papierkorb verschoben werden und wurden nicht gelöscht:"
   MainWindow_DeleteItemRemotely: "Element remote löschen..."
   MainWindow_DeleteItemRemotelyConfirmation: "Möchten Sie dieses Element wirklich remote löschen?"
   MainWindow_DeleteSelectedFile: "Ausgewählte Datei löschen..."

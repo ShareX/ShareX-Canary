@@ -330,6 +330,7 @@ image_effects:
   ImageEffectsWindow_Effects: "Efecte"
   ImageEffectsWindow_Enter_preset_name: "Introduceți un nume pentru presetare înainte de a crea un pachet."
   ImageEffectsWindow_Image_effects_page: "Pagina efectelor de imagine..."
+  ImageEffectsWindow_Invalid_number: "Șirul de intrare '{0}' nu are un format corect."
   ImageEffectsWindow_Load_from_clipboard: "Încărcare Din clipboard"
   ImageEffectsWindow_Move_down: "Mută în jos"
   ImageEffectsWindow_Move_up: "Mută în sus"

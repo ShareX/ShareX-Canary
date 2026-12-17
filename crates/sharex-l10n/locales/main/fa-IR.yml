@@ -795,6 +795,7 @@ main:
   MainWindow_CombineImages: "ترکیب تصاویر"
   MainWindow_CombineImagesDialog: "ترکیب تصاویر..."
   MainWindow_Copy: "کپی"
+  MainWindow_DeleteFilesNotTrashed: "این فایل‌ها به سطل زباله منتقل نشدند و حذف نشدند:"
   MainWindow_DeleteItemRemotely: "حذف مورد از راه دور..."
   MainWindow_DeleteItemRemotelyConfirmation: "آیا واقعاً می‌خواهید این مورد را از راه دور حذف کنید؟"
   MainWindow_DeleteSelectedFile: "حذف فایل انتخاب‌شده..."

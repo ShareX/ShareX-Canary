@@ -380,6 +380,7 @@ uploaders:
   Puush_Checksum_error: "Lỗi tổng kiểm."
   Puush_Connection_error: "Lỗi kết nối."
   Puush_Insufficient_account_storage: "Tài khoản không còn đủ dung lượng lưu trữ."
+  RemoteTransfer_Connected: "Đã kết nối tới {0} qua {1}."
   ResponseWindow_Copy_URL: "Sao chép URL"
   ResponseWindow_Copy_deletion_URL: "Sao chép URL xóa"
   ResponseWindow_Copy_response: "Sao chép phản hồi"

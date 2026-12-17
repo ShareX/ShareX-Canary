@@ -380,6 +380,7 @@ uploaders:
   Puush_Checksum_error: "שגיאת סכום ביקורת."
   Puush_Connection_error: "שגיאת חיבור."
   Puush_Insufficient_account_storage: "לא נשאר מספיק שטח אחסון בחשבון."
+  RemoteTransfer_Connected: "מחובר אל {0} באמצעות {1}."
   ResponseWindow_Copy_URL: "העתקת כתובת"
   ResponseWindow_Copy_deletion_URL: "העתקת כתובת מחיקה"
   ResponseWindow_Copy_response: "העתקת תגובה"

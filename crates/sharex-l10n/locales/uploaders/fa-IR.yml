@@ -380,6 +380,7 @@ uploaders:
   Puush_Checksum_error: "خطای مجموع مقابله‌ای."
   Puush_Connection_error: "خطای اتصال."
   Puush_Insufficient_account_storage: "فضای ذخیره‌سازی باقی‌ماندهٔ حساب کافی نیست."
+  RemoteTransfer_Connected: "از طریق {1} به {0} متصل شد."
   ResponseWindow_Copy_URL: "کپی نشانی"
   ResponseWindow_Copy_deletion_URL: "کپی نشانی حذف"
   ResponseWindow_Copy_response: "کپی پاسخ"

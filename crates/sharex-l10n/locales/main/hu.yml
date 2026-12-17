@@ -795,6 +795,7 @@ main:
   MainWindow_CombineImages: "Képek egyesítése"
   MainWindow_CombineImagesDialog: "Képek egyesítése..."
   MainWindow_Copy: "Másolás"
+  MainWindow_DeleteFilesNotTrashed: "Ezeket a fájlokat nem sikerült a lomtárba helyezni, ezért nem lettek törölve:"
   MainWindow_DeleteItemRemotely: "Elem távoli törlése..."
   MainWindow_DeleteItemRemotelyConfirmation: "Biztosan távolról szeretné törölni ezt az elemet?"
   MainWindow_DeleteSelectedFile: "Kijelölt fájl törlése..."
