@@ -67,6 +67,8 @@ pub struct InstallContext {
     pub program_files_x86: Option<PathBuf>,
     /// The Apple team the bundle is signed with, when it is signed with Developer ID.
     pub team_id: Option<String>,
+    /// Whether the launcher started the program outside its update slots.
+    pub launcher_without_slots: bool,
 }
 
 impl InstallContext {
@@ -84,12 +86,20 @@ impl InstallContext {
             program_files: sys::program_files(),
             program_files_x86: sys::program_files_x86(),
             team_id: sys::macos_team_id(),
+            launcher_without_slots: std::env::var_os(sys::NO_UPDATES_ENV).is_some_and(|value| value == "1"),
         }
     }
 }
 
 /// What the updater may do in this install.
 pub fn detect(context: &InstallContext) -> InstallMode {
+    // The launcher could not use its slots: a version staged now would never be started, and the folder of the
+    // program is not a slot root.
+    if context.launcher_without_slots {
+        return InstallMode::NotifyOnly {
+            reason: "the launcher started the program outside its update slots".to_string(),
+        };
+    }
     // The package managers of the system own their install and replace it themselves.
     if context.flatpak {
         return InstallMode::NotifyOnly {
@@ -436,6 +446,27 @@ mod tests {
             ..InstallContext::default()
         };
         assert_eq!(detect(&context), InstallMode::AbSlot { root: folder });
+    }
+
+    /// A portable `app` the launcher started outside its slots is only told about updates, on every system.
+    #[test]
+    fn a_program_started_outside_the_slots_only_tells_about_updates() {
+        let folder = temp_dir("outside-slots");
+        let app = folder.join("app");
+        std::fs::create_dir_all(&app).expect("the app folder is made");
+        for os in ["windows", "linux", "macos"] {
+            let context = InstallContext {
+                os: os.to_string(),
+                exe_path: app.join("sharex.exe"),
+                home: Some(PathBuf::from("/home/user")),
+                local_app_data: Some(PathBuf::from("C:/Users/user/AppData/Local")),
+                launcher_without_slots: true,
+                ..InstallContext::default()
+            };
+            let mode = detect(&context);
+            assert!(matches!(mode, InstallMode::NotifyOnly { .. }), "{os}: {mode:?}");
+        }
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]

@@ -66,6 +66,10 @@ pub const SLOT_ROOT_ENV: &str = "SHAREX_SLOT_ROOT";
 /// The name of the environment variable that holds the slot that is running.
 pub const ACTIVE_SLOT_ENV: &str = "SHAREX_ACTIVE_SLOT";
 
+/// The name of the environment variable the launcher sets to `1` when it started the program outside its update
+/// slots (a portable folder that cannot keep slots): the program only tells about a new version and stages none.
+pub const NO_UPDATES_ENV: &str = "SHAREX_LAUNCHER_NO_UPDATES";
+
 /// Creates a folder with the given mode.
 pub fn create_dir_with_mode(path: &Path, mode: u32) -> Result<()> {
     match std::fs::create_dir(path) {

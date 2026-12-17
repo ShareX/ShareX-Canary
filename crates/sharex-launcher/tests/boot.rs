@@ -27,6 +27,7 @@ const SCRIPT: &str = r#"#!/bin/sh
   echo "launcher=$SHAREX_LAUNCHER_PATH"
   echo "root=$SHAREX_SLOT_ROOT"
   echo "slot=$SHAREX_ACTIVE_SLOT"
+  echo "no_updates=$SHAREX_LAUNCHER_NO_UPDATES"
   echo "cwd=$(pwd)"
   echo "arg=$1"
 } > "$SHAREX_TEST_OUTPUT"
@@ -419,6 +420,7 @@ fn a_portable_zip_moves_its_app_into_a_slot_and_updates_into_the_other() {
     let text = run_portable(&launcher, &output);
     assert!(text.contains(&format!("slot={}", Slot::B.directory())), "{text}");
     assert!(text.contains(&format!("launcher={}", launcher.display())), "{text}");
+    assert!(text.lines().any(|line| line == "no_updates="), "a program in a slot is updated: {text}");
     assert!(text.contains(&format!("cwd={}", store.slot_dir(Slot::B).join("app").display())), "{text}");
     assert!(!root.join("app").exists(), "the app is in its slot");
 
@@ -520,6 +522,34 @@ fn slot_folders_of_somebody_else_are_left_alone() {
     for name in ["slot_a", "slot_b"] {
         assert_eq!(std::fs::read_to_string(root.join(name).join("notes.txt")).expect("still there"), name);
     }
+}
+
+/// Slot A holds somebody's files and slot B is free, so `app` runs outside the slots: the program is told no slot
+/// and no root, and to stage no update, or it would stage into B and offer a restart that runs the old `app` again.
+#[test]
+fn a_start_outside_the_slots_names_no_slot_and_stages_no_update() {
+    let root = root("outside-slots");
+    let launcher = portable_zip(&root, &program("exit 0"));
+    std::fs::create_dir_all(root.join("slot_a")).expect("the folder is made");
+    std::fs::write(root.join("slot_a").join("notes.txt"), "mine").expect("the file is written");
+
+    let output = root.join("out.txt");
+    let mut command = Command::new(&launcher);
+    // What a start before left in the environment does not carry over.
+    command
+        .env("SHAREX_SLOT_ROOT", "")
+        .env("SHAREX_ACTIVE_SLOT", "slot_b")
+        .env("SHAREX_TEST_OUTPUT", &output);
+    let result = output_of_copy(&mut command);
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    let text = std::fs::read_to_string(&output).expect("the program ran");
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(lines.contains(&format!("launcher={}", launcher.display()).as_str()), "{text}");
+    assert!(lines.contains(&format!("cwd={}", root.join("app").display()).as_str()), "{text}");
+    for expected in ["root=", "slot=", "no_updates=1"] {
+        assert!(lines.contains(&expected), "{expected}: {text}");
+    }
+    assert!(!root.join("slot_b").exists(), "slot B stays free");
 }
 
 /// A folder that became open to others after ShareX moved into its slot: no slot is run, only a fresh `app`.

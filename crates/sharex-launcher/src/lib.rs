@@ -182,7 +182,7 @@ pub fn launch(root: &Path, launcher: &Path, arguments: &[String]) -> Result<Laun
 
     // The program is started in the folder of its executable (the slot root or nested app folder), with the
     // launcher as its anchor.
-    let environment = child_environment(launcher, root, slot);
+    let environment = child_environment(launcher, root, Some(slot));
     let slot_dir = store.slot_dir(slot);
     let working_dir = working_folder(&executable, &slot_dir);
     let code = sys::run(&executable, arguments, &working_dir, &environment, pinned)?;
@@ -269,7 +269,8 @@ fn launch_without_slots(
     let (slot, executable) = program_without_slots(store)?;
     let pinned = sys::check_signed_like_launcher(launcher, &executable)?;
     let working_dir = working_folder(&executable, root);
-    let environment = child_environment(launcher, root, slot);
+    // No slot is named: the program reports no health and stages no update, it only tells about a new version.
+    let environment = child_environment(launcher, root, None);
     let code = sys::run(&executable, arguments, &working_dir, &environment, pinned)?;
     Ok(Launch {
         slot,
@@ -376,7 +377,7 @@ fn launch_beside(
     };
     let pinned = sys::check_signed_like_launcher(launcher, &executable)?;
     let working_dir = working_folder(&executable, root);
-    let environment = child_environment(launcher, root, slot);
+    let environment = child_environment(launcher, root, Some(slot));
     let code = sys::run(&executable, arguments, &working_dir, &environment, pinned)?;
     Ok(Launch {
         slot,
@@ -392,11 +393,19 @@ fn launch_beside(
 /// The launcher tells the program where it came from, so that everything in ShareX that has to point at a
 /// stable path points at the launcher and not at the copy in the slot. The PATH of the program does not hold
 /// the folder of the slots: a program in the PATH of the updater folder is a program nobody checked.
-fn child_environment(launcher: &Path, root: &Path, slot: Slot) -> Vec<(String, String)> {
+///
+/// Without a slot (a portable ShareX started outside its slots) the root and the slot are set empty and the program
+/// is told to stage no update; every value is set either way, so none is inherited from the start before.
+fn child_environment(launcher: &Path, root: &Path, slot: Option<Slot>) -> Vec<(String, String)> {
+    let (slot_root, active_slot, no_updates) = match slot {
+        Some(slot) => (root.to_string_lossy().into_owned(), slot.directory().to_string(), String::new()),
+        None => (String::new(), String::new(), "1".to_string()),
+    };
     let mut environment = vec![
         (LAUNCHER_PATH_ENV.to_string(), launcher.to_string_lossy().into_owned()),
-        (SLOT_ROOT_ENV.to_string(), root.to_string_lossy().into_owned()),
-        (ACTIVE_SLOT_ENV.to_string(), slot.directory().to_string()),
+        (SLOT_ROOT_ENV.to_string(), slot_root),
+        (ACTIVE_SLOT_ENV.to_string(), active_slot),
+        (sharex_updater::sys::NO_UPDATES_ENV.to_string(), no_updates),
     ];
     if let Some(path) = std::env::var_os("PATH")
         && let Some(path) = path_without_the_slots(root, &path)
