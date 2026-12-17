@@ -122,20 +122,18 @@ pub fn launch(root: &Path, launcher: &Path, arguments: &[String]) -> Result<Laun
         Err(error) => return Err(error),
     };
     if lock.is_none() {
+        // A portable zip has a digest from the moment its program is in a slot; without one there is nothing to
+        // check a slot against.
+        if portable && state.active_sha256.is_none() && state.pending.is_none() {
+            let reason = UpdaterError::State("the update slots are not set up yet".to_string());
+            return launch_without_slots(&store, launcher, root, arguments, &reason);
+        }
         return launch_beside(&store, &state, launcher, root, arguments);
     }
 
     // A zip that was just unzipped, on its own or over an older one, brings ShareX in `app`: it moves into a slot.
     if portable && let Err(error) = adopt_shipped_app(&store, &mut state) {
         return launch_without_slots(&store, launcher, root, arguments, &error);
-    }
-
-    // The slot that is left over from the last promotion is taken away now: the program that may still have
-    // been running from it is gone by now. A failure here is not a reason to fail the start: on Windows a
-    // program that is still running cannot be deleted.
-    if state.pending.is_none() {
-        let leftover = state.active.other();
-        let _ = store.collect_slot(leftover);
     }
 
     // The payload that waits is tried. When it has failed twice, it goes on the skiplist and the old slot runs.
@@ -154,6 +152,9 @@ pub fn launch(root: &Path, launcher: &Path, arguments: &[String]) -> Result<Laun
     // unpacked and this moment, the file on the disk may have been changed.
     let expected = match expected {
         Some(digest) => digest,
+        // A portable zip records the digest when its program moves into a slot, so a slot without one was not put
+        // there by this launcher.
+        None if portable => return Err(nothing_to_check(root)),
         None => {
             // A root that the updater never wrote has no digest for its slot. The digest of the program that is
             // there is remembered, and every start after this one is checked against it.
@@ -167,7 +168,14 @@ pub fn launch(root: &Path, launcher: &Path, arguments: &[String]) -> Result<Laun
     // A digest only says that the program did not change since it was recorded, and the first start of a root
     // records whatever is there. On Windows a launcher that carries a signature therefore also asks that the
     // program be signed by the same publisher as itself.
-    sys::check_signed_like_launcher(launcher, &executable)?;
+    let pinned = sys::check_signed_like_launcher(launcher, &executable)?;
+
+    // The slot that is left over from the last promotion is taken away only now that the one that runs has been
+    // checked: the program that may still have been running from it is gone by now. A failure here is not a reason
+    // to fail the start: on Windows a program that is still running cannot be deleted.
+    if state.pending.is_none() {
+        let _ = store.collect_slot(state.active.other());
+    }
 
     std::fs::write(root.join(RUNNING_SLOT), slot.directory())
         .map_err(|error| UpdaterError::Io(format!("noting the running slot: {error}")))?;
@@ -177,7 +185,7 @@ pub fn launch(root: &Path, launcher: &Path, arguments: &[String]) -> Result<Laun
     let environment = child_environment(launcher, root, slot);
     let slot_dir = store.slot_dir(slot);
     let working_dir = working_folder(&executable, &slot_dir);
-    let code = sys::run(&executable, arguments, &working_dir, &environment)?;
+    let code = sys::run(&executable, arguments, &working_dir, &environment, pinned)?;
 
     // A program that ended well proved that its slot is good: reload the state first so a newer update staged
     // while this process ran is never overwritten with stale boot-time state.
@@ -211,30 +219,45 @@ fn is_portable_folder(root: &Path, launcher: &Path) -> bool {
 /// Moves the `app` folder of a freshly unzipped portable ShareX into the slot that is not active, and makes that
 /// slot the active one. A version that waited to be tried is dropped: the user put this one there by hand. What
 /// the state knows about releases (the last manifest, the versions that failed) is kept.
+///
+/// The state is written before anything moves, so that whatever cuts the start short, the next one finds either
+/// `app` still beside the launcher, and moves it, or the program where the state says.
 fn adopt_shipped_app(store: &SlotStore, state: &mut SlotState) -> Result<()> {
-    let shipped = store.root().join(SHIPPED_APP);
-    let program = shipped.join(sharex_updater::sys::slot_executable_name());
+    let name = sharex_updater::sys::slot_executable_name();
+    let relative = Path::new(SHIPPED_APP).join(name);
+    let program = store.root().join(&relative);
     if !sharex_updater::sys::symlink_metadata_or_none(&program)?.is_some_and(|metadata| metadata.is_file()) {
         return Ok(());
     }
-    sharex_updater::sys::assert_no_symlink_components(&shipped)?;
+    sharex_updater::sys::assert_no_symlink_under(store.root(), &relative)?;
+    let digest = digest_of_file(&program)?;
+
+    // Both folders have to be ShareX's to use: one takes this program and the other the next update.
+    for slot in [Slot::A, Slot::B] {
+        if !store.slot_is_free(slot)? {
+            return Err(UpdaterError::State(format!(
+                "{} holds files that are not ShareX's",
+                store.slot_dir(slot).display()
+            )));
+        }
+    }
 
     let slot = state.active.other();
     store.collect_slot(slot)?;
     let folder = store.slot_dir(slot);
     sharex_updater::sys::create_dir_all_with_mode(&folder, sharex_updater::sys::PRIVATE_DIR)?;
-    sharex_updater::sys::rename(&shipped, &folder.join(SHIPPED_APP))?;
 
     state.active = slot;
     state.active_version = SlotState::default().active_version;
-    state.active_sha256 = None;
-    state.active_exe_rel_path = Some(format!("{SHIPPED_APP}/{}", sharex_updater::sys::slot_executable_name()));
+    state.active_sha256 = Some(digest);
+    state.active_exe_rel_path = Some(format!("{SHIPPED_APP}/{name}"));
     state.pending = None;
-    store.save(state)
+    store.save(state)?;
+
+    sharex_updater::sys::rename(&store.root().join(SHIPPED_APP), &folder.join(SHIPPED_APP))
 }
 
-/// Starts a portable ShareX that cannot use its slots, and changes nothing: the program that was just unzipped,
-/// else the newest one in a slot. The signature is still checked.
+/// Starts a portable ShareX that cannot use its slots, and changes nothing. The signature is still checked.
 fn launch_without_slots(
     store: &SlotStore,
     launcher: &Path,
@@ -243,25 +266,11 @@ fn launch_without_slots(
     reason: &UpdaterError,
 ) -> Result<Launch> {
     eprintln!("sharex-launcher: starting without update slots: {reason}");
-    let name = sharex_updater::sys::slot_executable_name();
-    let shipped = root.join(SHIPPED_APP).join(name);
-    let (slot, executable) = if shipped.is_file() {
-        (Slot::A, shipped)
-    } else {
-        [Slot::A, Slot::B]
-            .into_iter()
-            .map(|slot| (slot, store.slot_dir(slot).join(SHIPPED_APP).join(name)))
-            .filter_map(|(slot, program)| {
-                let written = std::fs::metadata(&program).and_then(|metadata| metadata.modified()).ok()?;
-                Some((written, slot, program))
-            })
-            .max_by_key(|(written, ..)| *written)
-            .map(|(_, slot, program)| (slot, program))
-            .ok_or_else(|| UpdaterError::Io(format!("there is no {name} under {}", root.display())))?
-    };
-    sys::check_signed_like_launcher(launcher, &executable)?;
+    let (slot, executable) = program_without_slots(store)?;
+    let pinned = sys::check_signed_like_launcher(launcher, &executable)?;
     let working_dir = working_folder(&executable, root);
-    let code = sys::run(&executable, arguments, &working_dir, &child_environment(launcher, root, slot))?;
+    let environment = child_environment(launcher, root, slot);
+    let code = sys::run(&executable, arguments, &working_dir, &environment, pinned)?;
     Ok(Launch {
         slot,
         version: SlotState::default().active_version,
@@ -269,6 +278,36 @@ fn launch_without_slots(
         healthy: code == 0,
         code,
     })
+}
+
+/// The program a portable ShareX runs without its slots: the one that was just unzipped into `app`, else the one a
+/// state that can be trusted records, when it still is that program. A slot is never picked on a guess: in a folder
+/// others may write, anybody can put a program there.
+fn program_without_slots(store: &SlotStore) -> Result<(Slot, PathBuf)> {
+    let root = store.root();
+    let relative = Path::new(SHIPPED_APP).join(sharex_updater::sys::slot_executable_name());
+    let shipped = root.join(&relative);
+    if let Some(metadata) = sharex_updater::sys::symlink_metadata_or_none(&shipped)? {
+        // A link or a junction on the way would run a program from somewhere else.
+        sharex_updater::sys::assert_no_symlink_under(root, &relative)?;
+        if !metadata.is_file() {
+            return Err(UpdaterError::State(format!("{} is not a file", shipped.display())));
+        }
+        return Ok((Slot::A, shipped));
+    }
+    // Reading the state checks the folder first, so a state anybody may have written is refused.
+    let state = store.load()?;
+    let digest = state.active_sha256.ok_or_else(|| nothing_to_check(root))?;
+    let program = store.verify_executable_at(state.active, state.active_exe_rel_path.as_deref(), &digest)?;
+    Ok((state.active, program))
+}
+
+/// A portable folder with a slot nothing is recorded about.
+fn nothing_to_check(root: &Path) -> UpdaterError {
+    UpdaterError::State(format!(
+        "there is no ShareX under {} that can be checked; unzip the ShareX zip over this folder again",
+        root.display()
+    ))
 }
 
 /// The folder ShareX is started in: the one of its program. On Windows it is the caller's, as it is without the
@@ -335,9 +374,10 @@ fn launch_beside(
         Some(digest) => store.verify_executable_at(slot, exe_rel_path.as_deref(), &digest)?,
         None => store.resolve_executable(slot, exe_rel_path.as_deref())?,
     };
-    sys::check_signed_like_launcher(launcher, &executable)?;
+    let pinned = sys::check_signed_like_launcher(launcher, &executable)?;
     let working_dir = working_folder(&executable, root);
-    let code = sys::run(&executable, arguments, &working_dir, &child_environment(launcher, root, slot))?;
+    let environment = child_environment(launcher, root, slot);
+    let code = sys::run(&executable, arguments, &working_dir, &environment, pinned)?;
     Ok(Launch {
         slot,
         version,
@@ -424,10 +464,92 @@ mod tests {
         unzip_app(&root, b"second");
         adopt_shipped_app(&store, &mut state).expect("the newer app is moved");
         assert_eq!(state.active, Slot::A);
-        assert_eq!(state.active_sha256, None);
+        assert_eq!(state.active_sha256, Some(sharex_updater::manifest::Digest::of(b"second")));
         assert_eq!((state.last_seq, state.failed_versions.len()), (7, 1));
         assert_eq!(store.load().expect("the state is saved"), state);
         assert_eq!(std::fs::read(store.slot_dir(Slot::A).join("app").join(exe)).expect("moved"), b"second");
+    }
+
+    /// A first start cut short between writing the state and moving `app`.
+    #[cfg(unix)]
+    #[test]
+    fn the_state_is_written_before_app_moves() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = folder("cut-short");
+        let store = SlotStore::new(root.clone());
+        let exe = sharex_updater::sys::slot_executable_name();
+        unzip_app(&root, b"first");
+        let app = root.join(SHIPPED_APP);
+        // A folder that may not be written cannot be moved to another parent, so the move fails.
+        std::fs::set_permissions(&app, std::fs::Permissions::from_mode(0o500)).expect("locked");
+        adopt_shipped_app(&store, &mut SlotState::default()).expect_err("the move fails");
+
+        let mut state = store.load().expect("the state was saved first");
+        assert_eq!(state.active, Slot::B);
+        assert_eq!(state.active_sha256, Some(sharex_updater::manifest::Digest::of(b"first")));
+        assert_eq!(program_without_slots(&store).expect("app still runs").1, app.join(exe));
+
+        std::fs::set_permissions(&app, std::fs::Permissions::from_mode(0o700)).expect("unlocked");
+        adopt_shipped_app(&store, &mut state).expect("the next start moves it");
+        let (_, program) = program_without_slots(&store).expect("the recorded program");
+        assert_eq!(program, store.slot_dir(state.active).join("app").join(exe));
+    }
+
+    #[test]
+    fn a_slot_is_run_without_slots_only_when_the_state_records_it() {
+        let root = folder("recorded");
+        let store = SlotStore::new(root.clone());
+        let exe = sharex_updater::sys::slot_executable_name();
+        let planted = store.slot_dir(Slot::A).join("app");
+        std::fs::create_dir_all(&planted).expect("the slot is made");
+        std::fs::write(planted.join(exe), b"planted").expect("the program is written");
+        program_without_slots(&store).expect_err("no state names this slot");
+
+        unzip_app(&root, b"first");
+        let mut state = SlotState::default();
+        adopt_shipped_app(&store, &mut state).expect("the app is moved");
+        let (slot, program) = program_without_slots(&store).expect("the recorded program");
+        assert_eq!(slot, Slot::B);
+        std::fs::write(&program, b"changed").expect("the program is changed");
+        program_without_slots(&store).expect_err("it is not the recorded program");
+    }
+
+    #[test]
+    fn slot_folders_of_somebody_else_stop_the_move() {
+        let root = folder("foreign");
+        let store = SlotStore::new(root.clone());
+        let theirs = store.slot_dir(Slot::B).join("notes.txt");
+        std::fs::create_dir_all(store.slot_dir(Slot::B)).expect("the folder is made");
+        std::fs::write(&theirs, b"mine").expect("the file is written");
+        unzip_app(&root, b"first");
+        adopt_shipped_app(&store, &mut SlotState::default()).expect_err("the folder is not ours");
+        assert_eq!(std::fs::read(&theirs).expect("still there"), b"mine");
+        assert!(root.join(SHIPPED_APP).exists());
+        assert!(!root.join(sharex_updater::slots::STATE_FILE).exists());
+    }
+
+    /// A junction needs no rights to make, so this is the link a shared Windows folder would hold.
+    #[test]
+    fn a_linked_app_folder_is_not_run() {
+        let root = folder("linked");
+        let elsewhere = folder("linked-target");
+        unzip_app(&elsewhere, b"elsewhere");
+        let target = elsewhere.join(SHIPPED_APP);
+        let link = root.join(SHIPPED_APP);
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&target, &link).expect("the link is made");
+        #[cfg(windows)]
+        assert!(
+            std::process::Command::new("cmd")
+                .args(["/c", "mklink", "/J"])
+                .args([&link, &target])
+                .status()
+                .expect("mklink runs")
+                .success()
+        );
+        let store = SlotStore::new(root.clone());
+        program_without_slots(&store).expect_err("the link is not followed");
+        adopt_shipped_app(&store, &mut SlotState::default()).expect_err("nor moved");
     }
 
     #[test]

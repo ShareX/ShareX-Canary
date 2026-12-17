@@ -3,6 +3,9 @@
 use sharex_updater::error::{Result, UpdaterError};
 use std::path::{Path, PathBuf};
 
+/// The handle that keeps a checked program from being changed until it has started.
+pub type Pinned = std::fs::File;
+
 /// Narrows the folders a DLL may be loaded from.
 ///
 /// `SetDefaultDllDirectories` is called before anything else happens: from then on a DLL is only loaded from
@@ -37,7 +40,13 @@ pub fn attach_parent_console() {
 ///
 /// The launcher waits for the program instead of returning at once, because it has to know whether the program
 /// started well: a program that ended well makes its slot the active one.
-pub fn run(program: &Path, arguments: &[String], folder: &Path, environment: &[(String, String)]) -> Result<i32> {
+pub fn run(
+    program: &Path,
+    arguments: &[String],
+    folder: &Path,
+    environment: &[(String, String)],
+    pinned: Pinned,
+) -> Result<i32> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Foundation::{CloseHandle, TRUE, WAIT_OBJECT_0};
     use windows_sys::Win32::System::Threading::{
@@ -90,11 +99,14 @@ pub fn run(program: &Path, arguments: &[String], folder: &Path, environment: &[(
             &mut information,
         )
     };
+    let error = std::io::Error::last_os_error();
+    // The program has started (or failed to): only now may the file be changed again.
+    drop(pinned);
     if started == 0 {
         return Err(UpdaterError::Io(format!(
             "starting {}: {}",
             program.display(),
-            std::io::Error::last_os_error()
+            error
         )));
     }
 
@@ -114,12 +126,14 @@ pub fn run(program: &Path, arguments: &[String], folder: &Path, environment: &[(
 ///
 /// A launcher whose own signature does not verify refuses to start anything: it was changed after it was signed.
 /// A program whose signature does not verify is refused the same way.
-pub fn check_signed_like_launcher(launcher: &Path, program: &Path) -> Result<()> {
-    let Some(expected) = sharex_updater::sys::authenticode_signer(launcher)? else {
-        return Ok(());
-    };
-    let signer = sharex_updater::sys::authenticode_signer(program)?;
-    super::require_same_signer(program, Some(&expected), signer.as_ref())
+pub fn check_signed_like_launcher(launcher: &Path, program: &Path) -> Result<Pinned> {
+    // Held before the signature is read, so that the file may not be swapped between the check and the start.
+    let pinned = sharex_updater::sys::pin_file(program)?;
+    if let Some(expected) = sharex_updater::sys::authenticode_signer(launcher)? {
+        let signer = sharex_updater::sys::authenticode_signer(program)?;
+        super::require_same_signer(program, Some(&expected), signer.as_ref())?;
+    }
+    Ok(pinned)
 }
 
 /// The root of the slots is next to the launcher on Windows.
@@ -192,4 +206,28 @@ fn wide(path: &Path) -> Vec<u16> {
     use std::os::windows::ffi::OsStrExt;
 
     path.as_os_str().encode_wide().chain(std::iter::once(0)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_checked_program_cannot_be_changed_until_it_has_started() {
+        let folder = std::env::temp_dir().join(format!("sharex-launcher-pin-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).expect("the folder is made");
+        let program = folder.join("sharex.exe");
+        std::fs::write(&program, b"the program").expect("the file is written");
+
+        // The test program is not signed, so nothing is asked of the signature; the file is held all the same.
+        let launcher = std::env::current_exe().expect("the test program is known");
+        let pinned = check_signed_like_launcher(&launcher, &program).expect("checked");
+        std::fs::write(&program, b"another").expect_err("no write while held");
+        std::fs::rename(&program, folder.join("moved.exe")).expect_err("no rename while held");
+        std::fs::remove_file(&program).expect_err("no delete while held");
+        drop(pinned);
+        std::fs::remove_file(&program).expect("free again");
+        let _ = std::fs::remove_dir_all(&folder);
+    }
 }

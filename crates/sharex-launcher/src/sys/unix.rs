@@ -3,6 +3,9 @@
 use sharex_updater::error::{Result, UpdaterError};
 use std::path::{Path, PathBuf};
 
+/// A Unix system has nothing to hold: the folder of the slots is checked to be the user's own.
+pub struct Pinned;
+
 /// A Unix system has no DLLs to narrow the search of.
 pub fn restrict_dll_search_path() {}
 
@@ -14,7 +17,13 @@ pub fn restrict_dll_search_path() {}
 ///
 /// The launcher waits for the program instead of replacing itself with it, because it has to know whether the
 /// program started well: a program that ended well makes its slot the active one.
-pub fn run(program: &Path, arguments: &[String], folder: &Path, environment: &[(String, String)]) -> Result<i32> {
+pub fn run(
+    program: &Path,
+    arguments: &[String],
+    folder: &Path,
+    environment: &[(String, String)],
+    _pinned: Pinned,
+) -> Result<i32> {
     let mut command = std::process::Command::new(program);
     command.args(arguments);
     command.current_dir(folder);
@@ -55,6 +64,6 @@ pub fn default_slot_root(launcher: &Path) -> Option<PathBuf> {
 }
 
 /// A Unix program carries no Authenticode signature, so there is nothing to check here.
-pub fn check_signed_like_launcher(_launcher: &Path, _program: &Path) -> Result<()> {
-    Ok(())
+pub fn check_signed_like_launcher(_launcher: &Path, _program: &Path) -> Result<Pinned> {
+    Ok(Pinned)
 }

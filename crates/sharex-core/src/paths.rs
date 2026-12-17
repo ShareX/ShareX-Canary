@@ -451,7 +451,9 @@ fn portable_launcher_of(exe: &Path) -> Option<PathBuf> {
     let slot = app.parent().filter(|slot| named(slot, "slot_a") || named(slot, "slot_b"))?;
     let root = slot.parent()?;
     let launcher = root.join(PORTABLE_LAUNCHER_FILE_NAME);
-    (launcher.is_file() && root.join("slots.json").is_file()).then_some(launcher)
+    // As in `launcher_path`, a link is not followed.
+    let is_file = |path: &Path| std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file());
+    (is_file(&launcher) && is_file(&root.join("slots.json"))).then_some(launcher)
 }
 
 /// The path of the program to point at: the launcher when there is one, else the program that is running.
