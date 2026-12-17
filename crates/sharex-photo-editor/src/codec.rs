@@ -431,11 +431,11 @@ fn largest_icon_entry(bytes: &[u8]) -> Option<Vec<u8>> {
             let be = |i: usize| u32::from_be_bytes([payload[i], payload[i + 1], payload[i + 2], payload[i + 3]]) as u64;
             let (depth, colour) = (payload[24], payload[25]);
             let bpp = if depth == 16 { 8 } else if colour == 0 { 1 } else { 4 };
-            be(16) * be(20) * bpp
+            be(16).saturating_mul(be(20)).saturating_mul(bpp)
         } else if payload.len() >= 12 {
             let w = i32::from_le_bytes([payload[4], payload[5], payload[6], payload[7]]).unsigned_abs() as u64;
             let h = i32::from_le_bytes([payload[8], payload[9], payload[10], payload[11]]).unsigned_abs() as u64 / 2;
-            w * h * 4
+            w.saturating_mul(h).saturating_mul(4)
         } else {
             continue;
         };
@@ -600,6 +600,21 @@ mod tests {
         out.extend_from_slice(&[8, 0, 8, 0, 8, 0, 8, 0]);
         out.extend_from_slice(&pixel);
         out
+    }
+
+    /// An icon entry whose PNG header claims the largest 16-bit image is measured without overflowing (found by
+    /// fuzzing: `width * height * 8` overflowed `u64` and panicked a debug build).
+    #[test]
+    fn an_icon_entry_claiming_the_largest_png_does_not_overflow() {
+        let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+        png.extend_from_slice(&u32::MAX.to_be_bytes());
+        png.extend_from_slice(&u32::MAX.to_be_bytes());
+        png.extend_from_slice(&[16, 6, 0, 0, 0]);
+        let mut icon = vec![0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 32, 0];
+        icon.extend_from_slice(&(png.len() as u32).to_le_bytes());
+        icon.extend_from_slice(&22u32.to_le_bytes());
+        icon.extend_from_slice(&png);
+        assert!(largest_icon_entry(&icon).is_some());
     }
 
     #[test]
