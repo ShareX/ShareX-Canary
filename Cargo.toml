@@ -46,7 +46,7 @@ sharex-photo-editor-ui = { path = "crates/sharex-photo-editor-ui" }
 
 # Imaging.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp", "ico", "tiff"] }
-tiny-skia = "0.11"
+tiny-skia = "0.12"
 # Lossy WebP (libwebp, built from source by `libwebp-sys`), which `image` cannot write.
 webp = { version = "0.3.1", default-features = false }
 # QR code and barcode encoding and decoding (ZXing port), without its image stack.

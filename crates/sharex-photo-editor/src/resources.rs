@@ -205,7 +205,7 @@ impl GradientDefinition {
         };
         let p = |q: Point| tiny_skia::Point::from_xy(q.x, q.y);
         let shader = match self.gradient_type {
-            GradientType::Radial => RadialGradient::new(p(start), p(start), length.max(0.5), sk_stops(&colors, &positions), SpreadMode::Pad, Transform::identity()),
+            GradientType::Radial => RadialGradient::new(p(start), 0.0, p(start), length.max(0.5), sk_stops(&colors, &positions), SpreadMode::Pad, Transform::identity()),
             GradientType::Angle => {
                 let angle = (end.y - start.y).atan2(end.x - start.x) * 180.0 / std::f32::consts::PI;
                 sweep_fill(target, rect, start, angle, &colors, &positions, offset);

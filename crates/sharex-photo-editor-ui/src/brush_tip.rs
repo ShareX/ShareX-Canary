@@ -45,7 +45,7 @@ pub(crate) fn render(preset: &BrushPreset, size: f32, scale: f32) -> Option<Pixm
         let stops = vec![GradientStop::new(0.0, opaque), GradientStop::new(hardness * 0.95, opaque), GradientStop::new(1.0, clear)];
         // A unit circle at the origin stretched over the box (`RadiusX` and `RadiusY` 50% of it).
         let to_box = Transform::from_row(d / 2.0, 0.0, 0.0, h / 2.0, x + d / 2.0, y + h / 2.0);
-        let shader = RadialGradient::new(Point::from_xy(0.0, 0.0), Point::from_xy(0.0, 0.0), 1.0, stops, SpreadMode::Pad, to_box)?;
+        let shader = RadialGradient::new(Point::from_xy(0.0, 0.0), 0.0, Point::from_xy(0.0, 0.0), 1.0, stops, SpreadMode::Pad, to_box)?;
         Paint { shader, anti_alias: true, ..Paint::default() }
     };
     // `RotateTransform` about the tip's own centre (`RenderTransformOrigin` 50%).

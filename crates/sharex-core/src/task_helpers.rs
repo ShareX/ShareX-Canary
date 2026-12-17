@@ -115,13 +115,21 @@ pub fn unique_file_path(path: &Path) -> PathBuf {
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let mut number = 1;
-    if let Some(open) = stem.rfind(" (") {
-        if stem.ends_with(')') {
-            if let Ok(n) = stem[open + 2..stem.len() - 1].parse::<i32>() {
-                number = n;
-                stem.truncate(open);
-            }
+    // `^(.+) \((\d+)\)$`: only a plain count after a name continues (`name (-3)` or `name (+3)` is a name of its own),
+    // and a count too large to go on from starts again rather than overflow.
+    let mut number: u64 = 1;
+    if let Some(open) = stem.rfind(" (")
+        && open > 0
+        && stem.ends_with(')')
+    {
+        let digits = &stem[open + 2..stem.len() - 1];
+        if !digits.is_empty()
+            && digits.bytes().all(|b| b.is_ascii_digit())
+            && let Ok(n) = digits.parse::<u64>()
+            && n < u64::MAX
+        {
+            number = n;
+            stem.truncate(open);
         }
     }
     loop {
@@ -170,6 +178,12 @@ mod tests {
             unique_file_path(&dir.join("shot (2).png")),
             dir.join("shot (3).png")
         );
+        // A sign is part of the name, and a count at the limit does not overflow.
+        std::fs::write(dir.join("shot (-3).png"), b"x").unwrap();
+        assert_eq!(unique_file_path(&dir.join("shot (-3).png")), dir.join("shot (-3) (2).png"));
+        let max = format!("shot ({}).png", u64::MAX);
+        std::fs::write(dir.join(&max), b"x").unwrap();
+        assert_eq!(unique_file_path(&dir.join(&max)), dir.join(format!("shot ({}) (2).png", u64::MAX)));
         let _ = std::fs::remove_dir_all(dir);
     }
 
