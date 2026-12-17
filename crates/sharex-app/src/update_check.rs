@@ -34,6 +34,7 @@ use sharex_updater::slots::SlotStore;
 use sharex_updater::swap;
 use sharex_uploaders::http::{self, Body, Job, Method};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use crate::migration_report::{close, dialog_button};
@@ -270,8 +271,34 @@ struct Staged {
     appimage: Option<Vec<u8>>,
     /// The bundle of macOS that is ready, when the bundle is the thing that is swapped.
     bundle: Option<PathBuf>,
+    /// A release is being downloaded now: no other download starts.
+    downloading: bool,
+    /// An hourly or channel check came while the download ran: it runs again once the download ends.
+    recheck: bool,
 }
 impl gpui::Global for Staged {}
+
+impl Staged {
+    /// What the hourly check does when it found the release `found` (`None`: no newer release, or self-update is
+    /// off), or `failed` to reach GitHub. Offline keeps the update that is ready.
+    fn timer_step(&self, found: Option<&str>, failed: bool) -> TimerStep {
+        if self.downloading {
+            return TimerStep::Defer;
+        }
+        match found {
+            None if failed => TimerStep::Report,
+            None => TimerStep::ClearAndReport,
+            Some(tag) if self.tag.as_deref() == Some(tag) => TimerStep::Report,
+            Some(_) => TimerStep::Download,
+        }
+    }
+
+    /// Whether opening the update window of `tag` from the About window downloads it: not when it is staged
+    /// already or a download runs.
+    fn window_downloads(&self, tag: &str) -> bool {
+        !self.downloading && self.tag.as_deref() != Some(tag)
+    }
+}
 
 /// What the updater staged for `tag`, when a matching release is ready to be applied.
 fn staged_action_for(cx: &mut App, tag: &str) -> Option<StagedAction> {
@@ -556,46 +583,169 @@ fn check_request(config: &sharex_core::settings::ApplicationConfig) -> Option<Ch
 }
 
 /// What the check found, and what was staged for it.
+#[cfg(test)]
 struct Outcome {
     status: UpdateStatus,
     staged: Option<StagedUpdate>,
 }
 
-/// Runs a check with the app's proxy and update channel off the UI thread and hands the status to `done` on it.
-///
-/// When the install may be updated by the app itself, the release is downloaded and put in place on the same
-/// thread, before the status is handed over: the window of the update then offers the update that is ready.
+/// Runs a check with the app's proxy and update channel off the UI thread and hands the status to `done` on it as
+/// soon as GitHub answers. This is the About window's check: it never downloads anything, whether or not the
+/// hourly check is on. A release is downloaded by the hourly check, or when the person opens the update window.
 pub fn check_in_background(cx: &mut App, done: impl FnOnce(UpdateStatus, &mut App) + 'static) {
     // `SystemOptions.DisableUpdateCheck`, read before every request: nothing is sent and `done` never runs.
     let Some(request) = check_request(&AppState::get(cx).config) else {
         return;
     };
     cx.spawn(async move |cx| {
-        let outcome = check_and_stage_on_thread(request).await;
+        let status = check_on_thread(Arc::new(request)).await;
+        cx.update(|cx| done(status, cx));
+    })
+    .detach();
+}
+
+/// The check alone, on a thread of its own.
+async fn check_on_thread(request: Arc<CheckRequest>) -> UpdateStatus {
+    on_thread(move || check(&request.base_url, &request.job, &request.current, request.include_pre_release, request.timeout))
+        .await
+        .unwrap_or(UpdateStatus::Failed)
+}
+
+/// What the hourly check does with what it found (see [`Staged::timer_step`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TimerStep {
+    /// Hand the status over now: nothing to download, or the release is staged already.
+    Report,
+    /// No newer release: drop what was staged before, then hand the status over.
+    ClearAndReport,
+    /// A download runs: check again once it ends, and hand nothing over now.
+    Defer,
+    /// Download the release, then hand the status over, so the update window offers the update that is ready.
+    Download,
+}
+
+/// The hourly check, and the check when the update channel changes: the release it finds is downloaded once, and
+/// the status is handed to `done` when it is staged. While a download runs, the check waits for it to end and runs
+/// again then, so it never opens the update window before its button is ready or acts on a channel that changed.
+fn timer_check(cx: &mut App, done: impl FnOnce(UpdateStatus, &mut App) + 'static) {
+    let Some(request) = check_request(&AppState::get(cx).config) else {
+        return;
+    };
+    if cx.default_global::<Staged>().downloading {
+        cx.global_mut::<Staged>().recheck = true;
+        return;
+    }
+    let request = Arc::new(request);
+    cx.spawn(async move |cx| {
+        let status = check_on_thread(request.clone()).await;
         cx.update(|cx| {
-            replace_staged(cx, outcome.staged);
-            done(outcome.status, cx);
+            // The settings may have changed while GitHub answered: an answer for automatic checks that were turned
+            // off, or for the channel that was left, changes nothing (the channel change runs a check of its own).
+            let config = &AppState::get(cx).config;
+            let auto_check = should_auto_check(config);
+            let now = check_request(config).map(|r| (r.self_update, r.include_pre_release));
+            if !timer_answer_counts(request.include_pre_release, auto_check, now) {
+                log::info!("an update check answer is dropped: the update settings changed while it ran");
+                return;
+            }
+            let self_update = now.is_some_and(|(self_update, _)| self_update);
+            let found = match &status {
+                UpdateStatus::Available(release) if self_update => Some(release.clone()),
+                _ => None,
+            };
+            let failed = status == UpdateStatus::Failed;
+            let step = cx.default_global::<Staged>().timer_step(found.as_ref().map(|r| r.tag_name.as_str()), failed);
+            match (step, found) {
+                (TimerStep::Defer, _) => cx.global_mut::<Staged>().recheck = true,
+                (TimerStep::Download, Some(release)) => start_download(cx, request, release, move |cx| {
+                    // Automatic checks turned off while it downloaded: the update is kept, but no window opens.
+                    if should_auto_check(&AppState::get(cx).config) {
+                        done(status, cx);
+                    }
+                }),
+                (TimerStep::ClearAndReport, _) => {
+                    replace_staged(cx, None);
+                    done(status, cx);
+                }
+                _ => done(status, cx),
+            }
         });
     })
     .detach();
 }
 
-/// The check, and the staging of the release it found, on one thread of their own.
-async fn check_and_stage_on_thread(request: CheckRequest) -> Outcome {
-    let (sender, receiver) = async_channel::bounded(1);
-    let spawned = std::thread::Builder::new().name("update-check".into()).spawn(move || {
-        let _ = sender.send_blocking(check_and_stage(&request));
-    });
-    if spawned.is_err() {
-        return Outcome {
-            status: UpdateStatus::Failed,
-            staged: None,
-        };
-    }
-    receiver.recv().await.unwrap_or(Outcome {
-        status: UpdateStatus::Failed,
-        staged: None,
+/// Downloads `release` and puts it in place on a thread of its own, then runs `then` on the UI thread. Only one
+/// download runs at a time. When the update settings changed while it ran (the channel, or self-update turned
+/// off), what it staged is dropped and `then` does not run. A check that waited for it runs once it ends.
+fn start_download(cx: &mut App, request: Arc<CheckRequest>, release: Release, then: impl FnOnce(&mut App) + 'static) {
+    cx.default_global::<Staged>().downloading = true;
+    let started_pre_release = request.include_pre_release;
+    let tag = release.tag_name.clone();
+    cx.spawn(async move |cx| {
+        let staged = on_thread(move || stage_in_background(&request, &release)).await.flatten();
+        cx.update(|cx| {
+            let global = cx.global_mut::<Staged>();
+            global.downloading = false;
+            let recheck = std::mem::take(&mut global.recheck);
+            let now = check_request(&AppState::get(cx).config).map(|r| (r.self_update, r.include_pre_release));
+            if still_wanted(started_pre_release, now) {
+                replace_staged(cx, staged);
+                give_to_update_window(cx, &tag);
+                then(cx);
+            } else {
+                log::info!("the update of {tag} is dropped: the update settings changed while it was downloaded");
+                if let Some(staged) = staged {
+                    cleanup_staged_bundle(staged.bundle);
+                }
+            }
+            // A check that waited runs only while automatic checks are still on.
+            if recheck && should_auto_check(&AppState::get(cx).config) {
+                timer_tick(cx);
+            }
+        });
     })
+    .detach();
+}
+
+/// Whether a download that started on the pre-release channel (`started_pre_release`) is still wanted, given the
+/// settings now as `(self_update, include_pre_release)`, or `None` when update checks are off.
+fn still_wanted(started_pre_release: bool, now: Option<(bool, bool)>) -> bool {
+    now.is_some_and(|(self_update, pre_release)| self_update && pre_release == started_pre_release)
+}
+
+/// Whether GitHub's answer to an automatic check that started on the pre-release channel (`started_pre_release`)
+/// still counts: automatic checks are still on (`auto_check`) and the channel is the same. `now` is the settings
+/// now as `(self_update, include_pre_release)`, or `None` when update checks are off.
+fn timer_answer_counts(started_pre_release: bool, auto_check: bool, now: Option<(bool, bool)>) -> bool {
+    auto_check && now.is_some_and(|(_, pre_release)| pre_release == started_pre_release)
+}
+
+/// Runs `work` on a thread of its own and gives back its result, or `None` when the thread could not start.
+async fn on_thread<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    let (sender, receiver) = async_channel::bounded(1);
+    std::thread::Builder::new()
+        .name("update-check".into())
+        .spawn(move || {
+            let _ = sender.send_blocking(work());
+        })
+        .ok()?;
+    receiver.recv().await.ok()
+}
+
+/// Hands what is staged for `tag` to the update window of that release, when it is open without a button.
+fn give_to_update_window(cx: &mut App, tag: &str) {
+    let action = staged_action_for(cx, tag);
+    if action.is_none() {
+        return;
+    }
+    if let Some(handle) = cx.try_global::<OpenUpdateWindow>().and_then(|w| w.0) {
+        let _ = handle.update(cx, |window: &mut UpdateWindow, _, cx| {
+            if window.release.tag_name == tag && window.staged.is_none() {
+                window.staged = action;
+                cx.notify();
+            }
+        });
+    }
 }
 
 /// The check, and the staging of the release it found, on the thread that calls it.
@@ -604,6 +754,7 @@ async fn check_and_stage_on_thread(request: CheckRequest) -> Outcome {
 /// offers the update that is ready. When the install may not be updated by the app itself, or when anything about
 /// the release is not what it must be, nothing is staged and the status is the one of the release: the window
 /// then offers the release page and nothing else.
+#[cfg(test)]
 fn check_and_stage(request: &CheckRequest) -> Outcome {
     let status = check(&request.base_url, &request.job, &request.current, request.include_pre_release, request.timeout);
     let staged = match &status {
@@ -740,7 +891,7 @@ fn check_now(cx: &mut App) {
     if cx.global::<AutoUpdate>().declined || update_window_open(cx) {
         return;
     }
-    check_in_background(cx, |status, cx| {
+    timer_check(cx, |status, cx| {
         if let UpdateStatus::Available(release) = status
             && !cx.global::<AutoUpdate>().declined
         {
@@ -781,7 +932,7 @@ fn timer_tick(cx: &mut App) {
     if cx.global::<AutoUpdate>().declined || update_window_open(cx) {
         return;
     }
-    check_in_background(cx, |status, cx| {
+    timer_check(cx, |status, cx| {
         let activate = !cx.global::<AutoUpdate>().checked_once;
         cx.global_mut::<AutoUpdate>().checked_once = true;
         if let UpdateStatus::Available(release) = status
@@ -829,8 +980,17 @@ pub fn version_lines(current: &str, release: &Release) -> (String, String) {
 
 /// Opens the update window for `release`: the versions, the release notes and a button that opens the release page
 /// in the browser.
+///
+/// When this install may be updated by the app itself and nothing is staged for the release yet, opening the
+/// window downloads it: the person asked to see the update, and the window gets its button when it is ready.
 pub fn show(release: Release, cx: &mut App) {
-    open_window(release, Opener::Person, cx);
+    open_window(release.clone(), Opener::Person, cx);
+    let Some(request) = check_request(&AppState::get(cx).config) else {
+        return;
+    };
+    if request.self_update && cx.default_global::<Staged>().window_downloads(&release.tag_name) {
+        start_download(cx, Arc::new(request), release, |_| {});
+    }
 }
 
 fn open_window(release: Release, opener: Opener, cx: &mut App) {
@@ -1198,6 +1358,67 @@ mod tests {
         assert!(Opener::Timer { activate: true }.takes_focus());
         assert!(!Opener::Timer { activate: false }.takes_focus());
         assert_eq!(AUTO_CHECK_INTERVAL, Duration::from_secs(3600));
+    }
+
+    #[test]
+    fn the_hourly_check_downloads_a_release_once() {
+        let fresh = Staged::default();
+        assert_eq!(fresh.timer_step(Some("v0.4.0"), false), TimerStep::Download);
+        assert_eq!(fresh.timer_step(None, false), TimerStep::ClearAndReport);
+        // Offline keeps the update that is ready.
+        assert_eq!(fresh.timer_step(None, true), TimerStep::Report);
+        // Staged already: not downloaded again, the window opens with its button.
+        let staged = Staged { tag: Some("v0.4.0".into()), ..Default::default() };
+        assert_eq!(staged.timer_step(Some("v0.4.0"), false), TimerStep::Report);
+        assert_eq!(staged.timer_step(Some("v0.5.0"), false), TimerStep::Download);
+    }
+
+    #[test]
+    fn the_about_window_downloads_only_when_its_update_window_is_opened() {
+        // The About window's check never stages: only the link that opens the update window does, once.
+        assert!(Staged::default().window_downloads("v0.4.0"));
+        assert!(!Staged { tag: Some("v0.4.0".into()), ..Default::default() }.window_downloads("v0.4.0"));
+        assert!(!Staged { downloading: true, ..Default::default() }.window_downloads("v0.4.0"));
+    }
+
+    #[test]
+    fn the_hourly_check_waits_for_a_download_from_the_update_window() {
+        // The update window of v0.4.0 is downloading it; the hourly check finds the same tag (or anything else) and
+        // waits instead of opening the window before its button is ready.
+        let busy = Staged { downloading: true, ..Default::default() };
+        assert_eq!(busy.timer_step(Some("v0.4.0"), false), TimerStep::Defer);
+        assert_eq!(busy.timer_step(None, false), TimerStep::Defer);
+        assert_eq!(busy.timer_step(None, true), TimerStep::Defer);
+        // Once it ends with v0.4.0 staged, the check that runs again reports it with the button ready.
+        let done = Staged { tag: Some("v0.4.0".into()), ..Default::default() };
+        assert_eq!(done.timer_step(Some("v0.4.0"), false), TimerStep::Report);
+    }
+
+    #[test]
+    fn an_automatic_check_answer_after_a_settings_change_is_dropped() {
+        // Automatic checks turned off while GitHub answered: nothing is cleared, staged or opened.
+        assert!(!timer_answer_counts(false, false, Some((true, false))));
+        // Update checks turned off altogether.
+        assert!(!timer_answer_counts(false, true, None));
+        // Pre-release to stable (or back) while GitHub answered: the old channel's answer is dropped.
+        assert!(!timer_answer_counts(true, true, Some((true, false))));
+        assert!(!timer_answer_counts(false, true, Some((true, true))));
+        // Nothing changed: it counts, also with self-update off (the window then offers the release page).
+        assert!(timer_answer_counts(false, true, Some((true, false))));
+        assert!(timer_answer_counts(true, true, Some((false, true))));
+    }
+
+    #[test]
+    fn a_download_from_a_channel_that_changed_is_dropped() {
+        // Started on the pre-release channel, then the person went back to stable while it ran: dropped, and the
+        // check that waited runs again on the stable channel.
+        assert!(!still_wanted(true, Some((true, false))));
+        // Self-update turned off, or update checks turned off, while it ran: dropped.
+        assert!(!still_wanted(false, Some((false, false))));
+        assert!(!still_wanted(false, None));
+        // Nothing changed: kept.
+        assert!(still_wanted(true, Some((true, true))));
+        assert!(still_wanted(false, Some((true, false))));
     }
 
     const T: Duration = Duration::from_secs(5);
