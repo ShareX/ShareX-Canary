@@ -33,6 +33,10 @@ updates:
       # Its Direct2D types have to be the ones the `windows` crate uses, so it moves with `windows`, by hand.
       - dependency-name: windows-numerics
         update-types: ["version-update:semver-major"]
+      # Kept at the version `image` builds, so it adds no second copy (docs/rust/DEPENDENCIES.md, `moxcms`). It moves
+      # with `image`, by hand.
+      - dependency-name: moxcms
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   # The workflows pin every action by commit, which only moves when something moves it: one PR a month for all of them.
   - package-ecosystem: github-actions
     directory: /
