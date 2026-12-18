@@ -6,14 +6,16 @@ use sharex_l10n::main as m;
 
 use crate::settings_task::{
     ADVANCED, Act, CAPTURE, Card, Choices, Codes, IMAGE, NOTIFICATIONS, Section, Show, Tab, auto_increment, bare, action, check, color, combo, hint, int, name_preview, sample,
-    text_row, time_zone,
+    text_row, time_zone, editor,
 };
+use crate::settings_task_lists::Lists;
 
 const GENERAL: Section = Section { flag: "UseDefaultGeneralSettings", name: "GeneralSettings", label: m::TaskSettingsWindow_OverrideGeneralSettings };
 const IMAGE_SECTION: Section = Section { flag: "UseDefaultImageSettings", name: "ImageSettings", label: m::TaskSettingsWindow_OverrideImageSettings };
 const CAPTURE_SECTION: Section = Section { flag: "UseDefaultCaptureSettings", name: "CaptureSettings", label: m::TaskSettingsWindow_OverrideCaptureSettings };
 const UPLOAD: Section = Section { flag: "UseDefaultUploadSettings", name: "UploadSettings", label: m::TaskSettingsWindow_OverrideUploadSettings };
 const TOOLS: Section = Section { flag: "UseDefaultToolsSettings", name: "ToolsSettings", label: m::TaskSettingsWindow_OverrideToolsSettings };
+const ACTIONS: Section = Section { flag: "UseDefaultActions", name: "ExternalPrograms", label: m::TaskSettingsWindow_OverrideActions };
 const ADVANCED_SECTION: Section = Section { flag: "UseDefaultAdvancedSettings", name: "AdvancedSettings", label: m::TaskSettingsWindow_OverrideAdvancedSettings };
 
 macro_rules! region {
@@ -198,6 +200,30 @@ const IMAGE_EDITOR: &[Card] = &[Card {
 /// tasks, and a hotkey's override check of the general settings. Not here yet: Screen recorder, Uploader filters,
 /// Actions and Watch folders (each its own editor), and the Mouse highlighter page, which only appears where the
 /// highlighter can run.
+const FILTERS: &[Card] = &[Card {
+    title: m::TaskSettingsWindow_Filters,
+    show: Show::Always,
+    rows: &[editor(None, "UploadSettings.UploaderFilters", Lists::UploaderFilters)],
+}];
+
+const ACTIONS_CARDS: &[Card] = &[Card {
+    title: m::TaskSettingsWindow_Actions,
+    show: Show::Always,
+    rows: &[
+        editor(None, "ExternalPrograms", Lists::Actions),
+        hint(m::TaskSettingsWindow_YouCanEnableOrDisableActionsFromAfterCaptureTasksPerformActions),
+    ],
+}];
+
+const WATCH_FOLDERS: &[Card] = &[Card {
+    title: m::TaskSettingsWindow_WatchFolders,
+    show: Show::Always,
+    rows: &[
+        check(m::TaskSettingsWindow_WatchFoldersAndUploadNewlyCreatedFiles, "WatchFolderEnabled"),
+        editor(None, "WatchFolderList", Lists::WatchFolders),
+    ],
+}];
+
 pub(crate) const PAGES: &[Tab] = &[
     Tab { title: m::TaskSettingsWindow_General, icon: i::SETTINGS, level: 0, section: Some(GENERAL), override_card: true, cards: &[] },
     Tab { title: m::TaskSettingsWindow_Notifications, icon: i::BELL, level: 1, section: Some(GENERAL), override_card: false, cards: NOTIFICATIONS },
@@ -210,8 +236,11 @@ pub(crate) const PAGES: &[Tab] = &[
     Tab { title: m::TaskSettingsWindow_Upload, icon: i::UPLOAD, level: 0, section: Some(UPLOAD), override_card: true, cards: &[] },
     Tab { title: m::TaskSettingsWindow_FileNaming, icon: i::FILE_EDIT, level: 1, section: Some(UPLOAD), override_card: false, cards: FILE_NAMING_CODES },
     Tab { title: m::TaskSettingsWindow_ClipboardUpload, icon: i::CLIPBOARD, level: 1, section: Some(UPLOAD), override_card: false, cards: CLIPBOARD },
+    Tab { title: m::TaskSettingsWindow_UploaderFilters, icon: i::FILTER, level: 1, section: Some(UPLOAD), override_card: false, cards: FILTERS },
     Tab { title: m::TaskSettingsWindow_Tools, icon: i::WRENCH, level: 0, section: Some(TOOLS), override_card: true, cards: TOOLS_CARDS },
     Tab { title: m::TaskSettingsWindow_ImageEditor, icon: i::IMAGE, level: 1, section: Some(TOOLS), override_card: false, cards: IMAGE_EDITOR },
+    Tab { title: m::TaskSettingsWindow_Actions, icon: i::ZAP, level: 0, section: Some(ACTIONS), override_card: true, cards: ACTIONS_CARDS },
+    Tab { title: m::TaskSettingsWindow_WatchFolders, icon: i::FOLDER_SEARCH, level: 0, section: None, override_card: false, cards: WATCH_FOLDERS },
     Tab { title: m::TaskSettingsWindow_Advanced, icon: i::SLIDERS, level: 0, section: Some(ADVANCED_SECTION), override_card: true, cards: ADVANCED },
 ];
 
