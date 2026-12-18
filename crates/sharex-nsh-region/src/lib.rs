@@ -127,6 +127,22 @@ impl RegionSelection {
         }
     }
 
+    fn large_enough(self) -> bool {
+        self.width >= 4.0 && self.height >= 4.0
+    }
+
+    fn released(start: (f32, f32), end: (f32, f32), snap: Option<Self>) -> Option<Self> {
+        let drag = Self::from_drag(start, end);
+        if drag.large_enough() {
+            Some(drag)
+        } else if drag.width < 4.0 && drag.height < 4.0 {
+            // A click can jitter slightly. Never expand a long, thin drag to a window.
+            snap.filter(|s| s.large_enough())
+        } else {
+            None
+        }
+    }
+
     pub fn to_pixel_rect(self, scale: f32) -> PixelRect {
         PixelRect {
             x: (self.x * scale).round() as i32,
@@ -342,7 +358,7 @@ pub fn evaluate_region_key(
                 RegionKeyOutcome::Cancel
             }
         }
-        "enter" => match selection {
+        "enter" => match selection.filter(|s| s.large_enough()) {
             Some(sel) => RegionKeyOutcome::Confirm(sel),
             None => RegionKeyOutcome::None,
         },
@@ -753,6 +769,17 @@ pub fn region_overlay_window_with_options(
                             local_viewport.get_untracked(),
                             pt,
                         )
+                    };
+
+                    let snap_at = move |pt: (f32, f32)| {
+                        backdrop.with(|b| {
+                            let bg = b.as_ref()?;
+                            let scale = scale_sig.get_untracked();
+                            let px_x = (pt.0 * scale).round() as i32;
+                            let px_y = (pt.1 * scale).round() as i32;
+                            let rect = bg.snap_at(px_x, px_y)?;
+                            Some(RegionSelection::from_pixel_rect(rect, scale))
+                        })
                     };
 
                     let toolbar_block = when(
@@ -1232,6 +1259,7 @@ pub fn region_overlay_window_with_options(
                                     return;
                                 }
                             }
+                            selection.set(None);
                             drag_start.set(Some(pt));
                             if shape_sig.get_untracked() == RegionShape::Freehand {
                                 freehand_pts.set(vec![(pt.0 as f64, pt.1 as f64)]);
@@ -1295,14 +1323,7 @@ pub fn region_overlay_window_with_options(
                                     );
                                     selection.set(Some(RegionSelection::from_rect_d(rd)));
                                 }
-                            } else if let Some(snap) = backdrop.with(|b| {
-                                let bg = b.as_ref()?;
-                                let scale = scale_sig.get_untracked();
-                                let px_x = (pt.0 * scale).round() as i32;
-                                let px_y = (pt.1 * scale).round() as i32;
-                                let rect = bg.snap_at(px_x, px_y)?;
-                                Some(RegionSelection::from_pixel_rect(rect, scale))
-                            }) {
+                            } else if let Some(snap) = snap_at(pt) {
                                 hovered_snap.set(Some(snap));
                             } else {
                                 hovered_snap.set(None);
@@ -1333,26 +1354,17 @@ pub fn region_overlay_window_with_options(
                             let start_opt = drag_start.get_untracked();
                             drag_start.set(None);
                             if let Some(start) = start_opt {
-                                let dragged = RegionSelection::from_drag(start, pt);
-                                if dragged.width >= 4.0 && dragged.height >= 4.0 {
-                                    if opts.multi_region_mode || opts.select_only {
-                                        let rd = dragged.to_rect_d();
-                                        regions_sig.update(|rs| {
-                                            rs.push(CaptureRegion::new(
-                                                shape_sig.get_untracked(),
-                                                rd,
-                                            ));
-                                        });
-                                        selection.set(Some(dragged));
-                                    } else {
-                                        confirm_sel(dragged);
-                                    }
-                                } else if let Some(snap) = hovered_snap.get_untracked() {
-                                    if opts.multi_region_mode || opts.select_only {
-                                        selection.set(Some(snap));
-                                    } else {
-                                        confirm_sel(snap);
-                                    }
+                                let Some(sel) = RegionSelection::released(start, pt, snap_at(start)) else {
+                                    selection.set(None);
+                                    return;
+                                };
+                                if opts.multi_region_mode || opts.select_only {
+                                    regions_sig.update(|rs| {
+                                        rs.push(CaptureRegion::new(shape_sig.get_untracked(), sel.to_rect_d()));
+                                    });
+                                    selection.set(Some(sel));
+                                } else {
+                                    confirm_sel(sel);
                                 }
                             }
                         })
@@ -1585,6 +1597,24 @@ mod tests {
                 height: 313
             }
         );
+    }
+
+    #[test]
+    fn click_jitter_captures_window_without_leaving_a_tiny_crop() {
+        let start = (100.0, 100.0);
+        let window = RegionSelection::from_pixel_rect(pixel_rect(0, 0, 800, 600), 1.25);
+        let jitter = (100.0, 101.0);
+        assert_eq!(RegionSelection::released(start, jitter, Some(window)), Some(window));
+        assert_eq!(RegionSelection::released(start, jitter, None), None);
+        assert_eq!(RegionSelection::released(start, (300.0, 101.0), Some(window)), None);
+        let tiny = RegionSelection::from_rect_d(selection_rect(
+            (100.0, 100.0), (100.0, 101.0), (3072.0, 1728.0), false,
+        ));
+        assert_eq!(tiny.to_pixel_rect(1.25), pixel_rect(125, 125, 1, 3));
+        assert_eq!(evaluate_region_key("Enter", false, false, false, false, false, false,
+            Some(tiny), (3072.0, 1728.0)), RegionKeyOutcome::None);
+        let drag = RegionSelection::released(start, (420.0, 260.0), Some(window)).unwrap();
+        assert_eq!(drag.to_pixel_rect(1.25), pixel_rect(125, 125, 400, 200));
     }
 
     #[test]
