@@ -23,3 +23,7 @@ sharex-nsh-ui.workspace = true
 sharex-render.workspace = true
 sharex-theme.workspace = true
 uuid.workspace = true
+
+[dev-dependencies]
+nsh-engine.workspace = true
+nsh-testing.workspace = true

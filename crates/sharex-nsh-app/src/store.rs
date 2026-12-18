@@ -678,7 +678,7 @@ impl AppStore {
             }
             HotkeyType::ImageEditor => {
                 self.editing_task.with(|cell| *cell.borrow_mut() = Some(resolved));
-                self.open_editor_sample();
+                self.open_editor_start_screen();
             }
             HotkeyType::ImageBeautifier => {
                 self.editing_task.with(|cell| *cell.borrow_mut() = Some(resolved));

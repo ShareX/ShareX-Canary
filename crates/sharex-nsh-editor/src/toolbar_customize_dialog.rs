@@ -184,7 +184,7 @@ pub fn toolbar_customize_modal(
                 .child(
                     card(t)
                         .w(px(820.0))
-                        .max_h(px(640.0))
+                        .h(px(560.0))
                         .p_0()
                         .gap_0()
                         .child(
@@ -217,7 +217,7 @@ pub fn toolbar_customize_modal(
                         )
                         .child(
                             // Body
-                            scroll().flex_1().child(
+                            scroll().flex_1().min_h(px(0.0)).child(
                                 view()
                                     .p_4()
                                     .gap_4()

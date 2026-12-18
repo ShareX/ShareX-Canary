@@ -8,6 +8,7 @@ pub mod effects_panel;
 pub mod file_menu;
 pub mod overlays;
 pub mod pickers;
+pub mod screen_pick;
 pub mod start_screen;
 pub mod toolbar;
 pub mod toolbar_customize;
@@ -140,6 +141,8 @@ pub struct EditorSession {
     pub zoom: f32,
     pub background_open: bool,
     pub background_ratio: Option<(u32, u32)>,
+    /// Whether the current image has a uniform border to smart pad, worked out once per image.
+    smart_pad_cache: Option<(sharex_render::ImageKey, bool)>,
     pub effect_browser_open: bool,
     pub effect_panel: Option<EffectPanelSession>,
     pub canvas_resize: Option<CanvasResizeState>,
@@ -184,6 +187,7 @@ impl EditorSession {
             zoom: 1.0,
             background_open: false,
             background_ratio: None,
+            smart_pad_cache: None,
             effect_browser_open: false,
             effect_panel: None,
             canvas_resize: None,
@@ -215,6 +219,19 @@ impl EditorSession {
             .unwrap_or_default();
         let dirty = if self.dirty() { " *" } else { "" };
         format!("{base} ({w}x{h}){name}{dirty}")
+    }
+
+    /// Whether smart padding can be used: the image has a uniform border (`CanUseBackgroundSmartPadding`).
+    pub fn can_smart_pad(&mut self) -> bool {
+        let key = sharex_render::ImageKey::of(&self.editor.document.image);
+        if let Some((k, can)) = &self.smart_pad_cache {
+            if *k == key {
+                return *can;
+            }
+        }
+        let can = sharex_render::background::smart_insets(&self.editor.document.image) != (0, 0, 0, 0);
+        self.smart_pad_cache = Some((key, can));
+        can
     }
 
     /// Flattens image + annotations, applying active Background framing if the Background panel is open
@@ -607,7 +624,7 @@ pub fn editor_window(
         }
         if !save_as && let Some(ref existing) = path {
             if let Err(e) = img.save(existing) {
-                show_toast(Some(ia::CIRCLE_X), format!("Save failed: {e}"));
+                show_toast(Some(ia::CIRCLE_X), tr(s::EditorView_FailedToSaveImageFormat).replace("{0}", &e.to_string()));
                 return;
             }
             session.with(|c| {
@@ -636,7 +653,7 @@ pub fn editor_window(
         spawn(async move {
             if let Ok(Some(dest)) = picked.await {
                 if let Err(e) = img.save(&dest) {
-                    show_toast(Some(ia::CIRCLE_X), format!("Save failed: {e}"));
+                    show_toast(Some(ia::CIRCLE_X), tr(s::EditorView_FailedToSaveImageFormat).replace("{0}", &e.to_string()));
                 } else {
                     session.with(|c| {
                         if let Some(st) = c.borrow_mut().as_mut() {
@@ -1573,7 +1590,6 @@ pub fn editor_window(
                         |s| &s.editor,
                         |s| &mut s.editor,
                         apply_changes,
-                        None::<fn(Popup)>,
                     ))
                 },
             );
@@ -1633,7 +1649,9 @@ pub fn editor_window(
                 bg_open,
                 bg_ratio,
                 options_ver,
-                move || true,
+                move || {
+                    session.with(|c| c.borrow_mut().as_mut().is_some_and(|st| st.can_smart_pad()))
+                },
                 move || {
                     session.with(|c| {
                         c.borrow()
@@ -1649,7 +1667,6 @@ pub fn editor_window(
                     });
                     refresh();
                 },
-                move |_| {},
             );
 
             let right_effect_sidebar = effect_parameter_sidebar(
@@ -2002,7 +2019,6 @@ pub fn editor_window(
                         });
                         refresh();
                     },
-                    move || {},
                 ))
                 .child(crop_confirm_bar(
                     theme,
@@ -2143,7 +2159,6 @@ pub fn editor_window(
                         );
                     },
                     move || {},
-                    None::<fn()>,
                 ))
                 .child(start_screen_modal(
                     theme,

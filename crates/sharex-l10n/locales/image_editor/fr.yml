@@ -109,6 +109,7 @@ image_editor:
   EditorView_FailedToDownloadImageFormat: "Impossible de télécharger l’image : {0}"
   EditorView_FailedToLoadImageFileFormat: "Impossible de charger le fichier image.\n{0}"
   EditorView_FailedToLoadImageFromClipboard: "Impossible de charger l’image depuis le presse-papiers."
+  EditorView_FailedToSaveImageFormat: "Impossible d’enregistrer l’image : {0}"
   EditorView_FileNoLongerExistsFormat: "Le fichier n’existe plus.\n{0}"
   EditorView_Flatten: "Aplatir"
   EditorView_Margin: "Marge"

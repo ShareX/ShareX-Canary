@@ -109,6 +109,7 @@ image_editor:
   EditorView_FailedToDownloadImageFormat: "Gagal mengunduh gambar: {0}"
   EditorView_FailedToLoadImageFileFormat: "Gagal memuat file gambar.\n{0}"
   EditorView_FailedToLoadImageFromClipboard: "Gagal memuat gambar dari papan klip."
+  EditorView_FailedToSaveImageFormat: "Gagal menyimpan gambar: {0}"
   EditorView_FileNoLongerExistsFormat: "File sudah tidak ada.\n{0}"
   EditorView_Flatten: "Ratakan"
   EditorView_Margin: "Margin"

@@ -442,7 +442,6 @@ pub fn options_toolbar<H>(
     read_editor: fn(&H) -> &Editor,
     mut_editor: fn(&mut H) -> &mut Editor,
     on_changes: impl Fn(Changes) + Copy + 'static,
-    on_screen_pick: Option<impl Fn(Popup) + Copy + 'static>,
 ) -> impl IntoElement
 where
     H: 'static,
@@ -613,7 +612,9 @@ where
                                       cur_color: Rgba8,
                                       tip: sharex_l10n::Key,
                                       is_text: bool| {
-                    let screen_pick = on_screen_pick.map(|cb| move || cb(which));
+                    let screen_pick = crate::screen_pick::pick_screen(move |c| {
+                        apply_edit(Box::new(move |e| apply_color_to_editor(e, which, c)))
+                    });
                     view()
                         .gap_1()
                         .child(
@@ -1810,7 +1811,19 @@ where
                 // Shadow toggle + right-click ShadowOptionsPopup
                 if vis.shadow {
                     let on = sel_shadow.unwrap_or(o.shadow);
-                    let screen_pick = on_screen_pick.map(|cb| move || cb(Popup::Shadow));
+                    let set_shadow_color = move |c: Rgba8| {
+                        apply_edit(Box::new(move |e| {
+                            e.options.shadow_color = c;
+                            let ss = e.options.shadow_settings();
+                            let ch = e.modify_selected_coalesced(SHADOW_GROUP, |a| {
+                                if a.shadow.is_some() {
+                                    a.shadow = Some(ss);
+                                }
+                            });
+                            ch | Changes::SELECTION
+                        }));
+                    };
+                    let screen_pick = crate::screen_pick::pick_screen(set_shadow_color);
                     let shadow_btn = view()
                         .on_context_menu(move |_: &nsh_core::ContextMenuEvent| {
                             let next = if popup.get_untracked() == Some(Popup::Shadow) {
@@ -1858,21 +1871,7 @@ where
                                         move || sh_op,
                                         move || sh_ox,
                                         move || sh_oy,
-                                        move |c| {
-                                            apply_edit(Box::new(move |e| {
-                                                e.options.shadow_color = c;
-                                                let ss = e.options.shadow_settings();
-                                                let ch = e.modify_selected_coalesced(
-                                                    SHADOW_GROUP,
-                                                    |a| {
-                                                        if a.shadow.is_some() {
-                                                            a.shadow = Some(ss);
-                                                        }
-                                                    },
-                                                );
-                                                ch | Changes::SELECTION
-                                            }));
-                                        },
+                                        set_shadow_color,
                                         move |v| {
                                             apply_edit(Box::new(move |e| {
                                                 e.options.shadow_blur_radius = (v as f64).max(0.0);

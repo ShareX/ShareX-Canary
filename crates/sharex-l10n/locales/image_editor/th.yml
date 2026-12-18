@@ -109,6 +109,7 @@ image_editor:
   EditorView_FailedToDownloadImageFormat: "ไม่สามารถ ลงโหลดรูปภาพ: {0}"
   EditorView_FailedToLoadImageFileFormat: "ไม่สามารถ โหลดรูปภาพ ไฟล์.\n{0}"
   EditorView_FailedToLoadImageFromClipboard: "ไม่สามารถ โหลดรูปภาพ จากคลิปบอร์ด."
+  EditorView_FailedToSaveImageFormat: "บันทึกรูปภาพไม่สำเร็จ: {0}"
   EditorView_FileNoLongerExistsFormat: "ไฟล์ ไม่มี ยาวขึ้น มีอยู่.\n{0}"
   EditorView_Flatten: "รวมชั้น"
   EditorView_Margin: "ระยะขอบ"

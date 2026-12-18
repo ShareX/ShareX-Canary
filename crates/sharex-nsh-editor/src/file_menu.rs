@@ -151,7 +151,6 @@ pub fn new_image_dialog_modal(
     state: Signal<NewImageState>,
     on_create: impl Fn(RgbaImage) + Copy + 'static,
     on_cancel: impl Fn() + Copy + 'static,
-    on_screen_pick: Option<impl Fn() + Copy + 'static>,
 ) -> impl IntoElement {
     const PRESETS: &[Rgba8] = &[
         Rgba8::WHITE,
@@ -353,7 +352,12 @@ pub fn new_image_dialog_modal(
                                                             st.transparent = false;
                                                         });
                                                     },
-                                                    on_screen_pick,
+                                                    crate::screen_pick::pick_screen(move |c| {
+                                                        state.update(|st| {
+                                                            st.color = c;
+                                                            st.transparent = false;
+                                                        });
+                                                    }),
                                                 )
                                             },
                                         )),

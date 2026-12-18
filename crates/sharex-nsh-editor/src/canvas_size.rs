@@ -33,7 +33,6 @@ pub fn canvas_size_panel(
     on_fill_color: impl Fn(Rgba8) + Copy + 'static,
     on_apply: impl Fn() + Copy + 'static,
     on_cancel: impl Fn() + Copy + 'static,
-    on_screen_pick: impl Fn() + Copy + 'static,
 ) -> impl IntoElement {
     const PRESETS: &[Rgba8] = &[
         Rgba8::TRANSPARENT,
@@ -65,7 +64,7 @@ pub fn canvas_size_panel(
                                 fill_color,
                                 PRESETS,
                                 on_fill_color,
-                                Some(on_screen_pick),
+                                crate::screen_pick::pick_screen(on_fill_color),
                             )
                         }))
                         .child(

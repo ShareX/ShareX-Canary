@@ -109,6 +109,7 @@ image_editor:
   EditorView_FailedToDownloadImageFormat: "画像をダウンロードできませんでした: {0}"
   EditorView_FailedToLoadImageFileFormat: "画像ファイルを読み込めませんでした。\n{0}"
   EditorView_FailedToLoadImageFromClipboard: "クリップボードから画像を読み込めませんでした。"
+  EditorView_FailedToSaveImageFormat: "画像を保存できませんでした: {0}"
   EditorView_FileNoLongerExistsFormat: "ファイルは存在しません。\n{0}"
   EditorView_Flatten: "フラット化"
   EditorView_Margin: "余白"

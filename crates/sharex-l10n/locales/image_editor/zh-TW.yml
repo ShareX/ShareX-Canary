@@ -109,6 +109,7 @@ image_editor:
   EditorView_FailedToDownloadImageFormat: "無法下載影像：{0}"
   EditorView_FailedToLoadImageFileFormat: "無法載入影像檔案。\n{0}"
   EditorView_FailedToLoadImageFromClipboard: "無法從剪貼簿載入影像。"
+  EditorView_FailedToSaveImageFormat: "無法儲存影像：{0}"
   EditorView_FileNoLongerExistsFormat: "檔案已不存在。\n{0}"
   EditorView_Flatten: "扁平化"
   EditorView_Margin: "邊界"

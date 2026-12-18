@@ -110,6 +110,92 @@ pub fn build_background_settings(
     }
 }
 
+/// The Background mode drop-down (`bg-mode` combo box): a full width box with the current mode, and the
+/// list of modes under it while open.
+fn mode_dropdown(
+    t: ShareXTheme,
+    open: Signal<bool>,
+    modes: Vec<(&'static str, sharex_l10n::Key)>,
+    options_ver: Signal<u64>,
+    read_options: impl Fn() -> EditorOptions + Copy + 'static,
+    on_pick: impl Fn(&'static str) + Copy + 'static,
+) -> impl IntoElement {
+    let current_modes = modes.clone();
+    let current_label = move || {
+        let _ = options_ver.get();
+        let kind = read_options().background_type;
+        let (_, key) = current_modes
+            .iter()
+            .find(|(k, _)| *k == kind)
+            .or_else(|| current_modes.iter().find(|(k, _)| *k == "Transparent"))
+            .copied()
+            .unwrap_or(("Transparent", s::MainViewModel_BackgroundModeTransparent));
+        tr(key).to_owned()
+    };
+    let mut list = view()
+        .p_1()
+        .gap_1()
+        .rounded(px(6.0))
+        .bg(move || t.bg_popup())
+        .border_1()
+        .border_color(move || t.border());
+    for (key, label_key) in modes {
+        list = list.child(
+            button()
+                .on_press(move || {
+                    open.set(false);
+                    on_pick(key);
+                })
+                .accessibility_label(tr(label_key))
+                .h(px(32.0))
+                .px_3()
+                .rounded(px(4.0))
+                .items_center()
+                .bg(move || {
+                    let _ = options_ver.get();
+                    if read_options().background_type == key {
+                        t.accent()
+                    } else {
+                        Hsla::transparent_black()
+                    }
+                })
+                .child(text(tr(label_key)).text_size(px(13.0)).text_color(move || {
+                    let _ = options_ver.get();
+                    if read_options().background_type == key {
+                        t.accent_fg()
+                    } else {
+                        t.text()
+                    }
+                })),
+        );
+    }
+    view()
+        .gap_1()
+        .child(
+            button()
+                .test_id("bg-mode")
+                .on_press(move || open.set(!open.get_untracked()))
+                .accessibility_label(tr(s::EditorView_Background))
+                .w_full()
+                .h(px(40.0))
+                .px_3()
+                .rounded(px(4.0))
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .bg(move || t.control_bg())
+                .border_1()
+                .border_color(move || t.control_border())
+                .child(text(current_label).text_size(px(13.0)).text_color(move || t.text()))
+                .child(
+                    view()
+                        .text_color(move || t.text_secondary())
+                        .child(icon(sharex_icons::app::CHEVRON_DOWN, 12.0)),
+                ),
+        )
+        .child(when(move || open.get(), move || list.clone()))
+}
+
 /// Renders the left-docked Background settings sidebar (`BackgroundSettingsPanel`).
 pub fn background_sidebar(
     t: ShareXTheme,
@@ -119,9 +205,9 @@ pub fn background_sidebar(
     can_smart_pad: impl Fn() -> bool + Copy + 'static,
     read_options: impl Fn() -> EditorOptions + Copy + 'static,
     mutate_options: impl Fn(&mut dyn FnMut(&mut EditorOptions)) + Copy + 'static,
-    on_screen_pick: impl Fn(BgColorTarget) + Copy + 'static,
 ) -> impl IntoElement {
     let picker_target = signal(Option::<BgColorTarget>::None);
+    let mode_open = signal(false);
 
     const PRESETS: &[Rgba8] = &[
         Rgba8::rgb(0x1E293B),
@@ -135,23 +221,10 @@ pub fn background_sidebar(
 
     when(move || open.get(), move || {
         let modes = background_modes();
-        let mut mode_chips = view().flex_row().flex_wrap().gap_1();
-        for (key, label_key) in &modes {
-            let k = *key;
-            let lk = *label_key;
-            mode_chips = mode_chips.child(choice_chip(
-                t,
-                tr(lk),
-                move || {
-                    let _ = options_ver.get();
-                    read_options().background_type == k
-                },
-                move || {
-                    picker_target.set(None);
-                    mutate_options(&mut |o: &mut EditorOptions| o.background_type = k.to_string());
-                },
-            ));
-        }
+        let mode_combo = mode_dropdown(t, mode_open, modes, options_ver, read_options, move |k| {
+            picker_target.set(None);
+            mutate_options(&mut |o: &mut EditorOptions| o.background_type = k.to_string());
+        });
 
         let mut ratio_grid = view().flex_row().flex_wrap().gap_1();
         for &r in &RATIOS {
@@ -291,7 +364,7 @@ pub fn background_sidebar(
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(move || t.text()),
                         )
-                        .child(mode_chips)
+                        .child(mode_combo)
                         .child(when(
                             move || {
                                 let _ = options_ver.get();
@@ -344,7 +417,7 @@ pub fn background_sidebar(
                                                 move |c| {
                                                     mutate_options(&mut |o| o.background_gradient_color1 = c);
                                                 },
-                                                Some(move || on_screen_pick(BgColorTarget::Gradient1)),
+                                                crate::screen_pick::pick_screen(move |c| mutate_options(&mut |o| o.background_gradient_color1 = c)),
                                             )
                                         },
                                     ))
@@ -361,7 +434,7 @@ pub fn background_sidebar(
                                                 move |c| {
                                                     mutate_options(&mut |o| o.background_gradient_color2 = c);
                                                 },
-                                                Some(move || on_screen_pick(BgColorTarget::Gradient2)),
+                                                crate::screen_pick::pick_screen(move |c| mutate_options(&mut |o| o.background_gradient_color2 = c)),
                                             )
                                         },
                                     ))
@@ -401,7 +474,7 @@ pub fn background_sidebar(
                                                 },
                                                 PRESETS,
                                                 move |c| mutate_options(&mut |o| o.background_color = c),
-                                                Some(move || on_screen_pick(BgColorTarget::Color)),
+                                                crate::screen_pick::pick_screen(move |c| mutate_options(&mut |o| o.background_color = c)),
                                             )
                                         },
                                     ))

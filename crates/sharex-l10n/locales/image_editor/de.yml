@@ -109,6 +109,7 @@ image_editor:
   EditorView_FailedToDownloadImageFormat: "Bild konnte nicht heruntergeladen werden: {0}"
   EditorView_FailedToLoadImageFileFormat: "Bilddatei konnte nicht geladen werden.\n{0}"
   EditorView_FailedToLoadImageFromClipboard: "Bild konnte nicht aus der Zwischenablage geladen werden."
+  EditorView_FailedToSaveImageFormat: "Das Bild konnte nicht gespeichert werden: {0}"
   EditorView_FileNoLongerExistsFormat: "Die Datei ist nicht mehr vorhanden.\n{0}"
   EditorView_Flatten: "Reduzieren"
   EditorView_Margin: "Außenabstand"

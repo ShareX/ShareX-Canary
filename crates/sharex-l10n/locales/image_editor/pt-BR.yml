@@ -109,6 +109,7 @@ image_editor:
   EditorView_FailedToDownloadImageFormat: "Não foi possível baixar a imagem: {0}"
   EditorView_FailedToLoadImageFileFormat: "Não foi possível carregar o arquivo de imagem.\n{0}"
   EditorView_FailedToLoadImageFromClipboard: "Não foi possível carregar a imagem da área de transferência."
+  EditorView_FailedToSaveImageFormat: "Falha ao salvar a imagem: {0}"
   EditorView_FileNoLongerExistsFormat: "O arquivo não existe mais.\n{0}"
   EditorView_Flatten: "Achatar"
   EditorView_Margin: "Margem"

@@ -371,7 +371,7 @@ pub fn effect_browser_overlay(
             .child(
                 card(t)
                     .w(px(780.0))
-                    .max_h(px(560.0))
+                    .h(px(560.0))
                     .p_4()
                     .gap_3()
                     .child(
@@ -404,7 +404,7 @@ pub fn effect_browser_overlay(
                             )),
                     )
                     .child(
-                        scroll().flex_1().child(
+                        scroll().flex_1().min_h(px(0.0)).child(
                             view().gap_3().child(dynamic(move || {
                                 let _ = options_ver.get();
                                 let q = query.get();
@@ -938,7 +938,7 @@ pub fn effect_parameter_sidebar(
                                                                     move || {
                                                                         let picked = pick_paths(
                                                                             OpenDialog::files()
-                                                                                .title(format!("Select {lbl}")),
+                                                                                .title(tr(sharex_l10n::image_effects::ImageEffectOptionsPanel_Select_property).replace("{0}", &lbl)),
                                                                         );
                                                                         spawn(async move {
                                                                             if let Ok(Some(paths)) = picked.await

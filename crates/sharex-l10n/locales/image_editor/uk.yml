@@ -109,6 +109,7 @@ image_editor:
   EditorView_FailedToDownloadImageFormat: "Не вдалося завантажити зображення: {0}"
   EditorView_FailedToLoadImageFileFormat: "Не вдалося завантажити файл зображення.\n{0}"
   EditorView_FailedToLoadImageFromClipboard: "Не вдалося завантажити зображення з буфера обміну."
+  EditorView_FailedToSaveImageFormat: "Не вдалося зберегти зображення: {0}"
   EditorView_FileNoLongerExistsFormat: "Файл більше не існує.\n{0}"
   EditorView_Flatten: "Об’єднати шари"
   EditorView_Margin: "Поля"

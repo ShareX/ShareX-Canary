@@ -537,7 +537,6 @@ pub fn region_overlay_window_with_options(
                                             |s: &AnnotState| &s.editor,
                                             |s: &mut AnnotState| &mut s.editor,
                                             apply_changes,
-                                            None::<fn(Popup)>,
                                         )
                                         .into_element(),
                                     ]
