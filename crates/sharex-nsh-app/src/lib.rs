@@ -8,6 +8,7 @@ mod desktop_integration;
 mod settings_views;
 mod shell;
 mod store;
+mod tools_extra;
 mod tools_views;
 mod updater_service;
 mod uploaders_views;

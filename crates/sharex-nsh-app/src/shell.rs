@@ -416,6 +416,24 @@ fn flyout_drawer(store: AppStore) -> impl IntoElement {
                     .child(flyout_item(t, "Image effects", i::WRENCH, None, move || {
                         store.open_tool(crate::tools_views::ActiveTool::ImageEffects);
                     }))
+                    .child(flyout_item(t, "Image resizer", i::WRENCH, None, move || {
+                        store.open_tool(crate::tools_views::ActiveTool::ImageResizer);
+                    }))
+                    .child(flyout_item(t, "Image converter", i::WRENCH, None, move || {
+                        store.open_tool(crate::tools_views::ActiveTool::ImageConverter);
+                    }))
+                    .child(flyout_item(t, "Image studio (Combine/Split/ICO)", i::WRENCH, None, move || {
+                        store.open_tool(crate::tools_views::ActiveTool::ImageStudio);
+                    }))
+                    .child(flyout_item(t, "Directory indexer", i::WRENCH, None, move || {
+                        store.open_tool(crate::tools_views::ActiveTool::DirectoryIndexer);
+                    }))
+                    .child(flyout_item(t, "Metadata viewer", i::WRENCH, None, move || {
+                        store.open_tool(crate::tools_views::ActiveTool::MetadataViewer);
+                    }))
+                    .child(flyout_item(t, "System, Monitor & Video tools", i::WRENCH, None, move || {
+                        store.open_tool(crate::tools_views::ActiveTool::SystemAndVideo);
+                    }))
                     .child(flyout_item(t, tr(m::AboutWindow_PreviewUpdateEffect), i::INFO, None, move || {
                         store.trigger_restart_fx_preview();
                     }))

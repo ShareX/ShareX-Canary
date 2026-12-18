@@ -38,3 +38,29 @@ fn toggles_theme_and_opens_settings_and_tools_flyout() {
     app.press("role:button[Preview restart effect]").unwrap();
     app.wait_for("Dismiss Preview").unwrap();
 }
+
+#[test]
+fn opens_upload_flyout_and_validates_custom_sxcu_uploader() {
+    let mut app = start();
+    app.press("role:button[Upload]").unwrap();
+    app.wait_for("Upload latest capture").unwrap();
+    app.press("role:button[Custom uploader settings...] >> nth=0").unwrap();
+    app.wait_for("Validate .sxcu").unwrap();
+    app.press("role:button[Validate .sxcu]").unwrap();
+    app.wait_for("Valid .sxcu: 'Example Uploader' (POST https://example.com/upload)")
+        .unwrap();
+}
+
+#[test]
+fn opens_image_resizer_and_system_video_tools() {
+    let mut app = start();
+    app.press("role:button[Tools]").unwrap();
+    app.press("role:button[Image resizer]").unwrap();
+    app.wait_for("Resize (Fit)").unwrap();
+    app.press("role:button[Resize (Fit)]").unwrap();
+    app.wait_for("Resized sample -> 640x360 (Fit)").unwrap();
+    app.press("role:button[System & Video]").unwrap();
+    app.wait_for("Video Converter Args").unwrap();
+    app.press("role:button[Video Converter Args]").unwrap();
+    app.wait_for("Monitor Test Pattern").unwrap();
+}
