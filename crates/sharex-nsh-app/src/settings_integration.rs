@@ -211,13 +211,13 @@ fn startup_default_label() -> &'static str {
 }
 
 #[derive(Clone, PartialEq)]
-struct StartupUi {
-    checked: bool,
-    enabled: bool,
-    label: String,
+pub(crate) struct StartupUi {
+    pub(crate) checked: bool,
+    pub(crate) enabled: bool,
+    pub(crate) label: String,
 }
 
-fn read_startup_ui(checked_before: bool) -> StartupUi {
+pub(crate) fn read_startup_ui(checked_before: bool) -> StartupUi {
     if headless() {
         return StartupUi { checked: false, enabled: false, label: startup_default_label().to_owned() };
     }

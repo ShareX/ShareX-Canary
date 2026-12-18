@@ -396,8 +396,12 @@ fn application_settings_pages_show_localized_rows_not_two_switches() {
     // General is the first page.
     assert!(app.shows(tr(m::ApplicationSettingsWindow_ShowTrayIcon)));
     assert!(app.shows(tr(m::ApplicationSettingsWindow_AutomaticallyCheckForUpdates)));
-    // The update channel is a localized enum, not its names.
-    assert!(app.shows(sharex_core::text::enum_description("UpdateChannel", "PreRelease")));
+    // The update channel is a localized dropdown, not a button strip.
+    app.press(&format!("role:combobox[{}]", tr(m::ApplicationSettingsWindow_UpdateChannelLabel)))
+        .unwrap();
+    app.wait_for(sharex_core::text::enum_description("UpdateChannel", "PreRelease"))
+        .unwrap();
+    app.press_key("escape").unwrap();
     for (tab, row) in [
         (m::ApplicationSettingsWindow_Theme, m::ApplicationSettingsWindow_FollowSystemTheme),
         (m::ApplicationSettingsWindow_Paths, m::ApplicationSettingsWindow_UseCustomScreenshotsFolder),
@@ -409,6 +413,10 @@ fn application_settings_pages_show_localized_rows_not_two_switches() {
         press_app_tab(&mut app, tab);
         app.wait_for(tr(row)).unwrap();
     }
+    // Settings search box filters matching pages/rows.
+    app.type_text(sharex_nsh_ui::settings_search_placeholder(), "proxy port")
+        .unwrap();
+    app.wait_for(tr(m::ApplicationSettingsWindow_PortLabel)).unwrap();
 }
 
 #[test]
@@ -1033,7 +1041,7 @@ fn slice3_debug_log_about_transparent_capture_and_pin_windows() {
     // Capture flyout -> Region (Transparent) enters transparent region selection overlay.
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Capture))).unwrap();
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_RegionTransparent))).unwrap();
-    app.wait_for("Transparent region capture overlay open — drag to select").unwrap();
+    app.wait_for(tr(m::MainMenuBuilder_RegionTransparent)).unwrap();
 
     // Cancel region overlay, then open Image editor and Photo editor from Tools flyout.
     app.press(&format!("role:button[{}]", tr(m::DebugLogWindow_Cancel))).unwrap();
@@ -1381,6 +1389,14 @@ fn region_and_select_region_flow() {
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Region))).unwrap();
     app.wait_for(tr(sc::RegionCaptureWindow_RectangleRegion)).unwrap();
     app.press("role:button[Cancel]").unwrap();
+    assert!(!app.shows(tr(sc::RegionCaptureWindow_RectangleRegion)));
+
+    // Open Capture -> Capture region again and verify Escape closes the overlay.
+    app.press(&format!("role:button[{}] >> nth=0", tr(m::MainMenuBuilder_Capture))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Region))).unwrap();
+    app.wait_for(tr(sc::RegionCaptureWindow_RectangleRegion)).unwrap();
+    app.press_key("escape").unwrap();
+    assert!(!app.shows(tr(sc::RegionCaptureWindow_RectangleRegion)));
 }
 
 #[test]
@@ -1389,10 +1405,11 @@ fn screen_recording_and_deferred_controls_flow() {
 
     let mut app = start_wide();
 
-    // 1. Open Capture -> Screen recording... setup bar.
+    // 1. Open Capture -> Screen recording... setup bar (Cancel button visible, no stray Off label).
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Capture))).unwrap();
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_ScreenRecording))).unwrap();
-    app.wait_for(tr(m::TaskSettingsWindow_Cancel)).unwrap();
+    app.wait_for(&format!("role:button[{}]", tr(m::TaskSettingsWindow_Cancel))).unwrap();
+    assert!(!app.shows(tr(m::ScreenRecorderBar_Off)));
 
     // Open Setup Bar -> Options -> Bar tab, toggle Show recording button labels so Record/System audio text appear.
     app.press(&format!("role:button[{}]", tr(m::ScreenRecorderBar_Options))).unwrap();

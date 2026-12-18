@@ -461,11 +461,11 @@ pub fn start_screen_window(store: AppStore) -> impl IntoElement {
                                     .items_center()
                                     .gap_2()
                                     .text_color(move || t.text())
-                                    .child(sharex_nsh_ui::icon(i::CAMERA, 18.0))
-                                    .child(sharex_nsh_ui::icon(i::SCREEN_RECORDING, 18.0))
-                                    .child(sharex_nsh_ui::icon(i::IMAGE_EDITOR, 18.0))
-                                    .child(sharex_nsh_ui::icon(i::CLOUD_UPLOAD, 18.0))
-                                    .child(sharex_nsh_ui::icon(i::HISTORY, 18.0)),
+                                    .child(sharex_nsh_ui::icon_in_pack(i::CAMERA, pack, pack == IconPack::Modern, 18.0))
+                                    .child(sharex_nsh_ui::icon_in_pack(i::SCREEN_RECORDING, pack, pack == IconPack::Modern, 18.0))
+                                    .child(sharex_nsh_ui::icon_in_pack(i::IMAGE_EDITOR, pack, pack == IconPack::Modern, 18.0))
+                                    .child(sharex_nsh_ui::icon_in_pack(i::CLOUD_UPLOAD, pack, pack == IconPack::Modern, 18.0))
+                                    .child(sharex_nsh_ui::icon_in_pack(i::HISTORY, pack, pack == IconPack::Modern, 18.0)),
                             )
                             .child(
                                 text(tr(key))
@@ -593,6 +593,35 @@ pub fn start_screen_window(store: AppStore) -> impl IntoElement {
                     ))
             };
 
+            let startup_ui = signal(crate::settings_integration::read_startup_ui(false));
+            let run_at_login_row = view()
+                .opacity(move || {
+                    if startup_ui.get().enabled || crate::store_settings::headless() {
+                        1.0_f32
+                    } else {
+                        0.45_f32
+                    }
+                })
+                .child(sharex_nsh_ui::setting_toggle_row(
+                    t,
+                    startup_ui.get_untracked().label,
+                    move || startup_ui.get().checked,
+                    move |on| {
+                        let now = startup_ui.get_untracked();
+                        if !now.enabled {
+                            return;
+                        }
+                        if !crate::store_settings::headless() {
+                            let _ = crate::settings_integration::startup::set(on);
+                        }
+                        if crate::store_settings::headless() {
+                            startup_ui.update(|u| u.checked = on);
+                        } else {
+                            startup_ui.set(crate::settings_integration::read_startup_ui(now.checked));
+                        }
+                    },
+                ));
+
             view()
                 .flex_1()
                 .bg(move || t.bg_main())
@@ -635,7 +664,8 @@ pub fn start_screen_window(store: AppStore) -> impl IntoElement {
                             .child(icon_pack_tiles)
                             .child(section_label(m::ApplicationSettingsWindow_Spacing))
                             .child(spacing_tiles)
-                            .child(language_row),
+                            .child(language_row)
+                            .child(run_at_login_row),
                     ),
                 )
                 .child(

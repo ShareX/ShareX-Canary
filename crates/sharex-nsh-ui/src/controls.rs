@@ -1,10 +1,11 @@
 //! Styled ShareX controls built on `nsh-base` and exact `ShareXTheme` (`sharex-theme::Palette`).
 
 use nsh_base::{
-    ColorChannel, ColorPickerEvent, ColorSpace, SliderValue, button, color_area, color_picker,
-    color_slider, color_swatch, input, slider, switch,
+    ColorChannel, ColorPickerEvent, ColorSpace, SelectEntry, SelectItem, SelectValue, SliderValue,
+    button, color_area, color_picker, color_slider, color_swatch, input, select, slider, switch,
 };
 use nsh_core::prelude::*;
+use std::rc::Rc;
 
 use crate::{Rgba8Ext, ShareXTheme};
 
@@ -729,5 +730,146 @@ fn parse_hex_rgba(raw: &str) -> Option<sharex_theme::Rgba8> {
             Some(sharex_theme::Rgba8 { r, g, b, a })
         }
         _ => None,
+    }
+}
+
+/// Themed ShareX dropdown combo box wrapping `nsh_base::select`.
+///
+/// Each choice is `(value_id, display_label)`. The trigger shows the currently selected item's
+/// label (or fallback) and a downward chevron, opening a themed scrollable popover menu.
+pub fn dropdown(
+    t: ShareXTheme,
+    label: impl Into<SharedString>,
+    items: Vec<(String, String)>,
+    current: impl Fn() -> String + 'static,
+    on_select: impl Fn(&str) + 'static,
+) -> impl IntoElement {
+    let label_shared: SharedString = label.into();
+    let current = Rc::new(current);
+    let current_trig = current.clone();
+    let current_val = current.clone();
+    let items_trig = items.clone();
+    let select_items: Vec<SelectItem> = items
+        .into_iter()
+        .map(|(value, title)| SelectItem::new(value, title))
+        .collect();
+    let on_select = Rc::new(on_select);
+
+    select()
+        .accessibility_label(label_shared)
+        .items(select_items)
+        .value(move || SelectValue::from(current_val()))
+        .popup_style(move |s| {
+            s.bg(t.bg_popup())
+                .border_1()
+                .border_color(t.border())
+                .rounded(px(6.0))
+                .p_1()
+                .max_h(px(280.0))
+        })
+        .trigger(
+            view()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .h(px(32.0))
+                .min_w(px(190.0))
+                .max_w(px(320.0))
+                .px_3()
+                .rounded(px(4.0))
+                .bg(move || t.control_bg())
+                .border_1()
+                .border_color(move || t.control_border())
+                .child(
+                    text(move || {
+                        let cur = current_trig();
+                        items_trig
+                            .iter()
+                            .find(|(v, _)| *v == cur)
+                            .map(|(_, l)| l.clone())
+                            .unwrap_or(cur)
+                    })
+                    .text_size(px(13.0))
+                    .text_color(move || t.text())
+                    .flex_1(),
+                )
+                .child(
+                    view()
+                        .text_color(move || t.text_secondary())
+                        .child(crate::icon(sharex_icons::app::CHEVRON_DOWN, 14.0)),
+                ),
+        )
+        .render_item(move |e: &SelectEntry| {
+            let val_bg = e.value.clone();
+            let val_fg = e.value.clone();
+            let cur_bg = current.clone();
+            let cur_fg = current.clone();
+            view()
+                .w_full()
+                .px_2()
+                .py_1()
+                .rounded(px(4.0))
+                .bg(move || {
+                    if cur_bg() == val_bg.as_ref() {
+                        t.accent()
+                    } else {
+                        Hsla::transparent_black()
+                    }
+                })
+                .child(
+                    text(e.title.clone())
+                        .text_size(px(13.0))
+                        .text_color(move || {
+                            if cur_fg() == val_fg.as_ref() {
+                                t.accent_fg()
+                            } else {
+                                t.text()
+                            }
+                        }),
+                )
+        })
+        .on_change(move |v: &Option<SharedString>| {
+            if let Some(val) = v.as_deref() {
+                on_select(val);
+            }
+        })
+}
+
+/// Settings row with a title on the left and a [`dropdown`] combo box on the right.
+pub fn setting_select_row(
+    t: ShareXTheme,
+    title: impl IntoReactive<SharedString> + 'static,
+    accessibility_label: impl Into<SharedString>,
+    items: Vec<(String, String)>,
+    current: impl Fn() -> String + 'static,
+    on_select: impl Fn(&str) + 'static,
+) -> impl IntoElement {
+    view()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap_4()
+        .min_h(px(34.0))
+        .child(
+            text(title)
+                .text_size(px(13.0))
+                .text_color(move || t.text())
+                .flex_1(),
+        )
+        .child(dropdown(t, accessibility_label, items, current, on_select))
+}
+
+#[cfg(test)]
+mod dropdown_tests {
+    use sharex_icons::IconPack;
+
+    #[test]
+    fn legacy_uninverted_icon_source_differs_from_modern() {
+        let modern = sharex_icons::svg_source(sharex_icons::app::CAMERA, IconPack::Modern, false);
+        let legacy = sharex_icons::svg_source(sharex_icons::app::CAMERA, IconPack::Legacy, false);
+        assert!(modern.is_some());
+        assert!(legacy.is_some());
+        assert_ne!(modern, legacy);
     }
 }

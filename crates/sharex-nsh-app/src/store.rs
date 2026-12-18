@@ -359,7 +359,7 @@ impl AppStore {
             preview_decoded: signal(None),
             after_capture: signal(dt.after_capture_job),
             after_upload: signal(dt.after_upload_job),
-            status_line: signal("Ready — ShareX Canary on Native Shell".to_owned()),
+            status_line: signal(tr(m::AutoCaptureWindow_Ready).to_owned()),
             about_open: signal(false),
             region_open: signal(false),
             region_backdrop: signal(None),
@@ -750,7 +750,7 @@ impl AppStore {
                     w.show();
                     w.focus();
                 }
-                self.status_line.set("Opened main window".to_owned());
+                self.status_line.set(tr(m::MainMenuBuilder_ShowShareX).to_owned());
             }
             HotkeyType::OpenScreenshotsFolder => self.open_screenshots_folder_for(&resolved),
             HotkeyType::OpenHistory => {
@@ -765,7 +765,7 @@ impl AppStore {
                 if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
                     desktop::quit();
                 } else {
-                    self.status_line.set("Exit ShareX".to_owned());
+                    self.status_line.set(tr(m::MainMenuBuilder_Exit).to_owned());
                 }
             }
             other => {
@@ -917,7 +917,7 @@ impl AppStore {
         if !active_ids.is_empty() {
             self.stop_tasks(&active_ids);
         }
-        self.status_line.set("Stopped active uploads.".to_owned());
+        self.status_line.set(tr(m::UploadTask_OnUploadCompleted_Stopped).to_owned());
     }
 
     pub fn remove_tasks(&self, ids: &[u64]) {
@@ -962,7 +962,7 @@ impl AppStore {
         crate::store_settings::update_app_config(|cfg| {
             cfg.other.insert("RecentTasks".into(), serde_json::Value::Null);
         });
-        self.status_line.set("Task list cleared".to_owned());
+        self.status_line.set(tr(m::MainWindow_ClearTaskList).to_owned());
     }
 
     fn persist_recent_tasks(&self) {
@@ -1265,7 +1265,7 @@ impl AppStore {
         self.editor_tool.set(tool);
         self.editor_open.set(true);
         self.status_line
-            .set("Image Editor open (sharex-annotate + sharex-render)".to_owned());
+            .set(tr(m::MainMenuBuilder_ImageEditor).to_owned());
     }
 
     pub fn open_editor_with_image(&self, img: RgbaImage) {
@@ -1633,7 +1633,7 @@ impl AppStore {
                 if let Ok(Some(chosen)) = picked.await {
                     store.complete_pending_capture_after_file_exist(pending_for_save, Some(chosen));
                 } else {
-                    store.status_line.set("Save As cancelled.".to_owned());
+                    store.status_line.set(tr(m::DebugLogWindow_Cancel).to_owned());
                 }
             });
             return;
@@ -1653,7 +1653,7 @@ impl AppStore {
             let store = *self;
             let ocr_img = img.clone();
             if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
-                self.status_line.set("OCR capture requested.".to_owned());
+                self.status_line.set(tr(m::MainMenuBuilder_OCR).to_owned());
             } else {
                 let job = blocking(move || -> anyhow::Result<String> {
                     let res = sharex_ocr::recognize(&ocr_img)?;
@@ -2386,15 +2386,32 @@ impl AppStore {
 
     pub fn open_transparent_region_capture_with_task(&self, task: TaskSettings) {
         self.active_flyout.set(None);
+        self.region_select_callback.with(|c| {
+            c.borrow_mut().take();
+        });
+        let rc = &task.capture().region_capture_options;
+        let opts = RegionOverlayOptions {
+            select_only: false,
+            transparent_region: true,
+            enable_annotations: false,
+            multi_region_mode: rc.multi_region_mode,
+            show_magnifier: rc.show_magnifier,
+            show_info: rc.show_info,
+            show_fps: rc.show_fps,
+            show_screen_crosshair: rc.show_screen_crosshair,
+            show_center_crosshair: rc.show_center_crosshair,
+            magnifier_size: rc.magnifier_size.clamp(50, 500) as u32,
+            magnifier_pixel_count: rc.magnifier_pixel_count.clamp(3, 35) as u32,
+            editor_options: task.image_editor_options(),
+        };
+        self.region_options.set(opts);
         let store = *self;
         self.schedule_capture_with_task(task, move |task| {
             store.pending_task.with(|cell| *cell.borrow_mut() = Some(task));
             store.region_backdrop.set(None);
             store.pending_screenshot.replace(None);
             store.region_open.set(true);
-            store.status_line.set(
-                "Transparent region capture overlay open — drag to select".to_owned(),
-            );
+            store.status_line.set(tr(m::MainMenuBuilder_RegionTransparent).to_owned());
         });
     }
 
@@ -2415,6 +2432,7 @@ impl AppStore {
         let rc = &task.capture().region_capture_options;
         let opts = RegionOverlayOptions {
             select_only: false,
+            transparent_region: false,
             enable_annotations: true,
             multi_region_mode: rc.multi_region_mode,
             show_magnifier: rc.show_magnifier,
@@ -2449,12 +2467,18 @@ impl AppStore {
                     .into_iter()
                     .map(|win| win.bounds.offset(-bounds.x, -bounds.y))
                     .collect();
+                let monitors = shot
+                    .monitors
+                    .iter()
+                    .map(|mon| mon.bounds.offset(-bounds.x, -bounds.y))
+                    .collect();
                 store.region_backdrop.set(Some(RegionBackdrop {
                     image,
                     pixel_width: w,
                     pixel_height: h,
                     scale,
                     snap_rects,
+                    monitors,
                     raw_rgba: raw,
                 }));
                 sharex_capture::profile::mark("region capture: backdrop ready");
@@ -2464,8 +2488,7 @@ impl AppStore {
                 store.pending_screenshot.replace(None);
             }
             store.region_open.set(true);
-            store.status_line
-                .set("Region capture overlay open — drag to select or click window to snap".to_owned());
+            store.status_line.set(tr(m::MainMenuBuilder_Region).to_owned());
         });
     }
 
@@ -2480,6 +2503,7 @@ impl AppStore {
         let rc = &self.default_task_settings().capture().region_capture_options;
         self.region_options.set(RegionOverlayOptions {
             select_only: true,
+            transparent_region: false,
             enable_annotations: false,
             multi_region_mode: false,
             show_magnifier: rc.show_magnifier,
@@ -2508,12 +2532,18 @@ impl AppStore {
                 .into_iter()
                 .map(|win| win.bounds.offset(-bounds.x, -bounds.y))
                 .collect();
+            let monitors = shot
+                .monitors
+                .iter()
+                .map(|mon| mon.bounds.offset(-bounds.x, -bounds.y))
+                .collect();
             self.region_backdrop.set(Some(RegionBackdrop {
                 image,
                 pixel_width: w,
                 pixel_height: h,
                 scale,
                 snap_rects,
+                monitors,
                 raw_rgba: raw,
             }));
             self.pending_screenshot.replace(Some(shot));
@@ -2522,7 +2552,7 @@ impl AppStore {
             self.pending_screenshot.replace(None);
         }
         self.region_open.set(true);
-        self.status_line.set("Select region overlay open".to_owned());
+        self.status_line.set(tr(m::MainMenuBuilder_Region).to_owned());
     }
 
     pub fn record_region_capture(&self, sel: RegionSelection) {
@@ -2601,7 +2631,7 @@ impl AppStore {
     ) {
         self.active_flyout.set(None);
         if self.disable_upload.get_untracked() {
-            self.status_line.set("Uploads are disabled.".to_owned());
+            self.status_line.set(tr(m::YourSystemAdminDisabledTheUploadFeature).to_owned());
             return;
         }
         if check_before
@@ -2744,7 +2774,7 @@ impl AppStore {
     pub fn upload_text_value(&self, text_value: String, task: TaskSettings) {
         self.active_flyout.set(None);
         if self.disable_upload.get_untracked() {
-            self.status_line.set("Uploads are disabled.".to_owned());
+            self.status_line.set(tr(m::YourSystemAdminDisabledTheUploadFeature).to_owned());
             return;
         }
         if text_value.is_empty() {
@@ -2823,7 +2853,7 @@ impl AppStore {
     pub fn upload_url_value(&self, url: String, task: TaskSettings) {
         self.active_flyout.set(None);
         if self.disable_upload.get_untracked() {
-            self.status_line.set("Uploads are disabled.".to_owned());
+            self.status_line.set(tr(m::YourSystemAdminDisabledTheUploadFeature).to_owned());
             return;
         }
         if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
@@ -2991,14 +3021,15 @@ impl AppStore {
     pub fn upload_file_dialog_with_task(&self, task: TaskSettings) {
         self.active_flyout.set(None);
         if self.disable_upload.get_untracked() {
-            self.status_line.set("Uploads are disabled.".to_owned());
+            self.status_line
+                .set(tr(m::YourSystemAdminDisabledTheUploadFeature).to_owned());
             return;
         }
         if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
             self.status_line.set(format!(
-                "Upload file target: {} (copy_url={})",
-                task.file_destination,
-                task.after_upload_job.contains(AfterUploadTasks::CopyURLToClipboard)
+                "{}: {}",
+                tr(m::MainMenuBuilder_UploadFile),
+                task.file_destination
             ));
             return;
         }
@@ -3014,13 +3045,16 @@ impl AppStore {
     pub fn upload_clipboard_with_task(&self, task: TaskSettings) {
         self.active_flyout.set(None);
         if self.disable_upload.get_untracked() {
-            self.status_line.set("Uploads are disabled.".to_owned());
+            self.status_line
+                .set(tr(m::YourSystemAdminDisabledTheUploadFeature).to_owned());
             return;
         }
         if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
             self.status_line.set(format!(
-                "Clipboard upload target: text={}, image={}",
-                task.text_destination, task.image_destination
+                "{}: {}, {}",
+                tr(m::MainMenuBuilder_UploadClipboard),
+                task.text_destination,
+                task.image_destination
             ));
             return;
         }
@@ -3110,12 +3144,14 @@ impl AppStore {
     pub fn shorten_clipboard_url_with_task(&self, task: TaskSettings) {
         self.active_flyout.set(None);
         if self.disable_upload.get_untracked() {
-            self.status_line.set("Uploads are disabled.".to_owned());
+            self.status_line
+                .set(tr(m::YourSystemAdminDisabledTheUploadFeature).to_owned());
             return;
         }
         if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
             self.status_line.set(format!(
-                "URL shortener target: {}",
+                "{}: {}",
+                tr(m::MainMenuBuilder_ShortenUrl),
                 task.url_shortener_destination
             ));
             return;
