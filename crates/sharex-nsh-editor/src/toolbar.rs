@@ -1955,7 +1955,7 @@ where
     )
 }
 
-fn apply_color_to_editor(e: &mut Editor, which: Popup, c: Rgba8) -> Changes {
+pub(crate) fn apply_color_to_editor(e: &mut Editor, which: Popup, c: Rgba8) -> Changes {
     let tool = effective_tool(e);
     let ch = match which {
         Popup::BorderColor => {

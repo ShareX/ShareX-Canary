@@ -108,6 +108,7 @@ image_editor:
   EditorView_Editgradientcolor2: "2. színátmenetszín szerkesztése"
   EditorView_FailedToDownloadImageFormat: "Nem sikerült letölteni a képet: {0}"
   EditorView_FailedToLoadImageFileFormat: "Nem sikerült betölteni a képfájlt.\n{0}"
+  EditorView_FailedToSaveImageFormat: "Nem sikerült menteni a képet: {0}"
   EditorView_FailedToLoadImageFromClipboard: "Nem sikerült betölteni a képet a vágólapról."
   EditorView_FileNoLongerExistsFormat: "A fájl már nem létezik.\n{0}"
   EditorView_Flatten: "Lapítás"

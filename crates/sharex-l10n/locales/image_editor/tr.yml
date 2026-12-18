@@ -108,6 +108,7 @@ image_editor:
   EditorView_Editgradientcolor2: "Gradyan rengi 2'yi düzenle"
   EditorView_FailedToDownloadImageFormat: "Görüntü indirilemedi: {0}"
   EditorView_FailedToLoadImageFileFormat: "Görüntü dosyası yüklenemedi.\n{0}"
+  EditorView_FailedToSaveImageFormat: "Görüntü kaydedilemedi: {0}"
   EditorView_FailedToLoadImageFromClipboard: "Panodan görüntü yüklenemedi."
   EditorView_FileNoLongerExistsFormat: "Dosya artık mevcut değil.\n{0}"
   EditorView_Flatten: "Düzleştir"

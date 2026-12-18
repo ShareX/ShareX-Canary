@@ -284,7 +284,7 @@ impl Default for EditorOptions {
             spotlight_ellipse: false,
             background_margin: 80.0,
             background_padding: 40.0,
-            background_smart_padding: true,
+            background_smart_padding: false,
             background_rounded_corner: 20.0,
             background_shadow_radius: 30.0,
             background_type: "Transparent".into(),

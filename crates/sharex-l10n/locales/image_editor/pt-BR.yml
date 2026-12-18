@@ -108,6 +108,7 @@ image_editor:
   EditorView_Editgradientcolor2: "Editar cor do gradiente 2"
   EditorView_FailedToDownloadImageFormat: "Não foi possível baixar a imagem: {0}"
   EditorView_FailedToLoadImageFileFormat: "Não foi possível carregar o arquivo de imagem.\n{0}"
+  EditorView_FailedToSaveImageFormat: "Não foi possível salvar a imagem: {0}"
   EditorView_FailedToLoadImageFromClipboard: "Não foi possível carregar a imagem da área de transferência."
   EditorView_FileNoLongerExistsFormat: "O arquivo não existe mais.\n{0}"
   EditorView_Flatten: "Achatar"

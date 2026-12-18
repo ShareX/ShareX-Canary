@@ -9,10 +9,11 @@ pub mod theme;
 
 pub use controls::{
     ActionVariant, action_button, card, check_item, choice_chip, color_picker_panel,
-    color_picker_panel_with_screen, edit_menu_labels, file_dialog_titles, flyout_item,
+    color_picker_panel_with_screen, dropdown, edit_menu_labels, file_dialog_titles, flyout_item,
     header_button, image_file_filter_label, message_box_labels, nav_item, nav_separator,
-    section_heading, setting_choice_row, setting_input_row, setting_slider, setting_switch_row,
-    setting_toggle_row, settings_search_placeholder, shortcut_text, status_badge,
+    section_heading, setting_choice_row, setting_input_row, setting_select_row, setting_slider,
+    setting_switch_row, setting_toggle_row, settings_search_placeholder, shortcut_text,
+    status_badge,
 };
-pub use icons::icon;
+pub use icons::{icon, icon_in_pack};
 pub use theme::{MotionTokens, Rgba8Ext, ShareXTheme};

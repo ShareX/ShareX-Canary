@@ -184,6 +184,7 @@ pub fn toolbar_customize_modal(
                 .child(
                     card(t)
                         .w(px(820.0))
+                        .h(px(480.0))
                         .max_h(px(640.0))
                         .p_0()
                         .gap_0()

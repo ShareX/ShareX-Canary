@@ -108,6 +108,7 @@ image_editor:
   EditorView_Editgradientcolor2: "Upravit barvu přechodu 2"
   EditorView_FailedToDownloadImageFormat: "Nepodařilo se stáhnout obrázek: {0}"
   EditorView_FailedToLoadImageFileFormat: "Nepodařilo se načíst obrazový soubor.\n{0}"
+  EditorView_FailedToSaveImageFormat: "Nepodařilo se uložit obrázek: {0}"
   EditorView_FailedToLoadImageFromClipboard: "Nepodařilo se načíst obrázek ze schránky."
   EditorView_FileNoLongerExistsFormat: "Soubor již neexistuje.\n{0}"
   EditorView_Flatten: "Sloučit vrstvy"
