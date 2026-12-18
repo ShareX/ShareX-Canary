@@ -777,3 +777,4 @@ tools:
   VideoTrimmer_Title: "ShareX - Recortador de vídeo"
   VideoTrimmer_TrimMode: "Modo de recorte:"
   VideoTrimmer_VideoFiles: "Archivos de vídeo"
+  ScreenRecorderTool_Not_available_yet: "La grabación de pantalla aún no está disponible en esta versión."

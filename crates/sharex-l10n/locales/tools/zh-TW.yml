@@ -777,3 +777,4 @@ tools:
   VideoTrimmer_Title: "ShareX - 影片剪輯"
   VideoTrimmer_TrimMode: "剪輯模式："
   VideoTrimmer_VideoFiles: "影片檔案"
+  ScreenRecorderTool_Not_available_yet: "此版本尚不支援螢幕錄製。"

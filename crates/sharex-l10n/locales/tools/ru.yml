@@ -777,3 +777,4 @@ tools:
   VideoTrimmer_Title: "ShareX — Обрезка видео"
   VideoTrimmer_TrimMode: "Режим обрезки:"
   VideoTrimmer_VideoFiles: "Видеофайлы"
+  ScreenRecorderTool_Not_available_yet: "Запись экрана пока недоступна в этой версии."

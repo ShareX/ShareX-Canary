@@ -777,3 +777,4 @@ tools:
   VideoTrimmer_Title: "ShareX - Découpage vidéo"
   VideoTrimmer_TrimMode: "Mode de découpage :"
   VideoTrimmer_VideoFiles: "Fichiers vidéo"
+  ScreenRecorderTool_Not_available_yet: "L'enregistrement d'écran n'est pas encore disponible dans cette version."

@@ -777,3 +777,4 @@ tools:
   VideoTrimmer_Title: "ShareX — Przycinanie wideo"
   VideoTrimmer_TrimMode: "Tryb przycinania:"
   VideoTrimmer_VideoFiles: "Pliki wideo"
+  ScreenRecorderTool_Not_available_yet: "Nagrywanie ekranu nie jest jeszcze dostępne w tej wersji."
