@@ -488,3 +488,88 @@ fn disable_hotkeys_workflow_toggles_hotkey_state() {
     app.press(&format!("role:button[{toggle_job}] >> nth=0")).unwrap();
     app.wait_for(tr(m::TaskHelpers_ToggleHotkeys_Hotkeys_disabled_)).unwrap();
 }
+
+/// A page of the task settings window: the nav and the main window share some titles, the page's button is last.
+fn press_task_page(app: &mut Headless, title: sharex_l10n::Key) {
+    press_app_tab(app, title);
+}
+
+#[test]
+fn task_settings_lists_every_page_of_the_gpui_window_with_its_cards() {
+    use sharex_l10n::{main as m, tr};
+
+    let mut app = start_wide();
+    open_task_settings(&mut app);
+    for (page, card) in [
+        (m::TaskSettingsWindow_Effects, m::TaskSettingsWindow_ShowImageEffectsWindowAfterCapture),
+        (m::TaskSettingsWindow_Thumbnail, m::TaskSettingsWindow_ThumbnailName),
+        (m::TaskSettingsWindow_RegionCapture, m::TaskSettingsWindow_MouseActions),
+        (m::TaskSettingsWindow_OCR, m::TaskSettingsWindow_ProcessOCRSilently),
+        (m::TaskSettingsWindow_ClipboardUpload, m::TaskSettingsWindow_IfClipboardContainsAFolderPathIndexAndUploadIt),
+        (m::TaskSettingsWindow_ImageEditor, m::TaskSettingsWindow_AutoExpandCanvas),
+    ] {
+        press_task_page(&mut app, page);
+        app.wait_for(tr(card)).unwrap_or_else(|e| panic!("{}: {e:?}", tr(page)));
+    }
+    // Tools has the screen color picker with its three code boxes.
+    press_task_page(&mut app, m::TaskSettingsWindow_Tools);
+    app.wait_for(tr(m::TaskSettingsWindow_ScreenColorPicker)).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_FormatCtrlPlusClick)).unwrap();
+}
+
+#[test]
+fn image_effects_page_has_its_button_and_hint_and_thumbnail_shows_its_sample() {
+    use sharex_l10n::{main as m, tr};
+
+    let mut app = start_wide();
+    open_task_settings(&mut app);
+    press_task_page(&mut app, m::TaskSettingsWindow_Effects);
+    app.wait_for(&format!("role:button[{}]", tr(m::TaskSettingsWindow_ImageEffectsConfigurationWithEllipsis))).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_YouCanEnableOrDisableImageEffectsFromAfterCaptureTasksAddImageEffects)).unwrap();
+
+    press_task_page(&mut app, m::TaskSettingsWindow_Thumbnail);
+    app.wait_for(&format!("{}-thumbnail.jpg", tr(m::TaskSettingsWindow_ImageNameSample))).unwrap();
+    // The sample follows the name box.
+    app.type_text("text:-thumbnail", "2").unwrap();
+    app.wait_for(&format!("{}-thumbnail2.jpg", tr(m::TaskSettingsWindow_ImageNameSample))).unwrap();
+}
+
+#[test]
+fn file_naming_previews_the_pattern_and_a_code_menu_adds_variables() {
+    use sharex_l10n::{helpers as h, main as m, tr};
+
+    let mut app = start_wide();
+    open_task_settings(&mut app);
+    press_task_page(&mut app, m::TaskSettingsWindow_FileNaming);
+    app.wait_for(tr(m::TaskSettingsWindow_NamePatterns)).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_Preview)).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_AutoIncrementNumber)).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_TimeZone)).unwrap();
+
+    // The first "{}" is the capture pattern's: it lists the variables by submenu, one press adds one.
+    app.press("role:button[{}] >> nth=0").unwrap();
+    let year = format!("%y - {}", tr(h::ReplCodeMenuEntry_y_Current_year));
+    app.wait_for(&year).unwrap();
+    // That pattern leaves out the variables of file names only (`%n`, `%t`, `%pn`).
+    assert!(!app.shows(&format!("%pn - {}", tr(h::ReplCodeMenuEntry_pn_Process_name_of_active_window))));
+    app.press(&format!("role:button[{year}]")).unwrap();
+    assert_eq!(app.screen().input_text("text:%ra{10}%y").unwrap(), Some("%ra{10}%y"));
+}
+
+#[test]
+fn a_hotkey_opens_its_own_task_settings_with_override_checks() {
+    use sharex_l10n::{main as m, tr};
+
+    let mut app = start_wide();
+    open_hotkey_settings(&mut app);
+    app.press("role:button[Add]").unwrap();
+    app.press(&format!("role:button[{}]", tr(m::HotkeySettingsWindow_EditTask))).unwrap();
+    // The page of a hotkey starts with the check that makes a section its own.
+    app.wait_for(tr(m::TaskSettingsWindow_OverrideGeneralSettings)).unwrap();
+    press_task_page(&mut app, m::TaskSettingsWindow_RegionCapture);
+    app.wait_for(tr(m::TaskSettingsWindow_MouseActions)).unwrap();
+    press_task_page(&mut app, m::TaskSettingsWindow_Capture);
+    app.wait_for(tr(m::TaskSettingsWindow_OverrideCaptureSettings)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::HotkeySettingsWindow_Close))).unwrap();
+    assert!(!app.shows(tr(m::TaskSettingsWindow_OverrideCaptureSettings)));
+}
