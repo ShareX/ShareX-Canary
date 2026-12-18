@@ -4,10 +4,13 @@
 //! only the nodes whose signals changed.
 
 mod capture_service;
+#[path = "../../sharex-ui/src/code_menu.rs"]
+mod code_menu;
 mod desktop_integration;
 mod settings_app;
 mod settings_hotkeys;
 mod settings_task;
+mod settings_task_pages;
 mod settings_views;
 mod shell;
 mod store;

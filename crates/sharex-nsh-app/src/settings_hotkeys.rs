@@ -10,6 +10,7 @@ use sharex_l10n::{helpers as h, main as m, tr};
 use sharex_nsh_ui::{ActionVariant, action_button, card, check_item, choice_chip, section_heading};
 
 use crate::{
+    settings_task::{Target, task_page},
     store::AppStore,
     store_settings::{load_app_config, update_app_config},
 };
@@ -160,6 +161,8 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
     let category = signal(HotkeyCategory::Upload);
     let confirm_reset = signal(false);
     let disabled = signal(load_app_config().disable_hotkeys);
+    // The hotkey whose own task settings are open under the list ("Edit task").
+    let editing = signal(None::<usize>);
 
     let count = move || store.hotkeys.with(Vec::len);
     let has_selection = move || selected.get_untracked().is_some_and(|s| s < store.hotkeys.with_untracked(Vec::len));
@@ -177,6 +180,12 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
             job_menu.set(None);
             if let Some(s) = selected.get_untracked().filter(|_| has_selection()) {
                 selected.set(store.remove_hotkey(s));
+            }
+        }))
+        .child(action_button(t, tr(m::HotkeySettingsWindow_EditTask), ActionVariant::Secondary, move || {
+            capturing.set(None);
+            if let Some(s) = selected.get_untracked().filter(|_| has_selection()) {
+                editing.set(Some(s));
             }
         }))
         .child(action_button(t, tr(m::HotkeySettingsWindow_Duplicate), ActionVariant::Secondary, move || {
@@ -446,6 +455,25 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
                 )),
         )
         .child(when(move || job_menu.get().is_some(), picker))
+        .child(each(move || editing.get().into_iter().collect::<Vec<usize>>(), |i| *i, move |item, _| hotkey_task_settings(store, item.get_untracked(), editing)))
+}
+
+/// One hotkey's own task settings window (`task_settings::open(Target::Hotkey)`), shown under the list.
+fn hotkey_task_settings(store: AppStore, i: usize, editing: Signal<Option<usize>>) -> View {
+    let t = store.theme;
+    let name = store.hotkeys.with_untracked(|v| v.get(i).map(|h| h.task_settings.display_name())).unwrap_or_default();
+    let title = tr(m::TaskSettingsWindow_ShareXTaskSettingsFor0).replace("{0}", &name);
+    card(t)
+        .gap_3()
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .child(section_heading(t, title))
+                .child(action_button(t, tr(m::HotkeySettingsWindow_Close), ActionVariant::Secondary, move || editing.set(None))),
+        )
+        .child(task_page(store, Target::Hotkey(i)))
 }
 
 #[cfg(test)]

@@ -5,8 +5,12 @@
 //! working copy and the saved config's default task settings at that one path only: the after-capture and
 //! after-upload jobs and the destinations stay owned by the store.
 
-use nsh_base::input;
-use nsh_core::{geometry::px, prelude::*};
+use nsh_base::{button, input};
+use nsh_core::{
+    file_dialog::{FileFilter, OpenDialog},
+    geometry::px,
+    prelude::*,
+};
 use serde_json::Value;
 use sharex_core::{
     enums::{AfterCaptureTasks, AfterUploadTasks},
@@ -14,16 +18,104 @@ use sharex_core::{
     text::{after_capture_task_description, after_upload_task_description, enum_description},
 };
 use sharex_l10n::{Key, main as m, tr};
-use sharex_nsh_ui::{ShareXTheme, card, choice_chip, section_heading, setting_toggle_row};
+use sharex_nsh_ui::{ActionVariant, Rgba8Ext, ShareXTheme, action_button, card, choice_chip, nav_item, section_heading, setting_toggle_row};
 
 use crate::{
     store::AppStore,
     store_settings::{load_app_config, update_app_config},
 };
 
+/// Whose settings a task settings page edits: the default task's, or one hotkey's own (`Target` in the GPUI app).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Target {
+    Default,
+    Hotkey(usize),
+}
+
+/// What a page edits and reads: the target's own task settings (`raw`) and the default ones the hotkey's `UseDefault*`
+/// sections fall back to (`defaults`). A default task reads and writes `raw` alone.
+#[derive(Clone, Copy)]
+pub(crate) struct Ctx {
+    pub(crate) store: AppStore,
+    pub(crate) target: Target,
+    raw: Signal<TaskSettings>,
+    defaults: Signal<TaskSettings>,
+    /// `ApplicationConfig.NameParserAutoIncrementNumber`, shown by the file naming page.
+    pub(crate) auto_increment: Signal<i64>,
+}
+
+impl Ctx {
+    pub(crate) fn new(store: AppStore, target: Target) -> Self {
+        let defaults = load_app_config().default_task_settings;
+        let raw = match target {
+            Target::Default => defaults.clone(),
+            Target::Hotkey(i) => store.hotkeys.with(|v| v.get(i).map(|h| h.task_settings.clone())).unwrap_or_default(),
+        };
+        Self { store, target, raw: signal(raw), defaults: signal(defaults), auto_increment: signal(load_app_config().name_parser_auto_increment_number) }
+    }
+
+    /// The value shown at `path`: a hotkey's own section, or the default one while it uses those.
+    pub(crate) fn get(&self, path: &str) -> Value {
+        match self.target {
+            Target::Default => self.raw.with(|t| t.get_path(path)),
+            Target::Hotkey(_) => self.raw.with(|t| self.defaults.with(|d| t.resolved_path(d, path))),
+        }
+    }
+
+    /// Whether the target edits a section itself (`UseDefault*` false); always for the default task.
+    pub(crate) fn overrides(&self, use_default_flag: &str) -> bool {
+        self.target == Target::Default || !self.raw.with(|t| t.get_path(use_default_flag)).as_bool().unwrap_or(true)
+    }
+
+    /// Changes one value of the target and saves that one path only.
+    pub(crate) fn write(&self, path: &'static str, value: Value) {
+        let defaults = self.defaults.get_untracked();
+        self.raw.update(|t| {
+            t.ensure_section(path, &defaults);
+            t.set_path(path, value.clone());
+        });
+        self.persist(move |task, defaults| {
+            task.ensure_section(path, defaults);
+            task.set_path(path, value);
+        });
+    }
+
+    /// Saves a change of the target's task settings: applied to the config's default task, or to the hotkey as it is
+    /// now (its job and destinations are the store's and may have changed meanwhile).
+    fn persist(&self, edit: impl FnOnce(&mut TaskSettings, &TaskSettings) + 'static) {
+        match self.target {
+            Target::Default => update_app_config(move |cfg| {
+                let defaults = TaskSettings::default();
+                edit(&mut cfg.default_task_settings, &defaults);
+            }),
+            Target::Hotkey(i) => {
+                let defaults = self.defaults.get_untracked();
+                self.store.edit_hotkeys(move |list| {
+                    if let Some(h) = list.get_mut(i) {
+                        edit(&mut h.task_settings, &defaults);
+                    }
+                });
+            }
+        }
+    }
+
+    /// The "Override ... settings" check: on, the section is the hotkey's own, starting from the default values.
+    pub(crate) fn set_override(&self, use_default_flag: &'static str, section: &'static str, on: bool) {
+        let defaults = self.defaults.get_untracked();
+        let change = move |t: &mut TaskSettings, defaults: &TaskSettings| {
+            t.set_path(use_default_flag, Value::Bool(!on));
+            if on {
+                t.ensure_section(section, defaults);
+            }
+        };
+        self.raw.update(|t| change(t, &defaults));
+        self.persist(change);
+    }
+}
+
 /// When a row is shown.
 #[derive(Clone, Copy)]
-enum Show {
+pub(crate) enum Show {
     Always,
     /// The value at the path is one of these names.
     Is(&'static str, &'static [&'static str]),
@@ -33,15 +125,17 @@ enum Show {
 
 /// When a row can be edited, besides the page being the default task's own.
 #[derive(Clone, Copy)]
-enum Gate {
+pub(crate) enum Gate {
     Always,
     /// The bool at the path is true.
     Flag(&'static str),
+    /// The bool at the path is false.
+    Not(&'static str),
 }
 
 /// The texts of a combo box's choices.
 #[derive(Clone, Copy)]
-enum Choices {
+pub(crate) enum Choices {
     /// A localized enum: its C# type name and the value names.
     Enum(&'static str, &'static [&'static str]),
     /// The image formats (WebP has no localized text of its own).
@@ -53,7 +147,7 @@ enum Choices {
 }
 
 #[derive(Clone, Copy)]
-enum Kind {
+pub(crate) enum Kind {
     Check,
     /// An `int`: a typed fraction is dropped.
     Int(f64, f64),
@@ -66,65 +160,155 @@ enum Kind {
     Part { index: usize, parts: usize, min: f64, max: f64 },
     /// A `List<string>` typed as comma separated entries.
     List,
+    /// A text box over a "..." button that picks a file or a folder into it.
+    Browse(Pick),
+    /// A button that does something (`Act`), its text the label.
+    Button(Act),
+    /// A hint line: the label's text, no control.
+    Hint,
+    /// A hint with the setting's value inside: `prefix` (the label) + value + `suffix`.
+    Sample(&'static str),
+    /// The name pattern at `path` parsed with a sample image (the live "Preview:" line).
+    NamePreview { window: bool },
+    /// `NameParserAutoIncrementNumber`: an application setting, edited here as in the GPUI page.
+    AutoIncrement,
+    /// A time zone list: the zones, one chosen.
+    TimeZone,
+    /// A color (`#AARRGGBB`) edited as hex text with a swatch.
+    Color,
+}
+
+/// What a browse button picks.
+#[derive(Clone, Copy)]
+pub(crate) enum Pick {
+    /// A WAV file (`TaskSettingsWindow_ChooseAudioFile`).
+    Sound,
+    File,
+    Folder,
+}
+
+/// What a button does.
+#[derive(Clone, Copy)]
+pub(crate) enum Act {
+    /// "Image effects configuration...": opens the image effects tool.
+    ImageEffects,
+}
+
+/// The variables a name or format box offers in its code menu (`code_menu.rs`).
+#[derive(Clone, Copy)]
+pub(crate) enum Codes {
+    /// `code_menu::filename`, leaving these patterns out.
+    Filename(&'static [&'static str]),
+    PixelInfo,
+    UploadInfo,
 }
 
 #[derive(Clone, Copy)]
-struct Row {
+pub(crate) struct Row {
     label: Option<Key>,
     path: &'static str,
     kind: Kind,
     show: Show,
     gate: Gate,
+    codes: Option<Codes>,
 }
 
 impl Row {
     const fn new(label: Option<Key>, path: &'static str, kind: Kind) -> Self {
-        Self { label, path, kind, show: Show::Always, gate: Gate::Always }
+        Self { label, path, kind, show: Show::Always, gate: Gate::Always, codes: None }
     }
-    const fn show(mut self, show: Show) -> Self {
+    pub(crate) const fn show(mut self, show: Show) -> Self {
         self.show = show;
         self
     }
-    const fn gate(mut self, path: &'static str) -> Self {
+    pub(crate) const fn gate(mut self, path: &'static str) -> Self {
         self.gate = Gate::Flag(path);
+        self
+    }
+    pub(crate) const fn gate_not(mut self, path: &'static str) -> Self {
+        self.gate = Gate::Not(path);
+        self
+    }
+    pub(crate) const fn codes(mut self, codes: Codes) -> Self {
+        self.codes = Some(codes);
         self
     }
 }
 
-const fn check(label: Key, path: &'static str) -> Row {
+pub(crate) const fn check(label: Key, path: &'static str) -> Row {
     Row::new(Some(label), path, Kind::Check)
 }
-const fn int(label: Key, path: &'static str, min: f64, max: f64) -> Row {
+pub(crate) const fn int(label: Key, path: &'static str, min: f64, max: f64) -> Row {
     Row::new(Some(label), path, Kind::Int(min, max))
 }
-const fn float(label: Key, path: &'static str, min: f64, max: f64) -> Row {
+pub(crate) const fn float(label: Key, path: &'static str, min: f64, max: f64) -> Row {
     Row::new(Some(label), path, Kind::Float(min, max))
 }
-const fn text_row(label: Key, path: &'static str) -> Row {
+pub(crate) const fn text_row(label: Key, path: &'static str) -> Row {
     Row::new(Some(label), path, Kind::Text)
 }
-const fn bare(path: &'static str) -> Row {
+pub(crate) const fn bare(path: &'static str) -> Row {
     Row::new(None, path, Kind::Bare)
 }
-const fn combo(label: Key, path: &'static str, choices: Choices) -> Row {
+pub(crate) const fn combo(label: Key, path: &'static str, choices: Choices) -> Row {
     Row::new(Some(label), path, Kind::Combo(choices))
 }
-const fn part(label: Key, path: &'static str, index: usize, parts: usize, min: f64, max: f64) -> Row {
+pub(crate) const fn part(label: Key, path: &'static str, index: usize, parts: usize, min: f64, max: f64) -> Row {
     Row::new(Some(label), path, Kind::Part { index, parts, min, max })
 }
-const fn list_row(label: Key, path: &'static str) -> Row {
+pub(crate) const fn list_row(label: Key, path: &'static str) -> Row {
     Row::new(Some(label), path, Kind::List)
 }
-
-struct Card {
-    title: Key,
-    show: Show,
-    rows: &'static [Row],
+pub(crate) const fn browse(path: &'static str, pick: Pick) -> Row {
+    Row::new(None, path, Kind::Browse(pick))
+}
+pub(crate) const fn action(label: Key, act: Act) -> Row {
+    Row::new(Some(label), "", Kind::Button(act))
+}
+pub(crate) const fn hint(label: Key) -> Row {
+    Row::new(Some(label), "", Kind::Hint)
+}
+/// The label, the value at `path` and `suffix` as one hint line.
+pub(crate) const fn sample(label: Key, path: &'static str, suffix: &'static str) -> Row {
+    Row::new(Some(label), path, Kind::Sample(suffix))
+}
+pub(crate) const fn name_preview(label: Key, path: &'static str, window: bool) -> Row {
+    Row::new(Some(label), path, Kind::NamePreview { window })
+}
+pub(crate) const fn auto_increment(label: Key) -> Row {
+    Row::new(Some(label), "", Kind::AutoIncrement)
+}
+pub(crate) const fn time_zone(label: Key, path: &'static str) -> Row {
+    Row::new(Some(label), path, Kind::TimeZone)
+}
+pub(crate) const fn color(label: Key, path: &'static str) -> Row {
+    Row::new(Some(label), path, Kind::Color)
 }
 
-struct Tab {
-    title: Key,
-    cards: &'static [Card],
+pub(crate) struct Card {
+    pub(crate) title: Key,
+    pub(crate) show: Show,
+    pub(crate) rows: &'static [Row],
+}
+
+/// A page of the task settings: its place in the navigation (`level` 1 is under the page before), its icon and cards.
+pub(crate) struct Tab {
+    pub(crate) title: Key,
+    pub(crate) icon: &'static str,
+    pub(crate) level: u8,
+    /// The `UseDefault*` flag and section a hotkey's page edits: the cards are editable only while the hotkey
+    /// overrides that section.
+    pub(crate) section: Option<Section>,
+    /// Whether the page starts with the "Override ... settings" check of its section (a hotkey's page only).
+    pub(crate) override_card: bool,
+    pub(crate) cards: &'static [Card],
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Section {
+    pub(crate) flag: &'static str,
+    pub(crate) name: &'static str,
+    pub(crate) label: Key,
 }
 
 const TOAST_ACTIONS: Choices = Choices::Enum(
@@ -166,7 +350,7 @@ const TOAST_ON: &str = "GeneralSettings.ShowToastNotificationAfterTaskCompleted"
 const TOAST_SIZE: &str = "GeneralSettings.ToastWindowSize";
 const REGION: &str = "CaptureSettings.CaptureCustomRegion";
 
-const NOTIFICATIONS: &[Card] = &[
+pub(crate) const NOTIFICATIONS: &[Card] = &[
     Card {
         title: m::TaskSettingsWindow_Sounds,
         show: Show::Always,
@@ -217,18 +401,18 @@ const NOTIFICATIONS: &[Card] = &[
         show: Show::Always,
         rows: &[
             check(m::TaskSettingsWindow_UseCustomCaptureSound, "GeneralSettings.UseCustomCaptureSound"),
-            bare("GeneralSettings.CustomCaptureSoundPath").gate("GeneralSettings.UseCustomCaptureSound"),
+            browse("GeneralSettings.CustomCaptureSoundPath", Pick::Sound).gate("GeneralSettings.UseCustomCaptureSound"),
             check(m::TaskSettingsWindow_UseCustomTaskCompletedSound, "GeneralSettings.UseCustomTaskCompletedSound"),
-            bare("GeneralSettings.CustomTaskCompletedSoundPath").gate("GeneralSettings.UseCustomTaskCompletedSound"),
+            browse("GeneralSettings.CustomTaskCompletedSoundPath", Pick::Sound).gate("GeneralSettings.UseCustomTaskCompletedSound"),
             check(m::TaskSettingsWindow_UseCustomActionCompletedSound, "GeneralSettings.UseCustomActionCompletedSound"),
-            bare("GeneralSettings.CustomActionCompletedSoundPath").gate("GeneralSettings.UseCustomActionCompletedSound"),
+            browse("GeneralSettings.CustomActionCompletedSoundPath", Pick::Sound).gate("GeneralSettings.UseCustomActionCompletedSound"),
             check(m::TaskSettingsWindow_UseCustomErrorSound, "GeneralSettings.UseCustomErrorSound"),
-            bare("GeneralSettings.CustomErrorSoundPath").gate("GeneralSettings.UseCustomErrorSound"),
+            browse("GeneralSettings.CustomErrorSoundPath", Pick::Sound).gate("GeneralSettings.UseCustomErrorSound"),
         ],
     },
 ];
 
-const IMAGE: &[Card] = &[
+pub(crate) const IMAGE: &[Card] = &[
     Card {
         title: m::TaskSettingsWindow_ImageQuality,
         show: Show::Always,
@@ -292,7 +476,7 @@ const IMAGE_IS_JPEG: &str = "@ImageIsJpeg";
 const WEBP_LOSSY: &str = "@WebPLossy";
 const WEBP_LOSSLESS_FORMAT: &str = "@WebPLossless";
 
-const CAPTURE: &[Card] = &[
+pub(crate) const CAPTURE: &[Card] = &[
     Card {
         title: m::TaskSettingsWindow_Screenshots,
         show: Show::Always,
@@ -322,35 +506,8 @@ const CAPTURE: &[Card] = &[
     },
 ];
 
-const FILE_NAMING: &[Card] = &[
-    Card {
-        title: m::TaskSettingsWindow_NamePatterns,
-        show: Show::Always,
-        rows: &[
-            text_row(m::TaskSettingsWindow_CaptureOrClipboardUpload, "UploadSettings.NameFormatPattern"),
-            text_row(m::TaskSettingsWindow_WindowCapture, "UploadSettings.NameFormatPatternActiveWindow"),
-            check(m::TaskSettingsWindow_UseNamePatternForFileUploads, "UploadSettings.FileUploadUseNamePattern"),
-            check(m::TaskSettingsWindow_ReplaceURLProblematicCharactersWithUnderscores, "UploadSettings.FileUploadReplaceProblematicCharacters"),
-        ],
-    },
-    Card {
-        title: m::TaskSettingsWindow_TimeZone,
-        show: Show::Always,
-        rows: &[check(m::TaskSettingsWindow_UseCustomTimeZone, "UploadSettings.UseCustomTimeZone")],
-    },
-    Card {
-        title: m::TaskSettingsWindow_URLReplacement,
-        show: Show::Always,
-        rows: &[
-            check(m::TaskSettingsWindow_ReplaceResultURLUsingARegularExpression, "UploadSettings.URLRegexReplace"),
-            text_row(m::TaskSettingsWindow_Pattern, "UploadSettings.URLRegexReplacePattern").gate("UploadSettings.URLRegexReplace"),
-            text_row(m::TaskSettingsWindow_Replacement, "UploadSettings.URLRegexReplaceReplacement").gate("UploadSettings.URLRegexReplace"),
-        ],
-    },
-];
-
 /// `TaskSettingsAdvanced`'s properties in the C# order, one card per `[Category]`.
-const ADVANCED: &[Card] = &[
+pub(crate) const ADVANCED: &[Card] = &[
     Card {
         title: m::TaskSettingsWindow_General,
         show: Show::Always,
@@ -409,19 +566,10 @@ const ADVANCED: &[Card] = &[
     },
 ];
 
-/// The tabs after the first one (the after-capture and after-upload tasks, which the store owns).
-const TABS: &[Tab] = &[
-    Tab { title: m::TaskSettingsWindow_Notifications, cards: NOTIFICATIONS },
-    Tab { title: m::TaskSettingsWindow_Image, cards: IMAGE },
-    Tab { title: m::TaskSettingsWindow_Capture, cards: CAPTURE },
-    Tab { title: m::TaskSettingsWindow_FileNaming, cards: FILE_NAMING },
-    Tab { title: m::TaskSettingsWindow_Advanced, cards: ADVANCED },
-];
-
-type Working = Signal<TaskSettings>;
+type Working = Ctx;
 
 fn value_at(ts: Working, path: &str) -> Value {
-    ts.with(|t| t.get_path(path))
+    ts.get(path)
 }
 
 fn flag(ts: Working, path: &str) -> bool {
@@ -448,20 +596,13 @@ fn enabled(ts: Working, gate: Gate) -> bool {
     match gate {
         Gate::Always => true,
         Gate::Flag(path) => flag(ts, path),
+        Gate::Not(path) => !flag(ts, path),
     }
 }
 
-/// Changes one value in the working copy and in the saved default task settings.
+/// Changes one value in the working copy and saves that one path.
 fn write(ts: Working, path: &'static str, value: Value) {
-    ts.update(|t| {
-        t.ensure_section(path, &TaskSettings::default());
-        t.set_path(path, value.clone());
-    });
-    update_app_config(move |cfg| {
-        let task = &mut cfg.default_task_settings;
-        task.ensure_section(path, &TaskSettings::default());
-        task.set_path(path, value);
-    });
+    ts.write(path, value);
 }
 
 fn parts_of(text: &str, parts: usize) -> Vec<i64> {
@@ -526,10 +667,97 @@ pub(crate) fn labelled(t: ShareXTheme, label: Option<Key>, control: impl IntoEle
     }
 }
 
+/// The entries a row's code menu lists.
+fn code_entries(codes: Codes) -> Vec<crate::code_menu::CodeEntry> {
+    match codes {
+        Codes::Filename(ignored) => crate::code_menu::filename(ignored),
+        Codes::PixelInfo => crate::code_menu::PIXEL_INFO.to_vec(),
+        Codes::UploadInfo => crate::code_menu::upload_info(),
+    }
+}
+
+/// The code menu as an open panel under its box: a heading per submenu (`Window`, `Date and time`...) over the
+/// variables of it, each as `pattern - description`; one press adds the pattern to the box.
+pub(crate) fn code_panel(t: ShareXTheme, codes: Codes, insert: impl Fn(&'static str) + Copy + 'static) -> View {
+    let mut panel = view().gap_2().p_2().rounded(px(4.0)).border_1().border_color(move || t.control_border());
+    for (category, entries) in crate::code_menu::groups(&code_entries(codes)) {
+        let mut chips = view().flex_row().flex_wrap().gap_1();
+        for e in entries {
+            let pattern = e.pattern;
+            chips = chips.child(choice_chip(t, crate::code_menu::header(&e), || false, move || insert(pattern)));
+        }
+        let mut group = view().gap_1();
+        if let Some(category) = category {
+            group = group.child(text(tr(category)).text_size(px(12.0)).text_color(move || t.text_secondary()));
+        }
+        panel = panel.child(group.child(chips));
+    }
+    panel
+}
+
+/// `{}`: the button that opens a box's code menu.
+fn code_button(t: ShareXTheme, open: Signal<bool>) -> impl IntoElement {
+    choice_chip(t, "{}", move || open.get(), move || open.update(|v| *v = !*v))
+}
+
+/// A file or folder picked into `value` (`Browse`'s "..." button).
+fn pick_into(pick: Pick, apply: impl Fn(String) + 'static) {
+    let dialog = match pick {
+        Pick::Sound => OpenDialog::files()
+            .title(tr(m::TaskSettingsWindow_ChooseAudioFile))
+            .filter(FileFilter::new("WAV", ["wav"])),
+        Pick::File => OpenDialog::files(),
+        Pick::Folder => OpenDialog::folders(),
+    };
+    let picked = pick_paths(dialog);
+    spawn(async move {
+        if let Ok(Some(paths)) = picked.await
+            && let Some(p) = paths.into_iter().next()
+        {
+            apply(p.display().to_string());
+        }
+    });
+}
+
+/// `NameParser` of the live file name previews: a 1920x1080 image, the window title "Window title" for the window
+/// capture pattern (`build_file_naming_preview_parser`).
+fn preview_name(ts: Working, pattern: &str, window: bool) -> String {
+    use sharex_core::name_parser::{NameParser, NameParserType, TimeZone};
+    let mut parser = NameParser::new(NameParserType::FileName);
+    parser.auto_increment_number = ts.auto_increment.get();
+    parser.image_width = 1920;
+    parser.image_height = 1080;
+    if flag(ts, "UploadSettings.UseCustomTimeZone") {
+        parser.custom_time_zone = serde_json::from_value::<TimeZone>(value_at(ts, "UploadSettings.CustomTimeZone")).ok();
+    }
+    parser.allow_file_read = false;
+    if window {
+        parser.window_text = Some(tr(m::TaskSettingsWindow_WindowTitle).to_string());
+        parser.process_name = Some("ShareX".into());
+    }
+    parser.parse(pattern)
+}
+
+/// The system's time zones (id, label), listed once.
+fn time_zones() -> &'static [(String, String)] {
+    static ZONES: std::sync::OnceLock<Vec<(String, String)>> = std::sync::OnceLock::new();
+    ZONES.get_or_init(|| sharex_core::name_parser::TimeZone::system_time_zones().into_iter().map(|(i, l)| (i.to_string(), l.to_string())).collect())
+}
+
+/// The id of the time zone a task keeps (its object's `Id`), else UTC.
+fn time_zone_id(v: &Value) -> String {
+    serde_json::from_value::<sharex_core::name_parser::TimeZone>(v.clone()).map(|z| z.id().to_owned()).unwrap_or_else(|_| "UTC".into())
+}
+
+fn hint_text(t: ShareXTheme, content: impl Fn() -> String + 'static) -> impl IntoElement {
+    text(content).text_size(px(12.0)).text_color(move || t.text_secondary())
+}
+
 /// One row's editor.
-fn row_view(t: ShareXTheme, ts: Working, row: Row) -> View {
+fn row_view(t: ShareXTheme, ts: Working, row: Row, section: Option<Section>) -> View {
     let path = row.path;
-    let ok = move || enabled(ts, row.gate);
+    let ok = move || enabled(ts, row.gate) && section.is_none_or(|s| ts.overrides(s.flag));
+    let codes = row.codes;
     let body: View = match row.kind {
         Kind::Check => view().child(setting_toggle_row(
             t,
@@ -542,6 +770,7 @@ fn row_view(t: ShareXTheme, ts: Working, row: Row) -> View {
             },
         )),
         Kind::Text | Kind::Bare => {
+            let open = signal(false);
             let control = text_box(
                 t,
                 None,
@@ -552,11 +781,22 @@ fn row_view(t: ShareXTheme, ts: Working, row: Row) -> View {
                     }
                 },
             );
-            if matches!(row.kind, Kind::Bare) {
-                view().child(labelled(t, None, control))
-            } else {
-                view().child(labelled(t, row.label, control))
+            let line = match codes {
+                Some(_) => view().flex_row().items_center().gap_2().child(code_button(t, open)).child(control),
+                None => view().flex_row().items_center().child(control),
+            };
+            let mut body = view().child(if matches!(row.kind, Kind::Bare) { labelled(t, None, line) } else { labelled(t, row.label, line) });
+            if let Some(codes) = codes {
+                body = body.child(when(move || open.get(), move || {
+                    code_panel(t, codes, move |pattern| {
+                        if ok() {
+                            let now = value_at(ts, path).as_str().unwrap_or_default().to_owned();
+                            write(ts, path, Value::String(format!("{now}{pattern}")));
+                        }
+                    })
+                }));
             }
+            body
         }
         Kind::Int(min, max) | Kind::Float(min, max) | Kind::Part { min, max, .. } => {
             let (index, parts) = match row.kind {
@@ -624,18 +864,132 @@ fn row_view(t: ShareXTheme, ts: Working, row: Row) -> View {
             }
             view().child(labelled(t, row.label, group))
         }
+        Kind::Browse(pick) => {
+            let control = view()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .child(text_box(
+                    t,
+                    Some(320.0),
+                    move || value_at(ts, path).as_str().unwrap_or_default().to_owned(),
+                    move |v| {
+                        if ok() {
+                            write(ts, path, Value::String(v));
+                        }
+                    },
+                ))
+                .child(action_button(t, "...", ActionVariant::Secondary, move || {
+                    if ok() {
+                        pick_into(pick, move |p| write(ts, path, Value::String(p)));
+                    }
+                }));
+            view().child(labelled(t, row.label, control))
+        }
+        Kind::Button(act) => {
+            let label = row.label.expect("button rows have a label");
+            view().flex_row().py_1().child(action_button(t, tr(label), ActionVariant::Secondary, move || {
+                if ok() {
+                    match act {
+                        Act::ImageEffects => ts.store.open_tool(crate::tools_views::ActiveTool::ImageEffects),
+                    }
+                }
+            }))
+        }
+        Kind::Hint => view().py_1().child(hint_text(t, move || tr(row.label.expect("hint rows have a label")).to_owned())),
+        Kind::Sample(suffix) => view().py_1().child(hint_text(t, move || {
+            format!("{}{}{suffix}", tr(row.label.expect("sample rows have a label")), value_at(ts, path).as_str().unwrap_or_default())
+        })),
+        Kind::NamePreview { window } => {
+            let name = move || preview_name(ts, value_at(ts, path).as_str().unwrap_or_default(), window);
+            view().flex_row().items_center().justify_between().gap_4().py_1().child(label_text(t, row.label.expect("preview rows have a label"))).child(hint_text(t, name))
+        }
+        Kind::AutoIncrement => {
+            let draft = signal(ts.auto_increment.get_untracked().to_string());
+            let control = text_box(t, Some(120.0), move || draft.get(), move |v| {
+                draft.set(v.clone());
+                if !ok() {
+                    return;
+                }
+                if let Ok(n) = v.trim().parse::<i64>() {
+                    let n = n.clamp(0, i32::MAX as i64);
+                    ts.auto_increment.set(n);
+                    update_app_config(move |cfg| cfg.name_parser_auto_increment_number = n);
+                }
+            });
+            view().child(labelled(t, row.label, control))
+        }
+        Kind::TimeZone => {
+            // The zones are many: a search box over the first few matches, the chosen zone named beside the label.
+            let zones = time_zones();
+            let query = signal(String::new());
+            let chosen = move || {
+                let id = time_zone_id(&value_at(ts, path));
+                zones.iter().find(|(i, _)| *i == id).map(|(_, l)| l.clone()).unwrap_or(id)
+            };
+            let matching = move || -> Vec<usize> {
+                let q = query.get().to_lowercase();
+                (0..zones.len()).filter(|&n| q.is_empty() || zones[n].1.to_lowercase().contains(&q) || zones[n].0.to_lowercase().contains(&q)).take(8).collect()
+            };
+            let list = list(move || matching().len(), move |at: Position| {
+                let item = computed(move || matching().get(at.index()).copied());
+                let on = move || item.get().is_some_and(|n| time_zone_id(&value_at(ts, path)) == zones[n].0);
+                button()
+                    .on_press(move || {
+                        if let Some(n) = item.get()
+                            && ok()
+                            && let Ok(v) = serde_json::to_value(sharex_core::name_parser::TimeZone::from_id(&zones[n].0))
+                        {
+                            write(ts, path, v);
+                        }
+                    })
+                    .w_full()
+                    .h(px(28.0))
+                    .px_3()
+                    .items_center()
+                    .rounded(px(4.0))
+                    .bg(move || if on() { t.control_bg_hover() } else { Hsla::transparent_black() })
+                    .child(text(move || item.get().map(|n| zones[n].1.clone()).unwrap_or_default()).text_size(px(13.0)).text_color(move || t.text()))
+            });
+            view()
+                .gap_1()
+                .child(labelled(t, row.label, hint_text(t, chosen)))
+                .child(labelled(t, None, text_box(t, Some(320.0), move || query.get(), move |v| query.set(v))))
+                .child(list)
+        }
+        Kind::Color => {
+            // A color is `#AARRGGBB` text with its swatch; only a valid color is kept (`ColorPickerDropdown`).
+            let draft = signal(value_at(ts, path).as_str().unwrap_or_default().to_owned());
+            let swatch = view().w(px(24.0)).h(px(24.0)).rounded(px(4.0)).border_1().border_color(move || t.control_border()).bg(move || {
+                sharex_theme::Rgba8::parse(&draft.get()).map(|c| c.to_hsla()).unwrap_or_else(Hsla::transparent_black)
+            });
+            let control = view().flex_row().items_center().gap_2().child(swatch).child(text_box(t, Some(160.0), move || draft.get(), move |v| {
+                draft.set(v.clone());
+                if ok()
+                    && let Some(c) = sharex_theme::Rgba8::parse(&v)
+                {
+                    write(ts, path, Value::String(c.to_hex_argb()));
+                }
+            }));
+            view().child(labelled(t, row.label, control))
+        }
     };
     body.opacity(move || if ok() { 1.0_f32 } else { 0.45_f32 })
 }
 
-fn card_view(t: ShareXTheme, ts: Working, c: &'static Card) -> View {
+fn card_view(t: ShareXTheme, ts: Working, c: &'static Card, section: Option<Section>) -> View {
     let mut body = card(t).child(section_heading(t, tr(c.title)));
     for row in c.rows {
         let row = *row;
         let show = row.show;
-        body = body.child(when(move || shown(ts, show), move || row_view(t, ts, row)));
+        body = body.child(when(move || shown(ts, show), move || row_view(t, ts, row, section)));
     }
     body
+}
+
+/// The "Override ... settings" check of a hotkey's page.
+fn override_card(t: ShareXTheme, ts: Working, s: Section) -> View {
+    card(t).child(setting_toggle_row(t, tr(s.label), move || ts.overrides(s.flag), move |v| ts.set_override(s.flag, s.name, v)))
 }
 
 /// The after-capture and after-upload tasks, switched on the store like the main window's toggles.
@@ -667,59 +1021,88 @@ fn tasks_tab(store: AppStore) -> View {
     view().gap_4().child(after_capture).child(after_upload)
 }
 
-/// Task settings page: the default task's settings in tabs.
+/// The task settings of the default task (the main window's "Task settings" view).
 pub(crate) fn task_settings_view(store: AppStore) -> impl IntoElement {
     let t = store.theme;
-    let ts: Working = signal(load_app_config().default_task_settings);
-    // Tab 0 is the after-capture and after-upload tasks; the table tabs follow.
-    let tab = signal(0usize);
+    scroll().flex_1().child(view().gap_4().child(section_heading(t, tr(m::MainMenuBuilder_TaskSettings))).child(task_page(store, Target::Default)))
+}
 
-    let mut chips = view().flex_row().flex_wrap().gap_1();
-    chips = chips.child(choice_chip(t, tr(m::TaskSettingsWindow_General), move || tab.get() == 0, move || tab.set(0)));
-    for (i, entry) in TABS.iter().enumerate() {
-        let id = i + 1;
-        chips = chips.child(choice_chip(t, tr(entry.title), move || tab.get() == id, move || tab.set(id)));
-    }
+/// The pages of a task's settings, a navigation column with their icons over the page shown (`pages()` of the GPUI
+/// window): the default task's, or one hotkey's, whose sections it overrides one by one.
+pub(crate) fn task_page(store: AppStore, target: Target) -> View {
+    let t = store.theme;
+    let ts: Working = Ctx::new(store, target);
+    let pages = crate::settings_task_pages::PAGES;
+    let current = signal(0usize);
 
-    let mut pages = view().gap_4().child(when(move || tab.get() == 0, move || tasks_tab(store)));
-    for (i, entry) in TABS.iter().enumerate() {
-        let id = i + 1;
-        pages = pages.child(when(move || tab.get() == id, move || {
-            let mut page = view().gap_4();
-            for c in entry.cards {
+    let mut nav = view().gap_1().w(px(220.0)).flex_shrink_0();
+    let mut body = view().flex_1().gap_4();
+    for (i, p) in pages.iter().enumerate() {
+        let row = view()
+            .flex_row()
+            .child(view().w(px(if p.level > 0 { 16.0 } else { 0.0 })).flex_shrink_0())
+            .child(view().flex_1().child(nav_item(t, tr(p.title), p.icon, false, move || current.get() == i, move || current.set(i))));
+        nav = nav.child(row);
+        body = body.child(when(move || current.get() == i, move || {
+            let mut page = view().gap_4().child(section_heading(t, tr(p.title)));
+            if i == 0 && target == Target::Default {
+                page = page.child(tasks_tab(store));
+            }
+            if let Some(section) = p.section
+                && p.override_card
+                && target != Target::Default
+            {
+                page = page.child(override_card(t, ts, section));
+            }
+            for c in p.cards {
                 let show = c.show;
-                page = page.child(when(move || shown(ts, show), move || card_view(t, ts, c)));
+                page = page.child(when(move || shown(ts, show), move || card_view(t, ts, c, p.section)));
             }
             page
         }));
     }
-
-    scroll().flex_1().child(view().gap_4().child(section_heading(t, tr(m::MainMenuBuilder_TaskSettings))).child(chips).child(pages))
+    view().flex_row().gap_4().items_start().child(nav).child(body)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings_task_pages::PAGES;
+
+    fn rows() -> impl Iterator<Item = Row> {
+        PAGES.iter().flat_map(|p| p.cards.iter()).flat_map(|c| c.rows.iter().copied())
+    }
 
     /// A mistyped path would read as `null` and silently do nothing: every row must name a real setting.
     #[test]
     fn every_row_path_exists_in_the_default_task_settings() {
         let defaults = TaskSettings::default();
-        for tab in TABS {
-            for c in tab.cards {
-                for row in c.rows {
-                    let v = defaults.get_path(row.path);
-                    assert!(!v.is_null(), "{} is not a task setting", row.path);
-                    let ok = match row.kind {
-                        Kind::Check => v.is_boolean(),
-                        Kind::Int(..) | Kind::Float(..) => v.is_number(),
-                        Kind::Text | Kind::Bare => v.is_string(),
-                        Kind::Part { parts, .. } => v.as_str().is_some_and(|s| s.split(',').count() == parts),
-                        Kind::List => v.is_array(),
-                        Kind::Combo(_) => v.is_string() || v.is_number(),
-                    };
-                    assert!(ok, "{} has the wrong type: {v}", row.path);
-                }
+        for row in rows() {
+            if row.path.is_empty() {
+                continue;
+            }
+            let v = defaults.get_path(row.path);
+            assert!(!v.is_null(), "{} is not a task setting", row.path);
+            let ok = match row.kind {
+                Kind::Check => v.is_boolean(),
+                Kind::Int(..) | Kind::Float(..) => v.is_number(),
+                Kind::Text | Kind::Bare | Kind::Browse(_) | Kind::Sample(_) | Kind::NamePreview { .. } | Kind::Color => v.is_string(),
+                Kind::Part { parts, .. } => v.as_str().is_some_and(|s| s.split(',').count() == parts),
+                Kind::List => v.is_array(),
+                Kind::Combo(_) => v.is_string() || v.is_number(),
+                Kind::TimeZone => v.is_object(),
+                Kind::Button(_) | Kind::Hint | Kind::AutoIncrement => true,
+            };
+            assert!(ok, "{} has the wrong type: {v}", row.path);
+        }
+    }
+
+    #[test]
+    fn a_gate_names_a_real_flag() {
+        let defaults = TaskSettings::default();
+        for row in rows() {
+            if let Gate::Flag(p) | Gate::Not(p) = row.gate {
+                assert!(defaults.get_path(p).is_boolean(), "{p} gates {} but is not a flag", row.path);
             }
         }
     }
@@ -727,20 +1110,34 @@ mod tests {
     #[test]
     fn a_combo_choice_is_a_name_the_setting_accepts() {
         let mut t = TaskSettings::default();
-        for tab in TABS {
-            for c in tab.cards {
-                for row in c.rows {
-                    if let Kind::Combo(choices) = row.kind {
-                        let before = t.get_path(row.path);
-                        for (_, name) in choice_list(choices) {
-                            let value = if matches!(choices, Choices::Digits) { Value::from(name.parse::<i64>().unwrap()) } else { Value::String(name.to_owned()) };
-                            t.set_path(row.path, value.clone());
-                            assert_eq!(t.get_path(row.path), value, "{} {name}", row.path);
-                        }
-                        t.set_path(row.path, before);
-                    }
+        for row in rows() {
+            if let Kind::Combo(choices) = row.kind {
+                let before = t.get_path(row.path);
+                for (_, name) in choice_list(choices) {
+                    let value = if matches!(choices, Choices::Digits) { Value::from(name.parse::<i64>().unwrap()) } else { Value::String(name.to_owned()) };
+                    t.set_path(row.path, value.clone());
+                    assert_eq!(t.get_path(row.path), value, "{} {name}", row.path);
                 }
+                t.set_path(row.path, before);
             }
         }
+    }
+
+    /// The `UseDefault*` flag a page is gated by names a real flag and its section a real section.
+    #[test]
+    fn a_page_section_names_real_flags() {
+        let defaults = TaskSettings::default();
+        for p in PAGES {
+            if let Some(s) = p.section {
+                assert!(defaults.get_path(s.flag).is_boolean(), "{}", s.flag);
+            }
+        }
+    }
+
+    #[test]
+    fn a_time_zone_round_trips_through_its_id() {
+        let zone = sharex_core::name_parser::TimeZone::from_id("UTC");
+        let v = serde_json::to_value(&zone).unwrap();
+        assert_eq!(time_zone_id(&v), "UTC");
     }
 }
