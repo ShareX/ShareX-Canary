@@ -954,3 +954,42 @@ fn main_window_task_bar_columns_views_filters_and_header_controls() {
     app.press(&format!("role:button[{}]", tr(m::MainWindow_ClearThumbnailView))).unwrap();
     app.wait_for(tr(m::MainWindow_ShareXHotkeys)).unwrap();
 }
+
+#[test]
+fn upload_flyout_opens_upload_dialogs_and_drag_drop_target() {
+    use sharex_l10n::{main as m, tr, uploaders as u};
+
+    let mut app = start_wide();
+    // Open Upload flyout -> Text upload dialog -> validate character count updates.
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Upload))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_UploadText))).unwrap();
+    app.wait_for(tr(u::TextUploadWindow_Text_upload)).unwrap();
+    app.wait_for(&tr(u::TextUploadWindow_Character_count_plural).replace("{0:N0}", "0")).unwrap();
+    app.press(&format!("role:button[{}]", tr(u::TextUploadWindow_Cancel))).unwrap();
+
+    // Open Upload flyout -> URL upload dialog -> validate URL check and cancel.
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Upload))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_UploadUrl))).unwrap();
+    app.wait_for(tr(m::URLUploadWindow_Heading)).unwrap();
+    app.type_text(&format!("text:{}", tr(m::URLUploadWindow_URL)), "not-a-url").unwrap();
+    app.wait_for(tr(m::URLUploadWindow_Validation)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::URLUploadWindow_Cancel))).unwrap();
+
+    // Open Upload flyout -> Shorten URL dialog -> cancel.
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Upload))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_ShortenUrl))).unwrap();
+    app.wait_for(tr(m::ShortenURLWindow_Heading)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::ShortenURLWindow_Cancel))).unwrap();
+
+    // Open Upload flyout -> Clipboard upload viewer (Empty in headless).
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Upload))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_UploadClipboard))).unwrap();
+    app.wait_for(tr(m::ClipboardUploadWindow_ClipboardUpload)).unwrap();
+    app.wait_for(tr(m::ClipboardUploadWindow_Empty)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::ClipboardUploadWindow_Cancel))).unwrap();
+
+    // Open Upload flyout -> Drag and drop upload floating target.
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Upload))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_DragAndDropUpload))).unwrap();
+    app.wait_for(tr(m::DragDropUploadWindow_DropHere)).unwrap();
+}

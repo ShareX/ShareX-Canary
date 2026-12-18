@@ -8,6 +8,9 @@ mod capture_service;
 mod code_menu;
 mod custom_uploader_settings;
 mod desktop_integration;
+mod flow_capture_upload;
+mod flow_diagnostics;
+mod flow_upload_dialogs;
 mod main_recent_tasks;
 mod main_start_screen;
 mod main_task_menu;
@@ -89,6 +92,17 @@ pub fn App() -> impl IntoElement {
         .child(main_start_screen::start_screen_window(state))
         .child(main_tasks_view::delete_confirm_dialog(state))
         .child(main_tasks_view::delete_remote_confirm_dialog(state))
+        .child(flow_capture_upload::after_capture_window(state))
+        .child(flow_capture_upload::before_upload_window(state))
+        .child(flow_capture_upload::after_upload_window(state))
+        .child(flow_capture_upload::file_exist_window(state))
+        .child(flow_upload_dialogs::upload_confirmation_window(state))
+        .child(flow_upload_dialogs::upload_dialogs_window(state))
+        .child(flow_upload_dialogs::prompt_box_window(state))
+        .child(flow_upload_dialogs::drag_drop_upload_window(state))
+        .child(flow_diagnostics::response_window(state))
+        .child(flow_diagnostics::error_window(state))
+        .child(flow_diagnostics::toast_notification_window(state))
         .child(sharex_nsh_region::region_overlay_window(
             state.theme,
             state.region_open,

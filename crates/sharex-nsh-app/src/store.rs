@@ -9,8 +9,9 @@ use nsh_core::{
 use sharex_annotate::EditorTool;
 use sharex_capture::{PixelRect, Screenshot};
 use sharex_core::{
-    AfterCaptureTasks, AfterUploadTasks, HotkeyType, ImagePreviewLocation, ImagePreviewVisibility,
-    TaskStatus, TaskViewMode, ThumbnailTitleLocation, ThumbnailViewClickAction,
+    AfterCaptureTasks, AfterUploadTasks, FileExistAction, HotkeyType, ImagePreviewLocation,
+    ImagePreviewVisibility, TaskStatus, TaskViewMode, ThumbnailTitleLocation,
+    ThumbnailViewClickAction,
     destinations_menu::DestinationSectionKind,
     drawing::DSize,
     files::is_image_file,
@@ -223,6 +224,7 @@ pub struct AppStore {
     pub update_status: Signal<String>,
     pub available_update: Stored<RefCell<Option<nsh_updater::Available>>>,
     pub update_ready_version: Signal<Option<String>>,
+    pub flow: crate::flow_capture_upload::FlowHub,
 }
 
 impl AppStore {
@@ -385,6 +387,7 @@ impl AppStore {
             update_status: signal("Up to date (nsh-updater · ShareX/ShareX-Canary)".to_owned()),
             available_update: stored(RefCell::new(None)),
             update_ready_version: signal(None),
+            flow: crate::flow_capture_upload::FlowHub::new(),
         }
     }
 
@@ -591,8 +594,25 @@ impl AppStore {
             HotkeyType::CustomRegion => self.capture_custom_region_with_task(resolved),
             HotkeyType::LastRegion => self.capture_last_region_with_task(resolved),
             HotkeyType::FileUpload => self.upload_file_dialog_with_task(resolved),
+            HotkeyType::FolderUpload => {
+                crate::flow_upload_dialogs::open_upload_folder_dialog(*self, resolved);
+            }
             HotkeyType::ClipboardUpload => self.upload_clipboard_with_task(resolved),
-            HotkeyType::ShortenURL => self.shorten_clipboard_url_with_task(resolved),
+            HotkeyType::ClipboardUploadWithContentViewer => {
+                crate::flow_upload_dialogs::open_clipboard_upload_dialog(*self, resolved);
+            }
+            HotkeyType::UploadText => {
+                crate::flow_upload_dialogs::open_text_upload_dialog(*self, resolved, None);
+            }
+            HotkeyType::UploadURL => {
+                crate::flow_upload_dialogs::open_url_upload_dialog(*self, resolved);
+            }
+            HotkeyType::DragDropUpload => {
+                crate::flow_upload_dialogs::open_drag_drop_upload(*self, Some(resolved));
+            }
+            HotkeyType::ShortenURL => {
+                crate::flow_upload_dialogs::open_shorten_url_dialog(*self, resolved);
+            }
             HotkeyType::ActiveWindowTopMost => {
                 if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
                     self.status_line.set("Toggled active window topmost".to_owned());
@@ -1073,6 +1093,7 @@ impl AppStore {
                 });
             }
             self.status_line.set(format!("{label} failed: {msg}"));
+            crate::flow_diagnostics::show_task_error_toast(*self, &task.general(), &msg);
             return;
         }
         let mut url = if !result.shortened_url.is_empty() {
@@ -1081,17 +1102,28 @@ impl AppStore {
             result.url.clone()
         };
         if url.is_empty() {
+            let mut recorded = None;
             if let Some(id) = entry_id {
                 self.entries.update(|list| {
                     if let Some(e) = list.iter_mut().find(|e| e.id == id) {
                         e.task_status = TaskStatus::Completed;
                         e.status = tr(m::UploadTask_OnUploadCompleted_Done).to_owned();
                         e.upload_result = Some(result.clone());
+                        recorded = Some(e.clone());
                     }
                 });
             }
             self.status_line
                 .set(format!("{label} completed (no URL returned)."));
+            if let Some(entry) = recorded {
+                if task
+                    .after_upload_job
+                    .contains(AfterUploadTasks::ShowAfterUploadWindow)
+                {
+                    crate::flow_capture_upload::open_after_upload_window(*self, entry.clone(), true);
+                }
+                crate::flow_diagnostics::show_task_completed_toast(*self, &task.general(), &entry);
+            }
             return;
         }
         let after_upload = task.after_upload_job;
@@ -1163,6 +1195,10 @@ impl AppStore {
             });
             if let Some(entry) = recorded {
                 self.record_recent_task_from_entry(&entry);
+                if after_upload.contains(AfterUploadTasks::ShowAfterUploadWindow) {
+                    crate::flow_capture_upload::open_after_upload_window(*self, entry.clone(), true);
+                }
+                crate::flow_diagnostics::show_task_completed_toast(*self, &task.general(), &entry);
             }
         }
         self.status_line.set(format!("{label}: {url}"));
@@ -1175,6 +1211,30 @@ impl AppStore {
         task: TaskSettings,
         allow_annotate: bool,
     ) {
+        if task.general().toast_window_auto_hide {
+            self.flow.close_toast();
+        }
+        let flags = task.after_capture_job;
+        if flags.contains(AfterCaptureTasks::ShowAfterCaptureWindow) {
+            crate::flow_capture_upload::open_after_capture_window(
+                *self,
+                img,
+                prefix,
+                task,
+            );
+            return;
+        }
+        self.finish_captured_image_with_task(img, prefix, task, allow_annotate, None);
+    }
+
+    pub fn finish_captured_image_with_task(
+        &self,
+        img: RgbaImage,
+        prefix: &str,
+        task: TaskSettings,
+        allow_annotate: bool,
+        name_override: Option<String>,
+    ) {
         let flags = task.after_capture_job;
         if allow_annotate && flags.contains(AfterCaptureTasks::AnnotateImage) {
             self.editing_task
@@ -1185,19 +1245,108 @@ impl AppStore {
 
         let copy = flags.contains(AfterCaptureTasks::CopyImageToClipboard);
         let save = flags.contains(AfterCaptureTasks::SaveImageToFile);
+        let custom_dir = Self::custom_screenshots_dir(&task);
+        let dir = custom_dir.clone().unwrap_or_else(capture_service::screenshots_dir);
+        let target_path = if let Some(ref stem) = name_override {
+            let trimmed = stem.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                let with_ext = if trimmed.to_ascii_lowercase().ends_with(".png") {
+                    trimmed.to_owned()
+                } else {
+                    format!("{trimmed}.png")
+                };
+                Some(dir.join(with_ext))
+            }
+        } else {
+            None
+        };
+        if save
+            && task.image().file_exist_action == FileExistAction::Ask
+            && let Some(ref p) = target_path
+            && p.exists()
+        {
+            crate::flow_capture_upload::open_file_exist_window(
+                *self,
+                p.clone(),
+                Some(crate::flow_capture_upload::PendingCaptureSave {
+                    img: Arc::new(img),
+                    prefix: prefix.to_owned(),
+                    task,
+                    copy,
+                }),
+            );
+            return;
+        }
+        self.complete_pending_capture_after_file_exist(
+            crate::flow_capture_upload::PendingCaptureSave {
+                img: Arc::new(img),
+                prefix: prefix.to_owned(),
+                task,
+                copy,
+            },
+            target_path,
+        );
+    }
+
+    pub fn complete_pending_capture_after_file_exist(
+        &self,
+        pending: crate::flow_capture_upload::PendingCaptureSave,
+        explicit_path: Option<PathBuf>,
+    ) {
+        let img = (*pending.img).clone();
+        let task = pending.task;
+        let flags = task.after_capture_job;
+        let copy = pending.copy;
+        let save = flags.contains(AfterCaptureTasks::SaveImageToFile);
         let w = img.width();
         let h = img.height();
         let preview = ImageSrc::rgba(w, h, img.as_raw().clone());
         self.latest_preview.set(Some((preview.clone(), w, h)));
 
-        let custom_dir = Self::custom_screenshots_dir(&task);
-        match capture_service::finalize_capture_in_dir(
-            &img,
-            prefix,
-            copy,
-            save,
-            custom_dir.as_deref(),
-        ) {
+        let saved_res = if let Some(target) = explicit_path {
+            if save {
+                if let Some(parent) = target.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let final_target = match task.image().file_exist_action {
+                    FileExistAction::UniqueName if target.exists() => {
+                        sharex_core::task_helpers::unique_file_path(&target)
+                    }
+                    _ => target,
+                };
+                image::DynamicImage::ImageRgba8(img.clone())
+                    .save(&final_target)
+                    .map_err(anyhow::Error::from)
+                    .map(|()| {
+                        if copy && std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                            let _ = sharex_core::clipboard::copy_image(&img);
+                        }
+                        let name = sharex_core::files::file_name(&final_target);
+                        (Some(final_target), name)
+                    })
+            } else {
+                capture_service::finalize_capture_in_dir(
+                    &img,
+                    &pending.prefix,
+                    copy,
+                    false,
+                    None,
+                )
+            }
+        } else {
+            let custom_dir = Self::custom_screenshots_dir(&task);
+            capture_service::finalize_capture_in_dir(
+                &img,
+                &pending.prefix,
+                copy,
+                save,
+                custom_dir.as_deref(),
+            )
+        };
+
+        match saved_res {
             Ok((path, file_name)) => {
                 if let Some(ref saved) = path
                     && std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
@@ -1282,55 +1431,39 @@ impl AppStore {
                 });
 
                 let delete_after = flags.contains(AfterCaptureTasks::DeleteFile);
+                let path_to_delete = path.filter(|_| delete_after);
                 if should_upload {
-                    let store = *self;
-                    let cfg = crate::uploaders_views::load_uploaders_config();
-                    let dests = Self::destinations_from_task(&task);
-                    let path_to_delete = path.filter(|_| delete_after);
-                    let job = blocking(move || -> anyhow::Result<sharex_uploaders::UploadResult> {
-                        let mut encoded = Vec::new();
-                        image::DynamicImage::ImageRgba8(img).write_to(
-                            &mut std::io::Cursor::new(&mut encoded),
-                            image::ImageFormat::Png,
-                        )?;
-                        let job = sharex_uploaders::Job::default();
-                        let interaction: Arc<dyn sharex_uploaders::Interaction> =
-                            Arc::new(sharex_uploaders::NoInteraction);
-                        let res = sharex_uploaders::upload(
-                            &job,
-                            &cfg,
-                            &dests,
-                            sharex_uploaders::DataKind::Image,
-                            Arc::from(encoded),
-                            &file_name,
-                            &interaction,
+                    if flags.contains(AfterCaptureTasks::ShowBeforeUploadWindow) {
+                        crate::flow_capture_upload::open_before_upload_for_capture(
+                            *self,
+                            id,
+                            img,
+                            file_name,
+                            path_to_delete,
+                            task,
                         );
-                        if let Some(p) = path_to_delete {
-                            let _ = std::fs::remove_file(p);
+                        return;
+                    }
+                    let app_cfg = crate::store_settings::load_app_config();
+                    if let Some(limit) = crate::flow_upload_dialogs::large_file_limit(
+                        app_cfg.show_large_file_size_warning,
+                        self.binary_units.get_untracked(),
+                    ) {
+                        let est = u64::from(w) * u64::from(h) * 4;
+                        if est > limit && std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                            crate::flow_upload_dialogs::open_large_file_confirm_capture(
+                                *self,
+                                id,
+                                Arc::new(img),
+                                file_name,
+                                path_to_delete,
+                                task,
+                            );
+                            return;
                         }
-                        Ok(res)
-                    });
-                    spawn(async move {
-                        let cfg = crate::uploaders_views::load_uploaders_config();
-                        match job.await {
-                            Ok(Ok(res)) => {
-                                store.apply_clipboard_and_after_upload(
-                                    "Capture upload",
-                                    res,
-                                    &task,
-                                    &cfg,
-                                    Some(id),
-                                );
-                            }
-                            Ok(Err(err)) => {
-                                store.status_line.set(format!("Capture encode failed: {err}"));
-                            }
-                            Err(err) => {
-                                store.status_line.set(format!("Capture upload failed: {err}"));
-                            }
-                        }
-                    });
-                } else if delete_after && let Some(saved) = path {
+                    }
+                    self.dispatch_captured_image_upload(id, img, file_name, path_to_delete, task);
+                } else if delete_after && let Some(saved) = path_to_delete {
                     let _ = std::fs::remove_file(saved);
                 }
             }
@@ -1339,6 +1472,67 @@ impl AppStore {
                     .set(format!("Capture save/clipboard error: {err}"));
             }
         }
+    }
+
+    pub fn dispatch_captured_image_upload(
+        &self,
+        id: u64,
+        img: RgbaImage,
+        file_name: String,
+        path_to_delete: Option<PathBuf>,
+        task: TaskSettings,
+    ) {
+        if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+            self.status_line
+                .set(format!("Queued capture upload: {file_name}"));
+            return;
+        }
+        let store = *self;
+        let cfg = crate::uploaders_views::load_uploaders_config();
+        let dests = Self::destinations_from_task(&task);
+        let job = blocking(move || -> anyhow::Result<sharex_uploaders::UploadResult> {
+            let mut encoded = Vec::new();
+            image::DynamicImage::ImageRgba8(img).write_to(
+                &mut std::io::Cursor::new(&mut encoded),
+                image::ImageFormat::Png,
+            )?;
+            let job = sharex_uploaders::Job::default();
+            let interaction: Arc<dyn sharex_uploaders::Interaction> =
+                Arc::new(sharex_uploaders::NoInteraction);
+            let res = sharex_uploaders::upload(
+                &job,
+                &cfg,
+                &dests,
+                sharex_uploaders::DataKind::Image,
+                Arc::from(encoded),
+                &file_name,
+                &interaction,
+            );
+            if let Some(p) = path_to_delete {
+                let _ = std::fs::remove_file(p);
+            }
+            Ok(res)
+        });
+        spawn(async move {
+            let cfg = crate::uploaders_views::load_uploaders_config();
+            match job.await {
+                Ok(Ok(res)) => {
+                    store.apply_clipboard_and_after_upload(
+                        "Capture upload",
+                        res,
+                        &task,
+                        &cfg,
+                        Some(id),
+                    );
+                }
+                Ok(Err(err)) => {
+                    store.status_line.set(format!("Capture encode failed: {err}"));
+                }
+                Err(err) => {
+                    store.status_line.set(format!("Capture upload failed: {err}"));
+                }
+            }
+        });
     }
 
     fn schedule_capture_with_task(
@@ -1826,10 +2020,50 @@ impl AppStore {
     }
 
     pub fn upload_file_path(&self, path: PathBuf, task: TaskSettings) {
+        self.upload_file_path_inner(path, task, true, true);
+    }
+
+    pub fn upload_file_path_skip_before_window(&self, path: PathBuf, task: TaskSettings) {
+        self.upload_file_path_inner(path, task, false, true);
+    }
+
+    pub fn upload_file_path_skip_large_warning(&self, path: PathBuf, task: TaskSettings) {
+        self.upload_file_path_inner(path, task, false, false);
+    }
+
+    fn upload_file_path_inner(
+        &self,
+        path: PathBuf,
+        task: TaskSettings,
+        check_before: bool,
+        check_large: bool,
+    ) {
         self.active_flyout.set(None);
         if self.disable_upload.get_untracked() {
             self.status_line.set("Uploads are disabled.".to_owned());
             return;
+        }
+        if check_before
+            && task
+                .after_capture_job
+                .contains(AfterCaptureTasks::ShowBeforeUploadWindow)
+        {
+            crate::flow_capture_upload::open_before_upload_for_file(*self, path, task);
+            return;
+        }
+        if check_large
+            && std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+            && let Ok(meta) = std::fs::metadata(&path)
+        {
+            let cfg = crate::store_settings::load_app_config();
+            if let Some(limit) = crate::flow_upload_dialogs::large_file_limit(
+                cfg.show_large_file_size_warning,
+                self.binary_units.get_untracked(),
+            ) && meta.len() > limit
+            {
+                crate::flow_upload_dialogs::open_large_file_confirm_file(*self, path, task);
+                return;
+            }
         }
         let file_name = path
             .file_name()
@@ -1909,22 +2143,153 @@ impl AppStore {
         });
     }
 
-    pub fn upload_dropped_paths(&self, paths: Vec<PathBuf>, links: Vec<String>) {
-        let task = self.default_task_settings();
-        for path in paths {
-            if path.is_file() {
-                self.upload_file_path(path, task.clone());
-            } else if path.is_dir() {
-                if let Ok(read) = std::fs::read_dir(&path) {
-                    for entry in read.flatten() {
-                        let p = entry.path();
-                        if p.is_file() {
-                            self.upload_file_path(p, task.clone());
-                        }
+    pub fn upload_files_batch(&self, paths: Vec<PathBuf>, task: TaskSettings) {
+        let mut files = Vec::new();
+        for p in paths {
+            if p.is_file() {
+                files.push(p);
+            } else if p.is_dir()
+                && let Ok(read) = std::fs::read_dir(&p)
+            {
+                for entry in read.flatten() {
+                    let child = entry.path();
+                    if child.is_file() {
+                        files.push(child);
                     }
                 }
             }
         }
+        if files.is_empty() {
+            return;
+        }
+        let app_cfg = crate::store_settings::load_app_config();
+        if files.len() > 10 && app_cfg.show_multi_upload_warning {
+            crate::flow_upload_dialogs::open_multi_upload_confirm(*self, files, task);
+            return;
+        }
+        for p in files {
+            self.upload_file_path(p, task.clone());
+        }
+    }
+
+    pub fn upload_folder_path(&self, folder: PathBuf, task: TaskSettings) {
+        self.upload_files_batch(vec![folder], task);
+    }
+
+    pub fn upload_text_value(&self, text_value: String, task: TaskSettings) {
+        self.active_flyout.set(None);
+        if self.disable_upload.get_untracked() {
+            self.status_line.set("Uploads are disabled.".to_owned());
+            return;
+        }
+        if text_value.is_empty() {
+            return;
+        }
+        let id = self.next_id.get_untracked();
+        self.next_id.set(id + 1);
+        let entry = CaptureEntry {
+            id,
+            label: "TextUpload.txt".to_owned(),
+            dimensions: format!("{} chars", text_value.chars().count()),
+            status: tr(m::UploadTask_DoUploadJob_Uploading).to_owned(),
+            task_status: TaskStatus::Working,
+            path: None,
+            url: None,
+            shortened_url: None,
+            thumbnail_url: None,
+            deletion_url: None,
+            thumbnail_file: None,
+            error: None,
+            host: task.text_destination.clone(),
+            data_kind: sharex_uploaders::DataKind::Text,
+            started: chrono::Local::now(),
+            progress: None,
+            upload_cancel: None,
+            downloading: false,
+            upload_result: None,
+            image_preview: None,
+        };
+        self.entries.update(|list| list.insert(0, entry));
+        self.main_view.set(MainView::Tasks);
+        if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+            self.status_line.set(format!(
+                "Queued text upload ({} chars)",
+                text_value.chars().count()
+            ));
+            return;
+        }
+        let store = *self;
+        let cfg = crate::uploaders_views::load_uploaders_config();
+        let dests = Self::destinations_from_task(&task);
+        let bytes: Arc<[u8]> = Arc::from(text_value.into_bytes());
+        let job = blocking(move || {
+            let job = sharex_uploaders::Job::default();
+            let interaction: Arc<dyn sharex_uploaders::Interaction> =
+                Arc::new(sharex_uploaders::NoInteraction);
+            sharex_uploaders::upload(
+                &job,
+                &cfg,
+                &dests,
+                sharex_uploaders::DataKind::Text,
+                bytes,
+                "TextUpload.txt",
+                &interaction,
+            )
+        });
+        spawn(async move {
+            let cfg = crate::uploaders_views::load_uploaders_config();
+            match job.await {
+                Ok(res) => store.apply_clipboard_and_after_upload(
+                    "Text upload",
+                    res,
+                    &task,
+                    &cfg,
+                    Some(id),
+                ),
+                Err(err) => store.status_line.set(format!("Text upload failed: {err}")),
+            }
+        });
+    }
+
+    pub fn upload_url_value(&self, url: String, task: TaskSettings) {
+        self.active_flyout.set(None);
+        if self.disable_upload.get_untracked() {
+            self.status_line.set("Uploads are disabled.".to_owned());
+            return;
+        }
+        if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+            self.status_line.set(format!("Queued URL upload: {url}"));
+            return;
+        }
+        let store = *self;
+        let file_name = url
+            .rsplit('/')
+            .next()
+            .and_then(|s| s.split(['?', '#']).next())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("upload.bin")
+            .to_owned();
+        let dir = capture_service::screenshots_dir();
+        let job = blocking(move || -> anyhow::Result<PathBuf> {
+            std::fs::create_dir_all(&dir)?;
+            let dest = sharex_core::task_helpers::unique_file_path(&dir.join(&file_name));
+            let mut resp = ureq::get(&url).call()?;
+            let bytes = resp.body_mut().read_to_vec()?;
+            std::fs::write(&dest, &bytes)?;
+            Ok(dest)
+        });
+        spawn(async move {
+            match job.await {
+                Ok(Ok(dest)) => store.upload_file_path(dest, task),
+                Ok(Err(err)) => store.status_line.set(format!("URL download failed: {err}")),
+                Err(err) => store.status_line.set(format!("URL upload error: {err}")),
+            }
+        });
+    }
+
+    pub fn upload_dropped_paths(&self, paths: Vec<PathBuf>, links: Vec<String>) {
+        let task = self.default_task_settings();
+        self.upload_files_batch(paths, task.clone());
         for link in links {
             self.shorten_url_value(link, task.clone());
         }
