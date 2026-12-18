@@ -185,6 +185,7 @@ pub struct AppStore {
     pub latest_preview: Signal<Option<(ImageSrc, u32, u32)>>,
     pub restart_fx_active: Signal<bool>,
     pub pending_screenshot: Stored<Option<Screenshot>>,
+    pub latest_captured_image: Stored<RefCell<Option<RgbaImage>>>,
     pub editor_open: Signal<bool>,
     pub editor_session: Stored<RefCell<Option<EditorSession>>>,
     pub editor_rendered: Signal<Option<(ImageSrc, u32, u32)>>,
@@ -353,6 +354,7 @@ impl AppStore {
             latest_preview: signal(None),
             restart_fx_active: signal(false),
             pending_screenshot: stored(None),
+            latest_captured_image: stored(RefCell::new(None)),
             editor_open: signal(false),
             editor_session: stored(RefCell::new(None)),
             editor_rendered: signal(None),
@@ -1001,7 +1003,11 @@ impl AppStore {
 
     pub fn open_editor_from_file(&self, path: &std::path::Path) {
         match crate::capture_service::load_rgba_image(path) {
-            Ok(img) => self.open_editor_with_image(img),
+            Ok(img) => {
+                self.latest_captured_image
+                    .with(|cell| *cell.borrow_mut() = Some(img.clone()));
+                self.open_editor_with_image(img);
+            }
             Err(err) => self.status_line.set(format!("Could not open image: {err}")),
         }
     }
@@ -1009,21 +1015,87 @@ impl AppStore {
     pub fn open_photo_editor_from_file(&self, path: &std::path::Path) {
         match crate::capture_service::load_rgba_image(path) {
             Ok(img) => {
-                self.active_flyout.set(None);
-                let session = PhotoSession::new(img.width() as i32, img.height() as i32);
-                let src = session.render_src();
-                let names = session.layer_names();
-                self.photo_session.with(|cell| {
-                    *cell.borrow_mut() = Some(session);
-                });
-                self.photo_rendered.set(Some(src));
-                self.photo_layers.set(names);
-                self.photo_open.set(true);
+                self.latest_captured_image
+                    .with(|cell| *cell.borrow_mut() = Some(img.clone()));
+                let title = path.file_name().and_then(|n| n.to_str());
+                self.open_photo_editor_with_image(img, title);
                 self.status_line
                     .set(format!("Photo Editor open ({})", path.display()));
             }
             Err(err) => self.status_line.set(format!("Could not open image: {err}")),
         }
+    }
+
+    pub fn open_photo_editor_with_image(&self, img: RgbaImage, title: Option<&str>) {
+        self.active_flyout.set(None);
+        let w = img.width();
+        let h = img.height();
+        let session = PhotoSession::from_rgba(&img, title);
+        let src = session.render_src();
+        let names = session.layer_names();
+        self.photo_session.with(|cell| {
+            *cell.borrow_mut() = Some(session);
+        });
+        self.photo_rendered.set(Some(src));
+        self.photo_layers.set(names);
+        self.photo_open.set(true);
+        self.status_line
+            .set(format!("Photo Editor open ({w}×{h})"));
+    }
+
+    pub fn selected_or_latest_image(&self) -> Option<(RgbaImage, Option<String>)> {
+        let selected_path = self.selected_task_ids.with_untracked(|ids| {
+            ids.first().copied().and_then(|sel| {
+                self.entries.with_untracked(|list| {
+                    list.iter()
+                        .find(|e| e.id == sel)
+                        .and_then(|e| e.path.as_deref())
+                        .map(PathBuf::from)
+                        .filter(|p| p.is_file() && is_image_file(p))
+                })
+            })
+        });
+        if let Some(p) = selected_path
+            && let Ok(img) = crate::capture_service::load_rgba_image(&p)
+        {
+            let name = p.file_name().and_then(|n| n.to_str()).map(str::to_owned);
+            return Some((img, name));
+        }
+
+        let recent_path = self.entries.with_untracked(|list| {
+            list.iter()
+                .filter_map(|e| e.path.as_deref())
+                .map(PathBuf::from)
+                .find(|p| p.is_file() && is_image_file(p))
+        });
+        if let Some(p) = recent_path
+            && let Ok(img) = crate::capture_service::load_rgba_image(&p)
+        {
+            let name = p.file_name().and_then(|n| n.to_str()).map(str::to_owned);
+            return Some((img, name));
+        }
+
+        if let Some(img) = self.latest_captured_image.with(|cell| cell.borrow().clone()) {
+            return Some((img, None));
+        }
+
+        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+            && let Some(img) = sharex_core::clipboard::read_image_by_mime().or_else(|| {
+                arboard::Clipboard::new()
+                    .and_then(|mut cb| cb.get_image())
+                    .ok()
+                    .and_then(|raw| {
+                        RgbaImage::from_raw(
+                            raw.width as u32,
+                            raw.height as u32,
+                            raw.bytes.into_owned(),
+                        )
+                    })
+            })
+        {
+            return Some((img, None));
+        }
+        None
     }
 
     pub fn run_ocr_on_file(&self, path: PathBuf) {
@@ -1067,11 +1139,19 @@ impl AppStore {
     }
 
     pub fn open_editor_sample(&self) {
+        if let Some((img, _)) = self.selected_or_latest_image() {
+            self.open_editor_with_image(img);
+            return;
+        }
         let img = RgbaImage::from_pixel(960, 540, image::Rgba([28, 32, 40, 255]));
         self.open_editor_with_image(img);
     }
 
     pub fn open_photo_editor(&self) {
+        if let Some((img, title)) = self.selected_or_latest_image() {
+            self.open_photo_editor_with_image(img, title.as_deref());
+            return;
+        }
         self.active_flyout.set(None);
         let session = PhotoSession::new(960, 540);
         let src = session.render_src();
@@ -1094,11 +1174,13 @@ impl AppStore {
 
     pub fn save_edited_image(&self, img: RgbaImage) {
         self.editor_open.set(false);
+        self.photo_open.set(false);
         let mut task = self
             .editing_task
             .with(|cell| cell.borrow_mut().take())
             .unwrap_or_else(|| self.default_task_settings());
         task.after_capture_job.set(AfterCaptureTasks::AnnotateImage, false);
+        task.after_capture_job.set(AfterCaptureTasks::OpenInPhotoEditor, false);
         self.record_captured_image_with_task(img, "Edited", task, false);
     }
 
@@ -1294,11 +1376,19 @@ impl AppStore {
         allow_annotate: bool,
         name_override: Option<String>,
     ) {
+        self.latest_captured_image
+            .with(|cell| *cell.borrow_mut() = Some(img.clone()));
         let flags = task.after_capture_job;
         if allow_annotate && flags.contains(AfterCaptureTasks::AnnotateImage) {
             self.editing_task
                 .with(|cell| *cell.borrow_mut() = Some(task));
             self.open_editor_with_image(img);
+            return;
+        }
+        if allow_annotate && flags.contains(AfterCaptureTasks::OpenInPhotoEditor) {
+            self.editing_task
+                .with(|cell| *cell.borrow_mut() = Some(task));
+            self.open_photo_editor_with_image(img, Some(prefix));
             return;
         }
 
@@ -2974,5 +3064,92 @@ mod tests {
         assert_eq!(inherited.after_capture_job, AfterCaptureTasks::SaveImageToFile);
         assert_eq!(AppStore::destinations_from_task(&inherited).image, "Imgur");
         assert_eq!(AppStore::custom_screenshots_dir(&inherited), None);
+    }
+
+    #[test]
+    fn editors_open_real_captured_and_loaded_images_instead_of_blank_960x540() {
+        use std::sync::Mutex;
+
+        static RESULTS: Mutex<Vec<((u32, u32), [u8; 4])>> = Mutex::new(Vec::new());
+
+        #[component]
+        fn EditorProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let mut out = Vec::new();
+
+            // 1. AfterCaptureTasks::AnnotateImage opens EditorSession with real captured pixels.
+            let img_a = RgbaImage::from_pixel(137, 89, image::Rgba([44, 155, 222, 255]));
+            let mut t1 = TaskSettings::default();
+            t1.after_capture_job = AfterCaptureTasks::AnnotateImage;
+            store.record_captured_image_with_task(img_a, "Region", t1, true);
+            assert!(store.editor_open.get_untracked());
+            let (_, w1, h1) = store.editor_rendered.get_untracked().unwrap();
+            let px1 = store.editor_session.with(|c| {
+                c.borrow_mut().as_mut().unwrap().flatten().get_pixel(10, 10).0
+            });
+            out.push(((w1, h1), px1));
+
+            // 2. AfterCaptureTasks::OpenInPhotoEditor opens PhotoSession with real pixels.
+            let img_b = RgbaImage::from_pixel(191, 73, image::Rgba([210, 80, 40, 255]));
+            let mut t2 = TaskSettings::default();
+            t2.after_capture_job = AfterCaptureTasks::OpenInPhotoEditor;
+            store.record_captured_image_with_task(img_b, "Window", t2, true);
+            assert!(store.photo_open.get_untracked());
+            let (_, w2, h2) = store.photo_rendered.get_untracked().unwrap();
+            let px2 = store.photo_session.with(|c| {
+                c.borrow().as_ref().unwrap().flatten_rgba().get_pixel(5, 5).0
+            });
+            out.push(((w2, h2), px2));
+
+            // 3. save_edited_image closes both editors and does not re-open them.
+            let edited = RgbaImage::from_pixel(80, 50, image::Rgba([9, 88, 77, 255]));
+            store.save_edited_image(edited);
+            assert!(!store.editor_open.get_untracked());
+            assert!(!store.photo_open.get_untracked());
+
+            // 4. open_photo_editor_from_file loads real pixels from PNG, and open_editor_sample /
+            //    open_photo_editor pick up the latest captured/loaded image instead of blank 960x540.
+            let png_path = std::env::temp_dir().join(format!(
+                "sharex-nsh-slice4-probe-{}.png",
+                std::process::id()
+            ));
+            let disk_img = RgbaImage::from_pixel(64, 48, image::Rgba([15, 200, 90, 255]));
+            image::DynamicImage::ImageRgba8(disk_img)
+                .save(&png_path)
+                .unwrap();
+            store.open_photo_editor_from_file(&png_path);
+            let _ = std::fs::remove_file(&png_path);
+            let (_, w3, h3) = store.photo_rendered.get_untracked().unwrap();
+            let px3 = store.photo_session.with(|c| {
+                c.borrow().as_ref().unwrap().flatten_rgba().get_pixel(4, 4).0
+            });
+            out.push(((w3, h3), px3));
+
+            store.open_editor_sample();
+            let (_, w4, h4) = store.editor_rendered.get_untracked().unwrap();
+            let px4 = store.editor_session.with(|c| {
+                c.borrow_mut().as_mut().unwrap().flatten().get_pixel(4, 4).0
+            });
+            out.push(((w4, h4), px4));
+
+            *RESULTS.lock().unwrap() = out;
+            text("editor-probe-ready")
+        }
+
+        // SAFETY: set before spawning headless engine in test process.
+        unsafe { std::env::set_var("SHAREX_NSH_HEADLESS", "1") };
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<EditorProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("editor-probe-ready").unwrap();
+        drop(app);
+
+        let got = RESULTS.lock().unwrap().clone();
+        assert_eq!(got.len(), 4);
+        assert_eq!(got[0], ((137, 89), [44, 155, 222, 255]));
+        assert_eq!(got[1], ((191, 73), [210, 80, 40, 255]));
+        assert_eq!(got[2], ((64, 48), [15, 200, 90, 255]));
+        assert_eq!(got[3], ((64, 48), [15, 200, 90, 255]));
     }
 }
