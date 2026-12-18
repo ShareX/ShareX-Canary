@@ -108,7 +108,6 @@ image_editor:
   EditorView_Editgradientcolor2: "Modifica colore sfumatura 2"
   EditorView_FailedToDownloadImageFormat: "Impossibile scaricare l’immagine: {0}"
   EditorView_FailedToLoadImageFileFormat: "Impossibile caricare il file immagine.\n{0}"
-  EditorView_FailedToSaveImageFormat: "Impossibile salvare l’immagine: {0}"
   EditorView_FailedToLoadImageFromClipboard: "Impossibile caricare l’immagine dagli appunti."
   EditorView_FileNoLongerExistsFormat: "Il file non esiste più.\n{0}"
   EditorView_Flatten: "Appiattisci"

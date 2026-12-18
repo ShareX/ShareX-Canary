@@ -108,7 +108,6 @@ image_editor:
   EditorView_Editgradientcolor2: "Rediger overgangsfarve 2"
   EditorView_FailedToDownloadImageFormat: "Det var ikke muligt at hente billedet: {0}"
   EditorView_FailedToLoadImageFileFormat: "Det var ikke muligt at indlæse billedfilen.\n{0}"
-  EditorView_FailedToSaveImageFormat: "Det var ikke muligt at gemme billedet: {0}"
   EditorView_FailedToLoadImageFromClipboard: "Det var ikke muligt at indlæse billedet fra Udklipsholder."
   EditorView_FileNoLongerExistsFormat: "Filen findes ikke længere.\n{0}"
   EditorView_Flatten: "Platta ut"

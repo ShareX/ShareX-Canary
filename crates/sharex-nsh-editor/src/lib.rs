@@ -73,9 +73,6 @@ pub type SaveRequest = Rc<dyn Fn(RgbaImage, Option<PathBuf>, Box<dyn FnOnce(Opti
 /// Receives updated editor options when options change or the editor closes.
 pub type OptionsCallback = Rc<dyn Fn(&EditorOptions)>;
 
-/// Picks a color from the screen; invokes the callback with the picked color or `None`.
-pub type ColorPickRequest = Rc<dyn Fn(Box<dyn FnOnce(Option<sharex_annotate::Rgba8>)>)>;
-
 /// Host integration services matching `ImageEditorCallbacks`.
 #[derive(Clone, Default)]
 pub struct HostServices {
@@ -87,33 +84,6 @@ pub struct HostServices {
     pub copy: Option<ImageAction>,
     pub save: Option<SaveRequest>,
     pub save_as: Option<SaveRequest>,
-    pub pick_screen_color: Option<ColorPickRequest>,
-}
-
-fn trigger_screen_color_pick(
-    host_picker: Option<ColorPickRequest>,
-    apply: impl FnOnce(sharex_annotate::Rgba8) + 'static,
-) {
-    if let Some(pick) = host_picker {
-        pick(Box::new(move |color| {
-            if let Some(c) = color {
-                apply(c);
-            }
-        }));
-    } else if can_pick_screen_color() {
-        let fut = pick_screen_color();
-        spawn(async move {
-            if let Some(c) = fut.await {
-                let rgb = c.to_rgb();
-                apply(sharex_annotate::Rgba8 {
-                    r: (rgb.r * 255.0).round() as u8,
-                    g: (rgb.g * 255.0).round() as u8,
-                    b: (rgb.b * 255.0).round() as u8,
-                    a: 255,
-                });
-            }
-        });
-    }
 }
 
 /// Configuration for hosting the Image Editor window.
@@ -637,10 +607,7 @@ pub fn editor_window(
         }
         if !save_as && let Some(ref existing) = path {
             if let Err(e) = img.save(existing) {
-                show_toast(
-                    Some(ia::CIRCLE_X),
-                    tr(s::EditorView_FailedToSaveImageFormat).replace("{0}", &e.to_string()),
-                );
+                show_toast(Some(ia::CIRCLE_X), format!("Save failed: {e}"));
                 return;
             }
             session.with(|c| {
@@ -669,10 +636,7 @@ pub fn editor_window(
         spawn(async move {
             if let Ok(Some(dest)) = picked.await {
                 if let Err(e) = img.save(&dest) {
-                    show_toast(
-                        Some(ia::CIRCLE_X),
-                        tr(s::EditorView_FailedToSaveImageFormat).replace("{0}", &e.to_string()),
-                    );
+                    show_toast(Some(ia::CIRCLE_X), format!("Save failed: {e}"));
                 } else {
                     session.with(|c| {
                         if let Some(st) = c.borrow_mut().as_mut() {
@@ -1609,22 +1573,7 @@ pub fn editor_window(
                         |s| &s.editor,
                         |s| &mut s.editor,
                         apply_changes,
-                        Some(move |which: Popup| {
-                            let picker = session.with(|c| {
-                                c.borrow()
-                                    .as_ref()
-                                    .and_then(|st| st.config.services.pick_screen_color.clone())
-                            });
-                            trigger_screen_color_pick(picker, move |col| {
-                                let ch = session.with(|c| {
-                                    let mut b = c.borrow_mut();
-                                    b.as_mut().map_or(Changes::NONE, |st| {
-                                        toolbar::apply_color_to_editor(&mut st.editor, which, col)
-                                    })
-                                });
-                                apply_changes(ch);
-                            });
-                        }),
+                        None::<fn(Popup)>,
                     ))
                 },
             );
@@ -1700,31 +1649,7 @@ pub fn editor_window(
                     });
                     refresh();
                 },
-                move |target| {
-                    let picker = session.with(|c| {
-                        c.borrow()
-                            .as_ref()
-                            .and_then(|st| st.config.services.pick_screen_color.clone())
-                    });
-                    trigger_screen_color_pick(picker, move |col| {
-                        session.with(|c| {
-                            if let Some(st) = c.borrow_mut().as_mut() {
-                                match target {
-                                    background_panel::BgColorTarget::Gradient1 => {
-                                        st.editor.options.background_gradient_color1 = col;
-                                    }
-                                    background_panel::BgColorTarget::Gradient2 => {
-                                        st.editor.options.background_gradient_color2 = col;
-                                    }
-                                    background_panel::BgColorTarget::Color => {
-                                        st.editor.options.background_color = col;
-                                    }
-                                }
-                            }
-                        });
-                        refresh();
-                    });
-                },
+                move |_| {},
             );
 
             let right_effect_sidebar = effect_parameter_sidebar(
@@ -2077,21 +2002,7 @@ pub fn editor_window(
                         });
                         refresh();
                     },
-                    move || {
-                        let picker = session.with(|c| {
-                            c.borrow()
-                                .as_ref()
-                                .and_then(|st| st.config.services.pick_screen_color.clone())
-                        });
-                        trigger_screen_color_pick(picker, move |col| {
-                            session.with(|c| {
-                                if let Some(st) = c.borrow_mut().as_mut() {
-                                    st.editor.options.canvas_fill_color = col;
-                                }
-                            });
-                            refresh();
-                        });
-                    },
+                    move || {},
                 ))
                 .child(crop_confirm_bar(
                     theme,
@@ -2433,21 +2344,5 @@ mod tests {
         assert!(ch.image);
         assert!(s.dirty());
         assert!(s.editor.can_undo());
-    }
-
-    #[test]
-    fn screen_color_pick_hook_applies_sampled_color() {
-        let sampled = Rc::new(RefCell::new(None));
-        let sampled_out = sampled.clone();
-        let host_picker: ColorPickRequest = Rc::new(|done| {
-            done(Some(sharex_annotate::Rgba8::rgb(0x123456)));
-        });
-        trigger_screen_color_pick(Some(host_picker), move |c| {
-            *sampled_out.borrow_mut() = Some(c);
-        });
-        assert_eq!(
-            *sampled.borrow(),
-            Some(sharex_annotate::Rgba8::rgb(0x123456))
-        );
     }
 }

@@ -343,85 +343,6 @@ fn build_groups(query: &str, recent: &[String], favorites: &[String]) -> Vec<Gro
     all
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum EffectBrowserTab {
-    All,
-    Favorites,
-    Category(EffectCategory),
-}
-
-fn filter_groups(
-    query: &str,
-    recent: &[String],
-    favorites: &[String],
-    tab: EffectBrowserTab,
-) -> Vec<Group> {
-    match tab {
-        EffectBrowserTab::All => build_groups(query, recent, favorites),
-        EffectBrowserTab::Favorites => {
-            let resolve = |ids: &[String]| -> Vec<&'static EffectDefinition> {
-                let mut out: Vec<&'static EffectDefinition> = Vec::new();
-                for id in ids {
-                    if let Some(def) = effects::find(id)
-                        && !out.iter().any(|d| d.id == def.id)
-                    {
-                        out.push(def);
-                    }
-                }
-                out
-            };
-            let mut favs = resolve(favorites);
-            if !query.trim().is_empty() {
-                favs.retain(|d| {
-                    effect_search::score(query, &browser_label(d), d.description, d.id) > 0
-                });
-            }
-            vec![Group {
-                title: format!("{} ({})", tr(s::EffectBrowserPanel_Favorites), favs.len()),
-                hint: Some(tr(s::EffectBrowserPanel_FavoritesHint)),
-                is_recent: false,
-                effects: favs,
-            }]
-        }
-        EffectBrowserTab::Category(cat) => {
-            let mut list: Vec<&'static EffectDefinition> =
-                effects::catalog().iter().filter(|d| d.category == cat).collect();
-            list.sort_by_key(|d| browser_label(d).to_uppercase());
-            let mut g = Group {
-                title: format!("{} ({})", category_name(cat), list.len()),
-                hint: None,
-                is_recent: false,
-                effects: list,
-            };
-            if !query.trim().is_empty() {
-                let mut scored: Vec<(u32, &'static EffectDefinition)> = g
-                    .effects
-                    .iter()
-                    .map(|d| {
-                        (
-                            effect_search::score(query, &browser_label(d), d.description, d.id),
-                            *d,
-                        )
-                    })
-                    .filter(|(sc, _)| *sc > 0)
-                    .collect();
-                scored.sort_by(|a, b| {
-                    let (la, lb) = (browser_label(a.1), browser_label(b.1));
-                    b.0.cmp(&a.0)
-                        .then(la.chars().count().cmp(&lb.chars().count()))
-                        .then(la.to_uppercase().cmp(&lb.to_uppercase()))
-                });
-                g.effects = scored.into_iter().map(|(_, d)| d).collect();
-            }
-            if g.effects.is_empty() {
-                Vec::new()
-            } else {
-                vec![g]
-            }
-        }
-    }
-}
-
 /// Floating Effect Browser overlay (`EffectBrowserPanel`).
 pub fn effect_browser_overlay(
     t: ShareXTheme,
@@ -433,7 +354,6 @@ pub fn effect_browser_overlay(
     on_close: impl Fn() + Copy + 'static,
 ) -> impl IntoElement {
     let query = signal(String::new());
-    let selected_tab = signal(EffectBrowserTab::All);
 
     when(move || open.get(), move || {
         view()
@@ -451,7 +371,6 @@ pub fn effect_browser_overlay(
             .child(
                 card(t)
                     .w(px(780.0))
-                    .h(px(480.0))
                     .max_h(px(560.0))
                     .p_4()
                     .gap_3()
@@ -484,46 +403,14 @@ pub fn effect_browser_overlay(
                                 on_close,
                             )),
                     )
-                    .child({
-                        let mut tabs = view()
-                            .flex_row()
-                            .flex_wrap()
-                            .gap_1()
-                            .child(choice_chip(
-                                t,
-                                tr(sharex_l10n::main::MainWindow_FilterAll),
-                                move || selected_tab.get() == EffectBrowserTab::All,
-                                move || selected_tab.set(EffectBrowserTab::All),
-                            ))
-                            .child(choice_chip(
-                                t,
-                                tr(s::EffectBrowserPanel_Favorites),
-                                move || selected_tab.get() == EffectBrowserTab::Favorites,
-                                move || selected_tab.set(EffectBrowserTab::Favorites),
-                            ));
-                        for cat in EffectCategory::ALL {
-                            tabs = tabs.child(choice_chip(
-                                t,
-                                category_name(cat),
-                                move || selected_tab.get() == EffectBrowserTab::Category(cat),
-                                move || selected_tab.set(EffectBrowserTab::Category(cat)),
-                            ));
-                        }
-                        tabs
-                    })
                     .child(
                         scroll().flex_1().child(
                             view().gap_3().child(dynamic(move || {
                                 let _ = options_ver.get();
                                 let q = query.get();
-                                let tab = selected_tab.get();
                                 let opts = read_options();
-                                let groups = filter_groups(
-                                    &q,
-                                    &opts.recent_effects,
-                                    &opts.favorite_effects,
-                                    tab,
-                                );
+                                let groups =
+                                    build_groups(&q, &opts.recent_effects, &opts.favorite_effects);
                                 groups
                                     .into_iter()
                                     .map(|g| {
@@ -1104,23 +991,4 @@ pub fn effect_parameter_sidebar(
                 )
         },
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn filter_groups_supports_favorites_and_category_tabs() {
-        let favs = vec!["grayscale".to_owned()];
-        let fav_groups = filter_groups("", &[], &favs, EffectBrowserTab::Favorites);
-        assert_eq!(fav_groups.len(), 1);
-        assert_eq!(fav_groups[0].effects.len(), 1);
-        assert_eq!(fav_groups[0].effects[0].id, "grayscale");
-
-        let cat = EffectCategory::ALL[0];
-        let cat_groups = filter_groups("", &[], &favs, EffectBrowserTab::Category(cat));
-        assert_eq!(cat_groups.len(), 1);
-        assert!(cat_groups[0].effects.iter().all(|d| d.category == cat));
-    }
 }

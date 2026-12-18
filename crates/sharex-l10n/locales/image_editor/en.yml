@@ -108,7 +108,6 @@ image_editor:
   EditorView_Editgradientcolor2: "Edit gradient color 2"
   EditorView_FailedToDownloadImageFormat: "Failed to download image: {0}"
   EditorView_FailedToLoadImageFileFormat: "Failed to load image file.\n{0}"
-  EditorView_FailedToSaveImageFormat: "Failed to save image: {0}"
   EditorView_FailedToLoadImageFromClipboard: "Failed to load image from clipboard."
   EditorView_FileNoLongerExistsFormat: "The file no longer exists.\n{0}"
   EditorView_Flatten: "Flatten"

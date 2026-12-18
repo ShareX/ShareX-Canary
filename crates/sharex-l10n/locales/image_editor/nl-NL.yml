@@ -108,7 +108,6 @@ image_editor:
   EditorView_Editgradientcolor2: "Verloopkleur 2 bewerken"
   EditorView_FailedToDownloadImageFormat: "Kan afbeelding niet downloaden: {0}"
   EditorView_FailedToLoadImageFileFormat: "Kan het afbeeldingsbestand niet laden.\n{0}"
-  EditorView_FailedToSaveImageFormat: "Kan afbeelding niet opslaan: {0}"
   EditorView_FailedToLoadImageFromClipboard: "Kan afbeelding niet laden vanaf het klembord."
   EditorView_FileNoLongerExistsFormat: "Het bestand bestaat niet meer.\n{0}"
   EditorView_Flatten: "Samenvoegen"

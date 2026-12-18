@@ -134,24 +134,24 @@ pub fn background_sidebar(
     ];
 
     when(move || open.get(), move || {
-        let mode_items: Vec<(String, String)> = background_modes()
-            .into_iter()
-            .map(|(k, lk)| (k.to_owned(), tr(lk).to_owned()))
-            .collect();
-        let mode_dropdown = sharex_nsh_ui::dropdown(
-            t,
-            tr(s::EditorView_Background),
-            mode_items,
-            move || {
-                let _ = options_ver.get();
-                read_options().background_type
-            },
-            move |picked| {
-                picker_target.set(None);
-                let picked = picked.to_owned();
-                mutate_options(&mut |o: &mut EditorOptions| o.background_type = picked.clone());
-            },
-        );
+        let modes = background_modes();
+        let mut mode_chips = view().flex_row().flex_wrap().gap_1();
+        for (key, label_key) in &modes {
+            let k = *key;
+            let lk = *label_key;
+            mode_chips = mode_chips.child(choice_chip(
+                t,
+                tr(lk),
+                move || {
+                    let _ = options_ver.get();
+                    read_options().background_type == k
+                },
+                move || {
+                    picker_target.set(None);
+                    mutate_options(&mut |o: &mut EditorOptions| o.background_type = k.to_string());
+                },
+            ));
+        }
 
         let mut ratio_grid = view().flex_row().flex_wrap().gap_1();
         for &r in &RATIOS {
@@ -291,7 +291,7 @@ pub fn background_sidebar(
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(move || t.text()),
                         )
-                        .child(mode_dropdown)
+                        .child(mode_chips)
                         .child(when(
                             move || {
                                 let _ = options_ver.get();

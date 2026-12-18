@@ -4,7 +4,6 @@
 
 use chrono::{Datelike, Duration, Local, NaiveDate, Weekday};
 use image::RgbaImage;
-use nsh_base::button;
 use nsh_core::element::{Painter, canvas, dynamic, when};
 use nsh_core::geometry::px;
 use nsh_core::prelude::*;
@@ -13,7 +12,7 @@ use sharex_history::HistoryItem;
 use sharex_history::dashboard::{HistoryStats, StatsEntry, StatsFilter, StatsKind, Tally};
 use sharex_icons::app as i;
 use sharex_l10n::{history as s, tr};
-use sharex_nsh_ui::{ActionVariant, Rgba8Ext, ShareXTheme, action_button, card, choice_chip, icon, section_heading};
+use sharex_nsh_ui::{ActionVariant, Rgba8Ext, ShareXTheme, action_button, card, choice_chip, section_heading};
 use sharex_theme::{Palette, Rgba8};
 use std::rc::Rc;
 
@@ -474,20 +473,9 @@ fn entries_card(
     let mut rows = view().gap_2();
     if entries.is_empty() {
         rows = rows.child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap_2()
-                .child(
-                    view()
-                        .text_color(move || t.text_secondary())
-                        .child(icon(i::BAR_CHART, 16.0)),
-                )
-                .child(
-                    text(tr(s::StatsWindow_NoData))
-                        .text_size(px(12.0))
-                        .text_color(move || t.text_secondary()),
-                ),
+            text(tr(s::StatsWindow_NoData))
+                .text_size(px(12.0))
+                .text_color(move || t.text_secondary()),
         );
     } else {
         for e in entries.iter().take(10) {
@@ -541,18 +529,7 @@ pub fn stats_panel_with_services(
                     .items_center()
                     .justify_between()
                     .gap_2()
-                    .child(
-                        view()
-                            .flex_row()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                view()
-                                    .text_color(move || theme.accent())
-                                    .child(icon(i::BAR_CHART, 20.0)),
-                            )
-                            .child(section_heading(theme, tr(s::StatsWindow_Stats))),
-                    )
+                    .child(section_heading(theme, tr(s::StatsWindow_Stats)))
                     .child(
                         view()
                             .flex_row()
@@ -564,69 +541,50 @@ pub fn stats_panel_with_services(
                                 ActionVariant::Secondary,
                                 move || rev_sig.update(|v| *v += 1),
                             ))
-                            .child({
-                                let can_share = move || items.with(|all| !all.is_empty());
+                            .child(
                                 view()
                                     .tooltip(text(tr(s::StatsWindow_ShareToolTip)))
-                                    .child(
-                                        button()
-                                            .disabled(move || !can_share())
-                                            .on_press(move || {
-                                                if !can_share() {
-                                                    return;
+                                    .child(action_button(
+                                        theme,
+                                        tr(s::StatsWindow_Share),
+                                        ActionVariant::Primary,
+                                        move || {
+                                            if let Some(cb) = &on_share {
+                                                let stats = items.with(|all| {
+                                                    HistoryStats::calculate(
+                                                        all,
+                                                        Local::now().naive_local(),
+                                                        Weekday::Mon,
+                                                    )
+                                                });
+                                                let actions = vec![
+                                                    tr(s::StatsWindow_Refresh).to_owned(),
+                                                    tr(s::StatsWindow_Share).to_owned(),
+                                                ];
+                                                let kind = if theme.dark.get_untracked() {
+                                                    sharex_theme::ThemeKind::Dark
+                                                } else {
+                                                    sharex_theme::ThemeKind::Light
+                                                };
+                                                let snap = snapshot::Snapshot {
+                                                    stats,
+                                                    span: span_sig.get_untracked(),
+                                                    filter: filter_sig.get_untracked(),
+                                                    width: 960.0,
+                                                    scale: 1.0,
+                                                    palette: Palette::get(kind),
+                                                    font_family: sharex_ui::fonts::INTER,
+                                                    line_height: 1.21,
+                                                    icon_pack: sharex_icons::IconPack::Modern,
+                                                    actions,
+                                                };
+                                                if let Some(img) = snapshot::render(&snap) {
+                                                    cb(img);
                                                 }
-                                                if let Some(cb) = &on_share {
-                                                    let stats = items.with(|all| {
-                                                        HistoryStats::calculate(
-                                                            all,
-                                                            Local::now().naive_local(),
-                                                            Weekday::Mon,
-                                                        )
-                                                    });
-                                                    let actions = vec![
-                                                        tr(s::StatsWindow_Refresh).to_owned(),
-                                                        tr(s::StatsWindow_Share).to_owned(),
-                                                    ];
-                                                    let kind = if theme.dark.get_untracked() {
-                                                        sharex_theme::ThemeKind::Dark
-                                                    } else {
-                                                        sharex_theme::ThemeKind::Light
-                                                    };
-                                                    let snap = snapshot::Snapshot {
-                                                        stats,
-                                                        span: span_sig.get_untracked(),
-                                                        filter: filter_sig.get_untracked(),
-                                                        width: 960.0,
-                                                        scale: 1.0,
-                                                        palette: Palette::get(kind),
-                                                        font_family: sharex_ui::fonts::INTER,
-                                                        line_height: 1.21,
-                                                        icon_pack: sharex_icons::IconPack::Modern,
-                                                        actions,
-                                                    };
-                                                    if let Some(img) = snapshot::render(&snap) {
-                                                        cb(img);
-                                                    }
-                                                }
-                                            })
-                                            .flex_row()
-                                            .items_center()
-                                            .justify_center()
-                                            .gap_2()
-                                            .h(px(32.0))
-                                            .px_3()
-                                            .rounded(px(4.0))
-                                            .opacity(move || if can_share() { 1.0_f32 } else { 0.45_f32 })
-                                            .bg(move || theme.accent())
-                                            .border_1()
-                                            .border_color(move || theme.accent_border())
-                                            .child(
-                                                text(tr(s::StatsWindow_Share))
-                                                    .text_size(px(13.0))
-                                                    .text_color(move || theme.accent_fg()),
-                                            ),
-                                    )
-                            }),
+                                            }
+                                        },
+                                    )),
+                            ),
                     ),
             )
             .child(dynamic(move || {

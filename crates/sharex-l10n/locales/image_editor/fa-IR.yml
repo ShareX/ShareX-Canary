@@ -108,7 +108,6 @@ image_editor:
   EditorView_Editgradientcolor2: "ویرایش رنگ گرادیان ۲"
   EditorView_FailedToDownloadImageFormat: "بارگیری تصویر ناموفق بود: {0}"
   EditorView_FailedToLoadImageFileFormat: "بارگیری فایل تصویر ناموفق بود.\n{0}"
-  EditorView_FailedToSaveImageFormat: "ذخیره تصویر ناموفق بود: {0}"
   EditorView_FailedToLoadImageFromClipboard: "بارگیری تصویر از کلیپ‌بورد ناموفق بود."
   EditorView_FileNoLongerExistsFormat: "فایل دیگر وجود ندارد.\n{0}"
   EditorView_Flatten: "تخت کردن"

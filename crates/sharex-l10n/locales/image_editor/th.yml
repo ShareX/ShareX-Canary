@@ -108,7 +108,6 @@ image_editor:
   EditorView_Editgradientcolor2: "แก้ไขสีไล่ระดับ 2"
   EditorView_FailedToDownloadImageFormat: "ไม่สามารถ ลงโหลดรูปภาพ: {0}"
   EditorView_FailedToLoadImageFileFormat: "ไม่สามารถ โหลดรูปภาพ ไฟล์.\n{0}"
-  EditorView_FailedToSaveImageFormat: "ไม่สามารถบันทึกรูปภาพ: {0}"
   EditorView_FailedToLoadImageFromClipboard: "ไม่สามารถ โหลดรูปภาพ จากคลิปบอร์ด."
   EditorView_FileNoLongerExistsFormat: "ไฟล์ ไม่มี ยาวขึ้น มีอยู่.\n{0}"
   EditorView_Flatten: "รวมชั้น"
