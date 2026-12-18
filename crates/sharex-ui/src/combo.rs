@@ -718,8 +718,13 @@ impl gpui::Element for DropDown {
         let area = room.unwrap_or_else(|| Bounds::new(gpui::Point::default(), window.viewport_size()));
         let target = place_drop_down(anchor, laid_out.size, area, window.scale_factor());
         let offset = window.pixel_snap_point(target - laid_out.origin);
-        window.with_element_offset(offset, |window| child.prepaint(window, cx));
-        Bounds::new(laid_out.origin + offset, laid_out.size)
+        // Read where the list is under the offset, as it lays itself out: the scroll offset around it and this one are
+        // snapped together there, which can differ by a device pixel from snapping them one at a time.
+        window.with_element_offset(offset, |window| {
+            let placed = window.layout_bounds(*child_id);
+            child.prepaint(window, cx);
+            placed
+        })
     }
 
     fn paint(&mut self, _: Option<&gpui::GlobalElementId>, _: Option<&gpui::InspectorElementId>, _: Bounds<Pixels>, _: &mut gpui::LayoutId, placed: &mut Bounds<Pixels>, window: &mut Window, cx: &mut App) {
@@ -1089,5 +1094,8 @@ mod tests {
         assert!(open.get(), "a press on the list past the window leaves it open");
         cx.simulate_mouse_up(at, gpui::MouseButton::Left, gpui::Modifiers::none());
         assert!(clicked.get(), "the click reaches the list");
+        // Beside the list, also outside the window: a press on the frame still closes it.
+        cx.simulate_mouse_down(gpui::point(px(180.0), px(200.0)), gpui::MouseButton::Left, gpui::Modifiers::none());
+        assert!(!open.get(), "a press on the frame beside the list closes it");
     }
 }
