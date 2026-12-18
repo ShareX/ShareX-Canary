@@ -6,6 +6,7 @@
 mod capture_service;
 mod desktop_integration;
 mod settings_hotkeys;
+mod settings_task;
 mod settings_views;
 mod shell;
 mod store;

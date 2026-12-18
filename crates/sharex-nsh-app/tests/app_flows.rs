@@ -177,3 +177,86 @@ fn tools_page_uses_translated_tool_names_and_real_inputs() {
     app.press("role:button[QR code]").unwrap();
     app.wait_for("Enter text or a URL to encode").unwrap();
 }
+
+fn open_task_settings(app: &mut Headless) {
+    app.press("role:button[Task settings...]").unwrap();
+    app.wait_for("After capture tasks").unwrap();
+}
+
+#[test]
+fn task_settings_tabs_show_localized_pages_not_flat_switches() {
+    use sharex_l10n::{main as m, tr};
+
+    let mut app = start_wide();
+    open_task_settings(&mut app);
+    // The first tab keeps the after-capture and after-upload tasks, with localized names.
+    assert!(app.shows(sharex_core::text::after_capture_task_description(sharex_core::AfterCaptureTasks::SaveImageToFile)));
+    for tab in [
+        m::TaskSettingsWindow_General,
+        m::TaskSettingsWindow_Notifications,
+        m::TaskSettingsWindow_Image,
+        m::TaskSettingsWindow_Capture,
+        m::TaskSettingsWindow_FileNaming,
+        m::TaskSettingsWindow_Advanced,
+    ] {
+        app.wait_for(&format!("role:button[{}]", tr(tab))).unwrap();
+    }
+
+    app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_Notifications))).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_ToastNotification)).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_PlaySoundAfterCaptureIsMade)).unwrap();
+
+    app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_FileNaming))).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_URLReplacement)).unwrap();
+
+    app.press(&format!("role:button[{}] >> nth=0", tr(m::TaskSettingsWindow_Advanced))).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_ProcessImagesDuringFileUpload)).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_NamePatternMaxLength)).unwrap();
+}
+
+#[test]
+fn task_settings_image_rows_follow_the_format_and_checks_toggle() {
+    use sharex_l10n::{main as m, tr};
+
+    let mut app = start_wide();
+    open_task_settings(&mut app);
+    app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_Image))).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_ImageQuality)).unwrap();
+    // PNG is the default format: its rows, not JPEG's.
+    app.wait_for(tr(m::TaskSettingsWindow_PNGFilter)).unwrap();
+    assert!(!app.shows(tr(m::TaskSettingsWindow_JPEGQuality)));
+    // The automatic JPEG card is there for PNG.
+    assert!(app.shows(tr(m::TaskSettingsWindow_AutomaticJPEG)));
+
+    app.press("role:button[JPEG]").unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_JPEGQuality)).unwrap();
+    assert!(!app.shows(tr(m::TaskSettingsWindow_PNGFilter)));
+    // The automatic JPEG card hides while the format is JPEG itself.
+    assert!(!app.shows(tr(m::TaskSettingsWindow_AutomaticJPEG)));
+
+    app.press("role:button[WebP]").unwrap();
+    // WebP is lossless by default: the compression effort shows, the quality does not.
+    app.wait_for(tr(m::TaskSettingsWindow_WebPCompressionEffort)).unwrap();
+    assert!(!app.shows(tr(m::TaskSettingsWindow_WebPQuality)));
+    app.press(&format!("role:switch[{}]", tr(m::TaskSettingsWindow_WebPLossless))).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_WebPQuality)).unwrap();
+    assert!(!app.shows(tr(m::TaskSettingsWindow_WebPCompressionEffort)));
+}
+
+#[test]
+fn task_settings_numbers_and_text_are_typed_and_kept() {
+    use sharex_l10n::{main as m, tr};
+
+    let mut app = start_wide();
+    open_task_settings(&mut app);
+    app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_FileNaming))).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_NamePatterns)).unwrap();
+    app.type_text("text:%ra{10}", "-x").unwrap();
+    // Another tab and back: the edit is in the working copy, not lost with the view.
+    // The nav has a "Capture" button too: the tab comes after it.
+    app.press(&format!("role:button[{}] >> nth=1", tr(m::TaskSettingsWindow_Capture))).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_PreconfiguredRegion)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_FileNaming))).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_NamePatterns)).unwrap();
+    assert_eq!(app.screen().input_text("text:%ra{10}-x").unwrap(), Some("%ra{10}-x"));
+}

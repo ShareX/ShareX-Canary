@@ -1,111 +1,16 @@
 //! Real ShareX Settings, Hotkeys, Destinations, and Diagnostics views for Wave 4 (#2009).
 
 use nsh_core::{geometry::px, prelude::*};
-use sharex_core::{AfterCaptureTasks, AfterUploadTasks, destinations_menu::destinations_menu_model};
+use sharex_core::{destinations_menu::destinations_menu_model};
 use sharex_l10n::{main as m, tr};
-use sharex_nsh_ui::{ActionVariant, action_button, card, section_heading, setting_switch_row};
+use sharex_nsh_ui::{ActionVariant, action_button, card, section_heading};
 
 use crate::{
     capture_service,
     store::{AppStore, MainView},
 };
 
-/// Task Settings view: After-capture & After-upload workflows + persistence.
-pub(crate) fn task_settings_view(store: AppStore) -> impl IntoElement {
-    let t = store.theme;
-    scroll().flex_1().child(
-        view()
-            .gap_4()
-            .child(section_heading(t, tr(m::MainMenuBuilder_TaskSettings)))
-            .child(
-                card(t)
-                    .child(section_heading(t, tr(m::MainMenuBuilder_AfterCaptureTasks)))
-                    .child(setting_switch_row(
-                        t,
-                        "Copy image to clipboard",
-                        "Copy captured image directly to the system clipboard.",
-                        move || {
-                            store
-                                .after_capture
-                                .get()
-                                .contains(AfterCaptureTasks::CopyImageToClipboard)
-                        },
-                        move |_| store.toggle_after_capture(AfterCaptureTasks::CopyImageToClipboard),
-                    ))
-                    .child(setting_switch_row(
-                        t,
-                        "Save image to file",
-                        "Write captured PNGs to the ShareX screenshots folder.",
-                        move || {
-                            store
-                                .after_capture
-                                .get()
-                                .contains(AfterCaptureTasks::SaveImageToFile)
-                        },
-                        move |_| store.toggle_after_capture(AfterCaptureTasks::SaveImageToFile),
-                    ))
-                    .child(setting_switch_row(
-                        t,
-                        "Open in image editor",
-                        "Launch ShareX Image Editor immediately after capture.",
-                        move || {
-                            store
-                                .after_capture
-                                .get()
-                                .contains(AfterCaptureTasks::AnnotateImage)
-                        },
-                        move |_| store.toggle_after_capture(AfterCaptureTasks::AnnotateImage),
-                    ))
-                    .child(setting_switch_row(
-                        t,
-                        "Upload image to host",
-                        "Upload captured image to the configured image destination.",
-                        move || {
-                            store
-                                .after_capture
-                                .get()
-                                .contains(AfterCaptureTasks::UploadImageToHost)
-                        },
-                        move |_| store.toggle_after_capture(AfterCaptureTasks::UploadImageToHost),
-                    )),
-            )
-            .child(
-                card(t)
-                    .child(section_heading(t, tr(m::MainMenuBuilder_AfterUploadTasks)))
-                    .child(setting_switch_row(
-                        t,
-                        "Copy URL to clipboard",
-                        "Copy the uploaded URL to the clipboard automatically.",
-                        move || {
-                            store
-                                .after_upload
-                                .get()
-                                .contains(AfterUploadTasks::CopyURLToClipboard)
-                        },
-                        move |_| store.toggle_after_upload(AfterUploadTasks::CopyURLToClipboard),
-                    ))
-                    .child(setting_switch_row(
-                        t,
-                        "Shorten URL",
-                        "Pass uploaded URLs through the configured URL shortener.",
-                        move || {
-                            store
-                                .after_upload
-                                .get()
-                                .contains(AfterUploadTasks::UseURLShortener)
-                        },
-                        move |_| store.toggle_after_upload(AfterUploadTasks::UseURLShortener),
-                    ))
-                    .child(setting_switch_row(
-                        t,
-                        "Open URL",
-                        "Open the uploaded URL in your default browser.",
-                        move || store.after_upload.get().contains(AfterUploadTasks::OpenURL),
-                        move |_| store.toggle_after_upload(AfterUploadTasks::OpenURL),
-                    )),
-            ),
-    )
-}
+pub(crate) use crate::settings_task::task_settings_view;
 
 pub(crate) use crate::settings_hotkeys::hotkey_settings_view;
 
