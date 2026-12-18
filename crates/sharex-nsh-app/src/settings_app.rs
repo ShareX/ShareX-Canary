@@ -179,7 +179,9 @@ enum Kind {
     Spacing,
     /// Export, import and reset settings (`app_settings/backup.rs`).
     Backup,
-    /// A disabled action button whose target window belongs to another package (`EditQuickTaskMenu`, `ImagePrintSettings`).
+    /// Opens the Image print settings dialog (`ApplicationSettingsWindow_ImagePrintSettings`).
+    PrintSettings,
+    /// A disabled action button whose target window belongs to another package (`EditQuickTaskMenu`).
     PendingButton(Key),
 }
 
@@ -438,7 +440,7 @@ const HISTORY: &[Card] = &[
 
 const PRINT: &[Card] = &[untitled(&[
     check(m::ApplicationSettingsWindow_DontShowImagePrintSettingsDialog, "DontShowPrintSettingsDialog"),
-    Row::new(m::ApplicationSettingsWindow_ImagePrintSettings, "", Kind::PendingButton(m::ApplicationSettingsWindow_ImagePrintSettings)),
+    Row::new(m::ApplicationSettingsWindow_ImagePrintSettings, "", Kind::PrintSettings),
     Row::new(m::ApplicationSettingsWindow_DontShowWindowsPrintDialog, SHOW_PRINT_DIALOG, Kind::NotCheck(true)),
     opt_text(m::ApplicationSettingsWindow_DefaultPrinterOverrideLabel, "PrintSettings.DefaultPrinterOverride").show(print_dialog_skipped),
 ])];
@@ -991,6 +993,12 @@ fn row_view(p: Ctx, row: Row) -> View {
             p.current.set(0);
             p.reload.update(|n| *n += 1);
         }),
+        Kind::PrintSettings => view().flex_row().py_1().child(action_button(
+            t,
+            tr(row.label),
+            ActionVariant::Secondary,
+            move || crate::flow_quick_actions::open_print_settings_dialog(p.store),
+        )),
         Kind::PendingButton(label) => view()
             .flex_row()
             .py_1()
@@ -1261,7 +1269,7 @@ mod tests {
                 Kind::Text | Kind::OptText | Kind::Password | Kind::Folder(_) | Kind::Pattern(_) => vec![Value::String("x".into())],
                 Kind::Accent => vec![Value::String("#FF112233".into())],
                 Kind::ThumbnailSize => vec![Value::String("60, 70".into())],
-                Kind::PersonalFolder | Kind::ScreenshotsPreview | Kind::Spacing | Kind::Backup | Kind::PendingButton(_) => continue,
+                Kind::PersonalFolder | Kind::ScreenshotsPreview | Kind::Spacing | Kind::Backup | Kind::PrintSettings | Kind::PendingButton(_) => continue,
                 Kind::Combo(choices) => choice_list(choices, false, &Value::Null).into_iter().map(|(_, v)| v.value()).collect(),
             };
             for probe in probes {

@@ -74,6 +74,25 @@ pub struct ToolHub {
     pub image_viewer_open: Signal<bool>,
     pub image_viewer_rev: Signal<u64>,
     pub image_viewer_initial_file: Signal<Option<PathBuf>>,
+    // Slice 2: system, network, diagnostics, borderless, and AI analyze tools
+    pub directory_indexer_open: Signal<bool>,
+    pub directory_indexer_rev: Signal<u64>,
+    pub inspect_window_open: Signal<bool>,
+    pub inspect_window_rev: Signal<u64>,
+    pub monitor_test_open: Signal<bool>,
+    pub monitor_test_rev: Signal<u64>,
+    pub display_diagnostics_open: Signal<bool>,
+    pub display_diagnostics_rev: Signal<u64>,
+    pub borderless_window_open: Signal<bool>,
+    pub borderless_window_rev: Signal<u64>,
+    pub network_monitor_open: Signal<bool>,
+    pub network_monitor_rev: Signal<u64>,
+    pub analyze_image_open: Signal<bool>,
+    pub analyze_image_rev: Signal<u64>,
+    pub analyze_image_initial_file: Signal<Option<PathBuf>>,
+    pub analyze_image_initial_image: Signal<Option<Arc<RgbaImage>>>,
+    pub analyze_image_options_open: Signal<bool>,
+    pub analyze_image_options_rev: Signal<u64>,
 }
 
 impl ToolHub {
@@ -125,6 +144,24 @@ impl ToolHub {
             image_viewer_open: signal(false),
             image_viewer_rev: signal(0),
             image_viewer_initial_file: signal(None),
+            directory_indexer_open: signal(false),
+            directory_indexer_rev: signal(0),
+            inspect_window_open: signal(false),
+            inspect_window_rev: signal(0),
+            monitor_test_open: signal(false),
+            monitor_test_rev: signal(0),
+            display_diagnostics_open: signal(false),
+            display_diagnostics_rev: signal(0),
+            borderless_window_open: signal(false),
+            borderless_window_rev: signal(0),
+            network_monitor_open: signal(false),
+            network_monitor_rev: signal(0),
+            analyze_image_open: signal(false),
+            analyze_image_rev: signal(0),
+            analyze_image_initial_file: signal(None),
+            analyze_image_initial_image: signal(None),
+            analyze_image_options_open: signal(false),
+            analyze_image_options_rev: signal(0),
         }
     }
 
@@ -217,6 +254,41 @@ impl ToolHub {
                 self.image_viewer_open.set(true);
                 true
             }
+            ActiveTool::DirectoryIndexer => {
+                self.directory_indexer_rev.update(|n| *n += 1);
+                self.directory_indexer_open.set(true);
+                true
+            }
+            ActiveTool::InspectWindow => {
+                self.inspect_window_rev.update(|n| *n += 1);
+                self.inspect_window_open.set(true);
+                true
+            }
+            ActiveTool::MonitorTest => {
+                self.monitor_test_rev.update(|n| *n += 1);
+                self.monitor_test_open.set(true);
+                true
+            }
+            ActiveTool::DisplayDiagnostics => {
+                self.display_diagnostics_rev.update(|n| *n += 1);
+                self.display_diagnostics_open.set(true);
+                true
+            }
+            ActiveTool::BorderlessWindow => {
+                self.borderless_window_rev.update(|n| *n += 1);
+                self.borderless_window_open.set(true);
+                true
+            }
+            ActiveTool::NetworkMonitor => {
+                self.network_monitor_rev.update(|n| *n += 1);
+                self.network_monitor_open.set(true);
+                true
+            }
+            ActiveTool::AnalyzeImage => {
+                self.analyze_image_rev.update(|n| *n += 1);
+                self.analyze_image_open.set(true);
+                true
+            }
             _ => false,
         }
     }
@@ -243,6 +315,14 @@ pub(crate) fn all_tool_windows(store: AppStore) -> impl IntoElement {
         .child(crate::tool_image_compose::icon_converter_window(store))
         .child(crate::tool_metadata_viewer::metadata_window(store))
         .child(crate::tool_metadata_viewer::image_viewer_window(store))
+        .child(crate::tool_system_tools::directory_indexer_window(store))
+        .child(crate::tool_system_tools::inspect_window(store))
+        .child(crate::tool_system_tools::monitor_test_window(store))
+        .child(crate::tool_system_tools::display_diagnostics_window(store))
+        .child(crate::tool_system_tools::borderless_window_window(store))
+        .child(crate::tool_network_analyze::network_monitor_window(store))
+        .child(crate::tool_network_analyze::analyze_image_window(store))
+        .child(crate::tool_network_analyze::analyze_image_options_window(store))
 }
 
 /// Helper to create a standard centered NSH tool window.

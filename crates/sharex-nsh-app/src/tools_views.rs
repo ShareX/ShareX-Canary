@@ -39,6 +39,12 @@ pub enum ActiveTool {
     ImageStudio,
     DirectoryIndexer,
     MetadataViewer,
+    InspectWindow,
+    MonitorTest,
+    DisplayDiagnostics,
+    NetworkMonitor,
+    AnalyzeImage,
+    BorderlessWindow,
     SystemAndVideo,
 }
 

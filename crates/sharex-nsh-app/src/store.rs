@@ -682,9 +682,11 @@ impl AppStore {
             HotkeyType::Metadata => self.open_tool(ActiveTool::MetadataViewer),
             HotkeyType::IndexFolder => self.open_tool(ActiveTool::DirectoryIndexer),
             HotkeyType::ClipboardViewer => self.open_tool(ActiveTool::ClipboardViewer),
-            HotkeyType::InspectWindow | HotkeyType::NetworkMonitor | HotkeyType::MonitorTest => {
-                self.open_tool(ActiveTool::SystemAndVideo)
-            }
+            HotkeyType::InspectWindow => self.open_tool(ActiveTool::InspectWindow),
+            HotkeyType::NetworkMonitor => self.open_tool(ActiveTool::NetworkMonitor),
+            HotkeyType::MonitorTest => self.open_tool(ActiveTool::MonitorTest),
+            HotkeyType::BorderlessWindow => self.open_tool(ActiveTool::BorderlessWindow),
+            HotkeyType::AnalyzeImage => self.open_tool(ActiveTool::AnalyzeImage),
             HotkeyType::DisableHotkeys => self.toggle_disable_hotkeys(),
             HotkeyType::OpenMainWindow => {
                 if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {

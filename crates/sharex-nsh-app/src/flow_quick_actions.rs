@@ -2119,9 +2119,44 @@ pub fn open_print_window(store: AppStore, img: RgbaImage, preview_only: bool) {
     store.quick.print_open.set(true);
 }
 
+pub fn open_print_settings_dialog(store: AppStore) {
+    let mut img = RgbaImage::new(320, 200);
+    for (x, y, px_val) in img.enumerate_pixels_mut() {
+        let r = ((x as f32 / 320.0) * 180.0 + 40.0) as u8;
+        let g = ((y as f32 / 200.0) * 160.0 + 60.0) as u8;
+        *px_val = image::Rgba([r, g, 210, 255]);
+    }
+    open_print_window(store, img, true);
+}
+
+fn save_print_session_settings(sess: &PrintSession) {
+    let margin = sess.margin.trim().parse::<i32>().unwrap_or(5).clamp(0, 1000);
+    let auto_rotate = sess.auto_rotate;
+    let auto_scale = sess.auto_scale;
+    let allow_enlarge = sess.allow_enlarge;
+    let center_image = sess.center_image;
+    update_app_config(move |cfg| {
+        cfg.set_other("PrintSettings.Margin", serde_json::Value::from(margin));
+        cfg.set_other("PrintSettings.AutoRotateImage", serde_json::Value::Bool(auto_rotate));
+        cfg.set_other("PrintSettings.AutoScaleImage", serde_json::Value::Bool(auto_scale));
+        cfg.set_other("PrintSettings.AllowEnlargeImage", serde_json::Value::Bool(allow_enlarge));
+        cfg.set_other("PrintSettings.CenterImage", serde_json::Value::Bool(center_image));
+    });
+}
+
 fn execute_system_print(store: AppStore, sess: &PrintSession) {
+    save_print_session_settings(sess);
+    let cfg = load_app_config();
+    let show_dialog = cfg.other_bool("PrintSettings.ShowPrintDialog", true);
+    let override_printer = cfg.other_str("PrintSettings.DefaultPrinterOverride");
     if headless() {
-        store.status_line.set("Printed image (headless).".to_owned());
+        if !show_dialog && !override_printer.trim().is_empty() {
+            let title = tr(h::PrintHelper_Invalid_printer_name);
+            let msg = tr(h::PrintHelper_Invalid_printer_message).replace("{0}", override_printer.trim());
+            store.status_line.set(format!("{title}: {msg}"));
+        } else {
+            store.status_line.set("Printed image (headless).".to_owned());
+        }
         return;
     }
     let tmp = std::env::temp_dir().join(format!(
@@ -2135,17 +2170,35 @@ fn execute_system_print(store: AppStore, sess: &PrintSession) {
         return;
     }
     #[cfg(target_os = "linux")]
-    match std::process::Command::new("lpr").arg(&tmp).spawn() {
-        Ok(_) => store.status_line.set("Sent image to printer.".to_owned()),
-        Err(_) => {
-            sharex_core::shell::open_path(&tmp);
-            store
-                .status_line
-                .set("Opened image for printing.".to_owned());
+    {
+        let mut cmd = std::process::Command::new("lpr");
+        if !show_dialog && !override_printer.trim().is_empty() {
+            let exists = std::process::Command::new("lpstat")
+                .args(["-p", override_printer.trim()])
+                .output()
+                .map(|o| o.status.success())
+                .unwrap_or(false);
+            if exists {
+                cmd.args(["-P", override_printer.trim()]);
+            } else {
+                let title = tr(h::PrintHelper_Invalid_printer_name);
+                let msg = tr(h::PrintHelper_Invalid_printer_message).replace("{0}", override_printer.trim());
+                store.status_line.set(format!("{title}: {msg}"));
+            }
+        }
+        match cmd.arg(&tmp).spawn() {
+            Ok(_) => store.status_line.set("Sent image to printer.".to_owned()),
+            Err(_) => {
+                sharex_core::shell::open_path(&tmp);
+                store
+                    .status_line
+                    .set("Opened image for printing.".to_owned());
+            }
         }
     }
     #[cfg(not(target_os = "linux"))]
     {
+        let _ = (show_dialog, override_printer);
         sharex_core::shell::open_path(&tmp);
         store
             .status_line
@@ -2323,6 +2376,11 @@ pub fn print_options_window(store: AppStore) -> impl IntoElement {
                             ActionVariant::Secondary,
                             true,
                             move || {
+                                if preview_only
+                                    && let Some(cur) = q.print_slot.get_untracked()
+                                {
+                                    save_print_session_settings(&cur);
+                                }
                                 q.print_open.set(false);
                                 q.print_slot.set(None);
                             },
