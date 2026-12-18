@@ -1,7 +1,7 @@
 //! Real ShareX Settings, Hotkeys, Destinations, and Diagnostics views for Wave 4 (#2009).
 
 use nsh_core::{element::Position, geometry::px, prelude::*};
-use sharex_core::{AfterCaptureTasks, AfterUploadTasks};
+use sharex_core::{AfterCaptureTasks, AfterUploadTasks, destinations_menu::destinations_menu_model};
 use sharex_l10n::{main as m, tr};
 use sharex_nsh_ui::{ActionVariant, action_button, card, section_heading, setting_switch_row};
 
@@ -9,11 +9,6 @@ use crate::{
     capture_service,
     store::{AppStore, MainView},
 };
-
-const IMAGE_HOSTS: &[&str] = &["Imgur", "Dropbox", "Google Drive", "Amazon S3", "Custom Image Uploader"];
-const TEXT_HOSTS: &[&str] = &["Pastebin", "GitHub Gist", "Hastebin", "Custom Text Uploader"];
-const FILE_HOSTS: &[&str] = &["Dropbox", "Google Drive", "OneDrive", "Amazon S3", "FTP", "SFTP"];
-const SHORTENERS: &[&str] = &["bit.ly", "TinyURL", "is.gd", "v.gd", "Custom URL Shortener"];
 
 /// Task Settings view: After-capture & After-upload workflows + persistence.
 pub(crate) fn task_settings_view(store: AppStore) -> impl IntoElement {
@@ -139,13 +134,7 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
                                     .child(
                                         text(move || {
                                             hk.get()
-                                                .map(|h| {
-                                                    if !h.task_settings.description.is_empty() {
-                                                        h.task_settings.description
-                                                    } else {
-                                                        h.task_settings.job.name().to_owned()
-                                                    }
-                                                })
+                                                .map(|h| h.task_settings.display_name())
                                                 .unwrap_or_default()
                                         })
                                         .text_size(px(13.0))
@@ -154,7 +143,7 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
                                     .child(
                                         text(move || {
                                             hk.get()
-                                                .map(|h| format!("{:?}", h.hotkey_info.hotkey))
+                                                .map(|h| h.hotkey_info.display())
                                                 .unwrap_or_default()
                                         })
                                         .text_size(px(11.0))
@@ -162,9 +151,7 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
                                     ),
                             )
                             .child(action_button(t, "Run", ActionVariant::Secondary, move || {
-                                if let Some(h) = hk.get_untracked() {
-                                    store.run_hotkey_job(h.task_settings.job);
-                                }
+                                store.run_workflow(at.index());
                             }))
                     },
                 )
@@ -175,86 +162,21 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
         )
 }
 
-/// Destination Settings view editing real `TaskSettings` destination routes.
+/// Destination Settings view: the default task's destinations, from the same `sharex_core::destinations_menu`
+/// model as the Destinations menu (display names, enum names stored).
 pub(crate) fn destination_settings_view(store: AppStore) -> impl IntoElement {
     let t = store.theme;
-    scroll().flex_1().child(
-        view()
-            .gap_4()
-            .child(section_heading(t, tr(m::MainMenuBuilder_DestinationSettings)))
-            .child(dest_selector_card(
-                t,
-                "Image uploader",
-                IMAGE_HOSTS,
-                move || store.image_dest.get(),
-                move |host| {
-                    store.image_dest.set(host.to_owned());
-                    store.persist_config();
-                },
-            ))
-            .child(dest_selector_card(
-                t,
-                "Text uploader",
-                TEXT_HOSTS,
-                move || store.text_dest.get(),
-                move |host| {
-                    store.text_dest.set(host.to_owned());
-                    store.persist_config();
-                },
-            ))
-            .child(dest_selector_card(
-                t,
-                "File uploader",
-                FILE_HOSTS,
-                move || store.file_dest.get(),
-                move |host| {
-                    store.file_dest.set(host.to_owned());
-                    store.persist_config();
-                },
-            ))
-            .child(dest_selector_card(
-                t,
-                "URL shortener",
-                SHORTENERS,
-                move || store.shortener_dest.get(),
-                move |host| {
-                    store.shortener_dest.set(host.to_owned());
-                    store.persist_config();
-                },
-            )),
-    )
-}
-
-fn dest_selector_card(
-    t: sharex_nsh_ui::ShareXTheme,
-    title: &'static str,
-    options: &'static [&'static str],
-    current: impl Fn() -> String + Copy + 'static,
-    on_pick: impl Fn(&'static str) + Copy + 'static,
-) -> impl IntoElement {
-    let mut row = view().flex_row().flex_wrap().gap_2();
-    for &opt in options {
-        row = row.child(action_button(
-            t,
-            opt,
-            ActionVariant::Secondary,
-            move || on_pick(opt),
-        ));
+    let model = destinations_menu_model(&store.destination_task_untracked());
+    let mut page = view().gap_4().child(section_heading(t, tr(m::MainMenuBuilder_DestinationSettings)));
+    for section in model.sections {
+        let kind = section.kind;
+        page = page.child(
+            card(t)
+                .child(section_heading(t, move || crate::shell::section_header(store, kind)))
+                .child(crate::shell::destination_items(store, kind, section.items)),
+        );
     }
-    card(t)
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .child(section_heading(t, title))
-                .child(
-                    text(move || format!("Active: {}", current()))
-                        .text_size(px(12.0))
-                        .text_color(move || t.accent()),
-                ),
-        )
-        .child(row)
+    scroll().flex_1().child(page)
 }
 
 /// Live Debug & Diagnostics view for ShareX Canary (NSH).

@@ -6,6 +6,7 @@ pub mod clipboard;
 pub mod clipboard_read;
 pub mod debug_log;
 pub mod destinations;
+pub mod destinations_menu;
 pub mod drawing;
 pub mod enums;
 pub mod external_program;
