@@ -1029,4 +1029,13 @@ fn slice3_debug_log_about_transparent_capture_and_pin_windows() {
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Capture))).unwrap();
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_RegionTransparent))).unwrap();
     app.wait_for("Transparent region capture overlay open — drag to select").unwrap();
+
+    // Cancel region overlay, then open Image editor and Photo editor from Tools flyout.
+    app.press(&format!("role:button[{}]", tr(m::DebugLogWindow_Cancel))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_ImageEditor))).unwrap();
+    app.wait_for("Stroke: 4px").unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("text:{}", tr(m::MainMenuBuilder_PhotoEditor))).unwrap();
+    app.wait_for("Photo Editor open (sharex-photo-editor)").unwrap();
 }

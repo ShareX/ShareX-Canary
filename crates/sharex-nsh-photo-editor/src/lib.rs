@@ -50,6 +50,17 @@ impl PhotoSession {
         Self { doc: PhotoDocument::new(width.max(1), height.max(1)) }
     }
 
+    pub fn from_rgba(img: &RgbaImage, title: Option<&str>) -> Self {
+        let w = img.width().max(1);
+        let h = img.height().max(1);
+        let mut pm = tiny_skia::Pixmap::new(w, h)
+            .unwrap_or_else(|| tiny_skia::Pixmap::new(1, 1).expect("1x1 pixmap"));
+        for (dst, src) in pm.pixels_mut().iter_mut().zip(img.pixels()) {
+            *dst = tiny_skia::ColorU8::from_rgba(src[0], src[1], src[2], src[3]).premultiply();
+        }
+        Self { doc: sharex_photo_editor::image_io::from_bitmap(pm, title) }
+    }
+
     pub fn flatten_rgba(&self) -> RgbaImage {
         let pm = compositor::flatten(&self.doc);
         let w = pm.width();
@@ -541,5 +552,17 @@ mod tests {
         session.toggle_layer_visibility(0);
         let img = session.flatten_rgba();
         assert_eq!(img.dimensions(), (320, 180));
+    }
+
+    #[test]
+    fn photo_session_from_rgba_preserves_dimensions_and_pixels() {
+        let src = RgbaImage::from_pixel(137, 89, image::Rgba([22, 144, 211, 255]));
+        let session = PhotoSession::from_rgba(&src, Some("Captured.png"));
+        assert_eq!(session.doc.width(), 137);
+        assert_eq!(session.doc.height(), 89);
+        assert_eq!(session.doc.title, "Captured.png");
+        let flat = session.flatten_rgba();
+        assert_eq!(flat.dimensions(), (137, 89));
+        assert_eq!(flat.get_pixel(10, 10).0, [22, 144, 211, 255]);
     }
 }
