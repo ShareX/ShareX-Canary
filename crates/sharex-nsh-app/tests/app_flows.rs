@@ -1203,3 +1203,46 @@ fn slice2_system_network_diagnostics_analyze_and_print_windows() {
     app.wait_for(tr(h::PrintWindow_Heading)).unwrap();
     app.wait_for(tr(h::PrintWindow_Auto_rotate_image)).unwrap();
 }
+
+#[test]
+fn slice3_video_and_gif_tool_windows() {
+    use sharex_l10n::{main as m, tools as tl, tr};
+
+    let mut app = start_wide();
+
+    // Animated GIF maker
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_AnimatedGifMaker))).unwrap();
+    app.wait_for(tr(tl::AnimatedGifMakerWindow_Create_GIF)).unwrap();
+    app.wait_for(tr(tl::AnimatedGifMakerWindow_Loop_animation)).unwrap();
+
+    // Animated GIF trimmer
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_AnimatedGifTrimmer))).unwrap();
+    app.wait_for(tr(tl::AnimatedGifTrimmer_Open)).unwrap();
+    app.wait_for(tr(tl::AnimatedGifTrimmer_Export)).unwrap();
+
+    // Video converter
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_VideoConverter))).unwrap();
+    app.wait_for(tr(tl::VideoConverterWindow_Start_encoding)).unwrap();
+    app.wait_for(tr(tl::VideoConverterWindow_Video_encoder)).unwrap();
+
+    // Video player
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_VideoPlayer))).unwrap();
+    app.wait_for(tr(tl::VideoPlayer_Mute)).unwrap();
+    app.wait_for(tr(tl::VideoPlayer_Fullscreen)).unwrap();
+
+    // Video thumbnailer
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_VideoThumbnailer))).unwrap();
+    app.wait_for(tr(tl::VideoThumbnailerWindow_Create_thumbnails)).unwrap();
+    app.wait_for(tr(tl::VideoThumbnailerWindow_Combined_contact_sheet)).unwrap();
+
+    // Video trimmer
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_VideoTrimmer))).unwrap();
+    app.wait_for(tr(tl::VideoTrimmer_Export)).unwrap();
+    app.wait_for(tr(tl::VideoTrimmer_CopyHint)).unwrap();
+}

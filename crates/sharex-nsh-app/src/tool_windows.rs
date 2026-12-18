@@ -93,6 +93,22 @@ pub struct ToolHub {
     pub analyze_image_initial_image: Signal<Option<Arc<RgbaImage>>>,
     pub analyze_image_options_open: Signal<bool>,
     pub analyze_image_options_rev: Signal<u64>,
+    // Slice 3: video & animated GIF tools
+    pub gif_maker_open: Signal<bool>,
+    pub gif_maker_rev: Signal<u64>,
+    pub gif_trimmer_open: Signal<bool>,
+    pub gif_trimmer_rev: Signal<u64>,
+    pub gif_trimmer_initial_file: Signal<Option<PathBuf>>,
+    pub video_converter_open: Signal<bool>,
+    pub video_converter_rev: Signal<u64>,
+    pub video_player_open: Signal<bool>,
+    pub video_player_rev: Signal<u64>,
+    pub video_player_initial_file: Signal<Option<PathBuf>>,
+    pub video_thumbnailer_open: Signal<bool>,
+    pub video_thumbnailer_rev: Signal<u64>,
+    pub video_trimmer_open: Signal<bool>,
+    pub video_trimmer_rev: Signal<u64>,
+    pub video_trimmer_initial_file: Signal<Option<PathBuf>>,
 }
 
 impl ToolHub {
@@ -162,6 +178,21 @@ impl ToolHub {
             analyze_image_initial_image: signal(None),
             analyze_image_options_open: signal(false),
             analyze_image_options_rev: signal(0),
+            gif_maker_open: signal(false),
+            gif_maker_rev: signal(0),
+            gif_trimmer_open: signal(false),
+            gif_trimmer_rev: signal(0),
+            gif_trimmer_initial_file: signal(None),
+            video_converter_open: signal(false),
+            video_converter_rev: signal(0),
+            video_player_open: signal(false),
+            video_player_rev: signal(0),
+            video_player_initial_file: signal(None),
+            video_thumbnailer_open: signal(false),
+            video_thumbnailer_rev: signal(0),
+            video_trimmer_open: signal(false),
+            video_trimmer_rev: signal(0),
+            video_trimmer_initial_file: signal(None),
         }
     }
 
@@ -289,6 +320,36 @@ impl ToolHub {
                 self.analyze_image_open.set(true);
                 true
             }
+            ActiveTool::AnimatedGifMaker => {
+                self.gif_maker_rev.update(|n| *n += 1);
+                self.gif_maker_open.set(true);
+                true
+            }
+            ActiveTool::AnimatedGifTrimmer => {
+                self.gif_trimmer_rev.update(|n| *n += 1);
+                self.gif_trimmer_open.set(true);
+                true
+            }
+            ActiveTool::VideoConverter => {
+                self.video_converter_rev.update(|n| *n += 1);
+                self.video_converter_open.set(true);
+                true
+            }
+            ActiveTool::VideoPlayer => {
+                self.video_player_rev.update(|n| *n += 1);
+                self.video_player_open.set(true);
+                true
+            }
+            ActiveTool::VideoThumbnailer => {
+                self.video_thumbnailer_rev.update(|n| *n += 1);
+                self.video_thumbnailer_open.set(true);
+                true
+            }
+            ActiveTool::VideoTrimmer => {
+                self.video_trimmer_rev.update(|n| *n += 1);
+                self.video_trimmer_open.set(true);
+                true
+            }
             _ => false,
         }
     }
@@ -323,6 +384,12 @@ pub(crate) fn all_tool_windows(store: AppStore) -> impl IntoElement {
         .child(crate::tool_network_analyze::network_monitor_window(store))
         .child(crate::tool_network_analyze::analyze_image_window(store))
         .child(crate::tool_network_analyze::analyze_image_options_window(store))
+        .child(crate::tool_video_gif::animated_gif_maker_window(store))
+        .child(crate::tool_video_gif::animated_gif_trimmer_window(store))
+        .child(crate::tool_video_tools::video_converter_window(store))
+        .child(crate::tool_video_tools::video_player_window(store))
+        .child(crate::tool_video_tools::video_thumbnailer_window(store))
+        .child(crate::tool_video_tools::video_trimmer_window(store))
 }
 
 /// Helper to create a standard centered NSH tool window.

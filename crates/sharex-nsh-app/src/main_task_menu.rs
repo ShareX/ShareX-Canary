@@ -1235,14 +1235,17 @@ pub fn run_command(
             }
             store.open_tool(ActiveTool::AnalyzeImage);
         }
-        Command::TrimVideo | Command::TrimGif => {
-            store.status_line.set(format!(
-                "{}: not available in this window yet",
-                match command {
-                    Command::TrimVideo => tr(m::MainWindow_TrimVideo),
-                    _ => tr(m::MainWindow_TrimAnimatedGif),
-                }
-            ));
+        Command::TrimVideo => {
+            if let Some(p) = entries.first().and_then(|e| e.path.as_ref()) {
+                store.tools.video_trimmer_initial_file.set(Some(PathBuf::from(p)));
+            }
+            store.open_tool(ActiveTool::VideoTrimmer);
+        }
+        Command::TrimGif => {
+            if let Some(p) = entries.first().and_then(|e| e.path.as_ref()) {
+                store.tools.gif_trimmer_initial_file.set(Some(PathBuf::from(p)));
+            }
+            store.open_tool(ActiveTool::AnimatedGifTrimmer);
         }
         Command::BeautifyImage => {
             store.open_tool(ActiveTool::ImageStudio);

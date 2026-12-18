@@ -687,6 +687,10 @@ impl AppStore {
             HotkeyType::MonitorTest => self.open_tool(ActiveTool::MonitorTest),
             HotkeyType::BorderlessWindow => self.open_tool(ActiveTool::BorderlessWindow),
             HotkeyType::AnalyzeImage => self.open_tool(ActiveTool::AnalyzeImage),
+            HotkeyType::AnimatedGifTrimmer => self.open_tool(ActiveTool::AnimatedGifTrimmer),
+            HotkeyType::VideoConverter => self.open_tool(ActiveTool::VideoConverter),
+            HotkeyType::VideoThumbnailer => self.open_tool(ActiveTool::VideoThumbnailer),
+            HotkeyType::VideoTrimmer => self.open_tool(ActiveTool::VideoTrimmer),
             HotkeyType::DisableHotkeys => self.toggle_disable_hotkeys(),
             HotkeyType::OpenMainWindow => {
                 if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
