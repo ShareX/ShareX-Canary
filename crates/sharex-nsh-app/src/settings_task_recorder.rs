@@ -1095,6 +1095,10 @@ fn ffmpeg_options_content(
                         .gap_2()
                         .child(labelled(t, Some(sc::FFmpegOptionsWindow_Preset), preset_chips))
                         .child(when(
+                            move || opts.with(|o| o.x264_preset.index() < FFmpegPreset::fast.index()),
+                            move || hint_text(t, || tr(sc::FFmpegOptionsWindow_Faster_presets_hint).to_owned()),
+                        ))
+                        .child(when(
                             move || opts.with(|o| o.x264_preset.index() > FFmpegPreset::fast.index()),
                             move || hint_text(t, || tr(sc::FFmpegOptionsWindow_Slow_presets_warning).to_owned()),
                         ))

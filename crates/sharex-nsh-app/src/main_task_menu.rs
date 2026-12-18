@@ -1248,7 +1248,8 @@ pub fn run_command(
             store.open_tool(ActiveTool::AnimatedGifTrimmer);
         }
         Command::BeautifyImage => {
-            store.open_tool(ActiveTool::ImageStudio);
+            let path = entries.first().and_then(|e| e.path.as_ref()).map(PathBuf::from);
+            store.open_editor_beautifier(path);
         }
         Command::DeleteItem => {
             store.remove_tasks(&ids);

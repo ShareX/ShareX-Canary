@@ -109,6 +109,7 @@ image_editor:
   EditorView_FailedToDownloadImageFormat: "הורדת התמונה נכשלה: {0}"
   EditorView_FailedToLoadImageFileFormat: "טעינת קובץ התמונה נכשלה.\n{0}"
   EditorView_FailedToLoadImageFromClipboard: "טעינת התמונה מלוח העריכה נכשלה."
+  EditorView_FailedToSaveImageFormat: "שמירת התמונה נכשלה: {0}"
   EditorView_FileNoLongerExistsFormat: "הקובץ אינו קיים עוד.\n{0}"
   EditorView_Flatten: "שיטוח"
   EditorView_Margin: "שוליים"

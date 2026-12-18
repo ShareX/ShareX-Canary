@@ -109,6 +109,7 @@ image_editor:
   EditorView_FailedToDownloadImageFormat: "Imaginea nu a putut fi descărcată: {0}"
   EditorView_FailedToLoadImageFileFormat: "Fișierul imagine nu a putut fi încărcat.\n{0}"
   EditorView_FailedToLoadImageFromClipboard: "Imaginea nu a putut fi încărcată din clipboard."
+  EditorView_FailedToSaveImageFormat: "Imaginea nu a putut fi salvată: {0}"
   EditorView_FileNoLongerExistsFormat: "Fișierul nu mai există.\n{0}"
   EditorView_Flatten: "Aplatizare"
   EditorView_Margin: "Margine"

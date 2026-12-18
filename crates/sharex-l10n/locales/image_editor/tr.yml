@@ -109,6 +109,7 @@ image_editor:
   EditorView_FailedToDownloadImageFormat: "Görüntü indirilemedi: {0}"
   EditorView_FailedToLoadImageFileFormat: "Görüntü dosyası yüklenemedi.\n{0}"
   EditorView_FailedToLoadImageFromClipboard: "Panodan görüntü yüklenemedi."
+  EditorView_FailedToSaveImageFormat: "Görüntü kaydedilemedi: {0}"
   EditorView_FileNoLongerExistsFormat: "Dosya artık mevcut değil.\n{0}"
   EditorView_Flatten: "Düzleştir"
   EditorView_Margin: "Kenar boşluğu"

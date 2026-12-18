@@ -109,6 +109,7 @@ image_editor:
   EditorView_FailedToDownloadImageFormat: "छवि डाउनलोड करने में विफल: {0}"
   EditorView_FailedToLoadImageFileFormat: "छवि फ़ाइल लोड करने में विफल।\n{0}"
   EditorView_FailedToLoadImageFromClipboard: "क्लिपबोर्ड से छवि लोड करने में विफल।"
+  EditorView_FailedToSaveImageFormat: "छवि सहेजने में विफल: {0}"
   EditorView_FileNoLongerExistsFormat: "फ़ाइल अब मौजूद नहीं है।\n{0}"
   EditorView_Flatten: "समतल करें"
   EditorView_Margin: "हाशिया"

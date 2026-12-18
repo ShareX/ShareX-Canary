@@ -396,8 +396,12 @@ fn application_settings_pages_show_localized_rows_not_two_switches() {
     // General is the first page.
     assert!(app.shows(tr(m::ApplicationSettingsWindow_ShowTrayIcon)));
     assert!(app.shows(tr(m::ApplicationSettingsWindow_AutomaticallyCheckForUpdates)));
-    // The update channel is a localized enum, not its names.
-    assert!(app.shows(sharex_core::text::enum_description("UpdateChannel", "PreRelease")));
+    // The update channel is a localized dropdown, not a button strip.
+    app.press(&format!("role:combobox[{}]", tr(m::ApplicationSettingsWindow_UpdateChannelLabel)))
+        .unwrap();
+    app.wait_for(sharex_core::text::enum_description("UpdateChannel", "PreRelease"))
+        .unwrap();
+    app.press_key("escape").unwrap();
     for (tab, row) in [
         (m::ApplicationSettingsWindow_Theme, m::ApplicationSettingsWindow_FollowSystemTheme),
         (m::ApplicationSettingsWindow_Paths, m::ApplicationSettingsWindow_UseCustomScreenshotsFolder),
@@ -409,6 +413,10 @@ fn application_settings_pages_show_localized_rows_not_two_switches() {
         press_app_tab(&mut app, tab);
         app.wait_for(tr(row)).unwrap();
     }
+    // Settings search box filters matching pages/rows.
+    app.type_text(sharex_nsh_ui::settings_search_placeholder(), "proxy port")
+        .unwrap();
+    app.wait_for(tr(m::ApplicationSettingsWindow_PortLabel)).unwrap();
 }
 
 #[test]
@@ -1033,13 +1041,17 @@ fn slice3_debug_log_about_transparent_capture_and_pin_windows() {
     // Capture flyout -> Region (Transparent) enters transparent region selection overlay.
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Capture))).unwrap();
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_RegionTransparent))).unwrap();
-    app.wait_for("Transparent region capture overlay open — drag to select").unwrap();
+    app.wait_for(tr(m::MainMenuBuilder_RegionTransparent)).unwrap();
 
     // Cancel region overlay, then open Image editor and Photo editor from Tools flyout.
     app.press(&format!("role:button[{}]", tr(m::DebugLogWindow_Cancel))).unwrap();
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_ImageEditor))).unwrap();
-    app.wait_for("Stroke: 4px").unwrap();
+    // Tools > Image Editor opens the editor with its Start Screen over it, as in the GPUI app.
+    app.wait_for(tr(sharex_l10n::image_editor::StartScreenDialogView_Title)).unwrap();
+    app.wait_for("4 px").unwrap();
+    app.wait_for("100 %").unwrap();
+    app.press(&format!("role:button[{}]", tr(sharex_l10n::image_editor::StartScreenDialogView_Exit))).unwrap();
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
     app.press(&format!("text:{}", tr(m::MainMenuBuilder_PhotoEditor))).unwrap();
     app.wait_for("Photo Editor open (sharex-photo-editor)").unwrap();
@@ -1288,4 +1300,157 @@ fn slice4_screen_and_remote_storage_tool_windows() {
         app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_MouseHighlighter))).unwrap();
         app.wait_for(tr(tl::MouseHighlighter_Mode)).unwrap();
     }
+}
+
+#[test]
+fn image_editor_controls_and_persistence() {
+    use sharex_l10n::{image_editor as ie, main as m, tr};
+
+    let mut app = start_wide();
+
+    // Open Image Beautifier from Tools flyout -> opens Image Editor with Background panel open.
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_ImageBeautifier))).unwrap();
+    app.wait_for(tr(ie::EditorView_Margin)).unwrap();
+    app.wait_for(tr(ie::EditorView_ShadowRadius)).unwrap();
+
+    // Toggle Effects Browser panel and verify categories & search placeholder load.
+    app.press("role:button[/Favorite image effects/]")
+        .unwrap();
+    app.wait_for("text:/^Favorites \\(/").unwrap();
+    app.wait_for(tr(ie::EffectBrowserPanel_FavoritesHint)).unwrap();
+
+    // Apply a one-click effect to close the browser and verify toast, then open Toolbar Customization.
+    app.press("role:button[Invert]").unwrap();
+    app.wait_for(tr(ie::MainViewModel_ImageEffectApplied)).unwrap();
+
+    // Open Toolbar Customization modal and verify reset button is reachable.
+    app.press(&format!("role:button[{}]", tr(ie::ToolbarCustomizationDialogView_CustomizeToolbar))).unwrap();
+    app.wait_for(tr(ie::ToolbarCustomizationDialogView_Resettoolbartodefault)).unwrap();
+}
+
+#[test]
+fn history_and_stats_controls_and_persistence() {
+    use sharex_l10n::{history as h, main as m, tr};
+
+    let mut app = start_wide();
+
+    // Open History view -> verify toolbar, preview, columns, and Advanced filters.
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_History))).unwrap();
+    app.wait_for(tr(h::HistoryWindows_Advanced)).unwrap();
+    app.wait_for(tr(h::HistoryWindow_ResetColumns)).unwrap();
+    app.wait_for(tr(h::HistoryWindows_Select_an_item_to_preview)).unwrap();
+
+    // Open Advanced filters bar and check fields.
+    app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Advanced))).unwrap();
+    app.wait_for(tr(h::HistoryWindows_Advanced_filters)).unwrap();
+    app.wait_for(tr(h::HistoryWindows_All_types)).unwrap();
+    app.wait_for(tr(h::HistoryWindows_All_hosts)).unwrap();
+
+    // Open History Settings modal and toggle preview below list, then close.
+    app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Settings))).unwrap();
+    app.wait_for(tr(h::HistoryWindows_History_settings)).unwrap();
+    app.wait_for(tr(h::HistoryWindows_Show_preview_below_list)).unwrap();
+    app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Done))).unwrap();
+
+    // Open Import folder modal then cancel.
+    app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Import))).unwrap();
+    app.wait_for(tr(h::HistoryWindows_Import_folder)).unwrap();
+    app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Cancel))).unwrap();
+
+    // Switch to Image History and check Image History settings.
+    app.press(&format!("role:button[{}]", tr(h::HistoryWindows_ShareX_Image_History))).unwrap();
+    app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Settings))).unwrap();
+    app.wait_for(tr(h::HistoryWindows_Image_history_settings)).unwrap();
+    app.wait_for(tr(h::HistoryWindows_Thumbnail_width)).unwrap();
+    app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Done))).unwrap();
+
+    // Navigate to Stats tab and check Share button + sections (even with empty history).
+    app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Stats))).unwrap();
+    app.wait_for(tr(h::StatsWindow_Stats)).unwrap();
+    app.wait_for(tr(h::StatsWindow_Share)).unwrap();
+}
+
+#[test]
+fn region_and_select_region_flow() {
+    use sharex_l10n::{main as m, screen_capture as sc, tr};
+
+    let mut app = start_wide();
+
+    // Open Task settings -> Capture -> Preconfigured region -> SelectRegion button.
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_TaskSettings))).unwrap();
+    app.press(&format!("role:button[{}] >> nth=1", tr(m::TaskSettingsWindow_Capture))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_SelectRegionWithEllipsis))).unwrap();
+    app.wait_for(tr(sc::RegionCaptureWindow_RectangleRegion)).unwrap();
+    app.press("role:button[Fullscreen]").unwrap();
+
+    // Open Capture -> Capture region overlay with full toolbar & HUD.
+    app.press(&format!("role:button[{}] >> nth=0", tr(m::MainMenuBuilder_Capture))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Region))).unwrap();
+    app.wait_for(tr(sc::RegionCaptureWindow_RectangleRegion)).unwrap();
+    app.press("role:button[Cancel]").unwrap();
+    assert!(!app.shows(tr(sc::RegionCaptureWindow_RectangleRegion)));
+
+    // Open Capture -> Capture region again and verify Escape closes the overlay.
+    app.press(&format!("role:button[{}] >> nth=0", tr(m::MainMenuBuilder_Capture))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Region))).unwrap();
+    app.wait_for(tr(sc::RegionCaptureWindow_RectangleRegion)).unwrap();
+    app.press_key("escape").unwrap();
+    assert!(!app.shows(tr(sc::RegionCaptureWindow_RectangleRegion)));
+}
+
+#[test]
+fn screen_recording_and_deferred_controls_flow() {
+    use sharex_l10n::{main as m, screen_capture as sc, tr};
+
+    let mut app = start_wide();
+
+    // 1. Open Capture -> Screen recording... setup bar (Cancel button visible, no stray Off label).
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Capture))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_ScreenRecording))).unwrap();
+    app.wait_for(&format!("role:button[{}]", tr(m::TaskSettingsWindow_Cancel))).unwrap();
+    assert!(!app.shows(tr(m::ScreenRecorderBar_Off)));
+
+    // Open Setup Bar -> Options -> Bar tab, toggle Show recording button labels so Record/System audio text appear.
+    app.press(&format!("role:button[{}]", tr(m::ScreenRecorderBar_Options))).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_Recording)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::ScreenRecorderBar_Bar))).unwrap();
+    app.wait_for(tr(m::ScreenRecorderBar_ShowBeforeRecording)).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_ShowRecordingTimer)).unwrap();
+    app.press(&format!("role:switch[{}]", tr(m::TaskSettingsWindow_ShowRecordingButtonLabels))).unwrap();
+    app.wait_for(tr(m::ScreenRecorderBar_Record)).unwrap();
+    app.wait_for(tr(m::ScreenRecorderBar_SystemAudio)).unwrap();
+
+    // Start recording from Setup Bar -> opens ScreenRecordWindow with Stop/Pause/Restart/Abort.
+    app.press(&format!("role:button[{}]", tr(m::ScreenRecorderBar_Record))).unwrap();
+    app.wait_for(tr(sc::ScreenRecordForm_Stop)).unwrap();
+    app.wait_for(tr(sc::ScreenRecordForm_StartRecording_Click_tray_icon_to_stop_recording_)).unwrap();
+    app.press(&format!("role:button[{}]", tr(sc::ScreenRecordWindow_Pause))).unwrap();
+    app.wait_for(tr(sc::Resume)).unwrap();
+    app.press(&format!("role:button[{}]", tr(sc::ScreenRecordWindow_Abort))).unwrap();
+
+    // 2. Application settings -> Edit quick task menu... now opens QuickTaskMenuEditorWindow.
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_ApplicationSettings))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_EditQuickTaskMenu))).unwrap();
+    app.wait_for(tr(m::QuickTaskMenuEditorWindow_Add)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::QuickTaskMenuEditorWindow_Close))).unwrap();
+
+    // 3. Task settings -> Screen recorder -> FFmpeg preset shows Faster_presets_hint when faster than fast.
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_TaskSettings))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_ScreenRecorder))).unwrap();
+    let native = tr(m::TaskSettingsWindow_NativeRecorderEnabled);
+    if app.shows(tr(m::TaskSettingsWindow_FFmpegRecorderOnly)) {
+        app.press(&format!("role:switch[{native}]")).unwrap();
+    }
+    app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_ScreenRecordingOptionsWithEllipsis))).unwrap();
+    app.press(&format!("role:button[{}]", tr(sc::FFmpegOptionsWindow_Video))).unwrap();
+    app.press(&format!("role:button[{}]", tr(sc::FFmpegOptionsWindow_Preset_ultra_fast))).unwrap();
+    app.wait_for(tr(sc::FFmpegOptionsWindow_Faster_presets_hint)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::HotkeySettingsWindow_Close))).unwrap();
+
+    // 4. Destination routes: empty File type routes shows NoCompatibleInstances when no instances exist.
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_DestinationSettings))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_EditRoutes))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::DestinationRoutesWindow_FileTypeRoutes))).unwrap();
+    app.wait_for(tr(m::DestinationRoutesWindow_NoCompatibleInstances)).unwrap();
 }

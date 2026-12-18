@@ -109,6 +109,7 @@ image_editor:
   EditorView_FailedToDownloadImageFormat: "Nem sikerült letölteni a képet: {0}"
   EditorView_FailedToLoadImageFileFormat: "Nem sikerült betölteni a képfájlt.\n{0}"
   EditorView_FailedToLoadImageFromClipboard: "Nem sikerült betölteni a képet a vágólapról."
+  EditorView_FailedToSaveImageFormat: "A kép mentése nem sikerült: {0}"
   EditorView_FileNoLongerExistsFormat: "A fájl már nem létezik.\n{0}"
   EditorView_Flatten: "Lapítás"
   EditorView_Margin: "Margó"

@@ -109,6 +109,7 @@ image_editor:
   EditorView_FailedToDownloadImageFormat: "Nie udało się pobrać obrazu: {0}"
   EditorView_FailedToLoadImageFileFormat: "Nie udało się wczytać pliku obrazu.\n{0}"
   EditorView_FailedToLoadImageFromClipboard: "Nie udało się wczytać obrazu ze schowka."
+  EditorView_FailedToSaveImageFormat: "Nie udało się zapisać obrazu: {0}"
   EditorView_FileNoLongerExistsFormat: "Plik już nie istnieje.\n{0}"
   EditorView_Flatten: "Spłaszcz"
   EditorView_Margin: "Margines"

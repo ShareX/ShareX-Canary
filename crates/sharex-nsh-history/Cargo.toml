@@ -5,9 +5,21 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+cosmic-text = "0.19"
+image.workspace = true
+log.workspace = true
 nsh-base.workspace = true
 nsh-core.workspace = true
+sharex-core.workspace = true
 sharex-history.workspace = true
 sharex-icons.workspace = true
 sharex-l10n.workspace = true
 sharex-nsh-ui.workspace = true
+sharex-theme.workspace = true
+tiny-skia.workspace = true
+
+[dev-dependencies]
+nsh-engine.workspace = true
+nsh-testing.workspace = true

@@ -109,6 +109,7 @@ image_editor:
   EditorView_FailedToDownloadImageFormat: "Kan afbeelding niet downloaden: {0}"
   EditorView_FailedToLoadImageFileFormat: "Kan het afbeeldingsbestand niet laden.\n{0}"
   EditorView_FailedToLoadImageFromClipboard: "Kan afbeelding niet laden vanaf het klembord."
+  EditorView_FailedToSaveImageFormat: "De afbeelding kon niet worden opgeslagen: {0}"
   EditorView_FileNoLongerExistsFormat: "Het bestand bestaat niet meer.\n{0}"
   EditorView_Flatten: "Samenvoegen"
   EditorView_Margin: "Marge"

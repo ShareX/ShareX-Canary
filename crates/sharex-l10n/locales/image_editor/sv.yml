@@ -109,6 +109,7 @@ image_editor:
   EditorView_FailedToDownloadImageFormat: "Det gick inte att hämta bilden: {0}"
   EditorView_FailedToLoadImageFileFormat: "Det gick inte att läsa in bildfilen.\n{0}"
   EditorView_FailedToLoadImageFromClipboard: "Det gick inte att läsa in bilden från Urklipp."
+  EditorView_FailedToSaveImageFormat: "Det gick inte att spara bilden: {0}"
   EditorView_FileNoLongerExistsFormat: "Filen finns inte längre.\n{0}"
   EditorView_Flatten: "Platta ut"
   EditorView_Margin: "Marginal"

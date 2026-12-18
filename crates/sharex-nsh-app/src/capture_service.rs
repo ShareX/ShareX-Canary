@@ -146,3 +146,29 @@ pub fn delete_history_item(id: i64) {
         let _ = store.delete(&[id]);
     }
 }
+
+/// Appends new imported items to `History.db`, returning them with assigned row IDs.
+pub fn append_history_items(items: &mut [HistoryItem]) {
+    let db_path = history_db_path();
+    if let Some(parent) = db_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(mut store) = History::open(&db_path) {
+        let _ = store.append(items);
+    }
+}
+
+/// Deletes `ids` from `History.db` (and optionally removes their files on disk).
+pub fn delete_history_items_with_files(ids: &[i64], paths: &[String], delete_files: bool) {
+    if delete_files {
+        for p in paths {
+            if !p.trim().is_empty() {
+                let _ = std::fs::remove_file(p);
+            }
+        }
+    }
+    let db_path = history_db_path();
+    if let Ok(mut store) = History::open(&db_path) {
+        let _ = store.delete(ids);
+    }
+}

@@ -109,6 +109,7 @@ image_editor:
   EditorView_FailedToDownloadImageFormat: "No se pudo descargar la imagen: {0}"
   EditorView_FailedToLoadImageFileFormat: "No se pudo cargar el archivo de imagen.\n{0}"
   EditorView_FailedToLoadImageFromClipboard: "No se pudo cargar la imagen desde el portapapeles."
+  EditorView_FailedToSaveImageFormat: "No se pudo guardar la imagen: {0}"
   EditorView_FileNoLongerExistsFormat: "El archivo ya no existe.\n{0}"
   EditorView_Flatten: "Acoplar"
   EditorView_Margin: "Margen"

@@ -1,10 +1,11 @@
 //! Styled ShareX controls built on `nsh-base` and exact `ShareXTheme` (`sharex-theme::Palette`).
 
 use nsh_base::{
-    ColorChannel, ColorPickerEvent, ColorSpace, SliderValue, button, color_area, color_picker,
-    color_slider, color_swatch, input, slider, switch,
+    ColorChannel, ColorPickerEvent, ColorSpace, SelectEntry, SelectItem, SelectValue, SliderValue,
+    button, color_area, color_picker, color_slider, color_swatch, input, select, slider, switch,
 };
 use nsh_core::prelude::*;
+use std::rc::Rc;
 
 use crate::{Rgba8Ext, ShareXTheme};
 
@@ -527,4 +528,348 @@ pub fn color_picker_panel(
                 )
                 .child(swatches),
         )
+}
+
+/// Formats a shortcut label for the host OS (`Cmd+` on macOS, `Ctrl+` elsewhere).
+pub fn shortcut_text(text: &str) -> std::borrow::Cow<'_, str> {
+    if cfg!(target_os = "macos") && text.contains("Ctrl") {
+        std::borrow::Cow::Owned(text.replace("Ctrl+", "Cmd+").replace("Ctrl + ", "Cmd + "))
+    } else {
+        std::borrow::Cow::Borrowed(text)
+    }
+}
+
+/// Localized labels for standard edit menu actions (`sharex-ui/src/edit_menu.rs`).
+pub fn edit_menu_labels() -> (&'static str, [&'static str; 6]) {
+    use sharex_l10n::{main as m, photo_editor as pe, tr};
+    (
+        tr(m::MainMenuBuilder_EditTools),
+        [
+            tr(pe::EditorCommands_Undo),
+            tr(pe::EditorCommands_Redo),
+            tr(pe::EditorCommands_Cut),
+            tr(pe::EditorCommands_Copy),
+            tr(pe::EditorCommands_Paste),
+            tr(pe::EditorCommands_SelectAll),
+        ],
+    )
+}
+
+/// Localized labels for standard message box buttons and missing-file message (`sharex-ui/src/message_box.rs`).
+pub fn message_box_labels() -> [&'static str; 10] {
+    use sharex_l10n::{helpers as h, tr, ui as mb};
+    [
+        tr(mb::MessageBox_OK),
+        tr(mb::MessageBox_Cancel),
+        tr(mb::MessageBox_Abort),
+        tr(mb::MessageBox_Retry),
+        tr(mb::MessageBox_Ignore),
+        tr(mb::MessageBox_Yes),
+        tr(mb::MessageBox_No),
+        tr(mb::MessageBox_Try_again),
+        tr(mb::MessageBox_Continue),
+        tr(h::Helpers_OpenFile_File_not_exist_),
+    ]
+}
+
+/// Localized titles for open/save file & folder dialogs (`sharex-ui/src/sys/linux_open.rs`, `linux_save.rs`).
+pub fn file_dialog_titles() -> (&'static str, &'static str, &'static str) {
+    use sharex_l10n::{tr, ui};
+    (
+        tr(ui::FileDialog_Open_file),
+        tr(ui::FileDialog_Open_folder),
+        tr(ui::FileDialog_Save_file),
+    )
+}
+
+/// Localized filter name for image file dialogs (`sharex-ui/src/open_dialog.rs`).
+pub fn image_file_filter_label() -> &'static str {
+    sharex_l10n::tr(sharex_l10n::helpers::ImageHelpers_Image_files)
+}
+
+/// Localized placeholder for settings search (`sharex-ui/src/settings.rs`).
+pub fn settings_search_placeholder() -> &'static str {
+    sharex_l10n::tr(sharex_l10n::ui::SettingsNavigation_Search_settings)
+}
+
+/// Localized Accept/Dismiss accessible labels for date/calendar pickers (`sharex-ui/src/date_picker.rs`).
+pub fn date_picker_labels() -> (&'static str, &'static str) {
+    use sharex_l10n::{main as m, tr};
+    (tr(m::AccessibleName_Accept), tr(m::AccessibleName_Dismiss))
+}
+
+/// Color picker panel with hex `#RRGGBB` input, presets, and optional "Pick color from screen" action.
+pub fn color_picker_panel_with_screen(
+    t: ShareXTheme,
+    current: impl Fn() -> sharex_theme::Rgba8 + Copy + 'static,
+    presets: &'static [sharex_theme::Rgba8],
+    on_pick: impl Fn(sharex_theme::Rgba8) + Copy + 'static,
+    on_screen_pick: Option<impl Fn() + 'static>,
+) -> impl IntoElement {
+    let mut swatches = view().flex_row().flex_wrap().gap_1();
+    for &preset in presets {
+        swatches = swatches.child(
+            button()
+                .on_press(move || on_pick(preset))
+                .accessibility_label(format!("#{:02X}{:02X}{:02X}", preset.r, preset.g, preset.b))
+                .w(px(22.0))
+                .h(px(22.0))
+                .rounded(px(4.0))
+                .bg(preset.to_hsla())
+                .border_1()
+                .border_color(move || t.control_border()),
+        );
+    }
+    let hex_row = view()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .child(
+            input()
+                .value(move || {
+                    let c = current();
+                    if c.a == 0xFF {
+                        format!("#{:02X}{:02X}{:02X}", c.r, c.g, c.b)
+                    } else {
+                        format!("#{:02X}{:02X}{:02X}{:02X}", c.r, c.g, c.b, c.a)
+                    }
+                })
+                .on_change(move |raw: &str| {
+                    if let Some(parsed) = parse_hex_rgba(raw) {
+                        on_pick(parsed);
+                    }
+                })
+                .w(px(110.0))
+                .h(px(28.0))
+                .px_2()
+                .rounded(px(4.0))
+                .bg(move || t.control_bg())
+                .border_1()
+                .border_color(move || t.control_border())
+                .text_size(px(12.0))
+                .text_color(move || t.text()),
+        )
+        .children(on_screen_pick.map(|cb| {
+            button()
+                .on_press(cb)
+                .accessibility_label(sharex_l10n::tr(
+                    sharex_l10n::image_editor::ColorPickerPanel_Pickcolorfromscreen,
+                ))
+                .flex_row()
+                .items_center()
+                .gap_1()
+                .h(px(28.0))
+                .px_2()
+                .rounded(px(4.0))
+                .bg(move || t.control_bg())
+                .border_1()
+                .border_color(move || t.control_border())
+                .tooltip(text(sharex_l10n::tr(
+                    sharex_l10n::image_editor::ColorPickerPanel_Pickcolorfromscreen,
+                )))
+                .child(view().text_color(move || t.text()).child(crate::icon(sharex_icons::app::SCREEN_COLOR_PICKER, 14.0)))
+        }));
+
+    color_picker()
+        .value(move || Some(current().to_hsla()))
+        .on_change(move |e: &ColorPickerEvent| {
+            if let ColorPickerEvent::Change(hsla, _) = e {
+                let rgb = hsla.to_rgb();
+                let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+                on_pick(sharex_theme::Rgba8 {
+                    r: byte(rgb.r),
+                    g: byte(rgb.g),
+                    b: byte(rgb.b),
+                    a: (hsla.a.clamp(0.0, 1.0) * 255.0).round() as u8,
+                });
+            }
+        })
+        .child(
+            view()
+                .gap_2()
+                .p_3()
+                .rounded(px(6.0))
+                .bg(move || t.bg_popup())
+                .border_1()
+                .border_color(move || t.border())
+                .child(
+                    color_area()
+                        .w(px(220.0))
+                        .h(px(140.0))
+                        .panel_class("rounded-md")
+                        .thumb_class("size-4 rounded-full border-2 border-white"),
+                )
+                .child(
+                    color_slider()
+                        .color_space(ColorSpace::Hsb)
+                        .channel(ColorChannel::Hue)
+                        .w(px(220.0))
+                        .h(px(24.0))
+                        .track_class("h-3 rounded-full")
+                        .thumb_class("size-4 rounded-full border-2 border-white"),
+                )
+                .child(hex_row)
+                .child(swatches),
+        )
+}
+
+fn parse_hex_rgba(raw: &str) -> Option<sharex_theme::Rgba8> {
+    let s = raw.trim().strip_prefix('#').unwrap_or(raw.trim());
+    match s.len() {
+        6 => {
+            let r = u8::from_str_radix(&s[0..2], 16).ok()?;
+            let g = u8::from_str_radix(&s[2..4], 16).ok()?;
+            let b = u8::from_str_radix(&s[4..6], 16).ok()?;
+            Some(sharex_theme::Rgba8 { r, g, b, a: 0xFF })
+        }
+        8 => {
+            let r = u8::from_str_radix(&s[0..2], 16).ok()?;
+            let g = u8::from_str_radix(&s[2..4], 16).ok()?;
+            let b = u8::from_str_radix(&s[4..6], 16).ok()?;
+            let a = u8::from_str_radix(&s[6..8], 16).ok()?;
+            Some(sharex_theme::Rgba8 { r, g, b, a })
+        }
+        _ => None,
+    }
+}
+
+/// Themed ShareX dropdown combo box wrapping `nsh_base::select`.
+///
+/// Each choice is `(value_id, display_label)`. The trigger shows the currently selected item's
+/// label (or fallback) and a downward chevron, opening a themed scrollable popover menu.
+pub fn dropdown(
+    t: ShareXTheme,
+    label: impl Into<SharedString>,
+    items: Vec<(String, String)>,
+    current: impl Fn() -> String + 'static,
+    on_select: impl Fn(&str) + 'static,
+) -> impl IntoElement {
+    let label_shared: SharedString = label.into();
+    let current = Rc::new(current);
+    let current_trig = current.clone();
+    let current_val = current.clone();
+    let items_trig = items.clone();
+    let select_items: Vec<SelectItem> = items
+        .into_iter()
+        .map(|(value, title)| SelectItem::new(value, title))
+        .collect();
+    let on_select = Rc::new(on_select);
+
+    select()
+        .accessibility_label(label_shared)
+        .items(select_items)
+        .value(move || SelectValue::from(current_val()))
+        .popup_style(move |s| {
+            s.bg(t.bg_popup())
+                .border_1()
+                .border_color(t.border())
+                .rounded(px(6.0))
+                .p_1()
+                .max_h(px(280.0))
+        })
+        .trigger(
+            view()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .h(px(32.0))
+                .min_w(px(190.0))
+                .max_w(px(320.0))
+                .px_3()
+                .rounded(px(4.0))
+                .bg(move || t.control_bg())
+                .border_1()
+                .border_color(move || t.control_border())
+                .child(
+                    text(move || {
+                        let cur = current_trig();
+                        items_trig
+                            .iter()
+                            .find(|(v, _)| *v == cur)
+                            .map(|(_, l)| l.clone())
+                            .unwrap_or(cur)
+                    })
+                    .text_size(px(13.0))
+                    .text_color(move || t.text())
+                    .flex_1(),
+                )
+                .child(
+                    view()
+                        .text_color(move || t.text_secondary())
+                        .child(crate::icon(sharex_icons::app::CHEVRON_DOWN, 14.0)),
+                ),
+        )
+        .render_item(move |e: &SelectEntry| {
+            let val_bg = e.value.clone();
+            let val_fg = e.value.clone();
+            let cur_bg = current.clone();
+            let cur_fg = current.clone();
+            view()
+                .w_full()
+                .px_2()
+                .py_1()
+                .rounded(px(4.0))
+                .bg(move || {
+                    if cur_bg() == val_bg.as_ref() {
+                        t.accent()
+                    } else {
+                        Hsla::transparent_black()
+                    }
+                })
+                .child(
+                    text(e.title.clone())
+                        .text_size(px(13.0))
+                        .text_color(move || {
+                            if cur_fg() == val_fg.as_ref() {
+                                t.accent_fg()
+                            } else {
+                                t.text()
+                            }
+                        }),
+                )
+        })
+        .on_change(move |v: &Option<SharedString>| {
+            if let Some(val) = v.as_deref() {
+                on_select(val);
+            }
+        })
+}
+
+/// Settings row with a title on the left and a [`dropdown`] combo box on the right.
+pub fn setting_select_row(
+    t: ShareXTheme,
+    title: impl IntoReactive<SharedString> + 'static,
+    accessibility_label: impl Into<SharedString>,
+    items: Vec<(String, String)>,
+    current: impl Fn() -> String + 'static,
+    on_select: impl Fn(&str) + 'static,
+) -> impl IntoElement {
+    view()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap_4()
+        .min_h(px(34.0))
+        .child(
+            text(title)
+                .text_size(px(13.0))
+                .text_color(move || t.text())
+                .flex_1(),
+        )
+        .child(dropdown(t, accessibility_label, items, current, on_select))
+}
+
+#[cfg(test)]
+mod dropdown_tests {
+    use sharex_icons::IconPack;
+
+    #[test]
+    fn legacy_uninverted_icon_source_differs_from_modern() {
+        let modern = sharex_icons::svg_source(sharex_icons::app::CAMERA, IconPack::Modern, false);
+        let legacy = sharex_icons::svg_source(sharex_icons::app::CAMERA, IconPack::Legacy, false);
+        assert!(modern.is_some());
+        assert!(legacy.is_some());
+        assert_ne!(modern, legacy);
+    }
 }
