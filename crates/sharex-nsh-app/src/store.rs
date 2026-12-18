@@ -227,6 +227,7 @@ pub struct AppStore {
     pub update_ready_version: Signal<Option<String>>,
     pub flow: crate::flow_capture_upload::FlowHub,
     pub quick: crate::flow_quick_actions::QuickHub,
+    pub tools: crate::tool_windows::ToolHub,
 }
 
 impl AppStore {
@@ -399,6 +400,7 @@ impl AppStore {
             update_ready_version: signal(None),
             flow: crate::flow_capture_upload::FlowHub::new(),
             quick,
+            tools: crate::tool_windows::ToolHub::new(),
         }
     }
 
@@ -1169,6 +1171,9 @@ impl AppStore {
     pub fn open_tool(&self, tool: ActiveTool) {
         self.active_flyout.set(None);
         self.active_tool.set(tool);
+        if self.tools.open_window(tool) {
+            return;
+        }
         self.main_view.set(MainView::Tools);
     }
 

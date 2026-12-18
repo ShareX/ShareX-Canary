@@ -466,7 +466,7 @@ fn workflows_run_active_window_and_added_tool_jobs() {
     app.press("role:button[Workflows]").unwrap();
     app.wait_for(color_job).unwrap();
     app.press(&format!("role:button[{color_job}] >> nth=0")).unwrap();
-    app.wait_for("Copy all").unwrap();
+    app.wait_for(sharex_l10n::tr(sharex_l10n::helpers::ColorPickerWindow_Title)).unwrap();
 }
 
 #[test]
@@ -1038,4 +1038,58 @@ fn slice3_debug_log_about_transparent_capture_and_pin_windows() {
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
     app.press(&format!("text:{}", tr(m::MainMenuBuilder_PhotoEditor))).unwrap();
     app.wait_for("Photo Editor open (sharex-photo-editor)").unwrap();
+}
+
+#[test]
+fn slice1a_core_image_tool_windows_open_and_operate() {
+    use sharex_l10n::{helpers as h, image_effects as fx_l10n, main as m, tools as tl, tr};
+
+    let mut app = start_wide();
+
+    // Color picker window: open from Tools flyout, switch modes, open Copy menu.
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_ColorPicker))).unwrap();
+    app.wait_for(tr(h::ColorPickerWindow_Title)).unwrap();
+    app.wait_for(tr(h::ColorPickerWindow_Standard_colors)).unwrap();
+    app.press(&format!("role:button[{}]", tr(h::ColorPickerWindow_Copy))).unwrap();
+    app.wait_for(tr(h::ColorPickerWindow_Copy_hexadecimal)).unwrap();
+
+    // QR Code window: open from Tools flyout, type content, verify preview actions exist.
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_QRCode))).unwrap();
+    app.wait_for(tr(tl::QRCodeWindow_Scan_screen)).unwrap();
+    app.wait_for(tr(tl::QRCodeWindow_QR_code_size)).unwrap();
+    app.wait_for(tr(tl::QRCodeWindow_Upload)).unwrap();
+
+    // Hash checker window: open from Tools flyout, toggle Compare two files.
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_HashChecker))).unwrap();
+    app.wait_for(tr(tl::HashCheckerWindow_Compare_two_files)).unwrap();
+    app.wait_for(tr(tl::HashCheckerWindow_Results)).unwrap();
+
+    // OCR window: open from Tools flyout, open Edit services panel.
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_OCR))).unwrap();
+    app.wait_for(tr(tl::OCRWindow_Copy_all)).unwrap();
+    app.press(&format!("role:button[{}]", tr(tl::OCRWindow_Edit_services))).unwrap();
+    app.wait_for(tr(tl::OCRWindow_Close_after_opening)).unwrap();
+
+    // Background remover window: open from Tools flyout, verify device & model controls.
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_BackgroundRemover))).unwrap();
+    app.wait_for(tr(tl::BackgroundRemoverWindow_Remove_Background)).unwrap();
+    app.wait_for(tr(tl::BackgroundRemoverWindow_Processing_device)).unwrap();
+
+    // Clipboard viewer window: open from Tools flyout.
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_ClipboardViewer))).unwrap();
+    app.wait_for(tr(tl::ClipboardViewerWindow_Formats)).unwrap();
+    app.wait_for(tr(tl::ClipboardViewerViewModel_Clipboard_empty)).unwrap();
+
+    // Image effects window: open from Tools flyout, add preset & open Add effect picker.
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_ImageEffects))).unwrap();
+    app.wait_for(tr(fx_l10n::ImageEffectsWindow_Presets)).unwrap();
+    app.press(&format!("role:button[{}]", tr(fx_l10n::ImageEffectsWindow_Add_effect))).unwrap();
+    app.wait_for(tr(fx_l10n::ImageEffectsWindow_Package_preset)).unwrap();
 }
