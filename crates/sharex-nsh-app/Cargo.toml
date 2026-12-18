@@ -21,9 +21,11 @@ sharex-icons.workspace = true
 sharex-l10n.workspace = true
 sharex-nsh-editor.workspace = true
 sharex-nsh-history.workspace = true
+sharex-nsh-photo-editor.workspace = true
 sharex-nsh-region.workspace = true
 sharex-nsh-ui.workspace = true
 sharex-theme.workspace = true
+sharex-tools.workspace = true
 
 [dev-dependencies]
 nsh-engine.workspace = true

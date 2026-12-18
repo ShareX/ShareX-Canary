@@ -8,6 +8,7 @@ mod desktop_integration;
 mod settings_views;
 mod shell;
 mod store;
+mod tools_views;
 
 use nsh_core::{element::desktop::window as app_window, prelude::*};
 
@@ -61,5 +62,14 @@ pub fn App() -> impl IntoElement {
             state.editor_tool,
             move |img| state.save_edited_image(img),
             move || state.editor_open.set(false),
+        ))
+        .child(sharex_nsh_photo_editor::photo_editor_window(
+            state.theme,
+            state.photo_open,
+            state.photo_session,
+            state.photo_rendered,
+            state.photo_layers,
+            move |img| state.save_edited_image(img),
+            move || state.photo_open.set(false),
         ))
 }

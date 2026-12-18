@@ -394,12 +394,19 @@ fn flyout_drawer(store: AppStore) -> impl IntoElement {
                         store.open_editor_sample();
                     }))
                     .child(flyout_item(t, "Photo editor", i::WRENCH, None, move || {
-                        store.status_line.set("Photo editor (Wave 6 — sharex-nsh-photo-editor)".to_owned());
-                        store.active_flyout.set(None);
+                        store.open_photo_editor();
                     }))
-                    .child(flyout_item(t, "OCR", i::WRENCH, None, move || {
-                        store.status_line.set("OCR tool (Wave 5)".to_owned());
-                        store.active_flyout.set(None);
+                    .child(flyout_item(t, "QR code", i::WRENCH, None, move || {
+                        store.open_tool(crate::tools_views::ActiveTool::QrCode);
+                    }))
+                    .child(flyout_item(t, "Hash checker", i::WRENCH, None, move || {
+                        store.open_tool(crate::tools_views::ActiveTool::HashChecker);
+                    }))
+                    .child(flyout_item(t, "Color picker", i::WRENCH, None, move || {
+                        store.open_tool(crate::tools_views::ActiveTool::ColorPicker);
+                    }))
+                    .child(flyout_item(t, "Clipboard viewer", i::WRENCH, None, move || {
+                        store.open_tool(crate::tools_views::ActiveTool::ClipboardViewer);
                     }))
                     .child(flyout_item(t, tr(m::AboutWindow_PreviewUpdateEffect), i::INFO, None, move || {
                         store.trigger_restart_fx_preview();
@@ -454,6 +461,10 @@ fn workspace(store: AppStore) -> impl IntoElement {
         .child(when(
             move || store.main_view.get() == MainView::DestinationSettings,
             move || crate::settings_views::destination_settings_view(store),
+        ))
+        .child(when(
+            move || store.main_view.get() == MainView::Tools,
+            move || crate::tools_views::tools_workspace(store.theme, store.active_tool),
         ))
         .child(when(
             move || store.main_view.get() == MainView::Stats,

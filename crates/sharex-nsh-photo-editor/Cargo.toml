@@ -1,0 +1,12 @@
+[package]
+name = "sharex-nsh-photo-editor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+image.workspace = true
+nsh-base.workspace = true
+nsh-core.workspace = true
+sharex-nsh-ui.workspace = true
+sharex-photo-editor.workspace = true

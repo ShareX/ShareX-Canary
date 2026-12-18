@@ -10,12 +10,13 @@ use sharex_core::{
 };
 use sharex_history::HistoryItem;
 use sharex_nsh_editor::EditorSession;
+use sharex_nsh_photo_editor::PhotoSession;
 use sharex_nsh_region::{RegionBackdrop, RegionSelection};
 use sharex_nsh_ui::ShareXTheme;
 use std::cell::RefCell;
 use std::sync::Arc;
 
-use crate::capture_service;
+use crate::{capture_service, tools_views::ActiveTool};
 
 /// Active flyout panel anchored beside ShareX's left navigation panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +40,7 @@ pub enum MainView {
     HotkeySettings,
     DestinationSettings,
     CustomUploaderSettings,
+    Tools,
     Stats,
     Debug,
 }
@@ -76,6 +78,11 @@ pub struct AppStore {
     pub editor_session: Stored<RefCell<Option<EditorSession>>>,
     pub editor_rendered: Signal<Option<(ImageSrc, u32, u32)>>,
     pub editor_tool: Signal<EditorTool>,
+    pub photo_open: Signal<bool>,
+    pub photo_session: Stored<RefCell<Option<PhotoSession>>>,
+    pub photo_rendered: Signal<Option<(ImageSrc, u32, u32)>>,
+    pub photo_layers: Signal<Vec<(String, bool)>>,
+    pub active_tool: Signal<ActiveTool>,
     pub hotkeys: Signal<Vec<HotkeySettings>>,
     pub image_dest: Signal<String>,
     pub text_dest: Signal<String>,
@@ -136,6 +143,11 @@ impl AppStore {
             editor_session: stored(RefCell::new(None)),
             editor_rendered: signal(None),
             editor_tool: signal(EditorTool::Rectangle),
+            photo_open: signal(false),
+            photo_session: stored(RefCell::new(None)),
+            photo_rendered: signal(None),
+            photo_layers: signal(Vec::new()),
+            active_tool: signal(ActiveTool::QrCode),
             hotkeys: signal(hk_cfg.hotkeys),
             image_dest: signal(dt.image_destination.clone()),
             text_dest: signal(dt.text_destination.clone()),
@@ -242,6 +254,27 @@ impl AppStore {
     pub fn open_editor_sample(&self) {
         let img = RgbaImage::from_pixel(960, 540, image::Rgba([28, 32, 40, 255]));
         self.open_editor_with_image(img);
+    }
+
+    pub fn open_photo_editor(&self) {
+        self.active_flyout.set(None);
+        let session = PhotoSession::new(960, 540);
+        let src = session.render_src();
+        let names = session.layer_names();
+        self.photo_session.with(|cell| {
+            *cell.borrow_mut() = Some(session);
+        });
+        self.photo_rendered.set(Some(src));
+        self.photo_layers.set(names);
+        self.photo_open.set(true);
+        self.status_line
+            .set("Photo Editor open (sharex-photo-editor)".to_owned());
+    }
+
+    pub fn open_tool(&self, tool: ActiveTool) {
+        self.active_flyout.set(None);
+        self.active_tool.set(tool);
+        self.main_view.set(MainView::Tools);
     }
 
     pub fn save_edited_image(&self, img: RgbaImage) {
