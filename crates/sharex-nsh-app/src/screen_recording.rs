@@ -1400,7 +1400,7 @@ fn render_setup_bar(t: ShareXTheme, store: AppStore) -> impl IntoElement {
                     });
                 },
             ))
-            .child(action_button(t, tr(m::TaskSettingsWindow_Cancel), ActionVariant::Ghost, move || {
+            .child(action_button(t, tr(m::TaskSettingsWindow_Cancel), ActionVariant::Secondary, move || {
                 store.screen_record_setup.update(|st| st.open = false);
             }));
 
@@ -1413,8 +1413,7 @@ fn render_setup_bar(t: ShareXTheme, store: AppStore) -> impl IntoElement {
                 .items_center()
                 .gap_2()
                 .child(status_badge(t, format!("{}: {delay_text}", tr(m::ScreenRecorderBar_StartDelay))))
-                .child(status_badge(t, format!("{}x{} @ {},{}", s.region.width, s.region.height, s.region.x, s.region.y)))
-                .child(text(if delay_on { tr(m::ScreenRecorderBar_On) } else { tr(m::ScreenRecorderBar_Off) }).text_size(px(12.0)).text_color(move || t.palette().text_secondary.to_hsla())),
+                .child(status_badge(t, format!("{}x{} @ {},{}", s.region.width, s.region.height, s.region.x, s.region.y))),
         );
 
         // Error message (e.g. FFmpeg video+audio both None or unavailable source)

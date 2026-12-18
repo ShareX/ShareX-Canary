@@ -24,7 +24,7 @@ use sharex_annotate::{
 use sharex_annotate::options::{EditorOptions, ToolbarItemOptions};
 use sharex_capture::PixelRect;
 use sharex_icons::image_editor as ie;
-use sharex_l10n::{screen_capture as sc, tr};
+use sharex_l10n::{main as m, screen_capture as sc, tr, ui as u};
 use sharex_nsh_editor::toolbar::{Popup, ToolbarMetrics, main_toolbar, options_toolbar};
 use sharex_nsh_editor::toolbar_items::{HostItem, ItemKind, ToolbarLayout};
 use sharex_nsh_ui::{ActionVariant, ShareXTheme, action_button};
@@ -685,6 +685,10 @@ pub fn region_overlay_window_with_options(
                     let _ = editor_ver.get();
                     let opts = options.get();
                     let local_viewport = signal(mon_size);
+                    let overlay_ref = nsh_core::element::element_ref();
+                    let focused_once = std::cell::Cell::new(false);
+                    let overlay_ref_layout = overlay_ref.clone();
+                    let overlay_ref_press = overlay_ref.clone();
                     let to_mods = |m: nsh_core::keymap::Modifiers| AnnotMods {
                         shift: m.shift,
                         control: m.ctrl || m.cmd,
@@ -909,11 +913,12 @@ pub fn region_overlay_window_with_options(
                                 .child(action_button(
                                     theme,
                                     move || {
-                                        if show_magnifier.get() {
-                                            "Magnifier: On"
+                                        let state = if show_magnifier.get() {
+                                            tr(m::ScreenRecorderBar_On)
                                         } else {
-                                            "Magnifier: Off"
-                                        }
+                                            tr(m::ScreenRecorderBar_Off)
+                                        };
+                                        format!("{}: {state}", tr(m::TaskSettingsWindow_ShowMagnifier))
                                     },
                                     ActionVariant::Secondary,
                                     move || show_magnifier.update(|v| *v = !*v),
@@ -923,7 +928,7 @@ pub fn region_overlay_window_with_options(
                                     move || {
                                         action_button(
                                             theme,
-                                            "Confirm",
+                                            tr(u::MessageBox_OK),
                                             ActionVariant::Primary,
                                             move || {
                                                 if let Some(sel) = selection.get_untracked() {
@@ -935,7 +940,7 @@ pub fn region_overlay_window_with_options(
                                 ))
                                 .child(action_button(
                                     theme,
-                                    "Fullscreen",
+                                    tr(m::MainMenuBuilder_Fullscreen),
                                     ActionVariant::Primary,
                                     move || {
                                         let (vw, vh) = virtual_size.get_untracked();
@@ -949,7 +954,7 @@ pub fn region_overlay_window_with_options(
                                 ))
                                 .child(action_button(
                                     theme,
-                                    "Cancel",
+                                    tr(sc::ScreenRecordWindow_Cancel),
                                     ActionVariant::Secondary,
                                     move || reset_and_cancel(),
                                 ))
@@ -960,8 +965,13 @@ pub fn region_overlay_window_with_options(
                         .flex_1()
                         .size_full()
                         .relative()
+                        .focusable(true)
+                        .element_ref(&overlay_ref)
                         .bg(hsla(0.0, 0.0, 0.0, 0.0))
                         .on_layout(move |b: &Bounds<Points>| {
+                            if show_hud && !focused_once.replace(true) {
+                                overlay_ref_layout.focus();
+                            }
                             let lw = b.size.width.0.max(1.0);
                             let lh = b.size.height.0.max(1.0);
                             local_viewport.set((lw, lh));
@@ -1137,6 +1147,7 @@ pub fn region_overlay_window_with_options(
                             mag_pixels.set(next);
                         })
                         .on_press_down(move |ev: &PressEvent| {
+                            overlay_ref_press.focus();
                             let pt = to_virtual((ev.position.x.0, ev.position.y.0));
                             cursor.set(pt);
                             if !is_drawing_region() && !opts.select_only {

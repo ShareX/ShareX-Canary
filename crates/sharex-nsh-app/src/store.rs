@@ -359,7 +359,7 @@ impl AppStore {
             preview_decoded: signal(None),
             after_capture: signal(dt.after_capture_job),
             after_upload: signal(dt.after_upload_job),
-            status_line: signal("Ready — ShareX Canary on Native Shell".to_owned()),
+            status_line: signal(tr(m::AutoCaptureWindow_Ready).to_owned()),
             about_open: signal(false),
             region_open: signal(false),
             region_backdrop: signal(None),
@@ -678,7 +678,7 @@ impl AppStore {
             }
             HotkeyType::ImageEditor => {
                 self.editing_task.with(|cell| *cell.borrow_mut() = Some(resolved));
-                self.open_editor_start_screen();
+                self.open_editor_sample();
             }
             HotkeyType::ImageBeautifier => {
                 self.editing_task.with(|cell| *cell.borrow_mut() = Some(resolved));
@@ -1224,28 +1224,6 @@ impl AppStore {
                 copy: None,
                 save: None,
                 save_as: None,
-                pick_screen_color: Some(std::rc::Rc::new(move |done| {
-                    if !crate::store_settings::headless() && can_pick_screen_color() {
-                        let fut = pick_screen_color();
-                        let cell = std::rc::Rc::new(std::cell::RefCell::new(Some(done)));
-                        spawn(async move {
-                            let picked = fut.await.map(|c| {
-                                let rgb = c.to_rgb();
-                                sharex_theme::Rgba8 {
-                                    r: (rgb.r * 255.0).round() as u8,
-                                    g: (rgb.g * 255.0).round() as u8,
-                                    b: (rgb.b * 255.0).round() as u8,
-                                    a: 255,
-                                }
-                            });
-                            if let Some(cb) = cell.borrow_mut().take() {
-                                cb(picked);
-                            }
-                        });
-                    } else {
-                        done(None);
-                    }
-                })),
             },
             on_options: Some(std::rc::Rc::new(|opts| {
                 crate::store_settings::update_app_config(|cfg| {
@@ -1655,7 +1633,7 @@ impl AppStore {
                 if let Ok(Some(chosen)) = picked.await {
                     store.complete_pending_capture_after_file_exist(pending_for_save, Some(chosen));
                 } else {
-                    store.status_line.set("Save As cancelled.".to_owned());
+                    store.status_line.set(tr(m::DebugLogWindow_Cancel).to_owned());
                 }
             });
             return;
@@ -1675,7 +1653,7 @@ impl AppStore {
             let store = *self;
             let ocr_img = img.clone();
             if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
-                self.status_line.set("OCR capture requested.".to_owned());
+                self.status_line.set(tr(m::MainMenuBuilder_OCR).to_owned());
             } else {
                 let job = blocking(move || -> anyhow::Result<String> {
                     let res = sharex_ocr::recognize(&ocr_img)?;
@@ -2653,7 +2631,7 @@ impl AppStore {
     ) {
         self.active_flyout.set(None);
         if self.disable_upload.get_untracked() {
-            self.status_line.set("Uploads are disabled.".to_owned());
+            self.status_line.set(tr(m::YourSystemAdminDisabledTheUploadFeature).to_owned());
             return;
         }
         if check_before
@@ -2796,7 +2774,7 @@ impl AppStore {
     pub fn upload_text_value(&self, text_value: String, task: TaskSettings) {
         self.active_flyout.set(None);
         if self.disable_upload.get_untracked() {
-            self.status_line.set("Uploads are disabled.".to_owned());
+            self.status_line.set(tr(m::YourSystemAdminDisabledTheUploadFeature).to_owned());
             return;
         }
         if text_value.is_empty() {
@@ -2875,7 +2853,7 @@ impl AppStore {
     pub fn upload_url_value(&self, url: String, task: TaskSettings) {
         self.active_flyout.set(None);
         if self.disable_upload.get_untracked() {
-            self.status_line.set("Uploads are disabled.".to_owned());
+            self.status_line.set(tr(m::YourSystemAdminDisabledTheUploadFeature).to_owned());
             return;
         }
         if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
