@@ -722,3 +722,56 @@ fn application_settings_integration_spacing_backup_and_clipboard_formats() {
     .unwrap();
     app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_Cancel))).unwrap();
 }
+
+#[test]
+fn task_settings_screen_recorder_and_ffmpeg_options_tabs() {
+    use sharex_l10n::{main as m, screen_capture as sc, tr};
+
+    let mut app = start_wide();
+    open_task_settings(&mut app);
+    press_task_page(&mut app, m::TaskSettingsWindow_ScreenRecorder);
+
+    app.wait_for(tr(m::TaskSettingsWindow_NativeRecorder)).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_NativeRecorderCamera)).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_Recording)).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_EncodingAndCapture)).unwrap();
+
+    // Switch off Native recorder so FFmpeg options enables and opens its window.
+    let native = tr(m::TaskSettingsWindow_NativeRecorderEnabled);
+    if app.shows(tr(m::TaskSettingsWindow_FFmpegRecorderOnly)) {
+        app.press(&format!("role:switch[{native}]")).unwrap();
+    }
+    app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_ScreenRecordingOptionsWithEllipsis))).unwrap();
+    app.wait_for(tr(sc::FFmpegOptionsWindow_Capture_sources)).unwrap();
+
+    app.press(&format!("role:button[{}]", tr(sc::FFmpegOptionsWindow_Video))).unwrap();
+    app.wait_for(tr(sc::FFmpegOptionsWindow_Video_encoder)).unwrap();
+    app.press("role:button[GIF]").unwrap();
+    app.wait_for(tr(sc::FFmpegOptionsWindow_Palette_mode)).unwrap();
+
+    app.press(&format!("role:button[{}]", tr(sc::FFmpegOptionsWindow_Audio))).unwrap();
+    app.wait_for(tr(sc::FFmpegOptionsWindow_Animated_formats_no_audio)).unwrap();
+
+    press_app_tab(&mut app, sc::FFmpegOptionsWindow_Advanced);
+    app.wait_for(tr(sc::FFmpegOptionsWindow_Use_custom_commands)).unwrap();
+    app.wait_for(tr(sc::FFmpegOptionsWindow_FFmpeg_command)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::HotkeySettingsWindow_Close))).unwrap();
+}
+
+#[test]
+fn hotkey_settings_shows_status_run_and_custom_settings_indicator() {
+    use sharex_l10n::{main as m, tr};
+
+    let mut app = start_wide();
+    open_hotkey_settings(&mut app);
+
+    app.wait_for(tr(m::MainWindow_RunAction)).unwrap();
+    app.wait_for(tr(m::HotkeySettingsWindow_Registered)).unwrap();
+
+    // Overriding a section in a hotkey's task settings marks that row as customized.
+    app.press(&format!("role:button[{}]", tr(m::HotkeySettingsWindow_Add))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::HotkeySettingsWindow_EditTask))).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_OverrideGeneralSettings)).unwrap();
+    app.press(&format!("role:switch[{}]", tr(m::TaskSettingsWindow_OverrideGeneralSettings))).unwrap();
+    app.wait_for(tr(m::HotkeySettingsWindow_ThisTaskHasCustomSettings)).unwrap();
+}

@@ -6,7 +6,7 @@ use sharex_l10n::main as m;
 
 use crate::settings_task::{
     ADVANCED, Act, CAPTURE, Card, Choices, Codes, IMAGE, NOTIFICATIONS, Section, Show, Tab, auto_increment, bare, action, check, color, combo, hint, int, name_preview, sample,
-    text_row, time_zone, editor,
+    screen_recorder, text_row, time_zone, editor,
 };
 use crate::settings_task_lists::Lists;
 
@@ -215,6 +215,12 @@ const ACTIONS_CARDS: &[Card] = &[Card {
     ],
 }];
 
+const SCREEN_RECORDER: &[Card] = &[Card {
+    title: m::TaskSettingsWindow_ScreenRecorder,
+    show: Show::Always,
+    rows: &[screen_recorder()],
+}];
+
 const WATCH_FOLDERS: &[Card] = &[Card {
     title: m::TaskSettingsWindow_WatchFolders,
     show: Show::Always,
@@ -232,6 +238,7 @@ pub(crate) const PAGES: &[Tab] = &[
     Tab { title: m::TaskSettingsWindow_Thumbnail, icon: i::IMAGES, level: 1, section: Some(IMAGE_SECTION), override_card: false, cards: THUMBNAIL },
     Tab { title: m::TaskSettingsWindow_Capture, icon: i::CAMERA, level: 0, section: Some(CAPTURE_SECTION), override_card: true, cards: CAPTURE },
     Tab { title: m::TaskSettingsWindow_RegionCapture, icon: i::CROP, level: 1, section: Some(CAPTURE_SECTION), override_card: false, cards: REGION },
+    Tab { title: m::TaskSettingsWindow_ScreenRecorder, icon: i::VIDEO, level: 1, section: Some(CAPTURE_SECTION), override_card: false, cards: SCREEN_RECORDER },
     Tab { title: m::TaskSettingsWindow_OCR, icon: i::TEXT_RECOGNITION, level: 1, section: Some(CAPTURE_SECTION), override_card: false, cards: OCR },
     Tab { title: m::TaskSettingsWindow_Upload, icon: i::UPLOAD, level: 0, section: Some(UPLOAD), override_card: true, cards: &[] },
     Tab { title: m::TaskSettingsWindow_FileNaming, icon: i::FILE_EDIT, level: 1, section: Some(UPLOAD), override_card: false, cards: FILE_NAMING_CODES },

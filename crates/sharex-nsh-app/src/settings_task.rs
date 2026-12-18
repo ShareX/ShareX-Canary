@@ -81,6 +81,15 @@ impl Ctx {
         });
     }
 
+    /// Runs an arbitrary mutation on the target's `TaskSettings` in both the live copy and the persisted store.
+    pub(crate) fn edit_task(&self, edit: impl Fn(&mut TaskSettings, &TaskSettings) + 'static) {
+        let edit = std::sync::Arc::new(edit);
+        let defaults = self.defaults.get_untracked();
+        let edit_raw = edit.clone();
+        self.raw.update(move |t| edit_raw(t, &defaults));
+        self.persist(move |task, defaults| edit(task, defaults));
+    }
+
     /// Saves a change of the target's task settings: applied to the config's default task, or to the hotkey as it is
     /// now (its job and destinations are the store's and may have changed meanwhile).
     fn persist(&self, edit: impl FnOnce(&mut TaskSettings, &TaskSettings) + 'static) {
@@ -179,6 +188,8 @@ pub(crate) enum Kind {
     Color,
     /// A list of items edited with Add / Edit / Remove buttons (`settings_task_lists.rs`).
     Editor(Lists),
+    /// The custom Screen recorder tab (`settings_task_recorder.rs`).
+    ScreenRecorder,
 }
 
 /// What a browse button picks.
@@ -292,6 +303,11 @@ pub(crate) const fn color(label: Key, path: &'static str) -> Row {
 /// A list editor at `path`; `label` is the text beside its single button, if any.
 pub(crate) const fn editor(label: Option<Key>, path: &'static str, lists: Lists) -> Row {
     Row::new(label, path, Kind::Editor(lists))
+}
+
+/// The screen recorder tab (`settings_task_recorder.rs`).
+pub(crate) const fn screen_recorder() -> Row {
+    Row::new(None, "CaptureSettings", Kind::ScreenRecorder)
 }
 
 pub(crate) struct Card {
@@ -991,11 +1007,15 @@ fn row_view(t: ShareXTheme, ts: Working, row: Row, section: Option<Section>) -> 
             view().child(labelled(t, row.label, control))
         }
         Kind::Editor(lists) => crate::settings_task_lists::editor(t, ts, lists, row.label, path, ok),
+        Kind::ScreenRecorder => return crate::settings_task_recorder::screen_recorder_view(t, ts, ok),
     };
     body.opacity(move || if ok() { 1.0_f32 } else { 0.45_f32 })
 }
 
 fn card_view(t: ShareXTheme, ts: Working, c: &'static Card, section: Option<Section>) -> View {
+    if c.rows.len() == 1 && matches!(c.rows[0].kind, Kind::ScreenRecorder) {
+        return row_view(t, ts, c.rows[0], section);
+    }
     let mut body = card(t).child(section_heading(t, tr(c.title)));
     for row in c.rows {
         let row = *row;
@@ -1111,6 +1131,7 @@ mod tests {
                 Kind::TimeZone => v.is_object(),
                 Kind::Button(_) | Kind::Hint | Kind::AutoIncrement => true,
                 Kind::Editor(_) => v.is_array(),
+                Kind::ScreenRecorder => v.is_object(),
             };
             assert!(ok, "{} has the wrong type: {v}", row.path);
         }
