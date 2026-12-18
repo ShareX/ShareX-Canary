@@ -3,12 +3,12 @@
 use image::RgbaImage;
 use nsh_core::{
     desktop::WindowKind,
-    element::{ImageSrc, desktop::window as app_window},
+    element::{ImageSrc, Position, desktop::window as app_window},
     geometry::{Bounds, Points, bounds, point, px, size},
     prelude::*,
 };
 use sharex_nsh_ui::{ActionVariant, ShareXTheme, action_button, card, section_heading};
-use sharex_photo_editor::{Layer, compositor, document::PhotoDocument};
+use sharex_photo_editor::{compositor, document::PhotoDocument};
 use std::cell::RefCell;
 
 /// Active Photo Editor session owning a layered `sharex_photo_editor::PhotoDocument`.
@@ -25,7 +25,6 @@ impl PhotoSession {
         let pm = compositor::flatten(&self.doc);
         let w = pm.width();
         let h = pm.height();
-        // Convert premultiplied RGBA from tiny-skia Pixmap to straight RGBA for ImageSrc/PNG.
         let mut out = Vec::with_capacity((w * h * 4) as usize);
         for px in pm.pixels() {
             let c = px.demultiply();
@@ -47,11 +46,6 @@ impl PhotoSession {
             .into_iter()
             .map(|l| (l.name.clone(), l.visible))
             .collect()
-    }
-
-    pub fn add_blank_layer(&mut self) {
-        let next = self.doc.all_layers().len() + 1;
-        self.doc.add_layer(Layer::group(format!("Layer {next}")), None);
     }
 }
 
@@ -98,8 +92,10 @@ pub fn photo_editor_window(
                 .child(
                     view()
                         .flex_row()
+                        .flex_wrap()
                         .items_center()
                         .justify_between()
+                        .gap_2()
                         .px_3()
                         .py_2()
                         .bg(move || theme.bg_toolbar())
@@ -109,11 +105,52 @@ pub fn photo_editor_window(
                         .child(
                             view()
                                 .flex_row()
-                                .gap_2()
-                                .child(action_button(theme, "Add Layer", ActionVariant::Secondary, move || {
+                                .flex_wrap()
+                                .gap_1()
+                                .child(action_button(theme, "New Layer", ActionVariant::Secondary, move || {
                                     session.with(|cell| {
                                         if let Some(s) = cell.borrow_mut().as_mut() {
-                                            s.add_blank_layer();
+                                            s.doc.new_layer();
+                                        }
+                                    });
+                                    refresh();
+                                }))
+                                .child(action_button(theme, "New Group", ActionVariant::Secondary, move || {
+                                    session.with(|cell| {
+                                        if let Some(s) = cell.borrow_mut().as_mut() {
+                                            s.doc.new_group();
+                                        }
+                                    });
+                                    refresh();
+                                }))
+                                .child(action_button(theme, "Duplicate", ActionVariant::Secondary, move || {
+                                    session.with(|cell| {
+                                        if let Some(s) = cell.borrow_mut().as_mut() {
+                                            s.doc.duplicate_layers();
+                                        }
+                                    });
+                                    refresh();
+                                }))
+                                .child(action_button(theme, "Merge Down", ActionVariant::Secondary, move || {
+                                    session.with(|cell| {
+                                        if let Some(s) = cell.borrow_mut().as_mut() {
+                                            s.doc.merge_down();
+                                        }
+                                    });
+                                    refresh();
+                                }))
+                                .child(action_button(theme, "Flatten", ActionVariant::Secondary, move || {
+                                    session.with(|cell| {
+                                        if let Some(s) = cell.borrow_mut().as_mut() {
+                                            s.doc.flatten_image();
+                                        }
+                                    });
+                                    refresh();
+                                }))
+                                .child(action_button(theme, "Delete", ActionVariant::Ghost, move || {
+                                    session.with(|cell| {
+                                        if let Some(s) = cell.borrow_mut().as_mut() {
+                                            s.doc.delete_layers();
                                         }
                                     });
                                     refresh();
@@ -176,7 +213,7 @@ pub fn photo_editor_window(
                         )
                         .child(
                             view()
-                                .w(px(260.0))
+                                .w(px(270.0))
                                 .p_3()
                                 .gap_2()
                                 .bg(move || theme.bg_panel())
@@ -187,24 +224,47 @@ pub fn photo_editor_window(
                                 }))
                                 .child(
                                     card(theme).flex_1().child(
-                                        text(move || {
-                                            layers.with(|ls| {
-                                                ls.iter()
-                                                    .enumerate()
-                                                    .map(|(i, (name, vis))| {
-                                                        format!(
-                                                            "{}. {} [{}]",
-                                                            i + 1,
-                                                            name,
-                                                            if *vis { "visible" } else { "hidden" }
-                                                        )
-                                                    })
-                                                    .collect::<Vec<_>>()
-                                                    .join("\n")
-                                            })
+                                        list(
+                                            move || layers.with(Vec::len),
+                                            move |at: Position| {
+                                                let row = computed(move || {
+                                                    layers.with(|ls| ls.get(at.index()).cloned())
+                                                });
+                                                view()
+                                                    .flex_row()
+                                                    .items_center()
+                                                    .justify_between()
+                                                    .py_2()
+                                                    .px_2()
+                                                    .border_b_1()
+                                                    .border_color(move || theme.separator())
+                                                    .child(
+                                                        text(move || {
+                                                            row.get()
+                                                                .map(|(name, _)| name)
+                                                                .unwrap_or_default()
+                                                        })
+                                                        .text_size(px(12.0))
+                                                        .text_color(move || theme.text()),
+                                                    )
+                                                    .child(
+                                                        text(move || {
+                                                            if row.get().is_some_and(|(_, vis)| vis) {
+                                                                "Visible"
+                                                            } else {
+                                                                "Hidden"
+                                                            }
+                                                        })
+                                                        .text_size(px(11.0))
+                                                        .text_color(move || theme.text_secondary()),
+                                                    )
+                                            },
+                                        )
+                                        .keys(move || {
+                                            (0..layers.with(Vec::len) as u64).collect::<Vec<u64>>()
                                         })
-                                        .text_size(px(12.0))
-                                        .text_color(move || theme.text()),
+                                        .estimated_item_size(px(34.0))
+                                        .flex_1(),
                                     ),
                                 ),
                         ),
@@ -217,11 +277,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn photo_session_creates_flattens_and_adds_layers() {
+    fn photo_session_creates_layers_duplicates_and_flattens() {
         let mut session = PhotoSession::new(320, 180);
-        let initial_layers = session.layer_names().len();
-        session.add_blank_layer();
-        assert!(session.layer_names().len() > initial_layers);
+        let initial = session.layer_names().len();
+        session.doc.new_layer();
+        assert!(session.layer_names().len() > initial);
+        session.doc.duplicate_layers();
+        session.doc.flatten_image();
         let img = session.flatten_rgba();
         assert_eq!(img.dimensions(), (320, 180));
     }
