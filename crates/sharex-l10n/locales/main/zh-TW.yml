@@ -6,6 +6,7 @@ main:
   AboutWindow_Links: "連結"
   AboutWindow_MicrosoftStoreBuild: "Microsoft Store 版本"
   AboutWindow_NewVersionAvailable: "有較新版本的 ShareX 可用"
+  AboutWindow_PreviewUpdateEffect: "預覽重新啟動效果"
   AboutWindow_PrivacyPolicy: "隱私權政策"
   AboutWindow_ProjectPage: "專案頁面"
   AboutWindow_SteamBuild: "Steam 版本"
