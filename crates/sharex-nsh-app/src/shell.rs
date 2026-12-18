@@ -288,8 +288,7 @@ fn flyout_drawer(store: AppStore) -> impl IntoElement {
                         store.trigger_fullscreen_capture();
                     }))
                     .child(flyout_item(t, "Screen recording", i::CAMERA, None, move || {
-                        store.status_line.set("Screen recording (Wave 2)".to_owned());
-                        store.active_flyout.set(None);
+                        store.open_tool(crate::tools_views::ActiveTool::ScreenRecorder);
                     }))
                     .child(flyout_item(t, "Scrolling capture", i::CAMERA, None, move || {
                         store.status_line.set("Scrolling capture (Wave 2)".to_owned());
@@ -407,6 +406,15 @@ fn flyout_drawer(store: AppStore) -> impl IntoElement {
                     }))
                     .child(flyout_item(t, "Clipboard viewer", i::WRENCH, None, move || {
                         store.open_tool(crate::tools_views::ActiveTool::ClipboardViewer);
+                    }))
+                    .child(flyout_item(t, "OCR", i::WRENCH, None, move || {
+                        store.open_tool(crate::tools_views::ActiveTool::Ocr);
+                    }))
+                    .child(flyout_item(t, "Background remover", i::WRENCH, None, move || {
+                        store.open_tool(crate::tools_views::ActiveTool::BackgroundRemover);
+                    }))
+                    .child(flyout_item(t, "Image effects", i::WRENCH, None, move || {
+                        store.open_tool(crate::tools_views::ActiveTool::ImageEffects);
                     }))
                     .child(flyout_item(t, tr(m::AboutWindow_PreviewUpdateEffect), i::INFO, None, move || {
                         store.trigger_restart_fx_preview();
