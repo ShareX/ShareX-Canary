@@ -1,7 +1,7 @@
 //! Exact ShareX theme bridge (`sharex-theme::Palette`) and motion tokens for Native Shell.
 
 use nsh_core::{color::hsla, prelude::*};
-use sharex_theme::{Palette, Rgba8, ThemeKind};
+use sharex_theme::{Palette, Rgba8, ThemeKind, density::{Density, Spacing}};
 
 /// Converts `sharex-theme`'s [`Rgba8`] into NSH's [`Hsla`] color type.
 pub trait Rgba8Ext {
@@ -41,11 +41,19 @@ impl Rgba8Ext for Rgba8 {
 #[derive(Clone, Copy)]
 pub struct ShareXTheme {
     pub dark: Signal<bool>,
+    /// The accent color the palette is derived from (`ThemeManager.ApplyAccentColor`); `None` is the default accent.
+    pub accent: Signal<Option<Rgba8>>,
+    /// The density spacing percentages (`ThemeManager.ApplySpacing`).
+    pub spacing: Signal<Spacing>,
 }
 
 impl ShareXTheme {
     pub fn new(dark: bool) -> Self {
-        Self { dark: signal(dark) }
+        Self { dark: signal(dark), accent: signal(None), spacing: signal(Spacing::default()) }
+    }
+
+    pub fn density(&self) -> Density {
+        Density::for_spacing(self.spacing.get())
     }
 
     pub fn toggle(&self) {
@@ -61,7 +69,10 @@ impl ShareXTheme {
     }
 
     pub fn palette(&self) -> Palette {
-        Palette::get(self.kind())
+        match self.accent.get() {
+            Some(accent) => Palette::with_kind_and_accent(self.kind(), accent),
+            None => Palette::get(self.kind()),
+        }
     }
 
     pub fn bg_main(&self) -> Hsla {

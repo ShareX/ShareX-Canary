@@ -674,3 +674,51 @@ fn notification_buttons_editor_adds_and_saves_buttons() {
     app.press(&button(m::TaskSettingsWindow_Save)).unwrap();
     assert!(!app.shows(tr(m::TaskSettingsWindow_ChooseTheActionsShownAtTheBottomOfAfterCaptureNotifications)));
 }
+
+#[test]
+fn application_settings_integration_spacing_backup_and_clipboard_formats() {
+    use sharex_l10n::{main as m, tr};
+
+    let mut app = start_wide();
+    open_app_settings(&mut app);
+
+    // Integration page shows startup, browser extensions, and Linux file managers.
+    press_app_tab(&mut app, m::ApplicationSettingsWindow_Integration);
+    app.wait_for(tr(m::ApplicationSettingsWindow_ChromeExtension)).unwrap();
+    app.wait_for(tr(m::ApplicationSettingsWindow_FirefoxAddon)).unwrap();
+
+    // Theme page has Spacing sliders, Compact mode, Reset, and Preview.
+    press_app_tab(&mut app, m::ApplicationSettingsWindow_Theme);
+    app.wait_for(tr(m::ApplicationSettingsWindow_CompactMode)).unwrap();
+    app.wait_for(tr(m::ApplicationSettingsWindow_SpacingSidebarLabel)).unwrap();
+    app.press(&format!("role:switch[{}]", tr(m::ApplicationSettingsWindow_CompactMode))).unwrap();
+    app.wait_for(tr(m::ApplicationSettingsWindow_SpacingCompact)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_Reset))).unwrap();
+    app.wait_for(tr(m::ApplicationSettingsWindow_SpacingDefault)).unwrap();
+
+    // Clipboard formats page adds, validates, edits, and removes a format.
+    press_app_tab(&mut app, m::ApplicationSettingsWindow_ClipboardFormats);
+    app.wait_for(tr(m::ApplicationSettingsWindow_TheseFormatsAppearUnderTheCopySubmenuInTheMainWindowContextMenu)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_Add))).unwrap();
+    app.wait_for(tr(m::ApplicationSettingsWindow_AddClipboardFormat)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_Save))).unwrap();
+    app.wait_for(tr(m::ApplicationSettingsWindow_DescriptionCantBeEmpty)).unwrap();
+    app.type_text(&format!("text:{}", tr(m::ApplicationSettingsWindow_Description)), "Markdown").unwrap();
+    app.type_text(&format!("text:{}", tr(m::ApplicationSettingsWindow_Format)), "[%pn]($url)").unwrap();
+    app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_Save))).unwrap();
+    app.wait_for("[%pn]($url)").unwrap();
+    app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_Remove))).unwrap();
+    assert!(!app.shows("[%pn]($url)"));
+
+    // Settings page shows Export and import card and asks before resetting.
+    press_app_tab(&mut app, m::ApplicationSettingsWindow_Settings);
+    app.wait_for(tr(m::ApplicationSettingsWindow_ExportAndImport)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_ResetSettings))).unwrap();
+    app.wait_for(&format!(
+        "{}\n{}",
+        tr(m::ApplicationSettingsForm_btnResetSettings_Click_WouldYouLikeToResetShareXSettings),
+        tr(m::SettingsTransfer_ResetKeepsDestinations)
+    ))
+    .unwrap();
+    app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_Cancel))).unwrap();
+}

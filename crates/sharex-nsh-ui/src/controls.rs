@@ -1,9 +1,12 @@
 //! Styled ShareX controls built on `nsh-base` and exact `ShareXTheme` (`sharex-theme::Palette`).
 
-use nsh_base::{button, input, switch};
+use nsh_base::{
+    ColorChannel, ColorPickerEvent, ColorSpace, SliderValue, button, color_area, color_picker,
+    color_slider, color_swatch, input, slider, switch,
+};
 use nsh_core::prelude::*;
 
-use crate::ShareXTheme;
+use crate::{Rgba8Ext, ShareXTheme};
 
 /// Visual emphasis for [`action_button`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -441,4 +444,87 @@ pub fn setting_choice_row<const N: usize>(
         .py_1()
         .child(text(title).text_size(px(13.0)).text_color(move || t.text()))
         .child(group)
+}
+
+/// Styled horizontal slider wrapping `nsh_base::slider`.
+pub fn setting_slider(
+    t: ShareXTheme,
+    label: impl Into<SharedString>,
+    min: f64,
+    max: f64,
+    step: f64,
+    value: impl Fn() -> f64 + Copy + 'static,
+    on_change: impl Fn(f64) + 'static,
+) -> impl IntoElement {
+    let label: SharedString = label.into();
+    slider()
+        .accessibility_label(label)
+        .min(min)
+        .max(max)
+        .step(step)
+        .value(move || Some(SliderValue::Single(value())))
+        .on_change(move |v: &SliderValue| on_change(v.end()))
+        .track_class("h-6 justify-center")
+        .indicator_class("h-1.5 rounded-full")
+        .indicator_style(move |s| s.bg(t.control_border()))
+        .range_class("rounded-full")
+        .range_style(move |s| s.bg(t.accent()))
+        .thumb_class("size-4 rounded-full border-2")
+        .thumb_style(move |s| s.bg(t.bg_main()).border_color(t.accent()))
+}
+
+/// Compact color picker panel (HSB saturation/brightness area, hue slider, and preset swatches).
+pub fn color_picker_panel(
+    t: ShareXTheme,
+    current: impl Fn() -> sharex_theme::Rgba8 + Copy + 'static,
+    presets: &'static [sharex_theme::Rgba8],
+    on_pick: impl Fn(sharex_theme::Rgba8) + 'static,
+) -> impl IntoElement {
+    let mut swatches = view().flex_row().flex_wrap().gap_1();
+    for &preset in presets {
+        swatches = swatches.child(
+            color_swatch()
+                .color(Some(preset.to_hsla()))
+                .w(px(22.0))
+                .h(px(22.0))
+                .rounded(px(4.0))
+                .border_1()
+                .border_color(move || t.control_border()),
+        );
+    }
+    color_picker()
+        .value(move || Some(current().to_hsla()))
+        .on_change(move |e: &ColorPickerEvent| {
+            if let ColorPickerEvent::Change(hsla, _) = e {
+                let rgb = hsla.to_rgb();
+                let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+                on_pick(sharex_theme::Rgba8 { r: byte(rgb.r), g: byte(rgb.g), b: byte(rgb.b), a: 0xFF });
+            }
+        })
+        .child(
+            view()
+                .gap_2()
+                .p_3()
+                .rounded(px(6.0))
+                .bg(move || t.bg_popup())
+                .border_1()
+                .border_color(move || t.border())
+                .child(
+                    color_area()
+                        .w(px(220.0))
+                        .h(px(140.0))
+                        .panel_class("rounded-md")
+                        .thumb_class("size-4 rounded-full border-2 border-white"),
+                )
+                .child(
+                    color_slider()
+                        .color_space(ColorSpace::Hsb)
+                        .channel(ColorChannel::Hue)
+                        .w(px(220.0))
+                        .h(px(24.0))
+                        .track_class("h-3 rounded-full")
+                        .thumb_class("size-4 rounded-full border-2 border-white"),
+                )
+                .child(swatches),
+        )
 }
