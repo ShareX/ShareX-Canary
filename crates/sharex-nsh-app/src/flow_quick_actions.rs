@@ -2559,7 +2559,7 @@ pub fn icon_pack_prompt_window(store: AppStore) -> impl IntoElement {
             let preview_strip = |pack: IconPack| {
                 let mut row = view().flex_row().flex_wrap().gap(px(8.0));
                 for k in ICON_PACK_PREVIEW_ICONS {
-                    let markup = sharex_icons::svg_source(k, pack, true)
+                    let markup = sharex_icons::svg_source(k, pack, pack == IconPack::Modern)
                         .and_then(|bytes| std::str::from_utf8(bytes).ok())
                         .unwrap_or("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'></svg>");
                     row = row.child(

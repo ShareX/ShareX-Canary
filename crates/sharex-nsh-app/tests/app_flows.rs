@@ -396,8 +396,12 @@ fn application_settings_pages_show_localized_rows_not_two_switches() {
     // General is the first page.
     assert!(app.shows(tr(m::ApplicationSettingsWindow_ShowTrayIcon)));
     assert!(app.shows(tr(m::ApplicationSettingsWindow_AutomaticallyCheckForUpdates)));
-    // The update channel is a localized enum, not its names.
-    assert!(app.shows(sharex_core::text::enum_description("UpdateChannel", "PreRelease")));
+    // The update channel is a localized dropdown, not a button strip.
+    app.press(&format!("role:combobox[{}]", tr(m::ApplicationSettingsWindow_UpdateChannelLabel)))
+        .unwrap();
+    app.wait_for(sharex_core::text::enum_description("UpdateChannel", "PreRelease"))
+        .unwrap();
+    app.press_key("escape").unwrap();
     for (tab, row) in [
         (m::ApplicationSettingsWindow_Theme, m::ApplicationSettingsWindow_FollowSystemTheme),
         (m::ApplicationSettingsWindow_Paths, m::ApplicationSettingsWindow_UseCustomScreenshotsFolder),
@@ -409,6 +413,10 @@ fn application_settings_pages_show_localized_rows_not_two_switches() {
         press_app_tab(&mut app, tab);
         app.wait_for(tr(row)).unwrap();
     }
+    // Settings search box filters matching pages/rows.
+    app.type_text(sharex_nsh_ui::settings_search_placeholder(), "proxy port")
+        .unwrap();
+    app.wait_for(tr(m::ApplicationSettingsWindow_PortLabel)).unwrap();
 }
 
 #[test]
@@ -1033,12 +1041,14 @@ fn slice3_debug_log_about_transparent_capture_and_pin_windows() {
     // Capture flyout -> Region (Transparent) enters transparent region selection overlay.
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Capture))).unwrap();
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_RegionTransparent))).unwrap();
-    app.wait_for("Transparent region capture overlay open — drag to select").unwrap();
+    app.wait_for(tr(m::MainMenuBuilder_RegionTransparent)).unwrap();
 
     // Cancel region overlay, then open Image editor and Photo editor from Tools flyout.
     app.press(&format!("role:button[{}]", tr(m::DebugLogWindow_Cancel))).unwrap();
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_ImageEditor))).unwrap();
+    app.wait_for(tr(sharex_l10n::image_editor::StartScreenDialogView_CreateNewImage))
+        .unwrap();
     app.wait_for("4 px").unwrap();
     app.wait_for("100 %").unwrap();
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
@@ -1303,9 +1313,11 @@ fn image_editor_controls_and_persistence() {
     app.wait_for(tr(ie::EditorView_Margin)).unwrap();
     app.wait_for(tr(ie::EditorView_ShadowRadius)).unwrap();
 
-    // Toggle Effects Browser panel and verify categories & search placeholder load.
+    // Toggle Effects Browser panel and verify Favorites & category chips load.
     app.press("role:button[/Favorite image effects/]")
         .unwrap();
+    app.wait_for(tr(m::MainWindow_FilterAll)).unwrap();
+    app.wait_for(tr(ie::EffectBrowserPanel_Favorites)).unwrap();
     app.wait_for("text:/^Favorites \\(/").unwrap();
     app.wait_for(tr(ie::EffectBrowserPanel_FavoritesHint)).unwrap();
 
@@ -1313,9 +1325,10 @@ fn image_editor_controls_and_persistence() {
     app.press("role:button[Invert]").unwrap();
     app.wait_for(tr(ie::MainViewModel_ImageEffectApplied)).unwrap();
 
-    // Open Toolbar Customization modal and verify reset button is reachable.
+    // Open Toolbar Customization modal and verify reset button & visible toolbar items appear.
     app.press(&format!("role:button[{}]", tr(ie::ToolbarCustomizationDialogView_CustomizeToolbar))).unwrap();
     app.wait_for(tr(ie::ToolbarCustomizationDialogView_Resettoolbartodefault)).unwrap();
+    app.wait_for(tr(ie::ToolbarCustomizationItemViewModel_Image)).unwrap();
 }
 
 #[test]
@@ -1347,17 +1360,22 @@ fn history_and_stats_controls_and_persistence() {
     app.wait_for(tr(h::HistoryWindows_Import_folder)).unwrap();
     app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Cancel))).unwrap();
 
-    // Switch to Image History and check Image History settings.
+    // Switch to Image History and check Advanced is hidden + Image History settings.
     app.press(&format!("role:button[{}]", tr(h::HistoryWindows_ShareX_Image_History))).unwrap();
+    assert!(!app.shows(tr(h::HistoryWindows_Advanced)));
     app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Settings))).unwrap();
     app.wait_for(tr(h::HistoryWindows_Image_history_settings)).unwrap();
     app.wait_for(tr(h::HistoryWindows_Thumbnail_width)).unwrap();
     app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Done))).unwrap();
 
-    // Navigate to Stats tab and check Share button + sections (even with empty history).
+    // Navigate to Stats tab and check Share button is disabled when empty.
     app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Stats))).unwrap();
     app.wait_for(tr(h::StatsWindow_Stats)).unwrap();
     app.wait_for(tr(h::StatsWindow_Share)).unwrap();
+    assert!(
+        app.press(&format!("role:button[{}]", tr(h::StatsWindow_Share))).is_err(),
+        "Share button should be disabled when history is empty"
+    );
 }
 
 #[test]
@@ -1378,6 +1396,14 @@ fn region_and_select_region_flow() {
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Region))).unwrap();
     app.wait_for(tr(sc::RegionCaptureWindow_RectangleRegion)).unwrap();
     app.press("role:button[Cancel]").unwrap();
+    assert!(!app.shows(tr(sc::RegionCaptureWindow_RectangleRegion)));
+
+    // Open Capture -> Capture region again and verify Escape closes the overlay.
+    app.press(&format!("role:button[{}] >> nth=0", tr(m::MainMenuBuilder_Capture))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Region))).unwrap();
+    app.wait_for(tr(sc::RegionCaptureWindow_RectangleRegion)).unwrap();
+    app.press_key("escape").unwrap();
+    assert!(!app.shows(tr(sc::RegionCaptureWindow_RectangleRegion)));
 }
 
 #[test]

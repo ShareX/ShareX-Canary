@@ -13,7 +13,8 @@ use sharex_icons::app as i;
 use sharex_l10n::{Key, helpers as h, main as m, tr};
 use sharex_nsh_ui::{
     ActionVariant, Rgba8Ext, ShareXTheme, action_button, card, choice_chip, color_picker_panel,
-    nav_item, section_heading, setting_slider, setting_toggle_row,
+    dropdown, nav_item, section_heading, setting_slider, setting_toggle_row,
+    settings_search_placeholder,
 };
 use sharex_theme::density::{COMPACT_SPACING, DEFAULT_SPACING, MAXIMUM_SPACING, SPACING_STEP, Spacing, SpacingArea, snap_spacing};
 
@@ -163,6 +164,7 @@ enum Kind {
     /// A text box that shows bullets (`PasswordChar`).
     Password,
     Combo(Choices),
+    Dropdown(Choices),
     /// A text box with a Browse button that picks a folder, titled with the key.
     Folder(Key),
     /// A text box with the filename code menu, leaving out these patterns.
@@ -233,8 +235,14 @@ const fn opt_text(label: Key, path: &'static str) -> Row {
 const fn combo(label: Key, path: &'static str, choices: Choices) -> Row {
     Row::new(label, path, Kind::Combo(choices))
 }
+const fn dropdown_row(label: Key, path: &'static str, choices: Choices) -> Row {
+    Row::new(label, path, Kind::Dropdown(choices))
+}
 const fn enum_combo(label: Key, path: &'static str, ty: &'static str, names: &'static [&'static str]) -> Row {
     Row::new(label, path, Kind::Combo(Choices::Enum(ty, names)))
+}
+const fn enum_dropdown(label: Key, path: &'static str, ty: &'static str, names: &'static [&'static str]) -> Row {
+    Row::new(label, path, Kind::Dropdown(Choices::Enum(ty, names)))
 }
 
 struct Card {
@@ -286,7 +294,7 @@ const GENERAL: &[Card] = &[
     titled(
         m::ApplicationSettingsWindow_Application,
         &[
-            combo(m::ApplicationSettingsWindow_LanguageLabel, LANGUAGE, Choices::Fn(languages)),
+            dropdown_row(m::ApplicationSettingsWindow_LanguageLabel, LANGUAGE, Choices::Fn(languages)),
             check(m::ApplicationSettingsWindow_ShowTrayIcon, SHOW_TRAY),
             check(m::ApplicationSettingsWindow_MinimizeToTrayOnStart, "SilentRun").gate(|d| is_on(d, SHOW_TRAY)),
             check(m::ApplicationSettingsWindow_ShowProgressInTrayIcon, "TrayIconProgressEnabled"),
@@ -299,9 +307,9 @@ const GENERAL: &[Card] = &[
     titled(
         m::ApplicationSettingsWindow_TrayActions,
         &[
-            combo(m::ApplicationSettingsWindow_OnTrayIconDoubleLeftClickLabel, "TrayLeftDoubleClickAction", Choices::Fn(tray_jobs)),
-            combo(m::ApplicationSettingsWindow_OnTrayIconLeftClickLabel, "TrayLeftClickAction", Choices::Fn(tray_jobs)),
-            combo(m::ApplicationSettingsWindow_OnTrayIconMiddleClickLabel, "TrayMiddleClickAction", Choices::Fn(tray_jobs)),
+            dropdown_row(m::ApplicationSettingsWindow_OnTrayIconDoubleLeftClickLabel, "TrayLeftDoubleClickAction", Choices::Fn(tray_jobs)),
+            dropdown_row(m::ApplicationSettingsWindow_OnTrayIconLeftClickLabel, "TrayLeftClickAction", Choices::Fn(tray_jobs)),
+            dropdown_row(m::ApplicationSettingsWindow_OnTrayIconMiddleClickLabel, "TrayMiddleClickAction", Choices::Fn(tray_jobs)),
             Row::new(m::ApplicationSettingsWindow_EditQuickTaskMenu, "", Kind::QuickTaskMenuEditor),
         ],
     ),
@@ -309,7 +317,7 @@ const GENERAL: &[Card] = &[
         title: Some(m::ApplicationSettingsWindow_Updates),
         rows: &[
             check(m::ApplicationSettingsWindow_AutomaticallyCheckForUpdates, "AutoCheckUpdate"),
-            enum_combo(m::ApplicationSettingsWindow_UpdateChannelLabel, "UpdateChannel", "UpdateChannel", &["Release", "PreRelease"]),
+            enum_dropdown(m::ApplicationSettingsWindow_UpdateChannelLabel, "UpdateChannel", "UpdateChannel", &["Release", "PreRelease"]),
         ],
         update_check: true,
     },
@@ -391,17 +399,17 @@ const MAIN_WINDOW: &[Card] = &[
         m::ApplicationSettingsWindow_ListView,
         &[
             check_on(m::ApplicationSettingsWindow_ShowColumns, "ShowColumns"),
-            enum_combo(m::ApplicationSettingsWindow_ImagePreviewLabel, "ImagePreview", "ImagePreviewVisibility", &["Show", "Hide", "Automatic"]),
-            enum_combo(m::ApplicationSettingsWindow_ImagePreviewLocationLabel, "ImagePreviewLocation", "ImagePreviewLocation", &["Side", "Bottom"]),
+            enum_dropdown(m::ApplicationSettingsWindow_ImagePreviewLabel, "ImagePreview", "ImagePreviewVisibility", &["Show", "Hide", "Automatic"]),
+            enum_dropdown(m::ApplicationSettingsWindow_ImagePreviewLocationLabel, "ImagePreviewLocation", "ImagePreviewLocation", &["Side", "Bottom"]),
         ],
     ),
     titled(
         m::ApplicationSettingsWindow_ThumbnailView,
         &[
             check_on(m::ApplicationSettingsWindow_ShowTitle, "ShowThumbnailTitle"),
-            enum_combo(m::ApplicationSettingsWindow_TitleLocationLabel, "ThumbnailTitleLocation", "ThumbnailTitleLocation", &["Top", "Bottom"]),
+            enum_dropdown(m::ApplicationSettingsWindow_TitleLocationLabel, "ThumbnailTitleLocation", "ThumbnailTitleLocation", &["Top", "Bottom"]),
             Row::new(m::ApplicationSettingsWindow_ThumbnailSizeLabel, THUMBNAIL_SIZE, Kind::ThumbnailSize),
-            enum_combo(
+            enum_dropdown(
                 m::ApplicationSettingsWindow_ThumbnailClickActionLabel,
                 "ThumbnailClickAction",
                 "ThumbnailViewClickAction",
@@ -413,7 +421,7 @@ const MAIN_WINDOW: &[Card] = &[
 
 const UPLOAD: &[Card] = &[untitled(&[
     int(m::ApplicationSettingsWindow_SimultaneousUploadLimitLabel, "UploadLimit", 0, 25, 0).suffix(m::ApplicationSettingsWindow_ZeroDisablesTheLimit),
-    combo(m::ApplicationSettingsWindow_BufferSizeLabel, "BufferSizePower", Choices::BufferSizes),
+    dropdown_row(m::ApplicationSettingsWindow_BufferSizeLabel, "BufferSizePower", Choices::BufferSizes),
     int(m::ApplicationSettingsWindow_NumberOfTimesToRetryIfUploadFailsLabel, "MaxUploadFailRetry", 0, 5, 1),
 ])];
 
@@ -446,7 +454,7 @@ const PRINT: &[Card] = &[untitled(&[
 ])];
 
 const PROXY: &[Card] = &[untitled(&[
-    enum_combo(m::ApplicationSettingsWindow_ProxyConfigurationLabel, PROXY_METHOD, "ProxyMethod", &["None", "Manual", "Automatic"]),
+    enum_dropdown(m::ApplicationSettingsWindow_ProxyConfigurationLabel, PROXY_METHOD, "ProxyMethod", &["None", "Manual", "Automatic"]),
     text_row(m::ApplicationSettingsWindow_UsernameLabel, "ProxySettings.Username"),
     Row::new(m::ApplicationSettingsWindow_PasswordLabel, "ProxySettings.Password", Kind::Password),
     text_row(m::ApplicationSettingsWindow_HostLabel, "ProxySettings.Host"),
@@ -526,7 +534,7 @@ const ADVANCED: &[Card] = &[
         &[
             int(m::ApplicationSettingsWindow_DropSize, "DropSize", 1, i32::MAX as i64, 150),
             int(m::ApplicationSettingsWindow_DropOffset, "DropOffset", i32::MIN as i64, i32::MAX as i64, 5),
-            combo(m::ApplicationSettingsWindow_DropAlignment, "DropAlignment", Choices::Keys(DROP_ALIGNMENTS)),
+            dropdown_row(m::ApplicationSettingsWindow_DropAlignment, "DropAlignment", Choices::Keys(DROP_ALIGNMENTS)),
             int(m::ApplicationSettingsWindow_DropOpacity, "DropOpacity", 0, 255, 100),
             int(m::ApplicationSettingsWindow_DropHoverOpacity, "DropHoverOpacity", 0, 255, 255),
         ],
@@ -846,6 +854,33 @@ fn row_view(p: Ctx, row: Row) -> View {
                 }));
             }
             view().child(labelled(t, Some(row.label), group))
+        }
+        Kind::Dropdown(choices) => {
+            let binary = p.doc.with(|d| is_on(d, "BinaryUnits"));
+            let list = choice_list(choices, binary, &p.value(path));
+            let items: Vec<(String, String)> = list
+                .iter()
+                .enumerate()
+                .map(|(idx, (label, _))| (idx.to_string(), label.clone()))
+                .collect();
+            let list_cur = list.clone();
+            let current = move || {
+                let cur = p.value(path);
+                list_cur
+                    .iter()
+                    .position(|(_, pick)| pick.is(&cur))
+                    .unwrap_or(0)
+                    .to_string()
+            };
+            let control = dropdown(t, tr(row.label), items, current, move |picked| {
+                if ok()
+                    && let Ok(idx) = picked.parse::<usize>()
+                    && let Some((_, pick)) = list.get(idx)
+                {
+                    p.write(path, pick.value());
+                }
+            });
+            view().child(labelled(t, Some(row.label), control))
         }
         Kind::Folder(title) => {
             let control = text_box_with(
@@ -1195,38 +1230,135 @@ fn personal_folder_view(t: ShareXTheme) -> View {
         .child(when(move || !notice.get().is_empty(), move || hint_text(t, move || notice.get())))
 }
 
-fn card_view(p: Ctx, c: &'static Card) -> View {
-    let mut body = card(p.t);
-    if let Some(title) = c.title {
-        body = body.child(section_heading(p.t, tr(title)));
+fn search_terms(query: &str) -> Vec<String> {
+    query
+        .split_whitespace()
+        .map(|s| s.to_lowercase())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+fn text_matches_terms(haystack: &str, terms: &[String]) -> bool {
+    if terms.is_empty() {
+        return true;
     }
+    let lower = haystack.to_lowercase();
+    terms.iter().all(|term| lower.contains(term))
+}
+
+fn row_matches_terms(page_title: &str, card_title: Option<&str>, row: &Row, terms: &[String]) -> bool {
+    let combined = match card_title {
+        Some(ct) => format!("{page_title} {ct} {}", tr(row.label)),
+        None => format!("{page_title} {}", tr(row.label)),
+    };
+    text_matches_terms(&combined, terms)
+}
+
+fn card_matches_terms(page_title: &str, c: &Card, terms: &[String]) -> bool {
+    if terms.is_empty() {
+        return true;
+    }
+    let ct = c.title.map(tr);
+    if let Some(title) = ct
+        && text_matches_terms(&format!("{page_title} {title}"), terms)
+    {
+        return true;
+    }
+    c.rows.iter().any(|r| row_matches_terms(page_title, ct, r, terms))
+}
+
+fn page_matches_terms(page: &Page, terms: &[String], updates: bool) -> bool {
+    let page_title = tr(page.title);
+    if terms.is_empty() || text_matches_terms(page_title, terms) {
+        return true;
+    }
+    match page.body {
+        PageBody::Cards(cards) => cards
+            .iter()
+            .filter(|c| !c.update_check || updates)
+            .any(|c| card_matches_terms(page_title, c, terms)),
+        PageBody::Integration | PageBody::ClipboardFormats => false,
+    }
+}
+
+fn card_view(p: Ctx, page_title: &'static str, c: &'static Card, terms: &[String]) -> View {
+    let mut body = card(p.t);
+    let ct = c.title.map(tr);
+    if let Some(title) = ct {
+        body = body.child(section_heading(p.t, title));
+    }
+    let header_matches = !terms.is_empty()
+        && ct.is_some_and(|title| text_matches_terms(&format!("{page_title} {title}"), terms));
     for row in c.rows {
         let row = *row;
+        if !terms.is_empty() && !header_matches && !row_matches_terms(page_title, ct, &row, terms) {
+            continue;
+        }
         body = body.child(when(move || p.test(row.show), move || row_view(p, row)));
     }
     body
 }
 
-/// Application settings page: the pages of the GPUI window, a navigation column with their icons over the page shown.
+/// Application settings page: the pages of the GPUI window, a navigation column with search box over the page shown.
 pub(crate) fn app_settings_view(store: AppStore) -> impl IntoElement {
     let t = store.theme;
     let config = load_app_config();
     let doc = signal(serde_json::to_value(&config).unwrap_or(Value::Null));
     let current = signal(0usize);
+    let search_query = signal(String::new());
     let reload = signal(0u64);
     let p = Ctx { t, store, doc, updates: !config.disable_update_check(), reload, current };
 
-    let mut nav = view().gap_1().w(px(220.0)).flex_shrink_0();
+    let search_box = input()
+        .value(move || search_query.get())
+        .on_change(move |val: &str| {
+            let owned = val.to_owned();
+            search_query.set(owned.clone());
+            let terms = search_terms(&owned);
+            let cur = current.get_untracked();
+            if !page_matches_terms(&PAGES[cur], &terms, p.updates)
+                && let Some(first_match) = PAGES
+                    .iter()
+                    .position(|pg| page_matches_terms(pg, &terms, p.updates))
+            {
+                current.set(first_match);
+            }
+        })
+        .placeholder(settings_search_placeholder())
+        .w_full()
+        .h(px(32.0))
+        .px_3()
+        .rounded(px(4.0))
+        .bg(move || t.control_bg())
+        .border_1()
+        .border_color(move || t.control_border())
+        .text_color(move || t.text());
+
+    let mut nav_list = view().gap_1();
     let mut body = view().flex_1().gap_4();
     for (n, page) in PAGES.iter().enumerate() {
-        nav = nav.child(nav_item(t, tr(page.title), page.icon, false, move || current.get() == n, move || current.set(n)));
+        nav_list = nav_list.child(when(
+            move || {
+                let q = search_query.get();
+                page_matches_terms(page, &search_terms(&q), p.updates)
+            },
+            move || nav_item(t, tr(page.title), page.icon, false, move || current.get() == n, move || current.set(n)),
+        ));
         body = body.child(when(move || current.get() == n, move || {
             let _ = reload.get();
+            let q = search_query.get();
+            let terms = search_terms(&q);
             match page.body {
                 PageBody::Cards(cards) => {
-                    let mut shown = view().gap_4().child(section_heading(t, tr(page.title)));
+                    let page_title = tr(page.title);
+                    let mut shown = view().gap_4().child(section_heading(t, page_title));
+                    let page_title_hit = !terms.is_empty() && text_matches_terms(page_title, &terms);
                     for c in cards.iter().filter(|c| !c.update_check || p.updates) {
-                        shown = shown.child(card_view(p, c));
+                        if !terms.is_empty() && !page_title_hit && !card_matches_terms(page_title, c, &terms) {
+                            continue;
+                        }
+                        let card_terms: &[String] = if page_title_hit { &[] } else { &terms };
+                        shown = shown.child(card_view(p, page_title, c, card_terms));
                     }
                     shown
                 }
@@ -1235,6 +1367,8 @@ pub(crate) fn app_settings_view(store: AppStore) -> impl IntoElement {
             }
         }));
     }
+
+    let nav = view().gap_2().w(px(220.0)).flex_shrink_0().child(search_box).child(nav_list);
 
     scroll().flex_1().child(
         view()
@@ -1271,7 +1405,7 @@ mod tests {
                 Kind::Accent => vec![Value::String("#FF112233".into())],
                 Kind::ThumbnailSize => vec![Value::String("60, 70".into())],
                 Kind::PersonalFolder | Kind::ScreenshotsPreview | Kind::Spacing | Kind::Backup | Kind::PrintSettings | Kind::QuickTaskMenuEditor => continue,
-                Kind::Combo(choices) => choice_list(choices, false, &Value::Null).into_iter().map(|(_, v)| v.value()).collect(),
+                Kind::Combo(choices) | Kind::Dropdown(choices) => choice_list(choices, false, &Value::Null).into_iter().map(|(_, v)| v.value()).collect(),
             };
             for probe in probes {
                 let mut doc = serde_json::to_value(ApplicationConfig::default()).unwrap();
@@ -1300,5 +1434,15 @@ mod tests {
                 _ => {}
             }
         }
+    }
+
+    #[test]
+    fn settings_search_filters_matching_pages_and_rows() {
+        let terms = search_terms("proxy port");
+        assert!(page_matches_terms(&PAGES[10], &terms, true));
+        assert!(!page_matches_terms(&PAGES[0], &terms, true));
+
+        let lang_terms = search_terms("language");
+        assert!(page_matches_terms(&PAGES[0], &lang_terms, true));
     }
 }

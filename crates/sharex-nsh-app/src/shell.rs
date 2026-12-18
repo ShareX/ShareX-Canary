@@ -989,7 +989,7 @@ pub(crate) fn tool_categories() -> Vec<(&'static str, Vec<NshToolEntry>)> {
                     tool_entry("MainMenuBuilder_ImageCombiner", m::MainMenuBuilder_ImageCombiner, i::COMBINE, true, open_active_tool(ActiveTool::ImageCombiner)),
                     tool_entry("MainMenuBuilder_ImageComparer", m::MainMenuBuilder_ImageComparer, i::IMAGE_COMPARER, true, open_active_tool(ActiveTool::ImageComparer)),
                     tool_entry("MainMenuBuilder_ImageConverter", m::MainMenuBuilder_ImageConverter, i::IMAGE_CONVERTER, true, open_active_tool(ActiveTool::ImageConverter)),
-                    tool_entry("MainMenuBuilder_ImageEditor", m::MainMenuBuilder_ImageEditor, i::IMAGE_EDITOR, true, |s| s.open_editor_sample()),
+                    tool_entry("MainMenuBuilder_ImageEditor", m::MainMenuBuilder_ImageEditor, i::IMAGE_EDITOR, true, |s| s.open_editor_start_screen()),
                     tool_entry("MainMenuBuilder_ImageEffects", m::MainMenuBuilder_ImageEffects, i::MAGIC_WAND, true, open_active_tool(ActiveTool::ImageEffects)),
                     tool_entry("MainMenuBuilder_ImageResizer", m::MainMenuBuilder_ImageResizer, i::RESIZE, true, open_active_tool(ActiveTool::ImageResizer)),
                     tool_entry("MainMenuBuilder_ImageSplitter", m::MainMenuBuilder_ImageSplitter, i::SPLIT, true, open_active_tool(ActiveTool::ImageSplitter)),
