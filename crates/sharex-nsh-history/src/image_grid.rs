@@ -15,19 +15,29 @@ use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::SystemTime;
 
 use crate::preview::resize_mitchell;
 use crate::{file_exists, is_image, is_video};
 
-/// Cached decoded thumbnails keyed by normalized `(path, w, h)` so scrolling is zero-copy.
+/// Modification time and length of a file, or `None` when it cannot be read.
+type FileStamp = Option<(SystemTime, u64)>;
+
+/// Cached decoded thumbnails keyed by `(path, w, h, file stamp)` so scrolling is zero-copy. The stamp makes a file that
+/// is replaced, deleted or restored at the same path load again instead of showing the old thumbnail.
 #[derive(Default)]
 pub struct ThumbCache {
-    map: RefCell<HashMap<(PathBuf, u32, u32), Option<ImageSrc>>>,
+    map: RefCell<HashMap<(PathBuf, u32, u32, FileStamp), Option<ImageSrc>>>,
+}
+
+fn file_stamp(path: &str) -> FileStamp {
+    let meta = std::fs::metadata(path).ok()?;
+    Some((meta.modified().ok()?, meta.len()))
 }
 
 impl ThumbCache {
     pub fn get_or_load(&self, path: &str, max_w: u32, max_h: u32) -> Option<ImageSrc> {
-        let key = (PathBuf::from(path), max_w, max_h);
+        let key = (PathBuf::from(path), max_w, max_h, file_stamp(path));
         if let Some(hit) = self.map.borrow().get(&key) {
             return hit.clone();
         }
@@ -272,4 +282,39 @@ pub fn image_grid_panel(
                     out
                 })),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ThumbCache;
+
+    fn write_png(path: &std::path::Path, w: u32, h: u32) {
+        image::RgbaImage::from_pixel(w, h, image::Rgba([10, 20, 30, 255])).save(path).unwrap();
+    }
+
+    #[test]
+    fn replaced_deleted_and_restored_files_load_again() {
+        let dir = std::env::temp_dir().join(format!("sharex-nsh-thumb-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("shot.png");
+        let p = path.to_str().unwrap();
+        let cache = ThumbCache::default();
+
+        write_png(&path, 64, 64);
+        assert!(cache.get_or_load(p, 32, 32).is_some());
+        assert!(cache.get_or_load(p, 32, 32).is_some());
+        assert_eq!(cache.map.borrow().len(), 1, "an unchanged file is served from the cache");
+
+        write_png(&path, 64, 40);
+        assert!(cache.get_or_load(p, 32, 32).is_some());
+        assert_eq!(cache.map.borrow().len(), 2, "a replaced file is loaded again");
+
+        std::fs::remove_file(&path).unwrap();
+        assert!(cache.get_or_load(p, 32, 32).is_none());
+
+        write_png(&path, 64, 64);
+        assert!(cache.get_or_load(p, 32, 32).is_some(), "a restored file is not stuck as missing");
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
