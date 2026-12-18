@@ -49,3 +49,5 @@ ResXManager.config.xml
 !crates/*/tests/**/*.json
 !crates/*/src/**/testdata/**/*.json
 !docs/**/*.json
+
+.openclaw/
