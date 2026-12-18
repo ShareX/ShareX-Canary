@@ -391,8 +391,7 @@ fn flyout_drawer(store: AppStore) -> impl IntoElement {
                     .gap_1()
                     .child(section_heading(t, tr(m::MainMenuBuilder_Tools)))
                     .child(flyout_item(t, "Image editor", i::WRENCH, None, move || {
-                        store.status_line.set("Image editor (Wave 3 — sharex-nsh-editor)".to_owned());
-                        store.active_flyout.set(None);
+                        store.open_editor_sample();
                     }))
                     .child(flyout_item(t, "Photo editor", i::WRENCH, None, move || {
                         store.status_line.set("Photo editor (Wave 6 — sharex-nsh-photo-editor)".to_owned());
@@ -525,12 +524,12 @@ fn task_list_panel(store: AppStore) -> impl IntoElement {
 }
 
 fn history_page(store: AppStore) -> impl IntoElement {
-    let t = store.theme;
-    view()
-        .flex_1()
-        .gap_3()
-        .child(section_heading(t, tr(m::MainMenuBuilder_History)))
-        .child(card(t).flex_1().child(history_list(store)))
+    sharex_nsh_history::history_panel(
+        store.theme,
+        store.history_items,
+        move |id| store.toggle_history_favorite(id),
+        move |id| store.delete_history_item(id),
+    )
 }
 
 fn history_list(store: AppStore) -> impl IntoElement {

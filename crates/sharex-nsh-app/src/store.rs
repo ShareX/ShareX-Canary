@@ -1,10 +1,16 @@
 //! Reactive application state owned by the NSH shell.
 
+use image::RgbaImage;
 use nsh_core::{element::ImageSrc, prelude::*};
+use sharex_annotate::EditorTool;
 use sharex_capture::Screenshot;
 use sharex_core::{AfterCaptureTasks, AfterUploadTasks, TaskViewMode};
+use sharex_history::HistoryItem;
+use sharex_nsh_editor::EditorSession;
 use sharex_nsh_region::{RegionBackdrop, RegionSelection};
 use sharex_nsh_ui::ShareXTheme;
+use std::cell::RefCell;
+use std::sync::Arc;
 
 use crate::capture_service;
 
@@ -34,7 +40,7 @@ pub enum MainView {
     Debug,
 }
 
-/// One captured item shown in the Task List / Thumbnail Grid / History view.
+/// One captured item shown in the Task List / Thumbnail Grid.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CaptureEntry {
     pub id: u64,
@@ -52,6 +58,7 @@ pub struct AppStore {
     pub main_view: Signal<MainView>,
     pub view_mode: Signal<TaskViewMode>,
     pub entries: Signal<Vec<CaptureEntry>>,
+    pub history_items: Signal<Vec<HistoryItem>>,
     pub next_id: Signal<u64>,
     pub after_capture: Signal<AfterCaptureTasks>,
     pub after_upload: Signal<AfterUploadTasks>,
@@ -62,20 +69,26 @@ pub struct AppStore {
     pub latest_preview: Signal<Option<(ImageSrc, u32, u32)>>,
     pub restart_fx_active: Signal<bool>,
     pub pending_screenshot: Stored<Option<Screenshot>>,
+    pub editor_open: Signal<bool>,
+    pub editor_session: Stored<RefCell<Option<EditorSession>>>,
+    pub editor_rendered: Signal<Option<(ImageSrc, u32, u32)>>,
+    pub editor_tool: Signal<EditorTool>,
 }
 
 impl AppStore {
     pub fn with_history(load_db: bool) -> Self {
         let mut initial = Vec::new();
+        let mut db_items = Vec::new();
         let mut next = 1u64;
         if load_db {
-            for item in capture_service::load_history(100) {
+            db_items = capture_service::load_history(200);
+            for item in &db_items {
                 initial.push(CaptureEntry {
                     id: next,
-                    label: item.file_name,
-                    dimensions: item.kind,
+                    label: item.file_name.clone(),
+                    dimensions: item.kind.clone(),
                     status: "Done".to_owned(),
-                    path: (!item.file_path.is_empty()).then_some(item.file_path),
+                    path: (!item.file_path.is_empty()).then_some(item.file_path.clone()),
                 });
                 next += 1;
             }
@@ -86,6 +99,7 @@ impl AppStore {
             main_view: signal(MainView::Tasks),
             view_mode: signal(TaskViewMode::ListView),
             entries: signal(initial),
+            history_items: signal(db_items),
             next_id: signal(next),
             after_capture: signal(
                 AfterCaptureTasks::CopyImageToClipboard | AfterCaptureTasks::SaveImageToFile,
@@ -98,6 +112,10 @@ impl AppStore {
             latest_preview: signal(None),
             restart_fx_active: signal(false),
             pending_screenshot: stored(None),
+            editor_open: signal(false),
+            editor_session: stored(RefCell::new(None)),
+            editor_rendered: signal(None),
+            editor_tool: signal(EditorTool::Rectangle),
         }
     }
 
@@ -146,6 +164,95 @@ impl AppStore {
         self.entries.with(|list| list.get(index).cloned())
     }
 
+    pub fn open_editor_with_image(&self, img: RgbaImage) {
+        self.active_flyout.set(None);
+        let mut session = EditorSession::new(img);
+        let src = session.render_src();
+        self.editor_session.with(|cell| {
+            *cell.borrow_mut() = Some(session);
+        });
+        self.editor_rendered.set(Some(src));
+        self.editor_tool.set(EditorTool::Rectangle);
+        self.editor_open.set(true);
+        self.status_line
+            .set("Image Editor open (sharex-annotate + sharex-render)".to_owned());
+    }
+
+    pub fn open_editor_sample(&self) {
+        let img = RgbaImage::from_pixel(960, 540, image::Rgba([28, 32, 40, 255]));
+        self.open_editor_with_image(img);
+    }
+
+    pub fn save_edited_image(&self, img: RgbaImage) {
+        self.editor_open.set(false);
+        let flags = self.after_capture.get_untracked();
+        let copy = flags.contains(AfterCaptureTasks::CopyImageToClipboard);
+        let save = flags.contains(AfterCaptureTasks::SaveImageToFile);
+        self.record_captured_image(img, "Edited", copy, save, false);
+    }
+
+    fn record_captured_image(
+        &self,
+        img: RgbaImage,
+        prefix: &str,
+        copy: bool,
+        save: bool,
+        allow_annotate: bool,
+    ) {
+        if allow_annotate
+            && self
+                .after_capture
+                .get_untracked()
+                .contains(AfterCaptureTasks::AnnotateImage)
+        {
+            self.open_editor_with_image(img);
+            return;
+        }
+
+        let w = img.width();
+        let h = img.height();
+        let preview = ImageSrc::rgba(w, h, img.as_raw().clone());
+        self.latest_preview.set(Some((preview, w, h)));
+
+        match capture_service::finalize_capture(&img, prefix, copy, save) {
+            Ok((path, file_name)) => {
+                let id = self.next_id.get_untracked();
+                self.next_id.set(id + 1);
+                let path_str = path.as_ref().map(|p| p.to_string_lossy().into_owned());
+                let entry = CaptureEntry {
+                    id,
+                    label: file_name.clone(),
+                    dimensions: format!("{w}×{h}"),
+                    status: "Done".to_owned(),
+                    path: path_str.clone(),
+                };
+                self.entries.update(|list| list.insert(0, entry));
+                self.history_items.update(|items| {
+                    items.insert(
+                        0,
+                        HistoryItem {
+                            id: id as i64,
+                            file_name,
+                            file_path: path_str.unwrap_or_default(),
+                            date_time: Some(sharex_history::now()),
+                            kind: "Image".to_owned(),
+                            ..HistoryItem::default()
+                        },
+                    );
+                });
+                self.main_view.set(MainView::Tasks);
+                self.status_line.set(match path {
+                    Some(p) => format!("Saved {w}×{h} → {}", p.display()),
+                    None => format!("Captured {w}×{h} to clipboard"),
+                });
+            }
+            Err(err) => {
+                self.status_line
+                    .set(format!("Capture save/clipboard error: {err}"));
+            }
+        }
+    }
+
     pub fn trigger_fullscreen_capture(&self) {
         self.active_flyout.set(None);
         let flags = self.after_capture.get_untracked();
@@ -161,33 +268,7 @@ impl AppStore {
 
         match desktop_shot {
             Ok(shot) => {
-                let w = shot.image.width();
-                let h = shot.image.height();
-                let preview = ImageSrc::rgba(w, h, shot.image.as_raw().clone());
-                self.latest_preview.set(Some((preview, w, h)));
-
-                match capture_service::finalize_capture(&shot.image, "Fullscreen", copy, save) {
-                    Ok((path, file_name)) => {
-                        let id = self.next_id.get_untracked();
-                        self.next_id.set(id + 1);
-                        let entry = CaptureEntry {
-                            id,
-                            label: file_name,
-                            dimensions: format!("{w}×{h}"),
-                            status: "Done".to_owned(),
-                            path: path.as_ref().map(|p| p.to_string_lossy().into_owned()),
-                        };
-                        self.entries.update(|list| list.insert(0, entry));
-                        self.main_view.set(MainView::Tasks);
-                        self.status_line.set(match path {
-                            Some(p) => format!("Saved {w}×{h} → {}", p.display()),
-                            None => format!("Captured {w}×{h} to clipboard"),
-                        });
-                    }
-                    Err(err) => {
-                        self.status_line.set(format!("Capture save/clipboard error: {err}"));
-                    }
-                }
+                self.record_captured_image(shot.image, "Fullscreen", copy, save, true);
             }
             Err(_) => {
                 let id = self.next_id.get_untracked();
@@ -220,12 +301,20 @@ impl AppStore {
                 .first()
                 .map(|m| m.pixels_per_point())
                 .unwrap_or(1.0);
-            let image = ImageSrc::rgba(w, h, shot.image.as_raw().clone());
+            let raw = shot.image.as_raw().clone();
+            let image = ImageSrc::rgba(w, h, raw.clone());
+            let bounds = shot.bounds();
+            let snap_rects = sharex_capture::visible_windows()
+                .into_iter()
+                .map(|win| win.bounds.offset(-bounds.x, -bounds.y))
+                .collect();
             self.region_backdrop.set(Some(RegionBackdrop {
                 image,
                 pixel_width: w,
                 pixel_height: h,
                 scale,
+                snap_rects,
+                raw_rgba: Arc::new(raw),
             }));
             self.pending_screenshot.replace(Some(shot));
         } else {
@@ -234,7 +323,7 @@ impl AppStore {
         }
         self.region_open.set(true);
         self.status_line
-            .set("Region capture overlay open — drag to select".to_owned());
+            .set("Region capture overlay open — drag to select or click window to snap".to_owned());
     }
 
     pub fn record_region_capture(&self, sel: RegionSelection) {
@@ -251,31 +340,9 @@ impl AppStore {
             .pending_screenshot
             .with(|slot| slot.as_ref().and_then(|shot| capture_service::crop_screenshot(shot, rect)))
         {
-            let w = cropped.width();
-            let h = cropped.height();
-            let preview = ImageSrc::rgba(w, h, cropped.as_raw().clone());
-            self.latest_preview.set(Some((preview, w, h)));
-            if let Ok((path, file_name)) =
-                capture_service::finalize_capture(&cropped, "Region", copy, save)
-            {
-                let id = self.next_id.get_untracked();
-                self.next_id.set(id + 1);
-                let entry = CaptureEntry {
-                    id,
-                    label: file_name,
-                    dimensions: format!("{w}×{h}"),
-                    status: "Done".to_owned(),
-                    path: path.as_ref().map(|p| p.to_string_lossy().into_owned()),
-                };
-                self.entries.update(|list| list.insert(0, entry));
-                self.main_view.set(MainView::Tasks);
-                self.status_line.set(match path {
-                    Some(p) => format!("Saved region {w}×{h} → {}", p.display()),
-                    None => format!("Copied region {w}×{h} to clipboard"),
-                });
-                self.pending_screenshot.replace(None);
-                return;
-            }
+            self.pending_screenshot.replace(None);
+            self.record_captured_image(cropped, "Region", copy, save, true);
+            return;
         }
 
         let id = self.next_id.get_untracked();
@@ -292,6 +359,30 @@ impl AppStore {
         self.status_line
             .set(format!("Captured region {}×{}", rect.width, rect.height));
         self.pending_screenshot.replace(None);
+    }
+
+    pub fn toggle_history_favorite(&self, id: i64) {
+        let mut updated_item = None;
+        self.history_items.update(|items| {
+            if let Some(item) = items.iter_mut().find(|i| i.id == id) {
+                let next = !item.favorite();
+                item.set_favorite(next);
+                updated_item = Some(item.clone());
+            }
+        });
+        if let Some(item) = updated_item
+            && std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+        {
+            capture_service::set_history_favorite(&item);
+        }
+    }
+
+    pub fn delete_history_item(&self, id: i64) {
+        self.history_items
+            .update(|items| items.retain(|i| i.id != id));
+        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+            capture_service::delete_history_item(id);
+        }
     }
 
     pub fn open_screenshots_folder(&self) {

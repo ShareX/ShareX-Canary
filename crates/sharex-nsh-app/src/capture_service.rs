@@ -104,3 +104,19 @@ pub fn finalize_capture(
 
     Ok((saved_path, file_name))
 }
+
+/// Toggles the Favorite tag on `id` in `History.db`.
+pub fn set_history_favorite(item: &HistoryItem) {
+    let db_path = history_db_path();
+    if let Ok(mut store) = History::open(&db_path) {
+        let _ = store.edit(item);
+    }
+}
+
+/// Deletes `id` from `History.db`.
+pub fn delete_history_item(id: i64) {
+    let db_path = history_db_path();
+    if let Ok(mut store) = History::open(&db_path) {
+        let _ = store.delete(&[id]);
+    }
+}
