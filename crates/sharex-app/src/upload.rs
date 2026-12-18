@@ -68,7 +68,7 @@ fn config_for(task: &TaskSettings, config: &UploadersConfig) -> UploadersConfig 
 /// capture's own saved file, `TaskJob::Job`, which the clipboard image path also uses. Files the user picked
 /// themselves — Upload file, Upload folder, command line files (`TaskJob::FileUpload`) — are kept even with the
 /// task set: a deliberate safety decision recorded in
-/// [issue #135](https://github.com/ShareX/ShareX-Rust/issues/135), which a lead can flip here by adding the file
+/// [issue #135](https://github.com/ShareX/ShareX-Canary/issues/135), which a lead can flip here by adding the file
 /// upload arm back (the legacy deletes those too, with `UseAfterCaptureTasksDuringFileUpload`).
 fn deletes_file_after_upload(job: TaskJob, task: &TaskSettings) -> bool {
     job == TaskJob::Job && task.after_capture_job.contains(AfterCaptureTasks::DeleteFile)
