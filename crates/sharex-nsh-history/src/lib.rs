@@ -650,11 +650,29 @@ pub fn history_panel_with_services(
                         } else {
                             tr(s::HistoryWindow_NoItemsMatchCurrentFilters)
                         };
-                        view().flex_1().py_8().items_center().justify_center().child(
-                            text(msg)
-                                .text_size(px(13.0))
-                                .text_color(move || theme.text_secondary()),
-                        )
+                        view()
+                            .flex_1()
+                            .py_8()
+                            .gap_2()
+                            .items_center()
+                            .justify_center()
+                            .child(
+                                view()
+                                    .text_color(move || theme.text_secondary())
+                                    .child(icon(
+                                        if !loaded.get() {
+                                            ia::LOADING
+                                        } else {
+                                            ia::HISTORY
+                                        },
+                                        40.0,
+                                    )),
+                            )
+                            .child(
+                                text(msg)
+                                    .text_size(px(13.0))
+                                    .text_color(move || theme.text_secondary()),
+                            )
                     },
                 ))
                 .child(when(
@@ -777,8 +795,14 @@ pub fn history_panel_with_services(
             return vec![
                 view()
                     .flex_1()
+                    .gap_2()
                     .items_center()
                     .justify_center()
+                    .child(
+                        view()
+                            .text_color(move || theme.text_secondary())
+                            .child(icon(ia::POINTER_CLICK, 36.0)),
+                    )
                     .child(
                         text(tr(s::HistoryWindows_Select_an_item_to_preview))
                             .text_size(px(13.0))
@@ -921,7 +945,25 @@ pub fn history_panel_with_services(
                 .items_center()
                 .justify_between()
                 .gap_2()
-                .child(section_heading(theme, header_title))
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            view()
+                                .text_color(move || theme.accent())
+                                .child(dynamic(move || {
+                                    let k = if image_mode.get() {
+                                        ia::IMAGE_HISTORY
+                                    } else {
+                                        ia::HISTORY
+                                    };
+                                    vec![icon(k, 20.0).into_element()]
+                                })),
+                        )
+                        .child(section_heading(theme, header_title)),
+                )
                 .child(
                     view()
                         .flex_row()
@@ -938,7 +980,10 @@ pub fn history_panel_with_services(
                             theme,
                             tr(s::HistoryWindows_ShareX_Image_History),
                             move || image_mode.get(),
-                            move || image_mode.set(true),
+                            move || {
+                                advanced_visible.set(false);
+                                image_mode.set(true);
+                            },
                         ))
                         .child(
                             view()
@@ -1004,11 +1049,16 @@ pub fn history_panel_with_services(
                                     },
                                 )),
                         )
-                        .child(choice_chip(
-                            theme,
-                            tr(s::HistoryWindows_Advanced),
-                            move || advanced_visible.get(),
-                            move || advanced_visible.update(|v| *v = !*v),
+                        .child(when(
+                            move || !image_mode.get(),
+                            move || {
+                                choice_chip(
+                                    theme,
+                                    tr(s::HistoryWindows_Advanced),
+                                    move || advanced_visible.get(),
+                                    move || advanced_visible.update(|v| *v = !*v),
+                                )
+                            },
                         ))
                         .child(choice_chip(
                             theme,
@@ -1083,7 +1133,7 @@ pub fn history_panel_with_services(
                 ),
         )
         .child(when(
-            move || advanced_visible.get(),
+            move || !image_mode.get() && advanced_visible.get(),
             move || {
                 card(theme)
                     .gap_2()

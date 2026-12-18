@@ -96,8 +96,14 @@ pub fn image_grid_panel(
                             view()
                                 .flex_1()
                                 .py_8()
+                                .gap_2()
                                 .items_center()
                                 .justify_center()
+                                .child(
+                                    view()
+                                        .text_color(move || t.text_secondary())
+                                        .child(icon(ia::LOADING, 40.0)),
+                                )
                                 .child(
                                     text(tr(s::HistoryWindows_Loading))
                                         .text_size(px(13.0))
@@ -117,8 +123,14 @@ pub fn image_grid_panel(
                             view()
                                 .flex_1()
                                 .py_8()
+                                .gap_2()
                                 .items_center()
                                 .justify_center()
+                                .child(
+                                    view()
+                                        .text_color(move || t.text_secondary())
+                                        .child(icon(ia::IMAGE_HISTORY, 40.0)),
+                                )
                                 .child(
                                     text(empty_msg)
                                         .text_size(px(13.0))
