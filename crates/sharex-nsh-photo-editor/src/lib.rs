@@ -33,6 +33,13 @@ const BRUSH_COLORS: &[(&str, Rgba8)] = &[
     ("Black", Rgba8::rgb(0x000000)),
 ];
 
+/// Active interactive painting tool in the Photo Editor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PhotoTool {
+    Brush,
+    Eraser,
+}
+
 /// Active Photo Editor session owning a layered `sharex_photo_editor::PhotoDocument`.
 pub struct PhotoSession {
     pub doc: PhotoDocument,
@@ -112,6 +119,61 @@ impl PhotoSession {
             );
         }
     }
+
+    /// Fills the entire active raster layer with a solid color.
+    pub fn fill_active_layer(&mut self, color: Rgba8) {
+        let target_id = self
+            .doc
+            .active()
+            .filter(|l| l.is_raster())
+            .map(|l| l.id())
+            .or_else(|| {
+                self.doc
+                    .all_layers()
+                    .into_iter()
+                    .find(|l| l.is_raster())
+                    .map(|l| l.id())
+            });
+        let Some(layer_id) = target_id else { return };
+        let w = self.doc.width() as f32;
+        let h = self.doc.height() as f32;
+        if let Some(rect) = tiny_skia::Rect::from_xywh(0.0, 0.0, w.max(1.0), h.max(1.0)) {
+            let path = PathBuilder::from_rect(rect);
+            let premul = ((color.a as u32) << 24)
+                | ((color.b as u32) << 16)
+                | ((color.g as u32) << 8)
+                | (color.r as u32);
+            layer_ops::composite_path_solid(
+                &mut self.doc,
+                layer_id,
+                Some(&path),
+                FillType::Winding,
+                false,
+                premul,
+                1.0,
+                LayerBlendMode::Normal,
+            );
+        }
+    }
+
+    /// Clears the active raster layer to transparent using `layer_ops::erase_masked`.
+    pub fn clear_active_layer(&mut self) {
+        let target_id = self
+            .doc
+            .active()
+            .filter(|l| l.is_raster())
+            .map(|l| l.id())
+            .or_else(|| {
+                self.doc
+                    .all_layers()
+                    .into_iter()
+                    .find(|l| l.is_raster())
+                    .map(|l| l.id())
+            });
+        if let Some(layer_id) = target_id {
+            layer_ops::erase_masked(&mut self.doc, layer_id, None, 1.0);
+        }
+    }
 }
 
 /// Renders the ShareX Photo Editor window when `open` is true.
@@ -126,6 +188,7 @@ pub fn photo_editor_window(
 ) -> impl IntoElement {
     let viewport = signal((820.0f32, 600.0f32));
     let painting = signal(false);
+    let tool = signal(PhotoTool::Brush);
     let brush_radius = signal(12.0f32);
     let brush_color = signal(sharex_theme::DEFAULT_ACCENT);
 
@@ -156,7 +219,10 @@ pub fn photo_editor_window(
         let ix = ((vx - ox) / scale.max(0.001)).clamp(0.0, iw);
         let iy = ((vy - oy) / scale.max(0.001)).clamp(0.0, ih);
         let r = brush_radius.get_untracked();
-        let c = brush_color.get_untracked();
+        let c = match tool.get_untracked() {
+            PhotoTool::Brush => brush_color.get_untracked(),
+            PhotoTool::Eraser => Rgba8::rgb(0xFFFFFF),
+        };
         session.with(|cell| {
             if let Some(s) = cell.borrow_mut().as_mut() {
                 s.paint_dab(ix, iy, r, c);
@@ -216,6 +282,37 @@ pub fn photo_editor_window(
                 }))
                 .child(action_button(theme, "+", ActionVariant::Ghost, move || {
                     brush_radius.set((brush_radius.get_untracked() + 3.0).min(80.0));
+                }))
+                .child(action_button(
+                    theme,
+                    move || match tool.get() {
+                        PhotoTool::Brush => "Tool: Brush",
+                        PhotoTool::Eraser => "Tool: Eraser",
+                    },
+                    ActionVariant::Secondary,
+                    move || {
+                        tool.set(match tool.get_untracked() {
+                            PhotoTool::Brush => PhotoTool::Eraser,
+                            PhotoTool::Eraser => PhotoTool::Brush,
+                        });
+                    },
+                ))
+                .child(action_button(theme, "Fill Layer", ActionVariant::Secondary, move || {
+                    let c = brush_color.get_untracked();
+                    session.with(|cell| {
+                        if let Some(s) = cell.borrow_mut().as_mut() {
+                            s.fill_active_layer(c);
+                        }
+                    });
+                    refresh();
+                }))
+                .child(action_button(theme, "Clear Layer", ActionVariant::Ghost, move || {
+                    session.with(|cell| {
+                        if let Some(s) = cell.borrow_mut().as_mut() {
+                            s.clear_active_layer();
+                        }
+                    });
+                    refresh();
                 }));
 
             view()
@@ -435,10 +532,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn photo_session_paints_toggles_visibility_and_flattens() {
+    fn photo_session_paints_fills_clears_toggles_visibility_and_flattens() {
         let mut session = PhotoSession::new(320, 180);
         session.doc.new_layer();
-        session.paint_dab(100.0, 90.0, 12.0, sharex_theme::DEFAULT_ACCENT);
+        session.fill_active_layer(sharex_theme::DEFAULT_ACCENT);
+        session.paint_dab(100.0, 90.0, 12.0, Rgba8::rgb(0xE81123));
+        session.clear_active_layer();
         session.toggle_layer_visibility(0);
         let img = session.flatten_rgba();
         assert_eq!(img.dimensions(), (320, 180));
