@@ -188,6 +188,8 @@ pub(crate) enum Kind {
     Color,
     /// A list of items edited with Add / Edit / Remove buttons (`settings_task_lists.rs`).
     Editor(Lists),
+    /// A toast monitor picker (`TaskSettingsWindow_ToastMonitorScreen0123` / `NotConnected0`).
+    ToastMonitor,
     /// The custom Screen recorder tab (`settings_task_recorder.rs`).
     ScreenRecorder,
 }
@@ -208,6 +210,8 @@ pub(crate) enum Pick {
 pub(crate) enum Act {
     /// "Image effects configuration...": opens the image effects tool.
     ImageEffects,
+    /// "Select region...": opens the Region overlay in SelectOnly mode and stores `CaptureCustomRegion`.
+    SelectRegion,
 }
 
 /// The variables a name or format box offers in its code menu (`code_menu.rs`).
@@ -412,6 +416,7 @@ pub(crate) const NOTIFICATIONS: &[Card] = &[
                 ),
             )
             .gate(TOAST_ON),
+            Row::new(Some(m::TaskSettingsWindow_Monitor), "GeneralSettings.ToastWindowMonitor", Kind::ToastMonitor).gate(TOAST_ON),
             part(m::TaskSettingsWindow_Width, TOAST_SIZE, 0, 2, 100.0, 2000.0).gate(TOAST_ON),
             part(m::TaskSettingsWindow_Height, TOAST_SIZE, 1, 2, 50.0, 2000.0).gate(TOAST_ON),
             combo(m::TaskSettingsWindow_LeftClickAction, "GeneralSettings.ToastWindowLeftClickAction", TOAST_ACTIONS).gate(TOAST_ON),
@@ -524,6 +529,7 @@ pub(crate) const CAPTURE: &[Card] = &[
             part(m::TaskSettingsWindow_Y, REGION, 1, 4, -100000.0, 100000.0),
             part(m::TaskSettingsWindow_Width, REGION, 2, 4, 0.0, 100000.0),
             part(m::TaskSettingsWindow_Height, REGION, 3, 4, 0.0, 100000.0),
+            action(m::TaskSettingsWindow_SelectRegionWithEllipsis, Act::SelectRegion),
         ],
     },
     Card {
@@ -847,7 +853,26 @@ fn row_view(t: ShareXTheme, ts: Working, row: Row, section: Option<Section>) -> 
             };
             // What was typed stays as typed; only a parsable number is stored.
             let draft = signal(format_number(read()));
-            let control = text_box(t, Some(120.0), move || draft.get(), move |v| {
+            let last_seen = stored(std::cell::RefCell::new(read()));
+            let control = text_box(t, Some(120.0), move || {
+                let live = read();
+                let changed = last_seen.with(|c| {
+                    let prev = *c.borrow();
+                    if (prev - live).abs() > f64::EPSILON {
+                        *c.borrow_mut() = live;
+                        true
+                    } else {
+                        false
+                    }
+                });
+                if changed {
+                    let next_s = format_number(live);
+                    draft.set(next_s.clone());
+                    next_s
+                } else {
+                    draft.get()
+                }
+            }, move |v| {
                 draft.set(v.clone());
                 if !ok() {
                     return;
@@ -925,6 +950,10 @@ fn row_view(t: ShareXTheme, ts: Working, row: Row, section: Option<Section>) -> 
                 if ok() {
                     match act {
                         Act::ImageEffects => ts.store.open_tool(crate::tools_views::ActiveTool::ImageEffects),
+                        Act::SelectRegion => ts.store.start_select_region(move |rect| {
+                            let val = format!("{}, {}, {}, {}", rect.x, rect.y, rect.width, rect.height);
+                            write(ts, REGION, Value::String(val));
+                        }),
                     }
                 }
             }))
@@ -1007,9 +1036,127 @@ fn row_view(t: ShareXTheme, ts: Working, row: Row, section: Option<Section>) -> 
             view().child(labelled(t, row.label, control))
         }
         Kind::Editor(lists) => crate::settings_task_lists::editor(t, ts, lists, row.label, path, ok),
+        Kind::ToastMonitor => toast_monitor_view(t, ts, ok),
         Kind::ScreenRecorder => return crate::settings_task_recorder::screen_recorder_view(t, ts, ok),
     };
     body.opacity(move || if ok() { 1.0_f32 } else { 0.45_f32 })
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ToastScreen {
+    pub device: String,
+    pub display_name: String,
+    pub primary: bool,
+    pub bounds: (i32, i32, u32, u32),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ToastMonitorChoice {
+    pub monitor: &'static str,
+    pub device: String,
+    pub title: String,
+}
+
+fn monitor_number(device: &str) -> String {
+    let digits = device.len() - device.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+    if digits > 0 { device[device.len() - digits..].to_string() } else { device.to_string() }
+}
+
+pub(crate) fn toast_monitor_choices(screens: &[ToastScreen], saved: &(String, String)) -> Vec<ToastMonitorChoice> {
+    let named = |monitor: &'static str| ToastMonitorChoice {
+        monitor,
+        device: String::new(),
+        title: sharex_core::text::enum_description("ToastWindowMonitor", monitor).to_owned(),
+    };
+    let mut choices = vec![named("ActiveMonitor"), named("PrimaryMonitor")];
+    let mut others: Vec<&ToastScreen> = screens.iter().filter(|s| !s.primary && !s.device.is_empty()).collect();
+    others.sort_by_key(|s| format!("{:0>4}", monitor_number(&s.device)));
+    for screen in others {
+        let name = if screen.display_name.is_empty() { &screen.device } else { &screen.display_name };
+        let (x, y, w, h) = screen.bounds;
+        let title = tr(m::TaskSettingsWindow_ToastMonitorScreen0123)
+            .replace("{0}", &monitor_number(&screen.device))
+            .replace("{1}", name)
+            .replace("{2}", &format!("{w}x{h}"))
+            .replace("{3}", &format!("{x}, {y}"));
+        choices.push(ToastMonitorChoice {
+            monitor: "SpecificMonitor",
+            device: screen.device.clone(),
+            title,
+        });
+    }
+    let (monitor, device) = saved;
+    if monitor == "SpecificMonitor"
+        && !device.is_empty()
+        && !choices.iter().any(|c| c.device.eq_ignore_ascii_case(device))
+    {
+        let title = tr(m::TaskSettingsWindow_ToastMonitorNotConnected0).replace("{0}", &monitor_number(device));
+        choices.push(ToastMonitorChoice {
+            monitor: "SpecificMonitor",
+            device: device.clone(),
+            title,
+        });
+    }
+    choices
+}
+
+fn toast_monitor_index(choices: &[ToastMonitorChoice], monitor: &str, device: &str) -> usize {
+    choices
+        .iter()
+        .position(|c| c.monitor == monitor && (c.monitor != "SpecificMonitor" || c.device.eq_ignore_ascii_case(device)))
+        .unwrap_or(0)
+}
+
+fn toast_monitor_view(t: ShareXTheme, ts: Working, ok: impl Fn() -> bool + Copy + 'static) -> View {
+    const MONITOR: &str = "GeneralSettings.ToastWindowMonitor";
+    const DEVICE: &str = "GeneralSettings.ToastWindowMonitorDeviceName";
+    let screens: Vec<ToastScreen> = if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+        let names = sharex_capture::monitor_display_names();
+        sharex_capture::monitors()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|mon| {
+                let display_name = names
+                    .iter()
+                    .find(|(d, _)| d.eq_ignore_ascii_case(&mon.name))
+                    .map(|(_, n)| n.clone())
+                    .unwrap_or_default();
+                ToastScreen {
+                    device: mon.name,
+                    display_name,
+                    primary: mon.primary,
+                    bounds: (mon.bounds.x, mon.bounds.y, mon.bounds.width, mon.bounds.height),
+                }
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let saved_mon = value_at(ts, MONITOR).as_str().unwrap_or("ActiveMonitor").to_owned();
+    let saved_dev = value_at(ts, DEVICE).as_str().unwrap_or_default().to_owned();
+    let raw_choices = toast_monitor_choices(&screens, &(saved_mon, saved_dev));
+    let len = raw_choices.len();
+    let titles: Vec<String> = raw_choices.iter().map(|c| c.title.clone()).collect();
+    let choices = stored(raw_choices);
+    let mut group = view().flex_row().flex_wrap().gap_1().justify_end();
+    for (idx, title) in titles.into_iter().enumerate().take(len) {
+        let current = move || {
+            let mon = value_at(ts, MONITOR).as_str().unwrap_or("ActiveMonitor").to_owned();
+            let dev = value_at(ts, DEVICE).as_str().unwrap_or_default().to_owned();
+            choices.with(|list| toast_monitor_index(list, &mon, &dev)) == idx
+        };
+        group = group.child(choice_chip(t, title, current, move || {
+            if ok() {
+                choices.with(|list| {
+                    if let Some(c) = list.get(idx) {
+                        write(ts, MONITOR, Value::String(c.monitor.to_owned()));
+                        write(ts, DEVICE, Value::String(c.device.clone()));
+                    }
+                });
+            }
+        }));
+    }
+    view().child(labelled(t, Some(m::TaskSettingsWindow_Monitor), group))
 }
 
 fn card_view(t: ShareXTheme, ts: Working, c: &'static Card, section: Option<Section>) -> View {
@@ -1131,6 +1278,7 @@ mod tests {
                 Kind::TimeZone => v.is_object(),
                 Kind::Button(_) | Kind::Hint | Kind::AutoIncrement => true,
                 Kind::Editor(_) => v.is_array(),
+                Kind::ToastMonitor => v.is_string(),
                 Kind::ScreenRecorder => v.is_object(),
             };
             assert!(ok, "{} has the wrong type: {v}", row.path);
@@ -1179,5 +1327,17 @@ mod tests {
         let zone = sharex_core::name_parser::TimeZone::from_id("UTC");
         let v = serde_json::to_value(&zone).unwrap();
         assert_eq!(time_zone_id(&v), "UTC");
+    }
+
+    #[test]
+    fn toast_monitor_list_formats_connected_and_disconnected() {
+        let screens = vec![
+            ToastScreen { device: r"\\.\DISPLAY1".into(), display_name: "Primary".into(), primary: true, bounds: (0, 0, 1920, 1080) },
+            ToastScreen { device: r"\\.\DISPLAY2".into(), display_name: "Studio".into(), primary: false, bounds: (1920, 0, 2560, 1440) },
+        ];
+        let choices = toast_monitor_choices(&screens, &("SpecificMonitor".into(), r"\\.\DISPLAY7".into()));
+        assert_eq!(choices[2].title, "Monitor 2: Studio (2560x1440 at 1920, 0)");
+        assert_eq!(choices[3].title, "Monitor 7 (not connected)");
+        assert_eq!(toast_monitor_index(&choices, "SpecificMonitor", r"\\.\display7"), 3);
     }
 }

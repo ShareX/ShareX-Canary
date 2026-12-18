@@ -23,7 +23,7 @@ use sharex_history::HistoryItem;
 use sharex_l10n::{main as m, tr};
 use sharex_nsh_editor::EditorSession;
 use sharex_nsh_photo_editor::PhotoSession;
-use sharex_nsh_region::{RegionBackdrop, RegionSelection};
+use sharex_nsh_region::{RegionBackdrop, RegionOverlayOptions, RegionSelection};
 use sharex_nsh_ui::ShareXTheme;
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -145,6 +145,9 @@ pub struct AppStore {
     pub view_mode: Signal<TaskViewMode>,
     pub entries: Signal<Vec<CaptureEntry>>,
     pub history_items: Signal<Vec<HistoryItem>>,
+    pub history_image_mode: Signal<bool>,
+    pub history_settings: Signal<sharex_core::settings::HistorySettings>,
+    pub image_history_settings: Signal<sharex_core::settings::ImageHistorySettings>,
     pub next_id: Signal<u64>,
     pub selected_task_ids: Signal<Vec<u64>>,
     pub selection_anchor: Signal<Option<u64>>,
@@ -182,6 +185,8 @@ pub struct AppStore {
     pub about_open: Signal<bool>,
     pub region_open: Signal<bool>,
     pub region_backdrop: Signal<Option<RegionBackdrop>>,
+    pub region_options: Signal<RegionOverlayOptions>,
+    pub region_select_callback: Stored<RefCell<Option<Box<dyn FnOnce(sharex_capture::PixelRect)>>>>,
     pub latest_preview: Signal<Option<(ImageSrc, u32, u32)>>,
     pub restart_fx_active: Signal<bool>,
     pub pending_screenshot: Stored<Option<Screenshot>>,
@@ -228,6 +233,9 @@ pub struct AppStore {
     pub flow: crate::flow_capture_upload::FlowHub,
     pub quick: crate::flow_quick_actions::QuickHub,
     pub tools: crate::tool_windows::ToolHub,
+    pub screen_record_setup: Signal<crate::screen_recording::SetupBarState>,
+    pub screen_record_window: Signal<crate::screen_recording::RecordWindowState>,
+    pub screen_record_backend: Stored<RefCell<Option<Box<dyn sharex_record::RecorderBackend>>>>,
 }
 
 impl AppStore {
@@ -315,6 +323,9 @@ impl AppStore {
             view_mode: signal(app_cfg.task_view_mode),
             entries: signal(initial),
             history_items: signal(db_items),
+            history_image_mode: signal(false),
+            history_settings: signal(app_cfg.history_settings.clone()),
+            image_history_settings: signal(app_cfg.image_history_settings.clone()),
             next_id: signal(next),
             selected_task_ids: signal(Vec::new()),
             selection_anchor: signal(None),
@@ -352,6 +363,8 @@ impl AppStore {
             about_open: signal(false),
             region_open: signal(false),
             region_backdrop: signal(None),
+            region_options: signal(RegionOverlayOptions::default()),
+            region_select_callback: stored(RefCell::new(None)),
             latest_preview: signal(None),
             restart_fx_active: signal(false),
             pending_screenshot: stored(None),
@@ -401,6 +414,9 @@ impl AppStore {
             flow: crate::flow_capture_upload::FlowHub::new(),
             quick,
             tools: crate::tool_windows::ToolHub::new(),
+            screen_record_setup: signal(crate::screen_recording::SetupBarState::default()),
+            screen_record_window: signal(crate::screen_recording::RecordWindowState::default()),
+            screen_record_backend: stored(RefCell::new(None)),
         }
     }
 
@@ -664,6 +680,10 @@ impl AppStore {
                 self.editing_task.with(|cell| *cell.borrow_mut() = Some(resolved));
                 self.open_editor_sample();
             }
+            HotkeyType::ImageBeautifier => {
+                self.editing_task.with(|cell| *cell.borrow_mut() = Some(resolved));
+                self.open_editor_beautifier(None);
+            }
             HotkeyType::PhotoEditor => self.open_photo_editor(),
             HotkeyType::ColorPicker => self.open_tool(ActiveTool::ColorPicker),
             HotkeyType::BackgroundRemover => self.open_tool(ActiveTool::BackgroundRemover),
@@ -695,6 +715,31 @@ impl AppStore {
                 self.open_tool(ActiveTool::AutoCapture)
             }
             HotkeyType::ScrollingCapture => self.open_tool(ActiveTool::ScrollingCapture),
+            HotkeyType::ScreenRecorder
+            | HotkeyType::ScreenRecorderActiveWindow => {
+                crate::screen_recording::start_screen_recording_flow(*self, false, true);
+            }
+            HotkeyType::ScreenRecorderCustomRegion | HotkeyType::StartScreenRecorder => {
+                crate::screen_recording::start_screen_recording_flow(*self, false, false);
+            }
+            HotkeyType::ScreenRecorderGIF
+            | HotkeyType::ScreenRecorderGIFActiveWindow => {
+                crate::screen_recording::start_screen_recording_flow(*self, true, true);
+            }
+            HotkeyType::ScreenRecorderGIFCustomRegion | HotkeyType::StartScreenRecorderGIF => {
+                crate::screen_recording::start_screen_recording_flow(*self, true, false);
+            }
+            HotkeyType::StopScreenRecording => {
+                crate::screen_recording::stop_active_recording(*self);
+            }
+            HotkeyType::PauseScreenRecording => {
+                self.screen_record_window.update(|w| {
+                    crate::screen_recording::toggle_pause_backend(&self.screen_record_backend, w);
+                });
+            }
+            HotkeyType::AbortScreenRecording => {
+                crate::screen_recording::abort_active_recording(*self, false);
+            }
             HotkeyType::Ruler | HotkeyType::ClassicRuler => self.open_tool(ActiveTool::Ruler),
             HotkeyType::MouseHighlighter => self.open_tool(ActiveTool::MouseHighlighter),
             HotkeyType::ScreenColorPicker => self.open_tool(ActiveTool::ScreenColorPicker),
@@ -709,11 +754,11 @@ impl AppStore {
             }
             HotkeyType::OpenScreenshotsFolder => self.open_screenshots_folder_for(&resolved),
             HotkeyType::OpenHistory => {
-                self.view_mode.set(TaskViewMode::ListView);
+                self.history_image_mode.set(false);
                 self.open_view(MainView::History);
             }
             HotkeyType::OpenImageHistory => {
-                self.view_mode.set(TaskViewMode::ThumbnailView);
+                self.history_image_mode.set(true);
                 self.open_view(MainView::History);
             }
             HotkeyType::ExitShareX => {
@@ -1021,7 +1066,7 @@ impl AppStore {
             Ok(img) => {
                 self.latest_captured_image
                     .with(|cell| *cell.borrow_mut() = Some(img.clone()));
-                self.open_editor_with_image(img);
+                self.open_editor_with_options(img, Some(path.to_path_buf()), false, false);
             }
             Err(err) => self.status_line.set(format!("Could not open image: {err}")),
         }
@@ -1139,18 +1184,108 @@ impl AppStore {
         });
     }
 
-    pub fn open_editor_with_image(&self, img: RgbaImage) {
+    fn build_editor_config(&self, show_start_screen: bool, open_background_panel: bool) -> sharex_nsh_editor::EditorConfig {
+        let store = *self;
+        let task_pin = self.default_task_settings();
+        let task_print = task_pin.clone();
+        let task_up = task_pin.clone();
+        let task_run = task_pin.clone();
+        let fetch: sharex_nsh_editor::start_screen::FetchUrl = Arc::new(|url: &str| {
+            sharex_uploaders::http::download_bytes(
+                &sharex_uploaders::Job::default(),
+                url,
+                100 * 1024 * 1024,
+            )
+        });
+        sharex_nsh_editor::EditorConfig {
+            show_file_menu: true,
+            show_bottom_toolbar: true,
+            services: sharex_nsh_editor::HostServices {
+                pin: Some(std::rc::Rc::new(move |img| {
+                    let _ = &task_pin;
+                    crate::flow_quick_actions::pin_image(store, img);
+                })),
+                print: Some(std::rc::Rc::new(move |img| {
+                    let _ = &task_print;
+                    crate::flow_quick_actions::open_print_window(store, img, false);
+                })),
+                upload: Some(std::rc::Rc::new(move |img| {
+                    store.record_captured_image_with_task(img, "Edited", task_up.clone(), true);
+                })),
+                capture_region: None,
+                capture_fullscreen: Some(std::rc::Rc::new(move |done| {
+                    let img = crate::capture_service::capture_desktop_with_cursor(
+                        store.show_cursor.get_untracked(),
+                    )
+                    .ok()
+                    .map(|s| s.image);
+                    done(img);
+                })),
+                copy: None,
+                save: None,
+                save_as: None,
+            },
+            on_options: Some(std::rc::Rc::new(|opts| {
+                crate::store_settings::update_app_config(|cfg| {
+                    cfg.default_task_settings.set_image_editor_options(opts);
+                });
+            })),
+            show_start_screen,
+            fetch_url: Some(fetch),
+            run_tasks: Some(std::rc::Rc::new(move |img| {
+                store.record_captured_image_with_task(img, "Edited", task_run.clone(), false);
+            })),
+            open_background_panel,
+            continue_workflow: self.editing_task.with(|c| c.borrow().is_some()),
+        }
+    }
+
+    pub fn open_editor_with_options(
+        &self,
+        img: RgbaImage,
+        path: Option<PathBuf>,
+        show_start_screen: bool,
+        open_background_panel: bool,
+    ) {
         self.active_flyout.set(None);
-        let mut session = EditorSession::new(img);
+        let options = crate::store_settings::load_app_config()
+            .default_task_settings
+            .image_editor_options();
+        let config = self.build_editor_config(show_start_screen, open_background_panel);
+        let mut session = EditorSession::with_options(img, path, options, config);
+        if open_background_panel {
+            session.background_open = true;
+        }
+        let tool = session.editor.tool;
         let src = session.render_src();
         self.editor_session.with(|cell| {
             *cell.borrow_mut() = Some(session);
         });
         self.editor_rendered.set(Some(src));
-        self.editor_tool.set(EditorTool::Rectangle);
+        self.editor_tool.set(tool);
         self.editor_open.set(true);
         self.status_line
             .set("Image Editor open (sharex-annotate + sharex-render)".to_owned());
+    }
+
+    pub fn open_editor_with_image(&self, img: RgbaImage) {
+        self.open_editor_with_options(img, None, false, false);
+    }
+
+    pub fn open_editor_start_screen(&self) {
+        self.open_editor_with_options(sharex_nsh_editor::blank_image(), None, true, false);
+    }
+
+    pub fn open_editor_beautifier(&self, path: Option<PathBuf>) {
+        if let Some(p) = path
+            && let Ok(img) = crate::capture_service::load_rgba_image(&p)
+        {
+            self.open_editor_with_options(img, Some(p), false, true);
+        } else if let Some((img, _)) = self.selected_or_latest_image() {
+            self.open_editor_with_options(img, None, false, true);
+        } else {
+            self.open_editor_with_options(sharex_nsh_editor::blank_image(), None, false, true);
+        }
     }
 
     pub fn open_editor_sample(&self) {
@@ -2274,6 +2409,24 @@ impl AppStore {
         // `SHAREX_PROFILE_STARTUP=1 RUST_LOG=info` traces hotkey to first overlay frame.
         sharex_capture::profile::start("region capture: requested");
         self.active_flyout.set(None);
+        self.region_select_callback.with(|c| {
+            c.borrow_mut().take();
+        });
+        let rc = &task.capture().region_capture_options;
+        let opts = RegionOverlayOptions {
+            select_only: false,
+            enable_annotations: true,
+            multi_region_mode: rc.multi_region_mode,
+            show_magnifier: rc.show_magnifier,
+            show_info: rc.show_info,
+            show_fps: rc.show_fps,
+            show_screen_crosshair: rc.show_screen_crosshair,
+            show_center_crosshair: rc.show_center_crosshair,
+            magnifier_size: rc.magnifier_size.clamp(50, 500) as u32,
+            magnifier_pixel_count: rc.magnifier_pixel_count.clamp(3, 35) as u32,
+            editor_options: task.image_editor_options(),
+        };
+        self.region_options.set(opts);
         let store = *self;
         self.schedule_capture_with_task(task, move |task| {
             let show_cursor = task.capture().show_cursor;
@@ -2316,12 +2469,73 @@ impl AppStore {
         });
     }
 
+    pub fn start_select_region(
+        &self,
+        on_selected: impl FnOnce(sharex_capture::PixelRect) + 'static,
+    ) {
+        self.active_flyout.set(None);
+        self.region_select_callback.with(|c| {
+            *c.borrow_mut() = Some(Box::new(on_selected));
+        });
+        let rc = &self.default_task_settings().capture().region_capture_options;
+        self.region_options.set(RegionOverlayOptions {
+            select_only: true,
+            enable_annotations: false,
+            multi_region_mode: false,
+            show_magnifier: rc.show_magnifier,
+            show_info: rc.show_info,
+            show_fps: rc.show_fps,
+            show_screen_crosshair: rc.show_screen_crosshair,
+            show_center_crosshair: rc.show_center_crosshair,
+            magnifier_size: rc.magnifier_size.clamp(50, 500) as u32,
+            magnifier_pixel_count: rc.magnifier_pixel_count.clamp(3, 35) as u32,
+            editor_options: Default::default(),
+        });
+        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+            && let Ok(shot) = capture_service::capture_desktop_with_cursor(false)
+        {
+            let w = shot.image.width();
+            let h = shot.image.height();
+            let scale = shot
+                .monitors
+                .first()
+                .map(|m| m.pixels_per_point())
+                .unwrap_or(1.0);
+            let raw = Arc::new(shot.image.as_raw().clone());
+            let image = ImageSrc::rgba(w, h, SharedRgba(Arc::clone(&raw)));
+            let bounds = shot.bounds();
+            let snap_rects = sharex_capture::visible_windows()
+                .into_iter()
+                .map(|win| win.bounds.offset(-bounds.x, -bounds.y))
+                .collect();
+            self.region_backdrop.set(Some(RegionBackdrop {
+                image,
+                pixel_width: w,
+                pixel_height: h,
+                scale,
+                snap_rects,
+                raw_rgba: raw,
+            }));
+            self.pending_screenshot.replace(Some(shot));
+        } else {
+            self.region_backdrop.set(None);
+            self.pending_screenshot.replace(None);
+        }
+        self.region_open.set(true);
+        self.status_line.set("Select region overlay open".to_owned());
+    }
+
     pub fn record_region_capture(&self, sel: RegionSelection) {
         self.region_open.set(false);
         let scale = self
             .region_backdrop
             .with(|b| b.as_ref().map(|bg| bg.scale).unwrap_or(1.0));
         let rect = sel.to_pixel_rect(scale);
+        if let Some(cb) = self.region_select_callback.with(|c| c.borrow_mut().take()) {
+            self.pending_screenshot.replace(None);
+            cb(rect);
+            return;
+        }
         self.last_region.with(|slot| *slot.borrow_mut() = Some(rect));
         let task = self
             .pending_task
@@ -2958,6 +3172,115 @@ impl AppStore {
         }
     }
 
+    pub fn history_services(&self) -> sharex_nsh_history::HistoryServices {
+        let store = *self;
+        sharex_nsh_history::HistoryServices {
+            upload_file: Some(std::rc::Rc::new(move |path, _| {
+                store.upload_file_path(PathBuf::from(path), store.default_task_settings());
+            })),
+            edit_image: Some(std::rc::Rc::new(move |path, _| {
+                store.open_editor_from_file(std::path::Path::new(path));
+            })),
+            edit_image_in_photo_editor: Some(std::rc::Rc::new(move |path, _| {
+                store.open_photo_editor_from_file(std::path::Path::new(path));
+            })),
+            trim_video: Some(std::rc::Rc::new(move |path, _| {
+                store.tools.video_trimmer_initial_file.set(Some(PathBuf::from(path)));
+                store.open_tool(ActiveTool::VideoTrimmer);
+            })),
+            trim_animated_gif: Some(std::rc::Rc::new(move |path, _| {
+                store.tools.gif_trimmer_initial_file.set(Some(PathBuf::from(path)));
+                store.open_tool(ActiveTool::AnimatedGifTrimmer);
+            })),
+            pin_to_screen: Some(std::rc::Rc::new(move |path, _| {
+                crate::flow_quick_actions::pin_file(store, std::path::Path::new(path));
+            })),
+            analyze_image: Some(std::rc::Rc::new(move |path, _| {
+                store.tools.analyze_image_initial_file.set(Some(PathBuf::from(path)));
+                store.open_tool(ActiveTool::AnalyzeImage);
+            })),
+            show_images: Some(std::rc::Rc::new(move |imgs, selected_id| {
+                if let Some(target) = imgs
+                    .iter()
+                    .find(|i| i.id == selected_id)
+                    .or_else(|| imgs.first())
+                {
+                    store.tools.image_viewer_initial_file.set(Some(PathBuf::from(&target.file_path)));
+                    store.open_tool(ActiveTool::ImageViewer);
+                }
+            })),
+            share_stats_snapshot: Some(std::rc::Rc::new(move |img| {
+                store.record_captured_image_with_task(
+                    img,
+                    "Stats",
+                    store.default_task_settings(),
+                    false,
+                );
+            })),
+            on_import: Some(std::rc::Rc::new(move |mut imported| {
+                if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                    capture_service::append_history_items(&mut imported);
+                } else {
+                    let mut next_id = store
+                        .history_items
+                        .with(|all| all.iter().map(|i| i.id).max().unwrap_or(0))
+                        + 1;
+                    for it in &mut imported {
+                        if it.id == 0 {
+                            it.id = next_id;
+                            next_id += 1;
+                        }
+                    }
+                }
+                store.history_items.update(|items| {
+                    for it in imported.into_iter().rev() {
+                        items.insert(0, it);
+                    }
+                });
+            })),
+            on_update_item: Some(std::rc::Rc::new(move |updated| {
+                store.history_items.update(|items| {
+                    if let Some(slot) = items.iter_mut().find(|i| i.id == updated.id) {
+                        *slot = updated.clone();
+                    }
+                });
+                if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                    capture_service::set_history_favorite(&updated);
+                }
+            })),
+            on_delete_items: Some(std::rc::Rc::new(move |ids, delete_files| {
+                let paths: Vec<String> = store.history_items.with(|items| {
+                    items
+                        .iter()
+                        .filter(|i| ids.contains(&i.id))
+                        .map(|i| i.file_path.clone())
+                        .collect()
+                });
+                store
+                    .history_items
+                    .update(|items| items.retain(|i| !ids.contains(&i.id)));
+                if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                    capture_service::delete_history_items_with_files(&ids, &paths, delete_files);
+                }
+            })),
+            on_save_history_settings: Some(std::rc::Rc::new(move |h| {
+                store.history_settings.set(h.clone());
+                crate::store_settings::update_app_config(move |cfg| {
+                    cfg.history_settings = h;
+                });
+            })),
+            on_save_image_settings: Some(std::rc::Rc::new(move |ih| {
+                store.image_history_settings.set(ih.clone());
+                crate::store_settings::update_app_config(move |cfg| {
+                    cfg.image_history_settings = ih;
+                });
+            })),
+            on_open_stats_tab: Some(std::rc::Rc::new(move || {
+                store.open_view(MainView::Stats);
+            })),
+        }
+    }
+
     pub fn open_screenshots_folder(&self) {
         self.open_screenshots_folder_for(&self.default_task_settings());
     }
@@ -3149,6 +3472,19 @@ mod tests {
                 c.borrow_mut().as_mut().unwrap().flatten().get_pixel(4, 4).0
             });
             out.push(((w4, h4), px4));
+
+            store.open_editor_start_screen();
+            assert!(
+                store
+                    .editor_session
+                    .with(|c| c.borrow().as_ref().unwrap().config.show_start_screen)
+            );
+            store.open_editor_beautifier(None);
+            assert!(
+                store
+                    .editor_session
+                    .with(|c| c.borrow().as_ref().unwrap().background_open)
+            );
 
             *RESULTS.lock().unwrap() = out;
             text("editor-probe-ready")

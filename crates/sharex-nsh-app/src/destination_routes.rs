@@ -103,6 +103,22 @@ fn file_type_name(table: &FileTypeRouteTable, ft: &FileTypeRef) -> String {
     }
 }
 
+pub(crate) fn premade_extension_preview(ft: PremadeFileType) -> String {
+    let exts = ft.extensions();
+    if exts.is_empty() {
+        return tr(m::DestinationRoutesWindow_CatchAllExtensions).into();
+    }
+    let shown: Vec<String> = exts.iter().take(10).map(|e| format!(".{e}")).collect();
+    if exts.len() > 10 {
+        fill(
+            m::DestinationRoutesWindow_MoreExtensions,
+            &[&shown.join(", "), &(exts.len() - 10).to_string()],
+        )
+    } else {
+        shown.join(", ")
+    }
+}
+
 fn service_kind(svc: UploaderService) -> &'static str {
     tr(match svc {
         UploaderService::Image(_) => m::DestinationRoutesWindow_KindImage,
@@ -978,6 +994,11 @@ fn instance_detail_view(t: ShareXTheme, ui: RoutesUi, id: String) -> View {
         } else {
             let mut rows_card = card(t).gap_2();
             if let Some(st) = ui.form_state.get_untracked() {
+                if st.fields.is_empty() {
+                    rows_card = rows_card.child(hint_text(t, || {
+                        tr(m::DestinationRoutesWindow_NoSimpleSettings).to_owned()
+                    }));
+                }
                 for (idx, field) in st.fields.into_iter().enumerate() {
                     rows_card = rows_card.child(render_form_row(t, ui.form_state, idx, field));
                 }
@@ -1354,6 +1375,16 @@ fn file_types_tab_view(t: ShareXTheme, ui: RoutesUi) -> View {
                     .child(text(label).text_size(px(12.0)).text_color(move || t.text()))
             },
         ))
+        .child(when(
+            move || {
+                ui.table.with(|tb| {
+                    all_file_types(tb)
+                        .into_iter()
+                        .all(|ft| tb.routes.iter().any(|r| r.file_type == ft))
+                })
+            },
+            move || hint_text(t, || tr(m::DestinationRoutesWindow_AllTypesRouted).to_owned()),
+        ))
         .child(each(
             move || {
                 ui.table.with(|tb| {
@@ -1385,6 +1416,18 @@ fn file_types_tab_view(t: ShareXTheme, ui: RoutesUi) -> View {
                     .border_color(move || t.control_border())
                     .child(text(format!("{} [{}]", inst.name, inst.uploader)).text_size(px(12.0)).text_color(move || t.text()))
             },
+        ))
+        .child(when(
+            move || {
+                ui.table.with(|tb| {
+                    let sel = ui.add_route_ft.get().and_then(|k| FileTypeRef::from_key(&k));
+                    match sel {
+                        Some(ft) => tb.compatible_instances_for(&ft).is_empty(),
+                        None => tb.instances.is_empty(),
+                    }
+                })
+            },
+            move || hint_text(t, || tr(m::DestinationRoutesWindow_NoCompatibleInstances).to_owned()),
         ))
         .child(action_button(t, tr(m::DestinationRoutesWindow_AddRoute), ActionVariant::Primary, move || {
             let Some(ft_key) = ui.add_route_ft.get_untracked() else {
@@ -1439,12 +1482,23 @@ fn file_types_tab_view(t: ShareXTheme, ui: RoutesUi) -> View {
             |(ft, _, _)| ft.to_key(),
             move |item, _| {
                 let (ft, ft_name, inst_name) = item.get_untracked();
+                let preview = match &ft {
+                    FileTypeRef::Premade(pm) => premade_extension_preview(*pm),
+                    FileTypeRef::Custom(_) => String::new(),
+                };
                 view()
                     .flex_row()
                     .items_center()
                     .justify_between()
                     .gap_2()
-                    .child(text(format!("{ft_name} -> {inst_name}")).text_size(px(13.0)).text_color(move || t.text()))
+                    .child(
+                        view()
+                            .gap_1()
+                            .child(text(format!("{ft_name} -> {inst_name}")).text_size(px(13.0)).text_color(move || t.text()))
+                            .when(!preview.is_empty(), |v| {
+                                v.child(text(preview).text_size(px(11.0)).text_color(move || t.palette().text_secondary.to_hsla()))
+                            }),
+                    )
                     .child(action_button(t, tr(m::AccessibleName_Remove), ActionVariant::Ghost, move || {
                         let ft_rm = ft.clone();
                         let nm = ft_name.clone();
@@ -1731,9 +1785,16 @@ fn extensions_tab_view(t: ShareXTheme, store: AppStore, ui: RoutesUi) -> View {
                                 ui.status.set((StatusKind::Info, fill(m::DestinationRoutesWindow_LoadedExtension, &[&ext_edit])));
                             }))
                             .child(action_button(t, tr(m::AccessibleName_Remove), ActionVariant::Ghost, move || {
-                                let _ = ui.route_store.with_untracked(|rs| rs.remove_route(&ext_rem));
-                                ui.refresh_table();
-                                ui.status.set((StatusKind::Success, fill(m::DestinationRoutesWindow_RemovedExtensionRoute, &[&ext_rem])));
+                                match ui.route_store.with_untracked(|rs| rs.remove_route(&ext_rem)) {
+                                    Ok(true) => {
+                                        ui.refresh_table();
+                                        ui.status.set((StatusKind::Success, fill(m::DestinationRoutesWindow_RemovedExtensionRoute, &[&ext_rem])));
+                                    }
+                                    Ok(false) => {
+                                        ui.status.set((StatusKind::Info, fill(m::DestinationRoutesWindow_NoExtensionRoute, &[&ext_rem])));
+                                    }
+                                    Err(e) => ui.status.set((StatusKind::Error, e)),
+                                }
                             })),
                     )
             },
@@ -1741,6 +1802,20 @@ fn extensions_tab_view(t: ShareXTheme, store: AppStore, ui: RoutesUi) -> View {
         .child(when(
             move || ui.table.with(|tb| tb.file_type_overrides.is_empty()),
             move || hint_text(t, || tr(m::DestinationRoutesWindow_NoExtensionOverrides).to_owned()),
+        ))
+        .child(when(
+            move || {
+                let q = ui.ext_filter.get().trim().to_ascii_lowercase();
+                !q.is_empty()
+                    && ui.table.with(|tb| {
+                        !tb.file_type_overrides.is_empty()
+                            && !tb.file_type_overrides.iter().any(|r| {
+                                r.extension.to_ascii_lowercase().contains(&q)
+                                    || r.target.to_ascii_lowercase().contains(&q)
+                            })
+                    })
+            },
+            move || hint_text(t, || tr(m::DestinationRoutesWindow_NoExtensionOverridesMatch).to_owned()),
         ));
 
     let test_card = card(t)
@@ -1816,7 +1891,21 @@ fn migration_tab_view(t: ShareXTheme, store: AppStore, tab: Signal<usize>, ui: R
                 .child(action_button(t, tr(m::DestinationRoutesWindow_ApplyMigration), ActionVariant::Primary, move || {
                     let unmigrated = ui.route_store.with_untracked(|rs| instances::check_table_is_unmigrated(&rs.snapshot()));
                     if let Err(e) = unmigrated {
-                        ui.status.set((StatusKind::Error, e.to_string()));
+                        let cfg = load_app_config();
+                        let mut hk_cfg = sharex_core::settings::HotkeysConfig {
+                            hotkeys: store.hotkeys.get_untracked(),
+                            ..Default::default()
+                        };
+                        let up = ui.uploaders.get_untracked();
+                        let preview = migrate_from_legacy(&cfg, &hk_cfg, &up);
+                        let snap = ui.route_store.with_untracked(|rs| rs.snapshot());
+                        let missing = instances::repair_hotkey_overrides(&mut hk_cfg, &preview, &snap).changed;
+                        let mut msg = e.to_string();
+                        if missing > 0 {
+                            msg.push(' ');
+                            msg.push_str(&fill(m::DestinationRoutesWindow_MissingHotkeyOverrides, &[&missing.to_string()]));
+                        }
+                        ui.status.set((StatusKind::Error, msg));
                         return;
                     }
                     if headless() {

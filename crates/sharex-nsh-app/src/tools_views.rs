@@ -10,6 +10,7 @@ use nsh_core::file_dialog::{FileFilter, OpenDialog, SaveDialog};
 use sharex_l10n::{main as m, tools as tl, tr};
 use sharex_nsh_ui::{ActionVariant, Rgba8Ext, ShareXTheme, action_button, card, section_heading};
 use std::path::PathBuf;
+use crate::store::AppStore;
 use sharex_theme::Rgba8;
 use sharex_tools::{
     hash_checker::{self, HashType},
@@ -83,7 +84,9 @@ const TOOLS: &[(ActiveTool, sharex_l10n::Key)] = &[
     (ActiveTool::SystemAndVideo, m::MainMenuBuilder_MonitorTest),
 ];
 
-pub(crate) fn tools_workspace(theme: ShareXTheme, active: Signal<ActiveTool>) -> impl IntoElement {
+pub(crate) fn tools_workspace(store: AppStore) -> impl IntoElement {
+    let theme = store.theme;
+    let active = store.active_tool;
     let mut picker = view().flex_row().flex_wrap().items_center().gap_2();
     for &(tool, key) in TOOLS {
         picker = picker.child(action_button(
@@ -128,7 +131,7 @@ pub(crate) fn tools_workspace(theme: ShareXTheme, active: Signal<ActiveTool>) ->
         ))
         .child(when(
             move || active.get() == ActiveTool::ScreenRecorder,
-            move || screen_recorder_tool(theme),
+            move || screen_recorder_tool(theme, store),
         ))
         .child(when(
             move || active.get() == ActiveTool::ImageResizer,
@@ -631,9 +634,7 @@ fn image_effects_tool(t: ShareXTheme) -> impl IntoElement {
     card(t).child(section_heading(t, tool_name(m::MainMenuBuilder_ImageEffects))).child(list)
 }
 
-/// Screen recording is not wired in this build yet: say so plainly.
-fn screen_recorder_tool(t: ShareXTheme) -> impl IntoElement {
-    card(t)
-        .child(section_heading(t, tool_name(m::MainMenuBuilder_ScreenRecording)))
-        .child(caption(t, tr(tl::ScreenRecorderTool_Not_available_yet)))
+/// Screen recorder launcher tool view.
+fn screen_recorder_tool(t: ShareXTheme, store: AppStore) -> impl IntoElement {
+    crate::screen_recording::screen_recorder_launcher_card(t, store)
 }

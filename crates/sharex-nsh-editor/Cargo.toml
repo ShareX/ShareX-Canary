@@ -5,10 +5,21 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+anyhow.workspace = true
+arboard.workspace = true
 image.workspace = true
+log.workspace = true
 nsh-base.workspace = true
 nsh-core.workspace = true
+tiny-skia.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 sharex-annotate.workspace = true
+sharex-capture.workspace = true
 sharex-icons.workspace = true
+sharex-imaging.workspace = true
+sharex-l10n.workspace = true
 sharex-nsh-ui.workspace = true
 sharex-render.workspace = true
+sharex-theme.workspace = true
+uuid.workspace = true

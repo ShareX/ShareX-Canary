@@ -328,17 +328,20 @@ fn sidebar(store: AppStore) -> impl IntoElement {
                     tr(m::MainMenuBuilder_History),
                     i::HISTORY,
                     false,
-                    move || store.main_view.get() == MainView::History,
-                    move || store.open_view(MainView::History),
+                    move || store.main_view.get() == MainView::History && !store.history_image_mode.get(),
+                    move || {
+                        store.history_image_mode.set(false);
+                        store.open_view(MainView::History);
+                    },
                 ))
                 .child(nav_item(
                     t,
                     tr(m::MainMenuBuilder_ImageHistory),
                     i::IMAGE_HISTORY,
                     false,
-                    || false,
+                    move || store.main_view.get() == MainView::History && store.history_image_mode.get(),
                     move || {
-                        store.view_mode.set(TaskViewMode::ThumbnailView);
+                        store.history_image_mode.set(true);
                         store.open_view(MainView::History);
                     },
                 ))
@@ -518,16 +521,16 @@ fn capture_flyout(store: AppStore) -> impl IntoElement {
             tr(m::MainMenuBuilder_ScreenRecording),
             i::SCREEN_RECORDING,
             None,
-            false,
-            || {},
+            true,
+            move || crate::screen_recording::open_setup_bar(store, false, None),
         ))
         .child(flyout_action(
             t,
             tr(m::MainMenuBuilder_ScreenRecordingGif),
             i::FILM,
             None,
-            false,
-            || {},
+            true,
+            move || crate::screen_recording::open_setup_bar(store, true, None),
         ))
         .child(flyout_action(
             t,
@@ -955,8 +958,6 @@ fn open_active_tool(tool: ActiveTool) -> impl Fn(AppStore) + 'static {
     move |store| store.open_tool(tool)
 }
 
-fn noop_tool(_: AppStore) {}
-
 /// GPUI 5-category tool definitions (`menus.rs::tool_categories`), sorted per category.
 pub(crate) fn tool_categories() -> Vec<(&'static str, Vec<NshToolEntry>)> {
     let mut categories: Vec<(&'static str, Vec<NshToolEntry>)> = vec![
@@ -984,7 +985,7 @@ pub(crate) fn tool_categories() -> Vec<(&'static str, Vec<NshToolEntry>)> {
                 vec![
                     tool_entry("MainMenuBuilder_BackgroundRemover", m::MainMenuBuilder_BackgroundRemover, i::BACKGROUND_REMOVER, true, open_active_tool(ActiveTool::BackgroundRemover)),
                     tool_entry("MainMenuBuilder_IconConverter", m::MainMenuBuilder_IconConverter, i::ICON_CONVERTER, true, open_active_tool(ActiveTool::IconConverter)),
-                    tool_entry("MainMenuBuilder_ImageBeautifier", m::MainMenuBuilder_ImageBeautifier, i::IMAGE_BEAUTIFIER, false, noop_tool),
+                    tool_entry("MainMenuBuilder_ImageBeautifier", m::MainMenuBuilder_ImageBeautifier, i::IMAGE_BEAUTIFIER, true, |s| s.open_editor_beautifier(None)),
                     tool_entry("MainMenuBuilder_ImageCombiner", m::MainMenuBuilder_ImageCombiner, i::COMBINE, true, open_active_tool(ActiveTool::ImageCombiner)),
                     tool_entry("MainMenuBuilder_ImageComparer", m::MainMenuBuilder_ImageComparer, i::IMAGE_COMPARER, true, open_active_tool(ActiveTool::ImageComparer)),
                     tool_entry("MainMenuBuilder_ImageConverter", m::MainMenuBuilder_ImageConverter, i::IMAGE_CONVERTER, true, open_active_tool(ActiveTool::ImageConverter)),
@@ -1394,11 +1395,18 @@ fn workspace(store: AppStore) -> impl IntoElement {
         ))
         .child(when(
             move || store.main_view.get() == MainView::Tools,
-            move || crate::tools_views::tools_workspace(store.theme, store.active_tool),
+            move || crate::tools_views::tools_workspace(store),
         ))
         .child(when(
             move || store.main_view.get() == MainView::Stats,
-            move || sharex_nsh_history::stats_panel(store.theme, store.history_items),
+            move || {
+                let svcs = store.history_services();
+                sharex_nsh_history::stats_panel_with_services(
+                    store.theme,
+                    store.history_items,
+                    svcs.share_stats_snapshot,
+                )
+            },
         ))
         .child(when(
             move || store.main_view.get() == MainView::Debug,
@@ -1411,9 +1419,14 @@ fn workspace(store: AppStore) -> impl IntoElement {
 }
 
 fn history_page(store: AppStore) -> impl IntoElement {
-    sharex_nsh_history::history_panel(
+    let services = store.history_services();
+    sharex_nsh_history::history_panel_with_services(
         store.theme,
         store.history_items,
+        store.history_image_mode,
+        store.history_settings,
+        store.image_history_settings,
+        services,
         move |id| store.toggle_history_favorite(id),
         move |id| store.delete_history_item(id),
     )

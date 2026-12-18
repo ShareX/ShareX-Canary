@@ -8,4 +8,5 @@ license.workspace = true
 nsh-base.workspace = true
 nsh-core.workspace = true
 sharex-icons.workspace = true
+sharex-l10n.workspace = true
 sharex-theme.workspace = true

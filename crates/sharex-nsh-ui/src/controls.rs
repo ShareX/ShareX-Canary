@@ -528,3 +528,206 @@ pub fn color_picker_panel(
                 .child(swatches),
         )
 }
+
+/// Formats a shortcut label for the host OS (`Cmd+` on macOS, `Ctrl+` elsewhere).
+pub fn shortcut_text(text: &str) -> std::borrow::Cow<'_, str> {
+    if cfg!(target_os = "macos") && text.contains("Ctrl") {
+        std::borrow::Cow::Owned(text.replace("Ctrl+", "Cmd+").replace("Ctrl + ", "Cmd + "))
+    } else {
+        std::borrow::Cow::Borrowed(text)
+    }
+}
+
+/// Localized labels for standard edit menu actions (`sharex-ui/src/edit_menu.rs`).
+pub fn edit_menu_labels() -> (&'static str, [&'static str; 6]) {
+    use sharex_l10n::{main as m, photo_editor as pe, tr};
+    (
+        tr(m::MainMenuBuilder_EditTools),
+        [
+            tr(pe::EditorCommands_Undo),
+            tr(pe::EditorCommands_Redo),
+            tr(pe::EditorCommands_Cut),
+            tr(pe::EditorCommands_Copy),
+            tr(pe::EditorCommands_Paste),
+            tr(pe::EditorCommands_SelectAll),
+        ],
+    )
+}
+
+/// Localized labels for standard message box buttons and missing-file message (`sharex-ui/src/message_box.rs`).
+pub fn message_box_labels() -> [&'static str; 10] {
+    use sharex_l10n::{helpers as h, tr, ui as mb};
+    [
+        tr(mb::MessageBox_OK),
+        tr(mb::MessageBox_Cancel),
+        tr(mb::MessageBox_Abort),
+        tr(mb::MessageBox_Retry),
+        tr(mb::MessageBox_Ignore),
+        tr(mb::MessageBox_Yes),
+        tr(mb::MessageBox_No),
+        tr(mb::MessageBox_Try_again),
+        tr(mb::MessageBox_Continue),
+        tr(h::Helpers_OpenFile_File_not_exist_),
+    ]
+}
+
+/// Localized titles for open/save file & folder dialogs (`sharex-ui/src/sys/linux_open.rs`, `linux_save.rs`).
+pub fn file_dialog_titles() -> (&'static str, &'static str, &'static str) {
+    use sharex_l10n::{tr, ui};
+    (
+        tr(ui::FileDialog_Open_file),
+        tr(ui::FileDialog_Open_folder),
+        tr(ui::FileDialog_Save_file),
+    )
+}
+
+/// Localized filter name for image file dialogs (`sharex-ui/src/open_dialog.rs`).
+pub fn image_file_filter_label() -> &'static str {
+    sharex_l10n::tr(sharex_l10n::helpers::ImageHelpers_Image_files)
+}
+
+/// Localized placeholder for settings search (`sharex-ui/src/settings.rs`).
+pub fn settings_search_placeholder() -> &'static str {
+    sharex_l10n::tr(sharex_l10n::ui::SettingsNavigation_Search_settings)
+}
+
+/// Localized Accept/Dismiss accessible labels for date/calendar pickers (`sharex-ui/src/date_picker.rs`).
+pub fn date_picker_labels() -> (&'static str, &'static str) {
+    use sharex_l10n::{main as m, tr};
+    (tr(m::AccessibleName_Accept), tr(m::AccessibleName_Dismiss))
+}
+
+/// Color picker panel with hex `#RRGGBB` input, presets, and optional "Pick color from screen" action.
+pub fn color_picker_panel_with_screen(
+    t: ShareXTheme,
+    current: impl Fn() -> sharex_theme::Rgba8 + Copy + 'static,
+    presets: &'static [sharex_theme::Rgba8],
+    on_pick: impl Fn(sharex_theme::Rgba8) + Copy + 'static,
+    on_screen_pick: Option<impl Fn() + 'static>,
+) -> impl IntoElement {
+    let mut swatches = view().flex_row().flex_wrap().gap_1();
+    for &preset in presets {
+        swatches = swatches.child(
+            button()
+                .on_press(move || on_pick(preset))
+                .accessibility_label(format!("#{:02X}{:02X}{:02X}", preset.r, preset.g, preset.b))
+                .w(px(22.0))
+                .h(px(22.0))
+                .rounded(px(4.0))
+                .bg(preset.to_hsla())
+                .border_1()
+                .border_color(move || t.control_border()),
+        );
+    }
+    let hex_row = view()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .child(
+            input()
+                .value(move || {
+                    let c = current();
+                    if c.a == 0xFF {
+                        format!("#{:02X}{:02X}{:02X}", c.r, c.g, c.b)
+                    } else {
+                        format!("#{:02X}{:02X}{:02X}{:02X}", c.r, c.g, c.b, c.a)
+                    }
+                })
+                .on_change(move |raw: &str| {
+                    if let Some(parsed) = parse_hex_rgba(raw) {
+                        on_pick(parsed);
+                    }
+                })
+                .w(px(110.0))
+                .h(px(28.0))
+                .px_2()
+                .rounded(px(4.0))
+                .bg(move || t.control_bg())
+                .border_1()
+                .border_color(move || t.control_border())
+                .text_size(px(12.0))
+                .text_color(move || t.text()),
+        )
+        .children(on_screen_pick.map(|cb| {
+            button()
+                .on_press(cb)
+                .accessibility_label(sharex_l10n::tr(
+                    sharex_l10n::image_editor::ColorPickerPanel_Pickcolorfromscreen,
+                ))
+                .flex_row()
+                .items_center()
+                .gap_1()
+                .h(px(28.0))
+                .px_2()
+                .rounded(px(4.0))
+                .bg(move || t.control_bg())
+                .border_1()
+                .border_color(move || t.control_border())
+                .tooltip(text(sharex_l10n::tr(
+                    sharex_l10n::image_editor::ColorPickerPanel_Pickcolorfromscreen,
+                )))
+                .child(view().text_color(move || t.text()).child(crate::icon(sharex_icons::app::SCREEN_COLOR_PICKER, 14.0)))
+        }));
+
+    color_picker()
+        .value(move || Some(current().to_hsla()))
+        .on_change(move |e: &ColorPickerEvent| {
+            if let ColorPickerEvent::Change(hsla, _) = e {
+                let rgb = hsla.to_rgb();
+                let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+                on_pick(sharex_theme::Rgba8 {
+                    r: byte(rgb.r),
+                    g: byte(rgb.g),
+                    b: byte(rgb.b),
+                    a: (hsla.a.clamp(0.0, 1.0) * 255.0).round() as u8,
+                });
+            }
+        })
+        .child(
+            view()
+                .gap_2()
+                .p_3()
+                .rounded(px(6.0))
+                .bg(move || t.bg_popup())
+                .border_1()
+                .border_color(move || t.border())
+                .child(
+                    color_area()
+                        .w(px(220.0))
+                        .h(px(140.0))
+                        .panel_class("rounded-md")
+                        .thumb_class("size-4 rounded-full border-2 border-white"),
+                )
+                .child(
+                    color_slider()
+                        .color_space(ColorSpace::Hsb)
+                        .channel(ColorChannel::Hue)
+                        .w(px(220.0))
+                        .h(px(24.0))
+                        .track_class("h-3 rounded-full")
+                        .thumb_class("size-4 rounded-full border-2 border-white"),
+                )
+                .child(hex_row)
+                .child(swatches),
+        )
+}
+
+fn parse_hex_rgba(raw: &str) -> Option<sharex_theme::Rgba8> {
+    let s = raw.trim().strip_prefix('#').unwrap_or(raw.trim());
+    match s.len() {
+        6 => {
+            let r = u8::from_str_radix(&s[0..2], 16).ok()?;
+            let g = u8::from_str_radix(&s[2..4], 16).ok()?;
+            let b = u8::from_str_radix(&s[4..6], 16).ok()?;
+            Some(sharex_theme::Rgba8 { r, g, b, a: 0xFF })
+        }
+        8 => {
+            let r = u8::from_str_radix(&s[0..2], 16).ok()?;
+            let g = u8::from_str_radix(&s[2..4], 16).ok()?;
+            let b = u8::from_str_radix(&s[4..6], 16).ok()?;
+            let a = u8::from_str_radix(&s[6..8], 16).ok()?;
+            Some(sharex_theme::Rgba8 { r, g, b, a })
+        }
+        _ => None,
+    }
+}

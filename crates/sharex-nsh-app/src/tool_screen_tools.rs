@@ -782,7 +782,7 @@ fn save_mh_opts(opts: MouseHighlighterOptions) {
     });
 }
 
-pub(crate) fn mouse_highlighter_settings_window(store: AppStore) -> impl IntoElement {
+pub(crate) fn mouse_highlighter_settings_panel(store: AppStore) -> impl IntoElement {
     let t = store.theme;
     let hub = store.tools;
     let opts = signal(load_mh_opts());
@@ -798,56 +798,47 @@ pub(crate) fn mouse_highlighter_settings_window(store: AppStore) -> impl IntoEle
         save_mh_opts(opts.get_untracked());
     };
 
-    tool_window(
-        "tool-mouse-highlighter",
-        tr(tl::MouseHighlighter_Title).to_owned(),
-        700.0,
-        680.0,
-        560.0,
-        520.0,
-        hub.mouse_highlighter_open,
-        || {},
-        move || {
-            let _ = hub.mouse_highlighter_rev.get();
-            let is_circle = opts.with(|o| o.mode == MouseHighlightMode::Circle);
+    view()
+        .flex_1()
+        .bg(move || t.bg_main())
+        .p_4()
+        .gap_3()
+        .child(
+            dynamic(move || {
+                let _ = hub.mouse_highlighter_rev.get();
+                let is_circle = opts.with(|o| o.mode == MouseHighlightMode::Circle);
 
-            view()
-                .flex_1()
-                .bg(move || t.bg_main())
-                .p_4()
-                .gap_3()
-                .child(
-                    scroll().flex_1().child(
-                        view()
-                            .gap_3()
-                            .child(
-                                card(t)
-                                    .gap_2()
-                                    .child(
-                                        view()
-                                            .flex_row()
-                                            .items_center()
-                                            .justify_between()
-                                            .child(panel_heading(t, tr(tl::MouseHighlighter_Title)))
-                                            .child(tool_btn(
-                                                t,
-                                                Some(i::MOUSE_HIGHLIGHTER),
-                                                if active.get() {
-                                                    tr(tl::MouseHighlighter_Stop)
+                scroll().flex_1().child(
+                    view()
+                        .gap_3()
+                        .child(
+                            card(t)
+                                .gap_2()
+                                .child(
+                                    view()
+                                        .flex_row()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(panel_heading(t, tr(tl::MouseHighlighter_Title)))
+                                        .child(tool_btn(
+                                            t,
+                                            Some(i::MOUSE_HIGHLIGHTER),
+                                            if active.get() {
+                                                tr(tl::MouseHighlighter_Stop)
+                                            } else {
+                                                tr(tl::MouseHighlighter_Start)
+                                            },
+                                            ActionVariant::Primary,
+                                            || true,
+                                            move || {
+                                                if active.get_untracked() {
+                                                    active.set(false);
+                                                    status.set(String::new());
+                                                } else if mh::AVAILABLE {
+                                                    active.set(true);
+                                                    status.set(String::new());
                                                 } else {
-                                                    tr(tl::MouseHighlighter_Start)
-                                                },
-                                                ActionVariant::Primary,
-                                                || true,
-                                                move || {
-                                                    if active.get_untracked() {
-                                                        active.set(false);
-                                                        status.set(String::new());
-                                                    } else if mh::AVAILABLE {
-                                                        active.set(true);
-                                                        status.set(String::new());
-                                                    } else {
-                                                        status.set(tr(tl::MouseHighlighter_StartFailed).to_owned());
+                                                    status.set(tr(tl::MouseHighlighter_StartFailed).to_owned());
                                                     }
                                                 },
                                             )),
@@ -1176,11 +1167,24 @@ pub(crate) fn mouse_highlighter_settings_window(store: AppStore) -> impl IntoEle
                                     )
                                     .child(caption(t, tr(tl::MouseHighlighter_RecordingHelp))),
                             ),
-                    ),
-                )
-                .child(caption(t, move || status.get()))
-                .into_element()
-        },
+                    )
+                })
+        )
+        .child(caption(t, move || status.get()))
+}
+
+pub(crate) fn mouse_highlighter_settings_window(store: AppStore) -> impl IntoElement {
+    let hub = store.tools;
+    tool_window(
+        "tool-mouse-highlighter",
+        tr(tl::MouseHighlighter_Title).to_owned(),
+        700.0,
+        680.0,
+        560.0,
+        520.0,
+        hub.mouse_highlighter_open,
+        || {},
+        move || mouse_highlighter_settings_panel(store).into_element(),
     )
 }
 
