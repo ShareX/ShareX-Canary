@@ -32,7 +32,7 @@ fn toggles_theme_and_opens_settings_and_tools_flyout() {
     app.press("role:button[Dark]").unwrap();
     app.wait_for("Light").unwrap();
     app.press("role:button[Application settings...]").unwrap();
-    app.wait_for("Dark theme").unwrap();
+    app.wait_for(sharex_l10n::tr(sharex_l10n::main::ApplicationSettingsWindow_Application)).unwrap();
     app.press("role:button[Tools]").unwrap();
     app.wait_for("Preview restart effect").unwrap();
     app.press("role:button[Preview restart effect]").unwrap();
@@ -259,4 +259,79 @@ fn task_settings_numbers_and_text_are_typed_and_kept() {
     app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_FileNaming))).unwrap();
     app.wait_for(tr(m::TaskSettingsWindow_NamePatterns)).unwrap();
     assert_eq!(app.screen().input_text("text:%ra{10}-x").unwrap(), Some("%ra{10}-x"));
+}
+
+fn open_app_settings(app: &mut Headless) {
+    use sharex_l10n::{main as m, tr};
+    app.press("role:button[Application settings...]").unwrap();
+    app.wait_for(tr(m::ApplicationSettingsWindow_Application)).unwrap();
+}
+
+/// A page's tab. Some titles are also nav buttons, which come first.
+fn press_app_tab(app: &mut Headless, title: sharex_l10n::Key) {
+    let title = sharex_l10n::tr(title);
+    if app.press(&format!("role:button[{title}] >> nth=1")).is_err() {
+        app.press(&format!("role:button[{title}]")).unwrap();
+    }
+}
+
+#[test]
+fn application_settings_pages_show_localized_rows_not_two_switches() {
+    use sharex_l10n::{main as m, tr};
+
+    let mut app = start_wide();
+    open_app_settings(&mut app);
+    assert!(!app.shows("Use ShareX Dark palette"));
+    // General is the first page.
+    assert!(app.shows(tr(m::ApplicationSettingsWindow_ShowTrayIcon)));
+    assert!(app.shows(tr(m::ApplicationSettingsWindow_AutomaticallyCheckForUpdates)));
+    // The update channel is a localized enum, not its names.
+    assert!(app.shows(sharex_core::text::enum_description("UpdateChannel", "PreRelease")));
+    for (tab, row) in [
+        (m::ApplicationSettingsWindow_Theme, m::ApplicationSettingsWindow_FollowSystemTheme),
+        (m::ApplicationSettingsWindow_Paths, m::ApplicationSettingsWindow_UseCustomScreenshotsFolder),
+        (m::ApplicationSettingsWindow_Upload, m::ApplicationSettingsWindow_SimultaneousUploadLimitLabel),
+        (m::ApplicationSettingsWindow_History, m::ApplicationSettingsWindow_SaveRecentTasks),
+        (m::ApplicationSettingsWindow_Proxy, m::ApplicationSettingsWindow_HostLabel),
+        (m::ApplicationSettingsWindow_Advanced, m::ApplicationSettingsWindow_DisableHotkeys),
+    ] {
+        press_app_tab(&mut app, tab);
+        app.wait_for(tr(row)).unwrap();
+    }
+}
+
+#[test]
+fn application_settings_rows_hide_and_show_with_their_switches() {
+    use sharex_l10n::{main as m, tr};
+
+    let mut app = start_wide();
+    open_app_settings(&mut app);
+    press_app_tab(&mut app, m::ApplicationSettingsWindow_Theme);
+    app.wait_for(tr(m::ApplicationSettingsWindow_FollowSystemAccentColor)).unwrap();
+    assert!(app.shows(tr(m::ApplicationSettingsWindow_AccentColorLabel)));
+    app.press(&format!("role:switch[{}]", tr(m::ApplicationSettingsWindow_FollowSystemAccentColor))).unwrap();
+    assert!(!app.shows(tr(m::ApplicationSettingsWindow_AccentColorLabel)));
+    app.press(&format!("role:switch[{}]", tr(m::ApplicationSettingsWindow_FollowSystemAccentColor))).unwrap();
+    assert!(app.shows(tr(m::ApplicationSettingsWindow_AccentColorLabel)));
+    // The theme choice is the one `Dark` and `Light` the shell has too.
+    app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_Light))).unwrap();
+    // The title bar's button now offers the other theme, next to the choice on the page: two `Light`s.
+    app.press(&format!("role:button[{}] >> nth=1", tr(m::ApplicationSettingsWindow_Light))).unwrap();
+}
+
+#[test]
+fn application_settings_text_and_numbers_are_typed_and_kept() {
+    use sharex_l10n::{main as m, tr};
+
+    let mut app = start_wide();
+    open_app_settings(&mut app);
+    press_app_tab(&mut app, m::ApplicationSettingsWindow_Paths);
+    app.wait_for(tr(m::ApplicationSettingsWindow_SubFolderPatternLabel)).unwrap();
+    app.type_text("text:%y-%mo", "-x").unwrap();
+    // Another page and back: the edit is in the page's document, not lost with the view.
+    press_app_tab(&mut app, m::ApplicationSettingsWindow_Upload);
+    app.wait_for(tr(m::ApplicationSettingsWindow_BufferSizeLabel)).unwrap();
+    press_app_tab(&mut app, m::ApplicationSettingsWindow_Paths);
+    app.wait_for(tr(m::ApplicationSettingsWindow_SubFolderPatternLabel)).unwrap();
+    assert_eq!(app.screen().input_text("text:%y-%mo-x").unwrap(), Some("%y-%mo-x"));
 }
