@@ -7,12 +7,15 @@ use nsh_core::{
     geometry::{px, size},
     prelude::*,
 };
-use sharex_core::{AfterCaptureTasks, AfterUploadTasks, TaskViewMode};
+use sharex_core::{
+    AfterCaptureTasks, AfterUploadTasks, HotkeyType, TaskViewMode, destinations,
+    destinations_menu::{DestinationMenuItem, DestinationSectionKind, destinations_menu_model},
+};
 use sharex_icons::app as i;
 use sharex_l10n::{main as m, tr};
 use sharex_nsh_ui::{
     ActionVariant, action_button, card, check_item, flyout_item, header_button, nav_item,
-    nav_separator, section_heading, setting_switch_row, status_badge,
+    ShareXTheme, nav_separator, section_heading, setting_switch_row, status_badge,
 };
 
 use crate::store::{AppStore, FlyoutPanel, MainView};
@@ -465,66 +468,178 @@ fn flyout_drawer(store: AppStore) -> impl IntoElement {
         ))
         .child(when(
             move || store.active_flyout.get() == Some(FlyoutPanel::Workflows),
-            move || {
-                view()
-                    .gap_1()
-                    .child(section_heading(t, tr(m::MainMenuBuilder_Workflows)))
-                    .child(flyout_item(t, "Region -> Annotate", i::CAMERA, None, move || {
-                        store
-                            .after_capture
-                            .update(|f| f.set(AfterCaptureTasks::AnnotateImage, true));
-                        store.open_region_capture();
-                    }))
-                    .child(flyout_item(t, "Fullscreen -> Save & Copy", i::MONITOR, None, move || {
-                        store.after_capture.update(|f| {
-                            f.set(AfterCaptureTasks::SaveImageToFile, true);
-                            f.set(AfterCaptureTasks::CopyImageToClipboard, true);
-                        });
-                        store.trigger_fullscreen_capture();
-                    }))
-                    .child(flyout_item(t, "Capture -> OCR", i::WRENCH, None, move || {
-                        store.open_tool(crate::tools_views::ActiveTool::Ocr);
-                    }))
-                    .child(flyout_item(t, "Configure hotkeys...", i::KEYBOARD, None, move || {
-                        store.open_view(MainView::HotkeySettings);
-                    }))
-            },
+            move || workflows_flyout(store),
         ))
         .child(when(
             move || store.active_flyout.get() == Some(FlyoutPanel::Destinations),
-            move || {
-                view()
-                    .gap_2()
-                    .child(section_heading(t, tr(m::MainMenuBuilder_Destinations)))
-                    .child(
-                        text(move || {
-                            format!(
-                                "Image: {}\nText: {}\nFile: {}\nShortener: {}",
-                                store.image_dest.get(),
-                                store.text_dest.get(),
-                                store.file_dest.get(),
-                                store.shortener_dest.get(),
-                            )
-                        })
-                        .text_size(px(12.0))
-                        .text_color(move || t.text_secondary()),
-                    )
-                    .child(flyout_item(
-                        t,
-                        tr(m::MainMenuBuilder_DestinationSettings),
-                        i::DESTINATION_SETTINGS,
-                        None,
-                        move || store.open_view(MainView::DestinationSettings),
-                    ))
-                    .child(flyout_item(
-                        t,
-                        tr(m::MainMenuBuilder_CustomUploaderSettings),
-                        i::CUSTOM_UPLOADER_SETTINGS,
-                        None,
-                        move || store.open_view(MainView::CustomUploaderSettings),
-                    ))
-            },
+            move || destinations_flyout(store),
         ))
+}
+
+/// `MainMenuBuilder.BuildWorkflowsMenu`, as in the GPUI app's `menus.rs`: every hotkey with a job, named by its
+/// description or job (`*` when it has its own settings), with its hotkey, then "Add workflows from Hotkey
+/// settings...".
+fn workflows_flyout(store: AppStore) -> impl IntoElement {
+    let t = store.theme;
+    let only_edited = store.workflows_only_edited.get_untracked();
+    let mut items = view().gap_1();
+    let mut any = false;
+    for (index, hotkey) in store.hotkeys.get_untracked().into_iter().enumerate() {
+        let task = &hotkey.task_settings;
+        if task.job == HotkeyType::None || (only_edited && task.is_using_default_settings()) {
+            continue;
+        }
+        any = true;
+        let mut title = task.display_name();
+        if !task.is_using_default_settings() {
+            title.push('*');
+        }
+        let keys = hotkey.hotkey_info.is_valid().then(|| hotkey.hotkey_info.display());
+        items = items.child(workflow_item(t, title, keys, move || store.run_workflow(index)));
+    }
+    if any {
+        items = items.child(nav_separator(t));
+    }
+    items = items.child(flyout_item(
+        t,
+        tr(m::MainMenuBuilder_AddWorkflowsFromHotkeySettings),
+        i::KEYBOARD,
+        None,
+        move || store.open_view(MainView::HotkeySettings),
+    ));
+    view()
+        .flex_1()
+        .gap_1()
+        .child(section_heading(t, tr(m::MainMenuBuilder_Workflows)))
+        .child(scroll().flex_1().child(items))
+}
+
+/// One workflow: its name, and its hotkey on the right.
+fn workflow_item(t: ShareXTheme, title: String, keys: Option<String>, on_press: impl Fn() + 'static) -> impl IntoElement {
+    let row = view()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .child(view().text_color(move || t.text_secondary()).child(sharex_nsh_ui::icon(i::WORKFLOWS, 14.0)))
+        .child(text(title).text_size(px(13.0)).text_color(move || t.text()));
+    let mut item = nsh_base::button()
+        .on_press(on_press)
+        .w_full()
+        .min_h(px(30.0))
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap_2()
+        .px_3()
+        .rounded(px(4.0))
+        .active(|s| s.opacity(0.78))
+        .child(row);
+    if let Some(keys) = keys {
+        item = item.child(text(keys).text_size(px(11.0)).text_color(move || t.text_secondary()));
+    }
+    item
+}
+
+/// `MainMenuBuilder.BuildDestinationsMenu` from the shared `sharex_core::destinations_menu` model: one category per
+/// data type, headed "Image uploader: Imgur", that opens its destinations by their display names. Picking one stores
+/// its enum name, as the GPUI app does.
+fn destinations_flyout(store: AppStore) -> impl IntoElement {
+    let t = store.theme;
+    let model = destinations_menu_model(&store.destination_task_untracked());
+    let mut sections = view().gap_1();
+    for section in model.sections {
+        let kind = section.kind;
+        let items = section.items;
+        sections = sections
+            .child(flyout_item(t, move || section_header(store, kind), i::DESTINATIONS, None, move || {
+                store.dest_section_open.update(|open| {
+                    *open = if *open == Some(kind) { None } else { Some(kind) };
+                });
+            }))
+            .child(when(
+                move || store.dest_section_open.get() == Some(kind),
+                move || destination_items(store, kind, items.clone()),
+            ));
+    }
+    view()
+        .flex_1()
+        .gap_1()
+        .child(section_heading(t, tr(m::MainMenuBuilder_Destinations)))
+        .child(
+            scroll().flex_1().child(
+                sections.child(nav_separator(t)).child(flyout_item(
+                    t,
+                    model.settings_item,
+                    i::DESTINATION_SETTINGS,
+                    None,
+                    move || store.open_view(MainView::DestinationSettings),
+                )),
+            ),
+        )
+}
+
+/// A category's header with its current destination ("Image uploader: Imgur"), following each pick.
+pub(crate) fn section_header(store: AppStore, kind: DestinationSectionKind) -> String {
+    destinations_menu_model(&store.destination_task())
+        .sections
+        .into_iter()
+        .find(|s| s.kind == kind)
+        .map(|s| s.header)
+        .unwrap_or_default()
+}
+
+/// A category's destinations as checkable rows; "FileUploader" is followed by the file destinations, indented.
+pub(crate) fn destination_items(store: AppStore, kind: DestinationSectionKind, items: Vec<DestinationMenuItem>) -> View {
+    let t = store.theme;
+    let mut list = view().gap_1().pl_3();
+    for item in items {
+        let value = static_name(kind, false, &item.value);
+        list = list.child(check_item(
+            t,
+            item.label,
+            move || is_selected(store, kind, value, false),
+            move || store.pick_destination(kind, value, false),
+        ));
+        if !item.children.is_empty() {
+            let mut files = view().gap_1().pl_4();
+            for child in item.children {
+                let value = static_name(kind, true, &child.value);
+                files = files.child(check_item(
+                    t,
+                    child.label,
+                    move || is_selected(store, kind, value, true),
+                    move || store.pick_destination(kind, value, true),
+                ));
+            }
+            list = list.child(files);
+        }
+    }
+    list
+}
+
+/// The `'static` enum name for `value` from its destination list (the model hands out owned copies).
+fn static_name(kind: DestinationSectionKind, file_child: bool, value: &str) -> &'static str {
+    let list = match (kind, file_child) {
+        (_, true) | (DestinationSectionKind::File, _) => &destinations::FILE_DESTINATIONS,
+        (DestinationSectionKind::Image, false) => &destinations::IMAGE_DESTINATIONS,
+        (DestinationSectionKind::Text, false) => &destinations::TEXT_DESTINATIONS,
+        (DestinationSectionKind::UrlShortener, _) => &destinations::URL_SHORTENERS,
+        (DestinationSectionKind::UrlSharing, _) => &destinations::URL_SHARING_SERVICES,
+    };
+    list.names().find(|n| *n == value).unwrap_or("")
+}
+
+/// Whether `value` is the category's current destination (`file_child`: its file destination under "FileUploader").
+fn is_selected(store: AppStore, kind: DestinationSectionKind, value: &str, file_child: bool) -> bool {
+    match (kind, file_child) {
+        (DestinationSectionKind::Image, false) => store.image_dest.with(|v| v == value),
+        (DestinationSectionKind::Image, true) => store.image_file_dest.with(|v| v == value),
+        (DestinationSectionKind::Text, false) => store.text_dest.with(|v| v == value),
+        (DestinationSectionKind::Text, true) => store.text_file_dest.with(|v| v == value),
+        (DestinationSectionKind::File, _) => store.file_dest.with(|v| v == value),
+        (DestinationSectionKind::UrlShortener, _) => store.shortener_dest.with(|v| v == value),
+        (DestinationSectionKind::UrlSharing, _) => store.sharing_dest.with(|v| v == value),
+    }
 }
 
 fn workspace(store: AppStore) -> impl IntoElement {

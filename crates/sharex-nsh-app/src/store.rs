@@ -6,7 +6,8 @@ use sharex_annotate::EditorTool;
 use sharex_capture::Screenshot;
 use sharex_core::{
     AfterCaptureTasks, AfterUploadTasks, HotkeyType, TaskViewMode,
-    settings::{ApplicationConfig, HotkeySettings, HotkeysConfig},
+    destinations_menu::DestinationSectionKind,
+    settings::{ApplicationConfig, HotkeySettings, HotkeysConfig, TaskSettings},
 };
 use sharex_history::HistoryItem;
 use sharex_nsh_editor::EditorSession;
@@ -97,6 +98,14 @@ pub struct AppStore {
     pub text_dest: Signal<String>,
     pub file_dest: Signal<String>,
     pub shortener_dest: Signal<String>,
+    /// The image and text tasks' file destination, used when their destination is "FileUploader".
+    pub image_file_dest: Signal<String>,
+    pub text_file_dest: Signal<String>,
+    pub sharing_dest: Signal<String>,
+    /// The Destinations flyout's open category, like the GPUI app's submenus.
+    pub dest_section_open: Signal<Option<DestinationSectionKind>>,
+    /// `ApplicationConfig.WorkflowsOnlyShowEdited`.
+    pub workflows_only_edited: Signal<bool>,
     pub update_status: Signal<String>,
     pub available_update: Stored<RefCell<Option<nsh_updater::Available>>>,
     pub update_ready_version: Signal<Option<String>>,
@@ -165,6 +174,11 @@ impl AppStore {
             text_dest: signal(dt.text_destination.clone()),
             file_dest: signal(dt.file_destination.clone()),
             shortener_dest: signal(dt.url_shortener_destination.clone()),
+            image_file_dest: signal(dt.image_file_destination.clone()),
+            text_file_dest: signal(dt.text_file_destination.clone()),
+            sharing_dest: signal(dt.url_sharing_service_destination.clone()),
+            dest_section_open: signal(None),
+            workflows_only_edited: signal(app_cfg.workflows_only_show_edited),
             update_status: signal("Up to date (nsh-updater · ShareX/ShareX-Canary)".to_owned()),
             available_update: stored(RefCell::new(None)),
             update_ready_version: signal(None),
@@ -212,7 +226,61 @@ impl AppStore {
             cfg.default_task_settings.text_destination = self.text_dest.get_untracked();
             cfg.default_task_settings.file_destination = self.file_dest.get_untracked();
             cfg.default_task_settings.url_shortener_destination = self.shortener_dest.get_untracked();
+            cfg.default_task_settings.image_file_destination = self.image_file_dest.get_untracked();
+            cfg.default_task_settings.text_file_destination = self.text_file_dest.get_untracked();
+            cfg.default_task_settings.url_sharing_service_destination = self.sharing_dest.get_untracked();
             let _ = sharex_core::settings::save(&cfg, &path, None);
+        }
+    }
+
+    /// The default task's destinations, for `sharex_core::destinations_menu::destinations_menu_model`.
+    /// Reads every destination signal, so a view built from it follows each pick.
+    pub fn destination_task(&self) -> TaskSettings {
+        TaskSettings {
+            image_destination: self.image_dest.get(),
+            image_file_destination: self.image_file_dest.get(),
+            text_destination: self.text_dest.get(),
+            text_file_destination: self.text_file_dest.get(),
+            file_destination: self.file_dest.get(),
+            url_shortener_destination: self.shortener_dest.get(),
+            url_sharing_service_destination: self.sharing_dest.get(),
+            ..TaskSettings::default()
+        }
+    }
+
+    /// `destination_task` without tracking: for building a view once.
+    pub fn destination_task_untracked(&self) -> TaskSettings {
+        untracked(|| self.destination_task())
+    }
+
+    /// Picks `value` (the enum name, "AmazonS3") in `kind`. `file_child` is a file destination picked under the
+    /// image or text category's "FileUploader" entry: the category switches to "FileUploader" and its file
+    /// destination to `value`, as in the GPUI menu.
+    pub fn pick_destination(&self, kind: DestinationSectionKind, value: &str, file_child: bool) {
+        let value = value.to_owned();
+        match (kind, file_child) {
+            (DestinationSectionKind::Image, true) => {
+                self.image_dest.set("FileUploader".to_owned());
+                self.image_file_dest.set(value);
+            }
+            (DestinationSectionKind::Text, true) => {
+                self.text_dest.set("FileUploader".to_owned());
+                self.text_file_dest.set(value);
+            }
+            (DestinationSectionKind::Image, false) => self.image_dest.set(value),
+            (DestinationSectionKind::Text, false) => self.text_dest.set(value),
+            (DestinationSectionKind::File, _) => self.file_dest.set(value),
+            (DestinationSectionKind::UrlShortener, _) => self.shortener_dest.set(value),
+            (DestinationSectionKind::UrlSharing, _) => self.sharing_dest.set(value),
+        }
+        self.persist_config();
+    }
+
+    /// Runs the workflow at `index` of the hotkey list (Workflows menu, Hotkey settings "Run").
+    pub fn run_workflow(&self, index: usize) {
+        self.active_flyout.set(None);
+        if let Some(h) = self.hotkeys.with_untracked(|v| v.get(index).cloned()) {
+            self.run_hotkey_job(h.task_settings.job);
         }
     }
 

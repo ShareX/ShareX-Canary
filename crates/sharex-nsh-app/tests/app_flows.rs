@@ -64,3 +64,23 @@ fn opens_image_resizer_and_system_video_tools() {
     app.press("role:button[Video Converter Args]").unwrap();
     app.wait_for("Monitor Test Pattern").unwrap();
 }
+
+#[test]
+fn destinations_show_display_names_and_store_the_pick() {
+    let mut app = start();
+    app.press("role:button[Destinations]").unwrap();
+    app.wait_for("Text uploader: Pastebin").unwrap();
+    app.press("role:button[Text uploader: Pastebin]").unwrap();
+    // Display names, not enum names ("Gist", "Paste_ee").
+    app.wait_for("Paste.ee").unwrap();
+    app.press("role:button[GitHub Gist]").unwrap();
+    app.wait_for("Text uploader: GitHub Gist").unwrap();
+}
+
+#[test]
+fn workflows_list_the_hotkeys_and_link_to_hotkey_settings() {
+    let mut app = start();
+    app.press("role:button[Workflows]").unwrap();
+    app.wait_for("Add workflows from Hotkey settings...").unwrap();
+    app.press("role:button[Add workflows from Hotkey settings...]").unwrap();
+}
