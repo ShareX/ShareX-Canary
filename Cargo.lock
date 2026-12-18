@@ -9303,11 +9303,18 @@ dependencies = [
 name = "sharex-nsh-app"
 version = "0.4.0"
 dependencies = [
+ "anyhow",
+ "arboard",
+ "chrono",
+ "dirs 7.0.0",
+ "image",
+ "log",
  "nsh-base",
  "nsh-core",
  "nsh-engine",
  "nsh-testing",
  "sharex-capture",
+ "sharex-history",
  "sharex-l10n",
  "sharex-nsh-region",
  "sharex-nsh-ui",

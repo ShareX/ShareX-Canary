@@ -3,6 +3,8 @@
 //! Pure-Rust NSH root (`nsh.json` `"root": "App"`). Components run once; reactive bindings update
 //! only the nodes whose signals changed.
 
+mod capture_service;
+mod desktop_integration;
 mod shell;
 mod store;
 
@@ -18,7 +20,12 @@ fn native(registry: &mut Registry) {
 /// ShareX-Canary root component.
 #[component]
 pub fn App() -> impl IntoElement {
-    let state = store::AppStore::new();
+    let headless = cfg!(test) || std::env::var_os("SHAREX_NSH_HEADLESS").is_some();
+    let state = store::AppStore::with_history(!headless);
+    if !headless {
+        desktop_integration::install(state);
+    }
+
     let content = move || {
         view()
             .flex_1()
@@ -40,6 +47,9 @@ pub fn App() -> impl IntoElement {
             state.region_open,
             state.region_backdrop,
             move |sel| state.record_region_capture(sel),
-            move || state.region_open.set(false),
+            move || {
+                state.region_open.set(false);
+                state.pending_screenshot.replace(None);
+            },
         ))
 }
