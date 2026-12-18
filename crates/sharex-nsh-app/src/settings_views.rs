@@ -1,7 +1,6 @@
 //! Real ShareX Settings, Hotkeys, Destinations, and Diagnostics views for Wave 4 (#2009).
 
 use nsh_core::{geometry::px, prelude::*};
-use sharex_core::{destinations_menu::destinations_menu_model};
 use sharex_l10n::{main as m, tr};
 use sharex_nsh_ui::{ActionVariant, action_button, card, section_heading};
 
@@ -14,22 +13,7 @@ pub(crate) use crate::settings_task::task_settings_view;
 
 pub(crate) use crate::settings_hotkeys::hotkey_settings_view;
 
-/// Destination Settings view: the default task's destinations, from the same `sharex_core::destinations_menu`
-/// model as the Destinations menu (display names, enum names stored).
-pub(crate) fn destination_settings_view(store: AppStore) -> impl IntoElement {
-    let t = store.theme;
-    let model = destinations_menu_model(&store.destination_task_untracked());
-    let mut page = view().gap_4().child(section_heading(t, tr(m::MainMenuBuilder_DestinationSettings)));
-    for section in model.sections {
-        let kind = section.kind;
-        page = page.child(
-            card(t)
-                .child(section_heading(t, move || crate::shell::section_header(store, kind)))
-                .child(crate::shell::destination_items(store, kind, section.items)),
-        );
-    }
-    scroll().flex_1().child(page)
-}
+pub(crate) use crate::destination_settings::destination_settings_view;
 
 /// Live Debug & Diagnostics view for ShareX Canary (NSH).
 pub(crate) fn debug_view(store: AppStore) -> impl IntoElement {

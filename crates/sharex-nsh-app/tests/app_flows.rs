@@ -775,3 +775,76 @@ fn hotkey_settings_shows_status_run_and_custom_settings_indicator() {
     app.press(&format!("role:switch[{}]", tr(m::TaskSettingsWindow_OverrideGeneralSettings))).unwrap();
     app.wait_for(tr(m::HotkeySettingsWindow_ThisTaskHasCustomSettings)).unwrap();
 }
+
+#[test]
+fn destination_settings_navigates_pages_accounts_s3_ftp_and_shared_folders() {
+    use sharex_l10n::{main as m, tr, uploaders as s};
+
+    let mut app = start_wide();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_DestinationSettings))).unwrap();
+    app.wait_for(tr(s::DestinationSettings_Albums)).unwrap();
+    app.wait_for(tr(s::DestinationSettings_Account)).unwrap();
+
+    // Amazon S3 page: presets update endpoint/region and preview appears.
+    app.press("role:button[Amazon S3]").unwrap();
+    app.wait_for("Storage Class").unwrap();
+    app.press(&format!("role:button[{}]", sharex_uploaders::s3::S3_ENDPOINTS[0].name)).unwrap();
+    app.wait_for("US West (N. California)").unwrap();
+    app.press("role:button[US West (N. California)]").unwrap();
+    app.wait_for("s3.us-west-1.amazonaws.com").unwrap();
+
+    // FTP / FTPS / SFTP page: add account, protocol switches show FTP/FTPS/SFTP cards and selection chips.
+    app.press("role:button[FTP / FTPS / SFTP]").unwrap();
+    app.press(&format!("role:button[{}]", tr(s::DestinationSettings_Add))).unwrap();
+    app.wait_for("Preview Http Path").unwrap();
+    app.press("role:button[SFTP (SSH FTP)]").unwrap();
+    app.wait_for("Passphrase").unwrap();
+
+    // Shared folder page: add, duplicate, remove account.
+    app.press(&format!("role:button[{}]", tr(s::DestinationSettings_Page_Shared_folder))).unwrap();
+    app.press(&format!("role:button[{}]", tr(s::DestinationSettings_Add))).unwrap();
+    app.wait_for("New account - :80").unwrap();
+    app.press(&format!("role:button[{}]", tr(s::DestinationSettings_Duplicate))).unwrap();
+    app.press(&format!("role:button[{}]", tr(s::DestinationSettings_Remove))).unwrap();
+
+    // Pastebin page: login account card appears.
+    app.press("role:button[Pastebin]").unwrap();
+    app.wait_for(tr(s::DestinationSettings_Log_in)).unwrap();
+}
+
+#[test]
+fn destination_routes_window_manages_instances_file_types_extensions_and_migration() {
+    use sharex_l10n::{main as m, tr};
+
+    let mut app = start_wide();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_DestinationSettings))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_EditRoutes))).unwrap();
+    app.wait_for(tr(m::DestinationRoutesWindow_AddInstance)).unwrap();
+
+    // Add an instance in Destination instances tab, toggle JSON <-> Form, duplicate.
+    app.type_text(&format!("text:{}", tr(m::DestinationRoutesWindow_InstanceNameWatermark)), "WorkImgur").unwrap();
+    app.press(&format!("role:button[{}]", tr(m::DestinationRoutesWindow_AddInstance))).unwrap();
+    app.wait_for(tr(m::DestinationRoutesWindow_EditAsJson)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::DestinationRoutesWindow_EditAsJson))).unwrap();
+    app.wait_for(tr(m::DestinationRoutesWindow_EditAsForm)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::DestinationRoutesWindow_EditAsForm))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::DestinationRoutesWindow_Duplicate))).unwrap();
+
+    // File type routes tab.
+    press_app_tab(&mut app, m::DestinationRoutesWindow_FileTypeRoutes);
+    app.wait_for(tr(m::DestinationRoutesWindow_AddRoute)).unwrap();
+    app.wait_for(tr(m::DestinationRoutesWindow_CustomFileTypes)).unwrap();
+
+    // Extension routes tab.
+    press_app_tab(&mut app, m::DestinationRoutesWindow_ExtensionRoutes);
+    app.wait_for(tr(m::DestinationRoutesWindow_SaveRoute)).unwrap();
+    app.wait_for(tr(m::DestinationRoutesWindow_TestFileRouting)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::DestinationRoutesWindow_SelectTarget))).unwrap();
+
+    // Migration tab + Preview + Close.
+    press_app_tab(&mut app, m::DestinationRoutesWindow_Migration);
+    app.wait_for(tr(m::DestinationRoutesWindow_PreviewMigration)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::DestinationRoutesWindow_PreviewMigration))).unwrap();
+    app.wait_for(tr(m::DestinationRoutesWindow_ApplyMigration)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::HotkeySettingsWindow_Close))).unwrap();
+}
