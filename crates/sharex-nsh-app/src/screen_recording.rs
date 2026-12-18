@@ -4,7 +4,7 @@
 
 use std::{
     cell::RefCell,
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 
@@ -583,6 +583,9 @@ pub struct RecordWindowState {
     pub elapsed: Duration,
     pub started_at: Option<Instant>,
     pub output_path: Option<PathBuf>,
+    pub output_dir: Option<PathBuf>,
+    pub capture: TaskSettingsCapture,
+    pub session_id: u64,
     pub status_detail: String,
     pub tray: RecordTrayState,
 }
@@ -610,6 +613,9 @@ impl RecordWindowState {
             elapsed: Duration::ZERO,
             started_at: None,
             output_path: None,
+            output_dir: None,
+            capture: capture.clone(),
+            session_id: 0,
             status_detail: String::new(),
             tray: RecordTrayState::new(),
         }
@@ -675,6 +681,8 @@ impl RecordWindowState {
         self.started_at = Some(Instant::now());
         self.abort_confirmation_visible = false;
         self.restart_requested = true;
+        self.session_id = self.session_id.wrapping_add(1);
+        self.status_detail.clear();
         self.status = ScreenRecordingStatus::Recording;
         self.sync_tray();
     }
@@ -790,54 +798,261 @@ pub fn start_screen_recording_flow(store: AppStore, is_gif: bool, select_region:
     }
 }
 
+pub fn resolve_recording_output_dir(
+    config: &sharex_core::settings::ApplicationConfig,
+    task: &sharex_core::settings::TaskSettings,
+) -> PathBuf {
+    let custom_task = task.override_screenshots_folder && !task.screenshots_folder.trim().is_empty();
+    let custom_app = config.use_custom_screenshots_path
+        && (!config.custom_screenshots_path.trim().is_empty()
+            || config
+                .custom_screenshots_path2
+                .as_deref()
+                .is_some_and(|p| !p.trim().is_empty()));
+    if custom_task || custom_app {
+        let personal_folder = crate::store_settings::config_dir().unwrap_or_else(|| {
+            sharex_core::paths::personal_folder_preview(
+                &sharex_core::paths::read_personal_path_config(
+                    &sharex_core::paths::personal_path_config_file(),
+                ),
+                false,
+            )
+        });
+        let paths = sharex_core::paths::AppPaths {
+            personal_folder,
+            portable: false,
+            sandbox: false,
+        };
+        return sharex_core::task_helpers::get_screenshots_folder(
+            &paths,
+            config,
+            task,
+            &sharex_core::task_helpers::TaskMetadata::default(),
+        );
+    }
+    capture_service::screenshots_dir()
+}
+
+pub fn next_recording_output_path(
+    dir: &Path,
+    is_gif: bool,
+    capture: &TaskSettingsCapture,
+    avoid: Option<&Path>,
+) -> PathBuf {
+    let ext = output_extension(capture.screen_record_use_native, is_gif, capture);
+    let stamp = chrono::Local::now().format("%Y%m%d_%H%M%S_%3f");
+    let prefix = if is_gif { "ScreenRecordingGif" } else { "ScreenRecording" };
+    let candidate = dir.join(format!("ShareX_{prefix}_{stamp}.{ext}"));
+    if avoid.is_some_and(|p| p == candidate) || candidate.exists() {
+        for idx in 1..1000u32 {
+            let alt = dir.join(format!("ShareX_{prefix}_{stamp}_{idx}.{ext}"));
+            if avoid.is_none_or(|p| p != alt) && !alt.exists() {
+                return alt;
+            }
+        }
+    }
+    candidate
+}
+
+pub fn start_delay_duration(capture: &TaskSettingsCapture) -> Option<Duration> {
+    if capture.screen_record_start_delay_enabled
+        && capture.screen_record_start_delay.is_finite()
+        && capture.screen_record_start_delay > 0.0
+    {
+        Duration::try_from_secs_f32(capture.screen_record_start_delay).ok()
+    } else {
+        None
+    }
+}
+
+fn create_real_backend(
+    is_gif: bool,
+    region: PixelRect,
+    capture: &TaskSettingsCapture,
+    out_path: &Path,
+) -> Result<Box<dyn sharex_record::RecorderBackend>, String> {
+    if let Some(parent) = out_path.parent()
+        && let Err(e) = std::fs::create_dir_all(parent)
+    {
+        return Err(e.to_string());
+    }
+    let mut opts = RecordingOptions::from_task_settings(capture, out_path, RecordingTarget::Region(region));
+    opts.capture_system_audio = capture.screen_record_system_audio;
+    opts.capture_microphone = capture.screen_record_microphone;
+    opts.capture_camera = capture.screen_record_camera;
+    let res = if capture.screen_record_use_native && !is_gif {
+        sharex_record::create_native_recorder(opts, Default::default())
+    } else {
+        sharex_record::create_ffmpeg_recorder(opts, capture.ffmpeg_options.clone(), Default::default())
+    };
+    res.map_err(|e| e.to_string())
+}
+
+pub fn launch_backend_with<F>(
+    rec: &mut RecordWindowState,
+    slot: &RefCell<Option<Box<dyn sharex_record::RecorderBackend>>>,
+    make_backend: F,
+) -> bool
+where
+    F: FnOnce(&Path) -> Result<Box<dyn sharex_record::RecorderBackend>, String>,
+{
+    let Some(out_path) = rec.output_path.clone() else {
+        rec.status = ScreenRecordingStatus::Idle;
+        rec.started_at = None;
+        rec.sync_tray();
+        return false;
+    };
+    match make_backend(&out_path) {
+        Ok(mut b) => {
+            if let Err(e) = b.prepare().and_then(|()| b.start()) {
+                rec.status = ScreenRecordingStatus::Idle;
+                rec.started_at = None;
+                rec.status_detail = e.to_string();
+                *slot.borrow_mut() = None;
+                rec.sync_tray();
+                false
+            } else {
+                rec.status = ScreenRecordingStatus::Recording;
+                rec.started_at = Some(Instant::now());
+                rec.status_detail.clear();
+                *slot.borrow_mut() = Some(b);
+                rec.sync_tray();
+                true
+            }
+        }
+        Err(e) => {
+            rec.status = ScreenRecordingStatus::Idle;
+            rec.started_at = None;
+            rec.status_detail = e;
+            *slot.borrow_mut() = None;
+            rec.sync_tray();
+            false
+        }
+    }
+}
+
+pub fn restart_recording_with<F>(
+    rec: &mut RecordWindowState,
+    slot: &RefCell<Option<Box<dyn sharex_record::RecorderBackend>>>,
+    out_dir: &Path,
+    headless: bool,
+    make_backend: F,
+) -> bool
+where
+    F: FnOnce(&Path) -> Result<Box<dyn sharex_record::RecorderBackend>, String>,
+{
+    if !matches!(rec.status, ScreenRecordingStatus::Recording | ScreenRecordingStatus::Paused) {
+        return false;
+    }
+    if let Some(mut old) = slot.borrow_mut().take() {
+        old.request_abort();
+        let _ = old.wait();
+    }
+    let fresh = next_recording_output_path(out_dir, rec.is_gif, &rec.capture, rec.output_path.as_deref());
+    rec.output_path = Some(fresh);
+    rec.restart();
+    if headless {
+        return true;
+    }
+    launch_backend_with(rec, slot, make_backend)
+}
+
+fn start_backend_now(store: AppStore) {
+    let mut rec = store.screen_record_window.get_untracked();
+    if !rec.open {
+        return;
+    }
+    if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+        rec.status = ScreenRecordingStatus::Recording;
+        rec.started_at = Some(Instant::now());
+        rec.status_detail.clear();
+        rec.sync_tray();
+        store.screen_record_window.set(rec);
+        store.status_line.set(tr(sc::ScreenRecordForm_StartRecording_Click_tray_icon_to_stop_recording_).to_owned());
+        return;
+    }
+    let ok = store.screen_record_backend.with(|cell| {
+        let is_gif = rec.is_gif;
+        let region = rec.region;
+        let capture = rec.capture.clone();
+        launch_backend_with(&mut rec, cell, |path| create_real_backend(is_gif, region, &capture, path))
+    });
+    let detail = rec.status_detail.clone();
+    store.screen_record_window.set(rec);
+    if ok {
+        store.status_line.set(tr(sc::ScreenRecordForm_StartRecording_Click_tray_icon_to_stop_recording_).to_owned());
+    } else if !detail.is_empty() {
+        store.status_line.set(detail);
+    }
+}
+
+pub fn restart_active_recording(store: AppStore) {
+    let mut rec = store.screen_record_window.get_untracked();
+    let dir = rec
+        .output_dir
+        .clone()
+        .unwrap_or_else(|| resolve_recording_output_dir(&load_app_config(), &store.default_task_settings()));
+    let headless = std::env::var_os("SHAREX_NSH_HEADLESS").is_some();
+    let is_gif = rec.is_gif;
+    let region = rec.region;
+    let capture = rec.capture.clone();
+    let ok = store.screen_record_backend.with(|cell| {
+        restart_recording_with(&mut rec, cell, &dir, headless, |path| {
+            create_real_backend(is_gif, region, &capture, path)
+        })
+    });
+    let detail = rec.status_detail.clone();
+    store.screen_record_window.set(rec);
+    if ok {
+        store.status_line.set(tr(sc::ScreenRecordForm_StartRecording_Click_tray_icon_to_stop_recording_).to_owned());
+    } else if !detail.is_empty() {
+        store.status_line.set(detail);
+    }
+}
+
 pub fn begin_recording(store: AppStore, is_gif: bool, region: PixelRect, capture: TaskSettingsCapture) {
     let mut setup = store.screen_record_setup.get_untracked();
     setup.open = false;
     store.screen_record_setup.set(setup);
 
-    let ext = output_extension(capture.screen_record_use_native, is_gif, &capture);
-    let screenshots = capture_service::screenshots_dir();
-    let stamp = chrono::Local::now().format("%Y%m%d_%H%M%S_%3f");
-    let prefix = if is_gif { "ScreenRecordingGif" } else { "ScreenRecording" };
-    let out_path = screenshots.join(format!("ShareX_{prefix}_{stamp}.{ext}"));
+    let cfg = load_app_config();
+    let task = store.default_task_settings();
+    let out_dir = resolve_recording_output_dir(&cfg, &task);
+    let out_path = next_recording_output_path(&out_dir, is_gif, &capture, None);
+    let next_session_id = store
+        .screen_record_window
+        .with_untracked(|w| w.session_id.wrapping_add(1));
 
     let mut rec = RecordWindowState::new(is_gif, region, &capture);
     rec.open = true;
-    rec.output_path = Some(out_path.clone());
-    rec.status = if capture.screen_record_start_delay_enabled && capture.screen_record_start_delay > 0.0 {
-        ScreenRecordingStatus::Waiting
-    } else {
-        ScreenRecordingStatus::Recording
-    };
-    rec.started_at = Some(Instant::now());
+    rec.output_path = Some(out_path);
+    rec.output_dir = Some(out_dir);
+    rec.session_id = next_session_id;
 
-    if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
-        let mut opts = RecordingOptions::from_task_settings(&capture, &out_path, RecordingTarget::Region(region));
-        opts.capture_system_audio = capture.screen_record_system_audio;
-        opts.capture_microphone = capture.screen_record_microphone;
-        opts.capture_camera = capture.screen_record_camera;
-        let backend_res = if capture.screen_record_use_native && !is_gif {
-            sharex_record::create_native_recorder(opts, Default::default())
-        } else {
-            sharex_record::create_ffmpeg_recorder(opts, capture.ffmpeg_options.clone(), Default::default())
-        };
-        match backend_res {
-            Ok(mut b) => {
-                if let Err(e) = b.prepare().and_then(|()| b.start()) {
-                    rec.status_detail = e.to_string();
-                } else {
-                    rec.status = ScreenRecordingStatus::Recording;
-                    store.screen_record_backend.with(|cell| *cell.borrow_mut() = Some(b));
-                }
+    if let Some(delay) = start_delay_duration(&capture) {
+        rec.status = ScreenRecordingStatus::Waiting;
+        rec.started_at = None;
+        rec.sync_tray();
+        store.screen_record_window.set(rec);
+        store.status_line.set(tr(sc::ScreenRecordWindow_Start).to_owned());
+        spawn(async move {
+            timer(delay).await;
+            let should_start = store.screen_record_window.with_untracked(|w| {
+                w.open
+                    && w.session_id == next_session_id
+                    && w.status == ScreenRecordingStatus::Waiting
+            });
+            if should_start {
+                start_backend_now(store);
             }
-            Err(e) => {
-                rec.status_detail = e.to_string();
-            }
-        }
+        });
+        return;
     }
+
+    rec.status = ScreenRecordingStatus::Idle;
     rec.sync_tray();
     store.screen_record_window.set(rec);
-    store.status_line.set(tr(sc::ScreenRecordForm_StartRecording_Click_tray_icon_to_stop_recording_).to_owned());
+    start_backend_now(store);
 }
 
 pub fn stop_active_recording(store: AppStore) {
@@ -1716,10 +1931,9 @@ pub fn screen_record_window(store: AppStore) -> impl IntoElement {
                             stop_active_recording(store);
                         } else {
                             store.screen_record_window.update(|st| {
-                                st.status = ScreenRecordingStatus::Recording;
-                                st.started_at = Some(Instant::now());
-                                st.sync_tray();
+                                st.session_id = st.session_id.wrapping_add(1);
                             });
+                            start_backend_now(store);
                         }
                     }))
                     .child(
@@ -1745,12 +1959,7 @@ pub fn screen_record_window(store: AppStore) -> impl IntoElement {
                             .disabled(move || !can_restart)
                             .on_press(move || {
                                 if can_restart {
-                                    store.screen_record_backend.with(|cell| {
-                                        if let Some(b) = cell.borrow_mut().take() {
-                                            b.request_abort();
-                                        }
-                                    });
-                                    store.screen_record_window.update(|st| st.restart());
+                                    restart_active_recording(store);
                                 }
                             })
                             .h(px(32.0))
@@ -1855,5 +2064,157 @@ mod tests {
         w.confirm_abort();
         assert_eq!(w.status, ScreenRecordingStatus::Aborted);
         assert!(!w.open);
+    }
+
+    struct MockRecorder {
+        aborts: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+        starts: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+        fail_start: bool,
+    }
+
+    impl sharex_record::RecorderBackend for MockRecorder {
+        fn prepare(&mut self) -> anyhow::Result<()> {
+            Ok(())
+        }
+        fn start(&mut self) -> anyhow::Result<()> {
+            if self.fail_start {
+                anyhow::bail!("simulated start failure");
+            }
+            self.starts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(())
+        }
+        fn pause(&mut self) -> anyhow::Result<()> {
+            Ok(())
+        }
+        fn resume(&mut self, _: Option<PixelRect>) -> anyhow::Result<()> {
+            Ok(())
+        }
+        fn request_stop(&self) {}
+        fn request_abort(&self) {
+            self.aborts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        fn wait(&mut self) -> anyhow::Result<sharex_record::RecordingResult> {
+            Ok(sharex_record::RecordingResult {
+                output_path: PathBuf::from("mock.mp4"),
+                duration: Duration::ZERO,
+                video_frames: 0,
+                dropped_video_frames: 0,
+                audio_discontinuities: 0,
+                encoder: sharex_record::VideoEncoderInfo {
+                    name: "mock".to_owned(),
+                    is_hardware_accelerated: false,
+                    is_gpu_surface_aware: false,
+                },
+            })
+        }
+        fn is_recording(&self) -> bool {
+            true
+        }
+        fn is_paused(&self) -> bool {
+            false
+        }
+        fn elapsed(&self) -> Duration {
+            Duration::ZERO
+        }
+    }
+
+    #[test]
+    fn start_delay_enters_waiting_and_defers_backend() {
+        let mut cap = TaskSettingsCapture::default();
+        assert!(start_delay_duration(&cap).is_none());
+
+        cap.screen_record_start_delay_enabled = true;
+        cap.screen_record_start_delay = 2.5;
+        assert_eq!(start_delay_duration(&cap), Some(Duration::from_secs_f32(2.5)));
+
+        let mut rec = RecordWindowState::new(false, PixelRect::new(0, 0, 1280, 720), &cap);
+        rec.open = true;
+        rec.status = ScreenRecordingStatus::Waiting;
+        assert_eq!(rec.status, ScreenRecordingStatus::Waiting);
+        assert!(rec.started_at.is_none());
+    }
+
+    #[test]
+    fn backend_start_failure_does_not_show_recording() {
+        let cap = TaskSettingsCapture::default();
+        let slot: RefCell<Option<Box<dyn sharex_record::RecorderBackend>>> = RefCell::new(None);
+        let mut rec = RecordWindowState::new(false, PixelRect::new(0, 0, 1280, 720), &cap);
+        rec.open = true;
+        rec.output_path = Some(PathBuf::from("/tmp/fail-create.mp4"));
+
+        let ok = launch_backend_with(&mut rec, &slot, |_| Err("ffmpeg missing".to_owned()));
+        assert!(!ok);
+        assert_ne!(rec.status, ScreenRecordingStatus::Recording);
+        assert_eq!(rec.status, ScreenRecordingStatus::Idle);
+        assert!(rec.started_at.is_none());
+        assert_eq!(rec.status_detail, "ffmpeg missing");
+        assert!(slot.borrow().is_none());
+
+        let aborts = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let starts = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let ok2 = launch_backend_with(&mut rec, &slot, |_| {
+            Ok(Box::new(MockRecorder {
+                aborts: aborts.clone(),
+                starts: starts.clone(),
+                fail_start: true,
+            }))
+        });
+        assert!(!ok2);
+        assert_ne!(rec.status, ScreenRecordingStatus::Recording);
+        assert!(rec.status_detail.contains("simulated start failure"));
+    }
+
+    #[test]
+    fn restart_aborts_backend_and_starts_fresh_file() {
+        let cap = TaskSettingsCapture::default();
+        let slot: RefCell<Option<Box<dyn sharex_record::RecorderBackend>>> = RefCell::new(None);
+        let aborts = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let starts = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+
+        let mut rec = RecordWindowState::new(false, PixelRect::new(0, 0, 1280, 720), &cap);
+        rec.open = true;
+        let out_dir = std::env::temp_dir().join("sharex_nsh_rec_restart_test");
+        let first_path = next_recording_output_path(&out_dir, false, &cap, None);
+        rec.output_path = Some(first_path.clone());
+
+        assert!(launch_backend_with(&mut rec, &slot, |_| {
+            Ok(Box::new(MockRecorder {
+                aborts: aborts.clone(),
+                starts: starts.clone(),
+                fail_start: false,
+            }))
+        }));
+        assert_eq!(rec.status, ScreenRecordingStatus::Recording);
+        assert_eq!(starts.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+        assert!(restart_recording_with(&mut rec, &slot, &out_dir, false, |_| {
+            Ok(Box::new(MockRecorder {
+                aborts: aborts.clone(),
+                starts: starts.clone(),
+                fail_start: false,
+            }))
+        }));
+        assert_eq!(aborts.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert_eq!(starts.load(std::sync::atomic::Ordering::SeqCst), 2);
+        assert_eq!(rec.status, ScreenRecordingStatus::Recording);
+        assert!(rec.restart_requested);
+        assert_ne!(rec.output_path.as_deref(), Some(first_path.as_path()));
+    }
+
+    #[test]
+    fn custom_output_folder_is_honoured_for_recordings() {
+        let mut cfg = sharex_core::settings::ApplicationConfig::default();
+        cfg.use_custom_screenshots_path = true;
+        cfg.custom_screenshots_path = "/tmp/custom-sharex-recordings".to_owned();
+        cfg.save_image_sub_folder_pattern = String::new();
+        let task = sharex_core::settings::TaskSettings::default();
+        let dir = resolve_recording_output_dir(&cfg, &task);
+        assert_eq!(dir, PathBuf::from("/tmp/custom-sharex-recordings"));
+
+        let mut override_task = sharex_core::settings::TaskSettings::default();
+        override_task.override_screenshots_folder = true;
+        override_task.screenshots_folder = "/tmp/task-override-recordings".to_owned();
+        let override_dir = resolve_recording_output_dir(&cfg, &override_task);
+        assert_eq!(override_dir, PathBuf::from("/tmp/task-override-recordings"));
     }
 }
