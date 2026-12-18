@@ -9366,6 +9366,7 @@ dependencies = [
  "sharex-record",
  "sharex-theme",
  "sharex-tools",
+ "sharex-uploaders",
  "ureq 3.5.2",
 ]
 
@@ -9403,6 +9404,8 @@ dependencies = [
  "nsh-core",
  "sharex-nsh-ui",
  "sharex-photo-editor",
+ "sharex-theme",
+ "tiny-skia",
 ]
 
 [[package]]

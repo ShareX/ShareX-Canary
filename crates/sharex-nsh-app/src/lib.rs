@@ -10,6 +10,7 @@ mod shell;
 mod store;
 mod tools_views;
 mod updater_service;
+mod uploaders_views;
 
 use nsh_core::{element::desktop::window as app_window, prelude::*};
 

@@ -422,21 +422,89 @@ fn flyout_drawer(store: AppStore) -> impl IntoElement {
             },
         ))
         .child(when(
+            move || store.active_flyout.get() == Some(FlyoutPanel::Upload),
             move || {
-                matches!(
-                    store.active_flyout.get(),
-                    Some(FlyoutPanel::Upload | FlyoutPanel::Workflows | FlyoutPanel::Destinations)
-                )
+                view()
+                    .gap_1()
+                    .child(section_heading(t, tr(m::MainMenuBuilder_Upload)))
+                    .child(flyout_item(t, "Upload latest capture", i::UPLOAD, None, move || {
+                        crate::uploaders_views::upload_latest_capture(store);
+                    }))
+                    .child(flyout_item(t, "Upload clipboard text", i::UPLOAD, None, move || {
+                        crate::uploaders_views::upload_clipboard_text(store);
+                    }))
+                    .child(flyout_item(t, "Shorten clipboard URL", i::UPLOAD, None, move || {
+                        crate::uploaders_views::shorten_clipboard_url(store);
+                    }))
+                    .child(flyout_item(
+                        t,
+                        tr(m::MainMenuBuilder_CustomUploaderSettings),
+                        i::CUSTOM_UPLOADER_SETTINGS,
+                        None,
+                        move || store.open_view(MainView::CustomUploaderSettings),
+                    ))
             },
+        ))
+        .child(when(
+            move || store.active_flyout.get() == Some(FlyoutPanel::Workflows),
+            move || {
+                view()
+                    .gap_1()
+                    .child(section_heading(t, tr(m::MainMenuBuilder_Workflows)))
+                    .child(flyout_item(t, "Region -> Annotate", i::CAMERA, None, move || {
+                        store
+                            .after_capture
+                            .update(|f| f.set(AfterCaptureTasks::AnnotateImage, true));
+                        store.open_region_capture();
+                    }))
+                    .child(flyout_item(t, "Fullscreen -> Save & Copy", i::MONITOR, None, move || {
+                        store.after_capture.update(|f| {
+                            f.set(AfterCaptureTasks::SaveImageToFile, true);
+                            f.set(AfterCaptureTasks::CopyImageToClipboard, true);
+                        });
+                        store.trigger_fullscreen_capture();
+                    }))
+                    .child(flyout_item(t, "Capture -> OCR", i::WRENCH, None, move || {
+                        store.open_tool(crate::tools_views::ActiveTool::Ocr);
+                    }))
+                    .child(flyout_item(t, "Configure hotkeys...", i::KEYBOARD, None, move || {
+                        store.open_view(MainView::HotkeySettings);
+                    }))
+            },
+        ))
+        .child(when(
+            move || store.active_flyout.get() == Some(FlyoutPanel::Destinations),
             move || {
                 view()
                     .gap_2()
-                    .child(section_heading(t, "Upload & Destinations"))
+                    .child(section_heading(t, tr(m::MainMenuBuilder_Destinations)))
                     .child(
-                        text("Destination routes and uploaders are wired in Wave 4 (#2009).")
-                            .text_size(px(12.0))
-                            .text_color(move || t.text_secondary()),
+                        text(move || {
+                            format!(
+                                "Image: {}\nText: {}\nFile: {}\nShortener: {}",
+                                store.image_dest.get(),
+                                store.text_dest.get(),
+                                store.file_dest.get(),
+                                store.shortener_dest.get(),
+                            )
+                        })
+                        .text_size(px(12.0))
+                        .text_color(move || t.text_secondary()),
                     )
+                    .child(flyout_item(
+                        t,
+                        tr(m::MainMenuBuilder_DestinationSettings),
+                        i::DESTINATION_SETTINGS,
+                        None,
+                        move || store.open_view(MainView::DestinationSettings),
+                    ))
+                    .child(flyout_item(
+                        t,
+                        tr(m::MainMenuBuilder_CustomUploaderSettings),
+                        i::CUSTOM_UPLOADER_SETTINGS,
+                        None,
+                        move || store.open_view(MainView::CustomUploaderSettings),
+                    ))
             },
         ))
 }
@@ -484,7 +552,7 @@ fn workspace(store: AppStore) -> impl IntoElement {
         ))
         .child(when(
             move || store.main_view.get() == MainView::CustomUploaderSettings,
-            move || secondary_view_placeholder(store),
+            move || crate::uploaders_views::custom_uploader_settings_view(store),
         ))
 }
 
@@ -648,20 +716,6 @@ fn settings_page(store: AppStore) -> impl IntoElement {
                     move |_| store.toggle_after_capture(AfterCaptureTasks::SaveImageToFile),
                 )),
         )
-}
-
-fn secondary_view_placeholder(store: AppStore) -> impl IntoElement {
-    let t = store.theme;
-    card(t)
-        .child(section_heading(t, move || format!("{:?}", store.main_view.get())))
-        .child(
-            text("Tracked on #2009 — being ported in upcoming waves with full ShareX parity.")
-                .text_size(px(13.0))
-                .text_color(move || t.text_secondary()),
-        )
-        .child(action_button(t, "Back to Tasks", ActionVariant::Secondary, move || {
-            store.open_view(MainView::Tasks);
-        }))
 }
 
 fn status_bar(store: AppStore) -> impl IntoElement {

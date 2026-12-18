@@ -33,6 +33,7 @@ sharex-ocr.workspace = true
 sharex-record.workspace = true
 sharex-theme.workspace = true
 sharex-tools.workspace = true
+sharex-uploaders.workspace = true
 
 [dev-dependencies]
 nsh-engine.workspace = true
