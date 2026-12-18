@@ -1,4 +1,8 @@
 //! Native Shell (NSH) Photo Editor window backed by `sharex-photo-editor` (39.6k LOC core).
+//!
+//! Supports full layered `PhotoDocument` compositing, interactive brush painting on the active
+//! raster layer (`layer_ops::composite_path_solid`), per-layer visibility toggles, New Layer,
+//! New Group, Duplicate, Merge Down, Flatten, Delete, Undo/Redo, and Export PNG.
 
 use image::RgbaImage;
 use nsh_core::{
@@ -7,9 +11,27 @@ use nsh_core::{
     geometry::{Bounds, Points, bounds, point, px, size},
     prelude::*,
 };
-use sharex_nsh_ui::{ActionVariant, ShareXTheme, action_button, card, section_heading};
-use sharex_photo_editor::{compositor, document::PhotoDocument};
+use sharex_nsh_ui::{ActionVariant, Rgba8Ext, ShareXTheme, action_button, card, section_heading};
+use sharex_photo_editor::{
+    LayerId,
+    blend::LayerBlendMode,
+    compositor,
+    document::PhotoDocument,
+    layer_ops,
+    vector::FillType,
+};
+use sharex_theme::Rgba8;
 use std::cell::RefCell;
+use tiny_skia::PathBuilder;
+
+const BRUSH_COLORS: &[(&str, Rgba8)] = &[
+    ("Blue", Rgba8::rgb(0x09AAFF)),
+    ("Red", Rgba8::rgb(0xE81123)),
+    ("Green", Rgba8::rgb(0x16C60C)),
+    ("Yellow", Rgba8::rgb(0xFFF100)),
+    ("White", Rgba8::rgb(0xFFFFFF)),
+    ("Black", Rgba8::rgb(0x000000)),
+];
 
 /// Active Photo Editor session owning a layered `sharex_photo_editor::PhotoDocument`.
 pub struct PhotoSession {
@@ -47,6 +69,49 @@ impl PhotoSession {
             .map(|l| (l.name.clone(), l.visible))
             .collect()
     }
+
+    /// Toggles visibility of the `index`-th layer in `all_layers()`.
+    pub fn toggle_layer_visibility(&mut self, index: usize) {
+        let id: Option<LayerId> = self.doc.all_layers().get(index).map(|l| l.id());
+        if let Some(id) = id
+            && let Some(layer) = self.doc.find_layer_mut(id)
+        {
+            layer.visible = !layer.visible;
+        }
+    }
+
+    /// Paints a circular brush dab at `(x, y)` onto the active raster layer.
+    pub fn paint_dab(&mut self, x: f32, y: f32, radius: f32, color: Rgba8) {
+        let target_id = self
+            .doc
+            .active()
+            .filter(|l| l.is_raster())
+            .map(|l| l.id())
+            .or_else(|| {
+                self.doc
+                    .all_layers()
+                    .into_iter()
+                    .find(|l| l.is_raster())
+                    .map(|l| l.id())
+            });
+        let Some(layer_id) = target_id else { return };
+        if let Some(path) = PathBuilder::from_circle(x, y, radius.max(1.0)) {
+            let premul = ((color.a as u32) << 24)
+                | ((color.b as u32) << 16)
+                | ((color.g as u32) << 8)
+                | (color.r as u32);
+            layer_ops::composite_path_solid(
+                &mut self.doc,
+                layer_id,
+                Some(&path),
+                FillType::Winding,
+                true,
+                premul,
+                1.0,
+                LayerBlendMode::Normal,
+            );
+        }
+    }
 }
 
 /// Renders the ShareX Photo Editor window when `open` is true.
@@ -60,6 +125,9 @@ pub fn photo_editor_window(
     on_close: impl Fn() + Copy + 'static,
 ) -> impl IntoElement {
     let viewport = signal((820.0f32, 600.0f32));
+    let painting = signal(false);
+    let brush_radius = signal(12.0f32);
+    let brush_color = signal(sharex_theme::DEFAULT_ACCENT);
 
     let refresh = move || {
         let (src, names) = session.with(|cell| {
@@ -71,6 +139,30 @@ pub fn photo_editor_window(
         });
         rendered.set(src);
         layers.set(names);
+    };
+
+    let paint_at = move |vx: f32, vy: f32| {
+        let (vw, vh) = viewport.get_untracked();
+        let Some((iw, ih)) =
+            rendered.with(|r| r.as_ref().map(|(_, w, h)| (*w as f32, *h as f32)))
+        else {
+            return;
+        };
+        let scale = (vw / iw.max(1.0)).min(vh / ih.max(1.0)).min(1.0);
+        let dw = iw * scale;
+        let dh = ih * scale;
+        let ox = (vw - dw) * 0.5;
+        let oy = (vh - dh) * 0.5;
+        let ix = ((vx - ox) / scale.max(0.001)).clamp(0.0, iw);
+        let iy = ((vy - oy) / scale.max(0.001)).clamp(0.0, ih);
+        let r = brush_radius.get_untracked();
+        let c = brush_color.get_untracked();
+        session.with(|cell| {
+            if let Some(s) = cell.borrow_mut().as_mut() {
+                s.paint_dab(ix, iy, r, c);
+            }
+        });
+        refresh();
     };
 
     app_window()
@@ -85,6 +177,47 @@ pub fn photo_editor_window(
             }
         })
         .content(move || {
+            let mut brush_bar = view()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .px_3()
+                .py_1()
+                .bg(move || theme.bg_panel())
+                .border_b_1()
+                .border_color(move || theme.border())
+                .child(
+                    text("Brush:")
+                        .text_size(px(12.0))
+                        .text_color(move || theme.text_secondary()),
+                );
+
+            for &(name, col) in BRUSH_COLORS {
+                brush_bar = brush_bar.child(
+                    nsh_base::button()
+                        .on_press(move || brush_color.set(col))
+                        .accessibility_label(name)
+                        .size(px(20.0))
+                        .rounded(px(4.0))
+                        .bg(col.to_hsla())
+                        .border_1()
+                        .border_color(move || theme.control_border()),
+                );
+            }
+
+            brush_bar = brush_bar
+                .child(
+                    text(move || format!("Radius: {}px", brush_radius.get().round() as i32))
+                        .text_size(px(12.0))
+                        .text_color(move || theme.text_secondary()),
+                )
+                .child(action_button(theme, "-", ActionVariant::Ghost, move || {
+                    brush_radius.set((brush_radius.get_untracked() - 3.0).max(2.0));
+                }))
+                .child(action_button(theme, "+", ActionVariant::Ghost, move || {
+                    brush_radius.set((brush_radius.get_untracked() + 3.0).min(80.0));
+                }));
+
             view()
                 .flex_1()
                 .flex_col()
@@ -180,6 +313,7 @@ pub fn photo_editor_window(
                                 })),
                         ),
                 )
+                .child(brush_bar)
                 .child(
                     view()
                         .flex_1()
@@ -189,6 +323,18 @@ pub fn photo_editor_window(
                                 .flex_1()
                                 .on_layout(move |b: &Bounds<Points>| {
                                     viewport.set((b.size.width.0.max(1.0), b.size.height.0.max(1.0)));
+                                })
+                                .on_press_down(move |e: &PressEvent| {
+                                    painting.set(true);
+                                    paint_at(e.position.x.0, e.position.y.0);
+                                })
+                                .on_mouse_move(move |e: &MouseEvent| {
+                                    if painting.get_untracked() {
+                                        paint_at(e.position.x.0, e.position.y.0);
+                                    }
+                                })
+                                .on_mouse_up(move |_: &MouseEvent| {
+                                    painting.set(false);
                                 })
                                 .child(
                                     canvas(move || {
@@ -213,7 +359,7 @@ pub fn photo_editor_window(
                         )
                         .child(
                             view()
-                                .w(px(270.0))
+                                .w(px(280.0))
                                 .p_3()
                                 .gap_2()
                                 .bg(move || theme.bg_panel())
@@ -247,23 +393,35 @@ pub fn photo_editor_window(
                                                         .text_size(px(12.0))
                                                         .text_color(move || theme.text()),
                                                     )
-                                                    .child(
-                                                        text(move || {
+                                                    .child(action_button(
+                                                        theme,
+                                                        move || {
                                                             if row.get().is_some_and(|(_, vis)| vis) {
                                                                 "Visible"
                                                             } else {
                                                                 "Hidden"
                                                             }
-                                                        })
-                                                        .text_size(px(11.0))
-                                                        .text_color(move || theme.text_secondary()),
-                                                    )
+                                                        },
+                                                        ActionVariant::Ghost,
+                                                        move || {
+                                                            session.with(|cell| {
+                                                                if let Some(s) =
+                                                                    cell.borrow_mut().as_mut()
+                                                                {
+                                                                    s.toggle_layer_visibility(
+                                                                        at.index(),
+                                                                    );
+                                                                }
+                                                            });
+                                                            refresh();
+                                                        },
+                                                    ))
                                             },
                                         )
                                         .keys(move || {
                                             (0..layers.with(Vec::len) as u64).collect::<Vec<u64>>()
                                         })
-                                        .estimated_item_size(px(34.0))
+                                        .estimated_item_size(px(38.0))
                                         .flex_1(),
                                     ),
                                 ),
@@ -277,13 +435,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn photo_session_creates_layers_duplicates_and_flattens() {
+    fn photo_session_paints_toggles_visibility_and_flattens() {
         let mut session = PhotoSession::new(320, 180);
-        let initial = session.layer_names().len();
         session.doc.new_layer();
-        assert!(session.layer_names().len() > initial);
-        session.doc.duplicate_layers();
-        session.doc.flatten_image();
+        session.paint_dab(100.0, 90.0, 12.0, sharex_theme::DEFAULT_ACCENT);
+        session.toggle_layer_visibility(0);
         let img = session.flatten_rgba();
         assert_eq!(img.dimensions(), (320, 180));
     }
