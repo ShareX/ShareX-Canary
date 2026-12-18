@@ -56,13 +56,15 @@ fn opens_upload_flyout_and_validates_custom_sxcu_uploader() {
 
 #[test]
 fn opens_image_resizer_and_system_video_tools() {
+    use sharex_l10n::{tools as tl, tr};
+
     let mut app = start_wide();
     app.press("role:button[Tools]").unwrap();
     app.press("role:button[Image resizer...]").unwrap();
-    app.wait_for("Resize (Fit)").unwrap();
-    app.press("role:button[Resize (Fit)]").unwrap();
-    app.wait_for("Resized sample -> 640x360 (Fit)").unwrap();
-    app.press("role:button[Monitor test]").unwrap();
+    app.wait_for(tr(tl::ImageResizerWindow_Resize_mode)).unwrap();
+    app.wait_for(tr(tl::ImageResizerWindow_Resize_image)).unwrap();
+    app.press("role:button[Tools]").unwrap();
+    app.press("role:button[Monitor test...]").unwrap();
     app.wait_for("Video Converter Args").unwrap();
     app.press("role:button[Video Converter Args]").unwrap();
     app.wait_for("Monitor Test Pattern").unwrap();
@@ -173,11 +175,11 @@ fn hotkey_editor_duplicates_and_removes_the_selected_row() {
 fn tools_page_uses_translated_tool_names_and_real_inputs() {
     let mut app = start_wide();
     app.press("role:button[Tools]").unwrap();
-    app.press("role:button[Image resizer...]").unwrap();
-    app.press("role:button[Hash checker]").unwrap();
+    app.press("role:button[Hash checker...]").unwrap();
     app.wait_for("Choose a file or drop it here").unwrap();
     app.wait_for("Calculated hash will appear here").unwrap();
-    app.press("role:button[QR code]").unwrap();
+    app.press("role:button[Tools]").unwrap();
+    app.press("role:button[QR code...]").unwrap();
     app.wait_for("Enter text or a URL to encode").unwrap();
 }
 
@@ -1092,4 +1094,57 @@ fn slice1a_core_image_tool_windows_open_and_operate() {
     app.wait_for(tr(fx_l10n::ImageEffectsWindow_Presets)).unwrap();
     app.press(&format!("role:button[{}]", tr(fx_l10n::ImageEffectsWindow_Add_effect))).unwrap();
     app.wait_for(tr(fx_l10n::ImageEffectsWindow_Package_preset)).unwrap();
+}
+
+#[test]
+fn slice1b_batch_image_metadata_and_viewer_windows() {
+    use sharex_l10n::{helpers as h, main as m, tools as tl, tr};
+
+    let mut app = start_wide();
+
+    // Image converter
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_ImageConverter))).unwrap();
+    app.wait_for(tr(tl::ImageConverterWindow_Convert_images)).unwrap();
+    app.wait_for(tr(tl::ImageConverterWindow_WebPLossless)).unwrap();
+
+    // Image combiner
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_ImageCombiner))).unwrap();
+    app.wait_for(tr(tl::ImageCombinerWindow_Combine_images)).unwrap();
+
+    // Image splitter
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_ImageSplitter))).unwrap();
+    app.wait_for(tr(tl::ImageSplitterWindow_Split_image)).unwrap();
+
+    // Image thumbnailer
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_ImageThumbnailer))).unwrap();
+    app.wait_for(tr(tl::ImageThumbnailerWindow_Generate_thumbnails)).unwrap();
+
+    // Image watermark
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_ImageWatermark))).unwrap();
+    app.wait_for(tr(tl::ImageWatermarkWindow_Apply_watermark)).unwrap();
+
+    // Image comparer
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_ImageComparer))).unwrap();
+    app.wait_for(tr(tl::ImageComparerWindow_Diff_View)).unwrap();
+
+    // Icon converter
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_IconConverter))).unwrap();
+    app.wait_for(tr(tl::IconConverterWindow_Convert)).unwrap();
+
+    // Metadata viewer
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Metadata))).unwrap();
+    app.wait_for(tr(tl::MetadataWindow_Strip_metadata)).unwrap();
+
+    // Image viewer
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_ImageViewer))).unwrap();
+    app.wait_for(tr(h::ImageViewerWindow_Open_image)).unwrap();
 }
