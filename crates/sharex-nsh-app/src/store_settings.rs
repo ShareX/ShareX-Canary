@@ -16,9 +16,146 @@ pub(crate) fn headless() -> bool {
     std::env::var_os("SHAREX_NSH_HEADLESS").is_some()
 }
 
-/// The folder that holds `ApplicationConfig.json` and `HotkeysConfig.json`.
+/// The folder that holds `ApplicationConfig.json`, `HotkeysConfig.json`, `UploadersConfig.json`, and `FileTypeRoutes.json`.
 pub(crate) fn config_dir() -> Option<PathBuf> {
     capture_service::history_db_path().parent().map(|p| p.to_path_buf())
+}
+
+/// The saved uploaders config, or defaults when headless.
+pub(crate) fn load_uploaders() -> sharex_uploaders::config::UploadersConfig {
+    if headless() {
+        return Default::default();
+    }
+    crate::uploaders_views::load_uploaders_config()
+}
+
+/// Saves `UploadersConfig.json` when not headless.
+pub(crate) fn save_uploaders(cfg: &sharex_uploaders::config::UploadersConfig) {
+    crate::uploaders_views::save_uploaders_config(cfg);
+}
+
+/// Builds the HTTP proxy settings from `ApplicationConfig.ProxySettings`, matching `crate::upload::job_proxy`.
+pub(crate) fn job_proxy() -> Option<sharex_uploaders::http::ProxySettings> {
+    let config = load_app_config();
+    Some(sharex_uploaders::http::ProxySettings {
+        method: config.other_str("ProxySettings.ProxyMethod"),
+        host: config.other_str("ProxySettings.Host"),
+        port: config.other_i64("ProxySettings.Port", 0),
+        username: config.other_str("ProxySettings.Username"),
+        password: config.other_str("ProxySettings.Password"),
+    })
+}
+
+/// Path to the SFTP `known_hosts` file, or `None` when headless (sandboxed).
+pub(crate) fn known_hosts_path() -> Option<PathBuf> {
+    if headless() {
+        None
+    } else {
+        config_dir().map(|d| d.join("known_hosts"))
+    }
+}
+
+/// Opens the cross-process `FileTypeRoutes.json` store (`sandbox = headless()`).
+pub(crate) fn open_route_store() -> std::sync::Arc<sharex_uploaders::routes::RouteStore> {
+    let path = config_dir()
+        .map(|d| d.join("FileTypeRoutes.json"))
+        .unwrap_or_else(|| PathBuf::from("FileTypeRoutes.json"));
+    std::sync::Arc::new(sharex_uploaders::routes::RouteStore::load(path, headless()))
+}
+
+/// Creates a platform secret store (`None` / unavailable errors stay handled by callers).
+pub(crate) fn secret_store() -> Option<Box<dyn sharex_uploaders::oauth::secrets::SecretStore>> {
+    if headless() {
+        Some(Box::new(sharex_uploaders::oauth::secrets::MemorySecretStore::new()))
+    } else {
+        let dir = config_dir().unwrap_or_else(sharex_core::paths::default_personal_folder);
+        Some(Box::new(sharex_uploaders::oauth::secrets::PlatformSecretStore::for_personal_folder(&dir)))
+    }
+}
+
+/// Thread-local handle-backed reactive storage for values that do not implement `PartialEq`.
+pub(crate) struct LocalSlot<T> {
+    index: usize,
+    rev: nsh_core::prelude::Signal<u64>,
+    _marker: std::marker::PhantomData<fn() -> T>,
+}
+
+impl<T> Clone for LocalSlot<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T> Copy for LocalSlot<T> {}
+
+thread_local! {
+    static LOCAL_SLOTS: std::cell::RefCell<std::collections::HashMap<std::any::TypeId, Vec<Box<dyn std::any::Any>>>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+impl<T: 'static> LocalSlot<T> {
+    pub(crate) fn new(value: T) -> Self {
+        let index = LOCAL_SLOTS.with(|map| {
+            let mut map = map.borrow_mut();
+            let list = map.entry(std::any::TypeId::of::<T>()).or_default();
+            let idx = list.len();
+            list.push(Box::new(std::cell::RefCell::new(value)));
+            idx
+        });
+        Self {
+            index,
+            rev: nsh_core::prelude::signal(0u64),
+            _marker: std::marker::PhantomData,
+        }
+    }
+
+    pub(crate) fn with<R>(&self, f: impl FnOnce(&T) -> R) -> R {
+        self.rev.get();
+        self.with_untracked(f)
+    }
+
+    pub(crate) fn with_untracked<R>(&self, f: impl FnOnce(&T) -> R) -> R {
+        LOCAL_SLOTS.with(|map| {
+            let map = map.borrow();
+            let cell = map
+                .get(&std::any::TypeId::of::<T>())
+                .and_then(|v| v.get(self.index))
+                .and_then(|b| b.downcast_ref::<std::cell::RefCell<T>>())
+                .expect("LocalSlot exists");
+            let borrowed = cell.borrow();
+            f(&borrowed)
+        })
+    }
+
+    pub(crate) fn update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        let out = LOCAL_SLOTS.with(|map| {
+            let map = map.borrow();
+            let cell = map
+                .get(&std::any::TypeId::of::<T>())
+                .and_then(|v| v.get(self.index))
+                .and_then(|b| b.downcast_ref::<std::cell::RefCell<T>>())
+                .expect("LocalSlot exists");
+            let mut borrowed = cell.borrow_mut();
+            f(&mut borrowed)
+        });
+        self.rev.update(|n| *n += 1);
+        out
+    }
+
+    pub(crate) fn set(&self, value: T) {
+        self.update(|slot| *slot = value);
+    }
+}
+
+impl<T: Clone + 'static> LocalSlot<T> {
+    #[allow(dead_code)]
+    pub(crate) fn get(&self) -> T {
+        self.with(Clone::clone)
+    }
+
+    pub(crate) fn get_untracked(&self) -> T {
+        self.with_untracked(Clone::clone)
+    }
 }
 
 /// The saved application config, or the defaults when headless.

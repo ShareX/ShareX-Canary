@@ -7,6 +7,26 @@ mod capture_service;
 #[path = "../../sharex-ui/src/code_menu.rs"]
 mod code_menu;
 mod desktop_integration;
+#[allow(dead_code)]
+#[path = "../../sharex-app/src/destination_fields.rs"]
+pub(crate) mod destination_fields;
+#[allow(dead_code)]
+#[path = "../../sharex-app/src/destination_form.rs"]
+pub(crate) mod destination_form;
+#[allow(dead_code)]
+#[path = "../../sharex-app/src/destination_pages.rs"]
+pub(crate) mod destination_pages;
+mod destination_accounts;
+mod destination_ftp_view;
+mod destination_providers;
+mod destination_routes;
+mod destination_s3_view;
+mod destination_settings;
+mod oauth_listener_window;
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../../sharex-app/src/test_support.rs"]
+pub(crate) mod test_support;
 mod settings_app;
 mod settings_backup;
 mod settings_clipboard_formats;
