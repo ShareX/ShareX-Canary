@@ -59,6 +59,7 @@ pub struct RegionBackdrop {
 
 /// Renders the interactive region-capture overlay window when `open` is true.
 pub fn region_overlay_window(
+    theme: sharex_nsh_ui::ShareXTheme,
     open: Signal<bool>,
     backdrop: Signal<Option<RegionBackdrop>>,
     on_confirm: impl Fn(RegionSelection) + Copy + 'static,
@@ -188,6 +189,7 @@ pub fn region_overlay_window(
                             .text_color(hsla(0.0, 0.0, 0.96, 1.0)),
                         )
                         .child(sharex_nsh_ui::action_button(
+                            theme,
                             "Cancel",
                             sharex_nsh_ui::ActionVariant::Secondary,
                             move || {

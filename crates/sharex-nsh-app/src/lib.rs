@@ -8,7 +8,6 @@ mod desktop_integration;
 mod shell;
 mod store;
 
-use nsh_base::theme;
 use nsh_core::{element::desktop::window as app_window, prelude::*};
 
 /// The app's UI set (`nsh.json` `"rust": "crates/sharex-nsh-app"`).
@@ -29,8 +28,8 @@ pub fn App() -> impl IntoElement {
     let content = move || {
         view()
             .flex_1()
-            .bg(move || theme().background)
-            .text_color(move || theme().foreground)
+            .bg(move || state.theme.bg_main())
+            .text_color(move || state.theme.text())
             .child(shell::shell(state))
     };
 
@@ -44,6 +43,7 @@ pub fn App() -> impl IntoElement {
         )
         .child(shell::about_dialog(state))
         .child(sharex_nsh_region::region_overlay_window(
+            state.theme,
             state.region_open,
             state.region_backdrop,
             move |sel| state.record_region_capture(sel),
