@@ -52,4 +52,13 @@ pub fn App() -> impl IntoElement {
                 state.pending_screenshot.replace(None);
             },
         ))
+        .child(sharex_nsh_editor::editor_window(
+            state.theme,
+            state.editor_open,
+            state.editor_session,
+            state.editor_rendered,
+            state.editor_tool,
+            move |img| state.save_edited_image(img),
+            move || state.editor_open.set(false),
+        ))
 }

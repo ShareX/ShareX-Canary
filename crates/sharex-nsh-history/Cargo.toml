@@ -1,0 +1,13 @@
+[package]
+name = "sharex-nsh-history"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nsh-base.workspace = true
+nsh-core.workspace = true
+sharex-history.workspace = true
+sharex-icons.workspace = true
+sharex-l10n.workspace = true
+sharex-nsh-ui.workspace = true

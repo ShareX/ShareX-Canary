@@ -1,8 +1,9 @@
 //! Native Shell (NSH) fullscreen region capture overlay.
 //!
 //! Opens a fullscreen `WindowLevel::AboveDock` surface (activating `zwlr_layer_shell_v1` via
-//! `ShareX/nsh` fork patch #1 on Wayland compositors) and composites the frozen screen capture
-//! in-memory with `Painter::draw_image_src` and `draw_image_part_src` (fork patch #4).
+//! `ShareX/nsh` fork patch #1 on Wayland compositors), composites the frozen screen capture with
+//! `Painter::draw_image_src` / `draw_image_part_src` (fork patch #4), highlights hovered windows
+//! for click-to-snap capture, and renders a zoomed Magnifier loupe with live `#RRGGBB` readout.
 
 use nsh_core::{
     color::hsla,
@@ -12,7 +13,7 @@ use nsh_core::{
     prelude::*,
 };
 use sharex_capture::PixelRect;
-use sharex_nsh_ui::Rgba8Ext;
+use sharex_nsh_ui::{ActionVariant, Rgba8Ext, ShareXTheme, action_button};
 
 /// Normalized selection rectangle in logical points.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -43,23 +44,63 @@ impl RegionSelection {
         }
     }
 
+    pub fn from_pixel_rect(rect: PixelRect, scale: f32) -> Self {
+        let inv = if scale > 0.0 { 1.0 / scale } else { 1.0 };
+        Self {
+            x: rect.x as f32 * inv,
+            y: rect.y as f32 * inv,
+            width: rect.width as f32 * inv,
+            height: rect.height as f32 * inv,
+        }
+    }
+
     pub fn to_bounds(self) -> Bounds<Points> {
         bounds(point(px(self.x), px(self.y)), size(px(self.width), px(self.height)))
     }
 }
 
-/// Captured screen backdrop handed to the region overlay.
+/// Captured screen backdrop handed to the region overlay, including top-level window snap rects
+/// and optional raw RGBA pixels for live hex color sampling.
 #[derive(Clone, PartialEq)]
 pub struct RegionBackdrop {
     pub image: ImageSrc,
     pub pixel_width: u32,
     pub pixel_height: u32,
     pub scale: f32,
+    pub snap_rects: Vec<PixelRect>,
+    pub raw_rgba: std::sync::Arc<Vec<u8>>,
+}
+
+impl RegionBackdrop {
+    /// Samples the `#RRGGBB` hex color at capture pixel `(px_x, px_y)`.
+    pub fn sample_hex(&self, px_x: u32, px_y: u32) -> Option<String> {
+        if px_x >= self.pixel_width || px_y >= self.pixel_height {
+            return None;
+        }
+        let idx = ((px_y * self.pixel_width + px_x) * 4) as usize;
+        if idx + 2 >= self.raw_rgba.len() {
+            return None;
+        }
+        Some(format!(
+            "#{:02X}{:02X}{:02X}",
+            self.raw_rgba[idx],
+            self.raw_rgba[idx + 1],
+            self.raw_rgba[idx + 2]
+        ))
+    }
+
+    /// Finds the topmost window snap rectangle containing capture pixel `(px_x, px_y)`.
+    pub fn snap_at(&self, px_x: i32, px_y: i32) -> Option<PixelRect> {
+        self.snap_rects
+            .iter()
+            .copied()
+            .find(|r| r.contains(px_x, px_y))
+    }
 }
 
 /// Renders the interactive region-capture overlay window when `open` is true.
 pub fn region_overlay_window(
-    theme: sharex_nsh_ui::ShareXTheme,
+    theme: ShareXTheme,
     open: Signal<bool>,
     backdrop: Signal<Option<RegionBackdrop>>,
     on_confirm: impl Fn(RegionSelection) + Copy + 'static,
@@ -68,6 +109,8 @@ pub fn region_overlay_window(
     let drag_start = signal(Option::<(f32, f32)>::None);
     let cursor = signal((0.0f32, 0.0f32));
     let selection = signal(Option::<RegionSelection>::None);
+    let hovered_snap = signal(Option::<RegionSelection>::None);
+    let show_magnifier = signal(true);
     let viewport = signal((1920.0f32, 1080.0f32));
     let accent = sharex_theme::DEFAULT_ACCENT.to_hsla();
 
@@ -83,6 +126,7 @@ pub fn region_overlay_window(
             if !change.open {
                 drag_start.set(None);
                 selection.set(None);
+                hovered_snap.set(None);
                 on_cancel();
             }
         })
@@ -106,6 +150,15 @@ pub fn region_overlay_window(
                     cursor.set(p);
                     if let Some(start) = drag_start.get_untracked() {
                         selection.set(Some(RegionSelection::from_drag(start, p)));
+                        hovered_snap.set(None);
+                    } else if let Some(ref bg) = backdrop.get_untracked() {
+                        let (vw, vh) = viewport.get_untracked();
+                        let px_x = (p.0 * bg.pixel_width as f32 / vw).round() as i32;
+                        let px_y = (p.1 * bg.pixel_height as f32 / vh).round() as i32;
+                        let snapped = bg
+                            .snap_at(px_x, px_y)
+                            .map(|r| RegionSelection::from_pixel_rect(r, bg.scale));
+                        hovered_snap.set(snapped);
                     }
                 })
                 .on_mouse_up(move |e: &MouseEvent| {
@@ -115,7 +168,12 @@ pub fn region_overlay_window(
                         drag_start.set(None);
                         if sel.width >= 4.0 && sel.height >= 4.0 {
                             selection.set(None);
+                            hovered_snap.set(None);
                             on_confirm(sel);
+                        } else if let Some(snap) = hovered_snap.get_untracked() {
+                            selection.set(None);
+                            hovered_snap.set(None);
+                            on_confirm(snap);
                         } else {
                             selection.set(None);
                         }
@@ -134,7 +192,8 @@ pub fn region_overlay_window(
                                 .fill_color(hsla(0.0, 0.0, 0.0, 0.45))
                                 .fill_rect(0.0, 0.0, vw, vh);
 
-                            if let Some(sel) = selection.get()
+                            let active_rect = selection.get().or_else(|| hovered_snap.get());
+                            if let Some(sel) = active_rect
                                 && sel.width > 1.0
                                 && sel.height > 1.0
                             {
@@ -154,11 +213,36 @@ pub fn region_overlay_window(
                                     .line_width(2.0)
                                     .stroke_rect(dst_rect);
                             }
+
+                            // Zoomed 4x Magnifier loupe (120x120) offset from cursor
+                            if show_magnifier.get() && cx > 0.0 && cy > 0.0 {
+                                let loupe = 120.0f32;
+                                let lx = if cx + loupe + 28.0 < vw { cx + 20.0 } else { (cx - loupe - 20.0).max(8.0) };
+                                let ly = if cy + loupe + 28.0 < vh { cy + 20.0 } else { (cy - loupe - 20.0).max(8.0) };
+                                let sx = bg.pixel_width as f32 / vw;
+                                let sy = bg.pixel_height as f32 / vh;
+                                let half_sample = 15.0;
+                                let src_x = (cx * sx - half_sample).clamp(0.0, (bg.pixel_width as f32 - 30.0).max(1.0));
+                                let src_y = (cy * sy - half_sample).clamp(0.0, (bg.pixel_height as f32 - 30.0).max(1.0));
+                                let loupe_src = Bounds::<ScaledPixels>::new(
+                                    point(ScaledPixels(src_x), ScaledPixels(src_y)),
+                                    size(ScaledPixels(30.0), ScaledPixels(30.0)),
+                                );
+                                let loupe_dst = bounds(point(px(lx), px(ly)), size(px(loupe), px(loupe)));
+                                painter = painter
+                                    .draw_image_part_src(&bg.image, Some(loupe_src), loupe_dst)
+                                    .stroke_color(accent)
+                                    .line_width(2.0)
+                                    .stroke_rect(loupe_dst)
+                                    .fill_color(hsla(0.0, 0.0, 1.0, 0.8))
+                                    .fill_rect(lx + loupe * 0.5, ly, 1.0, loupe)
+                                    .fill_rect(lx, ly + loupe * 0.5, loupe, 1.0);
+                            }
                         }
 
-                        // Subtle crosshair lines
+                        // Full-screen crosshair
                         painter = painter
-                            .fill_color(hsla(0.0, 0.0, 1.0, 0.35))
+                            .fill_color(hsla(0.0, 0.0, 1.0, 0.32))
                             .fill_rect(cx, 0.0, 1.0, vh)
                             .fill_rect(0.0, cy, vw, 1.0);
                         painter
@@ -168,33 +252,75 @@ pub fn region_overlay_window(
                 .child(
                     view()
                         .absolute()
-                        .top(px(20.0))
-                        .left(px(20.0))
+                        .top(px(16.0))
+                        .left(px(16.0))
                         .flex_row()
                         .items_center()
                         .gap_3()
                         .px_3()
                         .py_2()
-                        .rounded(px(8.0))
-                        .bg(hsla(0.0, 0.0, 0.08, 0.88))
+                        .rounded(px(6.0))
+                        .bg(hsla(0.0, 0.0, 0.08, 0.9))
                         .child(
-                            text(move || match selection.get() {
-                                Some(sel) => format!(
-                                    "Drag to capture · {} × {}",
-                                    sel.width.round() as u32,
-                                    sel.height.round() as u32
-                                ),
-                                None => "Drag anywhere to capture region".to_owned(),
+                            text(move || {
+                                let (cx, cy) = cursor.get();
+                                let hex = backdrop.with(|b| {
+                                    let bg = b.as_ref()?;
+                                    let (vw, vh) = viewport.get_untracked();
+                                    let px_x = (cx * bg.pixel_width as f32 / vw).round() as u32;
+                                    let px_y = (cy * bg.pixel_height as f32 / vh).round() as u32;
+                                    bg.sample_hex(px_x, px_y)
+                                });
+                                match (selection.get(), hovered_snap.get(), hex) {
+                                    (Some(sel), _, Some(h)) => format!(
+                                        "{} × {} · ({}, {}) · {h}",
+                                        sel.width.round() as u32,
+                                        sel.height.round() as u32,
+                                        cx.round() as i32,
+                                        cy.round() as i32
+                                    ),
+                                    (None, Some(snap), Some(h)) => format!(
+                                        "Click to snap window ({} × {}) · {h}",
+                                        snap.width.round() as u32,
+                                        snap.height.round() as u32
+                                    ),
+                                    (Some(sel), _, None) => format!(
+                                        "{} × {}",
+                                        sel.width.round() as u32,
+                                        sel.height.round() as u32
+                                    ),
+                                    _ => "Drag to capture region · Click window to snap".to_owned(),
+                                }
                             })
+                            .text_size(px(12.0))
                             .text_color(hsla(0.0, 0.0, 0.96, 1.0)),
                         )
-                        .child(sharex_nsh_ui::action_button(
+                        .child(action_button(
+                            theme,
+                            move || if show_magnifier.get() { "Magnifier: On" } else { "Magnifier: Off" },
+                            ActionVariant::Secondary,
+                            move || show_magnifier.set(!show_magnifier.get_untracked()),
+                        ))
+                        .child(action_button(
+                            theme,
+                            "Fullscreen",
+                            ActionVariant::Primary,
+                            move || {
+                                let (vw, vh) = viewport.get_untracked();
+                                drag_start.set(None);
+                                selection.set(None);
+                                hovered_snap.set(None);
+                                on_confirm(RegionSelection { x: 0.0, y: 0.0, width: vw, height: vh });
+                            },
+                        ))
+                        .child(action_button(
                             theme,
                             "Cancel",
-                            sharex_nsh_ui::ActionVariant::Secondary,
+                            ActionVariant::Secondary,
                             move || {
                                 drag_start.set(None);
                                 selection.set(None);
+                                hovered_snap.set(None);
                                 on_cancel();
                             },
                         )),
@@ -214,5 +340,21 @@ mod tests {
             sel.to_pixel_rect(1.25),
             PixelRect { x: 125, y: 63, width: 375, height: 313 }
         );
+    }
+
+    #[test]
+    fn backdrop_samples_hex_and_window_snap() {
+        let rgba = vec![0x09, 0xAA, 0xFF, 0xFF, 0, 0, 0, 255];
+        let bg = RegionBackdrop {
+            image: ImageSrc::rgba(2, 1, rgba.clone()),
+            pixel_width: 2,
+            pixel_height: 1,
+            scale: 1.0,
+            snap_rects: vec![PixelRect { x: 0, y: 0, width: 2, height: 1 }],
+            raw_rgba: std::sync::Arc::new(rgba),
+        };
+        assert_eq!(bg.sample_hex(0, 0).as_deref(), Some("#09AAFF"));
+        assert!(bg.snap_at(1, 0).is_some());
+        assert!(bg.snap_at(5, 5).is_none());
     }
 }
