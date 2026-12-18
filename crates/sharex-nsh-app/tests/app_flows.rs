@@ -440,3 +440,30 @@ fn application_settings_text_and_numbers_are_typed_and_kept() {
     app.wait_for(tr(m::ApplicationSettingsWindow_SubFolderPatternLabel)).unwrap();
     assert_eq!(app.screen().input_text("text:%y-%mo-x").unwrap(), Some("%y-%mo-x"));
 }
+
+#[test]
+fn workflows_run_active_window_and_added_tool_jobs() {
+    use sharex_core::{HotkeyType, text::hotkey_type_description};
+
+    let mut app = start_wide();
+    app.press("role:button[Workflows]").unwrap();
+    let active_win = hotkey_type_description(HotkeyType::ActiveWindow);
+    app.wait_for(active_win).unwrap();
+    app.press(&format!("role:button[{active_win} Alt + Print Screen]")).unwrap();
+    app.wait_for("Active Window Capture #1").unwrap();
+
+    // Add a hotkey for Color picker and launch it from Workflows.
+    open_hotkey_settings(&mut app);
+    app.press("role:button[Add]").unwrap();
+    app.press("role:button[None]").unwrap();
+    let tools = sharex_l10n::tr(sharex_l10n::helpers::HotkeyType_Category_Tools);
+    app.press(&format!("role:button[{tools}] >> nth=1")).unwrap();
+    let color_job = hotkey_type_description(HotkeyType::ColorPicker);
+    app.press(&format!("role:button[{color_job}]")).unwrap();
+    app.press(&format!("role:button[{color_job}] >> nth=0")).unwrap();
+
+    app.press("role:button[Workflows]").unwrap();
+    app.wait_for(color_job).unwrap();
+    app.press(&format!("role:button[{color_job}] >> nth=0")).unwrap();
+    app.wait_for("Copy all").unwrap();
+}

@@ -66,20 +66,23 @@ pub fn crop_screenshot(screenshot: &Screenshot, rect: PixelRect) -> Option<RgbaI
     screenshot.crop(shifted)
 }
 
-/// Saves `image` to PNG (when `save_file`), copies to clipboard (when `copy_clipboard`),
-/// and appends a `HistoryItem` to `History.db`.
-pub fn finalize_capture(
+/// Saves `image` to PNG in `custom_dir` (or [`screenshots_dir`] when `None`), copies to
+/// clipboard when `copy_clipboard`, and appends a `HistoryItem` to `History.db`.
+pub fn finalize_capture_in_dir(
     image: &RgbaImage,
     label_prefix: &str,
     copy_clipboard: bool,
     save_file: bool,
+    custom_dir: Option<&std::path::Path>,
 ) -> Result<(Option<PathBuf>, String)> {
     let timestamp = Local::now().format("%Y%m%d_%H%M%S_%3f");
     let file_name = format!("ShareX_{label_prefix}_{timestamp}.png");
     let mut saved_path = None;
 
     if save_file {
-        let dir = screenshots_dir();
+        let dir = custom_dir
+            .map(PathBuf::from)
+            .unwrap_or_else(screenshots_dir);
         std::fs::create_dir_all(&dir)?;
         let path = dir.join(&file_name);
         image.save(&path).with_context(|| format!("failed to save {}", path.display()))?;
