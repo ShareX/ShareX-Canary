@@ -6,6 +6,7 @@
 mod capture_service;
 #[path = "../../sharex-ui/src/code_menu.rs"]
 mod code_menu;
+mod custom_uploader_settings;
 mod desktop_integration;
 #[allow(dead_code)]
 #[path = "../../sharex-app/src/destination_fields.rs"]

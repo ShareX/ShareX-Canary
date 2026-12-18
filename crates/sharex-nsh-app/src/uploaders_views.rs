@@ -1,19 +1,16 @@
 //! ShareX Uploaders & Custom Uploader (`.sxcu`) UI backed by `sharex-uploaders`.
 
-use nsh_base::input;
-use nsh_core::{geometry::px, prelude::*};
+use nsh_core::prelude::*;
 use sharex_core::AfterUploadTasks;
-use sharex_l10n::{main as m, tr};
-use sharex_nsh_ui::{ActionVariant, action_button, card, section_heading};
 use sharex_uploaders::{
     DataKind, Destinations, Job, NoInteraction, UploadResult,
     config::UploadersConfig,
-    custom::CustomUploaderItem,
 };
 use std::sync::Arc;
 
 use crate::{capture_service, store::AppStore};
 
+#[cfg(test)]
 const SAMPLE_SXCU: &str = r#"{
   "Version": "18.0.0",
   "Name": "Example Uploader",
@@ -193,109 +190,15 @@ pub fn shorten_clipboard_url(store: AppStore) {
     apply_upload_result(store, "URL shortened", result);
 }
 
-/// Custom Uploader (`.sxcu`) editor & validator view.
+/// Custom Uploader settings view (`MainView::CustomUploaderSettings`).
 pub(crate) fn custom_uploader_settings_view(store: AppStore) -> impl IntoElement {
-    let t = store.theme;
-    let draft_json = signal(SAMPLE_SXCU.to_owned());
-    let validation = signal("Paste or edit a .sxcu JSON definition and click Validate.".to_owned());
-    let saved_names = signal(
-        load_uploaders_config()
-            .custom_uploaders_list
-            .iter()
-            .map(|c| c.name.clone())
-            .collect::<Vec<_>>(),
-    );
-
-    scroll().flex_1().child(
-        view()
-            .gap_4()
-            .child(section_heading(t, tr(m::MainMenuBuilder_CustomUploaderSettings)))
-            .child(
-                card(t)
-                    .child(section_heading(t, "Custom Uploader (.sxcu) Editor"))
-                    .child(
-                        input()
-                            .value(move || draft_json.get())
-                            .on_change(move |v: &str| draft_json.set(v.to_owned()))
-                            .multiline(true)
-                            .h(px(210.0))
-                            .p_2()
-                            .rounded(px(4.0))
-                            .bg(move || t.control_bg())
-                            .border_1()
-                            .border_color(move || t.control_border())
-                            .text_color(move || t.text()),
-                    )
-                    .child(
-                        view()
-                            .flex_row()
-                            .gap_2()
-                            .child(action_button(t, "Validate .sxcu", ActionVariant::Secondary, move || {
-                                let raw = draft_json.get_untracked();
-                                match CustomUploaderItem::from_json(&raw) {
-                                    Ok(item) => {
-                                        validation.set(format!(
-                                            "Valid .sxcu: '{}' ({:?} {})",
-                                            item.name, item.request_method, item.request_url
-                                        ));
-                                    }
-                                    Err(err) => {
-                                        validation.set(format!("Invalid .sxcu JSON: {err}"));
-                                    }
-                                }
-                            }))
-                            .child(action_button(t, "Add to UploadersConfig", ActionVariant::Primary, move || {
-                                let raw = draft_json.get_untracked();
-                                match CustomUploaderItem::from_json(&raw) {
-                                    Ok(item) => {
-                                        let name = item.name.clone();
-                                        let mut cfg = load_uploaders_config();
-                                        cfg.custom_uploaders_list.push(item);
-                                        save_uploaders_config(&cfg);
-                                        saved_names.set(
-                                            cfg.custom_uploaders_list
-                                                .iter()
-                                                .map(|c| c.name.clone())
-                                                .collect(),
-                                        );
-                                        validation.set(format!("Saved custom uploader '{name}'."));
-                                    }
-                                    Err(err) => {
-                                        validation.set(format!("Cannot save — invalid .sxcu: {err}"));
-                                    }
-                                }
-                            })),
-                    )
-                    .child(
-                        text(move || validation.get())
-                            .text_size(px(12.0))
-                            .text_color(move || t.text_secondary()),
-                    ),
-            )
-            .child(
-                card(t)
-                    .child(section_heading(t, move || {
-                        format!("Saved Custom Uploaders ({})", saved_names.with(Vec::len))
-                    }))
-                    .child(
-                        text(move || {
-                            saved_names.with(|names| {
-                                if names.is_empty() {
-                                    "None saved yet — validate and add one above.".to_owned()
-                                } else {
-                                    names.join("\n")
-                                }
-                            })
-                        })
-                        .text_size(px(12.0))
-                        .text_color(move || t.text()),
-                    ),
-            ),
-    )
+    crate::custom_uploader_settings::custom_uploader_settings_view(store)
 }
 
 #[cfg(test)]
 mod tests {
+    use sharex_uploaders::CustomUploaderItem;
+
     use super::*;
 
     #[test]

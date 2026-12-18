@@ -41,16 +41,17 @@ fn toggles_theme_and_opens_settings_and_about_preview() {
 
 #[test]
 fn opens_upload_flyout_and_validates_custom_sxcu_uploader() {
+    use sharex_l10n::{main as m, tr};
+
     let mut app = start();
     app.press("role:button[Upload]").unwrap();
     app.wait_for("Upload file...").unwrap();
     app.wait_for("Upload clipboard...").unwrap();
     app.wait_for("Shorten URL...").unwrap();
     app.press("role:button[Custom uploader settings...]").unwrap();
-    app.wait_for("Validate .sxcu").unwrap();
-    app.press("role:button[Validate .sxcu]").unwrap();
-    app.wait_for("Valid .sxcu: 'Example Uploader' (POST https://example.com/upload)")
-        .unwrap();
+    app.wait_for(tr(m::CustomUploaderSettingsWindow_UploaderLibrary)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::CustomUploaderSettingsWindow_New))).unwrap();
+    app.wait_for(tr(m::CustomUploaderSettingsWindow_NewCreated)).unwrap();
 }
 
 #[test]
@@ -847,4 +848,67 @@ fn destination_routes_window_manages_instances_file_types_extensions_and_migrati
     app.press(&format!("role:button[{}]", tr(m::DestinationRoutesWindow_PreviewMigration))).unwrap();
     app.wait_for(tr(m::DestinationRoutesWindow_ApplyMigration)).unwrap();
     app.press(&format!("role:button[{}]", tr(m::HotkeySettingsWindow_Close))).unwrap();
+}
+
+#[test]
+fn custom_uploader_settings_library_sections_kv_syntax_test_and_defaults() {
+    use sharex_l10n::{main as m, tr, ui as a, uploaders as u};
+
+    let mut app = start_wide();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_CustomUploaderSettings))).unwrap();
+    app.wait_for(tr(m::CustomUploaderSettingsWindow_SelectUploaderToEdit)).unwrap();
+
+    // Library New + Overview section (name, capability switch, Set as default, Default uploaders modal).
+    app.press(&format!("role:button[{}]", tr(m::CustomUploaderSettingsWindow_New))).unwrap();
+    app.wait_for(tr(m::CustomUploaderSettingsWindow_NewCreated)).unwrap();
+    app.type_text(&format!("text:{}", tr(m::CustomUploaderSettingsWindow_NamePlaceholder)), "DemoHost").unwrap();
+    app.press(&format!("role:switch[{}]", tr(m::CustomUploaderSettingsWindow_ImageUploader))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::CustomUploaderSettingsWindow_DefaultUploaders))).unwrap();
+    app.wait_for(tr(m::CustomUploaderSettingsWindow_DefaultUploadersDescription)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::CustomUploaderSettingsWindow_Close))).unwrap();
+
+    // Request section: Method picker, syntax token insert, Parameters key-value add/remove.
+    app.press(&format!("role:button[{}]", tr(m::CustomUploaderSettingsWindow_Request))).unwrap();
+    app.wait_for(tr(m::CustomUploaderSettingsWindow_Parameters)).unwrap();
+    app.press(&format!(
+        "role:button[{}: {}]",
+        tr(m::CustomUploaderSettingsWindow_Parameters),
+        tr(m::CustomUploaderKeyValueEditor_Add)
+    ))
+    .unwrap();
+    app.wait_for(tr(m::CustomUploaderKeyValueEditor_Remove)).unwrap();
+
+    // Body section: switch to JSON and Beautify / Minify.
+    app.press(&format!("role:button[{}]", tr(m::CustomUploaderSettingsWindow_Body))).unwrap();
+    app.wait_for(tr(m::CustomUploaderSettingsWindow_UploadedFile)).unwrap();
+    let form_lbl = sharex_l10n::tr_name(u::CATALOG, "CustomUploaderBody_MultipartFormData").unwrap_or("Form data (multipart/form-data)");
+    app.press(&format!("role:button[{form_lbl}]")).unwrap();
+    let json_lbl = sharex_l10n::tr_name(u::CATALOG, "CustomUploaderBody_JSON").unwrap_or("JSON (application/json)");
+    app.press(&format!("role:button[{json_lbl}]")).unwrap();
+    app.wait_for(tr(m::CustomUploaderSettingsWindow_Beautify)).unwrap();
+    app.wait_for(tr(m::CustomUploaderSettingsWindow_Minify)).unwrap();
+
+    // Response section + Test URL syntax dialog + syntax token parsing.
+    app.press(&format!("role:button[{}]", tr(m::CustomUploaderSettingsWindow_Response))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::CustomUploaderSettingsWindow_TestURLSyntaxButton))).unwrap();
+    app.wait_for(tr(m::CustomUploaderSettingsWindow_ResponseText)).unwrap();
+    app.wait_for("text:https://example.com/image.png").unwrap();
+    app.press(&format!("role:button[{}]", tr(m::CustomUploaderSettingsWindow_Close))).unwrap();
+
+    // Test section + Clear all confirmation.
+    app.press(&format!("role:button[{}]", tr(m::CustomUploaderSettingsWindow_Test))).unwrap();
+    app.press(&format!(
+        "role:button[{}: {}]",
+        tr(m::CustomUploaderSettingsWindow_ImageUploader),
+        tr(m::CustomUploaderSettingsWindow_Test)
+    ))
+    .unwrap();
+    app.wait_for(&tr(m::CustomUploaderSettingsWindow_Testing).replace("{0}", "DemoHost")).unwrap();
+
+    app.press(&format!("role:button[{}]", tr(m::CustomUploaderSettingsWindow_Duplicate))).unwrap();
+    app.wait_for(tr(m::CustomUploaderSettingsWindow_Duplicated)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::CustomUploaderSettingsWindow_ClearAll))).unwrap();
+    app.wait_for(tr(m::CustomUploaderSettingsWindow_ClearConfirmation)).unwrap();
+    app.press(&format!("role:button[{}]", tr(a::MessageBox_Yes))).unwrap();
+    app.wait_for(tr(m::CustomUploaderSettingsWindow_AllRemoved)).unwrap();
 }
