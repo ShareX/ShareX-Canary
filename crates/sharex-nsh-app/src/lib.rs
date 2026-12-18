@@ -1,0 +1,45 @@
+//! ShareX-Canary Native Shell (NSH) application crate.
+//!
+//! Pure-Rust NSH root (`nsh.json` `"root": "App"`). Components run once; reactive bindings update
+//! only the nodes whose signals changed.
+
+mod shell;
+mod store;
+
+use nsh_base::theme;
+use nsh_core::{element::desktop::window as app_window, prelude::*};
+
+/// The app's UI set (`nsh.json` `"rust": "crates/sharex-nsh-app"`).
+#[native_module("sharex/app")]
+fn native(registry: &mut Registry) {
+    registry.register::<App>();
+}
+
+/// ShareX-Canary root component.
+#[component]
+pub fn App() -> impl IntoElement {
+    let state = store::AppStore::new();
+    let content = move || {
+        view()
+            .flex_1()
+            .bg(move || theme().background)
+            .text_color(move || theme().foreground)
+            .child(shell::shell(state))
+    };
+
+    view()
+        .flex_1()
+        .child(
+            app_window()
+                .id("main")
+                .title("ShareX Canary (NSH)")
+                .content(content),
+        )
+        .child(shell::about_dialog(state))
+        .child(sharex_nsh_region::region_overlay_window(
+            state.region_open,
+            state.region_backdrop,
+            move |sel| state.record_region_capture(sel),
+            move || state.region_open.set(false),
+        ))
+}

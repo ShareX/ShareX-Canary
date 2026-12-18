@@ -1,0 +1,11 @@
+[package]
+name = "sharex-nsh-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nsh-base.workspace = true
+nsh-core.workspace = true
+sharex-icons.workspace = true
+sharex-theme.workspace = true

@@ -1,0 +1,7 @@
+{
+  "name": "ShareX Canary",
+  "id": "com.getsharex.ShareX.Canary",
+  "appearance": "system",
+  "rust": "crates/sharex-nsh-app",
+  "root": "App"
+}
