@@ -8,8 +8,8 @@ pub mod icons;
 pub mod theme;
 
 pub use controls::{
-    ActionVariant, action_button, card, check_item, flyout_item, header_button, nav_item,
-    nav_separator, section_heading, setting_switch_row, status_badge,
+    ActionVariant, action_button, card, check_item, choice_chip, flyout_item, header_button, nav_item,
+    nav_separator, section_heading, setting_choice_row, setting_input_row, setting_switch_row, status_badge,
 };
 pub use icons::icon;
 pub use theme::{MotionTokens, Rgba8Ext, ShareXTheme};

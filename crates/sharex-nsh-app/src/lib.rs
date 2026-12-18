@@ -5,9 +5,11 @@
 
 mod capture_service;
 mod desktop_integration;
+mod settings_hotkeys;
 mod settings_views;
 mod shell;
 mod store;
+mod store_settings;
 mod tools_extra;
 mod tools_views;
 mod updater_service;

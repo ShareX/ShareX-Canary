@@ -1,6 +1,6 @@
 //! Real ShareX Settings, Hotkeys, Destinations, and Diagnostics views for Wave 4 (#2009).
 
-use nsh_core::{element::Position, geometry::px, prelude::*};
+use nsh_core::{geometry::px, prelude::*};
 use sharex_core::{AfterCaptureTasks, AfterUploadTasks, destinations_menu::destinations_menu_model};
 use sharex_l10n::{main as m, tr};
 use sharex_nsh_ui::{ActionVariant, action_button, card, section_heading, setting_switch_row};
@@ -107,60 +107,7 @@ pub(crate) fn task_settings_view(store: AppStore) -> impl IntoElement {
     )
 }
 
-/// Hotkey Settings view backed by `sharex_core::settings::HotkeysConfig`.
-pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
-    let t = store.theme;
-    view()
-        .flex_1()
-        .gap_3()
-        .child(section_heading(t, tr(m::MainMenuBuilder_HotkeySettings)))
-        .child(
-            card(t).flex_1().child(
-                list(
-                    move || store.hotkeys.with(Vec::len),
-                    move |at: Position| {
-                        let hk = computed(move || store.hotkeys.with(|v| v.get(at.index()).cloned()));
-                        view()
-                            .flex_row()
-                            .items_center()
-                            .justify_between()
-                            .py_2()
-                            .px_3()
-                            .border_b_1()
-                            .border_color(move || t.separator())
-                            .child(
-                                view()
-                                    .gap_1()
-                                    .child(
-                                        text(move || {
-                                            hk.get()
-                                                .map(|h| h.task_settings.display_name())
-                                                .unwrap_or_default()
-                                        })
-                                        .text_size(px(13.0))
-                                        .text_color(move || t.text()),
-                                    )
-                                    .child(
-                                        text(move || {
-                                            hk.get()
-                                                .map(|h| h.hotkey_info.display())
-                                                .unwrap_or_default()
-                                        })
-                                        .text_size(px(11.0))
-                                        .text_color(move || t.text_secondary()),
-                                    ),
-                            )
-                            .child(action_button(t, "Run", ActionVariant::Secondary, move || {
-                                store.run_workflow(at.index());
-                            }))
-                    },
-                )
-                .keys(move || (0..store.hotkeys.with(Vec::len) as u64).collect::<Vec<u64>>())
-                .estimated_item_size(px(46.0))
-                .flex_1(),
-            ),
-        )
-}
+pub(crate) use crate::settings_hotkeys::hotkey_settings_view;
 
 /// Destination Settings view: the default task's destinations, from the same `sharex_core::destinations_menu`
 /// model as the Destinations menu (display names, enum names stored).

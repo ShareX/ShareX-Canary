@@ -1,6 +1,6 @@
 //! Styled ShareX controls built on `nsh-base` and exact `ShareXTheme` (`sharex-theme::Palette`).
 
-use nsh_base::{button, switch};
+use nsh_base::{button, input, switch};
 use nsh_core::prelude::*;
 
 use crate::ShareXTheme;
@@ -322,4 +322,79 @@ pub fn setting_switch_row(
                         .bg(move || t.bg_main()),
                 ),
         )
+}
+
+/// Selectable chip used as a tab, a category or a choice: tinted with the accent while `selected()`.
+pub fn choice_chip(
+    t: ShareXTheme,
+    label: impl IntoReactive<SharedString> + 'static,
+    selected: impl Fn() -> bool + Copy + 'static,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
+    button()
+        .on_press(on_press)
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .h(px(30.0))
+        .px_3()
+        .rounded(px(4.0))
+        .bg(move || if selected() { t.accent() } else { t.control_bg() })
+        .border_1()
+        .border_color(move || if selected() { t.accent_border() } else { t.control_border() })
+        .active(|s| s.opacity(0.78))
+        .child(text(label).text_size(px(13.0)).text_color(move || {
+            if selected() { t.accent_fg() } else { t.text() }
+        }))
+}
+
+/// A titled row with a text box on the right: `value` is read live and `on_change` gets each edit.
+pub fn setting_input_row(
+    t: ShareXTheme,
+    title: impl IntoReactive<SharedString> + 'static,
+    value: impl Fn() -> String + Copy + 'static,
+    on_change: impl Fn(String) + 'static,
+) -> impl IntoElement {
+    view()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap_4()
+        .py_1()
+        .child(text(title).text_size(px(13.0)).text_color(move || t.text()))
+        .child(
+            input()
+                .value(value)
+                .on_change(move |v: &str| on_change(v.to_owned()))
+                .w(px(280.0))
+                .h(px(32.0))
+                .px_3()
+                .rounded(px(4.0))
+                .bg(move || t.control_bg())
+                .border_1()
+                .border_color(move || t.control_border())
+                .text_color(move || t.text()),
+        )
+}
+
+/// A titled row with a group of [`choice_chip`]s on the right, for a setting with a few named values.
+pub fn setting_choice_row<const N: usize>(
+    t: ShareXTheme,
+    title: impl IntoReactive<SharedString> + 'static,
+    choices: [(SharedString, usize); N],
+    current: impl Fn() -> usize + Copy + 'static,
+    on_pick: impl Fn(usize) + Copy + 'static,
+) -> impl IntoElement {
+    let mut group = view().flex_row().flex_wrap().gap_1().justify_end();
+    for (label, id) in choices {
+        group = group.child(choice_chip(t, label, move || current() == id, move || on_pick(id)));
+    }
+    view()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap_4()
+        .py_1()
+        .child(text(title).text_size(px(13.0)).text_color(move || t.text()))
+        .child(group)
 }
