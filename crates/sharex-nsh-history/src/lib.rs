@@ -16,9 +16,10 @@ use sharex_history::{HistoryFilter, HistoryItem, Wildcard};
 use sharex_icons::app as ia;
 use sharex_l10n::{history as s, tr};
 use sharex_nsh_ui::{
-    ActionVariant, ShareXTheme, action_button, card, choice_chip, icon, section_heading,
-    setting_toggle_row,
+    ActionVariant, ShareXTheme, action_button, card, choice_chip, header_button, icon,
+    section_heading, setting_toggle_row,
 };
+use widgets::empty_state;
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 use std::rc::Rc;
@@ -32,6 +33,7 @@ pub mod dialogs;
 pub mod image_grid;
 pub mod menu;
 pub mod stats_window;
+mod widgets;
 
 use columns::{ColumnLayout, HistoryColumn};
 use dialogs::{
@@ -650,11 +652,12 @@ pub fn history_panel_with_services(
                         } else {
                             tr(s::HistoryWindow_NoItemsMatchCurrentFilters)
                         };
-                        view().flex_1().py_8().items_center().justify_center().child(
-                            text(msg)
-                                .text_size(px(13.0))
-                                .text_color(move || theme.text_secondary()),
-                        )
+                        let (key, accent) = if !loaded.get() {
+                            (ia::LOADING, true)
+                        } else {
+                            (ia::HISTORY, false)
+                        };
+                        empty_state(theme, key, 44.0, accent, msg)
                     },
                 ))
                 .child(when(
@@ -768,23 +771,21 @@ pub fn history_panel_with_services(
         let run_command = run_command.clone();
         move || {
             let run_command = run_command.clone();
-            card(theme).gap_2().child(dynamic(move || {
+            view().flex_1().child(dynamic(move || {
         let selected_id = selection.with(|sel| sel.iter().next().copied());
         let selected_item = selected_id.and_then(|id| {
             filtered.with(|v| v.iter().find(|it| it.id == id).cloned())
         });
         let Some(it) = selected_item else {
             return vec![
-                view()
-                    .flex_1()
-                    .items_center()
-                    .justify_center()
-                    .child(
-                        text(tr(s::HistoryWindows_Select_an_item_to_preview))
-                            .text_size(px(13.0))
-                            .text_color(move || theme.text_secondary()),
-                    )
-                    .into_element(),
+                empty_state(
+                    theme,
+                    ia::POINTER_CLICK,
+                    40.0,
+                    false,
+                    tr(s::HistoryWindows_Select_an_item_to_preview),
+                )
+                .into_element(),
             ];
         };
 
@@ -813,15 +814,7 @@ pub fn history_panel_with_services(
             );
         } else {
             out.push(
-                view()
-                    .flex_1()
-                    .items_center()
-                    .justify_center()
-                    .child(
-                        text(tr(s::HistoryWindows_No_image_preview))
-                            .text_size(px(12.0))
-                            .text_color(move || theme.text_secondary()),
-                    )
+                empty_state(theme, ia::FILE, 38.0, false, tr(s::HistoryWindows_No_image_preview))
                     .into_element(),
             );
         }
@@ -847,7 +840,11 @@ pub fn history_panel_with_services(
                 ))
                 .into_element(),
         );
-        out
+        let mut pane = card(theme).flex_1().gap_2();
+        for el in out {
+            pane = pane.child(el);
+        }
+        vec![pane.into_element()]
             }))
         }
     };
@@ -961,6 +958,14 @@ pub fn history_panel_with_services(
                                         .border_color(move || theme.control_border())
                                         .text_color(move || theme.text()),
                                 )
+                                .child(
+                                    view()
+                                        .absolute()
+                                        .top(px(8.0))
+                                        .right(px(8.0))
+                                        .text_color(move || theme.text_secondary())
+                                        .child(icon(ia::SEARCH, 14.0)),
+                                )
                                 .child(when(
                                     move || {
                                         suggestions_open.get()
@@ -1004,14 +1009,21 @@ pub fn history_panel_with_services(
                                     },
                                 )),
                         )
-                        .child(choice_chip(
-                            theme,
-                            tr(s::HistoryWindows_Advanced),
-                            move || advanced_visible.get(),
-                            move || advanced_visible.update(|v| *v = !*v),
+                        .child(when(
+                            move || !image_mode.get(),
+                            move || {
+                                header_button(
+                                    theme,
+                                    ia::FILTER,
+                                    tr(s::HistoryWindows_Advanced),
+                                    move || advanced_visible.get(),
+                                    move || advanced_visible.update(|v| *v = !*v),
+                                )
+                            },
                         ))
-                        .child(choice_chip(
+                        .child(header_button(
                             theme,
+                            ia::STAR,
                             tr(s::HistoryWindows_Favorites),
                             move || favorites_only.get(),
                             move || {
@@ -1034,10 +1046,11 @@ pub fn history_panel_with_services(
                                 }
                             },
                         ))
-                        .child(action_button(
+                        .child(header_button(
                             theme,
+                            ia::BAR_CHART,
                             tr(s::HistoryWindows_Stats),
-                            ActionVariant::Secondary,
+                            || false,
                             move || {
                                 if let Some(open_stats) = &svc_stats.on_open_stats_tab {
                                     open_stats();
@@ -1050,10 +1063,11 @@ pub fn history_panel_with_services(
                                 }
                             },
                         ))
-                        .child(action_button(
+                        .child(header_button(
                             theme,
+                            ia::FOLDER_SEARCH,
                             tr(s::HistoryWindows_Import),
-                            ActionVariant::Secondary,
+                            || false,
                             move || {
                                 modal.set(Some(HistoryModal::Import {
                                     folder: String::new(),
@@ -1064,10 +1078,11 @@ pub fn history_panel_with_services(
                                 }));
                             },
                         ))
-                        .child(action_button(
+                        .child(header_button(
                             theme,
+                            ia::SETTINGS,
                             tr(s::HistoryWindows_Settings),
-                            ActionVariant::Secondary,
+                            || false,
                             move || {
                                 if image_mode.get_untracked() {
                                     image_settings.with(|cfg| {
@@ -1083,7 +1098,7 @@ pub fn history_panel_with_services(
                 ),
         )
         .child(when(
-            move || advanced_visible.get(),
+            move || advanced_visible.get() && !image_mode.get(),
             move || {
                 card(theme)
                     .gap_2()
