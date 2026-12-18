@@ -25,6 +25,7 @@ sharex-icons.workspace = true
 sharex-image-effects.workspace = true
 sharex-imaging.workspace = true
 sharex-l10n.workspace = true
+sharex-media.workspace = true
 sharex-nsh-editor.workspace = true
 sharex-nsh-history.workspace = true
 sharex-nsh-photo-editor.workspace = true

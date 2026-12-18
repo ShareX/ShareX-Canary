@@ -62,6 +62,8 @@ mod tool_network_analyze;
 mod tool_ocr;
 mod tool_qr_code;
 mod tool_system_tools;
+mod tool_video_gif;
+mod tool_video_tools;
 mod tool_windows;
 mod tools_extra;
 mod tools_views;

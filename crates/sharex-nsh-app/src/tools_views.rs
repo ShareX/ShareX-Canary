@@ -45,6 +45,12 @@ pub enum ActiveTool {
     NetworkMonitor,
     AnalyzeImage,
     BorderlessWindow,
+    AnimatedGifMaker,
+    AnimatedGifTrimmer,
+    VideoConverter,
+    VideoPlayer,
+    VideoThumbnailer,
+    VideoTrimmer,
     SystemAndVideo,
 }
 
