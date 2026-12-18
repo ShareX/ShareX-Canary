@@ -15,6 +15,22 @@ use nsh_core::{
 use sharex_capture::PixelRect;
 use sharex_nsh_ui::{ActionVariant, Rgba8Ext, ShareXTheme, action_button};
 
+/// Active interaction mode inside the region capture overlay.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RegionMode {
+    Select,
+    AnnotateRect,
+    AnnotateHighlight,
+    AnnotateRedact,
+}
+
+/// An inline annotation drawn directly on the region overlay before confirming capture.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct InlineAnnotation {
+    pub mode: RegionMode,
+    pub rect: RegionSelection,
+}
+
 /// Normalized selection rectangle in logical points.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RegionSelection {
@@ -110,6 +126,8 @@ pub fn region_overlay_window(
     let cursor = signal((0.0f32, 0.0f32));
     let selection = signal(Option::<RegionSelection>::None);
     let hovered_snap = signal(Option::<RegionSelection>::None);
+    let mode = signal(RegionMode::Select);
+    let annotations = signal(Vec::<InlineAnnotation>::new());
     let show_magnifier = signal(true);
     let viewport = signal((1920.0f32, 1080.0f32));
     let accent = sharex_theme::DEFAULT_ACCENT.to_hsla();
@@ -127,6 +145,8 @@ pub fn region_overlay_window(
                 drag_start.set(None);
                 selection.set(None);
                 hovered_snap.set(None);
+                mode.set(RegionMode::Select);
+                annotations.set(Vec::new());
                 on_cancel();
             }
         })
@@ -166,13 +186,26 @@ pub fn region_overlay_window(
                         let end = (e.position.x.0, e.position.y.0);
                         let sel = RegionSelection::from_drag(start, end);
                         drag_start.set(None);
-                        if sel.width >= 4.0 && sel.height >= 4.0 {
+                        let current_mode = mode.get_untracked();
+                        if current_mode != RegionMode::Select {
+                            if sel.width >= 4.0 && sel.height >= 4.0 {
+                                annotations.update(|list| {
+                                    list.push(InlineAnnotation {
+                                        mode: current_mode,
+                                        rect: sel,
+                                    });
+                                });
+                            }
+                            selection.set(None);
+                        } else if sel.width >= 4.0 && sel.height >= 4.0 {
                             selection.set(None);
                             hovered_snap.set(None);
+                            annotations.set(Vec::new());
                             on_confirm(sel);
                         } else if let Some(snap) = hovered_snap.get_untracked() {
                             selection.set(None);
                             hovered_snap.set(None);
+                            annotations.set(Vec::new());
                             on_confirm(snap);
                         } else {
                             selection.set(None);
@@ -212,6 +245,30 @@ pub fn region_overlay_window(
                                     .stroke_color(accent)
                                     .line_width(2.0)
                                     .stroke_rect(dst_rect);
+                            }
+
+                            // Inline region annotations rendered live over the frozen backdrop
+                            for ann in annotations.get() {
+                                let r = ann.rect;
+                                match ann.mode {
+                                    RegionMode::AnnotateRect => {
+                                        painter = painter
+                                            .stroke_color(hsla(0.98, 0.85, 0.55, 1.0))
+                                            .line_width(3.0)
+                                            .stroke_rect(r.to_bounds());
+                                    }
+                                    RegionMode::AnnotateHighlight => {
+                                        painter = painter
+                                            .fill_color(hsla(0.15, 0.95, 0.55, 0.38))
+                                            .fill_rect(r.x, r.y, r.width, r.height);
+                                    }
+                                    RegionMode::AnnotateRedact => {
+                                        painter = painter
+                                            .fill_color(hsla(0.0, 0.0, 0.04, 1.0))
+                                            .fill_rect(r.x, r.y, r.width, r.height);
+                                    }
+                                    RegionMode::Select => {}
+                                }
                             }
 
                             // Zoomed 4x Magnifier loupe (120x120) offset from cursor
@@ -295,6 +352,31 @@ pub fn region_overlay_window(
                             .text_size(px(12.0))
                             .text_color(hsla(0.0, 0.0, 0.96, 1.0)),
                         )
+                        .child(action_button(
+                            theme,
+                            move || match mode.get() {
+                                RegionMode::Select => "Mode: Select",
+                                RegionMode::AnnotateRect => "Mode: Rect",
+                                RegionMode::AnnotateHighlight => "Mode: Highlight",
+                                RegionMode::AnnotateRedact => "Mode: Redact",
+                            },
+                            ActionVariant::Secondary,
+                            move || {
+                                let next = match mode.get_untracked() {
+                                    RegionMode::Select => RegionMode::AnnotateRect,
+                                    RegionMode::AnnotateRect => RegionMode::AnnotateHighlight,
+                                    RegionMode::AnnotateHighlight => RegionMode::AnnotateRedact,
+                                    RegionMode::AnnotateRedact => RegionMode::Select,
+                                };
+                                mode.set(next);
+                            },
+                        ))
+                        .child(action_button(
+                            theme,
+                            move || format!("Clear ({})", annotations.with(Vec::len)),
+                            ActionVariant::Ghost,
+                            move || annotations.set(Vec::new()),
+                        ))
                         .child(action_button(
                             theme,
                             move || if show_magnifier.get() { "Magnifier: On" } else { "Magnifier: Off" },
