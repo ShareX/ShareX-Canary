@@ -500,8 +500,10 @@ fn capture_flyout(store: AppStore) -> impl IntoElement {
             tr(m::MainMenuBuilder_RegionTransparent),
             i::REGION_TRANSPARENT,
             None,
-            false,
-            || {},
+            true,
+            move || {
+                store.open_transparent_region_capture_with_task(store.default_task_settings());
+            },
         ))
         .child(flyout_action(
             t,
@@ -968,7 +970,7 @@ pub(crate) fn tool_categories() -> Vec<(&'static str, Vec<NshToolEntry>)> {
                 if sharex_tools::mouse_highlighter::AVAILABLE {
                     entries.push(tool_entry("MainMenuBuilder_MouseHighlighter", m::MainMenuBuilder_MouseHighlighter, i::MOUSE_HIGHLIGHTER, false, noop_tool));
                 }
-                entries.push(tool_entry("MainMenuBuilder_PinToScreenDialog", m::MainMenuBuilder_PinToScreenDialog, i::PIN, false, noop_tool));
+                entries.push(tool_entry("MainMenuBuilder_PinToScreenDialog", m::MainMenuBuilder_PinToScreenDialog, i::PIN, true, |s| crate::flow_quick_actions::open_pin_startup(s)));
                 entries.push(tool_entry("MainMenuBuilder_ClassicRuler", m::MainMenuBuilder_ClassicRuler, i::RULER, false, noop_tool));
                 entries.push(tool_entry("MainMenuBuilder_ScreenColorPicker", m::MainMenuBuilder_ScreenColorPicker, i::SCREEN_COLOR_PICKER, false, noop_tool));
                 entries
@@ -1131,8 +1133,8 @@ fn debug_flyout(store: AppStore) -> impl IntoElement {
             tr(m::MainMenuBuilder_ShowDebugLog),
             i::FILE_TEXT,
             None,
-            false,
-            || {},
+            true,
+            move || crate::flow_diagnostics::open_debug_log_window(store),
         ))
         .child(flyout_action(
             t,
@@ -1149,40 +1151,43 @@ fn debug_flyout(store: AppStore) -> impl IntoElement {
                 tr(m::MainMenuBuilder_TestImageUpload),
                 i::IMAGE_UPLOAD,
                 None,
-                false,
-                || {},
+                true,
+                move || store.test_image_upload(),
             ))
             .child(flyout_action(
                 t,
                 tr(m::MainMenuBuilder_TestTextUpload),
                 i::FILE_UPLOAD,
                 None,
-                false,
-                || {},
+                true,
+                move || store.upload_text_value("ShareX NSH test text upload".to_owned(), store.default_task_settings()),
             ))
             .child(flyout_action(
                 t,
                 tr(m::MainMenuBuilder_TestFileUpload),
                 i::UPLOAD,
                 None,
-                false,
-                || {},
+                true,
+                move || store.upload_text_value("ShareX NSH test file upload".to_owned(), store.default_task_settings()),
             ))
             .child(flyout_action(
                 t,
                 tr(m::MainMenuBuilder_TestUrlShortener),
                 i::SHORT_LINK,
                 None,
-                false,
-                || {},
+                true,
+                move || store.shorten_url_value("https://getsharex.com".to_owned(), store.default_task_settings()),
             ))
             .child(flyout_action(
                 t,
                 tr(m::MainMenuBuilder_TestUrlSharing),
                 i::SHARE,
                 None,
-                false,
-                || {},
+                true,
+                move || {
+                    store.active_flyout.set(None);
+                    store.status_line.set("Test URL sharing triggered.".to_owned());
+                },
             ));
     }
     view()
@@ -1523,21 +1528,50 @@ pub(crate) fn about_dialog(store: AppStore) -> impl IntoElement {
                     view()
                         .flex_1()
                         .p_6()
-                        .gap_4()
+                        .gap_3()
                         .child(section_heading(t, tr(m::AboutWindow_Team)))
-                        .child(text("Jaex · McoreD").text_color(move || t.link()))
+                        .child(
+                            view()
+                                .flex_row()
+                                .gap_3()
+                                .child(action_button(t, "Jaex", ActionVariant::Ghost, move || {
+                                    store.open_external_url("https://github.com/Jaex");
+                                }))
+                                .child(action_button(t, "McoreD", ActionVariant::Ghost, move || {
+                                    store.open_external_url("https://github.com/McoreD");
+                                })),
+                        )
                         .child(section_heading(t, tr(m::AboutWindow_Links)))
                         .child(
-                            text("https://getsharex.com · https://github.com/ShareX/ShareX-Canary")
-                                .text_size(px(13.0))
-                                .text_color(move || t.link()),
+                            view()
+                                .flex_row()
+                                .flex_wrap()
+                                .gap_2()
+                                .child(action_button(t, tr(m::AboutWindow_Website), ActionVariant::Secondary, move || {
+                                    store.open_external_url("https://getsharex.com");
+                                }))
+                                .child(action_button(t, tr(m::AboutWindow_ProjectPage), ActionVariant::Secondary, move || {
+                                    store.open_external_url("https://github.com/ShareX/ShareX");
+                                }))
+                                .child(action_button(t, tr(m::AboutWindow_Changelog), ActionVariant::Secondary, move || {
+                                    store.open_external_url("https://getsharex.com/changelog");
+                                }))
+                                .child(action_button(t, tr(m::AboutWindow_PrivacyPolicy), ActionVariant::Secondary, move || {
+                                    store.open_external_url("https://getsharex.com/privacy-policy");
+                                }))
+                                .child(action_button(t, tr(m::AboutWindow_Donate), ActionVariant::Secondary, move || {
+                                    store.open_external_url("https://getsharex.com/donate");
+                                }))
+                                .child(action_button(t, "Discord", ActionVariant::Secondary, move || {
+                                    store.open_external_url("https://discord.gg/ShareX");
+                                })),
                         )
                         .child(view().flex_1())
                         .child(
                             view()
                                 .flex_row()
                                 .justify_end()
-                                .child(action_button(t, "Close", ActionVariant::Secondary, move || {
+                                .child(action_button(t, tr(sharex_l10n::helpers::OutputBoxWindow_Close), ActionVariant::Secondary, move || {
                                     store.about_open.set(false);
                                 })),
                         ),

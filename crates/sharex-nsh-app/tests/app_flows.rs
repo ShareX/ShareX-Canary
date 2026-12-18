@@ -993,3 +993,40 @@ fn upload_flyout_opens_upload_dialogs_and_drag_drop_target() {
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_DragAndDropUpload))).unwrap();
     app.wait_for(tr(m::DragDropUploadWindow_DropHere)).unwrap();
 }
+
+#[test]
+fn slice3_debug_log_about_transparent_capture_and_pin_windows() {
+    use sharex_l10n::{main as m, tools as t_l10n, tr};
+
+    sharex_core::debug_log::write_line("ShareX NSH started");
+    let mut app = start_wide();
+
+    // About dialog: Team + Links sections + Close.
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_About))).unwrap();
+    app.wait_for(tr(m::AboutWindow_Team)).unwrap();
+    app.wait_for(tr(m::AboutWindow_Links)).unwrap();
+    app.wait_for(tr(m::AboutWindow_Donate)).unwrap();
+    app.press(&format!("role:button[{}]", tr(sharex_l10n::helpers::OutputBoxWindow_Close))).unwrap();
+
+    // Debug flyout -> Debug log window + Upload confirmation prompt + Cancel.
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Debug))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_ShowDebugLog))).unwrap();
+    app.wait_for(tr(m::DebugLogWindow_LoadedAssemblies)).unwrap();
+    app.wait_for(tr(m::DebugLogWindow_CopyAll)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::DebugLogWindow_UploadLog))).unwrap();
+    app.wait_for(tr(m::DebugLogWindow_UploadPrompt)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::DebugLogWindow_Cancel))).unwrap();
+
+    // Tools flyout -> Pin to screen startup -> From clipboard shows headless/empty message.
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_PinToScreenDialog))).unwrap();
+    app.wait_for(tr(t_l10n::PinToScreenStartupWindow_From_clipboard)).unwrap();
+    app.wait_for(tr(t_l10n::PinToScreenStartupWindow_Select_image)).unwrap();
+    app.press(&format!("role:button[{}]", tr(t_l10n::PinToScreenStartupWindow_From_clipboard))).unwrap();
+    app.wait_for(tr(t_l10n::PinToScreenStartupViewModel_Clipboard_no_image)).unwrap();
+
+    // Capture flyout -> Region (Transparent) enters transparent region selection overlay.
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Capture))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_RegionTransparent))).unwrap();
+    app.wait_for("Transparent region capture overlay open — drag to select").unwrap();
+}

@@ -1220,12 +1220,20 @@ pub fn run_command(
         Command::ImageEffects => {
             store.open_tool(ActiveTool::ImageEffects);
         }
-        Command::AnalyzeImage | Command::PinToScreen | Command::TrimVideo | Command::TrimGif => {
+        Command::PinToScreen => {
+            if let Some(entry) = entries.first() {
+                if let Some(ref p) = entry.path {
+                    crate::flow_quick_actions::pin_file(store, Path::new(p));
+                } else {
+                    crate::flow_quick_actions::open_pin_startup(store);
+                }
+            }
+        }
+        Command::AnalyzeImage | Command::TrimVideo | Command::TrimGif => {
             store.status_line.set(format!(
                 "{}: not available in this window yet",
                 match command {
                     Command::AnalyzeImage => tr(m::MainWindow_AnalyzeImage),
-                    Command::PinToScreen => tr(m::MainWindow_PinToScreen),
                     Command::TrimVideo => tr(m::MainWindow_TrimVideo),
                     _ => tr(m::MainWindow_TrimAnimatedGif),
                 }

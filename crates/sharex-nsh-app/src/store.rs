@@ -3,7 +3,7 @@
 use image::RgbaImage;
 use nsh_core::{
     element::{ImageSrc, desktop},
-    file_dialog::OpenDialog,
+    file_dialog::{OpenDialog, SaveDialog},
     prelude::*,
 };
 use sharex_annotate::EditorTool;
@@ -225,6 +225,7 @@ pub struct AppStore {
     pub available_update: Stored<RefCell<Option<nsh_updater::Available>>>,
     pub update_ready_version: Signal<Option<String>>,
     pub flow: crate::flow_capture_upload::FlowHub,
+    pub quick: crate::flow_quick_actions::QuickHub,
 }
 
 impl AppStore {
@@ -298,6 +299,13 @@ impl AppStore {
             }
         }
         let dt = &app_cfg.default_task_settings;
+        let quick = crate::flow_quick_actions::QuickHub::new();
+        if load_db
+            && std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+            && app_cfg.show_icon_pack_prompt
+        {
+            quick.icon_pack_open.set(true);
+        }
         Self {
             theme: ShareXTheme::new(true),
             active_flyout: signal(None),
@@ -388,6 +396,7 @@ impl AppStore {
             available_update: stored(RefCell::new(None)),
             update_ready_version: signal(None),
             flow: crate::flow_capture_upload::FlowHub::new(),
+            quick,
         }
     }
 
@@ -591,8 +600,30 @@ impl AppStore {
             HotkeyType::CustomWindow => self.capture_custom_window_with_task(resolved),
             HotkeyType::ActiveMonitor => self.capture_active_monitor_with_task(resolved),
             HotkeyType::RectangleRegion => self.open_region_capture_with_task(resolved),
+            HotkeyType::RectangleTransparent => {
+                self.open_transparent_region_capture_with_task(resolved);
+            }
             HotkeyType::CustomRegion => self.capture_custom_region_with_task(resolved),
             HotkeyType::LastRegion => self.capture_last_region_with_task(resolved),
+            HotkeyType::StopUploads => self.stop_all_uploads(),
+            HotkeyType::ToggleActionsToolbar => {
+                crate::flow_quick_actions::toggle_actions_toolbar(*self);
+            }
+            HotkeyType::PinToScreen => crate::flow_quick_actions::open_pin_startup(*self),
+            HotkeyType::PinToScreenFromScreen => {
+                let mut t = resolved;
+                t.after_capture_job = AfterCaptureTasks::PinToScreen;
+                self.open_region_capture_with_task(t);
+            }
+            HotkeyType::PinToScreenFromClipboard => {
+                crate::flow_quick_actions::pin_from_clipboard(*self);
+            }
+            HotkeyType::PinToScreenFromFile => crate::flow_quick_actions::open_pin_startup(*self),
+            HotkeyType::PinToScreenCloseAll => {
+                self.quick.pin_open.set(false);
+                self.quick.pin_slot.set(None);
+                self.status_line.set("Closed pinned image.".to_owned());
+            }
             HotkeyType::FileUpload => self.upload_file_dialog_with_task(resolved),
             HotkeyType::FolderUpload => {
                 crate::flow_upload_dialogs::open_upload_folder_dialog(*self, resolved);
@@ -807,6 +838,24 @@ impl AppStore {
                 }
             }
         });
+    }
+
+    pub fn stop_all_uploads(&self) {
+        let active_ids: Vec<u64> = self.entries.with_untracked(|list| {
+            list.iter()
+                .filter(|e| {
+                    matches!(
+                        e.task_status,
+                        TaskStatus::InQueue | TaskStatus::Preparing | TaskStatus::Working
+                    )
+                })
+                .map(|e| e.id)
+                .collect()
+        });
+        if !active_ids.is_empty() {
+            self.stop_tasks(&active_ids);
+        }
+        self.status_line.set("Stopped active uploads.".to_owned());
     }
 
     pub fn remove_tasks(&self, ids: &[u64]) {
@@ -1215,6 +1264,16 @@ impl AppStore {
             self.flow.close_toast();
         }
         let flags = task.after_capture_job;
+        if flags.contains(AfterCaptureTasks::ShowQuickTaskMenu) {
+            crate::flow_quick_actions::open_quick_task_menu(
+                *self,
+                img,
+                prefix,
+                task,
+                allow_annotate,
+            );
+            return;
+        }
         if flags.contains(AfterCaptureTasks::ShowAfterCaptureWindow) {
             crate::flow_capture_upload::open_after_capture_window(
                 *self,
@@ -1300,10 +1359,96 @@ impl AppStore {
         let flags = task.after_capture_job;
         let copy = pending.copy;
         let save = flags.contains(AfterCaptureTasks::SaveImageToFile);
+        if save
+            && flags.contains(AfterCaptureTasks::SaveImageToFileWithDialog)
+            && explicit_path.is_none()
+            && std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+        {
+            let store = *self;
+            let suggested = format!(
+                "ShareX_{}_{}.png",
+                pending.prefix,
+                chrono::Local::now().format("%Y%m%d_%H%M%S")
+            );
+            let dir = Self::custom_screenshots_dir(&task)
+                .unwrap_or_else(capture_service::screenshots_dir);
+            let picked = pick_save_path(
+                SaveDialog::new()
+                    .title(sharex_core::text::after_capture_task_description(
+                        AfterCaptureTasks::SaveImageToFileWithDialog,
+                    ))
+                    .file_name(suggested)
+                    .directory(dir),
+            );
+            let pending_for_save = crate::flow_capture_upload::PendingCaptureSave {
+                img: Arc::clone(&pending.img),
+                prefix: pending.prefix.clone(),
+                task,
+                copy,
+            };
+            spawn(async move {
+                if let Ok(Some(chosen)) = picked.await {
+                    store.complete_pending_capture_after_file_exist(pending_for_save, Some(chosen));
+                } else {
+                    store.status_line.set("Save As cancelled.".to_owned());
+                }
+            });
+            return;
+        }
         let w = img.width();
         let h = img.height();
         let preview = ImageSrc::rgba(w, h, img.as_raw().clone());
         self.latest_preview.set(Some((preview.clone(), w, h)));
+
+        if flags.contains(AfterCaptureTasks::PinToScreen) {
+            crate::flow_quick_actions::pin_image(*self, img.clone());
+        }
+        if flags.contains(AfterCaptureTasks::SendImageToPrinter) {
+            crate::flow_quick_actions::open_print_window(*self, img.clone(), false);
+        }
+        if flags.contains(AfterCaptureTasks::DoOCR) {
+            let store = *self;
+            let ocr_img = img.clone();
+            if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+                self.status_line.set("OCR capture requested.".to_owned());
+            } else {
+                let job = blocking(move || -> anyhow::Result<String> {
+                    let res = sharex_ocr::recognize(&ocr_img)?;
+                    Ok(res.text(false, false, "\n"))
+                });
+                spawn(async move {
+                    match job.await {
+                        Ok(Ok(txt)) if !txt.trim().is_empty() => {
+                            let _ = sharex_core::clipboard::copy_text(&txt);
+                            crate::flow_upload_dialogs::open_output_box(
+                                store,
+                                "OCR".to_owned(),
+                                txt,
+                            );
+                        }
+                        Ok(Ok(_)) => store.status_line.set("OCR found no text.".to_owned()),
+                        Ok(Err(e)) => store.status_line.set(format!("OCR failed: {e}")),
+                        Err(e) => store.status_line.set(format!("OCR error: {e}")),
+                    }
+                });
+            }
+        }
+        if flags.contains(AfterCaptureTasks::ScanQRCode) {
+            let decoded = sharex_tools::qr_code::scan(&img);
+            if decoded.is_empty() {
+                self.status_line.set("No QR code found in capture.".to_owned());
+            } else {
+                let joined = decoded.join("\n");
+                if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                    let _ = sharex_core::clipboard::copy_text(&joined);
+                }
+                crate::flow_upload_dialogs::open_output_box(
+                    *self,
+                    "QR Code".to_owned(),
+                    joined,
+                );
+            }
+        }
 
         let saved_res = if let Some(target) = explicit_path {
             if save {
@@ -1367,9 +1512,58 @@ impl AppStore {
                     }
                 }
 
+                let mut thumb_path_str = None;
+                if flags.contains(AfterCaptureTasks::SaveThumbnailImageToFile)
+                    && let Some(ref saved) = path
+                    && std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+                {
+                    let tw = task.image().thumbnail_width.max(1) as u32;
+                    let th = task.image().thumbnail_height.max(1) as u32;
+                    let resized = image::imageops::resize(
+                        &img,
+                        tw,
+                        th,
+                        image::imageops::FilterType::Lanczos3,
+                    );
+                    let stem = sharex_core::files::file_stem(saved);
+                    let thumb_dir = saved
+                        .parent()
+                        .map(std::path::Path::to_path_buf)
+                        .unwrap_or_else(capture_service::screenshots_dir);
+                    let thumb_file = thumb_dir.join(format!(
+                        "{stem}{}.png",
+                        task.image().thumbnail_name
+                    ));
+                    if image::DynamicImage::ImageRgba8(resized)
+                        .save(&thumb_file)
+                        .is_ok()
+                    {
+                        thumb_path_str = Some(thumb_file.to_string_lossy().into_owned());
+                    }
+                }
+                if flags.contains(AfterCaptureTasks::PerformActions)
+                    && let Some(ref saved) = path
+                    && let Some(ref actions) = task.external_programs
+                    && std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+                {
+                    let actions_clone = actions.clone();
+                    let saved_clone = saved.clone();
+                    let store = *self;
+                    let job = blocking(move || {
+                        sharex_core::external_program::run_all(&actions_clone, &saved_clone)
+                    });
+                    spawn(async move {
+                        if let Ok(Err(failed)) = job.await {
+                            store
+                                .status_line
+                                .set(format!("External action failed: {}", failed.display()));
+                        }
+                    });
+                }
                 let id = self.next_id.get_untracked();
                 self.next_id.set(id + 1);
                 let path_str = path.as_ref().map(|p| p.to_string_lossy().into_owned());
+                let cancel_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
                 let should_upload = flags.contains(AfterCaptureTasks::UploadImageToHost)
                     && !self.disable_upload.get_untracked();
                 let entry = CaptureEntry {
@@ -1392,7 +1586,7 @@ impl AppStore {
                     shortened_url: None,
                     thumbnail_url: None,
                     deletion_url: None,
-                    thumbnail_file: None,
+                    thumbnail_file: thumb_path_str,
                     error: None,
                     host: if should_upload {
                         task.image_destination.clone()
@@ -1402,7 +1596,7 @@ impl AppStore {
                     data_kind: sharex_uploaders::DataKind::Image,
                     started: chrono::Local::now(),
                     progress: None,
-                    upload_cancel: None,
+                    upload_cancel: should_upload.then_some(cancel_flag),
                     downloading: false,
                     upload_result: None,
                     image_preview: Some((preview, w, h)),
@@ -1490,13 +1684,24 @@ impl AppStore {
         let store = *self;
         let cfg = crate::uploaders_views::load_uploaders_config();
         let dests = Self::destinations_from_task(&task);
+        let cancel_flag = self
+            .entries
+            .with_untracked(|list| {
+                list.iter()
+                    .find(|e| e.id == id)
+                    .and_then(|e| e.upload_cancel.clone())
+            })
+            .unwrap_or_else(|| Arc::new(std::sync::atomic::AtomicBool::new(false)));
         let job = blocking(move || -> anyhow::Result<sharex_uploaders::UploadResult> {
             let mut encoded = Vec::new();
             image::DynamicImage::ImageRgba8(img).write_to(
                 &mut std::io::Cursor::new(&mut encoded),
                 image::ImageFormat::Png,
             )?;
-            let job = sharex_uploaders::Job::default();
+            let job = sharex_uploaders::Job {
+                cancel: cancel_flag,
+                ..Default::default()
+            };
             let interaction: Arc<dyn sharex_uploaders::Interaction> =
                 Arc::new(sharex_uploaders::NoInteraction);
             let res = sharex_uploaders::upload(
@@ -1936,6 +2141,27 @@ impl AppStore {
         self.open_region_capture_with_task(self.default_task_settings());
     }
 
+    pub fn open_transparent_region_capture_with_task(&self, task: TaskSettings) {
+        self.active_flyout.set(None);
+        let store = *self;
+        self.schedule_capture_with_task(task, move |task| {
+            store.pending_task.with(|cell| *cell.borrow_mut() = Some(task));
+            store.region_backdrop.set(None);
+            store.pending_screenshot.replace(None);
+            store.region_open.set(true);
+            store.status_line.set(
+                "Transparent region capture overlay open — drag to select".to_owned(),
+            );
+        });
+    }
+
+    pub fn test_image_upload(&self) {
+        let mut task = self.default_task_settings();
+        task.after_capture_job = AfterCaptureTasks::UploadImageToHost;
+        let sample = image::RgbaImage::from_pixel(64, 64, image::Rgba([9, 170, 255, 255]));
+        self.record_captured_image_with_task(sample, "Test", task, false);
+    }
+
     pub fn open_region_capture_with_task(&self, task: TaskSettings) {
         // `SHAREX_PROFILE_STARTUP=1 RUST_LOG=info` traces hotkey to first overlay frame.
         sharex_capture::profile::start("region capture: requested");
@@ -2001,6 +2227,19 @@ impl AppStore {
             self.pending_screenshot.replace(None);
             self.record_captured_image_with_task(cropped, "Region", task, true);
             return;
+        }
+        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+            && let Ok(mut shot) =
+                capture_service::capture_desktop_with_cursor(task.capture().show_cursor)
+        {
+            if task.capture().show_cursor {
+                capture_service::draw_cursor(&mut shot);
+            }
+            if let Some(cropped) = capture_service::crop_screenshot(&shot, rect) {
+                self.pending_screenshot.replace(None);
+                self.record_captured_image_with_task(cropped, "Transparent", task, true);
+                return;
+            }
         }
 
         self.pending_screenshot.replace(None);
@@ -2079,6 +2318,7 @@ impl AppStore {
         };
         let id = self.next_id.get_untracked();
         self.next_id.set(id + 1);
+        let cancel_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let entry = CaptureEntry {
             id,
             label: file_name.clone(),
@@ -2096,7 +2336,7 @@ impl AppStore {
             data_kind,
             started: chrono::Local::now(),
             progress: None,
-            upload_cancel: None,
+            upload_cancel: Some(cancel_flag.clone()),
             downloading: false,
             upload_result: None,
             image_preview: None,
@@ -2112,7 +2352,10 @@ impl AppStore {
         let dests = Self::destinations_from_task(&task);
         let job = blocking(move || -> anyhow::Result<sharex_uploaders::UploadResult> {
             let bytes = std::fs::read(&path)?;
-            let job = sharex_uploaders::Job::default();
+            let job = sharex_uploaders::Job {
+                cancel: cancel_flag,
+                ..Default::default()
+            };
             let interaction: Arc<dyn sharex_uploaders::Interaction> =
                 Arc::new(sharex_uploaders::NoInteraction);
             Ok(sharex_uploaders::upload(
@@ -2187,6 +2430,7 @@ impl AppStore {
         }
         let id = self.next_id.get_untracked();
         self.next_id.set(id + 1);
+        let cancel_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let entry = CaptureEntry {
             id,
             label: "TextUpload.txt".to_owned(),
@@ -2204,7 +2448,7 @@ impl AppStore {
             data_kind: sharex_uploaders::DataKind::Text,
             started: chrono::Local::now(),
             progress: None,
-            upload_cancel: None,
+            upload_cancel: Some(cancel_flag.clone()),
             downloading: false,
             upload_result: None,
             image_preview: None,
@@ -2223,7 +2467,10 @@ impl AppStore {
         let dests = Self::destinations_from_task(&task);
         let bytes: Arc<[u8]> = Arc::from(text_value.into_bytes());
         let job = blocking(move || {
-            let job = sharex_uploaders::Job::default();
+            let job = sharex_uploaders::Job {
+                cancel: cancel_flag,
+                ..Default::default()
+            };
             let interaction: Arc<dyn sharex_uploaders::Interaction> =
                 Arc::new(sharex_uploaders::NoInteraction);
             sharex_uploaders::upload(
@@ -2628,21 +2875,20 @@ impl AppStore {
 
     pub fn check_updates(&self) {
         if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
-            self.update_status
-                .set("Up to date (headless test mode)".to_owned());
+            self.update_status.set(tr(m::AboutWindow_UpToDate).to_owned());
             return;
         }
         self.update_status
-            .set("Checking ShareX/ShareX-Canary releases...".to_owned());
+            .set(tr(m::AboutWindow_CheckingForUpdates).to_owned());
         match updater_service::check_for_update() {
             Ok(Some(avail)) => {
                 let ver = avail.version.clone();
                 self.available_update.with(|cell| {
                     *cell.borrow_mut() = Some(avail);
                 });
-                self.update_ready_version.set(Some(ver.clone()));
+                self.update_ready_version.set(Some(ver));
                 self.update_status
-                    .set(format!("Update v{ver} available via nsh-updater"));
+                    .set(tr(m::AboutWindow_NewVersionAvailable).to_owned());
             }
             Ok(None) => {
                 self.available_update.with(|cell| {
@@ -2650,11 +2896,11 @@ impl AppStore {
                 });
                 self.update_ready_version.set(None);
                 self.update_status
-                    .set(format!("ShareX v{} is up to date.", env!("CARGO_PKG_VERSION")));
+                    .set(tr(m::AboutWindow_UpToDate).to_owned());
             }
-            Err(err) => {
+            Err(_) => {
                 self.update_status
-                    .set(format!("Update check failed: {err}"));
+                    .set(tr(m::AboutWindow_UpdateCheckFailed).to_owned());
             }
         }
     }
