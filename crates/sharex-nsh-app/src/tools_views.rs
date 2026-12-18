@@ -51,6 +51,12 @@ pub enum ActiveTool {
     VideoPlayer,
     VideoThumbnailer,
     VideoTrimmer,
+    AutoCapture,
+    ScrollingCapture,
+    Ruler,
+    MouseHighlighter,
+    ScreenColorPicker,
+    RemoteStorageBrowser,
     SystemAndVideo,
 }
 

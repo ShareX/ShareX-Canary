@@ -534,16 +534,16 @@ fn capture_flyout(store: AppStore) -> impl IntoElement {
             tr(m::MainMenuBuilder_ScrollingCapture),
             i::SCROLLING_CAPTURE,
             None,
-            false,
-            || {},
+            true,
+            move || store.open_tool(ActiveTool::ScrollingCapture),
         ))
         .child(flyout_action(
             t,
             tr(m::MainMenuBuilder_AutoCapture),
             i::AUTO_CAPTURE,
             None,
-            false,
-            || {},
+            true,
+            move || store.open_tool(ActiveTool::AutoCapture),
         ))
         .child(nav_separator(t))
         .child(flyout_check_item(
@@ -965,14 +965,14 @@ pub(crate) fn tool_categories() -> Vec<(&'static str, Vec<NshToolEntry>)> {
             {
                 let mut entries = vec![
                     tool_entry("MainMenuBuilder_ColorPicker", m::MainMenuBuilder_ColorPicker, i::PALETTE, true, open_active_tool(ActiveTool::ColorPicker)),
-                    tool_entry("MainMenuBuilder_Ruler", m::MainMenuBuilder_Ruler, i::MEASURE, false, noop_tool),
+                    tool_entry("MainMenuBuilder_Ruler", m::MainMenuBuilder_Ruler, i::MEASURE, true, open_active_tool(ActiveTool::Ruler)),
                 ];
                 if sharex_tools::mouse_highlighter::AVAILABLE {
-                    entries.push(tool_entry("MainMenuBuilder_MouseHighlighter", m::MainMenuBuilder_MouseHighlighter, i::MOUSE_HIGHLIGHTER, false, noop_tool));
+                    entries.push(tool_entry("MainMenuBuilder_MouseHighlighter", m::MainMenuBuilder_MouseHighlighter, i::MOUSE_HIGHLIGHTER, true, open_active_tool(ActiveTool::MouseHighlighter)));
                 }
                 entries.push(tool_entry("MainMenuBuilder_PinToScreenDialog", m::MainMenuBuilder_PinToScreenDialog, i::PIN, true, |s| crate::flow_quick_actions::open_pin_startup(s)));
-                entries.push(tool_entry("MainMenuBuilder_ClassicRuler", m::MainMenuBuilder_ClassicRuler, i::RULER, false, noop_tool));
-                entries.push(tool_entry("MainMenuBuilder_ScreenColorPicker", m::MainMenuBuilder_ScreenColorPicker, i::SCREEN_COLOR_PICKER, false, noop_tool));
+                entries.push(tool_entry("MainMenuBuilder_ClassicRuler", m::MainMenuBuilder_ClassicRuler, i::RULER, true, open_active_tool(ActiveTool::Ruler)));
+                entries.push(tool_entry("MainMenuBuilder_ScreenColorPicker", m::MainMenuBuilder_ScreenColorPicker, i::SCREEN_COLOR_PICKER, true, open_active_tool(ActiveTool::ScreenColorPicker)));
                 entries
             },
         ),
@@ -1019,7 +1019,7 @@ pub(crate) fn tool_categories() -> Vec<(&'static str, Vec<NshToolEntry>)> {
                 tool_entry("MainMenuBuilder_Metadata", m::MainMenuBuilder_Metadata, i::TAG, true, open_active_tool(ActiveTool::MetadataViewer)),
                 tool_entry("MainMenuBuilder_OCR", m::MainMenuBuilder_OCR, i::TEXT_RECOGNITION, true, open_active_tool(ActiveTool::Ocr)),
                 tool_entry("MainMenuBuilder_QRCode", m::MainMenuBuilder_QRCode, i::QR_CODE, true, open_active_tool(ActiveTool::QrCode)),
-                tool_entry("MainMenuBuilder_RemoteStorageBrowser", m::MainMenuBuilder_RemoteStorageBrowser, i::REMOTE_STORAGE_BROWSER, false, noop_tool),
+                tool_entry("MainMenuBuilder_RemoteStorageBrowser", m::MainMenuBuilder_RemoteStorageBrowser, i::REMOTE_STORAGE_BROWSER, true, open_active_tool(ActiveTool::RemoteStorageBrowser)),
             ],
         ),
         (

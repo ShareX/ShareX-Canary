@@ -691,6 +691,13 @@ impl AppStore {
             HotkeyType::VideoConverter => self.open_tool(ActiveTool::VideoConverter),
             HotkeyType::VideoThumbnailer => self.open_tool(ActiveTool::VideoThumbnailer),
             HotkeyType::VideoTrimmer => self.open_tool(ActiveTool::VideoTrimmer),
+            HotkeyType::AutoCapture | HotkeyType::StartAutoCapture | HotkeyType::StopAutoCapture => {
+                self.open_tool(ActiveTool::AutoCapture)
+            }
+            HotkeyType::ScrollingCapture => self.open_tool(ActiveTool::ScrollingCapture),
+            HotkeyType::Ruler | HotkeyType::ClassicRuler => self.open_tool(ActiveTool::Ruler),
+            HotkeyType::MouseHighlighter => self.open_tool(ActiveTool::MouseHighlighter),
+            HotkeyType::ScreenColorPicker => self.open_tool(ActiveTool::ScreenColorPicker),
             HotkeyType::DisableHotkeys => self.toggle_disable_hotkeys(),
             HotkeyType::OpenMainWindow => {
                 if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {

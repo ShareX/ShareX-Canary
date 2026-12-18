@@ -512,8 +512,12 @@ pub(crate) fn screen_recorder_view(t: ShareXTheme, ts: Ctx, ok: impl Fn() -> boo
                 view()
                     .flex_row()
                     .py_1()
-                    .opacity(|| 0.45_f32)
-                    .child(action_button(t, tr(m::TaskSettingsWindow_MouseHighlighterOptions), ActionVariant::Secondary, || {})),
+                    .child(action_button(
+                        t,
+                        tr(m::TaskSettingsWindow_MouseHighlighterOptions),
+                        ActionVariant::Secondary,
+                        move || ts.store.open_tool(crate::tools_views::ActiveTool::MouseHighlighter),
+                    )),
             );
     }
 
