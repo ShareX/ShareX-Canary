@@ -18,6 +18,15 @@ use std::sync::Arc;
 
 use crate::{capture_service, tools_views::ActiveTool, updater_service};
 
+/// Captured RGBA pixels shared without copying between the overlay image and the color sampler.
+struct SharedRgba(Arc<Vec<u8>>);
+
+impl AsRef<[u8]> for SharedRgba {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
 /// Active flyout panel anchored beside ShareX's left navigation panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FlyoutPanel {
@@ -390,6 +399,8 @@ impl AppStore {
     }
 
     pub fn open_region_capture(&self) {
+        // `SHAREX_PROFILE_STARTUP=1 RUST_LOG=info` traces hotkey to first overlay frame.
+        sharex_capture::profile::start("region capture: requested");
         self.active_flyout.set(None);
         if std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
             && let Ok(shot) = capture_service::capture_desktop()
@@ -401,8 +412,9 @@ impl AppStore {
                 .first()
                 .map(|m| m.pixels_per_point())
                 .unwrap_or(1.0);
-            let raw = shot.image.as_raw().clone();
-            let image = ImageSrc::rgba(w, h, raw.clone());
+            // One copy of the frame, shared by the overlay texture and the color sampler.
+            let raw = Arc::new(shot.image.as_raw().clone());
+            let image = ImageSrc::rgba(w, h, SharedRgba(Arc::clone(&raw)));
             let bounds = shot.bounds();
             let snap_rects = sharex_capture::visible_windows()
                 .into_iter()
@@ -414,8 +426,9 @@ impl AppStore {
                 pixel_height: h,
                 scale,
                 snap_rects,
-                raw_rgba: Arc::new(raw),
+                raw_rgba: raw,
             }));
+            sharex_capture::profile::mark("region capture: backdrop ready");
             self.pending_screenshot.replace(Some(shot));
         } else {
             self.region_backdrop.set(None);
