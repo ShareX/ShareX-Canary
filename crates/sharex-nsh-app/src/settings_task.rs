@@ -481,7 +481,7 @@ fn split_list(text: &str) -> Vec<Value> {
     text.split(',').map(str::trim).filter(|e| !e.is_empty()).map(|e| Value::String(e.to_owned())).collect()
 }
 
-fn format_number(n: f64) -> String {
+pub(crate) fn format_number(n: f64) -> String {
     if n.fract() == 0.0 { format!("{}", n as i64) } else { format!("{n}") }
 }
 
@@ -501,11 +501,11 @@ fn choice_list(choices: Choices) -> Vec<(String, &'static str)> {
     }
 }
 
-fn label_text(t: ShareXTheme, key: Key) -> impl IntoElement {
+pub(crate) fn label_text(t: ShareXTheme, key: Key) -> impl IntoElement {
     text(tr(key)).text_size(px(13.0)).text_color(move || t.text())
 }
 
-fn text_box(t: ShareXTheme, width: Option<f32>, value: impl Fn() -> String + Copy + 'static, on_change: impl Fn(String) + 'static) -> impl IntoElement {
+pub(crate) fn text_box(t: ShareXTheme, width: Option<f32>, value: impl Fn() -> String + Copy + 'static, on_change: impl Fn(String) + 'static) -> impl IntoElement {
     input()
         .value(value)
         .on_change(move |v: &str| on_change(v.to_owned()))
@@ -519,7 +519,7 @@ fn text_box(t: ShareXTheme, width: Option<f32>, value: impl Fn() -> String + Cop
         .text_color(move || t.text())
 }
 
-fn labelled(t: ShareXTheme, label: Option<Key>, control: impl IntoElement) -> View {
+pub(crate) fn labelled(t: ShareXTheme, label: Option<Key>, control: impl IntoElement) -> View {
     match label {
         Some(key) => view().flex_row().items_center().justify_between().gap_4().py_1().child(label_text(t, key)).child(control),
         None => view().flex_row().items_center().py_1().child(control),

@@ -16,7 +16,7 @@ use sharex_icons::app as i;
 use sharex_l10n::{main as m, tr};
 use sharex_nsh_ui::{
     ActionVariant, ShareXTheme, action_button, card, check_item, flyout_item, header_button,
-    nav_item, nav_separator, section_heading, setting_switch_row, status_badge,
+    nav_item, nav_separator, section_heading, status_badge,
 };
 
 #[path = "flyout_controls.rs"]
@@ -1254,7 +1254,7 @@ fn workspace(store: AppStore) -> impl IntoElement {
         ))
         .child(when(
             move || store.main_view.get() == MainView::ApplicationSettings,
-            move || settings_page(store),
+            move || crate::settings_app::app_settings_view(store),
         ))
         .child(when(
             move || store.main_view.get() == MainView::TaskSettings,
@@ -1404,48 +1404,6 @@ fn history_list(store: AppStore) -> impl IntoElement {
     .keys(move || store.entry_ids())
     .estimated_item_size(px(38.0))
     .flex_1()
-}
-
-fn settings_page(store: AppStore) -> impl IntoElement {
-    let t = store.theme;
-    view()
-        .flex_1()
-        .gap_4()
-        .child(section_heading(t, tr(m::MainMenuBuilder_ApplicationSettings)))
-        .child(
-            card(t)
-                .child(setting_switch_row(
-                    t,
-                    "Dark theme",
-                    "Use ShareX Dark palette (toggleable from the title bar too).",
-                    move || t.dark.get(),
-                    move |v| t.dark.set(v),
-                ))
-                .child(setting_switch_row(
-                    t,
-                    "Copy image to clipboard",
-                    "After capture: place new captures onto the system clipboard.",
-                    move || {
-                        store
-                            .after_capture
-                            .get()
-                            .contains(AfterCaptureTasks::CopyImageToClipboard)
-                    },
-                    move |_| store.toggle_after_capture(AfterCaptureTasks::CopyImageToClipboard),
-                ))
-                .child(setting_switch_row(
-                    t,
-                    "Save image to file",
-                    "After capture: write PNG files to the ShareX screenshots folder.",
-                    move || {
-                        store
-                            .after_capture
-                            .get()
-                            .contains(AfterCaptureTasks::SaveImageToFile)
-                    },
-                    move |_| store.toggle_after_capture(AfterCaptureTasks::SaveImageToFile),
-                )),
-        )
 }
 
 fn status_bar(store: AppStore) -> impl IntoElement {
