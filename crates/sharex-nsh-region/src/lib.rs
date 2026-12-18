@@ -134,6 +134,7 @@ pub fn region_overlay_window(
 
     let mut attrs = WindowAttributes::default();
     attrs.level = Some(WindowLevel::AboveDock);
+    attrs.transparent = Some(true);
 
     app_window()
         .id("sharex-region-overlay")
@@ -153,7 +154,13 @@ pub fn region_overlay_window(
         .content(move || {
             view()
                 .flex_1()
-                .bg(hsla(0.0, 0.0, 0.0, 0.35))
+                .bg(move || {
+                    if backdrop.get().is_some() {
+                        hsla(0.0, 0.0, 0.0, 0.35)
+                    } else {
+                        hsla(0.0, 0.0, 0.0, 0.18)
+                    }
+                })
                 .on_layout(move |b: &Bounds<Points>| {
                     let w = b.size.width.0.max(1.0);
                     let h = b.size.height.0.max(1.0);

@@ -10,6 +10,7 @@ mod custom_uploader_settings;
 mod desktop_integration;
 mod flow_capture_upload;
 mod flow_diagnostics;
+mod flow_quick_actions;
 mod flow_upload_dialogs;
 mod main_recent_tasks;
 mod main_start_screen;
@@ -103,6 +104,17 @@ pub fn App() -> impl IntoElement {
         .child(flow_diagnostics::response_window(state))
         .child(flow_diagnostics::error_window(state))
         .child(flow_diagnostics::toast_notification_window(state))
+        .child(flow_diagnostics::debug_log_window(state))
+        .child(flow_quick_actions::quick_task_menu_window(state))
+        .child(flow_quick_actions::quick_task_menu_editor_window(state))
+        .child(flow_quick_actions::actions_toolbar_window(state))
+        .child(flow_quick_actions::actions_toolbar_editor_window(state))
+        .child(flow_quick_actions::pin_startup_window(state))
+        .child(flow_quick_actions::pin_to_screen_window(state))
+        .child(flow_quick_actions::pin_to_screen_options_window(state))
+        .child(flow_quick_actions::print_options_window(state))
+        .child(flow_quick_actions::migration_report_window(state))
+        .child(flow_quick_actions::icon_pack_prompt_window(state))
         .child(sharex_nsh_region::region_overlay_window(
             state.theme,
             state.region_open,

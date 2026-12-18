@@ -261,7 +261,9 @@ pub(crate) fn build_tray_menu(store: AppStore) -> Vec<MenuItem> {
     if cfg!(target_os = "windows") {
         items.push(MenuItem::new(tr(m::MainMenuBuilder_RestartAsAdministrator)).disabled(true));
     }
-    items.push(MenuItem::new(tr(m::MainMenuBuilder_ActionsToolbar)).disabled(true));
+    items.push(MenuItem::new(tr(m::MainMenuBuilder_ActionsToolbar)).on_select(move || {
+        crate::flow_quick_actions::toggle_actions_toolbar(store);
+    }));
     items.push(MenuItem::new(tr(m::MainMenuBuilder_ShowShareX)).on_select(show_main_window));
     items.push(MenuItem::new(tr(m::MainMenuBuilder_Exit)).on_select(move || {
         if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
@@ -347,7 +349,9 @@ fn tray_capture_menu(store: AppStore) -> Vec<MenuItem> {
         MenuItem::submenu(tr(m::MainMenuBuilder_Monitor), monitors),
         MenuItem::new(tr(m::MainMenuBuilder_Region))
             .on_select(move || store.open_region_capture()),
-        MenuItem::new(tr(m::MainMenuBuilder_RegionTransparent)).disabled(true),
+        MenuItem::new(tr(m::MainMenuBuilder_RegionTransparent)).on_select(move || {
+            store.open_transparent_region_capture_with_task(store.default_task_settings());
+        }),
         MenuItem::new(tr(m::MainMenuBuilder_LastRegion))
             .on_select(move || store.capture_last_region()),
         MenuItem::new(tr(m::MainMenuBuilder_ScreenRecording)).disabled(true),

@@ -1145,6 +1145,190 @@ pub fn toast_notification_window(store: AppStore) -> impl IntoElement {
         })
 }
 
+// =============================================================================
+// 4. Debug log window (`debug_log_window.rs`)
+// =============================================================================
+
+pub fn open_debug_log_window(store: AppStore) {
+    store.active_flyout.set(None);
+    let log_text = sharex_core::debug_log::get().text().to_owned();
+    store.quick.debug_log_text.set(log_text);
+    store.quick.debug_log_confirm_upload.set(false);
+    store.quick.debug_log_rev.update(|n| *n += 1);
+    store.quick.debug_log_open.set(true);
+    store.status_line.set("Debug log window open.".to_owned());
+}
+
+pub fn debug_log_window(store: AppStore) -> impl IntoElement {
+    let t = store.theme;
+    let q = store.quick;
+    let mut attrs = WindowAttributes::default();
+    attrs.min_size = Some(Some(size(px(600.0), px(420.0))));
+    app_window()
+        .id("debug-log")
+        .title(tr(m::DebugLogWindow_Title))
+        .default_size(size(px(850.0), px(600.0)))
+        .default_position(WindowPosition::Center)
+        .attributes(attrs)
+        .open(move || q.debug_log_open.get())
+        .on_close_press(move |_| {
+            q.debug_log_confirm_upload.set(false);
+            q.debug_log_open.set(false);
+        })
+        .content(move || {
+            let _ = q.debug_log_rev.get();
+            let log_file = sharex_core::debug_log::get()
+                .file_path()
+                .map(PathBuf::from);
+            let has_log_file = log_file.as_deref().is_some_and(Path::is_file);
+            let startup_path = sharex_core::paths::application_folder();
+            let has_text = !q.debug_log_text.get().is_empty();
+
+            let top_bar = view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap(px(8.0))
+                .child(flow_action_button(
+                    t,
+                    tr(m::DebugLogWindow_LoadedAssemblies),
+                    ActionVariant::Secondary,
+                    true,
+                    move || {
+                        let summary = format!(
+                            "sharex-nsh-app v{}\nsharex-core\nsharex-uploaders\nsharex-capture\nsharex-tools\nsharex-l10n",
+                            env!("CARGO_PKG_VERSION")
+                        );
+                        crate::flow_upload_dialogs::open_output_box(
+                            store,
+                            tr(m::DebugLogWindow_LoadedAssemblies).to_owned(),
+                            summary,
+                        );
+                    },
+                ))
+                .child(flow_action_button(
+                    t,
+                    tr(m::DebugLogWindow_CopyAll),
+                    ActionVariant::Secondary,
+                    has_text,
+                    move || copy_text(store, q.debug_log_text.get_untracked(), "debug log"),
+                ))
+                .child(when(
+                    move || has_log_file,
+                    move || {
+                        let lf = log_file.clone().unwrap_or_default();
+                        flow_action_button(
+                            t,
+                            tr(m::DebugLogWindow_OpenLogFile),
+                            ActionVariant::Secondary,
+                            true,
+                            move || {
+                                if !headless() {
+                                    sharex_core::shell::open_path(&lf);
+                                }
+                            },
+                        )
+                    },
+                ))
+                .child(when(
+                    move || !store.disable_upload.get(),
+                    move || {
+                        flow_action_button(
+                            t,
+                            tr(m::DebugLogWindow_UploadLog),
+                            ActionVariant::Primary,
+                            has_text,
+                            move || q.debug_log_confirm_upload.set(true),
+                        )
+                    },
+                ));
+
+            view()
+                .flex_1()
+                .p(px(16.0))
+                .gap(px(10.0))
+                .bg(move || t.bg_main())
+                .text_color(move || t.text())
+                .child(top_bar)
+                .child(when(
+                    move || q.debug_log_confirm_upload.get(),
+                    move || {
+                        card(t)
+                            .gap(px(8.0))
+                            .child(
+                                text(tr(m::DebugLogWindow_UploadPrompt))
+                                    .text_size(px(14.0))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(move || t.text()),
+                            )
+                            .child(
+                                text(tr(m::MainForm_UploadDebugLogWarning))
+                                    .text_size(px(12.0))
+                                    .text_color(move || t.text_secondary()),
+                            )
+                            .child(
+                                view()
+                                    .flex_row()
+                                    .justify_end()
+                                    .gap(px(8.0))
+                                    .child(flow_action_button(
+                                        t,
+                                        tr(m::DebugLogWindow_Cancel),
+                                        ActionVariant::Secondary,
+                                        true,
+                                        move || q.debug_log_confirm_upload.set(false),
+                                    ))
+                                    .child(flow_action_button(
+                                        t,
+                                        tr(m::DebugLogWindow_Upload),
+                                        ActionVariant::Primary,
+                                        true,
+                                        move || {
+                                            q.debug_log_confirm_upload.set(false);
+                                            let txt = q.debug_log_text.get_untracked();
+                                            store.upload_text_value(
+                                                txt,
+                                                store.default_task_settings(),
+                                            );
+                                        },
+                                    )),
+                            )
+                    },
+                ))
+                .child(
+                    card(t).flex_1().child(
+                        input()
+                            .multiline(true)
+                            .value(move || q.debug_log_text.get())
+                            .on_change(move |v: &str| q.debug_log_text.set(v.to_owned()))
+                            .flex_1()
+                            .p_2()
+                            .rounded(px(4.0))
+                            .bg(move || t.control_bg())
+                            .border_1()
+                            .border_color(move || t.control_border())
+                            .text_color(move || t.text()),
+                    ),
+                )
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(6.0))
+                        .child(
+                            text(tr(m::DebugLogWindow_StartupPath))
+                                .text_size(px(12.0))
+                                .text_color(move || t.text_secondary()),
+                        )
+                        .child(
+                            text(startup_path.to_string_lossy().into_owned())
+                                .text_size(px(12.0))
+                                .text_color(move || t.text()),
+                        ),
+                )
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
