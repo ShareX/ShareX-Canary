@@ -169,6 +169,11 @@ opt-level = 2
 [profile.dev.package.sharex-photo-editor]
 opt-level = 2
 
+# Selecting a History row resizes the screenshot for the preview pane: at opt-level 0 that took ~460 ms for a
+# 1776 x 2097 PNG, at opt-level 2 ~20 ms, so moving between rows lagged visibly.
+[profile.dev.package.sharex-nsh-history]
+opt-level = 2
+
 # Full debug info for stepping through code in a debugger: cargo run --profile debug-full
 [profile.debug-full]
 inherits = "dev"
