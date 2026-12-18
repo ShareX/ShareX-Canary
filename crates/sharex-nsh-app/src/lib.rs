@@ -32,6 +32,7 @@ mod destination_routes;
 mod destination_s3_view;
 mod destination_settings;
 mod oauth_listener_window;
+mod screen_recording;
 #[cfg(test)]
 #[allow(dead_code)]
 #[path = "../../sharex-app/src/test_support.rs"]
@@ -133,12 +134,18 @@ pub fn App() -> impl IntoElement {
         .child(flow_quick_actions::migration_report_window(state))
         .child(flow_quick_actions::icon_pack_prompt_window(state))
         .child(tool_windows::all_tool_windows(state))
-        .child(sharex_nsh_region::region_overlay_window(
+        .child(screen_recording::screen_recorder_bar_window(state))
+        .child(screen_recording::screen_record_window(state))
+        .child(sharex_nsh_region::region_overlay_window_with_options(
             state.theme,
             state.region_open,
             state.region_backdrop,
+            state.region_options,
             move |sel| state.record_region_capture(sel),
             move || {
+                state.region_select_callback.with(|c| {
+                    c.borrow_mut().take();
+                });
                 state.region_open.set(false);
                 state.pending_screenshot.replace(None);
             },

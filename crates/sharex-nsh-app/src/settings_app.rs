@@ -181,8 +181,8 @@ enum Kind {
     Backup,
     /// Opens the Image print settings dialog (`ApplicationSettingsWindow_ImagePrintSettings`).
     PrintSettings,
-    /// A disabled action button whose target window belongs to another package (`EditQuickTaskMenu`).
-    PendingButton(Key),
+    /// Opens the Quick task menu editor dialog (`ApplicationSettingsWindow_EditQuickTaskMenu`).
+    QuickTaskMenuEditor,
 }
 
 #[derive(Clone, Copy)]
@@ -302,7 +302,7 @@ const GENERAL: &[Card] = &[
             combo(m::ApplicationSettingsWindow_OnTrayIconDoubleLeftClickLabel, "TrayLeftDoubleClickAction", Choices::Fn(tray_jobs)),
             combo(m::ApplicationSettingsWindow_OnTrayIconLeftClickLabel, "TrayLeftClickAction", Choices::Fn(tray_jobs)),
             combo(m::ApplicationSettingsWindow_OnTrayIconMiddleClickLabel, "TrayMiddleClickAction", Choices::Fn(tray_jobs)),
-            Row::new(m::ApplicationSettingsWindow_EditQuickTaskMenu, "", Kind::PendingButton(m::ApplicationSettingsWindow_EditQuickTaskMenu)),
+            Row::new(m::ApplicationSettingsWindow_EditQuickTaskMenu, "", Kind::QuickTaskMenuEditor),
         ],
     ),
     Card {
@@ -999,11 +999,12 @@ fn row_view(p: Ctx, row: Row) -> View {
             ActionVariant::Secondary,
             move || crate::flow_quick_actions::open_print_settings_dialog(p.store),
         )),
-        Kind::PendingButton(label) => view()
-            .flex_row()
-            .py_1()
-            .child(action_button(t, tr(label), ActionVariant::Secondary, || {}))
-            .opacity(|| 0.45_f32),
+        Kind::QuickTaskMenuEditor => view().flex_row().py_1().child(action_button(
+            t,
+            tr(row.label),
+            ActionVariant::Secondary,
+            move || crate::flow_quick_actions::open_quick_task_menu_editor(p.store),
+        )),
     };
     body.opacity(move || if ok() { 1.0_f32 } else { 0.45_f32 })
 }
@@ -1269,7 +1270,7 @@ mod tests {
                 Kind::Text | Kind::OptText | Kind::Password | Kind::Folder(_) | Kind::Pattern(_) => vec![Value::String("x".into())],
                 Kind::Accent => vec![Value::String("#FF112233".into())],
                 Kind::ThumbnailSize => vec![Value::String("60, 70".into())],
-                Kind::PersonalFolder | Kind::ScreenshotsPreview | Kind::Spacing | Kind::Backup | Kind::PrintSettings | Kind::PendingButton(_) => continue,
+                Kind::PersonalFolder | Kind::ScreenshotsPreview | Kind::Spacing | Kind::Backup | Kind::PrintSettings | Kind::QuickTaskMenuEditor => continue,
                 Kind::Combo(choices) => choice_list(choices, false, &Value::Null).into_iter().map(|(_, v)| v.value()).collect(),
             };
             for probe in probes {

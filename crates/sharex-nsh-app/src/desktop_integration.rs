@@ -354,10 +354,14 @@ fn tray_capture_menu(store: AppStore) -> Vec<MenuItem> {
         }),
         MenuItem::new(tr(m::MainMenuBuilder_LastRegion))
             .on_select(move || store.capture_last_region()),
-        MenuItem::new(tr(m::MainMenuBuilder_ScreenRecording)).disabled(true),
-        MenuItem::new(tr(m::MainMenuBuilder_ScreenRecordingGif)).disabled(true),
-        MenuItem::new(tr(m::MainMenuBuilder_ScrollingCapture)).disabled(true),
-        MenuItem::new(tr(m::MainMenuBuilder_AutoCapture)).disabled(true),
+        MenuItem::new(tr(m::MainMenuBuilder_ScreenRecording))
+            .on_select(move || crate::screen_recording::open_setup_bar(store, false, None)),
+        MenuItem::new(tr(m::MainMenuBuilder_ScreenRecordingGif))
+            .on_select(move || crate::screen_recording::open_setup_bar(store, true, None)),
+        MenuItem::new(tr(m::MainMenuBuilder_ScrollingCapture))
+            .on_select(move || store.open_tool(crate::tools_views::ActiveTool::ScrollingCapture)),
+        MenuItem::new(tr(m::MainMenuBuilder_AutoCapture))
+            .on_select(move || store.open_tool(crate::tools_views::ActiveTool::AutoCapture)),
         MenuItem::separator(),
         MenuItem::new(tr(m::MainMenuBuilder_ShowCursor))
             .checked(show_cursor)

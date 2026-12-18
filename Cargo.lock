@@ -9377,25 +9377,44 @@ dependencies = [
 name = "sharex-nsh-editor"
 version = "0.4.0"
 dependencies = [
+ "anyhow",
+ "arboard",
  "image",
+ "log",
  "nsh-base",
  "nsh-core",
+ "serde",
+ "serde_json",
  "sharex-annotate",
+ "sharex-capture",
  "sharex-icons",
+ "sharex-imaging",
+ "sharex-l10n",
  "sharex-nsh-ui",
  "sharex-render",
+ "sharex-theme",
+ "tiny-skia",
+ "uuid",
 ]
 
 [[package]]
 name = "sharex-nsh-history"
 version = "0.4.0"
 dependencies = [
+ "anyhow",
+ "chrono",
+ "cosmic-text",
+ "image",
+ "log",
  "nsh-base",
  "nsh-core",
+ "sharex-core",
  "sharex-history",
  "sharex-icons",
  "sharex-l10n",
  "sharex-nsh-ui",
+ "sharex-theme",
+ "tiny-skia",
 ]
 
 [[package]]
@@ -9422,10 +9441,16 @@ dependencies = [
 name = "sharex-nsh-region"
 version = "0.4.0"
 dependencies = [
+ "image",
  "nsh-base",
  "nsh-core",
+ "sharex-annotate",
  "sharex-capture",
+ "sharex-icons",
+ "sharex-l10n",
+ "sharex-nsh-editor",
  "sharex-nsh-ui",
+ "sharex-render",
  "sharex-theme",
 ]
 
@@ -9436,6 +9461,7 @@ dependencies = [
  "nsh-base",
  "nsh-core",
  "sharex-icons",
+ "sharex-l10n",
  "sharex-theme",
 ]
 
