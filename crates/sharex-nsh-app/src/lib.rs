@@ -9,6 +9,7 @@ mod settings_views;
 mod shell;
 mod store;
 mod tools_views;
+mod updater_service;
 
 use nsh_core::{element::desktop::window as app_window, prelude::*};
 

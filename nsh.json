@@ -1,7 +1,11 @@
 {
   "name": "ShareX Canary",
   "id": "com.getsharex.ShareX.Canary",
+  "version": "0.4.0",
   "appearance": "system",
   "rust": "crates/sharex-nsh-app",
-  "root": "App"
+  "root": "App",
+  "updater": {
+    "github": "ShareX/ShareX-Canary"
+  }
 }
