@@ -24,6 +24,12 @@ pub enum ActiveTool {
     BackgroundRemover,
     ImageEffects,
     ScreenRecorder,
+    ImageResizer,
+    ImageConverter,
+    ImageStudio,
+    DirectoryIndexer,
+    MetadataViewer,
+    SystemAndVideo,
 }
 
 const PRESET_COLORS: &[(&str, Rgba8)] = &[
@@ -36,9 +42,10 @@ const PRESET_COLORS: &[(&str, Rgba8)] = &[
 ];
 
 pub(crate) fn tools_workspace(theme: ShareXTheme, active: Signal<ActiveTool>) -> impl IntoElement {
-    view()
-        .flex_1()
-        .gap_4()
+    scroll().flex_1().child(
+        view()
+            .flex_1()
+            .gap_4()
         .child(
             view()
                 .flex_row()
@@ -68,6 +75,24 @@ pub(crate) fn tools_workspace(theme: ShareXTheme, active: Signal<ActiveTool>) ->
                 }))
                 .child(action_button(theme, "Screen Recorder", ActionVariant::Secondary, move || {
                     active.set(ActiveTool::ScreenRecorder);
+                }))
+                .child(action_button(theme, "Resizer", ActionVariant::Secondary, move || {
+                    active.set(ActiveTool::ImageResizer);
+                }))
+                .child(action_button(theme, "Converter", ActionVariant::Secondary, move || {
+                    active.set(ActiveTool::ImageConverter);
+                }))
+                .child(action_button(theme, "Image Studio", ActionVariant::Secondary, move || {
+                    active.set(ActiveTool::ImageStudio);
+                }))
+                .child(action_button(theme, "Dir Indexer", ActionVariant::Secondary, move || {
+                    active.set(ActiveTool::DirectoryIndexer);
+                }))
+                .child(action_button(theme, "Metadata", ActionVariant::Secondary, move || {
+                    active.set(ActiveTool::MetadataViewer);
+                }))
+                .child(action_button(theme, "System & Video", ActionVariant::Secondary, move || {
+                    active.set(ActiveTool::SystemAndVideo);
                 })),
         )
         .child(when(
@@ -102,6 +127,31 @@ pub(crate) fn tools_workspace(theme: ShareXTheme, active: Signal<ActiveTool>) ->
             move || active.get() == ActiveTool::ScreenRecorder,
             move || screen_recorder_tool(theme),
         ))
+        .child(when(
+            move || active.get() == ActiveTool::ImageResizer,
+            move || crate::tools_extra::image_resizer_tool(theme),
+        ))
+        .child(when(
+            move || active.get() == ActiveTool::ImageConverter,
+            move || crate::tools_extra::image_converter_tool(theme),
+        ))
+        .child(when(
+            move || active.get() == ActiveTool::ImageStudio,
+            move || crate::tools_extra::image_batch_studio_tool(theme),
+        ))
+        .child(when(
+            move || active.get() == ActiveTool::DirectoryIndexer,
+            move || crate::tools_extra::directory_indexer_tool(theme),
+        ))
+        .child(when(
+            move || active.get() == ActiveTool::MetadataViewer,
+            move || crate::tools_extra::metadata_viewer_tool(theme),
+        ))
+        .child(when(
+            move || active.get() == ActiveTool::SystemAndVideo,
+            move || crate::tools_extra::system_and_video_tools(theme),
+        )),
+    )
 }
 
 fn qr_code_tool(t: ShareXTheme) -> impl IntoElement {
