@@ -1,0 +1,644 @@
+//! Application settings Integration page, ported from `app_settings/integration.rs`, `startup.rs`, and
+//! `integration.rs` (#2009). Reuses `sharex-app`'s XDG, launchd, and Linux file manager modules directly.
+
+use std::path::{Path, PathBuf};
+
+use nsh_core::prelude::*;
+use sharex_l10n::{main as m, tr};
+use sharex_nsh_ui::{ActionVariant, ShareXTheme, action_button, card, section_heading, setting_toggle_row};
+
+use crate::{settings_task::hint_text, store_settings::headless};
+
+pub use startup_impl::{StartupState, StartupTarget, SILENT_ARGUMENT};
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[path = "../../sharex-app/src/sys/startup/launchd.rs"]
+pub mod launchd;
+#[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
+#[path = "../../sharex-app/src/sys/startup/xdg.rs"]
+pub mod xdg;
+
+pub mod startup {
+    pub use super::StartupState;
+    pub use super::startup_impl::{appimage_variables, own_appimage, set, state};
+}
+
+mod startup_impl {
+    use std::ffi::OsString;
+    use std::path::{Path, PathBuf};
+
+    pub const SILENT_ARGUMENT: &str = "-silent";
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum StartupState {
+        Disabled,
+        DisabledByUser,
+        Enabled,
+        #[allow(dead_code)]
+        DisabledByPolicy,
+        #[allow(dead_code)]
+        EnabledByPolicy,
+    }
+
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub struct StartupTarget {
+        pub path: PathBuf,
+        pub case_insensitive: bool,
+    }
+
+    impl StartupTarget {
+        pub fn matches(&self, program: &Path) -> bool {
+            if self.case_insensitive {
+                program.to_string_lossy().to_lowercase() == self.path.to_string_lossy().to_lowercase()
+            } else {
+                program == self.path
+            }
+        }
+
+        pub fn current() -> std::io::Result<Self> {
+            let (appimage, appdir) = appimage_variables();
+            let current = std::env::current_exe();
+            let own = current.as_ref().ok().and_then(|exe| own_appimage(appimage, appdir, exe));
+            let path = match own {
+                Some(appimage) => appimage,
+                None => match sharex_core::paths::launcher_path() {
+                    Some(launcher) => launcher,
+                    None => current?,
+                },
+            };
+            Ok(Self { path, case_insensitive: cfg!(windows) })
+        }
+    }
+
+    pub fn appimage_variables() -> (Option<OsString>, Option<OsString>) {
+        if cfg!(all(unix, not(target_os = "macos"))) {
+            (std::env::var_os("APPIMAGE"), std::env::var_os("APPDIR"))
+        } else {
+            (None, None)
+        }
+    }
+
+    pub fn own_appimage(appimage: Option<OsString>, appdir: Option<OsString>, exe: &Path) -> Option<PathBuf> {
+        let appimage = PathBuf::from(appimage?);
+        let appdir = PathBuf::from(appdir?);
+        if !appimage.is_absolute() || !appdir.is_absolute() {
+            return None;
+        }
+        let appdir = appdir.canonicalize().ok()?;
+        appdir.parent()?;
+        let inside = exe.canonicalize().ok()?.starts_with(&appdir);
+        (inside && appimage.metadata().ok()?.is_file()).then_some(appimage)
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    fn sandboxed() -> bool {
+        Path::new("/.flatpak-info").exists() || std::env::var_os("SNAP").is_some_and(|s| !s.is_empty())
+    }
+
+    pub fn state() -> Result<StartupState, String> {
+        let target = StartupTarget::current().map_err(|e| e.to_string())?;
+        #[cfg(target_os = "macos")]
+        {
+            let folder = super::launchd::folder().ok_or("no home folder")?;
+            Ok(super::launchd::state_in(&folder, &target))
+        }
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            if sandboxed() {
+                return Err("starting with the system is not available in a Flatpak or Snap sandbox yet".into());
+            }
+            let folder = super::xdg::folder().ok_or("no configuration folder")?;
+            Ok(super::xdg::state_in(&folder, &target))
+        }
+        #[cfg(windows)]
+        {
+            windows_startup_state(&target)
+        }
+    }
+
+    pub fn set(enable: bool) -> Result<(), String> {
+        let target = StartupTarget::current().map_err(|e| e.to_string())?;
+        #[cfg(target_os = "macos")]
+        {
+            let folder = super::launchd::folder().ok_or("no home folder")?;
+            super::launchd::set_in(&folder, &target, enable).map_err(|e| e.to_string())
+        }
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            if sandboxed() {
+                return Err("starting with the system is not available in a Flatpak or Snap sandbox yet".into());
+            }
+            let folder = super::xdg::folder().ok_or("no configuration folder")?;
+            super::xdg::set_in(&folder, &target, enable).map_err(|e| e.to_string())
+        }
+        #[cfg(windows)]
+        {
+            windows_startup_set(&target, enable)
+        }
+    }
+
+    #[cfg(windows)]
+    fn windows_startup_state(target: &StartupTarget) -> Result<StartupState, String> {
+        let out = std::process::Command::new("reg")
+            .args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "ShareX"])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Ok(StartupState::Disabled);
+        }
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let cmd = stdout.lines().find_map(|l| l.split("REG_SZ").nth(1)).map(str::trim).unwrap_or_default();
+        let exe = cmd.trim_start_matches('"').split('"').next().unwrap_or_default();
+        if target.matches(Path::new(exe)) { Ok(StartupState::Enabled) } else { Ok(StartupState::Disabled) }
+    }
+
+    #[cfg(windows)]
+    fn windows_startup_set(target: &StartupTarget, enable: bool) -> Result<(), String> {
+        let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+        if enable {
+            let val = format!("\"{}\" {SILENT_ARGUMENT}", target.path.display());
+            let out = std::process::Command::new("reg")
+                .args(["add", key, "/v", "ShareX", "/t", "REG_SZ", "/d", &val, "/f"])
+                .output()
+                .map_err(|e| e.to_string())?;
+            if !out.status.success() {
+                return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
+            }
+        } else {
+            let _ = std::process::Command::new("reg").args(["delete", key, "/v", "ShareX", "/f"]).output();
+        }
+        Ok(())
+    }
+}
+
+use crate::settings_file_manager as file_manager;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Browser {
+    Chrome,
+    Firefox,
+}
+
+impl Browser {
+    fn store_url(self) -> &'static str {
+        match self {
+            Browser::Chrome => "https://chrome.google.com/webstore/detail/sharex/nlkoigbdolhchiicbonbihbphgamnaoc",
+            Browser::Firefox => "https://addons.mozilla.org/en-US/firefox/addon/sharex/",
+        }
+    }
+
+    fn host_name(self) -> &'static str {
+        match self {
+            Browser::Chrome => "com.getsharex.sharex",
+            Browser::Firefox => "ShareX",
+        }
+    }
+
+    fn asset(self) -> &'static str {
+        match self {
+            Browser::Chrome => include_str!("../../sharex-native-messaging-host/assets/host-manifest-chrome.json"),
+            Browser::Firefox => include_str!("../../sharex-native-messaging-host/assets/host-manifest-firefox.json"),
+        }
+    }
+}
+
+fn startup_section_title() -> &'static str {
+    if cfg!(windows) { tr(m::ApplicationSettingsWindow_Windows) } else { tr(m::ApplicationSettingsWindow_System) }
+}
+
+fn startup_default_label() -> &'static str {
+    if cfg!(windows) { tr(m::ApplicationSettingsForm_cbStartWithWindows_Text) } else { tr(m::StartScreen_RunAtLogin) }
+}
+
+#[derive(Clone, PartialEq)]
+struct StartupUi {
+    checked: bool,
+    enabled: bool,
+    label: String,
+}
+
+fn read_startup_ui(checked_before: bool) -> StartupUi {
+    if headless() {
+        return StartupUi { checked: false, enabled: false, label: startup_default_label().to_owned() };
+    }
+    match startup::state() {
+        Err(_) => StartupUi { checked: checked_before, enabled: false, label: startup_default_label().to_owned() },
+        Ok(state) => {
+            let checked = matches!(state, startup::StartupState::Enabled | startup::StartupState::EnabledByPolicy);
+            let (enabled, label) = match state {
+                startup::StartupState::DisabledByUser if cfg!(windows) => {
+                    (false, tr(m::ApplicationSettingsForm_cbStartWithWindows_DisabledByUser_Text).to_owned())
+                }
+                startup::StartupState::DisabledByUser => (false, tr(m::ApplicationSettingsWindow_StartupDisabledInSystemSettings).to_owned()),
+                startup::StartupState::DisabledByPolicy => (false, tr(m::ApplicationSettingsForm_cbStartWithWindows_DisabledByPolicy_Text).to_owned()),
+                startup::StartupState::EnabledByPolicy => (false, tr(m::ApplicationSettingsForm_cbStartWithWindows_EnabledByPolicy_Text).to_owned()),
+                startup::StartupState::Enabled | startup::StartupState::Disabled => (true, startup_default_label().to_owned()),
+            };
+            StartupUi { checked, enabled, label }
+        }
+    }
+}
+
+fn native_messaging_targets(browser: Browser) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let Some(home) = dirs::home_dir() else { return (Vec::new(), Vec::new()) };
+    let file = format!("{}.json", browser.host_name());
+    if cfg!(target_os = "macos") {
+        let support = home.join("Library/Application Support");
+        match browser {
+            Browser::Chrome => {
+                let folders = ["Google/Chrome", "Chromium", "BraveSoftware/Brave-Browser", "Microsoft Edge"];
+                let all: Vec<PathBuf> = folders.iter().map(|f| support.join(f).join("NativeMessagingHosts").join(&file)).collect();
+                let targets: Vec<PathBuf> = folders.iter().map(|f| support.join(f)).filter(|d| d.is_dir()).map(|d| d.join("NativeMessagingHosts").join(&file)).collect();
+                (all, targets)
+            }
+            Browser::Firefox => {
+                let m = support.join("Mozilla/NativeMessagingHosts").join(&file);
+                let targets = if support.join("Firefox").is_dir() { vec![m.clone()] } else { Vec::new() };
+                (vec![m], targets)
+            }
+        }
+    } else {
+        match browser {
+            Browser::Chrome => {
+                let cfg = home.join(".config");
+                let folders = ["google-chrome", "chromium", "BraveSoftware/Brave-Browser", "microsoft-edge"];
+                let all: Vec<PathBuf> = folders.iter().map(|f| cfg.join(f).join("NativeMessagingHosts").join(&file)).collect();
+                let targets: Vec<PathBuf> = folders.iter().enumerate().filter(|(i, f)| *i == 0 || cfg.join(f).is_dir()).map(|(_, f)| cfg.join(f).join("NativeMessagingHosts").join(&file)).collect();
+                (all, targets)
+            }
+            Browser::Firefox => {
+                let m = home.join(".mozilla/native-messaging-hosts").join(&file);
+                (vec![m.clone()], vec![m])
+            }
+        }
+    }
+}
+
+fn current_nm_host() -> Result<PathBuf, String> {
+    let (appimage, appdir) = startup::appimage_variables();
+    let is_appimage = std::env::current_exe().ok().and_then(|exe| startup::own_appimage(appimage, appdir, &exe)).is_some();
+    if is_appimage {
+        return Err("Browser extension support is not available when ShareX runs as an AppImage.".into());
+    }
+    if Path::new("/.flatpak-info").exists() || std::env::var_os("SNAP").is_some_and(|s| !s.is_empty()) {
+        return Err("Browser extension support is not available in a Flatpak or Snap sandbox.".into());
+    }
+    let exe = sharex_core::paths::effective_executable_path().ok_or("the path of the program is not known")?;
+    let host = exe.with_file_name(format!("sharex-native-messaging-host{}", std::env::consts::EXE_SUFFIX));
+    if !host.is_file() {
+        return Err(format!("File not found: {}", host.display()));
+    }
+    Ok(host)
+}
+
+fn manifest_points_at(manifest: &Path, browser: Browser, host: &Path) -> bool {
+    if !std::fs::symlink_metadata(manifest).is_ok_and(|m| m.is_file()) {
+        return false;
+    }
+    let Ok(text) = std::fs::read_to_string(manifest) else { return false };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else { return false };
+    value["name"] == browser.host_name() && value["path"].as_str().is_some_and(|p| Path::new(p) == host)
+}
+
+fn browser_enabled(browser: Browser) -> bool {
+    if headless() {
+        return false;
+    }
+    if cfg!(windows) {
+        return windows_browser_enabled(browser);
+    }
+    let Ok(host) = current_nm_host() else { return false };
+    let (_, targets) = native_messaging_targets(browser);
+    !targets.is_empty() && targets.iter().all(|m| manifest_points_at(m, browser, &host))
+}
+
+fn set_browser(browser: Browser, on: bool) -> Result<(), String> {
+    if headless() {
+        return Ok(());
+    }
+    if cfg!(windows) {
+        return windows_set_browser(browser, on);
+    }
+    let host = match current_nm_host() {
+        Ok(h) => h,
+        Err(_) if !on => PathBuf::new(),
+        Err(e) => return Err(e),
+    };
+    let (all, targets) = native_messaging_targets(browser);
+    let mut errors = Vec::new();
+    let mut not_removed = Vec::new();
+    for m in all {
+        if std::fs::symlink_metadata(&m).is_ok_and(|meta| meta.is_file())
+            && let Err(e) = std::fs::remove_file(&m)
+        {
+            errors.push(format!("Removing {} failed: {e}", m.display()));
+            not_removed.push(m);
+        }
+    }
+    if on && targets.is_empty() {
+        let msg = match browser {
+            Browser::Chrome => tr(m::IntegrationHelpers_ChromeNotFound),
+            Browser::Firefox => tr(m::IntegrationHelpers_FirefoxNotFound),
+        };
+        errors.insert(0, msg.to_owned());
+    } else if on {
+        let mut manifest: serde_json::Value = serde_json::from_str(browser.asset()).expect("manifest asset");
+        manifest["path"] = serde_json::Value::String(host.to_string_lossy().into_owned());
+        let mut contents = serde_json::to_string_pretty(&manifest).expect("manifest json");
+        contents.push('\n');
+        for m in targets.iter().filter(|m| !not_removed.contains(m)) {
+            if let Some(parent) = m.parent()
+                && let Err(e) = std::fs::create_dir_all(parent)
+            {
+                errors.push(format!("Writing {} failed: {e}", m.display()));
+                continue;
+            }
+            if let Err(e) = std::fs::write(m, &contents) {
+                errors.push(format!("Writing {} failed: {e}", m.display()));
+            }
+        }
+    }
+    if errors.is_empty() { Ok(()) } else { Err(errors.join("\n")) }
+}
+
+#[cfg(windows)]
+fn browser_reg_key(browser: Browser) -> &'static str {
+    match browser {
+        Browser::Chrome => r"HKCU\SOFTWARE\Google\Chrome\NativeMessagingHosts\com.getsharex.sharex",
+        Browser::Firefox => r"HKCU\SOFTWARE\Mozilla\NativeMessagingHosts\ShareX",
+    }
+}
+
+#[cfg(windows)]
+fn browser_manifest_path(browser: Browser) -> Option<PathBuf> {
+    let exe = sharex_core::paths::effective_executable_path()?;
+    let name = match browser {
+        Browser::Chrome => "host-manifest-chrome.json",
+        Browser::Firefox => "host-manifest-firefox.json",
+    };
+    Some(exe.with_file_name(name))
+}
+
+#[cfg(not(windows))]
+fn windows_browser_enabled(_: Browser) -> bool {
+    false
+}
+
+#[cfg(windows)]
+fn windows_browser_enabled(browser: Browser) -> bool {
+    let Some(manifest) = browser_manifest_path(browser) else { return false };
+    let Ok(out) = std::process::Command::new("reg").args(["query", browser_reg_key(browser), "/ve"]).output() else {
+        return false;
+    };
+    out.status.success() && String::from_utf8_lossy(&out.stdout).contains(&*manifest.to_string_lossy()) && manifest.is_file()
+}
+
+#[cfg(not(windows))]
+fn windows_set_browser(_: Browser, _: bool) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(windows)]
+fn windows_set_browser(browser: Browser, on: bool) -> Result<(), String> {
+    let key = browser_reg_key(browser);
+    let _ = std::process::Command::new("reg").args(["delete", key, "/f"]).output();
+    if on && let Some(manifest) = browser_manifest_path(browser) {
+        let out = std::process::Command::new("reg")
+            .args(["add", key, "/ve", "/t", "REG_SZ", "/d", &manifest.to_string_lossy(), "/f"])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn fm_homes() -> Option<file_manager::Homes> {
+    Some(file_manager::Homes { data: dirs::data_dir()?, config: dirs::config_dir()? })
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn fm_labels() -> file_manager::Labels {
+    file_manager::Labels {
+        upload: tr(m::IntegrationHelpers_UploadWithShareX).to_owned(),
+        edit_image: tr(m::IntegrationHelpers_EditWithShareX).to_owned(),
+    }
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn fm_exe() -> Result<PathBuf, String> {
+    if Path::new("/.flatpak-info").exists() {
+        return Err("File manager entries are not available in a Flatpak sandbox.".into());
+    }
+    let (appimage, appdir) = startup::appimage_variables();
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(app) = startup::own_appimage(appimage, appdir, &exe)
+    {
+        return Ok(app);
+    }
+    if let Some(launcher) = sharex_core::paths::launcher_path() {
+        return Ok(launcher);
+    }
+    std::env::current_exe().map_err(|e| e.to_string())
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn fm_enabled(action: file_manager::Action) -> bool {
+    if headless() {
+        return false;
+    }
+    let (Some(homes), Ok(exe)) = (fm_homes(), fm_exe()) else { return false };
+    file_manager::is_on(&homes, &exe, action)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn fm_set(action: file_manager::Action, on: bool) -> Result<(), String> {
+    if headless() {
+        return Ok(());
+    }
+    let homes = fm_homes().ok_or("No data or config folder found.")?;
+    let exe = match fm_exe() {
+        Ok(exe) => exe,
+        Err(_) if !on => PathBuf::new(),
+        Err(e) => return Err(e),
+    };
+    file_manager::set(&homes, &exe, &fm_labels(), action, on, &file_manager::Detect::system())
+}
+
+#[cfg(windows)]
+fn windows_shell_keys(menu: usize) -> Vec<(&'static str, &'static str, String)> {
+    let exe = sharex_core::paths::effective_executable_path().map(|p| format!("\"{}\"", p.display())).unwrap_or_default();
+    match menu {
+        0 => vec![
+            (r"HKCU\Software\Classes\*\shell\ShareX", tr(m::IntegrationHelpers_UploadWithShareX), format!("{exe} \"%1\"")),
+            (r"HKCU\Software\Classes\Directory\shell\ShareX", tr(m::IntegrationHelpers_UploadWithShareX), format!("{exe} \"%1\"")),
+        ],
+        1 => vec![(r"HKCU\Software\Classes\SystemFileAssociations\image\shell\ShareXImageEditor", tr(m::IntegrationHelpers_EditWithShareX), format!("{exe} -ImageEditor \"%1\""))],
+        _ => vec![(r"HKCU\Software\Classes\SystemFileAssociations\image\shell\ShareXPhotoEditor", tr(m::IntegrationHelpers_EditWithShareXPhotoEditor), format!("{exe} -PhotoEditor \"%1\""))],
+    }
+}
+
+#[cfg(windows)]
+fn windows_shell_enabled(menu: usize) -> bool {
+    if headless() {
+        return false;
+    }
+    windows_shell_keys(menu).iter().all(|(key, _, cmd)| {
+        let cmd_key = format!(r"{key}\command");
+        std::process::Command::new("reg").args(["query", &cmd_key, "/ve"]).output().is_ok_and(|o| {
+            o.status.success() && String::from_utf8_lossy(&o.stdout).contains(cmd.as_str())
+        })
+    })
+}
+
+#[cfg(windows)]
+fn windows_shell_set(menu: usize, on: bool) {
+    if headless() {
+        return;
+    }
+    for (key, desc, cmd) in windows_shell_keys(menu) {
+        let _ = std::process::Command::new("reg").args(["delete", key, "/f"]).output();
+        if on {
+            let _ = std::process::Command::new("reg").args(["add", key, "/ve", "/t", "REG_SZ", "/d", desc, "/f"]).output();
+            let cmd_key = format!(r"{key}\command");
+            let _ = std::process::Command::new("reg").args(["add", &cmd_key, "/ve", "/t", "REG_SZ", "/d", &cmd, "/f"]).output();
+        }
+    }
+}
+
+/// The Integration settings page.
+pub(crate) fn integration_page(t: ShareXTheme) -> View {
+    let error = signal(String::new());
+    let startup_ui = signal(read_startup_ui(false));
+    let chrome_on = signal(browser_enabled(Browser::Chrome));
+    let firefox_on = signal(browser_enabled(Browser::Firefox));
+
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut startup_card = card(t).child(section_heading(t, startup_section_title())).child(
+        view()
+            .opacity(move || if startup_ui.get().enabled || headless() { 1.0_f32 } else { 0.45_f32 })
+            .child(setting_toggle_row(
+                t,
+                startup_ui.get_untracked().label,
+                move || startup_ui.get().checked,
+                move |on| {
+                    error.set(String::new());
+                    let now = startup_ui.get_untracked();
+                    if !now.enabled {
+                        return;
+                    }
+                    if !headless()
+                        && let Err(e) = startup::set(on)
+                    {
+                        error.set(e);
+                    }
+                    if headless() {
+                        startup_ui.update(|u| u.checked = on);
+                    } else {
+                        startup_ui.set(read_startup_ui(now.checked));
+                    }
+                },
+            )),
+    );
+
+    #[cfg(windows)]
+    {
+        let win_upload = signal(windows_shell_enabled(0));
+        let win_image = signal(windows_shell_enabled(1));
+        let win_photo = signal(windows_shell_enabled(2));
+        startup_card = startup_card
+            .child(setting_toggle_row(t, tr(m::ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu), move || win_upload.get(), move |on| {
+                win_upload.set(on);
+                windows_shell_set(0, on);
+            }))
+            .child(setting_toggle_row(t, tr(m::ApplicationSettingsWindow_ShowEditWithShareXButtonInWindowsExplorerContextMenu), move || win_image.get(), move |on| {
+                win_image.set(on);
+                windows_shell_set(1, on);
+            }))
+            .child(setting_toggle_row(t, tr(m::ApplicationSettingsWindow_ShowEditWithShareXPhotoEditorButtonInWindowsExplorerContextMenu), move || win_photo.get(), move |on| {
+                win_photo.set(on);
+                windows_shell_set(2, on);
+            }));
+    }
+
+    let browser_card = move |title: sharex_l10n::Key, enable_key: sharex_l10n::Key, install_key: sharex_l10n::Key, state: Signal<bool>, browser: Browser| {
+        card(t)
+            .child(section_heading(t, tr(title)))
+            .child(setting_toggle_row(t, tr(enable_key), move || state.get(), move |on| {
+                error.set(String::new());
+                state.set(on);
+                if let Err(e) = set_browser(browser, on) {
+                    error.set(e);
+                    if on {
+                        state.set(false);
+                    }
+                }
+            }))
+            .child(
+                view()
+                    .flex_row()
+                    .child(action_button(t, tr(install_key), ActionVariant::Secondary, move || {
+                        if state.get_untracked() && !headless() {
+                            sharex_core::shell::open_url(browser.store_url());
+                        }
+                    }))
+                    .opacity(move || if state.get() { 1.0_f32 } else { 0.45_f32 }),
+            )
+    };
+
+    let mut page = view()
+        .gap_4()
+        .child(section_heading(t, tr(m::ApplicationSettingsWindow_Integration)))
+        .child(startup_card)
+        .child(browser_card(
+            m::ApplicationSettingsWindow_ChromeExtension,
+            m::ApplicationSettingsWindow_EnableChromeExtensionSupport,
+            m::ApplicationSettingsWindow_InstallShareXChromeExtension,
+            chrome_on,
+            Browser::Chrome,
+        ))
+        .child(browser_card(
+            m::ApplicationSettingsWindow_FirefoxAddon,
+            m::ApplicationSettingsWindow_EnableFirefoxAddonSupport,
+            m::ApplicationSettingsWindow_InstallShareXFirefoxAddon,
+            firefox_on,
+            Browser::Firefox,
+        ));
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let labels = fm_labels();
+        let fm_upload = signal(fm_enabled(file_manager::Action::Upload));
+        let fm_edit = signal(fm_enabled(file_manager::Action::EditImage));
+        page = page.child(
+            card(t)
+                .child(section_heading(t, tr(m::ApplicationSettingsWindow_FileManagers)))
+                .child(setting_toggle_row(t, labels.upload, move || fm_upload.get(), move |on| {
+                    error.set(String::new());
+                    fm_upload.set(on);
+                    if let Err(e) = fm_set(file_manager::Action::Upload, on) {
+                        error.set(e);
+                        if on {
+                            fm_upload.set(false);
+                        }
+                    }
+                }))
+                .child(setting_toggle_row(t, labels.edit_image, move || fm_edit.get(), move |on| {
+                    error.set(String::new());
+                    fm_edit.set(on);
+                    if let Err(e) = fm_set(file_manager::Action::EditImage, on) {
+                        error.set(e);
+                        if on {
+                            fm_edit.set(false);
+                        }
+                    }
+                })),
+        );
+    }
+
+    page.child(when(move || !error.get().is_empty(), move || {
+        card(t).child(hint_text(t, move || error.get()))
+    }))
+}

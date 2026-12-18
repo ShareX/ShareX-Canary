@@ -8,7 +8,11 @@ mod capture_service;
 mod code_menu;
 mod desktop_integration;
 mod settings_app;
+mod settings_backup;
+mod settings_clipboard_formats;
+mod settings_file_manager;
 mod settings_hotkeys;
+mod settings_integration;
 mod settings_task;
 mod settings_task_lists;
 mod settings_task_pages;
@@ -35,6 +39,7 @@ pub fn App() -> impl IntoElement {
     let headless = cfg!(test) || std::env::var_os("SHAREX_NSH_HEADLESS").is_some();
     let state = store::AppStore::with_history(!headless);
     if !headless {
+        settings_app::apply_saved(state.theme);
         desktop_integration::install(state);
     }
 

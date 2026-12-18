@@ -39,7 +39,7 @@ fn category_name(c: HotkeyCategory) -> &'static str {
 }
 
 /// Whether this platform can run a job (`menus::job_offered` in the GPUI app).
-fn job_offered(job: HotkeyType) -> bool {
+pub(crate) fn job_offered(job: HotkeyType) -> bool {
     match job {
         HotkeyType::BorderlessWindow | HotkeyType::ActiveWindowBorderless => {
             sharex_tools::borderless_window::available()

@@ -12,7 +12,7 @@ use sharex_core::{
 
 use crate::{capture_service, store::AppStore};
 
-fn headless() -> bool {
+pub(crate) fn headless() -> bool {
     std::env::var_os("SHAREX_NSH_HEADLESS").is_some()
 }
 
