@@ -21,6 +21,7 @@ nsh-core = { git = "https://github.com/ShareX/nsh", rev = "89a0071aec72e2562aead
 nsh-base = { git = "https://github.com/ShareX/nsh", rev = "89a0071aec72e2562aead6f2f0f016213e860558", default-features = false }
 nsh-engine = { git = "https://github.com/ShareX/nsh", rev = "89a0071aec72e2562aead6f2f0f016213e860558", default-features = false, features = ["shader"] }
 nsh-testing = { git = "https://github.com/ShareX/nsh", rev = "89a0071aec72e2562aead6f2f0f016213e860558", default-features = false }
+nsh-updater = { git = "https://github.com/ShareX/nsh", rev = "89a0071aec72e2562aead6f2f0f016213e860558" }
 nsh-platform-linux = { git = "https://github.com/ShareX/nsh", rev = "89a0071aec72e2562aead6f2f0f016213e860558", default-features = false, features = ["shader", "svg", "webp", "sound", "layer-shell"] }
 nsh-platform-macos = { git = "https://github.com/ShareX/nsh", rev = "89a0071aec72e2562aead6f2f0f016213e860558", default-features = false, features = ["shader", "svg"] }
 nsh-platform-windows = { git = "https://github.com/ShareX/nsh", rev = "89a0071aec72e2562aead6f2f0f016213e860558", default-features = false, features = ["shader", "svg"] }

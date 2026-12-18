@@ -16,7 +16,7 @@ use sharex_nsh_ui::ShareXTheme;
 use std::cell::RefCell;
 use std::sync::Arc;
 
-use crate::{capture_service, tools_views::ActiveTool};
+use crate::{capture_service, tools_views::ActiveTool, updater_service};
 
 /// Active flyout panel anchored beside ShareX's left navigation panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,6 +88,9 @@ pub struct AppStore {
     pub text_dest: Signal<String>,
     pub file_dest: Signal<String>,
     pub shortener_dest: Signal<String>,
+    pub update_status: Signal<String>,
+    pub available_update: Stored<RefCell<Option<nsh_updater::Available>>>,
+    pub update_ready_version: Signal<Option<String>>,
 }
 
 impl AppStore {
@@ -153,6 +156,9 @@ impl AppStore {
             text_dest: signal(dt.text_destination.clone()),
             file_dest: signal(dt.file_destination.clone()),
             shortener_dest: signal(dt.url_shortener_destination.clone()),
+            update_status: signal("Up to date (nsh-updater · ShareX/ShareX-Canary)".to_owned()),
+            available_update: stored(RefCell::new(None)),
+            update_ready_version: signal(None),
         }
     }
 
@@ -494,5 +500,63 @@ impl AppStore {
         self.restart_fx_active.set(true);
         self.status_line
             .set("Playing Optical Aperture & Prism Shutter restart FX preview".to_owned());
+    }
+
+    pub fn check_updates(&self) {
+        if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+            self.update_status
+                .set("Up to date (headless test mode)".to_owned());
+            return;
+        }
+        self.update_status
+            .set("Checking ShareX/ShareX-Canary releases...".to_owned());
+        match updater_service::check_for_update() {
+            Ok(Some(avail)) => {
+                let ver = avail.version.clone();
+                self.available_update.with(|cell| {
+                    *cell.borrow_mut() = Some(avail);
+                });
+                self.update_ready_version.set(Some(ver.clone()));
+                self.update_status
+                    .set(format!("Update v{ver} available via nsh-updater"));
+            }
+            Ok(None) => {
+                self.available_update.with(|cell| {
+                    *cell.borrow_mut() = None;
+                });
+                self.update_ready_version.set(None);
+                self.update_status
+                    .set(format!("ShareX v{} is up to date.", env!("CARGO_PKG_VERSION")));
+            }
+            Err(err) => {
+                self.update_status
+                    .set(format!("Update check failed: {err}"));
+            }
+        }
+    }
+
+    pub fn install_and_restart_update(&self) {
+        let avail = self.available_update.with(|cell| cell.borrow().clone());
+        let Some(avail) = avail else { return };
+        self.update_status
+            .set(format!("Downloading & installing v{}...", avail.version));
+        match updater_service::download_and_install(&avail) {
+            Ok(true) => {
+                self.about_open.set(false);
+                self.restart_fx_active.set(true);
+                self.status_line
+                    .set(format!("Installed v{} — restarting via NSH...", avail.version));
+                nsh_core::element::desktop::restart();
+            }
+            Ok(false) => {
+                self.update_status.set(format!(
+                    "Unpackaged run — download v{} from {}",
+                    avail.version, avail.url
+                ));
+            }
+            Err(err) => {
+                self.update_status.set(format!("Update install failed: {err}"));
+            }
+        }
     }
 }

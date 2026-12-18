@@ -728,6 +728,33 @@ pub(crate) fn about_dialog(store: AppStore) -> impl IntoElement {
                                 .text_size(px(15.0))
                                 .text_color(move || t.text_secondary()),
                         )
+                        .child(
+                            text(move || store.update_status.get())
+                                .text_size(px(12.0))
+                                .text_color(move || t.text_secondary()),
+                        )
+                        .child(action_button(
+                            t,
+                            "Check for Updates",
+                            ActionVariant::Secondary,
+                            move || store.check_updates(),
+                        ))
+                        .child(when(
+                            move || store.update_ready_version.get().is_some(),
+                            move || {
+                                action_button(
+                                    t,
+                                    move || {
+                                        format!(
+                                            "Install & Restart ({})",
+                                            store.update_ready_version.get().unwrap_or_default()
+                                        )
+                                    },
+                                    ActionVariant::Primary,
+                                    move || store.install_and_restart_update(),
+                                )
+                            },
+                        ))
                         .child(action_button(
                             t,
                             tr(m::AboutWindow_PreviewUpdateEffect),
