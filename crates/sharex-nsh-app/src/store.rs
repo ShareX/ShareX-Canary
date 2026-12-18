@@ -2,37 +2,59 @@
 
 use nsh_core::{element::ImageSrc, prelude::*};
 use sharex_capture::Screenshot;
+use sharex_core::{AfterCaptureTasks, AfterUploadTasks, TaskViewMode};
 use sharex_nsh_region::{RegionBackdrop, RegionSelection};
+use sharex_nsh_ui::ShareXTheme;
 
 use crate::capture_service;
 
-/// Primary sidebar sections in the ShareX-Canary NSH shell.
+/// Active flyout panel anchored beside ShareX's left navigation panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Section {
+pub enum FlyoutPanel {
     Capture,
-    History,
+    Upload,
+    Workflows,
     Tools,
-    Settings,
+    AfterCaptureTasks,
+    AfterUploadTasks,
+    Destinations,
 }
 
-/// One captured item shown in the virtualized History list.
+/// Active right-hand view in the main window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MainView {
+    Tasks,
+    History,
+    ApplicationSettings,
+    TaskSettings,
+    HotkeySettings,
+    DestinationSettings,
+    CustomUploaderSettings,
+    Stats,
+    Debug,
+}
+
+/// One captured item shown in the Task List / Thumbnail Grid / History view.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CaptureEntry {
     pub id: u64,
     pub label: String,
     pub dimensions: String,
+    pub status: String,
     pub path: Option<String>,
 }
 
 /// Single owner of ShareX-Canary's UI state.
 #[derive(Clone, Copy)]
 pub struct AppStore {
-    pub section: Signal<Section>,
+    pub theme: ShareXTheme,
+    pub active_flyout: Signal<Option<FlyoutPanel>>,
+    pub main_view: Signal<MainView>,
+    pub view_mode: Signal<TaskViewMode>,
     pub entries: Signal<Vec<CaptureEntry>>,
     pub next_id: Signal<u64>,
-    pub copy_to_clipboard: Signal<bool>,
-    pub save_to_file: Signal<bool>,
-    pub auto_upload: Signal<bool>,
+    pub after_capture: Signal<AfterCaptureTasks>,
+    pub after_upload: Signal<AfterUploadTasks>,
     pub status_line: Signal<String>,
     pub about_open: Signal<bool>,
     pub region_open: Signal<bool>,
@@ -52,18 +74,23 @@ impl AppStore {
                     id: next,
                     label: item.file_name,
                     dimensions: item.kind,
+                    status: "Done".to_owned(),
                     path: (!item.file_path.is_empty()).then_some(item.file_path),
                 });
                 next += 1;
             }
         }
         Self {
-            section: signal(Section::Capture),
+            theme: ShareXTheme::new(true),
+            active_flyout: signal(None),
+            main_view: signal(MainView::Tasks),
+            view_mode: signal(TaskViewMode::ListView),
             entries: signal(initial),
             next_id: signal(next),
-            copy_to_clipboard: signal(true),
-            save_to_file: signal(true),
-            auto_upload: signal(false),
+            after_capture: signal(
+                AfterCaptureTasks::CopyImageToClipboard | AfterCaptureTasks::SaveImageToFile,
+            ),
+            after_upload: signal(AfterUploadTasks::CopyURLToClipboard),
             status_line: signal("Ready — ShareX Canary on Native Shell".to_owned()),
             about_open: signal(false),
             region_open: signal(false),
@@ -72,6 +99,39 @@ impl AppStore {
             restart_fx_active: signal(false),
             pending_screenshot: stored(None),
         }
+    }
+
+    pub fn toggle_flyout(&self, panel: FlyoutPanel) {
+        if self.active_flyout.get_untracked() == Some(panel) {
+            self.active_flyout.set(None);
+        } else {
+            self.active_flyout.set(Some(panel));
+        }
+    }
+
+    pub fn open_view(&self, view: MainView) {
+        self.active_flyout.set(None);
+        self.main_view.set(view);
+    }
+
+    pub fn toggle_after_capture(&self, flag: AfterCaptureTasks) {
+        let mut current = self.after_capture.get_untracked();
+        current.toggle(flag);
+        self.after_capture.set(current);
+    }
+
+    pub fn toggle_after_upload(&self, flag: AfterUploadTasks) {
+        let mut current = self.after_upload.get_untracked();
+        current.toggle(flag);
+        self.after_upload.set(current);
+    }
+
+    pub fn toggle_view_mode(&self) {
+        let next = match self.view_mode.get_untracked() {
+            TaskViewMode::ListView => TaskViewMode::ThumbnailView,
+            TaskViewMode::ThumbnailView => TaskViewMode::ListView,
+        };
+        self.view_mode.set(next);
     }
 
     pub fn entry_count(&self) -> usize {
@@ -87,8 +147,10 @@ impl AppStore {
     }
 
     pub fn trigger_fullscreen_capture(&self) {
-        let copy = self.copy_to_clipboard.get_untracked();
-        let save = self.save_to_file.get_untracked();
+        self.active_flyout.set(None);
+        let flags = self.after_capture.get_untracked();
+        let copy = flags.contains(AfterCaptureTasks::CopyImageToClipboard);
+        let save = flags.contains(AfterCaptureTasks::SaveImageToFile);
 
         let headless = std::env::var_os("SHAREX_NSH_HEADLESS").is_some();
         let desktop_shot = if headless {
@@ -110,11 +172,13 @@ impl AppStore {
                         self.next_id.set(id + 1);
                         let entry = CaptureEntry {
                             id,
-                            label: file_name.clone(),
+                            label: file_name,
                             dimensions: format!("{w}×{h}"),
+                            status: "Done".to_owned(),
                             path: path.as_ref().map(|p| p.to_string_lossy().into_owned()),
                         };
                         self.entries.update(|list| list.insert(0, entry));
+                        self.main_view.set(MainView::Tasks);
                         self.status_line.set(match path {
                             Some(p) => format!("Saved {w}×{h} → {}", p.display()),
                             None => format!("Captured {w}×{h} to clipboard"),
@@ -126,16 +190,17 @@ impl AppStore {
                 }
             }
             Err(_) => {
-                // Headless / sandboxed test environment fallback
                 let id = self.next_id.get_untracked();
                 self.next_id.set(id + 1);
                 let entry = CaptureEntry {
                     id,
                     label: format!("Fullscreen Capture #{id}"),
                     dimensions: "Primary Monitor".to_owned(),
+                    status: "Done".to_owned(),
                     path: None,
                 };
                 self.entries.update(|list| list.insert(0, entry));
+                self.main_view.set(MainView::Tasks);
                 self.status_line.set(format!(
                     "Captured fullscreen #{id} (clipboard={copy}, file={save})"
                 ));
@@ -144,7 +209,10 @@ impl AppStore {
     }
 
     pub fn open_region_capture(&self) {
-        if let Ok(shot) = capture_service::capture_desktop() {
+        self.active_flyout.set(None);
+        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+            && let Ok(shot) = capture_service::capture_desktop()
+        {
             let w = shot.image.width();
             let h = shot.image.height();
             let scale = shot
@@ -175,8 +243,9 @@ impl AppStore {
             .region_backdrop
             .with(|b| b.as_ref().map(|bg| bg.scale).unwrap_or(1.0));
         let rect = sel.to_pixel_rect(scale);
-        let copy = self.copy_to_clipboard.get_untracked();
-        let save = self.save_to_file.get_untracked();
+        let flags = self.after_capture.get_untracked();
+        let copy = flags.contains(AfterCaptureTasks::CopyImageToClipboard);
+        let save = flags.contains(AfterCaptureTasks::SaveImageToFile);
 
         if let Some(cropped) = self
             .pending_screenshot
@@ -195,9 +264,11 @@ impl AppStore {
                     id,
                     label: file_name,
                     dimensions: format!("{w}×{h}"),
+                    status: "Done".to_owned(),
                     path: path.as_ref().map(|p| p.to_string_lossy().into_owned()),
                 };
                 self.entries.update(|list| list.insert(0, entry));
+                self.main_view.set(MainView::Tasks);
                 self.status_line.set(match path {
                     Some(p) => format!("Saved region {w}×{h} → {}", p.display()),
                     None => format!("Copied region {w}×{h} to clipboard"),
@@ -213,16 +284,28 @@ impl AppStore {
             id,
             label: format!("Region Capture #{id}"),
             dimensions: format!("{}×{} at ({}, {})", rect.width, rect.height, rect.x, rect.y),
+            status: "Done".to_owned(),
             path: None,
         };
         self.entries.update(|list| list.insert(0, entry));
+        self.main_view.set(MainView::Tasks);
         self.status_line
             .set(format!("Captured region {}×{}", rect.width, rect.height));
         self.pending_screenshot.replace(None);
     }
 
+    pub fn open_screenshots_folder(&self) {
+        self.active_flyout.set(None);
+        let dir = capture_service::screenshots_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        #[cfg(target_os = "linux")]
+        let _ = std::process::Command::new("xdg-open").arg(&dir).spawn();
+        self.status_line.set(format!("Opened {}", dir.display()));
+    }
+
     pub fn trigger_restart_fx_preview(&self) {
         self.about_open.set(false);
+        self.active_flyout.set(None);
         self.restart_fx_active.set(true);
         self.status_line
             .set("Playing Optical Aperture & Prism Shutter restart FX preview".to_owned());

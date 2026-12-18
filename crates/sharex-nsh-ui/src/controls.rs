@@ -1,7 +1,9 @@
-//! Styled controls built on `nsh-base` and semantic `theme()` tokens.
+//! Styled ShareX controls built on `nsh-base` and exact `ShareXTheme` (`sharex-theme::Palette`).
 
-use nsh_base::{button, switch, theme};
+use nsh_base::{button, switch};
 use nsh_core::prelude::*;
+
+use crate::ShareXTheme;
 
 /// Visual emphasis for [`action_button`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -11,122 +13,271 @@ pub enum ActionVariant {
     Ghost,
 }
 
-/// Standard styled action button wrapping `nsh_base::button`.
+/// Standard ShareX action button wrapping `nsh_base::button`.
 pub fn action_button(
+    t: ShareXTheme,
     label: impl IntoReactive<SharedString> + 'static,
     variant: ActionVariant,
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
-    let bg = move || match variant {
-        ActionVariant::Primary => theme().primary,
-        ActionVariant::Secondary => theme().secondary,
-        ActionVariant::Ghost => Hsla::transparent_black().into(),
-    };
-    let fg = move || match variant {
-        ActionVariant::Primary => theme().primary_foreground,
-        ActionVariant::Secondary => theme().secondary_foreground,
-        ActionVariant::Ghost => theme().foreground,
-    };
-
     button()
         .on_press(on_press)
         .flex_row()
         .items_center()
         .justify_center()
         .gap_2()
-        .px_4()
-        .py_2()
-        .rounded(move || theme().radius)
-        .bg(bg)
+        .h(px(32.0))
+        .px_3()
+        .rounded(px(4.0))
+        .bg(move || match variant {
+            ActionVariant::Primary => t.accent(),
+            ActionVariant::Secondary => t.control_bg(),
+            ActionVariant::Ghost => Hsla::transparent_black(),
+        })
         .border_1()
         .border_color(move || match variant {
-            ActionVariant::Secondary => theme().border,
-            _ => Hsla::transparent_black().into(),
+            ActionVariant::Primary => t.accent_border(),
+            ActionVariant::Secondary => t.control_border(),
+            ActionVariant::Ghost => Hsla::transparent_black(),
         })
-        .active(|s| s.opacity(0.75))
+        .active(|s| s.opacity(0.78))
         .disabled_style(|s| s.opacity(0.45))
-        .child(text(label).text_color(fg))
+        .child(
+            text(label)
+                .text_size(px(13.0))
+                .text_color(move || match variant {
+                    ActionVariant::Primary => t.accent_fg(),
+                    _ => t.text(),
+                }),
+        )
 }
 
-/// Sidebar navigation button with active indicator.
+/// Compact icon+label button for the 38px ShareX title/header bar.
+pub fn header_button(
+    t: ShareXTheme,
+    icon_key: &'static str,
+    label: impl IntoReactive<SharedString> + 'static,
+    active: impl Fn() -> bool + Copy + 'static,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
+    button()
+        .on_press(on_press)
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .h(px(28.0))
+        .px_2()
+        .rounded(px(4.0))
+        .bg(move || {
+            if active() {
+                t.control_bg_hover()
+            } else {
+                Hsla::transparent_black()
+            }
+        })
+        .border_1()
+        .border_color(move || {
+            if active() {
+                t.control_border()
+            } else {
+                Hsla::transparent_black()
+            }
+        })
+        .active(|s| s.opacity(0.75))
+        .child(view().text_color(move || t.text()).child(crate::icon(icon_key, 14.0)))
+        .child(
+            text(label)
+                .text_size(px(12.0))
+                .text_color(move || t.text()),
+        )
+}
+
+/// ShareX Main Window left navigation item (matches `MainWindow.axaml` nav rows).
 pub fn nav_item(
+    t: ShareXTheme,
     label: impl IntoReactive<SharedString> + 'static,
     icon_key: &'static str,
+    has_submenu: bool,
     selected: impl Fn() -> bool + Copy + 'static,
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
     button()
         .on_press(on_press)
         .w_full()
+        .h(px(32.0))
         .flex_row()
         .items_center()
-        .gap_3()
+        .justify_between()
         .px_3()
-        .py_2()
-        .rounded(move || theme().radius)
+        .rounded(px(4.0))
         .bg(move || {
             if selected() {
-                theme().accent
+                t.control_bg_hover()
             } else {
-                Hsla::transparent_black().into()
+                Hsla::transparent_black()
+            }
+        })
+        .border_1()
+        .border_color(move || {
+            if selected() {
+                t.control_border()
+            } else {
+                Hsla::transparent_black()
             }
         })
         .active(|s| s.opacity(0.8))
         .child(
             view()
-                .text_color(move || {
-                    if selected() {
-                        theme().accent_foreground
-                    } else {
-                        theme().muted_foreground
-                    }
-                })
-                .child(crate::icon(icon_key, 16.0)),
+                .flex_row()
+                .items_center()
+                .gap_3()
+                .child(
+                    view()
+                        .text_color(move || if selected() { t.accent() } else { t.text_secondary() })
+                        .child(crate::icon(icon_key, 15.0)),
+                )
+                .child(
+                    text(label)
+                        .text_size(px(13.0))
+                        .text_color(move || t.text()),
+                ),
         )
-        .child(text(label).text_color(move || {
-            if selected() {
-                theme().accent_foreground
-            } else {
-                theme().foreground
-            }
-        }))
+        .child(when(
+            move || has_submenu,
+            move || {
+                view()
+                    .text_color(move || t.text_secondary())
+                    .child(crate::icon(sharex_icons::app::CHEVRON_RIGHT, 12.0))
+            },
+        ))
 }
 
-/// Surface card container for grouped controls and status summaries.
-pub fn card() -> View {
+/// Thin horizontal separator matching ShareX's navigation groups.
+pub fn nav_separator(t: ShareXTheme) -> impl IntoElement {
+    view()
+        .w_full()
+        .h(px(1.0))
+        .my_1()
+        .bg(move || t.separator())
+}
+
+/// Clickable flyout/submenu item row with icon and optional keyboard shortcut hint.
+pub fn flyout_item(
+    t: ShareXTheme,
+    label: impl IntoReactive<SharedString> + 'static,
+    icon_key: &'static str,
+    shortcut: Option<&'static str>,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
+    button()
+        .on_press(on_press)
+        .w_full()
+        .h(px(30.0))
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .px_3()
+        .rounded(px(4.0))
+        .bg(Hsla::transparent_black())
+        .active(|s| s.opacity(0.78))
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .child(view().text_color(move || t.text_secondary()).child(crate::icon(icon_key, 14.0)))
+                .child(text(label).text_size(px(13.0)).text_color(move || t.text())),
+        )
+        .child(when(
+            move || shortcut.is_some(),
+            move || {
+                text(shortcut.unwrap_or_default())
+                    .text_size(px(11.0))
+                    .text_color(move || t.text_secondary())
+            },
+        ))
+}
+
+/// Checkable task flag row (used in After capture tasks & After upload tasks flyouts).
+pub fn check_item(
+    t: ShareXTheme,
+    label: impl IntoReactive<SharedString> + 'static,
+    checked: impl Fn() -> bool + Copy + 'static,
+    on_toggle: impl Fn() + 'static,
+) -> impl IntoElement {
+    button()
+        .on_press(on_toggle)
+        .w_full()
+        .h(px(30.0))
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .px_3()
+        .rounded(px(4.0))
+        .bg(move || {
+            if checked() {
+                t.control_bg()
+            } else {
+                Hsla::transparent_black()
+            }
+        })
+        .active(|s| s.opacity(0.8))
+        .child(
+            view()
+                .size(px(15.0))
+                .rounded(px(3.0))
+                .border_1()
+                .border_color(move || if checked() { t.accent() } else { t.control_border() })
+                .bg(move || if checked() { t.accent() } else { Hsla::transparent_black() })
+                .items_center()
+                .justify_center()
+                .child(when(checked, move || {
+                    view()
+                        .text_color(move || t.accent_fg())
+                        .child(crate::icon(sharex_icons::app::CHECK, 10.0))
+                })),
+        )
+        .child(text(label).text_size(px(13.0)).text_color(move || t.text()))
+}
+
+/// Surface card container styled with ShareX panel/border tokens.
+pub fn card(t: ShareXTheme) -> View {
     view()
         .p_4()
         .gap_3()
-        .rounded(move || theme().radius)
-        .bg(move || theme().card)
+        .rounded(px(6.0))
+        .bg(move || t.bg_panel())
         .border_1()
-        .border_color(move || theme().border)
+        .border_color(move || t.border())
 }
 
-/// Section heading inside a page or settings panel.
-pub fn section_heading(title: impl IntoReactive<SharedString> + 'static) -> impl IntoElement {
+/// Section heading inside a page or panel.
+pub fn section_heading(t: ShareXTheme, title: impl IntoReactive<SharedString> + 'static) -> impl IntoElement {
     text(title)
         .text_size(px(15.0))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(move || theme().foreground)
+        .text_color(move || t.text())
 }
 
 /// Compact pill badge for channel/status indicators.
-pub fn status_badge(label: impl IntoReactive<SharedString> + 'static) -> impl IntoElement {
+pub fn status_badge(t: ShareXTheme, label: impl IntoReactive<SharedString> + 'static) -> impl IntoElement {
     view()
         .px_2()
         .py_1()
-        .rounded(move || theme().radius)
-        .bg(move || theme().muted)
+        .rounded(px(4.0))
+        .bg(move || t.control_bg())
+        .border_1()
+        .border_color(move || t.control_border())
         .child(
             text(label)
-                .text_size(px(12.0))
-                .text_color(move || theme().muted_foreground),
+                .text_size(px(11.0))
+                .text_color(move || t.text_secondary()),
         )
 }
 
 /// Labeled toggle row backed by `nsh_base::switch`.
 pub fn setting_switch_row(
+    t: ShareXTheme,
     title: impl IntoReactive<SharedString> + 'static,
     subtitle: impl IntoReactive<SharedString> + 'static,
     checked: impl Fn() -> bool + Copy + 'static,
@@ -142,11 +293,11 @@ pub fn setting_switch_row(
             view()
                 .flex_1()
                 .gap_1()
-                .child(text(title).text_color(move || theme().foreground))
+                .child(text(title).text_size(px(13.0)).text_color(move || t.text()))
                 .child(
                     text(subtitle)
                         .text_size(px(12.0))
-                        .text_color(move || theme().muted_foreground),
+                        .text_color(move || t.text_secondary()),
                 ),
         )
         .child(
@@ -159,16 +310,16 @@ pub fn setting_switch_row(
                 .p(px(2.0))
                 .bg(move || {
                     if checked() {
-                        theme().primary
+                        t.accent()
                     } else {
-                        theme().input
+                        t.control_border()
                     }
                 })
                 .child(
                     view()
                         .size(px(18.0))
                         .rounded(px(9.0))
-                        .bg(move || theme().background),
+                        .bg(move || t.bg_main()),
                 ),
         )
 }

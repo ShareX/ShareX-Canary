@@ -1,7 +1,7 @@
-//! Semantic theme bridge and motion tokens for ShareX-Canary on NSH.
+//! Exact ShareX theme bridge (`sharex-theme::Palette`) and motion tokens for Native Shell.
 
-use nsh_core::{color::hsla, prelude::Hsla};
-use sharex_theme::Rgba8;
+use nsh_core::{color::hsla, prelude::*};
+use sharex_theme::{Palette, Rgba8, ThemeKind};
 
 /// Converts `sharex-theme`'s [`Rgba8`] into NSH's [`Hsla`] color type.
 pub trait Rgba8Ext {
@@ -37,6 +37,98 @@ impl Rgba8Ext for Rgba8 {
     }
 }
 
+/// Reactive ShareX theme signal (`Dark` / `Light` + `sharex_theme::Palette`).
+#[derive(Clone, Copy)]
+pub struct ShareXTheme {
+    pub dark: Signal<bool>,
+}
+
+impl ShareXTheme {
+    pub fn new(dark: bool) -> Self {
+        Self { dark: signal(dark) }
+    }
+
+    pub fn toggle(&self) {
+        self.dark.set(!self.dark.get_untracked());
+    }
+
+    pub fn kind(&self) -> ThemeKind {
+        if self.dark.get() {
+            ThemeKind::Dark
+        } else {
+            ThemeKind::Light
+        }
+    }
+
+    pub fn palette(&self) -> Palette {
+        Palette::get(self.kind())
+    }
+
+    pub fn bg_main(&self) -> Hsla {
+        self.palette().background_main.to_hsla()
+    }
+
+    pub fn bg_panel(&self) -> Hsla {
+        self.palette().background_panel.to_hsla()
+    }
+
+    pub fn bg_popup(&self) -> Hsla {
+        self.palette().background_popup.to_hsla()
+    }
+
+    pub fn bg_toolbar(&self) -> Hsla {
+        self.palette().background_toolbar.to_hsla()
+    }
+
+    pub fn control_bg(&self) -> Hsla {
+        self.palette().control_background.to_hsla()
+    }
+
+    pub fn control_bg_hover(&self) -> Hsla {
+        self.palette().control_background_hover.to_hsla()
+    }
+
+    pub fn control_border(&self) -> Hsla {
+        self.palette().control_border.to_hsla()
+    }
+
+    pub fn border(&self) -> Hsla {
+        self.palette().border.to_hsla()
+    }
+
+    pub fn separator(&self) -> Hsla {
+        self.palette().separator.to_hsla()
+    }
+
+    pub fn text(&self) -> Hsla {
+        self.palette().text.to_hsla()
+    }
+
+    pub fn text_secondary(&self) -> Hsla {
+        self.palette().text_secondary.to_hsla()
+    }
+
+    pub fn accent(&self) -> Hsla {
+        self.palette().accent.to_hsla()
+    }
+
+    pub fn accent_fg(&self) -> Hsla {
+        self.palette().accent_foreground.to_hsla()
+    }
+
+    pub fn accent_border(&self) -> Hsla {
+        self.palette().accent_border.to_hsla()
+    }
+
+    pub fn link(&self) -> Hsla {
+        self.palette().link.to_hsla()
+    }
+
+    pub fn status_success(&self) -> Hsla {
+        self.palette().status_success.to_hsla()
+    }
+}
+
 /// Centralized motion constants for ShareX-Canary controls and overlays.
 pub struct MotionTokens;
 
@@ -58,5 +150,10 @@ mod tests {
         let hsla = sharex_theme::DEFAULT_ACCENT.to_hsla();
         assert!((hsla.a - 1.0).abs() < 1e-5);
         assert!(hsla.s > 0.8);
+    }
+
+    #[test]
+    fn dark_and_light_palettes_differ() {
+        assert_ne!(Palette::dark().background_main, Palette::light().background_main);
     }
 }
