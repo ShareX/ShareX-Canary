@@ -30,6 +30,7 @@ sharex-nsh-ui = { path = "crates/sharex-nsh-ui" }
 sharex-nsh-region = { path = "crates/sharex-nsh-region" }
 sharex-nsh-editor = { path = "crates/sharex-nsh-editor" }
 sharex-nsh-history = { path = "crates/sharex-nsh-history" }
+sharex-nsh-photo-editor = { path = "crates/sharex-nsh-photo-editor" }
 sharex-nsh-app = { path = "crates/sharex-nsh-app" }
 sharex-theme = { path = "crates/sharex-theme" }
 sharex-icons = { path = "crates/sharex-icons" }

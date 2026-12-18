@@ -9321,9 +9321,11 @@ dependencies = [
  "sharex-l10n",
  "sharex-nsh-editor",
  "sharex-nsh-history",
+ "sharex-nsh-photo-editor",
  "sharex-nsh-region",
  "sharex-nsh-ui",
  "sharex-theme",
+ "sharex-tools",
 ]
 
 [[package]]
@@ -9349,6 +9351,17 @@ dependencies = [
  "sharex-icons",
  "sharex-l10n",
  "sharex-nsh-ui",
+]
+
+[[package]]
+name = "sharex-nsh-photo-editor"
+version = "0.4.0"
+dependencies = [
+ "image",
+ "nsh-base",
+ "nsh-core",
+ "sharex-nsh-ui",
+ "sharex-photo-editor",
 ]
 
 [[package]]
