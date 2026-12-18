@@ -151,6 +151,24 @@ pub fn history_panel(
         )
 }
 
+/// Renders the ShareX History Stats summary backed by `sharex_history::stats::output_stats`.
+pub fn stats_panel(theme: ShareXTheme, items: Signal<Vec<HistoryItem>>) -> impl IntoElement {
+    let summary = computed(move || items.with(|all| sharex_history::stats::output_stats(all)));
+    view()
+        .flex_1()
+        .gap_3()
+        .child(section_heading(theme, "History Statistics"))
+        .child(
+            card(theme).flex_1().child(
+                scroll().flex_1().child(
+                    text(move || summary.get())
+                        .text_size(px(13.0))
+                        .text_color(move || theme.text()),
+                ),
+            ),
+        )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -444,12 +444,27 @@ fn workspace(store: AppStore) -> impl IntoElement {
             move || settings_page(store),
         ))
         .child(when(
-            move || {
-                !matches!(
-                    store.main_view.get(),
-                    MainView::Tasks | MainView::History | MainView::ApplicationSettings
-                )
-            },
+            move || store.main_view.get() == MainView::TaskSettings,
+            move || crate::settings_views::task_settings_view(store),
+        ))
+        .child(when(
+            move || store.main_view.get() == MainView::HotkeySettings,
+            move || crate::settings_views::hotkey_settings_view(store),
+        ))
+        .child(when(
+            move || store.main_view.get() == MainView::DestinationSettings,
+            move || crate::settings_views::destination_settings_view(store),
+        ))
+        .child(when(
+            move || store.main_view.get() == MainView::Stats,
+            move || sharex_nsh_history::stats_panel(store.theme, store.history_items),
+        ))
+        .child(when(
+            move || store.main_view.get() == MainView::Debug,
+            move || crate::settings_views::debug_view(store),
+        ))
+        .child(when(
+            move || store.main_view.get() == MainView::CustomUploaderSettings,
             move || secondary_view_placeholder(store),
         ))
 }

@@ -4,7 +4,10 @@ use image::RgbaImage;
 use nsh_core::{element::ImageSrc, prelude::*};
 use sharex_annotate::EditorTool;
 use sharex_capture::Screenshot;
-use sharex_core::{AfterCaptureTasks, AfterUploadTasks, TaskViewMode};
+use sharex_core::{
+    AfterCaptureTasks, AfterUploadTasks, HotkeyType, TaskViewMode,
+    settings::{ApplicationConfig, HotkeySettings, HotkeysConfig},
+};
 use sharex_history::HistoryItem;
 use sharex_nsh_editor::EditorSession;
 use sharex_nsh_region::{RegionBackdrop, RegionSelection};
@@ -73,6 +76,11 @@ pub struct AppStore {
     pub editor_session: Stored<RefCell<Option<EditorSession>>>,
     pub editor_rendered: Signal<Option<(ImageSrc, u32, u32)>>,
     pub editor_tool: Signal<EditorTool>,
+    pub hotkeys: Signal<Vec<HotkeySettings>>,
+    pub image_dest: Signal<String>,
+    pub text_dest: Signal<String>,
+    pub file_dest: Signal<String>,
+    pub shortener_dest: Signal<String>,
 }
 
 impl AppStore {
@@ -93,6 +101,20 @@ impl AppStore {
                 next += 1;
             }
         }
+        let (app_cfg, hk_cfg) = if load_db {
+            let dir = capture_service::history_db_path()
+                .parent()
+                .map(|p| p.to_path_buf())
+                .unwrap_or_else(|| std::path::PathBuf::from("."));
+            let app: ApplicationConfig =
+                sharex_core::settings::load(&dir.join("ApplicationConfig.json"), None);
+            let hk: HotkeysConfig =
+                sharex_core::settings::load(&dir.join("HotkeysConfig.json"), None);
+            (app, hk)
+        } else {
+            (ApplicationConfig::default(), HotkeysConfig::default())
+        };
+        let dt = &app_cfg.default_task_settings;
         Self {
             theme: ShareXTheme::new(true),
             active_flyout: signal(None),
@@ -101,10 +123,8 @@ impl AppStore {
             entries: signal(initial),
             history_items: signal(db_items),
             next_id: signal(next),
-            after_capture: signal(
-                AfterCaptureTasks::CopyImageToClipboard | AfterCaptureTasks::SaveImageToFile,
-            ),
-            after_upload: signal(AfterUploadTasks::CopyURLToClipboard),
+            after_capture: signal(dt.after_capture_job),
+            after_upload: signal(dt.after_upload_job),
             status_line: signal("Ready — ShareX Canary on Native Shell".to_owned()),
             about_open: signal(false),
             region_open: signal(false),
@@ -116,6 +136,11 @@ impl AppStore {
             editor_session: stored(RefCell::new(None)),
             editor_rendered: signal(None),
             editor_tool: signal(EditorTool::Rectangle),
+            hotkeys: signal(hk_cfg.hotkeys),
+            image_dest: signal(dt.image_destination.clone()),
+            text_dest: signal(dt.text_destination.clone()),
+            file_dest: signal(dt.file_destination.clone()),
+            shortener_dest: signal(dt.url_shortener_destination.clone()),
         }
     }
 
@@ -136,12 +161,48 @@ impl AppStore {
         let mut current = self.after_capture.get_untracked();
         current.toggle(flag);
         self.after_capture.set(current);
+        self.persist_config();
     }
 
     pub fn toggle_after_upload(&self, flag: AfterUploadTasks) {
         let mut current = self.after_upload.get_untracked();
         current.toggle(flag);
         self.after_upload.set(current);
+        self.persist_config();
+    }
+
+    pub fn persist_config(&self) {
+        if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+            return;
+        }
+        if let Some(dir) = capture_service::history_db_path().parent() {
+            let _ = std::fs::create_dir_all(dir);
+            let path = dir.join("ApplicationConfig.json");
+            let mut cfg: ApplicationConfig = sharex_core::settings::load(&path, None);
+            cfg.default_task_settings.after_capture_job = self.after_capture.get_untracked();
+            cfg.default_task_settings.after_upload_job = self.after_upload.get_untracked();
+            cfg.default_task_settings.image_destination = self.image_dest.get_untracked();
+            cfg.default_task_settings.text_destination = self.text_dest.get_untracked();
+            cfg.default_task_settings.file_destination = self.file_dest.get_untracked();
+            cfg.default_task_settings.url_shortener_destination = self.shortener_dest.get_untracked();
+            let _ = sharex_core::settings::save(&cfg, &path, None);
+        }
+    }
+
+    pub fn run_hotkey_job(&self, job: HotkeyType) {
+        match job {
+            HotkeyType::RectangleRegion | HotkeyType::RectangleTransparent => {
+                self.open_region_capture()
+            }
+            HotkeyType::PrintScreen | HotkeyType::ActiveMonitor => self.trigger_fullscreen_capture(),
+            HotkeyType::ImageEditor => self.open_editor_sample(),
+            HotkeyType::OpenHistory | HotkeyType::OpenImageHistory => self.open_view(MainView::History),
+            HotkeyType::OpenScreenshotsFolder => self.open_screenshots_folder(),
+            other => {
+                self.status_line
+                    .set(format!("Triggered job: {}", other.name()));
+            }
+        }
     }
 
     pub fn toggle_view_mode(&self) {

@@ -7,8 +7,8 @@ use nsh_core::{
     geometry::{Bounds, Points, bounds, point, px, size},
     prelude::*,
 };
-use sharex_annotate::{Editor, EditorOptions, EditorTool, Modifiers, Point as AnnotPoint};
-use sharex_nsh_ui::{ActionVariant, ShareXTheme, action_button};
+use sharex_annotate::{Editor, EditorOptions, EditorTool, Modifiers, Point as AnnotPoint, Rgba8};
+use sharex_nsh_ui::{ActionVariant, Rgba8Ext, ShareXTheme, action_button};
 use sharex_render::{EngineMeasure, Renderer};
 use std::cell::RefCell;
 
@@ -55,6 +55,15 @@ const TOOLBAR_TOOLS: &[(EditorTool, &str)] = &[
     (EditorTool::Crop, "Crop"),
 ];
 
+const SWATCH_COLORS: &[(&str, Rgba8)] = &[
+    ("Red", Rgba8::rgb(0xE81123)),
+    ("Blue", Rgba8::rgb(0x09AAFF)),
+    ("Green", Rgba8::rgb(0x16C60C)),
+    ("Yellow", Rgba8::rgb(0xFFF100)),
+    ("White", Rgba8::rgb(0xFFFFFF)),
+    ("Black", Rgba8::rgb(0x000000)),
+];
+
 /// Renders the ShareX Annotation Editor window when `open` is true.
 pub fn editor_window(
     theme: ShareXTheme,
@@ -67,6 +76,8 @@ pub fn editor_window(
 ) -> impl IntoElement {
     let viewport = signal((900.0f32, 600.0f32));
     let dragging = signal(false);
+    let stroke_width = signal(4.0f32);
+    let zoom = signal(1.0f32);
 
     let refresh = move || {
         let next = session.with(|cell| cell.borrow_mut().as_mut().map(EditorSession::render_src));
@@ -145,11 +156,80 @@ pub fn editor_window(
                     }
                 }));
 
+            let mut options_bar = view()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .px_3()
+                .py_1()
+                .bg(move || theme.bg_panel())
+                .border_b_1()
+                .border_color(move || theme.border())
+                .child(
+                    text("Color:")
+                        .text_size(px(12.0))
+                        .text_color(move || theme.text_secondary()),
+                );
+
+            for &(name, color) in SWATCH_COLORS {
+                options_bar = options_bar.child(
+                    nsh_base::button()
+                        .on_press(move || {
+                            session.with(|cell| {
+                                if let Some(s) = cell.borrow_mut().as_mut() {
+                                    s.editor.options.border_color = color;
+                                }
+                            });
+                        })
+                        .accessibility_label(name)
+                        .size(px(20.0))
+                        .rounded(px(4.0))
+                        .bg(color.to_hsla())
+                        .border_1()
+                        .border_color(move || theme.control_border()),
+                );
+            }
+
+            options_bar = options_bar
+                .child(
+                    text(move || format!("Stroke: {}px", stroke_width.get().round() as i32))
+                        .text_size(px(12.0))
+                        .text_color(move || theme.text_secondary()),
+                )
+                .child(action_button(theme, "-", ActionVariant::Ghost, move || {
+                    let next = (stroke_width.get_untracked() - 1.0).max(1.0);
+                    stroke_width.set(next);
+                    session.with(|cell| {
+                        if let Some(s) = cell.borrow_mut().as_mut() {
+                            s.editor.options.thickness = next.round() as i32;
+                        }
+                    });
+                }))
+                .child(action_button(theme, "+", ActionVariant::Ghost, move || {
+                    let next = (stroke_width.get_untracked() + 1.0).min(32.0);
+                    stroke_width.set(next);
+                    session.with(|cell| {
+                        if let Some(s) = cell.borrow_mut().as_mut() {
+                            s.editor.options.thickness = next.round() as i32;
+                        }
+                    });
+                }))
+                .child(view().flex_1())
+                .child(
+                    text(move || format!("Zoom: {}%", (zoom.get() * 100.0).round() as i32))
+                        .text_size(px(12.0))
+                        .text_color(move || theme.text_secondary()),
+                )
+                .child(action_button(theme, "100%", ActionVariant::Ghost, move || {
+                    zoom.set(1.0);
+                }));
+
             view()
                 .flex_1()
                 .flex_col()
                 .bg(move || theme.bg_main())
                 .child(toolbar)
+                .child(options_bar)
                 .child(
                     view()
                         .flex_1()
