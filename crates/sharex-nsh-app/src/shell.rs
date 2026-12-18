@@ -1,5 +1,6 @@
 //! ShareX Main Window layout, flyout menus, Start Screen, Task List, and About dialog on NSH.
 
+use nsh_base::button;
 use nsh_core::{
     color::hsla,
     desktop::WindowKind,
@@ -14,11 +15,18 @@ use sharex_core::{
 use sharex_icons::app as i;
 use sharex_l10n::{main as m, tr};
 use sharex_nsh_ui::{
-    ActionVariant, action_button, card, check_item, flyout_item, header_button, nav_item,
-    ShareXTheme, nav_separator, section_heading, setting_switch_row, status_badge,
+    ActionVariant, ShareXTheme, action_button, card, check_item, flyout_item, header_button,
+    nav_item, nav_separator, section_heading, setting_switch_row, status_badge,
 };
 
-use crate::store::{AppStore, FlyoutPanel, MainView};
+#[path = "flyout_controls.rs"]
+mod flyout_controls;
+
+use crate::store::{AppStore, CaptureSubmenu, FlyoutPanel, MainView};
+use crate::tools_views::ActiveTool;
+use flyout_controls::{
+    flyout_action, flyout_check_item, flyout_radio_item, flyout_submenu_row, tool_grid_cell,
+};
 
 /// Full ShareX Main Window: 38px title/toolbar header + left navigation panel + flyout drawer +
 /// right-hand workspace (Start Screen / Task List / History / Settings) + status bar.
@@ -116,13 +124,18 @@ fn sidebar(store: AppStore) -> impl IntoElement {
                     move || store.active_flyout.get() == Some(FlyoutPanel::Capture),
                     move || store.toggle_flyout(FlyoutPanel::Capture),
                 ))
-                .child(nav_item(
-                    t,
-                    tr(m::MainMenuBuilder_Upload),
-                    i::UPLOAD,
-                    true,
-                    move || store.active_flyout.get() == Some(FlyoutPanel::Upload),
-                    move || store.toggle_flyout(FlyoutPanel::Upload),
+                .child(when(
+                    move || !store.disable_upload.get(),
+                    move || {
+                        nav_item(
+                            t,
+                            tr(m::MainMenuBuilder_Upload),
+                            i::UPLOAD,
+                            true,
+                            move || store.active_flyout.get() == Some(FlyoutPanel::Upload),
+                            move || store.toggle_flyout(FlyoutPanel::Upload),
+                        )
+                    },
                 ))
                 .child(nav_item(
                     t,
@@ -150,21 +163,28 @@ fn sidebar(store: AppStore) -> impl IntoElement {
                     move || store.active_flyout.get() == Some(FlyoutPanel::AfterCaptureTasks),
                     move || store.toggle_flyout(FlyoutPanel::AfterCaptureTasks),
                 ))
-                .child(nav_item(
-                    t,
-                    tr(m::MainMenuBuilder_AfterUploadTasks),
-                    i::AFTER_UPLOAD_TASKS,
-                    true,
-                    move || store.active_flyout.get() == Some(FlyoutPanel::AfterUploadTasks),
-                    move || store.toggle_flyout(FlyoutPanel::AfterUploadTasks),
-                ))
-                .child(nav_item(
-                    t,
-                    tr(m::MainMenuBuilder_Destinations),
-                    i::DESTINATIONS,
-                    true,
-                    move || store.active_flyout.get() == Some(FlyoutPanel::Destinations),
-                    move || store.toggle_flyout(FlyoutPanel::Destinations),
+                .child(when(
+                    move || !store.disable_upload.get(),
+                    move || {
+                        view()
+                            .gap_1()
+                            .child(nav_item(
+                                t,
+                                tr(m::MainMenuBuilder_AfterUploadTasks),
+                                i::AFTER_UPLOAD_TASKS,
+                                true,
+                                move || store.active_flyout.get() == Some(FlyoutPanel::AfterUploadTasks),
+                                move || store.toggle_flyout(FlyoutPanel::AfterUploadTasks),
+                            ))
+                            .child(nav_item(
+                                t,
+                                tr(m::MainMenuBuilder_Destinations),
+                                i::DESTINATIONS,
+                                true,
+                                move || store.active_flyout.get() == Some(FlyoutPanel::Destinations),
+                                move || store.toggle_flyout(FlyoutPanel::Destinations),
+                            ))
+                    },
                 ))
                 // Group 3: Settings
                 .child(nav_separator(t))
@@ -245,15 +265,39 @@ fn sidebar(store: AppStore) -> impl IntoElement {
                     move || store.main_view.get() == MainView::Stats,
                     move || store.open_view(MainView::Stats),
                 ))
-                // Group 5: Debug, About
+                // Group 5: Debug, Donate, Follow ShareX, Discord, About
                 .child(nav_separator(t))
                 .child(nav_item(
                     t,
                     tr(m::MainMenuBuilder_Debug),
                     i::BUG,
+                    true,
+                    move || store.active_flyout.get() == Some(FlyoutPanel::Debug),
+                    move || store.toggle_flyout(FlyoutPanel::Debug),
+                ))
+                .child(nav_item(
+                    t,
+                    tr(m::MainMenuBuilder_Donate),
+                    i::HEART,
                     false,
-                    move || store.main_view.get() == MainView::Debug,
-                    move || store.open_view(MainView::Debug),
+                    || false,
+                    move || store.open_external_url("https://getsharex.com/donate"),
+                ))
+                .child(nav_item(
+                    t,
+                    tr(m::MainMenuBuilder_FollowShareX),
+                    i::FOLLOW,
+                    false,
+                    || false,
+                    move || store.open_external_url("https://x.com/ShareX"),
+                ))
+                .child(nav_item(
+                    t,
+                    tr(m::MainMenuBuilder_Discord),
+                    i::DISCORD,
+                    false,
+                    || false,
+                    move || store.open_external_url("https://discord.gg/ShareX"),
                 ))
                 .child(nav_item(
                     t,
@@ -272,7 +316,6 @@ fn sidebar(store: AppStore) -> impl IntoElement {
 fn flyout_drawer(store: AppStore) -> impl IntoElement {
     let t = store.theme;
     view()
-        .w(px(260.0))
         .p_3()
         .gap_2()
         .bg(move || t.bg_popup())
@@ -280,200 +323,754 @@ fn flyout_drawer(store: AppStore) -> impl IntoElement {
         .border_color(move || t.border())
         .child(when(
             move || store.active_flyout.get() == Some(FlyoutPanel::Capture),
-            move || {
-                view()
-                    .gap_1()
-                    .child(section_heading(t, tr(m::MainMenuBuilder_Capture)))
-                    .child(flyout_item(t, "Capture region", i::CAMERA, Some("Print"), move || {
-                        store.open_region_capture();
-                    }))
-                    .child(flyout_item(t, "Capture fullscreen", i::MONITOR, Some("Shift+Print"), move || {
-                        store.trigger_fullscreen_capture();
-                    }))
-                    .child(flyout_item(t, "Screen recording", i::CAMERA, None, move || {
-                        store.open_tool(crate::tools_views::ActiveTool::ScreenRecorder);
-                    }))
-                    .child(flyout_item(t, "Scrolling capture", i::CAMERA, None, move || {
-                        store.status_line.set("Scrolling capture (Wave 2)".to_owned());
-                        store.active_flyout.set(None);
-                    }))
-            },
-        ))
-        .child(when(
-            move || store.active_flyout.get() == Some(FlyoutPanel::AfterCaptureTasks),
-            move || {
-                view()
-                    .gap_1()
-                    .child(section_heading(t, tr(m::MainMenuBuilder_AfterCaptureTasks)))
-                    .child(check_item(
-                        t,
-                        "Copy image to clipboard",
-                        move || {
-                            store
-                                .after_capture
-                                .get()
-                                .contains(AfterCaptureTasks::CopyImageToClipboard)
-                        },
-                        move || {
-                            store.toggle_after_capture(AfterCaptureTasks::CopyImageToClipboard)
-                        },
-                    ))
-                    .child(check_item(
-                        t,
-                        "Save image to file",
-                        move || {
-                            store
-                                .after_capture
-                                .get()
-                                .contains(AfterCaptureTasks::SaveImageToFile)
-                        },
-                        move || store.toggle_after_capture(AfterCaptureTasks::SaveImageToFile),
-                    ))
-                    .child(check_item(
-                        t,
-                        "Open in image editor",
-                        move || {
-                            store
-                                .after_capture
-                                .get()
-                                .contains(AfterCaptureTasks::AnnotateImage)
-                        },
-                        move || store.toggle_after_capture(AfterCaptureTasks::AnnotateImage),
-                    ))
-                    .child(check_item(
-                        t,
-                        "Upload image to host",
-                        move || {
-                            store
-                                .after_capture
-                                .get()
-                                .contains(AfterCaptureTasks::UploadImageToHost)
-                        },
-                        move || {
-                            store.toggle_after_capture(AfterCaptureTasks::UploadImageToHost)
-                        },
-                    ))
-            },
-        ))
-        .child(when(
-            move || store.active_flyout.get() == Some(FlyoutPanel::AfterUploadTasks),
-            move || {
-                view()
-                    .gap_1()
-                    .child(section_heading(t, tr(m::MainMenuBuilder_AfterUploadTasks)))
-                    .child(check_item(
-                        t,
-                        "Copy URL to clipboard",
-                        move || {
-                            store
-                                .after_upload
-                                .get()
-                                .contains(AfterUploadTasks::CopyURLToClipboard)
-                        },
-                        move || store.toggle_after_upload(AfterUploadTasks::CopyURLToClipboard),
-                    ))
-                    .child(check_item(
-                        t,
-                        "Shorten URL",
-                        move || store.after_upload.get().contains(AfterUploadTasks::UseURLShortener),
-                        move || store.toggle_after_upload(AfterUploadTasks::UseURLShortener),
-                    ))
-                    .child(check_item(
-                        t,
-                        "Open URL",
-                        move || store.after_upload.get().contains(AfterUploadTasks::OpenURL),
-                        move || store.toggle_after_upload(AfterUploadTasks::OpenURL),
-                    ))
-            },
-        ))
-        .child(when(
-            move || store.active_flyout.get() == Some(FlyoutPanel::Tools),
-            move || {
-                view()
-                    .gap_1()
-                    .child(section_heading(t, tr(m::MainMenuBuilder_Tools)))
-                    .child(flyout_item(t, "Image editor", i::WRENCH, None, move || {
-                        store.open_editor_sample();
-                    }))
-                    .child(flyout_item(t, "Photo editor", i::WRENCH, None, move || {
-                        store.open_photo_editor();
-                    }))
-                    .child(flyout_item(t, "QR code", i::WRENCH, None, move || {
-                        store.open_tool(crate::tools_views::ActiveTool::QrCode);
-                    }))
-                    .child(flyout_item(t, "Hash checker", i::WRENCH, None, move || {
-                        store.open_tool(crate::tools_views::ActiveTool::HashChecker);
-                    }))
-                    .child(flyout_item(t, "Color picker", i::WRENCH, None, move || {
-                        store.open_tool(crate::tools_views::ActiveTool::ColorPicker);
-                    }))
-                    .child(flyout_item(t, "Clipboard viewer", i::WRENCH, None, move || {
-                        store.open_tool(crate::tools_views::ActiveTool::ClipboardViewer);
-                    }))
-                    .child(flyout_item(t, "OCR", i::WRENCH, None, move || {
-                        store.open_tool(crate::tools_views::ActiveTool::Ocr);
-                    }))
-                    .child(flyout_item(t, "Background remover", i::WRENCH, None, move || {
-                        store.open_tool(crate::tools_views::ActiveTool::BackgroundRemover);
-                    }))
-                    .child(flyout_item(t, "Image effects", i::WRENCH, None, move || {
-                        store.open_tool(crate::tools_views::ActiveTool::ImageEffects);
-                    }))
-                    .child(flyout_item(t, "Image resizer", i::WRENCH, None, move || {
-                        store.open_tool(crate::tools_views::ActiveTool::ImageResizer);
-                    }))
-                    .child(flyout_item(t, "Image converter", i::WRENCH, None, move || {
-                        store.open_tool(crate::tools_views::ActiveTool::ImageConverter);
-                    }))
-                    .child(flyout_item(t, "Image studio (Combine/Split/ICO)", i::WRENCH, None, move || {
-                        store.open_tool(crate::tools_views::ActiveTool::ImageStudio);
-                    }))
-                    .child(flyout_item(t, "Directory indexer", i::WRENCH, None, move || {
-                        store.open_tool(crate::tools_views::ActiveTool::DirectoryIndexer);
-                    }))
-                    .child(flyout_item(t, "Metadata viewer", i::WRENCH, None, move || {
-                        store.open_tool(crate::tools_views::ActiveTool::MetadataViewer);
-                    }))
-                    .child(flyout_item(t, "System, Monitor & Video tools", i::WRENCH, None, move || {
-                        store.open_tool(crate::tools_views::ActiveTool::SystemAndVideo);
-                    }))
-                    .child(flyout_item(t, tr(m::AboutWindow_PreviewUpdateEffect), i::INFO, None, move || {
-                        store.trigger_restart_fx_preview();
-                    }))
-            },
+            move || view().w(px(280.0)).flex_1().child(capture_flyout(store)),
         ))
         .child(when(
             move || store.active_flyout.get() == Some(FlyoutPanel::Upload),
-            move || {
-                view()
-                    .gap_1()
-                    .child(section_heading(t, tr(m::MainMenuBuilder_Upload)))
-                    .child(flyout_item(t, "Upload latest capture", i::UPLOAD, None, move || {
-                        crate::uploaders_views::upload_latest_capture(store);
-                    }))
-                    .child(flyout_item(t, "Upload clipboard text", i::UPLOAD, None, move || {
-                        crate::uploaders_views::upload_clipboard_text(store);
-                    }))
-                    .child(flyout_item(t, "Shorten clipboard URL", i::UPLOAD, None, move || {
-                        crate::uploaders_views::shorten_clipboard_url(store);
-                    }))
-                    .child(flyout_item(
-                        t,
-                        tr(m::MainMenuBuilder_CustomUploaderSettings),
-                        i::CUSTOM_UPLOADER_SETTINGS,
-                        None,
-                        move || store.open_view(MainView::CustomUploaderSettings),
-                    ))
-            },
+            move || view().w(px(280.0)).flex_1().child(upload_flyout(store)),
+        ))
+        .child(when(
+            move || store.active_flyout.get() == Some(FlyoutPanel::AfterCaptureTasks),
+            move || view().w(px(290.0)).flex_1().child(after_capture_flyout(store)),
+        ))
+        .child(when(
+            move || store.active_flyout.get() == Some(FlyoutPanel::AfterUploadTasks),
+            move || view().w(px(280.0)).flex_1().child(after_upload_flyout(store)),
+        ))
+        .child(when(
+            move || store.active_flyout.get() == Some(FlyoutPanel::Tools),
+            move || view().w(px(540.0)).flex_1().child(tools_flyout(store)),
         ))
         .child(when(
             move || store.active_flyout.get() == Some(FlyoutPanel::Workflows),
-            move || workflows_flyout(store),
+            move || view().w(px(280.0)).flex_1().child(workflows_flyout(store)),
         ))
         .child(when(
             move || store.active_flyout.get() == Some(FlyoutPanel::Destinations),
-            move || destinations_flyout(store),
+            move || view().w(px(280.0)).flex_1().child(destinations_flyout(store)),
         ))
+        .child(when(
+            move || store.active_flyout.get() == Some(FlyoutPanel::Debug),
+            move || view().w(px(280.0)).flex_1().child(debug_flyout(store)),
+        ))
+}
+
+fn toggle_capture_submenu(store: AppStore, sub: CaptureSubmenu) {
+    store.capture_submenu.update(|cur| {
+        *cur = if *cur == Some(sub) { None } else { Some(sub) };
+    });
+}
+
+/// `MainMenuBuilder.Capture`: every GPUI Capture item (Fullscreen, Window list, Monitor list,
+/// Region, Region Transparent, Last region, Screen recording/GIF, Scrolling capture, Auto capture,
+/// Show cursor, Screenshot delay).
+fn capture_flyout(store: AppStore) -> impl IntoElement {
+    let t = store.theme;
+    let delay_label = move || {
+        let formatted = sharex_core::locale::decimal_up_to(store.screenshot_delay.get(), 1);
+        tr(m::ScreenshotDelay0S).replace("{0}", &formatted)
+    };
+    let items = view()
+        .gap_1()
+        .child(flyout_action(
+            t,
+            tr(m::MainMenuBuilder_Fullscreen),
+            i::FULLSCREEN,
+            None,
+            true,
+            move || store.trigger_fullscreen_capture(),
+        ))
+        .child(flyout_submenu_row(
+            t,
+            tr(m::MainMenuBuilder_Window),
+            i::WINDOW,
+            move || store.capture_submenu.get() == Some(CaptureSubmenu::Window),
+            move || toggle_capture_submenu(store, CaptureSubmenu::Window),
+        ))
+        .child(when(
+            move || store.capture_submenu.get() == Some(CaptureSubmenu::Window),
+            move || capture_window_submenu(store),
+        ))
+        .child(flyout_submenu_row(
+            t,
+            tr(m::MainMenuBuilder_Monitor),
+            i::MONITOR,
+            move || store.capture_submenu.get() == Some(CaptureSubmenu::Monitor),
+            move || toggle_capture_submenu(store, CaptureSubmenu::Monitor),
+        ))
+        .child(when(
+            move || store.capture_submenu.get() == Some(CaptureSubmenu::Monitor),
+            move || capture_monitor_submenu(store),
+        ))
+        .child(flyout_action(
+            t,
+            tr(m::MainMenuBuilder_Region),
+            i::REGION,
+            None,
+            true,
+            move || store.open_region_capture(),
+        ))
+        .child(flyout_action(
+            t,
+            tr(m::MainMenuBuilder_RegionTransparent),
+            i::REGION_TRANSPARENT,
+            None,
+            false,
+            || {},
+        ))
+        .child(flyout_action(
+            t,
+            tr(m::MainMenuBuilder_LastRegion),
+            i::LAST_REGION,
+            None,
+            true,
+            move || store.capture_last_region(),
+        ))
+        .child(flyout_action(
+            t,
+            tr(m::MainMenuBuilder_ScreenRecording),
+            i::SCREEN_RECORDING,
+            None,
+            false,
+            || {},
+        ))
+        .child(flyout_action(
+            t,
+            tr(m::MainMenuBuilder_ScreenRecordingGif),
+            i::FILM,
+            None,
+            false,
+            || {},
+        ))
+        .child(flyout_action(
+            t,
+            tr(m::MainMenuBuilder_ScrollingCapture),
+            i::SCROLLING_CAPTURE,
+            None,
+            false,
+            || {},
+        ))
+        .child(flyout_action(
+            t,
+            tr(m::MainMenuBuilder_AutoCapture),
+            i::AUTO_CAPTURE,
+            None,
+            false,
+            || {},
+        ))
+        .child(nav_separator(t))
+        .child(flyout_check_item(
+            t,
+            tr(m::MainMenuBuilder_ShowCursor),
+            i::POINTER,
+            move || store.show_cursor.get(),
+            true,
+            move || store.toggle_show_cursor(),
+        ))
+        .child(flyout_submenu_row(
+            t,
+            delay_label,
+            i::TIMER,
+            move || store.capture_submenu.get() == Some(CaptureSubmenu::Delay),
+            move || toggle_capture_submenu(store, CaptureSubmenu::Delay),
+        ))
+        .child(when(
+            move || store.capture_submenu.get() == Some(CaptureSubmenu::Delay),
+            move || capture_delay_submenu(store),
+        ));
+    view()
+        .flex_1()
+        .gap_1()
+        .child(section_heading(t, tr(m::MainMenuBuilder_Capture)))
+        .child(scroll().flex_1().child(items))
+}
+
+fn capture_window_submenu(store: AppStore) -> impl IntoElement {
+    let t = store.theme;
+    let windows = if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+        Vec::new()
+    } else {
+        sharex_capture::visible_windows()
+    };
+    let mut list = view().gap_1().pl_3();
+    if windows.is_empty() {
+        return list.child(flyout_action(
+            t,
+            tr(m::MainMenuBuilder_NoWindowsFound),
+            i::WINDOW,
+            None,
+            false,
+            || {},
+        ));
+    }
+    for w in windows {
+        let title = if w.title.chars().count() > 50 {
+            format!("{}...", w.title.chars().take(50).collect::<String>())
+        } else {
+            w.title
+        };
+        let handle = w.handle;
+        list = list.child(flyout_action(t, title, i::WINDOW, None, true, move || {
+            store.capture_window(handle);
+        }));
+    }
+    list
+}
+
+fn capture_monitor_submenu(store: AppStore) -> impl IntoElement {
+    let t = store.theme;
+    let monitors = if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+        Vec::new()
+    } else {
+        sharex_capture::monitors().unwrap_or_default()
+    };
+    let mut list = view().gap_1().pl_3();
+    if monitors.is_empty() {
+        return list.child(flyout_action(
+            t,
+            format!("1. {}", tr(m::MainMenuBuilder_Monitor)),
+            i::MONITOR,
+            None,
+            true,
+            move || store.capture_monitor(0),
+        ));
+    }
+    for (index, mon) in monitors.iter().enumerate() {
+        let label = format!("{}. {}x{}", index + 1, mon.bounds.width, mon.bounds.height);
+        list = list.child(flyout_action(t, label, i::MONITOR, None, true, move || {
+            store.capture_monitor(index);
+        }));
+    }
+    list
+}
+
+fn capture_delay_submenu(store: AppStore) -> impl IntoElement {
+    let t = store.theme;
+    let mut list = view().gap_1().pl_3();
+    for d in 0..6 {
+        let icon_key = if d == 0 { i::TIMER_OFF } else { i::TIMER };
+        let label = tr(m::ScreenshotDelay0S).replace("{0}", &d.to_string());
+        list = list.child(flyout_radio_item(
+            t,
+            label,
+            Some(icon_key),
+            move || (store.screenshot_delay.get() - d as f64).abs() < 0.01,
+            move || store.set_screenshot_delay(d as f64),
+        ));
+    }
+    list.child(nav_separator(t)).child(flyout_check_item(
+        t,
+        tr(m::MainMenuBuilder_ScreenshotDelayJustOnce),
+        i::TIMER,
+        move || store.screenshot_delay_just_once.get(),
+        true,
+        move || store.toggle_screenshot_delay_just_once(),
+    ))
+}
+
+/// `MainMenuBuilder.Upload`: all 7 GPUI upload menu items.
+fn upload_flyout(store: AppStore) -> impl IntoElement {
+    let t = store.theme;
+    view()
+        .flex_1()
+        .gap_1()
+        .child(section_heading(t, tr(m::MainMenuBuilder_Upload)))
+        .child(
+            scroll()
+                .flex_1()
+                .child(
+                    view()
+                        .gap_1()
+                        .child(flyout_action(
+                            t,
+                            tr(m::MainMenuBuilder_UploadFile),
+                            i::FILE_UPLOAD,
+                            None,
+                            true,
+                            move || store.upload_file_dialog(),
+                        ))
+                        .child(flyout_action(
+                            t,
+                            tr(m::MainMenuBuilder_UploadFolder),
+                            i::FOLDER_UPLOAD,
+                            None,
+                            false,
+                            || {},
+                        ))
+                        .child(flyout_action(
+                            t,
+                            tr(m::MainMenuBuilder_UploadClipboard),
+                            i::UPLOAD_CLIPBOARD,
+                            None,
+                            true,
+                            move || crate::uploaders_views::upload_clipboard_text(store),
+                        ))
+                        .child(flyout_action(
+                            t,
+                            tr(m::MainMenuBuilder_UploadText),
+                            i::FILE_TEXT,
+                            None,
+                            false,
+                            || {},
+                        ))
+                        .child(flyout_action(
+                            t,
+                            tr(m::MainMenuBuilder_UploadUrl),
+                            i::LINK,
+                            None,
+                            false,
+                            || {},
+                        ))
+                        .child(flyout_action(
+                            t,
+                            tr(m::MainMenuBuilder_DragAndDropUpload),
+                            i::DRAG_DROP_UPLOAD,
+                            None,
+                            false,
+                            || {},
+                        ))
+                        .child(flyout_action(
+                            t,
+                            tr(m::MainMenuBuilder_ShortenUrl),
+                            i::SHORT_LINK,
+                            None,
+                            true,
+                            move || crate::uploaders_views::shorten_clipboard_url(store),
+                        )),
+                ),
+        )
+}
+
+/// Icon mapping matching `menus.rs::after_capture_icon`.
+fn after_capture_icon(flag: AfterCaptureTasks) -> &'static str {
+    let table: [(AfterCaptureTasks, &'static str); 23] = [
+        (AfterCaptureTasks::ShowQuickTaskMenu, i::MENU),
+        (AfterCaptureTasks::ShowAfterCaptureWindow, i::WINDOW),
+        (AfterCaptureTasks::BeautifyImage, i::IMAGE_BEAUTIFIER),
+        (AfterCaptureTasks::AddImageEffects, i::MAGIC_WAND),
+        (AfterCaptureTasks::AnnotateImage, i::IMAGE_EDITOR),
+        (AfterCaptureTasks::OpenInPhotoEditor, i::LAYERS),
+        (AfterCaptureTasks::CopyImageToClipboard, i::CLIPBOARD_IMAGE),
+        (AfterCaptureTasks::PinToScreen, i::PIN),
+        (AfterCaptureTasks::SendImageToPrinter, i::PRINTER),
+        (AfterCaptureTasks::SaveImageToFile, i::SAVE),
+        (AfterCaptureTasks::SaveImageToFileWithDialog, i::SAVE_AS),
+        (AfterCaptureTasks::SaveThumbnailImageToFile, i::IMAGE_DOWNLOAD),
+        (AfterCaptureTasks::PerformActions, i::TERMINAL),
+        (AfterCaptureTasks::CopyFileToClipboard, i::CLIPBOARD_COPY),
+        (AfterCaptureTasks::CopyFilePathToClipboard, i::CLIPBOARD_LIST),
+        (AfterCaptureTasks::CopyFolderPathToClipboard, i::FOLDER_BOOKMARK),
+        (AfterCaptureTasks::ShowInExplorer, i::FOLDER_OPEN),
+        (AfterCaptureTasks::AnalyzeImage, i::ROBOT),
+        (AfterCaptureTasks::ScanQRCode, i::QR_CODE),
+        (AfterCaptureTasks::DoOCR, i::TEXT_RECOGNITION),
+        (AfterCaptureTasks::ShowBeforeUploadWindow, i::WINDOW),
+        (AfterCaptureTasks::UploadImageToHost, i::CLOUD_UPLOAD),
+        (AfterCaptureTasks::DeleteFile, i::TRASH),
+    ];
+    table
+        .iter()
+        .find(|(f, _)| *f == flag)
+        .map(|(_, key)| *key)
+        .unwrap_or(i::CIRCLE)
+}
+
+/// `MainMenuBuilder.AfterCaptureTasks`: all 23 flags with descriptions, icons, and the Image effect presets submenu.
+fn after_capture_flyout(store: AppStore) -> impl IntoElement {
+    let t = store.theme;
+    let uploads = !store.disable_upload.get_untracked();
+    let mut items = view().gap_1();
+    for &(flag, _) in AfterCaptureTasks::ALL {
+        if !uploads
+            && (flag == AfterCaptureTasks::ShowBeforeUploadWindow
+                || flag == AfterCaptureTasks::UploadImageToHost)
+        {
+            continue;
+        }
+        let label = sharex_core::text::after_capture_task_description(flag);
+        let icon_key = after_capture_icon(flag);
+        if flag == AfterCaptureTasks::AddImageEffects {
+            items = items
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap_1()
+                        .child(view().flex_1().child(flyout_check_item(
+                            t,
+                            label,
+                            icon_key,
+                            move || store.after_capture.get().contains(flag),
+                            true,
+                            move || store.toggle_after_capture(flag),
+                        )))
+                        .child(
+                            button()
+                                .on_press(move || {
+                                    store.after_capture_presets_open.update(|open| *open = !*open);
+                                })
+                                .size(px(28.0))
+                                .rounded(px(4.0))
+                                .items_center()
+                                .justify_center()
+                                .bg(move || {
+                                    if store.after_capture_presets_open.get() {
+                                        t.control_bg_hover()
+                                    } else {
+                                        Hsla::transparent_black()
+                                    }
+                                })
+                                .child(
+                                    view()
+                                        .text_color(move || t.text_secondary())
+                                        .child(sharex_nsh_ui::icon(i::CHEVRON_RIGHT, 12.0)),
+                                ),
+                        ),
+                )
+                .child(when(
+                    move || store.after_capture_presets_open.get(),
+                    move || image_effect_preset_submenu(store),
+                ));
+        } else {
+            items = items.child(flyout_check_item(
+                t,
+                label,
+                icon_key,
+                move || store.after_capture.get().contains(flag),
+                true,
+                move || store.toggle_after_capture(flag),
+            ));
+        }
+    }
+    view()
+        .flex_1()
+        .gap_1()
+        .child(section_heading(t, tr(m::MainMenuBuilder_AfterCaptureTasks)))
+        .child(scroll().flex_1().child(items))
+}
+
+fn image_effect_preset_submenu(store: AppStore) -> impl IntoElement {
+    let t = store.theme;
+    let presets = store.image_effect_presets.get_untracked();
+    let mut list = view().gap_1().pl_4();
+    if presets.is_empty() {
+        return list.child(flyout_action(
+            t,
+            tr(m::MainMenuBuilder_NoImageEffectPresets),
+            i::MAGIC_WAND,
+            None,
+            false,
+            || {},
+        ));
+    }
+    for (index, name) in presets.into_iter().enumerate() {
+        list = list.child(flyout_radio_item(
+            t,
+            name,
+            None,
+            move || store.selected_image_effect_preset.get() == index as i32,
+            move || store.select_image_effect_preset(index as i32),
+        ));
+    }
+    list
+}
+
+/// Icon mapping matching `menus.rs::after_upload_icon`.
+fn after_upload_icon(flag: AfterUploadTasks) -> &'static str {
+    match AfterUploadTasks::name_of(flag) {
+        "ShowAfterUploadWindow" => i::WINDOW,
+        "UseURLShortener" => i::SHORT_LINK,
+        "ShareURL" => i::SHARE,
+        "CopyURLToClipboard" => i::CLIPBOARD_LINK,
+        "OpenURL" => i::EXTERNAL_LINK,
+        "ShowQRCode" => i::QR_CODE,
+        _ => i::CIRCLE,
+    }
+}
+
+/// `MainMenuBuilder.AfterUploadTasks`: all 6 flags with descriptions and icons.
+fn after_upload_flyout(store: AppStore) -> impl IntoElement {
+    let t = store.theme;
+    let mut items = view().gap_1();
+    for &(flag, _) in AfterUploadTasks::ALL {
+        items = items.child(flyout_check_item(
+            t,
+            sharex_core::text::after_upload_task_description(flag),
+            after_upload_icon(flag),
+            move || store.after_upload.get().contains(flag),
+            true,
+            move || store.toggle_after_upload(flag),
+        ));
+    }
+    view()
+        .flex_1()
+        .gap_1()
+        .child(section_heading(t, tr(m::MainMenuBuilder_AfterUploadTasks)))
+        .child(scroll().flex_1().child(items))
+}
+
+#[derive(Clone)]
+struct NshToolEntry {
+    id: &'static str,
+    label: &'static str,
+    icon: &'static str,
+    badge: Option<&'static str>,
+    enabled: bool,
+    action: std::rc::Rc<dyn Fn(AppStore)>,
+}
+
+fn tool_entry(
+    id: &'static str,
+    key: sharex_l10n::Key,
+    icon: &'static str,
+    enabled: bool,
+    action: impl Fn(AppStore) + 'static,
+) -> NshToolEntry {
+    NshToolEntry {
+        id,
+        label: tr(key),
+        icon,
+        badge: None,
+        enabled,
+        action: std::rc::Rc::new(action),
+    }
+}
+
+fn open_active_tool(tool: ActiveTool) -> impl Fn(AppStore) + 'static {
+    move |store| store.open_tool(tool)
+}
+
+fn noop_tool(_: AppStore) {}
+
+/// GPUI 5-category Tools grid (`menus.rs::tool_categories`), sorted per category and respecting `hidden_tools`.
+fn tools_flyout(store: AppStore) -> impl IntoElement {
+    let t = store.theme;
+    let mut categories: Vec<(&'static str, Vec<NshToolEntry>)> = vec![
+        (
+            tr(m::MainMenuBuilder_ToolCategoryScreen),
+            {
+                let mut entries = vec![
+                    tool_entry("MainMenuBuilder_ColorPicker", m::MainMenuBuilder_ColorPicker, i::PALETTE, true, open_active_tool(ActiveTool::ColorPicker)),
+                    tool_entry("MainMenuBuilder_Ruler", m::MainMenuBuilder_Ruler, i::MEASURE, false, noop_tool),
+                ];
+                if sharex_tools::mouse_highlighter::AVAILABLE {
+                    entries.push(tool_entry("MainMenuBuilder_MouseHighlighter", m::MainMenuBuilder_MouseHighlighter, i::MOUSE_HIGHLIGHTER, false, noop_tool));
+                }
+                entries.push(tool_entry("MainMenuBuilder_PinToScreenDialog", m::MainMenuBuilder_PinToScreenDialog, i::PIN, false, noop_tool));
+                entries.push(tool_entry("MainMenuBuilder_ClassicRuler", m::MainMenuBuilder_ClassicRuler, i::RULER, false, noop_tool));
+                entries.push(tool_entry("MainMenuBuilder_ScreenColorPicker", m::MainMenuBuilder_ScreenColorPicker, i::SCREEN_COLOR_PICKER, false, noop_tool));
+                entries
+            },
+        ),
+        (
+            tr(m::MainMenuBuilder_ToolCategoryImages),
+            {
+                let mut photo = tool_entry("MainMenuBuilder_PhotoEditor", m::MainMenuBuilder_PhotoEditor, i::LAYERS, true, |s| s.open_photo_editor());
+                photo.badge = Some(tr(m::MainMenuBuilder_NewBadge));
+                vec![
+                    tool_entry("MainMenuBuilder_BackgroundRemover", m::MainMenuBuilder_BackgroundRemover, i::BACKGROUND_REMOVER, true, open_active_tool(ActiveTool::BackgroundRemover)),
+                    tool_entry("MainMenuBuilder_IconConverter", m::MainMenuBuilder_IconConverter, i::ICON_CONVERTER, true, open_active_tool(ActiveTool::ImageStudio)),
+                    tool_entry("MainMenuBuilder_ImageBeautifier", m::MainMenuBuilder_ImageBeautifier, i::IMAGE_BEAUTIFIER, false, noop_tool),
+                    tool_entry("MainMenuBuilder_ImageCombiner", m::MainMenuBuilder_ImageCombiner, i::COMBINE, true, open_active_tool(ActiveTool::ImageStudio)),
+                    tool_entry("MainMenuBuilder_ImageComparer", m::MainMenuBuilder_ImageComparer, i::IMAGE_COMPARER, true, open_active_tool(ActiveTool::ImageStudio)),
+                    tool_entry("MainMenuBuilder_ImageConverter", m::MainMenuBuilder_ImageConverter, i::IMAGE_CONVERTER, true, open_active_tool(ActiveTool::ImageConverter)),
+                    tool_entry("MainMenuBuilder_ImageEditor", m::MainMenuBuilder_ImageEditor, i::IMAGE_EDITOR, true, |s| s.open_editor_sample()),
+                    tool_entry("MainMenuBuilder_ImageEffects", m::MainMenuBuilder_ImageEffects, i::MAGIC_WAND, true, open_active_tool(ActiveTool::ImageEffects)),
+                    tool_entry("MainMenuBuilder_ImageResizer", m::MainMenuBuilder_ImageResizer, i::RESIZE, true, open_active_tool(ActiveTool::ImageResizer)),
+                    tool_entry("MainMenuBuilder_ImageSplitter", m::MainMenuBuilder_ImageSplitter, i::SPLIT, true, open_active_tool(ActiveTool::ImageStudio)),
+                    tool_entry("MainMenuBuilder_ImageThumbnailer", m::MainMenuBuilder_ImageThumbnailer, i::IMAGE_THUMBNAILER, true, open_active_tool(ActiveTool::ImageStudio)),
+                    photo,
+                    tool_entry("MainMenuBuilder_ImageViewer", m::MainMenuBuilder_ImageViewer, i::EYE, false, noop_tool),
+                    tool_entry("MainMenuBuilder_ImageWatermark", m::MainMenuBuilder_ImageWatermark, i::STAMP, true, open_active_tool(ActiveTool::ImageStudio)),
+                ]
+            },
+        ),
+        (
+            tr(m::MainMenuBuilder_ToolCategoryVideo),
+            vec![
+                tool_entry("MainMenuBuilder_AnimatedGifMaker", m::MainMenuBuilder_AnimatedGifMaker, i::ANIMATED_GIF_MAKER, false, noop_tool),
+                tool_entry("MainMenuBuilder_AnimatedGifTrimmer", m::MainMenuBuilder_AnimatedGifTrimmer, i::SCISSORS_FRAME, false, noop_tool),
+                tool_entry("MainMenuBuilder_VideoConverter", m::MainMenuBuilder_VideoConverter, i::VIDEO_CONVERTER, false, noop_tool),
+                tool_entry("MainMenuBuilder_VideoPlayer", m::MainMenuBuilder_VideoPlayer, i::CIRCLE_PLAY, false, noop_tool),
+                tool_entry("MainMenuBuilder_VideoThumbnailer", m::MainMenuBuilder_VideoThumbnailer, i::CLAPPERBOARD, false, noop_tool),
+                tool_entry("MainMenuBuilder_VideoTrimmer", m::MainMenuBuilder_VideoTrimmer, i::SCISSORS, false, noop_tool),
+            ],
+        ),
+        (
+            tr(m::MainMenuBuilder_ToolCategoryData),
+            vec![
+                tool_entry("MainMenuBuilder_AnalyzeImage", m::MainMenuBuilder_AnalyzeImage, i::ROBOT, false, noop_tool),
+                tool_entry("MainMenuBuilder_HashChecker", m::MainMenuBuilder_HashChecker, i::HASH, true, open_active_tool(ActiveTool::HashChecker)),
+                tool_entry("MainMenuBuilder_IndexFolder", m::MainMenuBuilder_IndexFolder, i::FOLDER_TREE, true, open_active_tool(ActiveTool::DirectoryIndexer)),
+                tool_entry("MainMenuBuilder_Metadata", m::MainMenuBuilder_Metadata, i::TAG, true, open_active_tool(ActiveTool::MetadataViewer)),
+                tool_entry("MainMenuBuilder_OCR", m::MainMenuBuilder_OCR, i::TEXT_RECOGNITION, true, open_active_tool(ActiveTool::Ocr)),
+                tool_entry("MainMenuBuilder_QRCode", m::MainMenuBuilder_QRCode, i::QR_CODE, true, open_active_tool(ActiveTool::QrCode)),
+                tool_entry("MainMenuBuilder_RemoteStorageBrowser", m::MainMenuBuilder_RemoteStorageBrowser, i::REMOTE_STORAGE_BROWSER, false, noop_tool),
+            ],
+        ),
+        (
+            tr(m::MainMenuBuilder_ToolCategorySystem),
+            {
+                let mut entries = Vec::new();
+                if sharex_tools::borderless_window::available() {
+                    entries.push(tool_entry("MainMenuBuilder_BorderlessWindow", m::MainMenuBuilder_BorderlessWindow, i::BORDERLESS_WINDOW, false, noop_tool));
+                }
+                entries.push(tool_entry("MainMenuBuilder_ClipboardViewer", m::MainMenuBuilder_ClipboardViewer, i::CLIPBOARD_VIEWER, true, open_active_tool(ActiveTool::ClipboardViewer)));
+                entries.push(tool_entry("MainMenuBuilder_InspectWindow", m::MainMenuBuilder_InspectWindow, i::INSPECT_WINDOW, true, open_active_tool(ActiveTool::SystemAndVideo)));
+                entries.push(tool_entry("MainMenuBuilder_MonitorTest", m::MainMenuBuilder_MonitorTest, i::MONITOR_TEST, true, open_active_tool(ActiveTool::SystemAndVideo)));
+                entries.push(tool_entry("MainMenuBuilder_NetworkMonitor", m::MainMenuBuilder_NetworkMonitor, i::ACTIVITY, true, open_active_tool(ActiveTool::SystemAndVideo)));
+                entries
+            },
+        ),
+    ];
+
+    for (_, entries) in &mut categories {
+        entries.sort_by_key(|e| e.label.to_lowercase());
+    }
+
+    let mut grid = view().gap_2();
+    for (cat_index, (header, entries)) in categories.into_iter().enumerate() {
+        let ids_in_cat: Vec<&'static str> = entries.iter().map(|e| e.id).collect();
+        let cat_visible = move || {
+            store.tools_editing.get() || ids_in_cat.iter().any(|id| store.is_tool_visible(id))
+        };
+        grid = grid.child(when(cat_visible, move || {
+            let mut cells = view().flex_row().flex_wrap().gap_1();
+            for entry in entries.iter().cloned() {
+                let id = entry.id;
+                cells = cells.child(when(
+                    move || store.tools_editing.get() || store.is_tool_visible(id),
+                    move || {
+                        let action = entry.action.clone();
+                        tool_grid_cell(
+                            t,
+                            entry.label,
+                            entry.icon,
+                            entry.badge.map(SharedString::from),
+                            entry.enabled,
+                            move || store.tools_editing.get(),
+                            move || store.is_tool_visible(id),
+                            move || {
+                                if store.tools_editing.get_untracked() {
+                                    store.toggle_tool_visibility(id);
+                                } else {
+                                    action(store);
+                                }
+                            },
+                        )
+                    },
+                ));
+            }
+            let mut section = view().gap_1();
+            if cat_index > 0 {
+                section = section.child(nav_separator(t));
+            }
+            section
+                .child(
+                    text(header)
+                        .text_size(px(13.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(move || t.accent()),
+                )
+                .child(cells)
+        }));
+    }
+
+    view()
+        .flex_1()
+        .gap_2()
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .child(section_heading(t, tr(m::MainMenuBuilder_Tools)))
+                .child(action_button(
+                    t,
+                    move || {
+                        if store.tools_editing.get() {
+                            tr(m::MainMenuBuilder_FinishEditingTools)
+                        } else {
+                            tr(m::MainMenuBuilder_EditTools)
+                        }
+                    },
+                    ActionVariant::Ghost,
+                    move || store.tools_editing.update(|v| *v = !*v),
+                )),
+        )
+        .child(scroll().flex_1().child(grid))
+}
+
+/// `MainMenuBuilder.Debug`: debug log, display diagnostics, and the 5 test upload items.
+fn debug_flyout(store: AppStore) -> impl IntoElement {
+    let t = store.theme;
+    let uploads = !store.disable_upload.get_untracked();
+    let mut items = view()
+        .gap_1()
+        .child(flyout_action(
+            t,
+            tr(m::MainMenuBuilder_ShowDebugLog),
+            i::FILE_TEXT,
+            None,
+            false,
+            || {},
+        ))
+        .child(flyout_action(
+            t,
+            tr(m::MainMenuBuilder_DisplayDiagnostics),
+            i::MONITOR,
+            None,
+            true,
+            move || store.open_view(MainView::Debug),
+        ));
+    if uploads {
+        items = items
+            .child(flyout_action(
+                t,
+                tr(m::MainMenuBuilder_TestImageUpload),
+                i::IMAGE_UPLOAD,
+                None,
+                false,
+                || {},
+            ))
+            .child(flyout_action(
+                t,
+                tr(m::MainMenuBuilder_TestTextUpload),
+                i::FILE_UPLOAD,
+                None,
+                false,
+                || {},
+            ))
+            .child(flyout_action(
+                t,
+                tr(m::MainMenuBuilder_TestFileUpload),
+                i::UPLOAD,
+                None,
+                false,
+                || {},
+            ))
+            .child(flyout_action(
+                t,
+                tr(m::MainMenuBuilder_TestUrlShortener),
+                i::SHORT_LINK,
+                None,
+                false,
+                || {},
+            ))
+            .child(flyout_action(
+                t,
+                tr(m::MainMenuBuilder_TestUrlSharing),
+                i::SHARE,
+                None,
+                false,
+                || {},
+            ));
+    }
+    view()
+        .flex_1()
+        .gap_1()
+        .child(section_heading(t, tr(m::MainMenuBuilder_Debug)))
+        .child(scroll().flex_1().child(items))
 }
 
 /// `MainMenuBuilder.BuildWorkflowsMenu`, as in the GPUI app's `menus.rs`: every hotkey with a job, named by its

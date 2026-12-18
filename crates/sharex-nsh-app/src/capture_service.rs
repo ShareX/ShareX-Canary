@@ -37,9 +37,21 @@ pub fn load_history(limit: usize) -> Vec<HistoryItem> {
     items
 }
 
-/// Captures the full virtual screen via `sharex-capture`.
-pub fn capture_desktop() -> Result<Screenshot> {
-    sharex_capture::capture_all().context("desktop screen capture failed")
+/// Captures the full virtual screen, including the cursor when `include_cursor` is true.
+pub fn capture_desktop_with_cursor(include_cursor: bool) -> Result<Screenshot> {
+    sharex_capture::capture_all_with_cursor(include_cursor).context("desktop screen capture failed")
+}
+
+/// Draws the system cursor into `screenshot` when available (`CursorData.DrawCursor`).
+pub fn draw_cursor(screenshot: &mut Screenshot) {
+    if let Some((cursor, (x, y))) = sharex_capture::cursor_image(Some(screenshot)) {
+        sharex_capture::draw_cursor(
+            &mut screenshot.image,
+            &cursor,
+            (x - screenshot.origin.0) as i64,
+            (y - screenshot.origin.1) as i64,
+        );
+    }
 }
 
 /// Crops `rect` out of `screenshot` (clamped to screenshot bounds).

@@ -1,21 +1,27 @@
 //! Reactive application state owned by the NSH shell.
 
 use image::RgbaImage;
-use nsh_core::{element::ImageSrc, prelude::*};
+use nsh_core::{
+    element::ImageSrc,
+    file_dialog::OpenDialog,
+    prelude::*,
+};
 use sharex_annotate::EditorTool;
-use sharex_capture::Screenshot;
+use sharex_capture::{PixelRect, Screenshot};
 use sharex_core::{
     AfterCaptureTasks, AfterUploadTasks, HotkeyType, TaskViewMode,
     destinations_menu::DestinationSectionKind,
     settings::{ApplicationConfig, HotkeySettings, HotkeysConfig, TaskSettings},
 };
 use sharex_history::HistoryItem;
+use sharex_l10n::{main as m, tr};
 use sharex_nsh_editor::EditorSession;
 use sharex_nsh_photo_editor::PhotoSession;
 use sharex_nsh_region::{RegionBackdrop, RegionSelection};
 use sharex_nsh_ui::ShareXTheme;
 use std::cell::RefCell;
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::{capture_service, tools_views::ActiveTool, updater_service};
 
@@ -38,6 +44,15 @@ pub enum FlyoutPanel {
     AfterCaptureTasks,
     AfterUploadTasks,
     Destinations,
+    Debug,
+}
+
+/// Active expandable submenu inside the Capture flyout.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CaptureSubmenu {
+    Window,
+    Monitor,
+    Delay,
 }
 
 /// Active right-hand view in the main window.
@@ -106,6 +121,17 @@ pub struct AppStore {
     pub dest_section_open: Signal<Option<DestinationSectionKind>>,
     /// `ApplicationConfig.WorkflowsOnlyShowEdited`.
     pub workflows_only_edited: Signal<bool>,
+    pub disable_upload: Signal<bool>,
+    pub show_cursor: Signal<bool>,
+    pub screenshot_delay: Signal<f64>,
+    pub screenshot_delay_just_once: Signal<bool>,
+    pub selected_image_effect_preset: Signal<i32>,
+    pub image_effect_presets: Signal<Vec<String>>,
+    pub hidden_tools: Signal<Vec<String>>,
+    pub capture_submenu: Signal<Option<CaptureSubmenu>>,
+    pub after_capture_presets_open: Signal<bool>,
+    pub tools_editing: Signal<bool>,
+    pub last_region: Stored<RefCell<Option<PixelRect>>>,
     pub update_status: Signal<String>,
     pub available_update: Stored<RefCell<Option<nsh_updater::Available>>>,
     pub update_ready_version: Signal<Option<String>>,
@@ -179,6 +205,23 @@ impl AppStore {
             sharing_dest: signal(dt.url_sharing_service_destination.clone()),
             dest_section_open: signal(None),
             workflows_only_edited: signal(app_cfg.workflows_only_show_edited),
+            disable_upload: signal(app_cfg.disable_upload),
+            show_cursor: signal(dt.capture().show_cursor),
+            screenshot_delay: signal(dt.capture().screenshot_delay),
+            screenshot_delay_just_once: signal(app_cfg.screenshot_delay_just_once),
+            selected_image_effect_preset: signal(dt.image().selected_image_effect_preset),
+            image_effect_presets: signal(
+                dt.image()
+                    .image_effect_presets
+                    .iter()
+                    .map(|p| p.display_name().to_string())
+                    .collect(),
+            ),
+            hidden_tools: signal(app_cfg.hidden_tools),
+            capture_submenu: signal(None),
+            after_capture_presets_open: signal(false),
+            tools_editing: signal(false),
+            last_region: stored(RefCell::new(None)),
             update_status: signal("Up to date (nsh-updater · ShareX/ShareX-Canary)".to_owned()),
             available_update: stored(RefCell::new(None)),
             update_ready_version: signal(None),
@@ -186,6 +229,9 @@ impl AppStore {
     }
 
     pub fn toggle_flyout(&self, panel: FlyoutPanel) {
+        self.capture_submenu.set(None);
+        self.after_capture_presets_open.set(false);
+        self.tools_editing.set(false);
         if self.active_flyout.get_untracked() == Some(panel) {
             self.active_flyout.set(None);
         } else {
@@ -195,7 +241,45 @@ impl AppStore {
 
     pub fn open_view(&self, view: MainView) {
         self.active_flyout.set(None);
+        self.capture_submenu.set(None);
+        self.after_capture_presets_open.set(false);
+        self.tools_editing.set(false);
         self.main_view.set(view);
+    }
+
+    pub fn toggle_show_cursor(&self) {
+        self.show_cursor.update(|v| *v = !*v);
+        self.persist_config();
+    }
+
+    pub fn set_screenshot_delay(&self, delay: f64) {
+        self.screenshot_delay.set(delay);
+        self.persist_config();
+    }
+
+    pub fn toggle_screenshot_delay_just_once(&self) {
+        self.screenshot_delay_just_once.update(|v| *v = !*v);
+        self.persist_config();
+    }
+
+    pub fn select_image_effect_preset(&self, index: i32) {
+        self.selected_image_effect_preset.set(index);
+        self.persist_config();
+    }
+
+    pub fn is_tool_visible(&self, id: &str) -> bool {
+        self.hidden_tools.with(|list| !list.iter().any(|h| h == id))
+    }
+
+    pub fn toggle_tool_visibility(&self, id: &str) {
+        self.hidden_tools.update(|list| {
+            if let Some(pos) = list.iter().position(|h| h == id) {
+                list.remove(pos);
+            } else {
+                list.push(id.to_owned());
+            }
+        });
+        self.persist_config();
     }
 
     pub fn toggle_after_capture(&self, flag: AfterCaptureTasks) {
@@ -229,6 +313,15 @@ impl AppStore {
             cfg.default_task_settings.image_file_destination = self.image_file_dest.get_untracked();
             cfg.default_task_settings.text_file_destination = self.text_file_dest.get_untracked();
             cfg.default_task_settings.url_sharing_service_destination = self.sharing_dest.get_untracked();
+            let capture = cfg.default_task_settings.capture_settings.get_or_insert_with(Default::default);
+            capture.show_cursor = self.show_cursor.get_untracked();
+            capture.screenshot_delay = self.screenshot_delay.get_untracked();
+            cfg.default_task_settings
+                .image_settings
+                .get_or_insert_with(Default::default)
+                .selected_image_effect_preset = self.selected_image_effect_preset.get_untracked();
+            cfg.screenshot_delay_just_once = self.screenshot_delay_just_once.get_untracked();
+            cfg.hidden_tools = self.hidden_tools.get_untracked();
             let _ = sharex_core::settings::save(&cfg, &path, None);
         }
     }
@@ -430,81 +523,228 @@ impl AppStore {
         }
     }
 
-    pub fn trigger_fullscreen_capture(&self) {
-        self.active_flyout.set(None);
+    fn schedule_capture(&self, action: impl FnOnce(bool) + 'static) {
+        let delay = self.screenshot_delay.get_untracked().max(0.0);
+        let show_cursor = self.show_cursor.get_untracked();
+        if self.screenshot_delay_just_once.get_untracked() && delay > 0.0 {
+            self.screenshot_delay.set(0.0);
+            self.persist_config();
+        }
+        let headless = std::env::var_os("SHAREX_NSH_HEADLESS").is_some();
+        if headless || delay <= 0.0 {
+            action(show_cursor);
+            return;
+        }
+        if let Ok(wait) = Duration::try_from_secs_f64(delay) {
+            spawn(async move {
+                timer(wait).await;
+                action(show_cursor);
+            });
+        } else {
+            action(show_cursor);
+        }
+    }
+
+    fn record_headless_capture(&self, label_prefix: &str, dimensions: String) {
         let flags = self.after_capture.get_untracked();
         let copy = flags.contains(AfterCaptureTasks::CopyImageToClipboard);
         let save = flags.contains(AfterCaptureTasks::SaveImageToFile);
-
-        let headless = std::env::var_os("SHAREX_NSH_HEADLESS").is_some();
-        let desktop_shot = if headless {
-            Err(anyhow::anyhow!("headless mode"))
-        } else {
-            capture_service::capture_desktop()
+        let id = self.next_id.get_untracked();
+        self.next_id.set(id + 1);
+        let entry = CaptureEntry {
+            id,
+            label: format!("{label_prefix} #{id}"),
+            dimensions,
+            status: "Done".to_owned(),
+            path: None,
         };
+        self.entries.update(|list| list.insert(0, entry));
+        self.main_view.set(MainView::Tasks);
+        self.status_line.set(format!(
+            "Captured {label_prefix} #{id} (clipboard={copy}, file={save})"
+        ));
+    }
 
-        match desktop_shot {
-            Ok(shot) => {
-                self.record_captured_image(shot.image, "Fullscreen", copy, save, true);
+    pub fn trigger_fullscreen_capture(&self) {
+        self.active_flyout.set(None);
+        let store = *self;
+        self.schedule_capture(move |show_cursor| {
+            let flags = store.after_capture.get_untracked();
+            let copy = flags.contains(AfterCaptureTasks::CopyImageToClipboard);
+            let save = flags.contains(AfterCaptureTasks::SaveImageToFile);
+
+            let headless = std::env::var_os("SHAREX_NSH_HEADLESS").is_some();
+            let desktop_shot = if headless {
+                Err(anyhow::anyhow!("headless mode"))
+            } else {
+                capture_service::capture_desktop_with_cursor(show_cursor)
+            };
+
+            match desktop_shot {
+                Ok(mut shot) => {
+                    if show_cursor {
+                        capture_service::draw_cursor(&mut shot);
+                    }
+                    store.record_captured_image(shot.image, "Fullscreen", copy, save, true);
+                }
+                Err(_) => {
+                    store.record_headless_capture("Fullscreen Capture", "Primary Monitor".to_owned());
+                }
             }
-            Err(_) => {
-                let id = self.next_id.get_untracked();
-                self.next_id.set(id + 1);
-                let entry = CaptureEntry {
-                    id,
-                    label: format!("Fullscreen Capture #{id}"),
-                    dimensions: "Primary Monitor".to_owned(),
-                    status: "Done".to_owned(),
-                    path: None,
-                };
-                self.entries.update(|list| list.insert(0, entry));
-                self.main_view.set(MainView::Tasks);
-                self.status_line.set(format!(
-                    "Captured fullscreen #{id} (clipboard={copy}, file={save})"
-                ));
+        });
+    }
+
+    pub fn capture_window(&self, handle: u64) {
+        self.active_flyout.set(None);
+        let store = *self;
+        self.schedule_capture(move |show_cursor| {
+            let flags = store.after_capture.get_untracked();
+            let copy = flags.contains(AfterCaptureTasks::CopyImageToClipboard);
+            let save = flags.contains(AfterCaptureTasks::SaveImageToFile);
+            if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+                store.record_headless_capture("Window Capture", format!("Window 0x{handle:x}"));
+                return;
             }
-        }
+            let Some((window, _)) = sharex_capture::window_by_handle(handle) else {
+                store.status_line.set("Selected window is no longer available.".to_owned());
+                return;
+            };
+            match capture_service::capture_desktop_with_cursor(show_cursor) {
+                Ok(mut shot) => {
+                    if show_cursor {
+                        capture_service::draw_cursor(&mut shot);
+                    }
+                    if let Some(cropped) = shot.crop(window.bounds) {
+                        store.record_captured_image(cropped, "Window", copy, save, true);
+                    } else {
+                        store.status_line.set("Window is outside the captured screen.".to_owned());
+                    }
+                }
+                Err(err) => {
+                    store.status_line.set(format!("Window capture failed: {err}"));
+                }
+            }
+        });
+    }
+
+    pub fn capture_monitor(&self, index: usize) {
+        self.active_flyout.set(None);
+        let store = *self;
+        self.schedule_capture(move |show_cursor| {
+            let flags = store.after_capture.get_untracked();
+            let copy = flags.contains(AfterCaptureTasks::CopyImageToClipboard);
+            let save = flags.contains(AfterCaptureTasks::SaveImageToFile);
+            if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+                store.record_headless_capture(
+                    &format!("Monitor {} Capture", index + 1),
+                    format!("Monitor {}", index + 1),
+                );
+                return;
+            }
+            match capture_service::capture_desktop_with_cursor(show_cursor) {
+                Ok(mut shot) => {
+                    if show_cursor {
+                        capture_service::draw_cursor(&mut shot);
+                    }
+                    let bounds = shot.monitors.get(index).map(|m| m.bounds);
+                    if let Some(cropped) = bounds.and_then(|r| shot.crop(r)) {
+                        store.record_captured_image(
+                            cropped,
+                            &format!("Monitor{}", index + 1),
+                            copy,
+                            save,
+                            true,
+                        );
+                    } else {
+                        store.status_line.set("Selected monitor could not be captured.".to_owned());
+                    }
+                }
+                Err(err) => {
+                    store.status_line.set(format!("Monitor capture failed: {err}"));
+                }
+            }
+        });
+    }
+
+    pub fn capture_last_region(&self) {
+        let last = self.last_region.with(|slot| *slot.borrow());
+        let Some(rect) = last else {
+            self.open_region_capture();
+            return;
+        };
+        self.active_flyout.set(None);
+        let store = *self;
+        self.schedule_capture(move |show_cursor| {
+            let flags = store.after_capture.get_untracked();
+            let copy = flags.contains(AfterCaptureTasks::CopyImageToClipboard);
+            let save = flags.contains(AfterCaptureTasks::SaveImageToFile);
+            if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+                store.record_headless_capture(
+                    "Last Region Capture",
+                    format!("{}×{} at ({}, {})", rect.width, rect.height, rect.x, rect.y),
+                );
+                return;
+            }
+            match capture_service::capture_desktop_with_cursor(show_cursor) {
+                Ok(mut shot) => {
+                    if show_cursor {
+                        capture_service::draw_cursor(&mut shot);
+                    }
+                    if let Some(cropped) = capture_service::crop_screenshot(&shot, rect) {
+                        store.record_captured_image(cropped, "Region", copy, save, true);
+                    } else {
+                        store.status_line.set("Last region is outside the captured screen.".to_owned());
+                    }
+                }
+                Err(err) => {
+                    store.status_line.set(format!("Last region capture failed: {err}"));
+                }
+            }
+        });
     }
 
     pub fn open_region_capture(&self) {
         // `SHAREX_PROFILE_STARTUP=1 RUST_LOG=info` traces hotkey to first overlay frame.
         sharex_capture::profile::start("region capture: requested");
         self.active_flyout.set(None);
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
-            && let Ok(shot) = capture_service::capture_desktop()
-        {
-            let w = shot.image.width();
-            let h = shot.image.height();
-            let scale = shot
-                .monitors
-                .first()
-                .map(|m| m.pixels_per_point())
-                .unwrap_or(1.0);
-            // One copy of the frame, shared by the overlay texture and the color sampler.
-            let raw = Arc::new(shot.image.as_raw().clone());
-            let image = ImageSrc::rgba(w, h, SharedRgba(Arc::clone(&raw)));
-            let bounds = shot.bounds();
-            let snap_rects = sharex_capture::visible_windows()
-                .into_iter()
-                .map(|win| win.bounds.offset(-bounds.x, -bounds.y))
-                .collect();
-            self.region_backdrop.set(Some(RegionBackdrop {
-                image,
-                pixel_width: w,
-                pixel_height: h,
-                scale,
-                snap_rects,
-                raw_rgba: raw,
-            }));
-            sharex_capture::profile::mark("region capture: backdrop ready");
-            self.pending_screenshot.replace(Some(shot));
-        } else {
-            self.region_backdrop.set(None);
-            self.pending_screenshot.replace(None);
-        }
-        self.region_open.set(true);
-        self.status_line
-            .set("Region capture overlay open — drag to select or click window to snap".to_owned());
+        let store = *self;
+        self.schedule_capture(move |show_cursor| {
+            if std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+                && let Ok(shot) = capture_service::capture_desktop_with_cursor(show_cursor)
+            {
+                let w = shot.image.width();
+                let h = shot.image.height();
+                let scale = shot
+                    .monitors
+                    .first()
+                    .map(|m| m.pixels_per_point())
+                    .unwrap_or(1.0);
+                // One copy of the frame, shared by the overlay texture and the color sampler.
+                let raw = Arc::new(shot.image.as_raw().clone());
+                let image = ImageSrc::rgba(w, h, SharedRgba(Arc::clone(&raw)));
+                let bounds = shot.bounds();
+                let snap_rects = sharex_capture::visible_windows()
+                    .into_iter()
+                    .map(|win| win.bounds.offset(-bounds.x, -bounds.y))
+                    .collect();
+                store.region_backdrop.set(Some(RegionBackdrop {
+                    image,
+                    pixel_width: w,
+                    pixel_height: h,
+                    scale,
+                    snap_rects,
+                    raw_rgba: raw,
+                }));
+                sharex_capture::profile::mark("region capture: backdrop ready");
+                store.pending_screenshot.replace(Some(shot));
+            } else {
+                store.region_backdrop.set(None);
+                store.pending_screenshot.replace(None);
+            }
+            store.region_open.set(true);
+            store.status_line
+                .set("Region capture overlay open — drag to select or click window to snap".to_owned());
+        });
     }
 
     pub fn record_region_capture(&self, sel: RegionSelection) {
@@ -513,6 +753,7 @@ impl AppStore {
             .region_backdrop
             .with(|b| b.as_ref().map(|bg| bg.scale).unwrap_or(1.0));
         let rect = sel.to_pixel_rect(scale);
+        self.last_region.with(|slot| *slot.borrow_mut() = Some(rect));
         let flags = self.after_capture.get_untracked();
         let copy = flags.contains(AfterCaptureTasks::CopyImageToClipboard);
         let save = flags.contains(AfterCaptureTasks::SaveImageToFile);
@@ -540,6 +781,84 @@ impl AppStore {
         self.status_line
             .set(format!("Captured region {}×{}", rect.width, rect.height));
         self.pending_screenshot.replace(None);
+    }
+
+    pub fn open_external_url(&self, url: &str) {
+        self.active_flyout.set(None);
+        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+            sharex_core::shell::open_url(url);
+        }
+        self.status_line.set(format!("Opened {url}"));
+    }
+
+    pub fn upload_file_dialog(&self) {
+        self.active_flyout.set(None);
+        if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+            self.status_line
+                .set(format!("Upload file target: {}", self.file_dest.get_untracked()));
+            return;
+        }
+        let store = *self;
+        let picked = pick_paths(OpenDialog::files().title(tr(m::MainMenuBuilder_UploadFile)));
+        spawn(async move {
+            let Ok(Some(paths)) = picked.await else { return };
+            let Some(path) = paths.into_iter().next() else { return };
+            let file_name = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("upload.bin")
+                .to_owned();
+            let cfg = crate::uploaders_views::load_uploaders_config();
+            let dests = sharex_uploaders::Destinations {
+                image: store.image_dest.get_untracked(),
+                image_file: store.image_file_dest.get_untracked(),
+                text: store.text_dest.get_untracked(),
+                text_file: store.text_file_dest.get_untracked(),
+                file: store.file_dest.get_untracked(),
+                url_shortener: store.shortener_dest.get_untracked(),
+            };
+            let after_upload = store.after_upload.get_untracked();
+            let job = blocking(move || -> anyhow::Result<sharex_uploaders::UploadResult> {
+                let bytes = std::fs::read(&path)?;
+                let job = sharex_uploaders::Job::default();
+                let interaction: Arc<dyn sharex_uploaders::Interaction> =
+                    Arc::new(sharex_uploaders::NoInteraction);
+                Ok(sharex_uploaders::upload(
+                    &job,
+                    &cfg,
+                    &dests,
+                    sharex_uploaders::DataKind::File,
+                    Arc::from(bytes),
+                    &file_name,
+                    &interaction,
+                ))
+            });
+            match job.await {
+                Ok(Ok(result)) => {
+                    if !result.errors.is_empty() {
+                        store.status_line.set(format!("File upload failed: {}", result.errors.join("; ")));
+                    } else {
+                        let url = if !result.shortened_url.is_empty() {
+                            result.shortened_url
+                        } else {
+                            result.url
+                        };
+                        if !url.is_empty() && after_upload.contains(AfterUploadTasks::CopyURLToClipboard)
+                            && let Ok(mut cb) = arboard::Clipboard::new()
+                        {
+                            let _ = cb.set_text(url.clone());
+                        }
+                        store.status_line.set(if url.is_empty() {
+                            "File upload completed (no URL returned).".to_owned()
+                        } else {
+                            format!("File uploaded: {url}")
+                        });
+                    }
+                }
+                Ok(Err(err)) => store.status_line.set(format!("Could not read file: {err}")),
+                Err(err) => store.status_line.set(format!("File upload error: {err}")),
+            }
+        });
     }
 
     pub fn toggle_history_favorite(&self, id: i64) {

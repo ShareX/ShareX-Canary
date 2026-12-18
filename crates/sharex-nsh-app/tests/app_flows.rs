@@ -27,13 +27,13 @@ fn opens_after_capture_flyout_and_toggles_flags() {
 }
 
 #[test]
-fn toggles_theme_and_opens_settings_and_tools_flyout() {
-    let mut app = start();
+fn toggles_theme_and_opens_settings_and_about_preview() {
+    let mut app = start_wide();
     app.press("role:button[Dark]").unwrap();
     app.wait_for("Light").unwrap();
     app.press("role:button[Application settings...]").unwrap();
     app.wait_for("Dark theme").unwrap();
-    app.press("role:button[Tools]").unwrap();
+    app.press("role:button[About...]").unwrap();
     app.wait_for("Preview restart effect").unwrap();
     app.press("role:button[Preview restart effect]").unwrap();
     app.wait_for("Dismiss Preview").unwrap();
@@ -43,8 +43,10 @@ fn toggles_theme_and_opens_settings_and_tools_flyout() {
 fn opens_upload_flyout_and_validates_custom_sxcu_uploader() {
     let mut app = start();
     app.press("role:button[Upload]").unwrap();
-    app.wait_for("Upload latest capture").unwrap();
-    app.press("role:button[Custom uploader settings...] >> nth=0").unwrap();
+    app.wait_for("Upload file...").unwrap();
+    app.wait_for("Upload clipboard...").unwrap();
+    app.wait_for("Shorten URL...").unwrap();
+    app.press("role:button[Custom uploader settings...]").unwrap();
     app.wait_for("Validate .sxcu").unwrap();
     app.press("role:button[Validate .sxcu]").unwrap();
     app.wait_for("Valid .sxcu: 'Example Uploader' (POST https://example.com/upload)")
@@ -53,9 +55,9 @@ fn opens_upload_flyout_and_validates_custom_sxcu_uploader() {
 
 #[test]
 fn opens_image_resizer_and_system_video_tools() {
-    let mut app = start();
+    let mut app = start_wide();
     app.press("role:button[Tools]").unwrap();
-    app.press("role:button[Image resizer]").unwrap();
+    app.press("role:button[Image resizer...]").unwrap();
     app.wait_for("Resize (Fit)").unwrap();
     app.press("role:button[Resize (Fit)]").unwrap();
     app.wait_for("Resized sample -> 640x360 (Fit)").unwrap();
@@ -168,12 +170,115 @@ fn hotkey_editor_duplicates_and_removes_the_selected_row() {
 
 #[test]
 fn tools_page_uses_translated_tool_names_and_real_inputs() {
-    let mut app = start();
+    let mut app = start_wide();
     app.press("role:button[Tools]").unwrap();
-    app.press("role:button[Image resizer]").unwrap();
+    app.press("role:button[Image resizer...]").unwrap();
     app.press("role:button[Hash checker]").unwrap();
     app.wait_for("Choose a file or drop it here").unwrap();
     app.wait_for("Calculated hash will appear here").unwrap();
     app.press("role:button[QR code]").unwrap();
     app.wait_for("Enter text or a URL to encode").unwrap();
+}
+
+#[test]
+fn capture_flyout_lists_gpui_items_submenus_and_toggles_delay_and_cursor() {
+    let mut app = start_wide();
+    app.press("role:button[Capture]").unwrap();
+    app.wait_for("Fullscreen").unwrap();
+    app.wait_for("Region...").unwrap();
+    app.wait_for("Region (Transparent)...").unwrap();
+    app.wait_for("Last region").unwrap();
+    app.wait_for("Scrolling capture...").unwrap();
+    app.wait_for("Auto capture...").unwrap();
+    app.wait_for("Show cursor").unwrap();
+    app.wait_for("Screenshot delay: 0s").unwrap();
+
+    // Expand Window and Monitor submenus.
+    app.press("role:button[Window]").unwrap();
+    app.wait_for("No windows found").unwrap();
+    app.press("role:button[Monitor]").unwrap();
+    app.wait_for("1. Monitor").unwrap();
+
+    // Disabled items must stay visible and not trigger fake status lines.
+    assert!(app.shows("Scrolling capture..."));
+
+    // Toggle delay and "Just once", then verify Fullscreen resets delay.
+    app.press("role:button[Screenshot delay: 0s]").unwrap();
+    app.wait_for("Screenshot delay: 2s").unwrap();
+    app.press("role:button[Screenshot delay: 2s]").unwrap();
+    app.wait_for("Screenshot delay: 2s").unwrap();
+    app.press("role:button[Just once]").unwrap();
+    app.press("role:button[Show cursor]").unwrap();
+    app.press("role:button[Fullscreen]").unwrap();
+    app.wait_for("Fullscreen Capture #1").unwrap();
+
+    app.press("role:button[Capture]").unwrap();
+    app.wait_for("Screenshot delay: 0s").unwrap();
+}
+
+#[test]
+fn after_capture_and_after_upload_flyouts_show_all_gpui_flags() {
+    use sharex_core::{
+        AfterCaptureTasks, AfterUploadTasks,
+        text::{after_capture_task_description, after_upload_task_description},
+    };
+
+    let mut app = start_wide();
+    app.press("role:button[After capture tasks]").unwrap();
+    for &(flag, _) in AfterCaptureTasks::ALL {
+        assert!(
+            app.shows(after_capture_task_description(flag)),
+            "missing after-capture flag: {:?}",
+            flag
+        );
+    }
+
+    app.press("role:button[After upload tasks]").unwrap();
+    for &(flag, _) in AfterUploadTasks::ALL {
+        assert!(
+            app.shows(after_upload_task_description(flag)),
+            "missing after-upload flag: {:?}",
+            flag
+        );
+    }
+}
+
+#[test]
+fn tools_flyout_shows_five_categories_edit_mode_and_disabled_items() {
+    use sharex_l10n::{main as m, tr};
+
+    let mut app = start_wide();
+    app.press("role:button[Tools]").unwrap();
+    for cat in [
+        m::MainMenuBuilder_ToolCategoryScreen,
+        m::MainMenuBuilder_ToolCategoryImages,
+        m::MainMenuBuilder_ToolCategoryVideo,
+        m::MainMenuBuilder_ToolCategoryData,
+        m::MainMenuBuilder_ToolCategorySystem,
+    ] {
+        app.wait_for(tr(cat)).unwrap();
+    }
+    app.wait_for(tr(m::MainMenuBuilder_NewBadge)).unwrap();
+
+    // Edit mode hides/unhides tools via hidden_tools.
+    app.press("role:button[Edit]").unwrap();
+    app.wait_for("Done").unwrap();
+    app.press("role:button[QR code...]").unwrap();
+    app.press("role:button[Done]").unwrap();
+    assert!(!app.shows("QR code..."));
+    app.press("role:button[Edit]").unwrap();
+    app.press("role:button[QR code...]").unwrap();
+    app.press("role:button[Done]").unwrap();
+    app.wait_for("QR code...").unwrap();
+}
+
+#[test]
+fn debug_flyout_shows_gpui_items_and_opens_diagnostics() {
+    let mut app = start_wide();
+    app.press("role:button[Debug]").unwrap();
+    app.wait_for("Show debug log...").unwrap();
+    app.wait_for("Test image upload").unwrap();
+    app.wait_for("Test URL sharing").unwrap();
+    app.press("role:button[Display diagnostics...]").unwrap();
+    app.wait_for("ShareX Canary (NSH) Diagnostics").unwrap();
 }
