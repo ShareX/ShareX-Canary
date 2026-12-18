@@ -1,4 +1,4 @@
-//! Signature ShareX-Rust GPUI update Restart UI effect — **Optical Aperture & Prism Shutter Pulse**.
+//! Signature ShareX-Canary GPUI update Restart UI effect — **Optical Aperture & Prism Shutter Pulse**.
 //!
 //! Renders an expanding 8-blade optical aperture shockwave with RGB spectral prism dispersion,
 //! rotating volumetric aperture rays, an illuminated precision viewfinder micro-grid inside the
