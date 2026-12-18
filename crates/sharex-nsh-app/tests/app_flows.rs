@@ -65,9 +65,9 @@ fn opens_image_resizer_and_system_video_tools() {
     app.wait_for(tr(tl::ImageResizerWindow_Resize_image)).unwrap();
     app.press("role:button[Tools]").unwrap();
     app.press("role:button[Monitor test...]").unwrap();
-    app.wait_for("Video Converter Args").unwrap();
-    app.press("role:button[Video Converter Args]").unwrap();
-    app.wait_for("Monitor Test Pattern").unwrap();
+    app.wait_for(tr(tl::MonitorTestWindow_Monitor_test)).unwrap();
+    app.press(&format!("role:button[{}]", tr(tl::MonitorTestWindow_Pattern))).unwrap();
+    app.wait_for(tr(tl::MonitorTestWindow_Cell_size)).unwrap();
 }
 
 #[test]
@@ -374,13 +374,16 @@ fn tools_flyout_shows_five_categories_edit_mode_and_disabled_items() {
 
 #[test]
 fn debug_flyout_shows_gpui_items_and_opens_diagnostics() {
+    use sharex_l10n::{main as m, tr};
+
     let mut app = start_wide();
     app.press("role:button[Debug]").unwrap();
     app.wait_for("Show debug log...").unwrap();
     app.wait_for("Test image upload").unwrap();
     app.wait_for("Test URL sharing").unwrap();
     app.press("role:button[Display diagnostics...]").unwrap();
-    app.wait_for("ShareX Canary (NSH) Diagnostics").unwrap();
+    app.wait_for(tr(m::DisplayDiagnosticsWindow_DisplayLayout)).unwrap();
+    app.wait_for(tr(m::DisplayDiagnosticsWindow_CopyToClipboard)).unwrap();
 }
 
 #[test]
@@ -1147,4 +1150,56 @@ fn slice1b_batch_image_metadata_and_viewer_windows() {
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_ImageViewer))).unwrap();
     app.wait_for(tr(h::ImageViewerWindow_Open_image)).unwrap();
+}
+
+#[test]
+fn slice2_system_network_diagnostics_analyze_and_print_windows() {
+    use sharex_l10n::{helpers as h, main as m, tools as tl, tr};
+
+    let mut app = start_wide();
+
+    // Directory indexer
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_IndexFolder))).unwrap();
+    app.wait_for(tr(tl::DirectoryIndexerWindow_Generate_output)).unwrap();
+    app.wait_for(tr(tl::DirectoryIndexerWindow_Index_options)).unwrap();
+
+    // Inspect window
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_InspectWindow))).unwrap();
+    app.wait_for(tr(tl::InspectWindowWindow_Window_information)).unwrap();
+    app.wait_for(tr(tl::InspectWindowWindow_Pick_window)).unwrap();
+
+    // Monitor test
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_MonitorTest))).unwrap();
+    app.wait_for(tr(tl::MonitorTestWindow_RGB)).unwrap();
+    app.wait_for(tr(tl::MonitorTestWindow_Pattern)).unwrap();
+
+    // Display diagnostics (via Debug flyout)
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Debug))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_DisplayDiagnostics))).unwrap();
+    app.wait_for(tr(m::DisplayDiagnosticsWindow_DisplayLayout)).unwrap();
+    app.wait_for(tr(m::DisplayDiagnosticsWindow_CopyToClipboard)).unwrap();
+
+    // Network monitor
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_NetworkMonitor))).unwrap();
+    app.wait_for(tr(tl::NetworkMonitorWindow_Latency_history)).unwrap();
+    app.wait_for(tr(tl::NetworkMonitorWindow_Connection_events)).unwrap();
+
+    // Analyze image + Options sub-window
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_AnalyzeImage))).unwrap();
+    app.wait_for(tr(tl::AnalyzeImageWindow_Analyze_image)).unwrap();
+    app.press(&format!("role:button[{}]", tr(tl::AnalyzeImageWindow_Options))).unwrap();
+    app.wait_for(tr(tl::AnalyzeImageOptionsWindow_Test_connection)).unwrap();
+    app.press(&format!("role:button[{}]", tr(tl::AnalyzeImageOptionsWindow_Cancel))).unwrap();
+
+    // Print settings button in Application Settings -> Print
+    open_app_settings(&mut app);
+    press_app_tab(&mut app, m::ApplicationSettingsWindow_Print);
+    app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_ImagePrintSettings))).unwrap();
+    app.wait_for(tr(h::PrintWindow_Heading)).unwrap();
+    app.wait_for(tr(h::PrintWindow_Auto_rotate_image)).unwrap();
 }

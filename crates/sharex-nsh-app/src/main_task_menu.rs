@@ -1229,11 +1229,16 @@ pub fn run_command(
                 }
             }
         }
-        Command::AnalyzeImage | Command::TrimVideo | Command::TrimGif => {
+        Command::AnalyzeImage => {
+            if let Some(p) = entries.first().and_then(|e| e.path.as_ref()) {
+                store.tools.analyze_image_initial_file.set(Some(PathBuf::from(p)));
+            }
+            store.open_tool(ActiveTool::AnalyzeImage);
+        }
+        Command::TrimVideo | Command::TrimGif => {
             store.status_line.set(format!(
                 "{}: not available in this window yet",
                 match command {
-                    Command::AnalyzeImage => tr(m::MainWindow_AnalyzeImage),
                     Command::TrimVideo => tr(m::MainWindow_TrimVideo),
                     _ => tr(m::MainWindow_TrimAnimatedGif),
                 }

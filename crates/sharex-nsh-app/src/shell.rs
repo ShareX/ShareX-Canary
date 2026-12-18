@@ -1013,7 +1013,7 @@ pub(crate) fn tool_categories() -> Vec<(&'static str, Vec<NshToolEntry>)> {
         (
             tr(m::MainMenuBuilder_ToolCategoryData),
             vec![
-                tool_entry("MainMenuBuilder_AnalyzeImage", m::MainMenuBuilder_AnalyzeImage, i::ROBOT, false, noop_tool),
+                tool_entry("MainMenuBuilder_AnalyzeImage", m::MainMenuBuilder_AnalyzeImage, i::ROBOT, true, open_active_tool(ActiveTool::AnalyzeImage)),
                 tool_entry("MainMenuBuilder_HashChecker", m::MainMenuBuilder_HashChecker, i::HASH, true, open_active_tool(ActiveTool::HashChecker)),
                 tool_entry("MainMenuBuilder_IndexFolder", m::MainMenuBuilder_IndexFolder, i::FOLDER_TREE, true, open_active_tool(ActiveTool::DirectoryIndexer)),
                 tool_entry("MainMenuBuilder_Metadata", m::MainMenuBuilder_Metadata, i::TAG, true, open_active_tool(ActiveTool::MetadataViewer)),
@@ -1027,12 +1027,12 @@ pub(crate) fn tool_categories() -> Vec<(&'static str, Vec<NshToolEntry>)> {
             {
                 let mut entries = Vec::new();
                 if sharex_tools::borderless_window::available() {
-                    entries.push(tool_entry("MainMenuBuilder_BorderlessWindow", m::MainMenuBuilder_BorderlessWindow, i::BORDERLESS_WINDOW, false, noop_tool));
+                    entries.push(tool_entry("MainMenuBuilder_BorderlessWindow", m::MainMenuBuilder_BorderlessWindow, i::BORDERLESS_WINDOW, true, open_active_tool(ActiveTool::BorderlessWindow)));
                 }
                 entries.push(tool_entry("MainMenuBuilder_ClipboardViewer", m::MainMenuBuilder_ClipboardViewer, i::CLIPBOARD_VIEWER, true, open_active_tool(ActiveTool::ClipboardViewer)));
-                entries.push(tool_entry("MainMenuBuilder_InspectWindow", m::MainMenuBuilder_InspectWindow, i::INSPECT_WINDOW, true, open_active_tool(ActiveTool::SystemAndVideo)));
-                entries.push(tool_entry("MainMenuBuilder_MonitorTest", m::MainMenuBuilder_MonitorTest, i::MONITOR_TEST, true, open_active_tool(ActiveTool::SystemAndVideo)));
-                entries.push(tool_entry("MainMenuBuilder_NetworkMonitor", m::MainMenuBuilder_NetworkMonitor, i::ACTIVITY, true, open_active_tool(ActiveTool::SystemAndVideo)));
+                entries.push(tool_entry("MainMenuBuilder_InspectWindow", m::MainMenuBuilder_InspectWindow, i::INSPECT_WINDOW, true, open_active_tool(ActiveTool::InspectWindow)));
+                entries.push(tool_entry("MainMenuBuilder_MonitorTest", m::MainMenuBuilder_MonitorTest, i::MONITOR_TEST, true, open_active_tool(ActiveTool::MonitorTest)));
+                entries.push(tool_entry("MainMenuBuilder_NetworkMonitor", m::MainMenuBuilder_NetworkMonitor, i::ACTIVITY, true, open_active_tool(ActiveTool::NetworkMonitor)));
                 entries
             },
         ),
@@ -1142,7 +1142,7 @@ fn debug_flyout(store: AppStore) -> impl IntoElement {
             i::MONITOR,
             None,
             true,
-            move || store.open_view(MainView::Debug),
+            move || store.open_tool(ActiveTool::DisplayDiagnostics),
         ));
     if uploads {
         items = items
