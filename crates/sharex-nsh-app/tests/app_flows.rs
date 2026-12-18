@@ -1246,3 +1246,46 @@ fn slice3_video_and_gif_tool_windows() {
     app.wait_for(tr(tl::VideoTrimmer_Export)).unwrap();
     app.wait_for(tr(tl::VideoTrimmer_CopyHint)).unwrap();
 }
+
+#[test]
+fn slice4_screen_and_remote_storage_tool_windows() {
+    use sharex_l10n::{main as m, screen_capture as sc, tools as tl, tr};
+
+    let mut app = start_wide();
+
+    // Auto capture (via Capture flyout)
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Capture))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_AutoCapture))).unwrap();
+    app.wait_for(tr(m::AutoCaptureWindow_RepeatTime)).unwrap();
+    app.wait_for(tr(m::AutoCaptureWindow_Start)).unwrap();
+
+    // Scrolling capture (via Capture flyout) + Options panel
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Capture))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_ScrollingCapture))).unwrap();
+    app.wait_for(tr(sc::ScrollingCaptureWindow_Capture)).unwrap();
+    app.press(&format!("role:button[{}]", tr(sc::ScrollingCaptureWindow_Options))).unwrap();
+    app.wait_for(tr(sc::ScrollingCaptureWindow_Options_heading)).unwrap();
+
+    // Ruler / Measure
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Ruler))).unwrap();
+    app.wait_for(&tr(tl::RulerOverlayControl_Tolerance).replace("{0}", "10")).unwrap();
+
+    // Screen color picker
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_ScreenColorPicker))).unwrap();
+    app.wait_for(tr(tl::OCRWindow_Copy_all)).unwrap();
+
+    // Remote storage browser
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_RemoteStorageBrowser))).unwrap();
+    app.wait_for(tr(tl::RemoteStorageBrowser_Provider)).unwrap();
+    app.wait_for(tr(tl::RemoteStorageBrowser_DropFilesToUpload)).unwrap();
+
+    // Mouse highlighter (when available on platform)
+    if sharex_tools::mouse_highlighter::AVAILABLE {
+        app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+        app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_MouseHighlighter))).unwrap();
+        app.wait_for(tr(tl::MouseHighlighter_Mode)).unwrap();
+    }
+}

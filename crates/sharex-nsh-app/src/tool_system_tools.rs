@@ -30,9 +30,9 @@ use crate::{
     store::AppStore,
     store_settings::{headless, load_app_config, update_app_config},
     tool_windows::{
-        body_text, caption, copy_text_to_clipboard, panel_heading, pick_any_file, pick_folder,
-        pick_save_file, rgba_array_hsla, rgba_to_src, tool_btn, tool_checkbox, tool_input,
-        tool_input_fn, tool_window,
+        all_files_filter, body_text, caption, copy_text_to_clipboard, css_file_filter,
+        panel_heading, pick_folder, pick_save_file, rgba_array_hsla, rgba_to_src, tool_btn,
+        tool_checkbox, tool_input, tool_input_fn, tool_window,
     },
 };
 
@@ -332,10 +332,19 @@ pub(crate) fn directory_indexer_window(store: AppStore) -> impl IntoElement {
                                             ActionVariant::Secondary,
                                             move || use_custom_css.get(),
                                             move || {
-                                                pick_any_file(
-                                                    tr(tl::DirectoryIndexerWindow_Select_CSS_file_dialog).to_owned(),
-                                                    move |p| custom_css_path.set(p.display().to_string()),
+                                                let picked = pick_paths(
+                                                    nsh_core::file_dialog::OpenDialog::files()
+                                                        .filter(css_file_filter())
+                                                        .filter(all_files_filter())
+                                                        .title(tr(tl::DirectoryIndexerWindow_Select_CSS_file_dialog)),
                                                 );
+                                                spawn(async move {
+                                                    if let Ok(Some(paths)) = picked.await
+                                                        && let Some(p) = paths.into_iter().next()
+                                                    {
+                                                        custom_css_path.set(p.display().to_string());
+                                                    }
+                                                });
                                             },
                                         )),
                                 )

@@ -32,8 +32,9 @@ use crate::{
     store::AppStore,
     store_settings::{headless, load_app_config, LocalSlot},
     tool_windows::{
-        body_text, caption, fit_rect, panel_heading, pick_folder, pick_save_file, tool_btn,
-        tool_checkbox, tool_input, tool_input_fn, tool_window,
+        all_files_filter, body_text, caption, fit_rect, panel_heading, pick_folder,
+        pick_save_file, tool_btn, tool_checkbox, tool_input, tool_input_fn, tool_window,
+        video_animation_filter, video_files_filter,
     },
 };
 
@@ -253,7 +254,8 @@ pub(crate) fn video_converter_window(store: AppStore) -> impl IntoElement {
                                                 move || {
                                                     let picked = pick_paths(
                                                         OpenDialog::files()
-                                                            .filter(video_file_filter())
+                                                            .filter(video_animation_filter())
+                                                            .filter(all_files_filter())
                                                             .title(tr(tl::VideoConverterViewModel_Select_input_dialog)),
                                                     );
                                                     spawn(async move {
@@ -911,7 +913,8 @@ pub(crate) fn video_thumbnailer_window(store: AppStore) -> impl IntoElement {
                                                 move || {
                                                     let picked = pick_paths(
                                                         OpenDialog::files()
-                                                            .filter(video_file_filter())
+                                                            .filter(video_files_filter())
+                                                            .filter(all_files_filter())
                                                             .title(tr(tl::VideoThumbnailerWindow_Select_video_dialog)),
                                                     );
                                                     spawn(async move {

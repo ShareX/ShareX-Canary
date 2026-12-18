@@ -61,6 +61,8 @@ mod tool_metadata_viewer;
 mod tool_network_analyze;
 mod tool_ocr;
 mod tool_qr_code;
+mod tool_remote_browser;
+mod tool_screen_tools;
 mod tool_system_tools;
 mod tool_video_gif;
 mod tool_video_tools;

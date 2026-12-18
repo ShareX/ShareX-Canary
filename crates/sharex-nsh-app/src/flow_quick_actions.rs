@@ -2030,6 +2030,10 @@ pub fn pin_to_screen_options_window(store: AppStore) -> impl IntoElement {
                                         draft.background_color.clone(),
                                         |d, v| d.background_color = v,
                                     ))
+                                    .child(section_heading(
+                                        t,
+                                        tr(t_l10n::PinToScreenOptionsWindow_Minimized_preview),
+                                    ))
                                     .child(num_row(
                                         tr(t_l10n::PinToScreenOptionsWindow_Preview_size),
                                         format!("{}x{}", draft.minimize_width, draft.minimize_height),

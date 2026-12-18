@@ -17,7 +17,7 @@ use nsh_core::{
     geometry::{bounds, point, px, size},
     prelude::*,
 };
-use sharex_l10n::{main as m, tr};
+use sharex_l10n::{main as m, tools as tl, tr};
 use sharex_nsh_ui::{ActionVariant, Rgba8Ext, ShareXTheme, card, icon, setting_slider};
 use sharex_theme::Rgba8;
 
@@ -109,6 +109,19 @@ pub struct ToolHub {
     pub video_trimmer_open: Signal<bool>,
     pub video_trimmer_rev: Signal<u64>,
     pub video_trimmer_initial_file: Signal<Option<PathBuf>>,
+    // Slice 4: screen & remote storage tools
+    pub auto_capture_open: Signal<bool>,
+    pub auto_capture_rev: Signal<u64>,
+    pub scrolling_capture_open: Signal<bool>,
+    pub scrolling_capture_rev: Signal<u64>,
+    pub ruler_open: Signal<bool>,
+    pub ruler_rev: Signal<u64>,
+    pub mouse_highlighter_open: Signal<bool>,
+    pub mouse_highlighter_rev: Signal<u64>,
+    pub screen_color_picker_open: Signal<bool>,
+    pub screen_color_picker_rev: Signal<u64>,
+    pub remote_storage_open: Signal<bool>,
+    pub remote_storage_rev: Signal<u64>,
 }
 
 impl ToolHub {
@@ -193,6 +206,18 @@ impl ToolHub {
             video_trimmer_open: signal(false),
             video_trimmer_rev: signal(0),
             video_trimmer_initial_file: signal(None),
+            auto_capture_open: signal(false),
+            auto_capture_rev: signal(0),
+            scrolling_capture_open: signal(false),
+            scrolling_capture_rev: signal(0),
+            ruler_open: signal(false),
+            ruler_rev: signal(0),
+            mouse_highlighter_open: signal(false),
+            mouse_highlighter_rev: signal(0),
+            screen_color_picker_open: signal(false),
+            screen_color_picker_rev: signal(0),
+            remote_storage_open: signal(false),
+            remote_storage_rev: signal(0),
         }
     }
 
@@ -350,6 +375,36 @@ impl ToolHub {
                 self.video_trimmer_open.set(true);
                 true
             }
+            ActiveTool::AutoCapture => {
+                self.auto_capture_rev.update(|n| *n += 1);
+                self.auto_capture_open.set(true);
+                true
+            }
+            ActiveTool::ScrollingCapture => {
+                self.scrolling_capture_rev.update(|n| *n += 1);
+                self.scrolling_capture_open.set(true);
+                true
+            }
+            ActiveTool::Ruler => {
+                self.ruler_rev.update(|n| *n += 1);
+                self.ruler_open.set(true);
+                true
+            }
+            ActiveTool::MouseHighlighter => {
+                self.mouse_highlighter_rev.update(|n| *n += 1);
+                self.mouse_highlighter_open.set(true);
+                true
+            }
+            ActiveTool::ScreenColorPicker => {
+                self.screen_color_picker_rev.update(|n| *n += 1);
+                self.screen_color_picker_open.set(true);
+                true
+            }
+            ActiveTool::RemoteStorageBrowser => {
+                self.remote_storage_rev.update(|n| *n += 1);
+                self.remote_storage_open.set(true);
+                true
+            }
             _ => false,
         }
     }
@@ -390,6 +445,12 @@ pub(crate) fn all_tool_windows(store: AppStore) -> impl IntoElement {
         .child(crate::tool_video_tools::video_player_window(store))
         .child(crate::tool_video_tools::video_thumbnailer_window(store))
         .child(crate::tool_video_tools::video_trimmer_window(store))
+        .child(crate::tool_screen_tools::auto_capture_window(store))
+        .child(crate::tool_screen_tools::scrolling_capture_window(store))
+        .child(crate::tool_screen_tools::ruler_window(store))
+        .child(crate::tool_screen_tools::mouse_highlighter_settings_window(store))
+        .child(crate::tool_screen_tools::screen_color_picker_window(store))
+        .child(crate::tool_remote_browser::remote_storage_browser_window(store))
 }
 
 /// Helper to create a standard centered NSH tool window.
@@ -618,6 +679,33 @@ pub(crate) fn image_filter() -> FileFilter {
         tr(m::MainWindow_FilterImages),
         ["png", "jpg", "jpeg", "bmp", "gif", "webp", "tif", "tiff", "ico"],
     )
+}
+
+pub(crate) fn all_files_filter() -> FileFilter {
+    FileFilter::new(tr(tl::VideoTrimmer_AllFiles), ["*"])
+}
+
+pub(crate) fn css_file_filter() -> FileFilter {
+    FileFilter::new(tr(tl::DirectoryIndexerWindow_CSS_files), ["css"])
+}
+
+pub(crate) fn video_animation_filter() -> FileFilter {
+    FileFilter::new(
+        tr(tl::VideoConverterWindow_Video_animation_files),
+        ["mp4", "mkv", "webm", "mov", "avi", "flv", "wmv", "m4v", "gif", "webp", "apng"],
+    )
+}
+
+pub(crate) fn video_files_filter() -> FileFilter {
+    FileFilter::new(
+        tr(tl::VideoThumbnailerWindow_Video_files),
+        ["mp4", "mkv", "webm", "mov", "avi", "flv", "wmv", "m4v"],
+    )
+}
+
+#[allow(dead_code)]
+pub(crate) fn wave_audio_filter() -> FileFilter {
+    FileFilter::new(tr(m::TaskSettingsWindow_WaveAudio), ["wav"])
 }
 
 pub(crate) fn pick_image_file(title: String, then: impl FnOnce(PathBuf) + 'static) {

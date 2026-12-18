@@ -93,7 +93,7 @@ pub(crate) fn destination_settings_view(store: AppStore) -> impl IntoElement {
         move |item, _| {
             let pid = item.get_untracked();
             if let Some(def) = pages::CATEGORIES.iter().flat_map(|c| c.pages.iter()).find(|p| p.id == pid) {
-                render_page(t, ui, def)
+                render_page(t, store, ui, def)
             } else {
                 card(t).child(hint_text(t, || tr(s::DestinationSettings_No_additional_configuration_required).to_owned()))
             }
@@ -118,7 +118,7 @@ pub(crate) fn destination_settings_view(store: AppStore) -> impl IntoElement {
         .child(destination_routes_window(t, store, routes_open, routes_tab))
 }
 
-fn render_page(t: ShareXTheme, ui: DestUi, def: &'static PageDef) -> View {
+fn render_page(t: ShareXTheme, store: AppStore, ui: DestUi, def: &'static PageDef) -> View {
     let mut page = view().gap_4().child(section_heading(t, def.title.text()));
     let mut has_cards = false;
 
@@ -165,10 +165,12 @@ fn render_page(t: ShareXTheme, ui: DestUi, def: &'static PageDef) -> View {
     if matches!(def.id, "ftp" | "amazon-s3") {
         has_cards = true;
         page = page.child(
-            view()
-                .flex_row()
-                .opacity(|| 0.45_f32)
-                .child(action_button(t, tr(s::DestinationSettings_Remote_storage_browser), ActionVariant::Secondary, || {})),
+            view().flex_row().child(action_button(
+                t,
+                tr(s::DestinationSettings_Remote_storage_browser),
+                ActionVariant::Secondary,
+                move || store.open_tool(crate::tools_views::ActiveTool::RemoteStorageBrowser),
+            )),
         );
     }
 
