@@ -9356,6 +9356,7 @@ dependencies = [
  "sharex-history",
  "sharex-icons",
  "sharex-image-effects",
+ "sharex-imaging",
  "sharex-l10n",
  "sharex-nsh-editor",
  "sharex-nsh-history",

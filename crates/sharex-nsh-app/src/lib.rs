@@ -50,6 +50,14 @@ mod settings_views;
 mod shell;
 mod store;
 mod store_settings;
+mod tool_background_remover;
+mod tool_clipboard_viewer;
+mod tool_color_picker;
+mod tool_hash_checker;
+mod tool_image_effects;
+mod tool_ocr;
+mod tool_qr_code;
+mod tool_windows;
 mod tools_extra;
 mod tools_views;
 mod updater_service;
@@ -115,6 +123,7 @@ pub fn App() -> impl IntoElement {
         .child(flow_quick_actions::print_options_window(state))
         .child(flow_quick_actions::migration_report_window(state))
         .child(flow_quick_actions::icon_pack_prompt_window(state))
+        .child(tool_windows::all_tool_windows(state))
         .child(sharex_nsh_region::region_overlay_window(
             state.theme,
             state.region_open,
