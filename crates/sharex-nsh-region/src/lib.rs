@@ -419,7 +419,45 @@ struct MonitorSurface {
     logical_origin: (f32, f32),
     /// Monitor size in logical points.
     logical_size: (f32, f32),
+    /// Monitor extent in virtual-screen logical points (`src_rect` / backdrop scale).
+    /// Differs from `logical_size` when this display's scale differs from the backdrop's.
+    virtual_size: (f32, f32),
     show_hud: bool,
+}
+
+/// Virtual points per local point on one monitor surface, per axis.
+fn surface_ratio(virtual_size: (f32, f32), viewport: (f32, f32)) -> (f32, f32) {
+    (
+        virtual_size.0 / viewport.0.max(1.0),
+        virtual_size.1 / viewport.1.max(1.0),
+    )
+}
+
+/// Maps a point in a surface's local logical space to virtual-screen points.
+fn surface_local_to_virtual(
+    origin: (f32, f32),
+    virtual_size: (f32, f32),
+    viewport: (f32, f32),
+    pt: (f32, f32),
+) -> (f32, f32) {
+    let k = surface_ratio(virtual_size, viewport);
+    (origin.0 + pt.0 * k.0, origin.1 + pt.1 * k.1)
+}
+
+/// Maps a virtual-screen rectangle into a surface's local logical space.
+fn surface_virtual_rect_to_local(
+    origin: (f32, f32),
+    virtual_size: (f32, f32),
+    viewport: (f32, f32),
+    r: RectD,
+) -> RectD {
+    let k = surface_ratio(virtual_size, viewport);
+    RectD::new(
+        (r.x - origin.0 as f64) / k.0 as f64,
+        (r.y - origin.1 as f64) / k.1 as f64,
+        r.width / k.0 as f64,
+        r.height / k.1 as f64,
+    )
 }
 
 fn pixel_rect(x: i32, y: i32, width: u32, height: u32) -> PixelRect {
@@ -442,6 +480,10 @@ fn build_monitor_surfaces(
             src_rect: full_px,
             logical_origin: (0.0, 0.0),
             logical_size: (
+                full_px.width as f32 / default_scale,
+                full_px.height as f32 / default_scale,
+            ),
+            virtual_size: (
                 full_px.width as f32 / default_scale,
                 full_px.height as f32 / default_scale,
             ),
@@ -483,6 +525,10 @@ fn build_monitor_surfaces(
                     src_rect.y as f32 / default_scale,
                 ),
                 logical_size: (lw, lh),
+                virtual_size: (
+                    src_rect.width as f32 / default_scale,
+                    src_rect.height as f32 / default_scale,
+                ),
                 show_hud: idx == primary_idx,
             }
         })
@@ -639,11 +685,11 @@ pub fn region_overlay_window_with_options(
             let opts_snapshot = options.get_untracked();
             let total_w = surfaces
                 .iter()
-                .map(|s| s.logical_origin.0 + s.logical_size.0)
+                .map(|s| s.logical_origin.0 + s.virtual_size.0)
                 .fold(1.0f32, f32::max);
             let total_h = surfaces
                 .iter()
-                .map(|s| s.logical_origin.1 + s.logical_size.1)
+                .map(|s| s.logical_origin.1 + s.virtual_size.1)
                 .fold(1.0f32, f32::max);
             virtual_size.set((total_w, total_h));
 
@@ -657,6 +703,7 @@ pub fn region_overlay_window_with_options(
                 let mon_origin = surf.logical_origin;
                 let mon_src = surf.src_rect;
                 let mon_size = surf.logical_size;
+                let mon_span = surf.virtual_size;
                 let show_hud = surf.show_hud;
                 let mut attrs = WindowAttributes::default();
                 attrs.level = Some(WindowLevel::AboveDock);
@@ -700,7 +747,12 @@ pub fn region_overlay_window_with_options(
                         })
                     };
                     let to_virtual = move |pt: (f32, f32)| -> (f32, f32) {
-                        (pt.0 + mon_origin.0, pt.1 + mon_origin.1)
+                        surface_local_to_virtual(
+                            mon_origin,
+                            mon_span,
+                            local_viewport.get_untracked(),
+                            pt,
+                        )
                     };
 
                     let toolbar_block = when(
@@ -975,8 +1027,8 @@ pub fn region_overlay_window_with_options(
                             let lh = b.size.height.0.max(1.0);
                             local_viewport.set((lw, lh));
                             virtual_size.update(|cur| {
-                                cur.0 = cur.0.max(mon_origin.0 + lw);
-                                cur.1 = cur.1.max(mon_origin.1 + lh);
+                                cur.0 = cur.0.max(mon_origin.0 + mon_span.0);
+                                cur.1 = cur.1.max(mon_origin.1 + mon_span.1);
                             });
                         })
                         .on_key_down(move |e: &KeyEvent| {
@@ -1316,8 +1368,12 @@ pub fn region_overlay_window_with_options(
                                 let mut painter = Painter::new();
                                 let (vw, vh) = local_viewport.get();
                                 let (vcx, vcy) = cursor.get();
-                                let lcx = vcx - mon_origin.0;
-                                let lcy = vcy - mon_origin.1;
+                                let k = surface_ratio(mon_span, (vw, vh));
+                                let lcx = (vcx - mon_origin.0) / k.0;
+                                let lcy = (vcy - mon_origin.1) / k.1;
+                                let to_local = move |r: RectD| {
+                                    surface_virtual_rect_to_local(mon_origin, mon_span, (vw, vh), r)
+                                };
                                 let accent = theme.accent();
                                 let full = bounds(point(px(0.0), px(0.0)), size(px(vw), px(vh)));
 
@@ -1359,8 +1415,8 @@ pub fn region_overlay_window_with_options(
                                 let local_rect = RectD::new(
                                     mon_origin.0 as f64,
                                     mon_origin.1 as f64,
-                                    vw as f64,
-                                    vh as f64,
+                                    mon_span.0 as f64,
+                                    mon_span.1 as f64,
                                 );
                                 let mut covered: Vec<RectD> =
                                     regions_sig.with(|rs| rs.iter().map(|r| r.bounds).collect());
@@ -1371,16 +1427,18 @@ pub fn region_overlay_window_with_options(
                                 let dim_alpha = if opts.transparent_region { 0.25 } else { 0.45 };
                                 let dim = hsla(0.0, 0.0, 0.0, dim_alpha);
                                 for hole in uncovered_rects(local_rect, &covered) {
+                                    let hole = to_local(hole);
                                     painter = painter.fill_color(dim).fill_rect(
-                                        (hole.x as f32) - mon_origin.0,
-                                        (hole.y as f32) - mon_origin.1,
+                                        hole.x as f32,
+                                        hole.y as f32,
                                         hole.width as f32,
                                         hole.height as f32,
                                     );
                                 }
 
                                 if let Some(sel) = active_sel {
-                                    let local_sel = sel.offset(-mon_origin.0, -mon_origin.1);
+                                    let local_sel =
+                                        RegionSelection::from_rect_d(to_local(sel.to_rect_d()));
                                     let b = local_sel.to_bounds();
                                     painter = painter
                                         .stroke_color(accent)
@@ -1673,5 +1731,65 @@ mod tests {
         assert_eq!(surfaces[1].src_rect, pixel_rect(1920, 0, 1280, 720));
         assert_eq!(surfaces[1].logical_origin, (1920.0, 0.0));
         assert!(!surfaces[1].show_hud);
+    }
+
+    #[test]
+    fn mixed_scale_surfaces_map_pointer_and_selection_to_source_pixels() {
+        use nsh_core::desktop::DisplayId;
+        // 1x primary (1920x1080 px) left of a 2x display (1280x720 points, 2560x1440 px).
+        let d1 = Display::new(
+            DisplayId(1),
+            bounds(point(px(0.0), px(0.0)), size(px(1920.0), px(1080.0))),
+            bounds(point(px(0.0), px(0.0)), size(px(1920.0), px(1080.0))),
+            true,
+        );
+        let d2 = Display::new(
+            DisplayId(2),
+            bounds(point(px(1920.0), px(0.0)), size(px(1280.0), px(720.0))),
+            bounds(point(px(1920.0), px(0.0)), size(px(1280.0), px(720.0))),
+            false,
+        );
+        let rgba = vec![0u8; 4];
+        let bg = RegionBackdrop {
+            image: ImageSrc::rgba(1, 1, rgba.clone()),
+            pixel_width: 4480,
+            pixel_height: 1440,
+            scale: 1.0,
+            snap_rects: vec![],
+            monitors: vec![
+                pixel_rect(0, 0, 1920, 1080),
+                pixel_rect(1920, 0, 2560, 1440),
+            ],
+            raw_rgba: std::sync::Arc::new(rgba),
+        };
+        let surfaces = build_monitor_surfaces(&[d1, d2], Some(&bg));
+        let s2 = &surfaces[1];
+        assert_eq!(s2.logical_size, (1280.0, 720.0));
+        assert_eq!(s2.virtual_size, (2560.0, 1440.0));
+
+        // 100 points into the 2x display are 200 source pixels.
+        let v = surface_local_to_virtual(s2.logical_origin, s2.virtual_size, s2.logical_size, (100.0, 50.0));
+        assert_eq!(v, (2120.0, 100.0));
+        let sel = RegionSelection::from_drag(
+            v,
+            surface_local_to_virtual(s2.logical_origin, s2.virtual_size, s2.logical_size, (300.0, 150.0)),
+        );
+        assert_eq!(sel.to_pixel_rect(bg.scale), pixel_rect(2120, 100, 400, 200));
+
+        // Drawing maps the same selection back to where the pointer was.
+        let local = surface_virtual_rect_to_local(
+            s2.logical_origin,
+            s2.virtual_size,
+            s2.logical_size,
+            sel.to_rect_d(),
+        );
+        assert_eq!((local.x, local.y, local.width, local.height), (100.0, 50.0, 200.0, 100.0));
+
+        // The 1x display is unchanged.
+        let s1 = &surfaces[0];
+        assert_eq!(
+            surface_local_to_virtual(s1.logical_origin, s1.virtual_size, s1.logical_size, (100.0, 50.0)),
+            (100.0, 50.0)
+        );
     }
 }

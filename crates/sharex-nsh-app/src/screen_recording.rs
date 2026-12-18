@@ -664,7 +664,9 @@ impl RecordWindowState {
                 }
                 self.status = ScreenRecordingStatus::Paused;
             }
-            ScreenRecordingStatus::Paused | ScreenRecordingStatus::Waiting => {
+            // Waiting has no recorder yet: only Start (or the countdown) may
+            // begin a recording, so Resume is a no-op here.
+            ScreenRecordingStatus::Paused => {
                 self.started_at = Some(Instant::now());
                 self.status = ScreenRecordingStatus::Recording;
             }
@@ -700,7 +702,7 @@ pub fn toggle_pause_backend(backend: &RecorderSlot, state: &mut RecordWindowStat
             });
             state.toggle_pause();
         }
-        ScreenRecordingStatus::Paused | ScreenRecordingStatus::Waiting => {
+        ScreenRecordingStatus::Paused => {
             backend.with(|cell| {
                 if let Some(b) = cell.borrow_mut().as_mut() {
                     let _ = b.resume(None);
@@ -1905,7 +1907,7 @@ pub fn screen_record_window(store: AppStore) -> impl IntoElement {
                     ScreenRecordingStatus::Waiting | ScreenRecordingStatus::Paused => tr(sc::Resume),
                     _ => tr(sc::ScreenRecordWindow_Pause),
                 };
-                let can_pause = matches!(w.status, ScreenRecordingStatus::Recording | ScreenRecordingStatus::Paused | ScreenRecordingStatus::Waiting);
+                let can_pause = matches!(w.status, ScreenRecordingStatus::Recording | ScreenRecordingStatus::Paused);
                 let can_restart = matches!(w.status, ScreenRecordingStatus::Recording | ScreenRecordingStatus::Paused);
                 let dot_color = if w.status == ScreenRecordingStatus::Recording { RECORDING_RED } else { GOLDENROD };
 
@@ -2129,6 +2131,11 @@ mod tests {
         let mut rec = RecordWindowState::new(false, PixelRect::new(0, 0, 1280, 720), &cap);
         rec.open = true;
         rec.status = ScreenRecordingStatus::Waiting;
+
+        // Resume during the countdown must not leave Waiting: the delayed
+        // start only fires while the state is still Waiting, so a Resume here
+        // used to start the clock with no recorder and save nothing.
+        rec.toggle_pause();
         assert_eq!(rec.status, ScreenRecordingStatus::Waiting);
         assert!(rec.started_at.is_none());
     }
