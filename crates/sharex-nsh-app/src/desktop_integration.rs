@@ -33,6 +33,7 @@ pub(crate) fn install(store: AppStore) {
 
     effect(move || {
         unregister_all_global_shortcuts();
+        store.registered_hotkeys.set(Vec::new());
         let hotkeys = store.hotkeys.get();
         let disabled = store.disable_hotkeys.get();
         for (index, keystroke, hk) in collect_global_shortcuts(&hotkeys, disabled) {
@@ -43,7 +44,13 @@ pub(crate) fn install(store: AppStore) {
                 store.run_hotkey_job_with_settings(job, Some(task.clone()));
             });
             spawn(async move {
-                if !answer.await {
+                if answer.await {
+                    store.registered_hotkeys.update(|v| {
+                        if !v.contains(&index) {
+                            v.push(index);
+                        }
+                    });
+                } else {
                     log::warn!(
                         "global shortcut #{} failed to register: {label} ({keystroke})",
                         index + 1
@@ -222,6 +229,34 @@ pub(crate) fn build_tray_menu(store: AppStore) -> Vec<MenuItem> {
         show_main_window();
         store.run_hotkey_job_with_settings(HotkeyType::OpenImageHistory, None);
     }));
+    let recent = store.recent_tasks.get();
+    if !recent.is_empty() {
+        let mut recent_items = Vec::with_capacity(recent.len());
+        for rt in recent.into_iter().rev() {
+            let copy_rt = rt.clone();
+            let open_rt = rt.clone();
+            let label = rt.tray_menu_text();
+            recent_items.push(MenuItem::submenu(
+                label,
+                vec![
+                    MenuItem::new(tr(m::MainMenuBuilder_Copy)).on_select(move || {
+                        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                            let _ = sharex_core::clipboard::copy_text(copy_rt.text());
+                        }
+                    }),
+                    MenuItem::new(tr(m::MainMenuBuilder_Open)).on_select(move || {
+                        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                            open_rt.open();
+                        }
+                    }),
+                ],
+            ));
+        }
+        items.push(MenuItem::submenu(
+            tr(m::MainMenuBuilder_RecentItems),
+            recent_items,
+        ));
+    }
     items.push(MenuItem::separator());
     if cfg!(target_os = "windows") {
         items.push(MenuItem::new(tr(m::MainMenuBuilder_RestartAsAdministrator)).disabled(true));

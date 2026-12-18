@@ -3,8 +3,8 @@
 use nsh_base::button;
 use nsh_core::{
     color::hsla,
-    desktop::WindowKind,
-    element::{Position, desktop::window as app_window},
+    desktop::{WindowAttributes, WindowKind, WindowLevel, WindowMode},
+    element::desktop::{main_window, window as app_window},
     geometry::{px, size},
     prelude::*,
 };
@@ -36,6 +36,48 @@ pub(crate) fn shell(store: AppStore) -> impl IntoElement {
         .flex_1()
         .flex_col()
         .bg(move || t.bg_main())
+        .on_file_drag_enter(move |e: &FileDragEvent| {
+            let kind = if !e.uris.is_empty() {
+                crate::store::DropKind::Files
+            } else {
+                crate::store::DropKind::Text
+            };
+            store.drop_overlay_kind.set(Some(kind));
+        })
+        .on_file_drag_leave(move || {
+            store.drop_overlay_kind.set(None);
+        })
+        .on_file_drop(move |e: &FileDropEvent| {
+            store.drop_overlay_kind.set(None);
+            let paths: Vec<std::path::PathBuf> = e
+                .uris
+                .iter()
+                .filter_map(|u| {
+                    let s = u.strip_prefix("file://").unwrap_or(u.as_str());
+                    Some(std::path::PathBuf::from(s))
+                })
+                .collect();
+            store.upload_dropped_paths(paths, e.links.clone());
+        })
+        .on_key_down(move |e: &KeyEvent| {
+            let ctrl = e.modifiers.ctrl || e.modifiers.cmd;
+            let shift = e.modifiers.shift;
+            let alt = e.modifiers.alt;
+            if crate::main_task_menu::is_menu_key(&e.key, shift) {
+                let sel = store.selected_entries();
+                let nodes = crate::main_task_menu::build_nodes_for_store(store, &sel);
+                let items = crate::main_task_menu::nodes_to_menu_items(store, nodes, sel);
+                let _ = nsh_core::element::desktop::popup_menu(items);
+                return;
+            }
+            if let Some(cmd) = crate::main_task_menu::shortcut(&e.key, ctrl, shift, alt) {
+                let sel = store.selected_entries();
+                let mut parser = sharex_core::name_parser::NameParser::new(
+                    sharex_core::name_parser::NameParserType::Default,
+                );
+                crate::main_task_menu::run_command(store, cmd, &sel, &mut parser);
+            }
+        })
         .child(header_bar(store))
         .child(
             view()
@@ -49,6 +91,7 @@ pub(crate) fn shell(store: AppStore) -> impl IntoElement {
                 .child(workspace(store)),
         )
         .child(status_bar(store))
+        .child(crate::main_tasks_view::drop_overlay(store))
         .child(when(
             move || store.restart_fx_active.get(),
             move || restart_fx_overlay(store),
@@ -93,6 +136,48 @@ fn header_bar(store: AppStore) -> impl IntoElement {
                     },
                     move || store.view_mode.get() == TaskViewMode::ThumbnailView,
                     move || store.toggle_view_mode(),
+                ))
+                .child(header_button(
+                    t,
+                    i::CAPTION_PIN,
+                    move || tr(m::MainWindow_AlwaysOnTop),
+                    move || store.always_on_top.get(),
+                    move || {
+                        let next = !store.always_on_top.get_untracked();
+                        store.always_on_top.set(next);
+                        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                            let mut attrs = WindowAttributes::default();
+                            attrs.level = Some(if next {
+                                WindowLevel::Floating
+                            } else {
+                                WindowLevel::Normal
+                            });
+                            main_window().set(attrs);
+                        }
+                    },
+                ))
+                .child(header_button(
+                    t,
+                    i::CAPTION_MAXIMIZE,
+                    move || {
+                        if store.window_maximized.get() {
+                            tr(m::MainWindow_Restore)
+                        } else {
+                            tr(m::MainWindow_Maximize)
+                        }
+                    },
+                    move || store.window_maximized.get(),
+                    move || {
+                        let next = !store.window_maximized.get_untracked();
+                        store.window_maximized.set(next);
+                        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                            main_window().set_mode(if next {
+                                WindowMode::Maximized
+                            } else {
+                                WindowMode::Normal
+                            });
+                        }
+                    },
                 ))
                 .child(header_button(
                     t,
@@ -1252,7 +1337,7 @@ fn workspace(store: AppStore) -> impl IntoElement {
         .gap_4()
         .child(when(
             move || store.main_view.get() == MainView::Tasks,
-            move || tasks_workspace(store),
+            move || crate::main_tasks_view::tasks_workspace(store),
         ))
         .child(when(
             move || store.main_view.get() == MainView::History,
@@ -1292,75 +1377,6 @@ fn workspace(store: AppStore) -> impl IntoElement {
         ))
 }
 
-fn tasks_workspace(store: AppStore) -> impl IntoElement {
-    view()
-        .flex_1()
-        .gap_4()
-        .child(when(
-            move || store.entry_count() == 0,
-            move || start_screen(store),
-        ))
-        .child(when(
-            move || store.entry_count() > 0,
-            move || task_list_panel(store),
-        ))
-}
-
-/// ShareX Start Screen shown when the task list is empty (`start_screen.rs`).
-fn start_screen(store: AppStore) -> impl IntoElement {
-    let t = store.theme;
-    view()
-        .flex_1()
-        .items_center()
-        .justify_center()
-        .gap_4()
-        .child(
-            text("ShareX Canary")
-                .text_size(px(26.0))
-                .font_weight(FontWeight::BOLD)
-                .text_color(move || t.text()),
-        )
-        .child(
-            text("Press Print Screen to capture a region, or pick a quick action below.")
-                .text_size(px(13.0))
-                .text_color(move || t.text_secondary()),
-        )
-        .child(
-            view()
-                .flex_row()
-                .gap_3()
-                .child(action_button(t, "Capture Region (Print)", ActionVariant::Primary, move || {
-                    store.open_region_capture();
-                }))
-                .child(action_button(
-                    t,
-                    "Capture Fullscreen (Shift+Print)",
-                    ActionVariant::Secondary,
-                    move || store.trigger_fullscreen_capture(),
-                )),
-        )
-}
-
-fn task_list_panel(store: AppStore) -> impl IntoElement {
-    let t = store.theme;
-    view()
-        .flex_1()
-        .gap_3()
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .child(section_heading(t, "Recent Tasks"))
-                .child(
-                    text(move || format!("{} items", store.entry_count()))
-                        .text_size(px(12.0))
-                        .text_color(move || t.text_secondary()),
-                ),
-        )
-        .child(card(t).flex_1().child(history_list(store)))
-}
-
 fn history_page(store: AppStore) -> impl IntoElement {
     sharex_nsh_history::history_panel(
         store.theme,
@@ -1368,48 +1384,6 @@ fn history_page(store: AppStore) -> impl IntoElement {
         move |id| store.toggle_history_favorite(id),
         move |id| store.delete_history_item(id),
     )
-}
-
-fn history_list(store: AppStore) -> impl IntoElement {
-    let t = store.theme;
-    list(
-        move || store.entry_count(),
-        move |at: Position| {
-            let item = computed(move || store.entry_at(at.index()));
-            view()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .py_2()
-                .px_3()
-                .border_b_1()
-                .border_color(move || t.separator())
-                .child(
-                    text(move || item.get().map(|e| e.label).unwrap_or_default())
-                        .text_size(px(13.0))
-                        .text_color(move || t.text()),
-                )
-                .child(
-                    view()
-                        .flex_row()
-                        .items_center()
-                        .gap_3()
-                        .child(
-                            text(move || item.get().map(|e| e.dimensions).unwrap_or_default())
-                                .text_size(px(12.0))
-                                .text_color(move || t.text_secondary()),
-                        )
-                        .child(
-                            text(move || item.get().map(|e| e.status).unwrap_or_default())
-                                .text_size(px(12.0))
-                                .text_color(move || t.status_success()),
-                        ),
-                )
-        },
-    )
-    .keys(move || store.entry_ids())
-    .estimated_item_size(px(38.0))
-    .flex_1()
 }
 
 fn status_bar(store: AppStore) -> impl IntoElement {

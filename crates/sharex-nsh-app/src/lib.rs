@@ -8,6 +8,10 @@ mod capture_service;
 mod code_menu;
 mod custom_uploader_settings;
 mod desktop_integration;
+mod main_recent_tasks;
+mod main_start_screen;
+mod main_task_menu;
+mod main_tasks_view;
 #[allow(dead_code)]
 #[path = "../../sharex-app/src/destination_fields.rs"]
 pub(crate) mod destination_fields;
@@ -82,6 +86,9 @@ pub fn App() -> impl IntoElement {
                 .content(content),
         )
         .child(shell::about_dialog(state))
+        .child(main_start_screen::start_screen_window(state))
+        .child(main_tasks_view::delete_confirm_dialog(state))
+        .child(main_tasks_view::delete_remote_confirm_dialog(state))
         .child(sharex_nsh_region::region_overlay_window(
             state.theme,
             state.region_open,

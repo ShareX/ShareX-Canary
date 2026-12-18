@@ -128,6 +128,17 @@ pub fn set_history_favorite(item: &HistoryItem) {
     }
 }
 
+/// Decodes an image file at `path` into RGBA pixels with guessed format.
+pub fn load_rgba_image(path: &std::path::Path) -> Result<RgbaImage> {
+    let reader = image::ImageReader::open(path)
+        .with_context(|| format!("opening {}", path.display()))?
+        .with_guessed_format()?;
+    let dyn_img = reader
+        .decode()
+        .with_context(|| format!("decoding {}", path.display()))?;
+    Ok(dyn_img.into_rgba8())
+}
+
 /// Deletes `id` from `History.db`.
 pub fn delete_history_item(id: i64) {
     let db_path = history_db_path();

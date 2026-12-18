@@ -912,3 +912,45 @@ fn custom_uploader_settings_library_sections_kv_syntax_test_and_defaults() {
     app.press(&format!("role:button[{}]", tr(a::MessageBox_Yes))).unwrap();
     app.wait_for(tr(m::CustomUploaderSettingsWindow_AllRemoved)).unwrap();
 }
+
+#[test]
+fn main_window_task_bar_columns_views_filters_and_header_controls() {
+    use sharex_l10n::{main as m, tr};
+
+    let mut app = start_wide();
+    // Empty task area shows GPUI HotkeyPanel.
+    app.wait_for(tr(m::MainWindow_ShareXHotkeys)).unwrap();
+    app.wait_for(tr(m::MainWindow_HotkeyHint)).unwrap();
+
+    // Header AlwaysOnTop and Maximize/Restore toggles.
+    app.press(&format!("role:button[{}]", tr(m::MainWindow_AlwaysOnTop))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainWindow_Maximize))).unwrap();
+    app.wait_for(tr(m::MainWindow_Restore)).unwrap();
+
+    // Capture populates task area (defaults to Thumbnail view); switch to List view to verify columns.
+    app.press("role:button[Capture Fullscreen (Shift+Print)]").unwrap();
+    app.wait_for("Fullscreen Capture #1").unwrap();
+    app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_ListView))).unwrap();
+    app.wait_for(tr(m::TaskListView_Filename)).unwrap();
+    app.wait_for(tr(m::TaskListView_Status)).unwrap();
+    app.wait_for(tr(m::TaskListView_Progress)).unwrap();
+    app.wait_for(tr(m::TaskListView_URL)).unwrap();
+
+    // Filter to Videos hides the image capture and shows No matching tasks; All brings it back.
+    app.press(&format!("role:button[{}]", tr(m::MainWindow_FilterVideos))).unwrap();
+    app.wait_for(tr(m::MainWindow_NoMatchingTasks)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainWindow_FilterAll))).unwrap();
+    app.wait_for("Fullscreen Capture #1").unwrap();
+
+    // Search filter and Clear search.
+    app.type_text(&format!("text:{}", tr(m::MainWindow_SearchTasks)), "nomatch").unwrap();
+    app.wait_for(tr(m::MainWindow_NoMatchingTasks)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainWindow_ClearSearch))).unwrap();
+    app.wait_for("Fullscreen Capture #1").unwrap();
+
+    // Switch back to Thumbnail view and Clear thumbnail view.
+    app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_ThumbnailView))).unwrap();
+    app.wait_for("Fullscreen Capture #1").unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainWindow_ClearThumbnailView))).unwrap();
+    app.wait_for(tr(m::MainWindow_ShareXHotkeys)).unwrap();
+}
