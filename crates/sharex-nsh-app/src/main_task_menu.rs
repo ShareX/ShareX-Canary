@@ -29,6 +29,8 @@ pub mod pattern {
     pub const FORUM_LINK: &str = "[url]$url[/url]";
     pub const FORUM_IMAGE: &str = "[img]$url[/img]";
     pub const FORUM_LINKED_IMAGE: &str = "[url=$url][img]$thumbnailurl[/img][/url]";
+    pub const WIKI_IMAGE: &str = "[$url]";
+    pub const WIKI_LINKED_IMAGE: &str = "[$url $thumbnailurl]";
     pub const MARKDOWN_LINK: &str = "[$url]($url)";
     pub const MARKDOWN_IMAGE: &str = "![]($url)";
     pub const MARKDOWN_LINKED_IMAGE: &str = "[![]($thumbnailurl)]($url)";
@@ -1135,17 +1137,7 @@ pub fn run_command(
     match command {
         Command::ShowErrors => {
             if let Some(e) = entries.first() {
-                let msg = e
-                    .error
-                    .clone()
-                    .or_else(|| {
-                        e.upload_result
-                            .as_ref()
-                            .map(|r| r.errors.join("\n"))
-                            .filter(|s| !s.is_empty())
-                    })
-                    .unwrap_or_else(|| "Unknown task error.".to_owned());
-                store.status_line.set(format!("Error ({}): {msg}", e.label));
+                crate::flow_diagnostics::open_task_errors(store, e);
             }
         }
         Command::StopUpload => store.stop_tasks(&ids),
@@ -1306,12 +1298,8 @@ pub fn run_command(
             }
         }
         Command::ShowResponse => {
-            if let Some(res) = entries.first().and_then(|e| e.upload_result.as_ref()) {
-                store.status_line.set(format!(
-                    "Response ({}): {}",
-                    res.response_info.as_ref().map_or(0, |r| r.status),
-                    res.response.chars().take(120).collect::<String>()
-                ));
+            if let Some(e) = entries.first() {
+                crate::flow_diagnostics::open_entry_response(store, e);
             }
         }
         Command::ClearTasks => store.clear_all_tasks(),
@@ -1577,7 +1565,7 @@ pub fn send_to_recycle_bin(path: &Path) -> std::io::Result<()> {
     }
 }
 
-fn open_url_safe(url: &str) {
+pub fn open_url_safe(url: &str) {
     if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
         sharex_core::shell::open_url(url);
     }

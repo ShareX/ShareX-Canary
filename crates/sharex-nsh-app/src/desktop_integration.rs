@@ -366,14 +366,39 @@ fn tray_upload_menu(store: AppStore) -> Vec<MenuItem> {
     vec![
         MenuItem::new(tr(m::MainMenuBuilder_UploadFile))
             .on_select(move || store.upload_file_dialog()),
-        MenuItem::new(tr(m::MainMenuBuilder_UploadFolder)).disabled(true),
-        MenuItem::new(tr(m::MainMenuBuilder_UploadClipboard))
-            .on_select(move || crate::uploaders_views::upload_clipboard_text(store)),
-        MenuItem::new(tr(m::MainMenuBuilder_UploadText)).disabled(true),
-        MenuItem::new(tr(m::MainMenuBuilder_UploadUrl)).disabled(true),
-        MenuItem::new(tr(m::MainMenuBuilder_DragAndDropUpload)).disabled(true),
-        MenuItem::new(tr(m::MainMenuBuilder_ShortenUrl))
-            .on_select(move || crate::uploaders_views::shorten_clipboard_url(store)),
+        MenuItem::new(tr(m::MainMenuBuilder_UploadFolder)).on_select(move || {
+            crate::flow_upload_dialogs::open_upload_folder_dialog(
+                store,
+                store.default_task_settings(),
+            );
+        }),
+        MenuItem::new(tr(m::MainMenuBuilder_UploadClipboard)).on_select(move || {
+            crate::flow_upload_dialogs::open_clipboard_upload_dialog(
+                store,
+                store.default_task_settings(),
+            );
+        }),
+        MenuItem::new(tr(m::MainMenuBuilder_UploadText)).on_select(move || {
+            crate::flow_upload_dialogs::open_text_upload_dialog(
+                store,
+                store.default_task_settings(),
+                None,
+            );
+        }),
+        MenuItem::new(tr(m::MainMenuBuilder_UploadUrl)).on_select(move || {
+            crate::flow_upload_dialogs::open_url_upload_dialog(
+                store,
+                store.default_task_settings(),
+            );
+        }),
+        MenuItem::new(tr(m::MainMenuBuilder_DragAndDropUpload))
+            .on_select(move || crate::flow_upload_dialogs::open_drag_drop_upload(store, None)),
+        MenuItem::new(tr(m::MainMenuBuilder_ShortenUrl)).on_select(move || {
+            crate::flow_upload_dialogs::open_shorten_url_dialog(
+                store,
+                store.default_task_settings(),
+            );
+        }),
     ]
 }
 

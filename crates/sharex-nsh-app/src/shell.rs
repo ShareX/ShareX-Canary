@@ -679,8 +679,13 @@ fn upload_flyout(store: AppStore) -> impl IntoElement {
                             tr(m::MainMenuBuilder_UploadFolder),
                             i::FOLDER_UPLOAD,
                             None,
-                            false,
-                            || {},
+                            true,
+                            move || {
+                                crate::flow_upload_dialogs::open_upload_folder_dialog(
+                                    store,
+                                    store.default_task_settings(),
+                                );
+                            },
                         ))
                         .child(flyout_action(
                             t,
@@ -688,31 +693,49 @@ fn upload_flyout(store: AppStore) -> impl IntoElement {
                             i::UPLOAD_CLIPBOARD,
                             None,
                             true,
-                            move || crate::uploaders_views::upload_clipboard_text(store),
+                            move || {
+                                crate::flow_upload_dialogs::open_clipboard_upload_dialog(
+                                    store,
+                                    store.default_task_settings(),
+                                );
+                            },
                         ))
                         .child(flyout_action(
                             t,
                             tr(m::MainMenuBuilder_UploadText),
                             i::FILE_TEXT,
                             None,
-                            false,
-                            || {},
+                            true,
+                            move || {
+                                crate::flow_upload_dialogs::open_text_upload_dialog(
+                                    store,
+                                    store.default_task_settings(),
+                                    None,
+                                );
+                            },
                         ))
                         .child(flyout_action(
                             t,
                             tr(m::MainMenuBuilder_UploadUrl),
                             i::LINK,
                             None,
-                            false,
-                            || {},
+                            true,
+                            move || {
+                                crate::flow_upload_dialogs::open_url_upload_dialog(
+                                    store,
+                                    store.default_task_settings(),
+                                );
+                            },
                         ))
                         .child(flyout_action(
                             t,
                             tr(m::MainMenuBuilder_DragAndDropUpload),
                             i::DRAG_DROP_UPLOAD,
                             None,
-                            false,
-                            || {},
+                            true,
+                            move || {
+                                crate::flow_upload_dialogs::open_drag_drop_upload(store, None);
+                            },
                         ))
                         .child(flyout_action(
                             t,
@@ -720,7 +743,12 @@ fn upload_flyout(store: AppStore) -> impl IntoElement {
                             i::SHORT_LINK,
                             None,
                             true,
-                            move || crate::uploaders_views::shorten_clipboard_url(store),
+                            move || {
+                                crate::flow_upload_dialogs::open_shorten_url_dialog(
+                                    store,
+                                    store.default_task_settings(),
+                                );
+                            },
                         )),
                 ),
         )
