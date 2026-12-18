@@ -231,20 +231,10 @@ fn search_suggestions(items: &[HistoryItem], term: &str) -> Vec<String> {
     out
 }
 
-fn preview_source(item: &HistoryItem) -> Option<ImageSrc> {
-    if !file_exists(&item.file_path) || !is_image(&item.file_path) {
-        return None;
-    }
-    let img = image::ImageReader::open(Path::new(&item.file_path))
-        .ok()?
-        .with_guessed_format()
-        .ok()?
-        .decode()
-        .ok()?
-        .into_rgba8();
-    let resized = preview::resize_mitchell(&img, 420, 320);
-    let (w, h) = (resized.width(), resized.height());
-    Some(ImageSrc::rgba(w, h, resized.into_raw()))
+/// Preview image for the selected item, decoded and resized once per file and then served from `thumbs`, so moving the
+/// selection between items already seen does no image work on the UI thread.
+fn preview_source(thumbs: &ThumbCache, item: &HistoryItem) -> Option<ImageSrc> {
+    thumbs.get_or_load(&item.file_path, 420, 320)
 }
 
 fn text_excerpt(path: &str) -> Option<String> {
@@ -769,8 +759,10 @@ pub fn history_panel_with_services(
 
     let make_preview_pane = {
         let run_command = run_command.clone();
+        let thumbs = thumbs.clone();
         move || {
             let run_command = run_command.clone();
+            let thumbs = thumbs.clone();
             view().flex_1().child(dynamic(move || {
         let selected_id = selection.with(|sel| sel.iter().next().copied());
         let selected_item = selected_id.and_then(|id| {
@@ -796,7 +788,7 @@ pub fn history_panel_with_services(
                 .text_color(move || theme.text_secondary())
                 .into_element(),
         ];
-        if let Some(src) = preview_source(&it) {
+        if let Some(src) = preview_source(&thumbs, &it) {
             out.push(
                 view()
                     .flex_1()
