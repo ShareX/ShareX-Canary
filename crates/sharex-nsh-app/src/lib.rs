@@ -16,6 +16,7 @@ mod settings_integration;
 mod settings_task;
 mod settings_task_lists;
 mod settings_task_pages;
+mod settings_task_recorder;
 mod settings_views;
 mod shell;
 mod store;
