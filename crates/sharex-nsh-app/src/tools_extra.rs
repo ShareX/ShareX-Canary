@@ -30,6 +30,8 @@ use sharex_tools::{
 use std::path::{Path, PathBuf};
 
 use crate::capture_service;
+use crate::tools_views::tool_name;
+use sharex_l10n::main as m;
 
 fn latest_capture_or_sample() -> (image::RgbaImage, Option<PathBuf>) {
     if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
@@ -109,7 +111,7 @@ pub(crate) fn image_resizer_tool(t: ShareXTheme) -> impl IntoElement {
     let preview: Signal<Option<(ImageSrc, u32, u32)>> = signal(None);
 
     card(t)
-        .child(section_heading(t, "Image Resizer"))
+        .child(section_heading(t, tool_name(m::MainMenuBuilder_ImageResizer)))
         .child(
             view()
                 .flex_row()
@@ -188,7 +190,7 @@ pub(crate) fn image_converter_tool(t: ShareXTheme) -> impl IntoElement {
     };
 
     card(t)
-        .child(section_heading(t, "Image Converter"))
+        .child(section_heading(t, tool_name(m::MainMenuBuilder_ImageConverter)))
         .child(
             view()
                 .flex_row()
@@ -220,7 +222,7 @@ pub(crate) fn image_batch_studio_tool(t: ShareXTheme) -> impl IntoElement {
     let preview: Signal<Option<(ImageSrc, u32, u32)>> = signal(None);
 
     card(t)
-        .child(section_heading(t, "Image Studio (Combine / Split / Watermark / Compare / ICO)"))
+        .child(section_heading(t, tool_name(m::MainMenuBuilder_ImageCombiner)))
         .child(
             input()
                 .value(move || watermark_text.get())
@@ -326,7 +328,7 @@ pub(crate) fn directory_indexer_tool(t: ShareXTheme) -> impl IntoElement {
     let output = signal("Enter a directory path and click Index.".to_owned());
 
     card(t)
-        .child(section_heading(t, "Directory Indexer"))
+        .child(section_heading(t, tool_name(m::MainMenuBuilder_IndexFolder)))
         .child(
             input()
                 .value(move || folder.get())
@@ -373,7 +375,7 @@ pub(crate) fn metadata_viewer_tool(t: ShareXTheme) -> impl IntoElement {
     let output = signal("Inspect EXIF / PNG / WebP / JPEG metadata of a file or latest capture.".to_owned());
 
     card(t)
-        .child(section_heading(t, "Metadata Viewer"))
+        .child(section_heading(t, tool_name(m::MainMenuBuilder_Metadata)))
         .child(
             input()
                 .value(move || file_path.get())
@@ -420,7 +422,7 @@ pub(crate) fn system_and_video_tools(t: ShareXTheme) -> impl IntoElement {
     let pattern_preview: Signal<Option<(ImageSrc, u32, u32)>> = signal(None);
 
     card(t)
-        .child(section_heading(t, "System, Monitor, Network & Video Tools"))
+        .child(section_heading(t, tool_name(m::MainMenuBuilder_MonitorTest)))
         .child(
             view()
                 .flex_row()

@@ -777,3 +777,4 @@ tools:
   VideoTrimmer_Title: "ShareX - 動画トリマー"
   VideoTrimmer_TrimMode: "トリミングモード:"
   VideoTrimmer_VideoFiles: "動画ファイル"
+  ScreenRecorderTool_Not_available_yet: "画面録画はこのバージョンではまだ利用できません。"

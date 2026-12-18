@@ -59,7 +59,7 @@ fn opens_image_resizer_and_system_video_tools() {
     app.wait_for("Resize (Fit)").unwrap();
     app.press("role:button[Resize (Fit)]").unwrap();
     app.wait_for("Resized sample -> 640x360 (Fit)").unwrap();
-    app.press("role:button[System & Video]").unwrap();
+    app.press("role:button[Monitor test]").unwrap();
     app.wait_for("Video Converter Args").unwrap();
     app.press("role:button[Video Converter Args]").unwrap();
     app.wait_for("Monitor Test Pattern").unwrap();
@@ -83,4 +83,16 @@ fn workflows_list_the_hotkeys_and_link_to_hotkey_settings() {
     app.press("role:button[Workflows]").unwrap();
     app.wait_for("Add workflows from Hotkey settings...").unwrap();
     app.press("role:button[Add workflows from Hotkey settings...]").unwrap();
+}
+
+#[test]
+fn tools_page_uses_translated_tool_names_and_real_inputs() {
+    let mut app = start();
+    app.press("role:button[Tools]").unwrap();
+    app.press("role:button[Image resizer]").unwrap();
+    app.press("role:button[Hash checker]").unwrap();
+    app.wait_for("Choose a file or drop it here").unwrap();
+    app.wait_for("Calculated hash will appear here").unwrap();
+    app.press("role:button[QR code]").unwrap();
+    app.wait_for("Enter text or a URL to encode").unwrap();
 }

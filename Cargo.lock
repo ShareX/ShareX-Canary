@@ -9363,7 +9363,6 @@ dependencies = [
  "sharex-nsh-region",
  "sharex-nsh-ui",
  "sharex-ocr",
- "sharex-record",
  "sharex-theme",
  "sharex-tools",
  "sharex-uploaders",
