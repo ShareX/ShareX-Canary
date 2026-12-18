@@ -15,7 +15,20 @@ license = "GPL-3.0-or-later"
 # from ShareX's copy (`[patch.crates-io]` below): docs/rust/DEVELOPMENT.md, "GPUI Kit source".
 gpui = { package = "gpui-kit", version = "=1.0.0", default-features = false, features = ["gpui-fast", "component", "x11"] }
 
+# Native Shell (NSH) — pinned to ShareX/nsh `sharex-nsh` branch commit (see ShareX/nsh PATCHES.md).
+# Pure-Rust mode: `default-features = false` omits QuickJS (`js`), shipping no JavaScript VM.
+nsh-core = { git = "https://github.com/ShareX/nsh", rev = "89a0071aec72e2562aead6f2f0f016213e860558" }
+nsh-base = { git = "https://github.com/ShareX/nsh", rev = "89a0071aec72e2562aead6f2f0f016213e860558", default-features = false }
+nsh-engine = { git = "https://github.com/ShareX/nsh", rev = "89a0071aec72e2562aead6f2f0f016213e860558", default-features = false, features = ["shader"] }
+nsh-testing = { git = "https://github.com/ShareX/nsh", rev = "89a0071aec72e2562aead6f2f0f016213e860558", default-features = false }
+nsh-platform-linux = { git = "https://github.com/ShareX/nsh", rev = "89a0071aec72e2562aead6f2f0f016213e860558", default-features = false, features = ["shader", "svg", "webp", "sound", "layer-shell"] }
+nsh-platform-macos = { git = "https://github.com/ShareX/nsh", rev = "89a0071aec72e2562aead6f2f0f016213e860558", default-features = false, features = ["shader", "svg"] }
+nsh-platform-windows = { git = "https://github.com/ShareX/nsh", rev = "89a0071aec72e2562aead6f2f0f016213e860558", default-features = false, features = ["shader", "svg"] }
+
 # Internal crates.
+sharex-nsh-ui = { path = "crates/sharex-nsh-ui" }
+sharex-nsh-region = { path = "crates/sharex-nsh-region" }
+sharex-nsh-app = { path = "crates/sharex-nsh-app" }
 sharex-theme = { path = "crates/sharex-theme" }
 sharex-icons = { path = "crates/sharex-icons" }
 sharex-l10n = { path = "crates/sharex-l10n" }

@@ -1,0 +1,18 @@
+[package]
+name = "sharex-nsh-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nsh-base.workspace = true
+nsh-core.workspace = true
+sharex-capture.workspace = true
+sharex-l10n.workspace = true
+sharex-nsh-region.workspace = true
+sharex-nsh-ui.workspace = true
+sharex-theme.workspace = true
+
+[dev-dependencies]
+nsh-engine.workspace = true
+nsh-testing.workspace = true

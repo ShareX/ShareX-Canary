@@ -1,0 +1,12 @@
+[package]
+name = "sharex-nsh-region"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nsh-base.workspace = true
+nsh-core.workspace = true
+sharex-capture.workspace = true
+sharex-nsh-ui.workspace = true
+sharex-theme.workspace = true
