@@ -219,6 +219,8 @@ pub fn region_overlay_window(
                         let mut painter = Painter::new();
 
                         if let Some(ref bg) = backdrop.get() {
+                            // Stops the `SHAREX_PROFILE_STARTUP` clock on the first frame only.
+                            sharex_capture::profile::finish("region capture: first overlay frame built");
                             let full = bounds(point(px(0.0), px(0.0)), size(px(vw), px(vh)));
                             painter = painter
                                 .draw_image_src(&bg.image, full)
