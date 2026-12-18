@@ -467,3 +467,24 @@ fn workflows_run_active_window_and_added_tool_jobs() {
     app.press(&format!("role:button[{color_job}] >> nth=0")).unwrap();
     app.wait_for("Copy all").unwrap();
 }
+
+#[test]
+fn disable_hotkeys_workflow_toggles_hotkey_state() {
+    use sharex_core::{HotkeyType, text::hotkey_type_description};
+    use sharex_l10n::{helpers as h, main as m, tr};
+
+    let mut app = start_wide();
+    open_hotkey_settings(&mut app);
+    app.press("role:button[Add]").unwrap();
+    app.press("role:button[None]").unwrap();
+    let other = tr(h::HotkeyType_Category_Other);
+    app.press(&format!("role:button[{other}]")).unwrap();
+    let toggle_job = hotkey_type_description(HotkeyType::DisableHotkeys);
+    app.press(&format!("role:button[{toggle_job}]")).unwrap();
+    app.press(&format!("role:button[{toggle_job}] >> nth=0")).unwrap();
+
+    app.press("role:button[Workflows]").unwrap();
+    app.wait_for(toggle_job).unwrap();
+    app.press(&format!("role:button[{toggle_job}] >> nth=0")).unwrap();
+    app.wait_for(tr(m::TaskHelpers_ToggleHotkeys_Hotkeys_disabled_)).unwrap();
+}

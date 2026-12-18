@@ -1,46 +1,629 @@
-//! Native Shell desktop integration: system tray icon/menu and global shortcuts.
+//! Native Shell desktop integration: GPUI-parity system tray menu and config-driven global shortcuts.
 
-use nsh_core::element::desktop::{
-    MenuItem, main_window, quit, register_global_shortcut, set_tray, tray,
+use nsh_core::{
+    desktop::Shortcut,
+    element::desktop::{
+        MenuItem, main_window, quit, register_global_shortcut, set_tray, tray,
+        unregister_all_global_shortcuts,
+    },
+    prelude::*,
 };
+use sharex_core::{
+    AfterCaptureTasks, AfterUploadTasks, HotkeyInfo, HotkeyType,
+    destinations_menu::{DestinationMenuItem, DestinationSectionKind, destinations_menu_model},
+    settings::HotkeySettings,
+    text::{after_capture_task_description, after_upload_task_description},
+};
+use sharex_l10n::{main as m, tr};
 
-use crate::store::AppStore;
+use crate::shell::{static_name, tool_categories};
+use crate::store::{AppStore, MainView};
 
-/// Registers the ShareX Canary system tray menu and global capture shortcuts.
+/// Registers the reactive ShareX Canary system tray menu and config-driven global shortcuts.
 pub(crate) fn install(store: AppStore) {
-    let menu = vec![
-        MenuItem::new("Show ShareX Canary").on_select(move || {
-            let w = main_window();
-            w.show();
-            w.focus();
-        }),
-        MenuItem::separator(),
-        MenuItem::new("Capture Region (Print)").on_select(move || {
-            store.open_region_capture();
-        }),
-        MenuItem::new("Capture Fullscreen (Shift+Print)").on_select(move || {
-            store.trigger_fullscreen_capture();
-        }),
-        MenuItem::separator(),
-        MenuItem::new("Quit ShareX Canary").on_select(move || {
-            quit();
-        }),
-    ];
+    effect(move || {
+        let menu = build_tray_menu(store);
+        set_tray(Some(
+            tray()
+                .tooltip("ShareX Canary")
+                .menu(menu)
+                .on_click(move |_| show_main_window()),
+        ));
+    });
 
-    set_tray(Some(
-        tray()
-            .menu(menu)
-            .on_click(move |_| {
-                let w = main_window();
-                w.show();
-                w.focus();
-            }),
+    effect(move || {
+        unregister_all_global_shortcuts();
+        let hotkeys = store.hotkeys.get();
+        let disabled = store.disable_hotkeys.get();
+        for (index, keystroke, hk) in collect_global_shortcuts(&hotkeys, disabled) {
+            let task = hk.task_settings.clone();
+            let job = hk.task_settings.job;
+            let label = hk.task_settings.display_name();
+            let answer = register_global_shortcut(&keystroke, move || {
+                store.run_hotkey_job_with_settings(job, Some(task.clone()));
+            });
+            spawn(async move {
+                if !answer.await {
+                    log::warn!(
+                        "global shortcut #{} failed to register: {label} ({keystroke})",
+                        index + 1
+                    );
+                }
+            });
+        }
+    });
+}
+
+fn show_main_window() {
+    if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+        let w = main_window();
+        w.show();
+        w.focus();
+    }
+}
+
+fn open_main_view(store: AppStore, view: MainView) {
+    show_main_window();
+    store.open_view(view);
+}
+
+/// Converts a ShareX [`HotkeyInfo`] into an NSH global shortcut string (`"ctrl+shift+printscreen"`),
+/// returning `None` when the key is unset, modifier-only, or unrepresentable by `Shortcut::parse`.
+pub(crate) fn hotkey_info_to_nsh_keystroke(info: &HotkeyInfo) -> Option<String> {
+    if !info.is_valid() {
+        return None;
+    }
+    let code = info.hotkey.key_code();
+    let key = match code {
+        8 => "backspace".to_owned(),
+        9 => "tab".to_owned(),
+        13 => "enter".to_owned(),
+        27 => "escape".to_owned(),
+        32 => "space".to_owned(),
+        33 => "pageup".to_owned(),
+        34 => "pagedown".to_owned(),
+        35 => "end".to_owned(),
+        36 => "home".to_owned(),
+        37 => "left".to_owned(),
+        38 => "up".to_owned(),
+        39 => "right".to_owned(),
+        40 => "down".to_owned(),
+        44 => "printscreen".to_owned(),
+        45 => "insert".to_owned(),
+        46 => "delete".to_owned(),
+        48..=57 => ((b'0' + (code - 48) as u8) as char).to_string(),
+        65..=90 => ((b'a' + (code - 65) as u8) as char).to_string(),
+        112..=135 => format!("f{}", code - 111),
+        186 => ";".to_owned(),
+        187 => "plus".to_owned(),
+        188 => ",".to_owned(),
+        189 => "minus".to_owned(),
+        190 => ".".to_owned(),
+        191 => "/".to_owned(),
+        192 => "`".to_owned(),
+        219 => "[".to_owned(),
+        220 => "\\".to_owned(),
+        221 => "]".to_owned(),
+        222 => "'".to_owned(),
+        _ => return None,
+    };
+
+    let mut parts = Vec::with_capacity(5);
+    if info.hotkey.control() {
+        parts.push("ctrl");
+    }
+    if info.hotkey.alt() {
+        parts.push("alt");
+    }
+    if info.hotkey.shift() {
+        parts.push("shift");
+    }
+    if info.win {
+        parts.push("super");
+    }
+    parts.push(&key);
+    let candidate = parts.join("+");
+    Shortcut::parse(&candidate, cfg!(target_os = "macos"))
+        .ok()
+        .map(|_| candidate)
+}
+
+/// Collects global shortcuts to register from `hotkeys`. When `disable_hotkeys` is true, only
+/// `HotkeyType::DisableHotkeys` stays registered so the user can re-enable hotkeys.
+pub(crate) fn collect_global_shortcuts(
+    hotkeys: &[HotkeySettings],
+    disable_hotkeys: bool,
+) -> Vec<(usize, String, HotkeySettings)> {
+    hotkeys
+        .iter()
+        .enumerate()
+        .filter(|(_, hk)| {
+            hk.task_settings.job != HotkeyType::None
+                && (!disable_hotkeys || hk.task_settings.job == HotkeyType::DisableHotkeys)
+        })
+        .filter_map(|(index, hk)| {
+            hotkey_info_to_nsh_keystroke(&hk.hotkey_info)
+                .map(|keystroke| (index, keystroke, hk.clone()))
+        })
+        .collect()
+}
+
+/// Builds the tray menu matching the GPUI `menus.rs::tray_menu` structure.
+pub(crate) fn build_tray_menu(store: AppStore) -> Vec<MenuItem> {
+    let uploads = !store.disable_upload.get();
+    let hotkeys_disabled = store.disable_hotkeys.get();
+
+    let mut items = vec![MenuItem::submenu(
+        tr(m::MainMenuBuilder_Capture),
+        tray_capture_menu(store),
+    )];
+    if uploads {
+        items.push(MenuItem::submenu(
+            tr(m::MainMenuBuilder_Upload),
+            tray_upload_menu(store),
+        ));
+    }
+    items.push(MenuItem::submenu(
+        tr(m::MainMenuBuilder_Workflows),
+        tray_workflows_menu(store),
     ));
+    items.push(MenuItem::submenu(
+        tr(m::MainMenuBuilder_Tools),
+        tray_tools_menu(store),
+    ));
+    items.push(MenuItem::separator());
+    items.push(MenuItem::submenu(
+        tr(m::MainMenuBuilder_AfterCaptureTasks),
+        tray_after_capture_menu(store, uploads),
+    ));
+    if uploads {
+        items.push(MenuItem::submenu(
+            tr(m::MainMenuBuilder_AfterUploadTasks),
+            tray_after_upload_menu(store),
+        ));
+        items.push(MenuItem::submenu(
+            tr(m::MainMenuBuilder_Destinations),
+            tray_destinations_menu(store),
+        ));
+    }
+    items.push(MenuItem::separator());
+    items.push(MenuItem::new(tr(m::MainMenuBuilder_ApplicationSettings)).on_select(move || {
+        open_main_view(store, MainView::ApplicationSettings);
+    }));
+    items.push(MenuItem::new(tr(m::MainMenuBuilder_TaskSettings)).on_select(move || {
+        open_main_view(store, MainView::TaskSettings);
+    }));
+    items.push(MenuItem::new(tr(m::MainMenuBuilder_HotkeySettings)).on_select(move || {
+        open_main_view(store, MainView::HotkeySettings);
+    }));
+    items.push(
+        MenuItem::new(if hotkeys_disabled {
+            tr(m::MainMenuBuilder_EnableHotkeys)
+        } else {
+            tr(m::MainMenuBuilder_DisableHotkeys)
+        })
+        .on_select(move || store.toggle_disable_hotkeys()),
+    );
+    items.push(MenuItem::new(tr(m::MainMenuBuilder_DestinationSettings)).on_select(move || {
+        open_main_view(store, MainView::DestinationSettings);
+    }));
+    items.push(MenuItem::new(tr(m::MainMenuBuilder_CustomUploaderSettings)).on_select(move || {
+        open_main_view(store, MainView::CustomUploaderSettings);
+    }));
+    items.push(MenuItem::separator());
+    items.push(MenuItem::new(tr(m::MainMenuBuilder_ScreenshotsFolder)).on_select(move || {
+        store.open_screenshots_folder();
+    }));
+    items.push(MenuItem::new(tr(m::MainMenuBuilder_History)).on_select(move || {
+        show_main_window();
+        store.run_hotkey_job_with_settings(HotkeyType::OpenHistory, None);
+    }));
+    items.push(MenuItem::new(tr(m::MainMenuBuilder_ImageHistory)).on_select(move || {
+        show_main_window();
+        store.run_hotkey_job_with_settings(HotkeyType::OpenImageHistory, None);
+    }));
+    items.push(MenuItem::separator());
+    if cfg!(target_os = "windows") {
+        items.push(MenuItem::new(tr(m::MainMenuBuilder_RestartAsAdministrator)).disabled(true));
+    }
+    items.push(MenuItem::new(tr(m::MainMenuBuilder_ActionsToolbar)).disabled(true));
+    items.push(MenuItem::new(tr(m::MainMenuBuilder_ShowShareX)).on_select(show_main_window));
+    items.push(MenuItem::new(tr(m::MainMenuBuilder_Exit)).on_select(move || {
+        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+            quit();
+        }
+    }));
+    items
+}
 
-    let _ = register_global_shortcut("Print", move || {
-        store.open_region_capture();
-    });
-    let _ = register_global_shortcut("Shift+Print", move || {
-        store.trigger_fullscreen_capture();
-    });
+fn tray_capture_menu(store: AppStore) -> Vec<MenuItem> {
+    let show_cursor = store.show_cursor.get();
+    let delay = store.screenshot_delay.get();
+    let just_once = store.screenshot_delay_just_once.get();
+    let delay_label = tr(m::ScreenshotDelay0S).replace(
+        "{0}",
+        &sharex_core::locale::decimal_up_to(delay, 1),
+    );
+
+    let windows: Vec<MenuItem> = if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+        vec![MenuItem::new(tr(m::MainMenuBuilder_NoWindowsFound)).disabled(true)]
+    } else {
+        let list = sharex_capture::visible_windows();
+        if list.is_empty() {
+            vec![MenuItem::new(tr(m::MainMenuBuilder_NoWindowsFound)).disabled(true)]
+        } else {
+            list.into_iter()
+                .map(|w| {
+                    let title = if w.title.chars().count() > 50 {
+                        format!("{}...", w.title.chars().take(50).collect::<String>())
+                    } else {
+                        w.title
+                    };
+                    let handle = w.handle;
+                    MenuItem::new(title).on_select(move || store.capture_window(handle))
+                })
+                .collect()
+        }
+    };
+
+    let monitors: Vec<MenuItem> = if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+        vec![MenuItem::new(format!("1. {}", tr(m::MainMenuBuilder_Monitor))).on_select(move || {
+            store.capture_monitor(0);
+        })]
+    } else {
+        let list = sharex_capture::monitors().unwrap_or_default();
+        if list.is_empty() {
+            vec![MenuItem::new(format!("1. {}", tr(m::MainMenuBuilder_Monitor)))
+                .on_select(move || store.capture_monitor(0))]
+        } else {
+            list.iter()
+                .enumerate()
+                .map(|(index, mon)| {
+                    MenuItem::new(format!(
+                        "{}. {}x{}",
+                        index + 1,
+                        mon.bounds.width,
+                        mon.bounds.height
+                    ))
+                    .on_select(move || store.capture_monitor(index))
+                })
+                .collect()
+        }
+    };
+
+    let mut delay_items: Vec<MenuItem> = (0..6)
+        .map(|d| {
+            MenuItem::new(tr(m::ScreenshotDelay0S).replace("{0}", &d.to_string()))
+                .checked((delay - d as f64).abs() < 0.01)
+                .on_select(move || store.set_screenshot_delay(d as f64))
+        })
+        .collect();
+    delay_items.push(MenuItem::separator());
+    delay_items.push(
+        MenuItem::new(tr(m::MainMenuBuilder_ScreenshotDelayJustOnce))
+            .checked(just_once)
+            .on_select(move || store.toggle_screenshot_delay_just_once()),
+    );
+
+    vec![
+        MenuItem::new(tr(m::MainMenuBuilder_Fullscreen))
+            .on_select(move || store.trigger_fullscreen_capture()),
+        MenuItem::submenu(tr(m::MainMenuBuilder_Window), windows),
+        MenuItem::submenu(tr(m::MainMenuBuilder_Monitor), monitors),
+        MenuItem::new(tr(m::MainMenuBuilder_Region))
+            .on_select(move || store.open_region_capture()),
+        MenuItem::new(tr(m::MainMenuBuilder_RegionTransparent)).disabled(true),
+        MenuItem::new(tr(m::MainMenuBuilder_LastRegion))
+            .on_select(move || store.capture_last_region()),
+        MenuItem::new(tr(m::MainMenuBuilder_ScreenRecording)).disabled(true),
+        MenuItem::new(tr(m::MainMenuBuilder_ScreenRecordingGif)).disabled(true),
+        MenuItem::new(tr(m::MainMenuBuilder_ScrollingCapture)).disabled(true),
+        MenuItem::new(tr(m::MainMenuBuilder_AutoCapture)).disabled(true),
+        MenuItem::separator(),
+        MenuItem::new(tr(m::MainMenuBuilder_ShowCursor))
+            .checked(show_cursor)
+            .on_select(move || store.toggle_show_cursor()),
+        MenuItem::submenu(delay_label, delay_items),
+    ]
+}
+
+fn tray_upload_menu(store: AppStore) -> Vec<MenuItem> {
+    vec![
+        MenuItem::new(tr(m::MainMenuBuilder_UploadFile))
+            .on_select(move || store.upload_file_dialog()),
+        MenuItem::new(tr(m::MainMenuBuilder_UploadFolder)).disabled(true),
+        MenuItem::new(tr(m::MainMenuBuilder_UploadClipboard))
+            .on_select(move || crate::uploaders_views::upload_clipboard_text(store)),
+        MenuItem::new(tr(m::MainMenuBuilder_UploadText)).disabled(true),
+        MenuItem::new(tr(m::MainMenuBuilder_UploadUrl)).disabled(true),
+        MenuItem::new(tr(m::MainMenuBuilder_DragAndDropUpload)).disabled(true),
+        MenuItem::new(tr(m::MainMenuBuilder_ShortenUrl))
+            .on_select(move || crate::uploaders_views::shorten_clipboard_url(store)),
+    ]
+}
+
+fn tray_workflows_menu(store: AppStore) -> Vec<MenuItem> {
+    let only_edited = store.workflows_only_edited.get();
+    store
+        .hotkeys
+        .get()
+        .into_iter()
+        .enumerate()
+        .filter_map(|(index, hotkey)| {
+            let task = &hotkey.task_settings;
+            if task.job == HotkeyType::None || (only_edited && task.is_using_default_settings()) {
+                return None;
+            }
+            let mut title = task.display_name();
+            if !task.is_using_default_settings() {
+                title.push('*');
+            }
+            if hotkey.hotkey_info.is_valid() {
+                title.push_str(&format!("    {}", hotkey.hotkey_info.display()));
+            }
+            Some(MenuItem::new(title).on_select(move || store.run_workflow(index)))
+        })
+        .collect()
+}
+
+fn tray_tools_menu(store: AppStore) -> Vec<MenuItem> {
+    let hidden = store.hidden_tools.get();
+    tool_categories()
+        .into_iter()
+        .filter_map(|(header, entries)| {
+            let visible: Vec<MenuItem> = entries
+                .into_iter()
+                .filter(|entry| !hidden.iter().any(|h| h == entry.id))
+                .map(|entry| {
+                    let action = entry.action;
+                    let mut item = MenuItem::new(entry.label).disabled(!entry.enabled);
+                    if entry.enabled {
+                        item = item.on_select(move || {
+                            show_main_window();
+                            action(store);
+                        });
+                    }
+                    item
+                })
+                .collect();
+            (!visible.is_empty()).then(|| MenuItem::submenu(header, visible))
+        })
+        .collect()
+}
+
+fn tray_after_capture_menu(store: AppStore, uploads: bool) -> Vec<MenuItem> {
+    let current = store.after_capture.get();
+    let presets = store.image_effect_presets.get();
+    let selected_preset = store.selected_image_effect_preset.get();
+    let mut items = Vec::new();
+    for &(flag, _) in AfterCaptureTasks::ALL {
+        if !uploads
+            && (flag == AfterCaptureTasks::ShowBeforeUploadWindow
+                || flag == AfterCaptureTasks::UploadImageToHost)
+        {
+            continue;
+        }
+        items.push(
+            MenuItem::new(after_capture_task_description(flag))
+                .checked(current.contains(flag))
+                .on_select(move || store.toggle_after_capture(flag)),
+        );
+        if flag == AfterCaptureTasks::AddImageEffects {
+            let preset_items: Vec<MenuItem> = if presets.is_empty() {
+                vec![MenuItem::new(tr(m::MainMenuBuilder_NoImageEffectPresets)).disabled(true)]
+            } else {
+                presets
+                    .iter()
+                    .enumerate()
+                    .map(|(index, name)| {
+                        MenuItem::new(name.clone())
+                            .checked(selected_preset == index as i32)
+                            .on_select(move || store.select_image_effect_preset(index as i32))
+                    })
+                    .collect()
+            };
+            items.push(MenuItem::submenu(
+                tr(m::MainMenuBuilder_ImageEffects),
+                preset_items,
+            ));
+        }
+    }
+    items
+}
+
+fn tray_after_upload_menu(store: AppStore) -> Vec<MenuItem> {
+    let current = store.after_upload.get();
+    AfterUploadTasks::ALL
+        .iter()
+        .map(|&(flag, _)| {
+            MenuItem::new(after_upload_task_description(flag))
+                .checked(current.contains(flag))
+                .on_select(move || store.toggle_after_upload(flag))
+        })
+        .collect()
+}
+
+fn tray_destinations_menu(store: AppStore) -> Vec<MenuItem> {
+    let model = destinations_menu_model(&store.destination_task());
+    let mut items: Vec<MenuItem> = model
+        .sections
+        .into_iter()
+        .map(|section| {
+            let kind = section.kind;
+            let entries = section
+                .items
+                .into_iter()
+                .map(|item| tray_destination_item(store, kind, item))
+                .collect::<Vec<_>>();
+            MenuItem::submenu(section.header, entries)
+        })
+        .collect();
+    items.push(MenuItem::separator());
+    items.push(MenuItem::new(model.settings_item).on_select(move || {
+        open_main_view(store, MainView::DestinationSettings);
+    }));
+    items
+}
+
+fn tray_destination_item(
+    store: AppStore,
+    kind: DestinationSectionKind,
+    item: DestinationMenuItem,
+) -> MenuItem {
+    if item.children.is_empty() {
+        let value = static_name(kind, false, &item.value);
+        MenuItem::new(item.label)
+            .checked(item.selected)
+            .on_select(move || store.pick_destination(kind, value, false))
+    } else {
+        let children = item
+            .children
+            .into_iter()
+            .map(|child| {
+                let value = static_name(kind, true, &child.value);
+                MenuItem::new(child.label)
+                    .checked(child.selected)
+                    .on_select(move || store.pick_destination(kind, value, true))
+            })
+            .collect::<Vec<_>>();
+        MenuItem::submenu(item.label, children)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sharex_core::{InputKey, settings::hotkeys::default_hotkeys};
+
+    #[test]
+    fn converts_hotkey_info_to_valid_nsh_keystrokes() {
+        let print = HotkeyInfo::new(InputKey::new(InputKey::PRINT_SCREEN, false, false, false));
+        assert_eq!(hotkey_info_to_nsh_keystroke(&print).as_deref(), Some("printscreen"));
+
+        let shift_print =
+            HotkeyInfo::new(InputKey::new(InputKey::PRINT_SCREEN, false, true, false));
+        assert_eq!(
+            hotkey_info_to_nsh_keystroke(&shift_print).as_deref(),
+            Some("shift+printscreen")
+        );
+
+        let combo = HotkeyInfo {
+            hotkey: InputKey::new(116, true, true, true),
+            win: true,
+        };
+        assert_eq!(
+            hotkey_info_to_nsh_keystroke(&combo).as_deref(),
+            Some("ctrl+alt+shift+super+f5")
+        );
+
+        let invalid = HotkeyInfo::new(InputKey::NONE);
+        assert_eq!(hotkey_info_to_nsh_keystroke(&invalid), None);
+
+        let mod_only = HotkeyInfo {
+            hotkey: InputKey::NONE,
+            win: true,
+        };
+        assert_eq!(hotkey_info_to_nsh_keystroke(&mod_only), None);
+    }
+
+    #[test]
+    fn collects_configured_hotkeys_and_respects_disable_hotkeys() {
+        let mut list = default_hotkeys();
+        list.push(HotkeySettings::new(
+            HotkeyType::DisableHotkeys,
+            InputKey::new(120, true, false, false), // Ctrl+F9
+        ));
+        list.push(HotkeySettings::new(HotkeyType::None, InputKey::new(65, true, false, false)));
+
+        let enabled = collect_global_shortcuts(&list, false);
+        assert!(enabled.iter().any(|(_, k, _)| k == "ctrl+printscreen"));
+        assert!(enabled.iter().any(|(_, k, _)| k == "alt+printscreen"));
+        assert!(enabled.iter().any(|(_, k, _)| k == "ctrl+f9"));
+        assert!(!enabled.iter().any(|(_, k, _)| k == "ctrl+a"));
+
+        let disabled = collect_global_shortcuts(&list, true);
+        assert_eq!(disabled.len(), 1);
+        assert_eq!(disabled[0].1, "ctrl+f9");
+        assert_eq!(disabled[0].2.task_settings.job, HotkeyType::DisableHotkeys);
+    }
+
+    #[test]
+    fn tray_menu_matches_gpui_structure() {
+        use std::sync::Mutex;
+
+        static DUMP: Mutex<(String, String)> = Mutex::new((String::new(), String::new()));
+
+        #[component]
+        fn TrayProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let full_dump = format!("{:?}", build_tray_menu(store));
+            store.disable_upload.set(true);
+            store.disable_hotkeys.set(true);
+            let restricted_dump = format!("{:?}", build_tray_menu(store));
+            *DUMP.lock().unwrap() = (full_dump, restricted_dump);
+            text("tray-probe-ready")
+        }
+
+        // SAFETY: set before spawning headless engine in test process.
+        unsafe { std::env::set_var("SHAREX_NSH_HEADLESS", "1") };
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<TrayProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("tray-probe-ready").unwrap();
+        drop(app);
+
+        let (debug_dump, restricted_dump) = DUMP.lock().unwrap().clone();
+
+        for expected in [
+            tr(m::MainMenuBuilder_Capture),
+            tr(m::MainMenuBuilder_Upload),
+            tr(m::MainMenuBuilder_Workflows),
+            tr(m::MainMenuBuilder_Tools),
+            tr(m::MainMenuBuilder_AfterCaptureTasks),
+            tr(m::MainMenuBuilder_AfterUploadTasks),
+            tr(m::MainMenuBuilder_Destinations),
+            tr(m::MainMenuBuilder_ApplicationSettings),
+            tr(m::MainMenuBuilder_TaskSettings),
+            tr(m::MainMenuBuilder_HotkeySettings),
+            tr(m::MainMenuBuilder_DisableHotkeys),
+            tr(m::MainMenuBuilder_DestinationSettings),
+            tr(m::MainMenuBuilder_CustomUploaderSettings),
+            tr(m::MainMenuBuilder_ScreenshotsFolder),
+            tr(m::MainMenuBuilder_History),
+            tr(m::MainMenuBuilder_ImageHistory),
+            tr(m::MainMenuBuilder_ActionsToolbar),
+            tr(m::MainMenuBuilder_ShowShareX),
+            tr(m::MainMenuBuilder_Exit),
+        ] {
+            assert!(
+                debug_dump.contains(expected),
+                "tray menu missing {expected:?}"
+            );
+        }
+        // All 23 after-capture flags and 6 after-upload flags are included.
+        for &(flag, _) in AfterCaptureTasks::ALL {
+            let desc = format!("{:?}", after_capture_task_description(flag));
+            assert!(
+                debug_dump.contains(&desc),
+                "tray menu missing after-capture flag {:?}",
+                flag
+            );
+        }
+        for &(flag, _) in AfterUploadTasks::ALL {
+            let desc = format!("{:?}", after_upload_task_description(flag));
+            assert!(
+                debug_dump.contains(&desc),
+                "tray menu missing after-upload flag {:?}",
+                flag
+            );
+        }
+
+        // When upload is disabled and hotkeys are disabled: Upload/AfterUpload/Destinations hide,
+        // and "Disable hotkeys" switches to "Enable hotkeys".
+        assert!(!restricted_dump.contains(&format!("Submenu {{ label: {:?}", tr(m::MainMenuBuilder_Upload))));
+        assert!(!restricted_dump.contains(&format!("Submenu {{ label: {:?}", tr(m::MainMenuBuilder_AfterUploadTasks))));
+        assert!(!restricted_dump.contains(&format!("Submenu {{ label: {:?}", tr(m::MainMenuBuilder_Destinations))));
+        assert!(restricted_dump.contains(tr(m::MainMenuBuilder_EnableHotkeys)));
+    }
 }

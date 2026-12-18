@@ -810,13 +810,13 @@ fn after_upload_flyout(store: AppStore) -> impl IntoElement {
 }
 
 #[derive(Clone)]
-struct NshToolEntry {
-    id: &'static str,
-    label: &'static str,
-    icon: &'static str,
-    badge: Option<&'static str>,
-    enabled: bool,
-    action: std::rc::Rc<dyn Fn(AppStore)>,
+pub(crate) struct NshToolEntry {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub icon: &'static str,
+    pub badge: Option<&'static str>,
+    pub enabled: bool,
+    pub action: std::rc::Rc<dyn Fn(AppStore)>,
 }
 
 fn tool_entry(
@@ -842,9 +842,8 @@ fn open_active_tool(tool: ActiveTool) -> impl Fn(AppStore) + 'static {
 
 fn noop_tool(_: AppStore) {}
 
-/// GPUI 5-category Tools grid (`menus.rs::tool_categories`), sorted per category and respecting `hidden_tools`.
-fn tools_flyout(store: AppStore) -> impl IntoElement {
-    let t = store.theme;
+/// GPUI 5-category tool definitions (`menus.rs::tool_categories`), sorted per category.
+pub(crate) fn tool_categories() -> Vec<(&'static str, Vec<NshToolEntry>)> {
     let mut categories: Vec<(&'static str, Vec<NshToolEntry>)> = vec![
         (
             tr(m::MainMenuBuilder_ToolCategoryScreen),
@@ -927,6 +926,13 @@ fn tools_flyout(store: AppStore) -> impl IntoElement {
     for (_, entries) in &mut categories {
         entries.sort_by_key(|e| e.label.to_lowercase());
     }
+    categories
+}
+
+/// GPUI 5-category Tools grid (`menus.rs::tool_categories`), sorted per category and respecting `hidden_tools`.
+fn tools_flyout(store: AppStore) -> impl IntoElement {
+    let t = store.theme;
+    let categories = tool_categories();
 
     let mut grid = view().gap_2();
     for (cat_index, (header, entries)) in categories.into_iter().enumerate() {
@@ -1215,7 +1221,7 @@ pub(crate) fn destination_items(store: AppStore, kind: DestinationSectionKind, i
 }
 
 /// The `'static` enum name for `value` from its destination list (the model hands out owned copies).
-fn static_name(kind: DestinationSectionKind, file_child: bool, value: &str) -> &'static str {
+pub(crate) fn static_name(kind: DestinationSectionKind, file_child: bool, value: &str) -> &'static str {
     let list = match (kind, file_child) {
         (_, true) | (DestinationSectionKind::File, _) => &destinations::FILE_DESTINATIONS,
         (DestinationSectionKind::Image, false) => &destinations::IMAGE_DESTINATIONS,
