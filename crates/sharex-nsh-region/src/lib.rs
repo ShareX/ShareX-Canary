@@ -2,13 +2,13 @@
 //!
 //! Opens a fullscreen `WindowLevel::AboveDock` surface (activating `zwlr_layer_shell_v1` via
 //! `ShareX/nsh` fork patch #1 on Wayland compositors) and composites the frozen screen capture
-//! in-memory with `Painter::draw_image_src` (fork patch #4).
+//! in-memory with `Painter::draw_image_src` and `draw_image_part_src` (fork patch #4).
 
 use nsh_core::{
     color::hsla,
     desktop::{WindowAttributes, WindowLevel, WindowMode},
     element::{ImageSrc, desktop::window as app_window},
-    geometry::{Bounds, Points, bounds, point, px, size},
+    geometry::{Bounds, Points, ScaledPixels, bounds, point, px, size},
     prelude::*,
 };
 use sharex_capture::PixelRect;
@@ -48,15 +48,28 @@ impl RegionSelection {
     }
 }
 
-/// Renders the region-capture overlay window when `open` is true.
+/// Captured screen backdrop handed to the region overlay.
+#[derive(Clone, PartialEq)]
+pub struct RegionBackdrop {
+    pub image: ImageSrc,
+    pub pixel_width: u32,
+    pub pixel_height: u32,
+    pub scale: f32,
+}
+
+/// Renders the interactive region-capture overlay window when `open` is true.
 pub fn region_overlay_window(
     open: Signal<bool>,
-    backdrop: Signal<Option<(ImageSrc, f32, f32)>>,
+    backdrop: Signal<Option<RegionBackdrop>>,
     on_confirm: impl Fn(RegionSelection) + Copy + 'static,
     on_cancel: impl Fn() + Copy + 'static,
 ) -> impl IntoElement {
+    let drag_start = signal(Option::<(f32, f32)>::None);
+    let cursor = signal((0.0f32, 0.0f32));
     let selection = signal(Option::<RegionSelection>::None);
+    let viewport = signal((1920.0f32, 1080.0f32));
     let accent = sharex_theme::DEFAULT_ACCENT.to_hsla();
+
     let mut attrs = WindowAttributes::default();
     attrs.level = Some(WindowLevel::AboveDock);
 
@@ -67,6 +80,7 @@ pub fn region_overlay_window(
         .open(move || open.get())
         .on_open_change(move |change| {
             if !change.open {
+                drag_start.set(None);
                 selection.set(None);
                 on_cancel();
             }
@@ -75,24 +89,77 @@ pub fn region_overlay_window(
             view()
                 .flex_1()
                 .bg(hsla(0.0, 0.0, 0.0, 0.35))
+                .on_layout(move |b: &Bounds<Points>| {
+                    let w = b.size.width.0.max(1.0);
+                    let h = b.size.height.0.max(1.0);
+                    viewport.set((w, h));
+                })
+                .on_press_down(move |e: &PressEvent| {
+                    let p = (e.position.x.0, e.position.y.0);
+                    drag_start.set(Some(p));
+                    cursor.set(p);
+                    selection.set(Some(RegionSelection::from_drag(p, p)));
+                })
+                .on_mouse_move(move |e: &MouseEvent| {
+                    let p = (e.position.x.0, e.position.y.0);
+                    cursor.set(p);
+                    if let Some(start) = drag_start.get_untracked() {
+                        selection.set(Some(RegionSelection::from_drag(start, p)));
+                    }
+                })
+                .on_mouse_up(move |e: &MouseEvent| {
+                    if let Some(start) = drag_start.get_untracked() {
+                        let end = (e.position.x.0, e.position.y.0);
+                        let sel = RegionSelection::from_drag(start, end);
+                        drag_start.set(None);
+                        if sel.width >= 4.0 && sel.height >= 4.0 {
+                            selection.set(None);
+                            on_confirm(sel);
+                        } else {
+                            selection.set(None);
+                        }
+                    }
+                })
                 .child(
                     canvas(move || {
+                        let (vw, vh) = viewport.get();
+                        let (cx, cy) = cursor.get();
                         let mut painter = Painter::new();
-                        if let Some((ref src, w, h)) = backdrop.get() {
-                            let full = bounds(point(px(0.0), px(0.0)), size(px(w), px(h)));
+
+                        if let Some(ref bg) = backdrop.get() {
+                            let full = bounds(point(px(0.0), px(0.0)), size(px(vw), px(vh)));
                             painter = painter
-                                .draw_image_src(src, full)
-                                .fill_color(hsla(0.0, 0.0, 0.0, 0.42))
-                                .fill_rect(0.0, 0.0, w, h);
-                            if let Some(sel) = selection.get() {
-                                let rect = sel.to_bounds();
+                                .draw_image_src(&bg.image, full)
+                                .fill_color(hsla(0.0, 0.0, 0.0, 0.45))
+                                .fill_rect(0.0, 0.0, vw, vh);
+
+                            if let Some(sel) = selection.get()
+                                && sel.width > 1.0
+                                && sel.height > 1.0
+                            {
+                                let sx = bg.pixel_width as f32 / vw;
+                                let sy = bg.pixel_height as f32 / vh;
+                                let src_rect = Bounds::<ScaledPixels>::new(
+                                    point(ScaledPixels(sel.x * sx), ScaledPixels(sel.y * sy)),
+                                    size(
+                                        ScaledPixels(sel.width * sx),
+                                        ScaledPixels(sel.height * sy),
+                                    ),
+                                );
+                                let dst_rect = sel.to_bounds();
                                 painter = painter
-                                    .draw_image_src(src, rect)
+                                    .draw_image_part_src(&bg.image, Some(src_rect), dst_rect)
                                     .stroke_color(accent)
                                     .line_width(2.0)
-                                    .stroke_rect(rect);
+                                    .stroke_rect(dst_rect);
                             }
                         }
+
+                        // Subtle crosshair lines
+                        painter = painter
+                            .fill_color(hsla(0.0, 0.0, 1.0, 0.35))
+                            .fill_rect(cx, 0.0, 1.0, vh)
+                            .fill_rect(0.0, cy, vw, 1.0);
                         painter
                     })
                     .flex_1(),
@@ -104,30 +171,27 @@ pub fn region_overlay_window(
                         .left(px(20.0))
                         .flex_row()
                         .items_center()
-                        .gap_2()
-                        .p_2()
+                        .gap_3()
+                        .px_3()
+                        .py_2()
                         .rounded(px(8.0))
                         .bg(hsla(0.0, 0.0, 0.08, 0.88))
                         .child(
-                            sharex_nsh_ui::action_button(
-                                "Capture Region (1280x720)",
-                                sharex_nsh_ui::ActionVariant::Primary,
-                                move || {
-                                    let sel = selection.get_untracked().unwrap_or(RegionSelection {
-                                        x: 160.0,
-                                        y: 120.0,
-                                        width: 1280.0,
-                                        height: 720.0,
-                                    });
-                                    selection.set(None);
-                                    on_confirm(sel);
-                                },
-                            ),
+                            text(move || match selection.get() {
+                                Some(sel) => format!(
+                                    "Drag to capture · {} × {}",
+                                    sel.width.round() as u32,
+                                    sel.height.round() as u32
+                                ),
+                                None => "Drag anywhere to capture region".to_owned(),
+                            })
+                            .text_color(hsla(0.0, 0.0, 0.96, 1.0)),
                         )
                         .child(sharex_nsh_ui::action_button(
                             "Cancel",
                             sharex_nsh_ui::ActionVariant::Secondary,
                             move || {
+                                drag_start.set(None);
                                 selection.set(None);
                                 on_cancel();
                             },

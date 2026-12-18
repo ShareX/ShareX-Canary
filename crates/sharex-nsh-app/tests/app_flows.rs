@@ -4,6 +4,8 @@ use nsh_engine::{EngineConfig, Root};
 use nsh_testing::Headless;
 
 fn start() -> Headless {
+    // SAFETY: set once before spawning headless engine in test process.
+    unsafe { std::env::set_var("SHAREX_NSH_HEADLESS", "1") };
     let mut app = Headless::start(EngineConfig::new(Root::of::<sharex_nsh_app::App>())).unwrap();
     app.wait_for("Capture Fullscreen").unwrap();
     app

@@ -1,0 +1,106 @@
+//! Real desktop capture, PNG file saving, clipboard copy and SQLite history persistence.
+
+use anyhow::{Context, Result};
+use chrono::Local;
+use image::RgbaImage;
+use sharex_capture::{PixelRect, Screenshot};
+use sharex_history::{History, HistoryItem};
+use std::borrow::Cow;
+use std::path::PathBuf;
+
+/// Returns ShareX Canary's screenshots folder (`~/Pictures/ShareX-Canary/YYYY-MM`).
+pub fn screenshots_dir() -> PathBuf {
+    let base = dirs::picture_dir()
+        .or_else(dirs::home_dir)
+        .unwrap_or_else(|| PathBuf::from("."));
+    base.join("ShareX-Canary")
+        .join(Local::now().format("%Y-%m").to_string())
+}
+
+/// Returns ShareX Canary's history SQLite path (`~/.local/share/sharex-canary/History.db`).
+pub fn history_db_path() -> PathBuf {
+    let base = dirs::data_local_dir()
+        .or_else(dirs::home_dir)
+        .unwrap_or_else(|| PathBuf::from("."));
+    base.join("sharex-canary").join("History.db")
+}
+
+/// Loads recent history items from `History.db` (most recent first).
+pub fn load_history(limit: usize) -> Vec<HistoryItem> {
+    let path = history_db_path();
+    let Ok(store) = History::open(&path) else {
+        return Vec::new();
+    };
+    let mut items = store.load().unwrap_or_default();
+    items.reverse();
+    items.truncate(limit);
+    items
+}
+
+/// Captures the full virtual screen via `sharex-capture`.
+pub fn capture_desktop() -> Result<Screenshot> {
+    sharex_capture::capture_all().context("desktop screen capture failed")
+}
+
+/// Crops `rect` out of `screenshot` (clamped to screenshot bounds).
+pub fn crop_screenshot(screenshot: &Screenshot, rect: PixelRect) -> Option<RgbaImage> {
+    let bounds = screenshot.bounds();
+    let shifted = PixelRect {
+        x: bounds.x + rect.x,
+        y: bounds.y + rect.y,
+        width: rect.width,
+        height: rect.height,
+    };
+    screenshot.crop(shifted)
+}
+
+/// Saves `image` to PNG (when `save_file`), copies to clipboard (when `copy_clipboard`),
+/// and appends a `HistoryItem` to `History.db`.
+pub fn finalize_capture(
+    image: &RgbaImage,
+    label_prefix: &str,
+    copy_clipboard: bool,
+    save_file: bool,
+) -> Result<(Option<PathBuf>, String)> {
+    let timestamp = Local::now().format("%Y%m%d_%H%M%S_%3f");
+    let file_name = format!("ShareX_{label_prefix}_{timestamp}.png");
+    let mut saved_path = None;
+
+    if save_file {
+        let dir = screenshots_dir();
+        std::fs::create_dir_all(&dir)?;
+        let path = dir.join(&file_name);
+        image.save(&path).with_context(|| format!("failed to save {}", path.display()))?;
+        saved_path = Some(path);
+    }
+
+    if copy_clipboard {
+        let mut clipboard = arboard::Clipboard::new().context("failed to open clipboard")?;
+        let data = arboard::ImageData {
+            width: image.width() as usize,
+            height: image.height() as usize,
+            bytes: Cow::Borrowed(image.as_raw()),
+        };
+        clipboard.set_image(data).context("failed to copy image to clipboard")?;
+    }
+
+    if let Some(ref path) = saved_path {
+        let db_path = history_db_path();
+        if let Some(parent) = db_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(mut store) = History::open(&db_path) {
+            let mut item = HistoryItem {
+                id: 0,
+                file_name: file_name.clone(),
+                file_path: path.to_string_lossy().into_owned(),
+                date_time: Some(sharex_history::now()),
+                kind: "Image".to_owned(),
+                ..HistoryItem::default()
+            };
+            let _ = store.append(std::slice::from_mut(&mut item));
+        }
+    }
+
+    Ok((saved_path, file_name))
+}
