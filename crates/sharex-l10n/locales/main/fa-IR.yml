@@ -6,6 +6,7 @@ main:
   AboutWindow_Links: "پیوندها"
   AboutWindow_MicrosoftStoreBuild: "نسخه Microsoft Store"
   AboutWindow_NewVersionAvailable: "نسخه جدیدتری از ShareX موجود است"
+  AboutWindow_PreviewUpdateEffect: "پیش‌نمایش جلوه راه‌اندازی مجدد"
   AboutWindow_PrivacyPolicy: "سیاست حفظ حریم خصوصی"
   AboutWindow_ProjectPage: "صفحه پروژه"
   AboutWindow_SteamBuild: "نسخه Steam"

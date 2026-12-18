@@ -6,6 +6,7 @@ main:
   AboutWindow_Links: "Hivatkozások"
   AboutWindow_MicrosoftStoreBuild: "Microsoft Store-változat"
   AboutWindow_NewVersionAvailable: "A ShareX újabb verziója érhető el"
+  AboutWindow_PreviewUpdateEffect: "Újraindítási effektus előnézete"
   AboutWindow_PrivacyPolicy: "Adatvédelmi szabályzat"
   AboutWindow_ProjectPage: "Projektoldal"
   AboutWindow_SteamBuild: "Steam-változat"

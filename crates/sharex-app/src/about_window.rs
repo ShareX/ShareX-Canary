@@ -267,8 +267,38 @@ impl AboutWindow {
                     .text_size(px(21.0))
                     .child(self.product_name.clone()),
             )
-            // `AboutDetailsPanel`: the update status.
-            .children((!self.update_disabled).then(|| self.update_status(theme, window, cx)))
+            // `AboutDetailsPanel`: the update status and restart effect preview button.
+            .child(
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(px(8.0))
+                    .children((!self.update_disabled).then(|| self.update_status(theme, window, cx)))
+                    .child(
+                        crate::migration_report::dialog_button(
+                            "about-preview-restart-fx",
+                            tr(m::AboutWindow_PreviewUpdateEffect),
+                            0.0,
+                            false,
+                            true,
+                            p,
+                        )
+                        .h(px(30.0))
+                        .text_size(px(13.0))
+                        .on_click(cx.listener(|_, _, window, cx| {
+                            cx.global_mut::<OpenAboutWindow>().0 = None;
+                            window.remove_window();
+                            crate::update_fx::play_restart_sweep(
+                                tr(m::UpdateMessageWindow_RestartToUpdate).into(),
+                                true,
+                                |_| {},
+                                cx,
+                            );
+                        })),
+                    ),
+            )
             .child(div().flex_1())
             .child(
                 div()

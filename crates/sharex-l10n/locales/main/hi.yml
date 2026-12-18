@@ -6,6 +6,7 @@ main:
   AboutWindow_Links: "लिंक"
   AboutWindow_MicrosoftStoreBuild: "Microsoft Store बिल्ड"
   AboutWindow_NewVersionAvailable: "ShareX का नया संस्करण उपलब्ध है"
+  AboutWindow_PreviewUpdateEffect: "रीस्टार्ट प्रभाव का पूर्वावलोकन"
   AboutWindow_PrivacyPolicy: "गोपनीयता नीति"
   AboutWindow_ProjectPage: "प्रोजेक्ट पृष्ठ"
   AboutWindow_SteamBuild: "Steam बिल्ड"
