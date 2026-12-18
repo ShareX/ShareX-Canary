@@ -84,3 +84,84 @@ fn workflows_list_the_hotkeys_and_link_to_hotkey_settings() {
     app.wait_for("Add workflows from Hotkey settings...").unwrap();
     app.press("role:button[Add workflows from Hotkey settings...]").unwrap();
 }
+
+/// A desktop-sized window: the default headless viewport is a 390 point phone, too narrow for the settings pages.
+fn start_wide() -> Headless {
+    use nsh_core::geometry::{Points, Size};
+    // SAFETY: set once before spawning headless engine in test process.
+    unsafe { std::env::set_var("SHAREX_NSH_HEADLESS", "1") };
+    let mut config = EngineConfig::new(Root::of::<sharex_nsh_app::App>());
+    config.viewport = Size::new(Points(1280.0), Points(820.0));
+    // The platform the app runs on here: its raw key path is what a key capture needs.
+    config.environment.os = nsh_core::platform::Os::Linux;
+    let mut app = Headless::start(config).unwrap();
+    app.wait_for("ShareX Canary").unwrap();
+    app
+}
+
+fn open_hotkey_settings(app: &mut Headless) {
+    app.press("role:button[Hotkey settings...]").unwrap();
+    app.wait_for("Reset...").unwrap();
+}
+
+#[test]
+fn hotkey_editor_adds_picks_a_job_and_captures_a_key() {
+    use sharex_core::{HotkeyInfo, InputKey, text::hotkey_type_description};
+
+    let mut app = start_wide();
+    open_hotkey_settings(&mut app);
+    // The default list is shown with display names and keys, not enum names.
+    app.wait_for(hotkey_type_description(sharex_core::HotkeyType::PrintScreen)).unwrap();
+
+    app.press("role:button[Add]").unwrap();
+    app.wait_for("Not configured").unwrap();
+
+    // The new row has no job yet; its task button opens the picker, by category.
+    let job = hotkey_type_description(sharex_core::HotkeyType::ColorPicker);
+    assert!(!app.shows(job));
+    app.press("role:button[None]").unwrap();
+    let tools = sharex_l10n::tr(sharex_l10n::helpers::HotkeyType_Category_Tools);
+    // The nav has a "Tools" button too: the picker's chip comes after it.
+    app.press(&format!("role:button[{tools}] >> nth=1")).unwrap();
+    app.press(&format!("role:button[{job}]")).unwrap();
+    // Close the picker: the row now names the picked job.
+    app.press(&format!("role:button[{job}] >> nth=0")).unwrap();
+    app.wait_for(job).unwrap();
+
+    // Capture a key on the new row.
+    app.press("role:button[Not configured]").unwrap();
+    app.wait_for("Press a hotkey...").unwrap();
+    app.press_key("ctrl+shift+f5").unwrap();
+    let want = HotkeyInfo { hotkey: InputKey::new(116, true, true, false), win: false }.display();
+    app.wait_for(&want).unwrap();
+    assert!(!app.shows("Press a hotkey..."));
+}
+
+#[test]
+fn hotkey_editor_escape_clears_and_reset_asks_first() {
+    let mut app = start_wide();
+    open_hotkey_settings(&mut app);
+    app.press("role:button[Add]").unwrap();
+    app.press("role:button[Not configured]").unwrap();
+    app.wait_for("Press a hotkey...").unwrap();
+    app.press_key("escape").unwrap();
+    app.wait_for("Not configured").unwrap();
+    assert!(!app.shows("Press a hotkey..."));
+
+    app.press("role:button[Reset...]").unwrap();
+    app.wait_for("Cancel").unwrap();
+    app.press("role:button[Cancel]").unwrap();
+    assert!(!app.shows("Cancel"));
+}
+
+#[test]
+fn hotkey_editor_duplicates_and_removes_the_selected_row() {
+    let mut app = start_wide();
+    open_hotkey_settings(&mut app);
+    app.press("role:button[Add]").unwrap();
+    app.press("role:button[Duplicate]").unwrap();
+    app.press("role:button[Remove]").unwrap();
+    app.press("role:button[Remove]").unwrap();
+    app.press("role:button[Move up]").unwrap();
+    app.press("role:button[Move down]").unwrap();
+}
