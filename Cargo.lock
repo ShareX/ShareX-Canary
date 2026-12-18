@@ -9402,9 +9402,16 @@ dependencies = [
 name = "sharex-nsh-photo-editor"
 version = "0.4.0"
 dependencies = [
+ "anyhow",
+ "arboard",
+ "chrono",
  "image",
+ "log",
  "nsh-base",
  "nsh-core",
+ "sharex-core",
+ "sharex-icons",
+ "sharex-l10n",
  "sharex-nsh-ui",
  "sharex-photo-editor",
  "sharex-theme",
