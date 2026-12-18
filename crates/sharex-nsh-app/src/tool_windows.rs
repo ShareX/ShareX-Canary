@@ -50,6 +50,30 @@ pub struct ToolHub {
     pub image_effects_initial_image: Signal<Option<Arc<RgbaImage>>>,
     pub image_effects_packager_open: Signal<bool>,
     pub image_effects_packager_preset: Signal<Option<sharex_core::image_effects::ImageEffectPreset>>,
+    // Slice 1b: batch image tools, metadata, and image viewer
+    pub image_resizer_open: Signal<bool>,
+    pub image_resizer_rev: Signal<u64>,
+    pub image_resizer_initial_file: Signal<Option<PathBuf>>,
+    pub image_converter_open: Signal<bool>,
+    pub image_converter_rev: Signal<u64>,
+    pub image_combiner_open: Signal<bool>,
+    pub image_combiner_rev: Signal<u64>,
+    pub image_splitter_open: Signal<bool>,
+    pub image_splitter_rev: Signal<u64>,
+    pub image_thumbnailer_open: Signal<bool>,
+    pub image_thumbnailer_rev: Signal<u64>,
+    pub image_watermark_open: Signal<bool>,
+    pub image_watermark_rev: Signal<u64>,
+    pub image_comparer_open: Signal<bool>,
+    pub image_comparer_rev: Signal<u64>,
+    pub icon_converter_open: Signal<bool>,
+    pub icon_converter_rev: Signal<u64>,
+    pub metadata_open: Signal<bool>,
+    pub metadata_rev: Signal<u64>,
+    pub metadata_initial_file: Signal<Option<PathBuf>>,
+    pub image_viewer_open: Signal<bool>,
+    pub image_viewer_rev: Signal<u64>,
+    pub image_viewer_initial_file: Signal<Option<PathBuf>>,
 }
 
 impl ToolHub {
@@ -78,6 +102,29 @@ impl ToolHub {
             image_effects_initial_image: signal(None),
             image_effects_packager_open: signal(false),
             image_effects_packager_preset: signal(None),
+            image_resizer_open: signal(false),
+            image_resizer_rev: signal(0),
+            image_resizer_initial_file: signal(None),
+            image_converter_open: signal(false),
+            image_converter_rev: signal(0),
+            image_combiner_open: signal(false),
+            image_combiner_rev: signal(0),
+            image_splitter_open: signal(false),
+            image_splitter_rev: signal(0),
+            image_thumbnailer_open: signal(false),
+            image_thumbnailer_rev: signal(0),
+            image_watermark_open: signal(false),
+            image_watermark_rev: signal(0),
+            image_comparer_open: signal(false),
+            image_comparer_rev: signal(0),
+            icon_converter_open: signal(false),
+            icon_converter_rev: signal(0),
+            metadata_open: signal(false),
+            metadata_rev: signal(0),
+            metadata_initial_file: signal(None),
+            image_viewer_open: signal(false),
+            image_viewer_rev: signal(0),
+            image_viewer_initial_file: signal(None),
         }
     }
 
@@ -120,6 +167,56 @@ impl ToolHub {
                 self.image_effects_open.set(true);
                 true
             }
+            ActiveTool::ImageResizer => {
+                self.image_resizer_rev.update(|n| *n += 1);
+                self.image_resizer_open.set(true);
+                true
+            }
+            ActiveTool::ImageConverter => {
+                self.image_converter_rev.update(|n| *n += 1);
+                self.image_converter_open.set(true);
+                true
+            }
+            ActiveTool::ImageCombiner | ActiveTool::ImageStudio => {
+                self.image_combiner_rev.update(|n| *n += 1);
+                self.image_combiner_open.set(true);
+                true
+            }
+            ActiveTool::ImageSplitter => {
+                self.image_splitter_rev.update(|n| *n += 1);
+                self.image_splitter_open.set(true);
+                true
+            }
+            ActiveTool::ImageThumbnailer => {
+                self.image_thumbnailer_rev.update(|n| *n += 1);
+                self.image_thumbnailer_open.set(true);
+                true
+            }
+            ActiveTool::ImageWatermark => {
+                self.image_watermark_rev.update(|n| *n += 1);
+                self.image_watermark_open.set(true);
+                true
+            }
+            ActiveTool::ImageComparer => {
+                self.image_comparer_rev.update(|n| *n += 1);
+                self.image_comparer_open.set(true);
+                true
+            }
+            ActiveTool::IconConverter => {
+                self.icon_converter_rev.update(|n| *n += 1);
+                self.icon_converter_open.set(true);
+                true
+            }
+            ActiveTool::MetadataViewer => {
+                self.metadata_rev.update(|n| *n += 1);
+                self.metadata_open.set(true);
+                true
+            }
+            ActiveTool::ImageViewer => {
+                self.image_viewer_rev.update(|n| *n += 1);
+                self.image_viewer_open.set(true);
+                true
+            }
             _ => false,
         }
     }
@@ -136,6 +233,16 @@ pub(crate) fn all_tool_windows(store: AppStore) -> impl IntoElement {
         .child(crate::tool_clipboard_viewer::clipboard_viewer_window(store))
         .child(crate::tool_image_effects::image_effects_window(store))
         .child(crate::tool_image_effects::image_effects_packager_window(store))
+        .child(crate::tool_image_batch::image_resizer_window(store))
+        .child(crate::tool_image_batch::image_converter_window(store))
+        .child(crate::tool_image_batch::image_thumbnailer_window(store))
+        .child(crate::tool_image_batch::image_watermark_window(store))
+        .child(crate::tool_image_compose::image_combiner_window(store))
+        .child(crate::tool_image_compose::image_splitter_window(store))
+        .child(crate::tool_image_compose::image_comparer_window(store))
+        .child(crate::tool_image_compose::icon_converter_window(store))
+        .child(crate::tool_metadata_viewer::metadata_window(store))
+        .child(crate::tool_metadata_viewer::image_viewer_window(store))
 }
 
 /// Helper to create a standard centered NSH tool window.

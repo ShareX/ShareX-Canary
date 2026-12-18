@@ -670,12 +670,12 @@ impl AppStore {
             HotkeyType::ImageEffects => self.open_tool(ActiveTool::ImageEffects),
             HotkeyType::ImageResizer => self.open_tool(ActiveTool::ImageResizer),
             HotkeyType::ImageConverter => self.open_tool(ActiveTool::ImageConverter),
-            HotkeyType::ImageCombiner
-            | HotkeyType::ImageSplitter
-            | HotkeyType::ImageThumbnailer
-            | HotkeyType::ImageWatermark
-            | HotkeyType::ImageComparer
-            | HotkeyType::IconConverter => self.open_tool(ActiveTool::ImageStudio),
+            HotkeyType::ImageCombiner => self.open_tool(ActiveTool::ImageCombiner),
+            HotkeyType::ImageSplitter => self.open_tool(ActiveTool::ImageSplitter),
+            HotkeyType::ImageThumbnailer => self.open_tool(ActiveTool::ImageThumbnailer),
+            HotkeyType::ImageWatermark => self.open_tool(ActiveTool::ImageWatermark),
+            HotkeyType::ImageComparer => self.open_tool(ActiveTool::ImageComparer),
+            HotkeyType::IconConverter => self.open_tool(ActiveTool::IconConverter),
             HotkeyType::OCR => self.open_tool(ActiveTool::Ocr),
             HotkeyType::QRCode => self.open_tool(ActiveTool::QrCode),
             HotkeyType::HashCheck => self.open_tool(ActiveTool::HashChecker),
