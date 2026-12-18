@@ -10,6 +10,7 @@ mod desktop_integration;
 mod settings_app;
 mod settings_hotkeys;
 mod settings_task;
+mod settings_task_lists;
 mod settings_task_pages;
 mod settings_views;
 mod shell;

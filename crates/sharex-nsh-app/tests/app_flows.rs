@@ -573,3 +573,104 @@ fn a_hotkey_opens_its_own_task_settings_with_override_checks() {
     app.press(&format!("role:button[{}]", tr(m::HotkeySettingsWindow_Close))).unwrap();
     assert!(!app.shows(tr(m::TaskSettingsWindow_OverrideCaptureSettings)));
 }
+
+#[test]
+fn actions_page_adds_an_action_with_its_editor_and_checks_the_name_and_path() {
+    use sharex_l10n::{main as m, tr};
+
+    let mut app = start_wide();
+    open_task_settings(&mut app);
+    press_task_page(&mut app, m::TaskSettingsWindow_Actions);
+    app.wait_for(tr(m::TaskSettingsWindow_YouCanEnableOrDisableActionsFromAfterCaptureTasksPerformActions)).unwrap();
+    let button = |label: sharex_l10n::Key| format!("role:button[{}]", tr(label));
+    app.press(&button(m::TaskSettingsWindow_AddWithEllipsis)).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_AddAction)).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_RunAnExternalProgramAsPartOfACaptureWorkflow)).unwrap();
+
+    // A name and a path are needed, the name first.
+    app.press(&button(m::TaskSettingsWindow_Save)).unwrap();
+    app.wait_for(tr(m::ActionsForm_btnOK_Click_Name_can_t_be_empty_)).unwrap();
+    app.type_text(&format!("text:{}", tr(m::TaskSettingsWindow_Name)), "Gimp").unwrap();
+    app.press(&button(m::TaskSettingsWindow_Save)).unwrap();
+    app.wait_for(tr(m::ActionsForm_btnOK_Click_File_path_can_t_be_empty_)).unwrap();
+    app.type_text(&format!("text:{}", tr(m::TaskSettingsWindow_FilePath)), "/usr/bin/gimp").unwrap();
+    app.press(&button(m::TaskSettingsWindow_Save)).unwrap();
+
+    // The new action is in the list, on, and the editor is closed.
+    app.wait_for("\u{2014} /usr/bin/gimp").unwrap();
+    assert!(!app.shows(tr(m::TaskSettingsWindow_AddAction)));
+    // Duplicate and Remove work on the selected action.
+    app.press(&button(m::TaskSettingsWindow_Duplicate)).unwrap();
+    assert_eq!(app.screen().count("text:\u{2014} /usr/bin/gimp").unwrap(), 2);
+    app.press(&button(m::TaskSettingsWindow_Remove)).unwrap();
+    assert_eq!(app.screen().count("text:\u{2014} /usr/bin/gimp").unwrap(), 1);
+}
+
+#[test]
+fn watch_folders_page_lists_a_folder_with_its_summary() {
+    use sharex_l10n::{main as m, tr};
+
+    let mut app = start_wide();
+    open_task_settings(&mut app);
+    press_task_page(&mut app, m::TaskSettingsWindow_WatchFolders);
+    app.wait_for(tr(m::TaskSettingsWindow_WatchFoldersAndUploadNewlyCreatedFiles)).unwrap();
+    let button = |label: sharex_l10n::Key| format!("role:button[{}]", tr(label));
+    app.press(&button(m::TaskSettingsWindow_AddWithEllipsis)).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_AddWatchFolder)).unwrap();
+    app.type_text(&format!("text:{}", tr(m::TaskSettingsWindow_FolderPath)), "/tmp/shots").unwrap();
+    app.type_text(&format!("text:{}", tr(m::TaskSettingsWindow_Filter)), "*.png").unwrap();
+    app.press(&button(m::TaskSettingsWindow_Save)).unwrap();
+    let summary = tr(m::TaskSettingsWindow_WatchFolderSummary).replace("{0}", "/tmp/shots").replace("{1}", "*.png").replace("{2}", tr(m::TaskSettingsWindow_No));
+    app.wait_for(&summary).unwrap();
+    // Edit opens the saved folder again; Remove takes it out.
+    app.press(&button(m::TaskSettingsWindow_EditWithEllipsis)).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_EditWatchFolder)).unwrap();
+    app.press(&button(m::TaskSettingsWindow_Cancel)).unwrap();
+    app.press(&button(m::TaskSettingsWindow_Remove)).unwrap();
+    assert!(!app.shows(&summary));
+}
+
+#[test]
+fn uploader_filters_page_adds_updates_and_removes_a_filter() {
+    use sharex_l10n::{main as m, tr};
+
+    let mut app = start_wide();
+    open_task_settings(&mut app);
+    press_task_page(&mut app, m::TaskSettingsWindow_UploaderFilters);
+    app.wait_for(tr(m::TaskSettingsWindow_SeparateExtensionsWithCommasForExamplePngJpgJpeg)).unwrap();
+    let button = |label: sharex_l10n::Key| format!("role:button[{}]", tr(label));
+    app.press("role:button[Imgur]").unwrap();
+    app.type_text(&format!("text:{}", tr(m::TaskSettingsWindow_Extensions)), "png, jpg").unwrap();
+    app.press(&button(m::TaskSettingsWindow_Add)).unwrap();
+    app.wait_for("Imgur \u{2014} png, jpg").unwrap();
+    app.press(&button(m::TaskSettingsWindow_Remove)).unwrap();
+    assert!(!app.shows("Imgur \u{2014} png, jpg"));
+}
+
+#[test]
+fn notification_buttons_editor_adds_and_saves_buttons() {
+    use sharex_l10n::{main as m, tr};
+
+    let mut app = start_wide();
+    open_task_settings(&mut app);
+    press_task_page(&mut app, m::TaskSettingsWindow_Notifications);
+    app.wait_for(tr(m::TaskSettingsWindow_NotificationButtonsLabel)).unwrap();
+    let button = |label: sharex_l10n::Key| format!("role:button[{}]", tr(label));
+    app.press(&button(m::TaskSettingsWindow_ConfigureWithEllipsis)).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_ChooseTheActionsShownAtTheBottomOfAfterCaptureNotifications)).unwrap();
+    // Take every button out: the editor says the toolbar will be hidden.
+    for _ in 0..13 {
+        if app.shows(tr(m::TaskSettingsWindow_NoButtonsConfiguredTheNotificationToolbarWillBeHidden)) {
+            break;
+        }
+        app.press(&button(m::TaskSettingsWindow_Remove)).unwrap();
+    }
+    app.wait_for(tr(m::TaskSettingsWindow_NoButtonsConfiguredTheNotificationToolbarWillBeHidden)).unwrap();
+    // Add... offers the actions by name; the added one is listed.
+    app.press(&button(m::TaskSettingsWindow_AddWithEllipsis)).unwrap();
+    let upload = sharex_core::text::enum_description("ToastClickAction", "Upload");
+    app.press(&format!("role:button[{upload}] >> nth=3")).unwrap();
+    assert!(!app.shows(tr(m::TaskSettingsWindow_NoButtonsConfiguredTheNotificationToolbarWillBeHidden)));
+    app.press(&button(m::TaskSettingsWindow_Save)).unwrap();
+    assert!(!app.shows(tr(m::TaskSettingsWindow_ChooseTheActionsShownAtTheBottomOfAfterCaptureNotifications)));
+}

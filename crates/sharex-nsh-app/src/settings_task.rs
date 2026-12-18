@@ -21,6 +21,7 @@ use sharex_l10n::{Key, main as m, tr};
 use sharex_nsh_ui::{ActionVariant, Rgba8Ext, ShareXTheme, action_button, card, choice_chip, nav_item, section_heading, setting_toggle_row};
 
 use crate::{
+    settings_task_lists::Lists,
     store::AppStore,
     store_settings::{load_app_config, update_app_config},
 };
@@ -176,6 +177,8 @@ pub(crate) enum Kind {
     TimeZone,
     /// A color (`#AARRGGBB`) edited as hex text with a swatch.
     Color,
+    /// A list of items edited with Add / Edit / Remove buttons (`settings_task_lists.rs`).
+    Editor(Lists),
 }
 
 /// What a browse button picks.
@@ -183,8 +186,10 @@ pub(crate) enum Kind {
 pub(crate) enum Pick {
     /// A WAV file (`TaskSettingsWindow_ChooseAudioFile`).
     Sound,
-    File,
-    Folder,
+    /// A program (`TaskSettingsWindow_ChooseProgram`).
+    Program,
+    /// A watch folder (`TaskSettingsWindow_ChooseWatchFolder`).
+    WatchFolder,
 }
 
 /// What a button does.
@@ -284,6 +289,10 @@ pub(crate) const fn time_zone(label: Key, path: &'static str) -> Row {
 pub(crate) const fn color(label: Key, path: &'static str) -> Row {
     Row::new(Some(label), path, Kind::Color)
 }
+/// A list editor at `path`; `label` is the text beside its single button, if any.
+pub(crate) const fn editor(label: Option<Key>, path: &'static str, lists: Lists) -> Row {
+    Row::new(label, path, Kind::Editor(lists))
+}
 
 pub(crate) struct Card {
     pub(crate) title: Key,
@@ -347,6 +356,7 @@ const JPEG_SUBSAMPLING: Choices = Choices::Keys(&[
 const IMAGE_FORMAT: &str = "ImageSettings.ImageFormat";
 const WEBP_LOSSLESS: &str = "ImageSettings.ImageWebPLossless";
 const TOAST_ON: &str = "GeneralSettings.ShowToastNotificationAfterTaskCompleted";
+const TOAST_BUTTONS: &str = "GeneralSettings.ToastWindowButtons";
 const TOAST_SIZE: &str = "GeneralSettings.ToastWindowSize";
 const REGION: &str = "CaptureSettings.CaptureCustomRegion";
 
@@ -392,6 +402,7 @@ pub(crate) const NOTIFICATIONS: &[Card] = &[
             combo(m::TaskSettingsWindow_RightClickAction, "GeneralSettings.ToastWindowRightClickAction", TOAST_ACTIONS).gate(TOAST_ON),
             combo(m::TaskSettingsWindow_MiddleClickAction, "GeneralSettings.ToastWindowMiddleClickAction", TOAST_ACTIONS).gate(TOAST_ON),
             int(m::TaskSettingsWindow_NotificationButtonSize, "GeneralSettings.ToastWindowButtonSize", 16.0, 128.0).gate(TOAST_ON),
+            editor(Some(m::TaskSettingsWindow_NotificationButtonsLabel), TOAST_BUTTONS, Lists::NotificationButtons).gate(TOAST_ON),
             check(m::TaskSettingsWindow_AutomaticallyHideOnScreenCapture, "GeneralSettings.ToastWindowAutoHide").gate(TOAST_ON),
             check(m::TaskSettingsWindow_DisableToastNotificationsOnFullscreen, "GeneralSettings.DisableNotificationsOnFullscreen").gate(TOAST_ON),
         ],
@@ -647,8 +658,14 @@ pub(crate) fn label_text(t: ShareXTheme, key: Key) -> impl IntoElement {
 }
 
 pub(crate) fn text_box(t: ShareXTheme, width: Option<f32>, value: impl Fn() -> String + Copy + 'static, on_change: impl Fn(String) + 'static) -> impl IntoElement {
+    text_box_with(t, width, "", value, on_change)
+}
+
+/// A text box that shows `placeholder` while empty (the field's name, which also names it to a screen reader).
+pub(crate) fn text_box_with(t: ShareXTheme, width: Option<f32>, placeholder: &'static str, value: impl Fn() -> String + Copy + 'static, on_change: impl Fn(String) + 'static) -> impl IntoElement {
     input()
         .value(value)
+        .placeholder(placeholder.to_owned())
         .on_change(move |v: &str| on_change(v.to_owned()))
         .w(px(width.unwrap_or(280.0)))
         .h(px(32.0))
@@ -696,18 +713,18 @@ pub(crate) fn code_panel(t: ShareXTheme, codes: Codes, insert: impl Fn(&'static 
 }
 
 /// `{}`: the button that opens a box's code menu.
-fn code_button(t: ShareXTheme, open: Signal<bool>) -> impl IntoElement {
+pub(crate) fn code_button(t: ShareXTheme, open: Signal<bool>) -> impl IntoElement {
     choice_chip(t, "{}", move || open.get(), move || open.update(|v| *v = !*v))
 }
 
 /// A file or folder picked into `value` (`Browse`'s "..." button).
-fn pick_into(pick: Pick, apply: impl Fn(String) + 'static) {
+pub(crate) fn pick_into(pick: Pick, apply: impl Fn(String) + 'static) {
     let dialog = match pick {
         Pick::Sound => OpenDialog::files()
             .title(tr(m::TaskSettingsWindow_ChooseAudioFile))
             .filter(FileFilter::new("WAV", ["wav"])),
-        Pick::File => OpenDialog::files(),
-        Pick::Folder => OpenDialog::folders(),
+        Pick::Program => OpenDialog::files().title(tr(m::TaskSettingsWindow_ChooseProgram)),
+        Pick::WatchFolder => OpenDialog::folders().title(tr(m::TaskSettingsWindow_ChooseWatchFolder)),
     };
     let picked = pick_paths(dialog);
     spawn(async move {
@@ -749,7 +766,7 @@ fn time_zone_id(v: &Value) -> String {
     serde_json::from_value::<sharex_core::name_parser::TimeZone>(v.clone()).map(|z| z.id().to_owned()).unwrap_or_else(|_| "UTC".into())
 }
 
-fn hint_text(t: ShareXTheme, content: impl Fn() -> String + 'static) -> impl IntoElement {
+pub(crate) fn hint_text(t: ShareXTheme, content: impl Fn() -> String + 'static) -> impl IntoElement {
     text(content).text_size(px(12.0)).text_color(move || t.text_secondary())
 }
 
@@ -973,6 +990,7 @@ fn row_view(t: ShareXTheme, ts: Working, row: Row, section: Option<Section>) -> 
             }));
             view().child(labelled(t, row.label, control))
         }
+        Kind::Editor(lists) => crate::settings_task_lists::editor(t, ts, lists, row.label, path, ok),
     };
     body.opacity(move || if ok() { 1.0_f32 } else { 0.45_f32 })
 }
@@ -1092,6 +1110,7 @@ mod tests {
                 Kind::Combo(_) => v.is_string() || v.is_number(),
                 Kind::TimeZone => v.is_object(),
                 Kind::Button(_) | Kind::Hint | Kind::AutoIncrement => true,
+                Kind::Editor(_) => v.is_array(),
             };
             assert!(ok, "{} has the wrong type: {v}", row.path);
         }
