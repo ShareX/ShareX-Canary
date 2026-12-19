@@ -209,7 +209,7 @@ pub fn response_window(store: AppStore) -> impl IntoElement {
     attrs.min_size = Some(Some(size(px(640.0), px(440.0))));
     app_window()
         .id("response-window")
-        .title(tr(u::ResponseWindow_ShareX_Response))
+        .title(move || { let _ = store.theme.language.get(); tr(u::ResponseWindow_ShareX_Response) })
         .default_size(size(px(820.0), px(600.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -594,7 +594,7 @@ pub fn error_window(store: AppStore) -> impl IntoElement {
     attrs.min_size = Some(Some(size(px(620.0), px(440.0))));
     app_window()
         .id("error-window")
-        .title(tr(h::ErrorWindow_Title))
+        .title(move || { let _ = store.theme.language.get(); tr(h::ErrorWindow_Title) })
         .default_size(size(px(760.0), px(560.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -1191,7 +1191,7 @@ pub fn debug_log_window(store: AppStore) -> impl IntoElement {
     attrs.min_size = Some(Some(size(px(600.0), px(420.0))));
     app_window()
         .id("debug-log")
-        .title(tr(m::DebugLogWindow_Title))
+        .title(move || { let _ = store.theme.language.get(); tr(m::DebugLogWindow_Title) })
         .default_size(size(px(850.0), px(600.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)

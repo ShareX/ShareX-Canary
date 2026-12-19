@@ -1463,7 +1463,7 @@ pub(crate) fn about_dialog(store: AppStore) -> impl IntoElement {
         .kind(WindowKind::Dialog)
         .parent("main")
         .default_size(size(px(760.0), px(460.0)))
-        .title(tr(m::AboutWindow_Title))
+        .title(move || { let _ = store.theme.language.get(); tr(m::AboutWindow_Title) })
         .open(move || store.about_open.get())
         .on_open_change(move |change| {
             if !change.open {

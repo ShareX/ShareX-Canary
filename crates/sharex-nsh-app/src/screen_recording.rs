@@ -1135,7 +1135,7 @@ pub fn screen_recorder_bar_window(store: AppStore) -> impl IntoElement {
     attrs.min_size = Some(Some(size(px(480.0), px(96.0))));
     app_window()
         .id("screen-recorder-bar")
-        .title(tr(m::MainMenuBuilder_ScreenRecording))
+        .title(move || { let _ = store.theme.language.get(); tr(m::MainMenuBuilder_ScreenRecording) })
         .default_size(size(px(760.0), px(440.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -1860,7 +1860,7 @@ pub fn screen_record_window(store: AppStore) -> impl IntoElement {
     attrs.min_size = Some(Some(size(px(360.0), px(72.0))));
     app_window()
         .id("screen-record-window")
-        .title(tr(sc::ScreenRecordWindow_Title))
+        .title(move || { let _ = store.theme.language.get(); tr(sc::ScreenRecordWindow_Title) })
         .default_size(size(px(520.0), px(120.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)

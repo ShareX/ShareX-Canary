@@ -143,12 +143,13 @@ fn system_language() -> String {
     if base.is_empty() || base == "C" || base == "POSIX" { "en".to_owned() } else { base }
 }
 
-/// `ApplyLanguage`: the texts built from now on are in the language chosen. A language change is skipped headless,
-/// where the texts are the test's English.
-fn apply_language(name: &str) {
-    if !headless() {
+/// `ApplyLanguage`: the texts built from now on are in the language chosen, and what shows texts is built again.
+/// Headless, `Automatic` is skipped so that the texts are the test's English; a named language is applied.
+fn apply_language(t: ShareXTheme, name: &str) {
+    if !headless() || name != "Automatic" {
         sharex_l10n::set_language(&language_code(name));
     }
+    t.language.update(|n| *n += 1);
 }
 
 /// What a button's row opens or does.
@@ -615,7 +616,7 @@ fn apply_theme(t: ShareXTheme, doc: &Value) {
 pub(crate) fn apply_saved(t: ShareXTheme) {
     let config = load_app_config();
     let doc = serde_json::to_value(&config).unwrap_or(Value::Null);
-    apply_language(at(&doc, LANGUAGE).as_str().unwrap_or("Automatic"));
+    apply_language(t, at(&doc, LANGUAGE).as_str().unwrap_or("Automatic"));
     effect(move || {
         let doc = serde_json::to_value(load_app_config()).unwrap_or(Value::Null);
         if is_on(&doc, USE_SYSTEM_THEME) || is_on(&doc, USE_SYSTEM_ACCENT) {
@@ -656,7 +657,7 @@ impl Ctx {
             self.doc.with(|d| apply_theme(self.t, d));
         }
         if path == LANGUAGE {
-            apply_language(value.as_str().unwrap_or("Automatic"));
+            apply_language(self.t, value.as_str().unwrap_or("Automatic"));
         }
     }
 }

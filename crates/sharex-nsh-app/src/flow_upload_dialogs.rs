@@ -1112,7 +1112,7 @@ pub fn drag_drop_upload_window(store: AppStore) -> impl IntoElement {
     app_window()
         .id("drag-drop-upload")
         .kind(WindowKind::Popup)
-        .title(tr(m::DragDropUploadWindow_Title))
+        .title(move || { let _ = store.theme.language.get(); tr(m::DragDropUploadWindow_Title) })
         .default_size(size(px(cfg.size), px(cfg.size)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)

@@ -558,7 +558,7 @@ pub(crate) fn destination_routes_window(
     app_window()
         .id("destination-routes")
         .default_size(size(px(1020.0), px(720.0)))
-        .title(tr(m::DestinationRoutesWindow_Title))
+        .title(move || { let _ = store.theme.language.get(); tr(m::DestinationRoutesWindow_Title) })
         .open(move || open.get())
         .on_open_change(move |c| {
             if !c.open {

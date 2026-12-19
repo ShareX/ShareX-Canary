@@ -45,11 +45,13 @@ pub struct ShareXTheme {
     pub accent: Signal<Option<Rgba8>>,
     /// The density spacing percentages (`ThemeManager.ApplySpacing`).
     pub spacing: Signal<Spacing>,
+    /// Counts language changes: what reads it is built again in the new language (`ApplyLanguage`).
+    pub language: Signal<u64>,
 }
 
 impl ShareXTheme {
     pub fn new(dark: bool) -> Self {
-        Self { dark: signal(dark), accent: signal(None), spacing: signal(Spacing::default()) }
+        Self { dark: signal(dark), accent: signal(None), spacing: signal(Spacing::default()), language: signal(0) }
     }
 
     pub fn density(&self) -> Density {

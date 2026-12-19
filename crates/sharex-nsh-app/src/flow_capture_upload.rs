@@ -746,7 +746,7 @@ pub fn after_capture_window(store: AppStore) -> impl IntoElement {
     attrs.min_size = Some(Some(size(px(820.0), px(540.0))));
     app_window()
         .id("after-capture")
-        .title(tr(m::AfterCaptureWindow_Title))
+        .title(move || { let _ = store.theme.language.get(); tr(m::AfterCaptureWindow_Title) })
         .default_size(size(px(1080.0), px(700.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -1461,7 +1461,7 @@ pub fn before_upload_window(store: AppStore) -> impl IntoElement {
     attrs.min_size = Some(Some(size(px(720.0), px(460.0))));
     app_window()
         .id("before-upload")
-        .title(tr(m::BeforeUploadWindow_Title))
+        .title(move || { let _ = store.theme.language.get(); tr(m::BeforeUploadWindow_Title) })
         .default_size(size(px(900.0), px(560.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -2200,7 +2200,7 @@ pub fn file_exist_window(store: AppStore) -> impl IntoElement {
     attrs.resizable = Some(false);
     app_window()
         .id("file-exist")
-        .title(tr(m::FileExistWindow_Title))
+        .title(move || { let _ = store.theme.language.get(); tr(m::FileExistWindow_Title) })
         .default_size(size(px(580.0), px(390.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)

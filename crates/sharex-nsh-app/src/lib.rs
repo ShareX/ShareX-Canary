@@ -96,7 +96,11 @@ pub fn App() -> impl IntoElement {
             .flex_1()
             .bg(move || state.theme.bg_main())
             .text_color(move || state.theme.text())
-            .child(shell::shell(state))
+            // A language change builds the shell again in the new language (navigation, headings, placeholders).
+            .child(dynamic(move || {
+                let _ = state.theme.language.get();
+                shell::shell(state)
+            }))
     };
 
     view()
