@@ -372,6 +372,35 @@ pub fn setting_toggle_row(
         )
 }
 
+/// [`setting_toggle_row`] whose title follows `title()`, for a row whose text changes with its state
+/// (the run-at-login row reads "disabled in system settings" when the system holds it off).
+pub fn setting_toggle_row_live(
+    t: ShareXTheme,
+    title: impl Fn() -> String + Copy + 'static,
+    checked: impl Fn() -> bool + Copy + 'static,
+    on_change: impl Fn(bool) + 'static,
+) -> impl IntoElement {
+    view()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap_4()
+        .py_1()
+        .child(view().flex_1().child(text(title).text_size(px(13.0)).text_color(move || t.text())))
+        .child(
+            switch()
+                .accessibility_label(move || Some(SharedString::from(title())))
+                .checked(checked)
+                .on_change(move |&value: &bool| on_change(value))
+                .w(px(40.0))
+                .h(px(22.0))
+                .rounded(px(11.0))
+                .p(px(2.0))
+                .bg(move || if checked() { t.accent() } else { t.control_border() })
+                .child(view().size(px(18.0)).rounded(px(9.0)).bg(move || t.bg_main())),
+        )
+}
+
 /// Selectable chip used as a tab, a category or a choice: tinted with the accent while `selected()`.
 pub fn choice_chip(
     t: ShareXTheme,
