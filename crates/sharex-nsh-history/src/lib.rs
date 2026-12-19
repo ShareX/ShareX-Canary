@@ -41,8 +41,21 @@ use dialogs::{
     import_folder, open_file_prompt_modal, parse_tags, settings_from_history,
     settings_from_image_history, stats_summary_text,
 };
-use image_grid::{ThumbCache, filter_image_grid_items, image_grid_panel};
+use image_grid::{ThumbCache, filter_image_history_items, image_grid_panel};
 use menu::{Handoff, MenuCommand, build_context_menu_items, execute_clipboard_or_shell};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static HEADLESS_OVERRIDE: AtomicBool = AtomicBool::new(false);
+
+/// Enables or disables headless mode for tests without mutating process environment variables.
+pub fn set_headless_for_tests(enabled: bool) {
+    HEADLESS_OVERRIDE.store(enabled, Ordering::Relaxed);
+}
+
+pub(crate) fn is_headless() -> bool {
+    HEADLESS_OVERRIDE.load(Ordering::Relaxed)
+        || std::env::var_os("SHAREX_NSH_HEADLESS").is_some()
+}
 
 pub type FileAction = Rc<dyn Fn(&str, &str)>;
 pub type HistoryItemsAction = Rc<dyn Fn(Vec<HistoryItem>)>;
@@ -171,7 +184,10 @@ pub fn filter_items(items: &[HistoryItem], query: &str, favorites_only: bool) ->
 }
 
 fn item_icon(item: &HistoryItem) -> &'static str {
-    if is_image(&item.file_path) {
+    if is_image(&item.file_path)
+        || (item.file_path.trim().is_empty()
+            && (is_image(&item.file_name) || item.kind.eq_ignore_ascii_case("Image")))
+    {
         ia::IMAGE
     } else if is_video(&item.file_path) {
         ia::VIDEO
@@ -287,7 +303,7 @@ pub fn history_panel_with_services(
     let preview_below = signal(init_h.preview_below_list);
     let thumbs = Rc::new(ThumbCache::default());
     let svc_rc = Rc::new(services);
-    let headless = std::env::var_os("SHAREX_NSH_HEADLESS").is_some();
+    let headless = is_headless();
 
     let distinct_types = computed(move || {
         let mut set = BTreeSet::new();
@@ -320,14 +336,14 @@ pub fn history_panel_with_services(
         let is_img = image_mode.get();
         let img_cfg = image_settings.get();
         items.with(|all| {
-            let mut list = filter_items_advanced(all, &q, fav, &a, a_open);
             if is_img {
-                list = filter_image_grid_items(&list, &img_cfg)
+                filter_image_history_items(all, &q, fav, &img_cfg)
                     .into_iter()
                     .cloned()
-                    .collect();
+                    .collect()
+            } else {
+                filter_items_advanced(all, &q, fav, &a, a_open)
             }
-            list
         })
     });
 
@@ -611,20 +627,35 @@ pub fn history_panel_with_services(
                     .border_b_1()
                     .border_color(move || theme.separator())
                     .on_context_menu(move |_: &ContextMenuEvent| show_cols())
-                        .child(dynamic(move || {
-                            let l = layout.get();
-                            let cells = l.arrange(760.0);
-                            cells
-                                .into_iter()
-                                .map(|(col, _, width)| {
-                                    text(col.title())
-                                        .w(px(width))
-                                        .text_size(px(12.0))
-                                        .text_color(move || theme.text_secondary())
-                                        .into_element()
-                                })
-                                .collect::<Vec<_>>()
-                        }))
+                        .child(
+                            view()
+                                .flex_1()
+                                .min_w_0()
+                                .flex_row()
+                                .items_center()
+                                .gap_2()
+                                .overflow_hidden()
+                                .child(dynamic(move || {
+                                    let l = layout.get();
+                                    let cells = l.arrange(520.0);
+                                    let last = cells.len().saturating_sub(1);
+                                    cells
+                                        .into_iter()
+                                        .enumerate()
+                                        .map(|(idx, (col, _, width))| {
+                                            let el = text(col.title())
+                                                .truncate()
+                                                .text_size(px(12.0))
+                                                .text_color(move || theme.text_secondary());
+                                            if idx == last {
+                                                el.flex_1().min_w_0().into_element()
+                                            } else {
+                                                el.w(px(width)).into_element()
+                                            }
+                                        })
+                                        .collect::<Vec<_>>()
+                                })),
+                        )
                         .child(action_button(
                             theme,
                             tr(s::HistoryWindow_ResetColumns),
@@ -664,11 +695,18 @@ pub fn history_panel_with_services(
                                     };
                                     let id = it.id;
                                     let is_selected = selection.with(|sel| sel.contains(&id));
-                                    let cells = layout.with(|l| l.arrange(760.0));
+                                    let cells = layout.with(|l| l.arrange(520.0));
+                                    let last = cells.len().saturating_sub(1);
                                     let it_press = it.clone();
 
-                                    let mut row_cells = view().flex_1().flex_row().items_center().gap_2();
-                                    for (col, _, width) in cells {
+                                    let mut row_cells = view()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .flex_row()
+                                        .items_center()
+                                        .gap_2()
+                                        .overflow_hidden();
+                                    for (idx, (col, _, width)) in cells.into_iter().enumerate() {
                                         if col == HistoryColumn::Icon {
                                             row_cells = row_cells.child(
                                                 view()
@@ -677,12 +715,15 @@ pub fn history_panel_with_services(
                                                     .child(icon(item_icon(&it), 14.0)),
                                             );
                                         } else {
-                                            row_cells = row_cells.child(
-                                                text(cell_text(&it, col))
-                                                    .w(px(width))
-                                                    .text_size(px(12.0))
-                                                    .text_color(move || theme.text()),
-                                            );
+                                            let el = text(cell_text(&it, col))
+                                                .truncate()
+                                                .text_size(px(12.0))
+                                                .text_color(move || theme.text());
+                                            row_cells = row_cells.child(if idx == last {
+                                                el.flex_1().min_w_0()
+                                            } else {
+                                                el.w(px(width))
+                                            });
                                         }
                                     }
 
@@ -782,8 +823,16 @@ pub fn history_panel_with_services(
         };
 
         let mut out: Vec<AnyElement> = vec![
-            section_heading(theme, it.file_name.clone()).into_element(),
+            text(it.file_name.clone())
+                .w_full()
+                .truncate()
+                .text_size(px(15.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(move || theme.text())
+                .into_element(),
             text(format!("{} · {} · {}", it.kind, it.host, short_date(&it)))
+                .w_full()
+                .truncate()
                 .text_size(px(12.0))
                 .text_color(move || theme.text_secondary())
                 .into_element(),
@@ -905,14 +954,12 @@ pub fn history_panel_with_services(
         .on_key_down(key_handler)
         .child(
             view()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .justify_between()
+                .w_full()
                 .gap_2()
                 .child(section_heading(theme, header_title))
                 .child(
                     view()
+                        .w_full()
                         .flex_row()
                         .flex_wrap()
                         .items_center()
@@ -927,7 +974,10 @@ pub fn history_panel_with_services(
                             theme,
                             tr(s::HistoryWindows_ShareX_Image_History),
                             move || image_mode.get(),
-                            move || image_mode.set(true),
+                            move || {
+                                image_mode.set(true);
+                                advanced_visible.set(false);
+                            },
                         ))
                         .child(
                             view()
@@ -941,7 +991,7 @@ pub fn history_panel_with_services(
                                             persist_search(val);
                                         })
                                         .placeholder(tr(s::HistoryWindows_Search_file_names_and_tags))
-                                        .w(px(230.0))
+                                        .w(px(200.0))
                                         .h(px(30.0))
                                         .px_2()
                                         .rounded(px(4.0))
@@ -973,7 +1023,7 @@ pub fn history_panel_with_services(
                                             .absolute()
                                             .top(px(34.0))
                                             .left_0()
-                                            .w(px(230.0))
+                                            .w(px(200.0))
                                             .p_1()
                                             .rounded(px(4.0))
                                             .bg(move || theme.bg_popup())

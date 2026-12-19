@@ -61,6 +61,21 @@ pub fn ImageHistoryRows() -> impl IntoElement {
 }
 
 #[component]
+pub fn HistoryLongFilename() -> impl IntoElement {
+    let long = HistoryItem {
+        id: 10,
+        file_name: "ShareX_Test_20261219_043533_122.png".into(),
+        file_path: "/nonexistent/ShareX_Test_20261219_043533_122.png".into(),
+        date_time: chrono::DateTime::parse_from_rfc3339("2026-12-19T04:35:33+00:00").ok(),
+        kind: "Image".into(),
+        host: "Imgur".into(),
+        url: "https://example.com/long.png".into(),
+        ..Default::default()
+    };
+    history_page(vec![long], false)
+}
+
+#[component]
 pub fn StatsEmpty() -> impl IntoElement {
     stats_page(Vec::new())
 }
@@ -70,15 +85,18 @@ pub fn StatsRows() -> impl IntoElement {
     stats_page(vec![item(1), item(2)])
 }
 
-fn start(root: Root) -> Headless {
-    // SAFETY: set once before the headless engine starts.
-    unsafe { std::env::set_var("SHAREX_NSH_HEADLESS", "1") };
+fn start_sized(root: Root, width: f32, height: f32) -> Headless {
+    sharex_nsh_history::set_headless_for_tests(true);
     let mut config = EngineConfig::new(root);
-    config.viewport = Size::new(Points(1280.0), Points(820.0));
+    config.viewport = Size::new(Points(width), Points(height));
     config.environment.os = nsh_core::platform::Os::Linux;
     let mut app = Headless::start(config).unwrap();
     app.settle();
     app
+}
+
+fn start(root: Root) -> Headless {
+    start_sized(root, 1280.0, 820.0)
 }
 
 fn texts(app: &Headless) -> Vec<String> {
@@ -194,4 +212,52 @@ fn stats_share_is_disabled_without_history_and_enabled_with_items() {
     app.settle();
     assert!(app.screen().enabled(&share).unwrap(), "Share is enabled with history");
     assert!(app.screen().enabled(&refresh).unwrap());
+}
+
+#[test]
+fn history_toolbar_fits_within_1020px_panel_width_without_clipping_settings() {
+    // 1280px main window minus ~260px sidebar + padding leaves ~1020px for the History panel.
+    let mut app = start_sized(nsh_testing::windowed_root::<HistoryEmpty>(), 1020.0, 820.0);
+    app.settle();
+    let settings = format!("role:button[{}]", tr(s::HistoryWindows_Settings));
+    let rect = app.screen().layout(&settings).unwrap().expect("Settings button laid out");
+    assert!(
+        rect.bounds.origin.x.0 + rect.bounds.size.width.0 <= 1020.0,
+        "Settings button overflows 1020px panel width: {:?}",
+        rect.bounds
+    );
+    assert_room(&app, "history toolbar at 1020px");
+}
+
+#[test]
+fn history_long_filename_stays_single_line_and_does_not_wrap_extension() {
+    let mut app = start_sized(nsh_testing::windowed_root::<HistoryLongFilename>(), 1020.0, 820.0);
+    app.settle();
+    let nodes = app.screen().layout_nodes();
+    let fname_node = nodes
+        .iter()
+        .find(|n| {
+            n.text
+                .as_ref()
+                .is_some_and(|t| t.text.text.contains("ShareX_Test_20261219_043533_122.png"))
+        })
+        .expect("filename node rendered");
+    // Single-line truncated text should be ~14-24px tall, never wrapping onto two lines (~30+ px).
+    assert!(
+        fname_node.bounds.size.height.0 <= 24.0,
+        "filename wrapped onto multiple lines: {:?}",
+        fname_node.bounds
+    );
+}
+
+#[test]
+fn image_history_shows_image_items_with_file_path_like_gpui() {
+    let mut app = start(nsh_testing::windowed_root::<ImageHistoryRows>());
+    app.settle();
+    assert!(app.screen().shows("shot-1.png"), "Image History should show shot-1.png");
+    assert!(app.screen().shows("shot-2.png"), "Image History should show shot-2.png");
+    assert!(
+        !app.screen().shows(tr(s::ImageHistoryWindow_NoItemsMatchCurrentFilter)),
+        "Image History should not show empty filter message when image items match"
+    );
 }
