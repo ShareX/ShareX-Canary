@@ -851,7 +851,7 @@ fn row_view(p: Ctx, row: Row) -> View {
         }
         Kind::Combo(choices) => {
             let binary = p.doc.with(|d| is_on(d, "BinaryUnits"));
-            let mut group = view().flex_row().flex_wrap().gap_1().justify_end();
+            let mut group = view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end();
             for (label, pick) in choice_list(choices, binary, &p.value(path)) {
                 group = group.child(choice_chip(t, label, move || pick.is(&p.value(path)), move || {
                     if ok() {

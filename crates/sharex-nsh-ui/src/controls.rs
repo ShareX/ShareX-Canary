@@ -462,7 +462,7 @@ pub fn setting_choice_row<const N: usize>(
     current: impl Fn() -> usize + Copy + 'static,
     on_pick: impl Fn(usize) + Copy + 'static,
 ) -> impl IntoElement {
-    let mut group = view().flex_row().flex_wrap().gap_1().justify_end();
+    let mut group = view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end();
     for (label, id) in choices {
         group = group.child(choice_chip(t, label, move || current() == id, move || on_pick(id)));
     }
@@ -471,8 +471,9 @@ pub fn setting_choice_row<const N: usize>(
         .items_center()
         .justify_between()
         .gap_4()
+        .min_w_0()
         .py_1()
-        .child(text(title).text_size(px(13.0)).text_color(move || t.text()))
+        .child(view().flex_shrink_0().child(text(title).text_size(px(13.0)).text_color(move || t.text())))
         .child(group)
 }
 

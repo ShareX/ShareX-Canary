@@ -903,7 +903,7 @@ fn row_view(t: ShareXTheme, ts: Working, row: Row, section: Option<Section>) -> 
             view().child(labelled(t, row.label, control))
         }
         Kind::Combo(choices) => {
-            let mut group = view().flex_row().flex_wrap().gap_1().justify_end();
+            let mut group = view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end();
             for (label, name) in choice_list(choices) {
                 let current = move || {
                     let v = value_at(ts, path);
@@ -1138,7 +1138,7 @@ fn toast_monitor_view(t: ShareXTheme, ts: Working, ok: impl Fn() -> bool + Copy 
     let len = raw_choices.len();
     let titles: Vec<String> = raw_choices.iter().map(|c| c.title.clone()).collect();
     let choices = stored(raw_choices);
-    let mut group = view().flex_row().flex_wrap().gap_1().justify_end();
+    let mut group = view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end();
     for (idx, title) in titles.into_iter().enumerate().take(len) {
         let current = move || {
             let mon = value_at(ts, MONITOR).as_str().unwrap_or("ActiveMonitor").to_owned();
