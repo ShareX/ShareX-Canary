@@ -4,6 +4,7 @@
 //! supplies ShareX's exact `sharex-theme::Palette` tokens, SVG icon bridge and styled controls.
 
 pub mod controls;
+pub mod date_picker;
 pub mod icons;
 pub mod theme;
 
@@ -15,5 +16,6 @@ pub use controls::{
     setting_switch_row, setting_toggle_row, setting_toggle_row_live, settings_search_placeholder, shortcut_text,
     status_badge,
 };
+pub use date_picker::{date_range_picker, picked_range};
 pub use icons::{icon, icon_in_pack};
 pub use theme::{MotionTokens, Rgba8Ext, ShareXTheme};

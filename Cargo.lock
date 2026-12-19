@@ -9462,6 +9462,7 @@ dependencies = [
 name = "sharex-nsh-ui"
 version = "0.4.0"
 dependencies = [
+ "chrono",
  "nsh-base",
  "nsh-core",
  "sharex-icons",
