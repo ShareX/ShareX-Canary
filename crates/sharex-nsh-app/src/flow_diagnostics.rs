@@ -572,6 +572,33 @@ pub fn open_error_window(store: AppStore, session: ErrorSession) {
     store.status_line.set("Error window open.".to_owned());
 }
 
+/// What `FileHelpers.OpenFile` says of a file that is gone: "File does not exist:" and the path below it.
+pub(crate) fn file_not_exist_text(path: &Path) -> String {
+    format!("{}\n{}", tr(h::Helpers_OpenFile_File_not_exist_), path.display())
+}
+
+/// `FileHelpers.OpenFile`: opens `path` when the file is there, else says it is not, in a window captioned "ShareX".
+/// Returns whether it opened. A headless run opens nothing.
+pub(crate) fn open_existing_file(store: AppStore, path: &Path) -> bool {
+    if path.is_file() {
+        if !headless() {
+            sharex_core::shell::open_path(path);
+        }
+        return true;
+    }
+    open_error_window(
+        store,
+        ErrorSession {
+            title: "ShareX".to_owned(),
+            message: file_not_exist_text(path),
+            log_file: None,
+            bug_report_url: None,
+            unhandled_exception: false,
+        },
+    );
+    false
+}
+
 pub fn open_task_errors(store: AppStore, entry: &CaptureEntry) {
     let message = task_errors_text(entry).unwrap_or_else(|| "Unknown task error.".to_owned());
     open_error_window(
@@ -810,10 +837,8 @@ fn run_toast_action(
             }
         }
         ToastClickAction::OpenFile => {
-            if let Some(ref path) = file
-                && !headless()
-            {
-                sharex_core::shell::open_path(path);
+            if let Some(ref path) = file {
+                open_existing_file(store, path);
             }
         }
         ToastClickAction::OpenFolder => {
@@ -1400,5 +1425,46 @@ mod tests {
             image_preview: None,
         };
         assert_eq!(task_errors_text(&entry).as_deref(), Some("HTTP 500"));
+    }
+
+    /// `FileHelpers.OpenFile`: a file that is gone gets a "ShareX" window saying so, a file that is there opens.
+    #[test]
+    fn opening_a_missing_file_says_so_and_an_existing_one_opens() {
+        use std::sync::Mutex;
+
+        static SEEN: Mutex<Vec<(bool, Option<(String, String)>)>> = Mutex::new(Vec::new());
+
+        #[component]
+        fn OpenProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let dir = std::env::temp_dir().join(format!("sharex-open-file-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let there = dir.join("there.txt");
+            std::fs::write(&there, "x").unwrap();
+            let gone = dir.join("gone.txt");
+            let mut seen = Vec::new();
+            for path in [&there, &gone] {
+                let opened = open_existing_file(store, path);
+                let window = store.flow.error_slot.get_untracked().map(|e| (e.title, e.message));
+                seen.push((opened, window));
+                store.flow.error_slot.set(None);
+            }
+            let _ = std::fs::remove_dir_all(&dir);
+            *SEEN.lock().unwrap() = seen;
+            text("open-probe-ready")
+        }
+
+        // SAFETY: set before spawning headless engine in test process.
+        unsafe { std::env::set_var("SHAREX_NSH_HEADLESS", "1") };
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<OpenProbe>())).unwrap();
+        app.wait_for("open-probe-ready").unwrap();
+        drop(app);
+        let seen = SEEN.lock().unwrap().clone();
+        assert_eq!(seen[0], (true, None));
+        assert!(!seen[1].0);
+        let (title, message) = seen[1].1.clone().expect("a window says the file is gone");
+        assert_eq!(title, "ShareX");
+        assert!(message.starts_with("File does not exist:\n"), "{message}");
+        assert!(message.ends_with("gone.txt"), "{message}");
     }
 }

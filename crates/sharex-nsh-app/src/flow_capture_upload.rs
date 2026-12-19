@@ -2028,10 +2028,8 @@ pub fn after_upload_window(store: AppStore) -> impl IntoElement {
                                             ActionVariant::Secondary,
                                             file_exists,
                                             move || {
-                                                if let Some(ref p) = file_path_open
-                                                    && !headless()
-                                                {
-                                                    sharex_core::shell::open_path(p);
+                                                if let Some(ref p) = file_path_open {
+                                                    crate::flow_diagnostics::open_existing_file(store, p);
                                                 }
                                             },
                                         ))

@@ -300,7 +300,9 @@ pub(crate) fn build_tray_menu(store: AppStore) -> Vec<MenuItem> {
                         }
                     }),
                     MenuItem::new(tr(m::MainMenuBuilder_Open)).on_select(move || {
-                        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                        if open_rt.shortened_url.is_empty() && open_rt.url.is_empty() && !open_rt.file_path.is_empty() {
+                            crate::flow_diagnostics::open_existing_file(store, std::path::Path::new(&open_rt.file_path));
+                        } else if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
                             open_rt.open();
                         }
                     }),

@@ -1154,7 +1154,9 @@ pub fn run_command(
                 OpenItem::DeletionUrl if s.deletion_url => {
                     open_url_safe(e.deletion_url.as_deref().unwrap_or_default())
                 }
-                OpenItem::File if s.file_exists => open_path_safe(&entry_path(e)),
+                OpenItem::File => {
+                    crate::flow_diagnostics::open_existing_file(store, &entry_path(e));
+                }
                 OpenItem::Folder if s.file_exists => show_in_explorer_safe(&entry_path(e)),
                 OpenItem::ThumbnailFile if s.thumbnail_file_exists => {
                     if let Some(ref tf) = e.thumbnail_file {
@@ -1171,7 +1173,7 @@ pub fn run_command(
                 } else if s.url {
                     open_url_safe(e.url.as_deref().unwrap_or_default());
                 } else if s.file_path_valid {
-                    open_path_safe(&entry_path(e));
+                    crate::flow_diagnostics::open_existing_file(store, &entry_path(e));
                 }
             }
         }
