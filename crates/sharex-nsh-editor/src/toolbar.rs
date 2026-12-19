@@ -245,6 +245,27 @@ fn toolbar_icon_btn(
         )
 }
 
+/// Eight-dot drag grip (`top-toolbar-drag-handle`, `MoveToolbar`) placed before the File menu
+/// on the top annotation toolbar: dragging moves the toolbar, double-clicking resets it.
+pub fn top_toolbar_drag_handle(
+    t: ShareXTheme,
+    on_press_down: impl Fn(&PressEvent) + 'static,
+) -> AnyElement {
+    let tip = tr(s::EditorBuiltInToolbars_MoveToolbar);
+    let dots_svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 6 14\" width=\"6\" height=\"14\"><path fill=\"currentColor\" d=\"M0,0h2v2h-2z M4,0h2v2h-2z M0,4h2v2h-2z M4,4h2v2h-2z M0,8h2v2h-2z M4,8h2v2h-2z M0,12h2v2h-2z M4,12h2v2h-2z\"/></svg>";
+    view()
+        .test_id("top-toolbar-drag-handle")
+        .tooltip(text(tip))
+        .w(px(14.0))
+        .h(px(32.0))
+        .items_center()
+        .justify_center()
+        .text_color(move || t.text_secondary())
+        .on_press_down(on_press_down)
+        .child(svg(dots_svg).w(px(6.0)).h(px(14.0)))
+        .into_element()
+}
+
 /// Top annotation toolbar (`MainToolbarBorder`), supporting customized layout items,
 /// spacers, separators, File menu, Favorite Image Effects right-click menu, and Customize button.
 #[allow(clippy::too_many_arguments)]
@@ -266,9 +287,51 @@ pub fn main_toolbar<S: 'static>(
     on_reset_offset: impl Fn() + Copy + 'static,
     _phantom: std::marker::PhantomData<S>,
 ) -> impl IntoElement {
-    let headless = std::env::var_os("SHAREX_NSH_HEADLESS").is_some();
+    main_toolbar_with_leading::<S>(
+        t,
+        m,
+        None,
+        layout,
+        layout_ver,
+        popup,
+        show_file_menu,
+        show_customize,
+        session_read,
+        favorites_read,
+        host_active,
+        file_menu_items,
+        on_item,
+        on_customize,
+        on_fav_effect,
+        on_reset_offset,
+        _phantom,
+    )
+}
 
-    view()
+/// Top annotation toolbar with an optional leading element (e.g. the `MoveToolbar` drag grip).
+#[allow(clippy::too_many_arguments)]
+pub fn main_toolbar_with_leading<S: 'static>(
+    t: ShareXTheme,
+    m: ToolbarMetrics,
+    leading: Option<AnyElement>,
+    layout: Signal<ToolbarLayout>,
+    layout_ver: Signal<u64>,
+    popup: Signal<Option<Popup>>,
+    show_file_menu: bool,
+    show_customize: bool,
+    session_read: impl Fn() -> Option<(EditorTool, bool, bool, bool)> + Copy + 'static,
+    favorites_read: impl Fn() -> Vec<String> + Copy + 'static,
+    host_active: impl Fn(&'static str) -> bool + Copy + 'static,
+    file_menu_items: impl Fn() -> Vec<MenuItem> + Copy + 'static,
+    on_item: impl Fn(ItemKind) + Copy + 'static,
+    on_customize: impl Fn() + Copy + 'static,
+    on_fav_effect: impl Fn(&'static EffectDefinition) + Copy + 'static,
+    on_reset_offset: impl Fn() + Copy + 'static,
+    _phantom: std::marker::PhantomData<S>,
+) -> impl IntoElement {
+    let headless = crate::is_headless();
+
+    let mut bar = view()
         .bg(move || t.bg_toolbar())
         .border_1()
         .border_color(move || t.border())
@@ -286,8 +349,11 @@ pub fn main_toolbar<S: 'static>(
                         .on_select(on_reset_offset),
                 ]);
             }
-        })
-        .child(dynamic(move || {
+        });
+    if let Some(lead) = leading {
+        bar = bar.child(lead);
+    }
+    bar.child(dynamic(move || {
             let _ = layout_ver.get();
             let cur_layout = layout.get_untracked();
             let mut out: Vec<AnyElement> = Vec::new();
@@ -1992,6 +2058,10 @@ pub fn bottom_toolbar(
     has_pin: bool,
     has_print: bool,
     has_upload: bool,
+    can_undo: impl Fn() -> bool + Copy + 'static,
+    can_redo: impl Fn() -> bool + Copy + 'static,
+    on_undo: impl Fn() + Copy + 'static,
+    on_redo: impl Fn() + Copy + 'static,
     on_zoom: impl Fn(f32) + Copy + 'static,
     on_zoom_fit: impl Fn() + Copy + 'static,
     on_continue: impl Fn() + Copy + 'static,
@@ -2151,6 +2221,73 @@ pub fn bottom_toolbar(
         tr(s::MainViewModel_RunAfterCaptureTasksEnter)
     };
 
+    let undo_tip = shortcut_text(&format!("{} (Ctrl+Z)", tr(s::EditorView_Undo))).into_owned();
+    let redo_tip = shortcut_text(&format!("{} (Ctrl+Y)", tr(s::EditorView_Redo))).into_owned();
+
+    let undo_btn = button()
+        .on_press(move || {
+            if can_undo() {
+                on_undo();
+            }
+        })
+        .disabled(move || !can_undo())
+        .accessibility_label(tr(s::EditorView_Undo))
+        .size(px(40.0))
+        .rounded(px(4.0))
+        .items_center()
+        .justify_center()
+        .bg(move || {
+            if can_undo() {
+                t.control_bg()
+            } else {
+                Hsla::transparent_black()
+            }
+        })
+        .tooltip(text(undo_tip))
+        .child(
+            view()
+                .text_color(move || {
+                    if can_undo() {
+                        t.text()
+                    } else {
+                        t.text_secondary()
+                    }
+                })
+                .child(icon(ia::UNDO, 20.0)),
+        );
+
+    let redo_btn = button()
+        .on_press(move || {
+            if can_redo() {
+                on_redo();
+            }
+        })
+        .disabled(move || !can_redo())
+        .accessibility_label(tr(s::EditorView_Redo))
+        .size(px(40.0))
+        .rounded(px(4.0))
+        .items_center()
+        .justify_center()
+        .bg(move || {
+            if can_redo() {
+                t.control_bg()
+            } else {
+                Hsla::transparent_black()
+            }
+        })
+        .tooltip(text(redo_tip))
+        .child(
+            view()
+                .text_color(move || {
+                    if can_redo() {
+                        t.text()
+                    } else {
+                        t.text_secondary()
+                    }
+                })
+                .child(icon(ia::REDO, 20.0)),
+        );
+
     view()
         .bg(move || t.bg_toolbar())
         .border_1()
@@ -2163,6 +2300,9 @@ pub fn bottom_toolbar(
         .items_center()
         .gap_1()
         .child(zoom_btn)
+        .child(view().w(px(1.0)).h(px(32.0)).mx_1().bg(move || t.border()))
+        .child(undo_btn)
+        .child(redo_btn)
         .child(view().w(px(1.0)).h(px(32.0)).mx_1().bg(move || t.border()))
         .child(when(
             move || shows_task_buttons,

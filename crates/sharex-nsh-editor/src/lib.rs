@@ -57,7 +57,11 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
-use toolbar::{Popup, ToolbarMetrics, ZOOM_LEVELS, bottom_toolbar, main_toolbar, options_toolbar};
+use std::sync::atomic::{AtomicBool, Ordering};
+use toolbar::{
+    Popup, ToolbarMetrics, ZOOM_LEVELS, bottom_toolbar, main_toolbar_with_leading, options_toolbar,
+    top_toolbar_drag_handle,
+};
 use toolbar_customize_dialog::toolbar_customize_modal;
 use toolbar_items::{ItemKind, ToolbarLayout};
 use tools::ToolbarItem;
@@ -301,8 +305,39 @@ fn to_mods(m: nsh_core::keymap::Modifiers) -> Modifiers {
     }
 }
 
-fn is_headless() -> bool {
-    std::env::var_os("SHAREX_NSH_HEADLESS").is_some()
+static HEADLESS_OVERRIDE: AtomicBool = AtomicBool::new(false);
+
+/// Enables or disables headless mode for tests without mutating process environment variables.
+pub fn set_headless_for_tests(enabled: bool) {
+    HEADLESS_OVERRIDE.store(enabled, Ordering::Relaxed);
+}
+
+pub(crate) fn is_headless() -> bool {
+    HEADLESS_OVERRIDE.load(Ordering::Relaxed)
+        || std::env::var_os("SHAREX_NSH_HEADLESS").is_some()
+}
+
+/// Formats an open/save notification with the GPUI `"File path: {0}"` second line.
+pub fn format_file_path_notification(headline: &str, path: &std::path::Path) -> String {
+    let line = tr(s::MainViewModel_FilePathFormat).replace("{0}", &path.display().to_string());
+    format!("{headline}\n{line}")
+}
+
+/// Clamps a top toolbar offset `(dx, dy)` so the toolbar stays inside a `(vw, vh)` viewport.
+pub fn clamp_toolbar_offset(offset: (f32, f32), viewport: (f32, f32)) -> (f32, f32) {
+    let max_x = ((viewport.0 - 200.0) * 0.5).max(0.0);
+    let max_y = (viewport.1 - 120.0).max(0.0);
+    let x = if offset.0.is_finite() {
+        offset.0.clamp(-max_x, max_x)
+    } else {
+        0.0
+    };
+    let y = if offset.1.is_finite() {
+        offset.1.clamp(0.0, max_y)
+    } else {
+        0.0
+    };
+    (x, y)
 }
 
 fn compute_effect_preview(def: &'static EffectDefinition, values: &sharex_imaging::effects::Values, src: &RgbaImage) -> RgbaImage {
@@ -343,6 +378,9 @@ pub fn editor_window(
     let emoji_replace_id = signal(Option::<uuid::Uuid>::None);
     let bg_open = signal(false);
     let bg_ratio = signal(Option::<(u32, u32)>::None);
+    let bg_color_picker = signal(Option::<background_panel::BgColorTarget>::None);
+    let toolbar_offset = signal((0.0f32, 0.0f32));
+    let toolbar_drag = signal(Option::<(f32, f32, f32, f32)>::None);
     let effect_browser_open = signal(false);
     let canvas_resize_sig = signal(Option::<CanvasResizeState>::None);
     let layout_sig = signal(ToolbarLayout::from_options(&[], &[]));
@@ -410,11 +448,16 @@ pub fn editor_window(
                     if st.config.open_background_panel {
                         st.background_open = true;
                     }
+                    toolbar_offset.set(st.toolbar_offset);
                 }
             });
+            bg_color_picker.set(None);
+            toolbar_drag.set(None);
             refresh();
         } else if !is_open && initialized_for_open.get_untracked() {
             initialized_for_open.set(false);
+            bg_color_picker.set(None);
+            toolbar_drag.set(None);
         }
     };
 
@@ -610,10 +653,15 @@ pub fn editor_window(
                                 add_recent_file(&mut st.editor.options, &p.to_string_lossy());
                             }
                         });
-                        show_toast(
-                            Some(ia::SAVE),
-                            tr(s::MainViewModel_ImageSavedToFile).to_owned(),
-                        );
+                        if !auto_close {
+                            show_toast(
+                                Some(ia::SAVE),
+                                format_file_path_notification(
+                                    tr(s::MainViewModel_ImageSavedToFile),
+                                    &p,
+                                ),
+                            );
+                        }
                         if auto_close {
                             close_now();
                         }
@@ -632,10 +680,15 @@ pub fn editor_window(
                     st.saved_edits = st.editor.edit_count();
                 }
             });
-            show_toast(
-                Some(ia::SAVE),
-                tr(s::MainViewModel_ImageSavedToFile).to_owned(),
-            );
+            if !auto_close {
+                show_toast(
+                    Some(ia::SAVE),
+                    format_file_path_notification(
+                        tr(s::MainViewModel_ImageSavedToFile),
+                        existing,
+                    ),
+                );
+            }
             if auto_close {
                 close_now();
             }
@@ -662,10 +715,15 @@ pub fn editor_window(
                             add_recent_file(&mut st.editor.options, &dest.to_string_lossy());
                         }
                     });
-                    show_toast(
-                        Some(ia::SAVE),
-                        tr(s::MainViewModel_ImageSavedToFile).to_owned(),
-                    );
+                    if !auto_close {
+                        show_toast(
+                            Some(ia::SAVE),
+                            format_file_path_notification(
+                                tr(s::MainViewModel_ImageSavedToFile),
+                                &dest,
+                            ),
+                        );
+                    }
                     if auto_close {
                         close_now();
                     }
@@ -697,7 +755,10 @@ pub fn editor_window(
                         refresh();
                         show_toast(
                             Some(ia::FOLDER_OPEN),
-                            tr(s::MainViewModel_ImageOpened).to_owned(),
+                            format_file_path_notification(
+                                tr(s::MainViewModel_ImageOpened),
+                                &p,
+                            ),
                         );
                     }
                     Err(e) => show_toast(
@@ -734,7 +795,10 @@ pub fn editor_window(
                 refresh();
                 show_toast(
                     Some(ia::FOLDER_OPEN),
-                    tr(s::MainViewModel_ImageOpened).to_owned(),
+                    format_file_path_notification(
+                        tr(s::MainViewModel_ImageOpened),
+                        &p,
+                    ),
                 );
             }
             Err(e) => show_toast(
@@ -1387,6 +1451,7 @@ pub fn editor_window(
                                     let _ = popup_menu(items);
                                 }
                             })
+                            .test_id("editor-canvas")
                             .on_press_down(move |e: &PressEvent| {
                                 popup.set(None);
                                 let pt = to_img(e.position);
@@ -1524,6 +1589,19 @@ pub fn editor_window(
                     ]
                 }));
 
+            let reset_toolbar_offset = move || {
+                toolbar_drag.set(None);
+                toolbar_offset.set((0.0, 0.0));
+                session.with(|c| {
+                    if let Some(st) = c.borrow_mut().as_mut() {
+                        st.toolbar_offset = (0.0, 0.0);
+                        st.editor.options.top_toolbar_offset_x = 0.0;
+                        st.editor.options.top_toolbar_offset_y = 0.0;
+                    }
+                });
+                editor_ver.update(|v| *v += 1);
+            };
+
             let main_bar = when(
                 move || {
                     let _ = editor_ver.get();
@@ -1535,9 +1613,23 @@ pub fn editor_window(
                             .as_ref()
                             .map_or(true, |st| st.config.show_file_menu)
                     });
-                    view().items_center().gap_1().child(main_toolbar::<EditorSession>(
+                    let handle = top_toolbar_drag_handle(theme, move |ev: &PressEvent| {
+                        if ev.clicks >= 2 {
+                            reset_toolbar_offset();
+                            return;
+                        }
+                        let (ox, oy) = toolbar_offset.get_untracked();
+                        toolbar_drag.set(Some((
+                            ev.page_position.x.0,
+                            ev.page_position.y.0,
+                            ox,
+                            oy,
+                        )));
+                    });
+                    view().items_center().gap_1().child(main_toolbar_with_leading::<EditorSession>(
                         theme,
                         ToolbarMetrics::default(),
+                        Some(handle),
                         layout_sig,
                         layout_ver,
                         popup,
@@ -1569,16 +1661,7 @@ pub fn editor_window(
                         run_toolbar_item,
                         move || customize_open.set(true),
                         start_effect,
-                        move || {
-                            session.with(|c| {
-                                if let Some(st) = c.borrow_mut().as_mut() {
-                                    st.toolbar_offset = (0.0, 0.0);
-                                    st.editor.options.top_toolbar_offset_x = 0.0;
-                                    st.editor.options.top_toolbar_offset_y = 0.0;
-                                }
-                            });
-                            editor_ver.update(|v| *v += 1);
-                        },
+                        reset_toolbar_offset,
                         std::marker::PhantomData,
                     ))
                     .child(options_toolbar(
@@ -1593,6 +1676,55 @@ pub fn editor_window(
                     ))
                 },
             );
+
+            let do_undo = move || {
+                let ch = session.with(|c| {
+                    c.borrow_mut()
+                        .as_mut()
+                        .map_or(Changes::NONE, |st| st.editor.undo())
+                });
+                if ch.any() {
+                    apply_changes(ch);
+                }
+            };
+            let do_redo = move || {
+                let ch = session.with(|c| {
+                    c.borrow_mut()
+                        .as_mut()
+                        .map_or(Changes::NONE, |st| st.editor.redo())
+                });
+                if ch.any() {
+                    apply_changes(ch);
+                }
+            };
+            let modal_blocks_shortcuts = move || {
+                confirm_exit_open.get_untracked()
+                    || new_image_state.with(|n| n.open)
+                    || start_screen_state.with(|ss| ss.open)
+                    || customize_open.get_untracked()
+                    || emoji_open.get_untracked()
+                    || pending_insert.with(Option::is_some)
+                    || session.with(|c| {
+                        c.borrow()
+                            .as_ref()
+                            .is_some_and(|st| st.text_editing.is_some())
+                    })
+            };
+            nsh_core::element::on_key("mod+z", move |_| {
+                if !modal_blocks_shortcuts() {
+                    do_undo();
+                }
+            });
+            nsh_core::element::on_key("mod+y", move |_| {
+                if !modal_blocks_shortcuts() {
+                    do_redo();
+                }
+            });
+            nsh_core::element::on_key("shift+mod+z", move |_| {
+                if !modal_blocks_shortcuts() {
+                    do_redo();
+                }
+            });
 
             let bottom_bar = when(
                 move || {
@@ -1630,6 +1762,20 @@ pub fn editor_window(
                             has_pin,
                             has_print,
                             has_upload,
+                            move || {
+                                let _ = editor_ver.get();
+                                session.with(|c| {
+                                    c.borrow().as_ref().is_some_and(|st| st.editor.can_undo())
+                                })
+                            },
+                            move || {
+                                let _ = editor_ver.get();
+                                session.with(|c| {
+                                    c.borrow().as_ref().is_some_and(|st| st.editor.can_redo())
+                                })
+                            },
+                            do_undo,
+                            do_redo,
                             set_zoom,
                             zoom_to_fit,
                             continue_task,
@@ -1649,9 +1795,32 @@ pub fn editor_window(
                 bg_open,
                 bg_ratio,
                 options_ver,
+                bg_color_picker,
                 move || {
                     session.with(|c| c.borrow_mut().as_mut().is_some_and(|st| st.can_smart_pad()))
                 },
+                move || {
+                    session.with(|c| {
+                        c.borrow()
+                            .as_ref()
+                            .map_or_else(EditorOptions::default, |st| st.editor.options.clone())
+                    })
+                },
+                move |f| {
+                    session.with(|c| {
+                        if let Some(st) = c.borrow_mut().as_mut() {
+                            f(&mut st.editor.options);
+                        }
+                    });
+                    refresh();
+                },
+            );
+
+            let bg_color_overlay = background_panel::background_color_picker_overlay(
+                theme,
+                bg_open,
+                options_ver,
+                bg_color_picker,
                 move || {
                     session.with(|c| {
                         c.borrow()
@@ -1745,6 +1914,28 @@ pub fn editor_window(
                 .size_full()
                 .relative()
                 .bg(move || theme.bg_main())
+                .on_mouse_move(move |e: &MouseEvent| {
+                    if let Some((sx, sy, ox, oy)) = toolbar_drag.get_untracked() {
+                        let next = clamp_toolbar_offset(
+                            (ox + (e.page_position.x.0 - sx), oy + (e.page_position.y.0 - sy)),
+                            viewport.get_untracked(),
+                        );
+                        toolbar_offset.set(next);
+                    }
+                })
+                .on_mouse_up(move |_: &MouseEvent| {
+                    if toolbar_drag.get_untracked().is_some() {
+                        toolbar_drag.set(None);
+                        let (ox, oy) = toolbar_offset.get_untracked();
+                        session.with(|c| {
+                            if let Some(st) = c.borrow_mut().as_mut() {
+                                st.toolbar_offset = (ox, oy);
+                                st.editor.options.top_toolbar_offset_x = f64::from(ox);
+                                st.editor.options.top_toolbar_offset_y = f64::from(oy);
+                            }
+                        });
+                    }
+                })
                 .on_key_down(move |e: &KeyEvent| {
                     let key = e.key.to_ascii_lowercase();
                     let ctrl = e.modifiers.ctrl || e.modifiers.cmd;
@@ -1803,10 +1994,8 @@ pub fn editor_window(
                         return;
                     }
 
-                    // Global hotkeys
+                    // Global hotkeys (Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z are bound window-wide via on_key)
                     let ch = match (ctrl, shift, key.as_str()) {
-                        (true, false, "z") => session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |st| st.editor.undo())),
-                        (true, false, "y") | (true, true, "z") => session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |st| st.editor.redo())),
                         (false, false, "delete") => session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |st| st.editor.delete_selected())),
                         (false, true, "delete") => session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |st| st.editor.clear_annotations())),
                         (true, false, "d") => session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |st| st.editor.duplicate_selected())),
@@ -1922,7 +2111,10 @@ pub fn editor_window(
                             }
                         }
                         (false, false, "escape") => {
-                            if popup.get_untracked().is_some() {
+                            if bg_color_picker.get_untracked().is_some() {
+                                bg_color_picker.set(None);
+                                Changes::NONE
+                            } else if popup.get_untracked().is_some() {
                                 popup.set(None);
                                 Changes::NONE
                             } else {
@@ -1975,9 +2167,9 @@ pub fn editor_window(
                                 .child(
                                     view()
                                         .absolute()
-                                        .top(px(8.0))
-                                        .left_0()
-                                        .right_0()
+                                        .top(move || px(8.0 + toolbar_offset.get().1.max(0.0)))
+                                        .left(move || px(toolbar_offset.get().0))
+                                        .right(move || px(-toolbar_offset.get().0))
                                         .items_center()
                                         .child(main_bar),
                                 )
@@ -2088,6 +2280,7 @@ pub fn editor_window(
                     },
                 ))
                 .child(toast_overlay(theme, toast))
+                .child(bg_color_overlay)
                 .child(effect_browser_overlay(
                     theme,
                     effect_browser_open,

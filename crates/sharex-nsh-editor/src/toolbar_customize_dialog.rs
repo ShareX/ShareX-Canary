@@ -315,14 +315,33 @@ pub fn toolbar_customize_modal(
                                                         let _ = version.get();
                                                         model.with(|cell| {
                                                             let m = cell.borrow();
-                                                            m.palette_slots()
+                                                            let palette_slots = m.palette_slots();
+                                                            let has_hidden = palette_slots
+                                                                .iter()
+                                                                .any(|sl| !sl.is_spacer());
+                                                            let mut els: Vec<AnyElement> = palette_slots
                                                                 .into_iter()
                                                                 .map(|slot| {
                                                                     palette_slot_tile(
                                                                         t, &m, slot, model, version, selected,
                                                                     )
                                                                 })
-                                                                .collect::<Vec<_>>()
+                                                                .collect();
+                                                            if !has_hidden {
+                                                                els.push(
+                                                                    view()
+                                                                        .items_center()
+                                                                        .justify_center()
+                                                                        .px_2()
+                                                                        .child(
+                                                                            text(tr(s::ToolbarCustomizationDialogView_AllItemsOnToolbar))
+                                                                                .text_size(px(12.0))
+                                                                                .text_color(move || t.text_secondary()),
+                                                                        )
+                                                                        .into_element(),
+                                                                );
+                                                            }
+                                                            els
                                                         })
                                                     })),
                                             ),
@@ -482,6 +501,7 @@ fn toolbar_slot_tile(
                             }
                         })
                         .accessibility_label(tr(s::ToolbarCustomizationDialogView_SpacerWidth))
+                        .tooltip(text(tr(s::ToolbarCustomizationDialogView_SpacerToolTip)))
                         .w(px(w_px))
                         .h(px(38.0))
                         .rounded(px(4.0))
@@ -518,37 +538,63 @@ fn palette_slot_tile(
             } else {
                 tr(s::ToolbarCustomizationDialogView_BlankSpacer)
             };
+            let mark = if line {
+                view()
+                    .w(px(2.0))
+                    .h(px(20.0))
+                    .bg(move || t.text_secondary())
+                    .into_element()
+            } else {
+                // Dashed vertical mark matching GPUI's blank spacer tile.
+                view()
+                    .gap(px(2.0))
+                    .items_center()
+                    .justify_center()
+                    .child(view().w(px(2.0)).h(px(3.0)).bg(move || t.text_secondary()))
+                    .child(view().w(px(2.0)).h(px(3.0)).bg(move || t.text_secondary()))
+                    .child(view().w(px(2.0)).h(px(3.0)).bg(move || t.text_secondary()))
+                    .child(view().w(px(2.0)).h(px(3.0)).bg(move || t.text_secondary()))
+                    .into_element()
+            };
             view()
                 .drag_value(DragValue::new(DragSlotToken {
                     slot: slot_drag,
                     from_toolbar: None,
                 }))
-                .on_press_down(move |ev: &PressEvent| {
-                    if ev.clicks >= 2 {
-                        model.with(|cell| {
-                            let mut m = cell.borrow_mut();
-                            let idx = m.toolbar_slots().len();
-                            if let Some(next_id) = m.place_spacer(idx, None, line) {
-                                selected.set(SelectedSlot::Spacer(next_id));
-                            }
-                        });
-                        version.update(|v| *v += 1);
-                    }
-                })
-                .tooltip(text(tip))
-                .w(px(36.0))
-                .h(px(36.0))
-                .rounded(px(4.0))
-                .items_center()
-                .justify_center()
-                .bg(move || t.bg_panel())
-                .border_1()
-                .border_color(move || t.control_border())
-                .child(if line {
-                    view().w(px(2.0)).h(px(22.0)).bg(move || t.text_secondary()).into_element()
-                } else {
-                    text("[]").text_size(px(11.0)).text_color(move || t.text_secondary()).into_element()
-                })
+                .child(
+                    button()
+                        .on_press(move || {
+                            model.with(|cell| {
+                                let mut m = cell.borrow_mut();
+                                let slots = m.toolbar_slots();
+                                let idx = match selected.get_untracked() {
+                                    SelectedSlot::Item(ref id) => slots
+                                        .iter()
+                                        .position(|sl| *sl == Slot::Item(id.clone()))
+                                        .filter(|&p| p > 0)
+                                        .unwrap_or_else(|| slots.len().saturating_sub(1)),
+                                    _ => slots.len().saturating_sub(1),
+                                };
+                                if let Some(next_id) = m.place_spacer(idx, None, line) {
+                                    selected.set(SelectedSlot::Spacer(next_id));
+                                }
+                            });
+                            version.update(|v| *v += 1);
+                        })
+                        .accessibility_label(tip)
+                        .tooltip(text(tip))
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .h(px(36.0))
+                        .px_3()
+                        .rounded(px(4.0))
+                        .bg(move || t.bg_panel())
+                        .border_1()
+                        .border_color(move || t.control_border())
+                        .child(mark)
+                        .child(text(tip).text_size(px(12.0)).text_color(move || t.text())),
+                )
                 .into_element()
         }
         Slot::Item(id) => {
@@ -561,29 +607,31 @@ fn palette_slot_tile(
                     slot: slot_drag,
                     from_toolbar: None,
                 }))
-                .on_press_down(move |ev: &PressEvent| {
-                    if ev.clicks >= 2 {
-                        model.with(|cell| {
-                            let mut m = cell.borrow_mut();
-                            let len = m.toolbar_slots().len();
-                            m.place_item(&id_click, len);
-                        });
-                        selected.set(SelectedSlot::Item(id_click.clone()));
-                        version.update(|v| *v += 1);
-                    }
-                })
-                .tooltip(text(name))
-                .flex_row()
-                .items_center()
-                .gap_2()
-                .h(px(36.0))
-                .px_3()
-                .rounded(px(4.0))
-                .bg(move || t.bg_panel())
-                .border_1()
-                .border_color(move || t.control_border())
-                .child(view().text_color(move || t.text()).child(icon(icon_key, 16.0)))
-                .child(text(name).text_size(px(12.0)).text_color(move || t.text()))
+                .child(
+                    button()
+                        .on_press(move || {
+                            model.with(|cell| {
+                                let mut m = cell.borrow_mut();
+                                let len = m.toolbar_slots().len();
+                                m.place_item(&id_click, len);
+                            });
+                            selected.set(SelectedSlot::Item(id_click.clone()));
+                            version.update(|v| *v += 1);
+                        })
+                        .accessibility_label(name)
+                        .tooltip(text(name))
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .h(px(36.0))
+                        .px_3()
+                        .rounded(px(4.0))
+                        .bg(move || t.bg_panel())
+                        .border_1()
+                        .border_color(move || t.control_border())
+                        .child(view().text_color(move || t.text()).child(icon(icon_key, 16.0)))
+                        .child(text(name).text_size(px(12.0)).text_color(move || t.text())),
+                )
                 .into_element()
         }
     }
