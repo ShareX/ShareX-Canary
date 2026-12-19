@@ -3,6 +3,7 @@
 //! Pure-Rust NSH root (`nsh.json` `"root": "App"`). Components run once; reactive bindings update
 //! only the nodes whose signals changed.
 
+pub mod cli_dispatch;
 mod capture_service;
 #[path = "../../sharex-ui/src/code_menu.rs"]
 mod code_menu;

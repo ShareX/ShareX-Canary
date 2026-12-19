@@ -23,6 +23,7 @@ use crate::store::{AppStore, MainView};
 
 /// Registers the reactive ShareX Canary system tray menu and config-driven global shortcuts.
 pub(crate) fn install(store: AppStore) {
+    crate::cli_dispatch::install(store);
     effect(move || {
         let menu = build_tray_menu(store);
         set_tray(Some(

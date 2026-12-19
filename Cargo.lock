@@ -9296,7 +9296,13 @@ dependencies = [
  "nsh-platform-linux",
  "nsh-platform-macos",
  "nsh-platform-windows",
+ "serde_json",
+ "sharex-capture",
+ "sharex-core",
+ "sharex-ipc",
  "sharex-nsh-app",
+ "sharex-session",
+ "sharex-uploaders",
 ]
 
 [[package]]
