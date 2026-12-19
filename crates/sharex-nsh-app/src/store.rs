@@ -2463,8 +2463,10 @@ impl AppStore {
                 let raw = Arc::new(shot.image.as_raw().clone());
                 let image = ImageSrc::rgba(w, h, SharedRgba(Arc::clone(&raw)));
                 let bounds = shot.bounds();
-                let snap_rects = sharex_capture::visible_windows()
-                    .into_iter()
+                let snap_rects = shot
+                    .windows
+                    .iter()
+                    .filter(|win| win.kind.is_window())
                     .map(|win| win.bounds.offset(-bounds.x, -bounds.y))
                     .collect();
                 let monitors = shot
@@ -2528,8 +2530,10 @@ impl AppStore {
             let raw = Arc::new(shot.image.as_raw().clone());
             let image = ImageSrc::rgba(w, h, SharedRgba(Arc::clone(&raw)));
             let bounds = shot.bounds();
-            let snap_rects = sharex_capture::visible_windows()
-                .into_iter()
+            let snap_rects = shot
+                .windows
+                .iter()
+                .filter(|win| win.kind.is_window())
                 .map(|win| win.bounds.offset(-bounds.x, -bounds.y))
                 .collect();
             let monitors = shot
