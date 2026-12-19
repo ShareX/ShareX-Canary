@@ -7,6 +7,7 @@ mod capture_service;
 #[path = "../../sharex-ui/src/code_menu.rs"]
 mod code_menu;
 mod custom_uploader_settings;
+mod debug_menu;
 mod desktop_integration;
 mod flow_capture_upload;
 mod flow_diagnostics;

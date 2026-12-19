@@ -1127,69 +1127,66 @@ fn tools_flyout(store: AppStore) -> impl IntoElement {
 fn debug_flyout(store: AppStore) -> impl IntoElement {
     let t = store.theme;
     let uploads = !store.disable_upload.get_untracked();
-    let mut items = view()
-        .gap_1()
-        .child(flyout_action(
-            t,
-            tr(m::MainMenuBuilder_ShowDebugLog),
-            i::FILE_TEXT,
-            None,
-            true,
-            move || crate::flow_diagnostics::open_debug_log_window(store),
-        ))
-        .child(flyout_action(
-            t,
-            tr(m::MainMenuBuilder_DisplayDiagnostics),
-            i::MONITOR,
-            None,
-            true,
-            move || store.open_tool(ActiveTool::DisplayDiagnostics),
-        ));
-    if uploads {
-        items = items
-            .child(flyout_action(
+    let mut items = view().gap_1();
+    for entry in crate::debug_menu::debug_menu_items(uploads) {
+        items = match entry {
+            crate::debug_menu::DebugMenuItem::ShowDebugLog => items.child(flyout_action(
+                t,
+                tr(m::MainMenuBuilder_ShowDebugLog),
+                i::FILE_TEXT,
+                None,
+                true,
+                move || crate::flow_diagnostics::open_debug_log_window(store),
+            )),
+            crate::debug_menu::DebugMenuItem::DisplayDiagnostics => items.child(flyout_action(
+                t,
+                tr(m::MainMenuBuilder_DisplayDiagnostics),
+                i::MONITOR,
+                None,
+                true,
+                move || store.open_tool(ActiveTool::DisplayDiagnostics),
+            )),
+            crate::debug_menu::DebugMenuItem::TestImageUpload => items.child(flyout_action(
                 t,
                 tr(m::MainMenuBuilder_TestImageUpload),
                 i::IMAGE_UPLOAD,
                 None,
                 true,
-                move || store.test_image_upload(),
-            ))
-            .child(flyout_action(
+                move || store.test_image_upload(false),
+            )),
+            crate::debug_menu::DebugMenuItem::TestTextUpload => items.child(flyout_action(
                 t,
                 tr(m::MainMenuBuilder_TestTextUpload),
                 i::FILE_UPLOAD,
                 None,
                 true,
-                move || store.upload_text_value("ShareX NSH test text upload".to_owned(), store.default_task_settings()),
-            ))
-            .child(flyout_action(
+                move || crate::debug_menu::run_test_text_upload(store),
+            )),
+            crate::debug_menu::DebugMenuItem::TestFileUpload => items.child(flyout_action(
                 t,
                 tr(m::MainMenuBuilder_TestFileUpload),
                 i::UPLOAD,
                 None,
                 true,
-                move || store.upload_text_value("ShareX NSH test file upload".to_owned(), store.default_task_settings()),
-            ))
-            .child(flyout_action(
+                move || store.test_image_upload(true),
+            )),
+            crate::debug_menu::DebugMenuItem::TestUrlShortener => items.child(flyout_action(
                 t,
                 tr(m::MainMenuBuilder_TestUrlShortener),
                 i::SHORT_LINK,
                 None,
                 true,
-                move || store.shorten_url_value("https://getsharex.com".to_owned(), store.default_task_settings()),
-            ))
-            .child(flyout_action(
+                move || crate::debug_menu::run_test_url_shortener(store),
+            )),
+            crate::debug_menu::DebugMenuItem::TestUrlSharing => items.child(flyout_action(
                 t,
                 tr(m::MainMenuBuilder_TestUrlSharing),
                 i::SHARE,
                 None,
                 true,
-                move || {
-                    store.active_flyout.set(None);
-                    store.status_line.set("Test URL sharing triggered.".to_owned());
-                },
-            ));
+                move || crate::debug_menu::run_test_url_sharing(store),
+            )),
+        };
     }
     view()
         .flex_1()

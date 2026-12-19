@@ -2415,11 +2415,8 @@ impl AppStore {
         });
     }
 
-    pub fn test_image_upload(&self) {
-        let mut task = self.default_task_settings();
-        task.after_capture_job = AfterCaptureTasks::UploadImageToHost;
-        let sample = image::RgbaImage::from_pixel(64, 64, image::Rgba([9, 170, 255, 255]));
-        self.record_captured_image_with_task(sample, "Test", task, false);
+    pub fn test_image_upload(&self, as_file: bool) {
+        crate::debug_menu::run_test_image_upload(*self, as_file);
     }
 
     pub fn open_region_capture_with_task(&self, task: TaskSettings) {
