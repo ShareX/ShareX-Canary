@@ -480,7 +480,7 @@ pub fn open_upload_folder_dialog(store: AppStore, task: TaskSettings) {
             .set(format!("Upload folder target: {}", task.file_destination));
         return;
     }
-    let picked = pick_paths(OpenDialog::folders().title(tr(m::MainMenuBuilder_UploadFolder)));
+    let picked = pick_paths(OpenDialog::folders().title(crate::store::upload_dialog_title(tr(m::UploadManager_UploadFolder_Folder_upload))));
     spawn(async move {
         let Ok(Some(paths)) = picked.await else {
             return;

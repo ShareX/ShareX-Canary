@@ -743,7 +743,7 @@ impl AppStore {
             HotkeyType::Ruler | HotkeyType::ClassicRuler => self.open_tool(ActiveTool::Ruler),
             HotkeyType::MouseHighlighter => self.open_tool(ActiveTool::MouseHighlighter),
             HotkeyType::ScreenColorPicker => self.open_tool(ActiveTool::ScreenColorPicker),
-            HotkeyType::DisableHotkeys => self.toggle_disable_hotkeys(),
+            HotkeyType::DisableHotkeys => self.toggle_disable_hotkeys_with(&resolved.general()),
             HotkeyType::OpenMainWindow => {
                 if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
                     let w = desktop::main_window();
@@ -778,6 +778,12 @@ impl AppStore {
     }
 
     pub fn toggle_disable_hotkeys(&self) {
+        self.toggle_disable_hotkeys_with(&self.default_task_settings().general());
+    }
+
+    /// `TaskHelpers.ToggleHotkeys`: flips the setting and tells the user with a tip, when `general`
+    /// shows notifications.
+    pub fn toggle_disable_hotkeys_with(&self, general: &sharex_core::settings::task::TaskSettingsGeneral) {
         let next = !self.disable_hotkeys.get_untracked();
         self.disable_hotkeys.set(next);
         crate::store_settings::update_app_config(|cfg| cfg.disable_hotkeys = next);
@@ -787,6 +793,7 @@ impl AppStore {
             tr(m::TaskHelpers_ToggleHotkeys_Hotkeys_enabled_)
         };
         self.status_line.set(msg.to_owned());
+        crate::flow_diagnostics::show_task_tip(*self, general, msg);
     }
 
     pub fn toggle_view_mode(&self) {
@@ -2884,10 +2891,17 @@ impl AppStore {
         spawn(async move {
             match job.await {
                 Ok(Ok(dest)) => store.upload_file_path(dest, task),
-                Ok(Err(err)) => store.status_line.set(format!("URL download failed: {err}")),
+                Ok(Err(err)) => store.show_download_failed(&task, &err.to_string()),
                 Err(err) => store.status_line.set(format!("URL upload error: {err}")),
             }
         });
+    }
+
+    /// GPUI `download_failed`: the localized "Download failed" text, shown as a task error.
+    fn show_download_failed(&self, task: &TaskSettings, err: &str) {
+        let msg = download_failed_text(err);
+        self.status_line.set(msg.replace('\n', " "));
+        crate::flow_diagnostics::show_task_error_toast(*self, &task.general(), &msg);
     }
 
     pub fn upload_dropped_paths(&self, paths: Vec<PathBuf>, links: Vec<String>) {
@@ -2927,13 +2941,61 @@ impl AppStore {
                 Ok(Ok(dest)) => {
                     store.status_line.set(format!("Downloaded → {}", dest.display()));
                 }
-                Ok(Err(err)) => store.status_line.set(format!("Download failed: {err}")),
+                Ok(Err(err)) => {
+                    let task = store.default_task_settings();
+                    store.show_download_failed(&task, &err.to_string());
+                }
                 Err(err) => store.status_line.set(format!("Download error: {err}")),
             }
         });
     }
 
+    /// Adds a Working task row for a URL job (`UploadTask.CreateURLShortenerTask` and
+    /// `CreateShareURLTask` in GPUI: a named task with no file).
+    fn add_url_task_entry(&self, name: String, host: String) -> u64 {
+        let id = self.next_id.get_untracked();
+        self.next_id.set(id + 1);
+        let entry = CaptureEntry {
+            id,
+            label: name,
+            dimensions: String::new(),
+            status: tr(m::UploadTask_DoUploadJob_Uploading).to_owned(),
+            task_status: TaskStatus::Working,
+            path: None,
+            url: None,
+            shortened_url: None,
+            thumbnail_url: None,
+            deletion_url: None,
+            thumbnail_file: None,
+            error: None,
+            host,
+            data_kind: sharex_uploaders::DataKind::File,
+            started: chrono::Local::now(),
+            progress: None,
+            upload_cancel: None,
+            downloading: false,
+            upload_result: None,
+            image_preview: None,
+        };
+        self.entries.update(|list| list.insert(0, entry));
+        self.main_view.set(MainView::Tasks);
+        id
+    }
+
+    fn fail_url_task_entry(&self, id: u64, msg: &str) {
+        self.entries.update(|list| {
+            if let Some(e) = list.iter_mut().find(|e| e.id == id) {
+                e.task_status = TaskStatus::Failed;
+                e.status = tr(m::TaskManager_task_UploadCompleted_Error).to_owned();
+                e.error = Some(msg.to_owned());
+            }
+        });
+    }
+
     pub fn shorten_url_value(&self, url: String, task: TaskSettings) {
+        let dests = Self::destinations_from_task(&task);
+        let name = shorten_task_name(&sharex_uploaders::shortener_name(&dests));
+        let id = self.add_url_task_entry(name, task.url_shortener_destination.clone());
         if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
             self.status_line.set(format!(
                 "Shorten URL ({}): {url}",
@@ -2943,7 +3005,6 @@ impl AppStore {
         }
         let store = *self;
         let cfg = crate::uploaders_views::load_uploaders_config();
-        let dests = Self::destinations_from_task(&task);
         let job = blocking(move || {
             let job = sharex_uploaders::Job::default();
             let interaction: Arc<dyn sharex_uploaders::Interaction> =
@@ -2953,13 +3014,25 @@ impl AppStore {
         spawn(async move {
             let cfg = crate::uploaders_views::load_uploaders_config();
             match job.await {
-                Ok(res) => store.apply_clipboard_and_after_upload("URL shortened", res, &task, &cfg, None),
-                Err(err) => store.status_line.set(format!("URL shorten failed: {err}")),
+                Ok(res) => store.apply_clipboard_and_after_upload(
+                    "URL shortened",
+                    res,
+                    &task,
+                    &cfg,
+                    Some(id),
+                ),
+                Err(err) => {
+                    store.fail_url_task_entry(id, &err.to_string());
+                    store.status_line.set(format!("URL shorten failed: {err}"));
+                }
             }
         });
     }
 
     pub fn share_url_value(&self, url: String, task: TaskSettings) {
+        let service = task.url_sharing_service_destination.clone();
+        let name = share_task_name(&sharex_uploaders::sharing_service_name(&service));
+        let id = self.add_url_task_entry(name, service.clone());
         if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
             self.status_line.set(format!(
                 "Share URL ({}): {url}",
@@ -2967,9 +3040,15 @@ impl AppStore {
             ));
             return;
         }
-        let service = task.url_sharing_service_destination.clone();
         if let Some(link) = sharex_uploaders::services::simple_share_url(&service, &url) {
             sharex_core::shell::open_url(&link);
+            self.entries.update(|list| {
+                if let Some(e) = list.iter_mut().find(|e| e.id == id) {
+                    e.task_status = TaskStatus::Completed;
+                    e.status = tr(m::UploadTask_OnUploadCompleted_Done).to_owned();
+                    e.url = Some(url.clone());
+                }
+            });
             self.status_line.set(format!("Shared URL via {service}"));
             return;
         }
@@ -2984,8 +3063,17 @@ impl AppStore {
         spawn(async move {
             let cfg = crate::uploaders_views::load_uploaders_config();
             match job.await {
-                Ok(res) => store.apply_clipboard_and_after_upload("URL shared", res, &task, &cfg, None),
-                Err(err) => store.status_line.set(format!("URL share failed: {err}")),
+                Ok(res) => store.apply_clipboard_and_after_upload(
+                    "URL shared",
+                    res,
+                    &task,
+                    &cfg,
+                    Some(id),
+                ),
+                Err(err) => {
+                    store.fail_url_task_entry(id, &err.to_string());
+                    store.status_line.set(format!("URL share failed: {err}"));
+                }
             }
         });
     }
@@ -3038,11 +3126,14 @@ impl AppStore {
             return;
         }
         let store = *self;
-        let picked = pick_paths(OpenDialog::files().title(tr(m::MainMenuBuilder_UploadFile)));
+        let picked = pick_paths(
+            OpenDialog::files()
+                .multiple(true)
+                .title(upload_dialog_title(tr(m::UploadManager_UploadFile_File_upload))),
+        );
         spawn(async move {
             let Ok(Some(paths)) = picked.await else { return };
-            let Some(path) = paths.into_iter().next() else { return };
-            store.upload_file_path(path, task);
+            store.upload_files_batch(paths, task);
         });
     }
 
@@ -3402,10 +3493,111 @@ impl AppStore {
     }
 }
 
+/// Title of the upload file and folder pickers (GPUI `upload_jobs.rs`).
+pub(crate) fn upload_dialog_title(label: &str) -> String {
+    format!("ShareX - {label}")
+}
+
+/// Task name of a URL shortening job.
+pub(crate) fn shorten_task_name(service: &str) -> String {
+    tr(m::UploadTask_CreateURLShortenerTask_Shorten_URL___0__).replace("{0}", service)
+}
+
+/// Task name of a URL sharing job.
+pub(crate) fn share_task_name(service: &str) -> String {
+    tr(m::UploadTask_CreateShareURLTask_Share_URL___0__).replace("{0}", service)
+}
+
+/// Error text of a failed download (GPUI `download_failed`).
+pub(crate) fn download_failed_text(err: &str) -> String {
+    tr(m::UploadManager_DownloadAndUploadFile_Download_failed).replace("{0}", err)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use sharex_core::settings::TaskSettingsCapture;
+
+    #[test]
+    fn upload_task_texts_match_gpui() {
+        assert_eq!(upload_dialog_title("File upload"), "ShareX - File upload");
+        assert_eq!(shorten_task_name("is.gd"), "Shorten URL (is.gd)");
+        assert_eq!(share_task_name("Twitter"), "Share URL (Twitter)");
+        assert_eq!(download_failed_text("404"), "Download failed:\n404");
+    }
+
+    /// GPUI `jobs.rs`: toggling the hotkeys shows a "ShareX" tip, when the task shows notifications.
+    #[test]
+    fn toggling_hotkeys_shows_a_tip_only_when_the_task_shows_notifications() {
+        use std::sync::Mutex;
+
+        static SEEN: Mutex<Vec<(bool, String)>> = Mutex::new(Vec::new());
+
+        #[component]
+        fn ToggleProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let mut quiet = TaskSettings::default().general();
+            quiet.show_toast_notification_after_task_completed = false;
+            store.toggle_disable_hotkeys_with(&quiet);
+            let mut seen = vec![(store.flow.toast_open.get_untracked(), String::new())];
+            let mut loud = TaskSettings::default().general();
+            loud.show_toast_notification_after_task_completed = true;
+            store.toggle_disable_hotkeys_with(&loud);
+            let session = store.flow.toast_slot.get_untracked();
+            seen.push((
+                store.flow.toast_open.get_untracked(),
+                session.map(|s| format!("{}|{}", s.title, s.text)).unwrap_or_default(),
+            ));
+            *SEEN.lock().unwrap() = seen;
+            text("toggle-probe-ready")
+        }
+
+        // SAFETY: set before spawning headless engine in test process.
+        unsafe { std::env::set_var("SHAREX_NSH_HEADLESS", "1") };
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<ToggleProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("toggle-probe-ready").unwrap();
+        drop(app);
+        let seen = SEEN.lock().unwrap().clone();
+        assert!(!seen[0].0, "no tip when the task hides notifications");
+        // The second toggle puts the hotkeys back on.
+        assert!(seen[1].0);
+        assert_eq!(seen[1].1, format!("ShareX|{}", tr(m::TaskHelpers_ToggleHotkeys_Hotkeys_enabled_)));
+    }
+
+    #[test]
+    fn shorten_and_share_url_add_a_named_task_row() {
+        use std::sync::Mutex;
+
+        static ROWS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+        #[component]
+        fn UrlTaskProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let mut task = TaskSettings::default();
+            task.url_shortener_destination = "BITLY".to_owned();
+            store.shorten_url_value("https://example.com".to_owned(), task.clone());
+            store.share_url_value("https://example.com".to_owned(), task);
+            *ROWS.lock().unwrap() =
+                store.entries.get_untracked().iter().map(|e| e.label.clone()).collect();
+            text("url-task-probe-ready")
+        }
+
+        // SAFETY: set before spawning headless engine in test process.
+        unsafe { std::env::set_var("SHAREX_NSH_HEADLESS", "1") };
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<UrlTaskProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("url-task-probe-ready").unwrap();
+        drop(app);
+        let rows = ROWS.lock().unwrap().clone();
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        assert!(rows[0].starts_with("Share URL ("), "{rows:?}");
+        assert!(rows[1].starts_with("Shorten URL ("), "{rows:?}");
+    }
 
     #[test]
     fn hotkey_task_settings_overrides_win_over_defaults() {

@@ -927,6 +927,31 @@ pub fn show_task_completed_toast(
     );
 }
 
+/// A task's tip (GPUI `show_task_tip`): a short "ShareX" toast, shown only when the task shows
+/// notifications (`ShowToastNotificationAfterTaskCompleted`).
+pub fn show_task_tip(store: AppStore, general: &TaskSettingsGeneral, text: &str) {
+    if !general.show_toast_notification_after_task_completed {
+        return;
+    }
+    show_toast_session(
+        store,
+        ToastSession {
+            title: "ShareX".to_owned(),
+            text: text.to_owned(),
+            url: None,
+            file_path: None,
+            preview: None,
+            image: None,
+            is_error: false,
+            left_click: ToastClickAction::CloseNotification,
+            right_click: ToastClickAction::CloseNotification,
+            middle_click: ToastClickAction::CloseNotification,
+            buttons: Vec::new(),
+            duration_secs: general.toast_window_duration,
+        },
+    );
+}
+
 pub fn show_task_error_toast(store: AppStore, general: &TaskSettingsGeneral, error: &str) {
     if error.is_empty() {
         return;
