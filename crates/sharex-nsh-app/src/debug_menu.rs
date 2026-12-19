@@ -104,6 +104,34 @@ pub fn run_test_url_sharing(store: AppStore) {
     store.share_url_value(test_url_payload(), task);
 }
 
+/// `DebugLogWindow.OnLoadedAssembliesClick`: ShareX's crates are compiled into the executable.
+pub fn loaded_assemblies_log_line() -> String {
+    let name = std::env::current_exe()
+        .map(sharex_core::files::file_name)
+        .unwrap_or_default();
+    format!("Loaded assemblies:\n{name}")
+}
+
+/// Writes the loaded assemblies line into `sharex_core::debug_log` so any open Debug log window receives it live.
+pub fn log_loaded_assemblies() {
+    sharex_core::debug_log::write_line(&loaded_assemblies_log_line());
+}
+
+/// `AppDomain.BaseDirectory` as ShareX shows it: with a trailing path separator.
+pub fn display_folder(path: &std::path::Path) -> String {
+    let mut text = path.to_string_lossy().into_owned();
+    if !text.ends_with(std::path::MAIN_SEPARATOR) {
+        text.push(std::path::MAIN_SEPARATOR);
+    }
+    text
+}
+
+/// `DebugLogWindow` Copy all payload: trimmed text, or `None` when blank.
+pub fn copy_all_payload(raw: &str) -> Option<&str> {
+    let trimmed = raw.trim();
+    (!trimmed.is_empty()).then_some(trimmed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,5 +197,36 @@ mod tests {
         );
         assert_ne!(test_text_upload_payload(), "ShareX NSH test text upload");
         assert_eq!(test_url_payload(), "https://getsharex.com");
+    }
+
+    #[test]
+    fn debug_log_helpers_match_gpui_formatting_and_live_subscription() {
+        let line = loaded_assemblies_log_line();
+        assert!(line.starts_with("Loaded assemblies:\n"));
+        assert!(line.len() > "Loaded assemblies:\n".len());
+
+        let folder = display_folder(std::path::Path::new("/tmp/sharex-startup"));
+        assert!(folder.ends_with(std::path::MAIN_SEPARATOR));
+        assert_eq!(display_folder(std::path::Path::new(&folder)), folder);
+
+        assert_eq!(copy_all_payload("   \n\t "), None);
+        assert_eq!(copy_all_payload("  hello\n"), Some("hello"));
+
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        let sub_id = {
+            let mut log = sharex_core::debug_log::get();
+            let (_initial, id) = log.subscribe(Box::new(move |entry| {
+                let _ = tx.send(entry.to_owned());
+            }));
+            id
+        };
+        log_loaded_assemblies();
+        sharex_core::debug_log::get().unsubscribe(sub_id);
+
+        let mut received = String::new();
+        while let Ok(chunk) = rx.try_recv() {
+            received.push_str(&chunk);
+        }
+        assert!(received.contains("Loaded assemblies:\n"));
     }
 }
