@@ -241,13 +241,8 @@ pub fn execute_clipboard_or_shell(cmd: &MenuCommand, selected: &[&HistoryItem]) 
                 sharex_core::shell::open_url(&i.deletion_url);
             }
         }
-        MenuCommand::OpenFile => {
-            if let Some(i) = primary
-                && file_exists(&i.file_path)
-            {
-                sharex_core::shell::open_path(Path::new(&i.file_path));
-            }
-        }
+        // OpenFile is run by the History view through `open_history_file`, which reports a missing file.
+        MenuCommand::OpenFile => {}
         MenuCommand::OpenFolder => {
             if let Some(i) = primary
                 && file_exists(&i.file_path)

@@ -28,8 +28,6 @@ pub fn Host() -> impl IntoElement {
 }
 
 fn start() -> Headless {
-    // SAFETY: set once before the headless engine starts; this binary has one test process.
-    unsafe { std::env::set_var("SHAREX_NSH_HEADLESS", "1") };
     let mut config = EngineConfig::new(Root::of::<Host>());
     config.viewport = Size::new(Points(900.0), Points(700.0));
     Headless::start(config).unwrap()

@@ -659,6 +659,11 @@ impl Ctx {
         if path == LANGUAGE {
             apply_language(self.t, value.as_str().unwrap_or("Automatic"));
         }
+        if path == "DisableUpload" {
+            self.store
+                .disable_upload
+                .set(value.as_bool().unwrap_or(false));
+        }
     }
 }
 

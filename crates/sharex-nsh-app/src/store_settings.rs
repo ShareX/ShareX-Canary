@@ -12,8 +12,17 @@ use sharex_core::{
 
 use crate::{capture_service, store::AppStore};
 
+static HEADLESS_OVERRIDE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Headless means no disk, no tray and no real windows: `SHAREX_NSH_HEADLESS` is set, or a test asked for it.
 pub(crate) fn headless() -> bool {
-    std::env::var_os("SHAREX_NSH_HEADLESS").is_some()
+    HEADLESS_OVERRIDE.load(std::sync::atomic::Ordering::Relaxed)
+        || std::env::var_os("SHAREX_NSH_HEADLESS").is_some()
+}
+
+/// Turns headless on for this process without touching the environment, which is not safe to change while tests run on threads.
+pub fn set_headless_for_tests(on: bool) {
+    HEADLESS_OVERRIDE.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// The folder that holds `ApplicationConfig.json`, `HotkeysConfig.json`, `UploadersConfig.json`, and `FileTypeRoutes.json`.

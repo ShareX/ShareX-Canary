@@ -197,27 +197,18 @@ fn mode_dropdown(
 }
 
 /// Renders the left-docked Background settings sidebar (`BackgroundSettingsPanel`).
+#[allow(clippy::too_many_arguments)]
 pub fn background_sidebar(
     t: ShareXTheme,
     open: Signal<bool>,
     ratio: Signal<Option<(u32, u32)>>,
     options_ver: Signal<u64>,
+    picker_target: Signal<Option<BgColorTarget>>,
     can_smart_pad: impl Fn() -> bool + Copy + 'static,
     read_options: impl Fn() -> EditorOptions + Copy + 'static,
     mutate_options: impl Fn(&mut dyn FnMut(&mut EditorOptions)) + Copy + 'static,
 ) -> impl IntoElement {
-    let picker_target = signal(Option::<BgColorTarget>::None);
     let mode_open = signal(false);
-
-    const PRESETS: &[Rgba8] = &[
-        Rgba8::rgb(0x1E293B),
-        Rgba8::rgb(0x09AAFF),
-        Rgba8::rgb(0x16C60C),
-        Rgba8::rgb(0xE81123),
-        Rgba8::rgb(0xF59E0B),
-        Rgba8::rgb(0xFFFFFF),
-        Rgba8::rgb(0x000000),
-    ];
 
     when(move || open.get(), move || {
         let modes = background_modes();
@@ -372,10 +363,13 @@ pub fn background_sidebar(
                             },
                             move || {
                                 view()
+                                    .w_full()
                                     .gap_2()
                                     .child(
                                         view()
+                                            .w_full()
                                             .flex_row()
+                                            .flex_wrap()
                                             .gap_2()
                                             .child(action_button(
                                                 t,
@@ -404,40 +398,6 @@ pub fn background_sidebar(
                                                 },
                                             )),
                                     )
-                                    .child(when(
-                                        move || picker_target.get() == Some(BgColorTarget::Gradient1),
-                                        move || {
-                                            sharex_nsh_ui::color_picker_panel_with_screen(
-                                                t,
-                                                move || {
-                                                    let _ = options_ver.get();
-                                                    read_options().background_gradient_color1
-                                                },
-                                                PRESETS,
-                                                move |c| {
-                                                    mutate_options(&mut |o| o.background_gradient_color1 = c);
-                                                },
-                                                crate::screen_pick::pick_screen(move |c| mutate_options(&mut |o| o.background_gradient_color1 = c)),
-                                            )
-                                        },
-                                    ))
-                                    .child(when(
-                                        move || picker_target.get() == Some(BgColorTarget::Gradient2),
-                                        move || {
-                                            sharex_nsh_ui::color_picker_panel_with_screen(
-                                                t,
-                                                move || {
-                                                    let _ = options_ver.get();
-                                                    read_options().background_gradient_color2
-                                                },
-                                                PRESETS,
-                                                move |c| {
-                                                    mutate_options(&mut |o| o.background_gradient_color2 = c);
-                                                },
-                                                crate::screen_pick::pick_screen(move |c| mutate_options(&mut |o| o.background_gradient_color2 = c)),
-                                            )
-                                        },
-                                    ))
                                     .child(gradient_grid.clone())
                             },
                         ))
@@ -461,21 +421,6 @@ pub fn background_sidebar(
                                             } else {
                                                 Some(BgColorTarget::Color)
                                             });
-                                        },
-                                    ))
-                                    .child(when(
-                                        move || picker_target.get() == Some(BgColorTarget::Color),
-                                        move || {
-                                            sharex_nsh_ui::color_picker_panel_with_screen(
-                                                t,
-                                                move || {
-                                                    let _ = options_ver.get();
-                                                    read_options().background_color
-                                                },
-                                                PRESETS,
-                                                move |c| mutate_options(&mut |o| o.background_color = c),
-                                                crate::screen_pick::pick_screen(move |c| mutate_options(&mut |o| o.background_color = c)),
-                                            )
                                         },
                                     ))
                             },
@@ -542,6 +487,94 @@ pub fn background_sidebar(
                 ),
             )
     })
+}
+
+/// Floating overlay for the Background color / gradient stop picker so it never clips
+/// at the bottom of the sidebar on 800 px high screens.
+pub fn background_color_picker_overlay(
+    t: ShareXTheme,
+    open: Signal<bool>,
+    options_ver: Signal<u64>,
+    picker_target: Signal<Option<BgColorTarget>>,
+    read_options: impl Fn() -> EditorOptions + Copy + 'static,
+    mutate_options: impl Fn(&mut dyn FnMut(&mut EditorOptions)) + Copy + 'static,
+) -> impl IntoElement {
+    const PRESETS: &[Rgba8] = &[
+        Rgba8::rgb(0x1E293B),
+        Rgba8::rgb(0x09AAFF),
+        Rgba8::rgb(0x16C60C),
+        Rgba8::rgb(0xE81123),
+        Rgba8::rgb(0xF59E0B),
+        Rgba8::rgb(0xFFFFFF),
+        Rgba8::rgb(0x000000),
+    ];
+
+    when(
+        move || open.get() && picker_target.get().is_some(),
+        move || {
+            let target = picker_target.get_untracked().unwrap_or(BgColorTarget::Color);
+            let title = match target {
+                BgColorTarget::Gradient1 => tr(s::EditorView_Editgradientcolor1),
+                BgColorTarget::Gradient2 => tr(s::EditorView_Editgradientcolor2),
+                BgColorTarget::Color => tr(s::EditorView_Editbackgroundcolor),
+            };
+            let get_color = move || {
+                let _ = options_ver.get();
+                let opts = read_options();
+                match target {
+                    BgColorTarget::Gradient1 => opts.background_gradient_color1,
+                    BgColorTarget::Gradient2 => opts.background_gradient_color2,
+                    BgColorTarget::Color => opts.background_color,
+                }
+            };
+            let set_color = move |c: Rgba8| {
+                mutate_options(&mut |o| match target {
+                    BgColorTarget::Gradient1 => o.background_gradient_color1 = c,
+                    BgColorTarget::Gradient2 => o.background_gradient_color2 = c,
+                    BgColorTarget::Color => o.background_color = c,
+                });
+            };
+            view()
+                .absolute()
+                .inset_0()
+                .bg(Hsla { h: 0.0, s: 0.0, l: 0.0, a: 0.35 })
+                .items_center()
+                .justify_center()
+                .p_4()
+                .child(
+                    card(t)
+                        .w(px(300.0))
+                        .p_3()
+                        .gap_2()
+                        .child(
+                            view()
+                                .flex_row()
+                                .items_center()
+                                .justify_between()
+                                .gap_2()
+                                .child(
+                                    text(title)
+                                        .text_size(px(13.0))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(move || t.text()),
+                                )
+                                .child(action_button(
+                                    t,
+                                    tr(s::ToolbarCustomizationDialogView_OK),
+                                    ActionVariant::Secondary,
+                                    move || picker_target.set(None),
+                                )),
+                        )
+                        .child(sharex_nsh_ui::color_picker_panel_with_screen(
+                            t,
+                            get_color,
+                            PRESETS,
+                            set_color,
+                            crate::screen_pick::pick_screen(set_color),
+                        )),
+                )
+        },
+    )
 }
 
 fn bg_slider(

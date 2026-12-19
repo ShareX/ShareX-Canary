@@ -130,9 +130,12 @@ fn header_bar(store: AppStore) -> impl IntoElement {
                 .child(header_button(
                     t,
                     i::IMAGE,
-                    move || match store.view_mode.get() {
-                        TaskViewMode::ListView => "List",
-                        TaskViewMode::ThumbnailView => "Thumbnails",
+                    move || {
+                        let _ = t.language.get();
+                        match store.view_mode.get() {
+                            TaskViewMode::ListView => tr(sharex_l10n::uploaders::DestinationSettings_Field_List),
+                            TaskViewMode::ThumbnailView => tr(sharex_l10n::tools::VideoThumbnailerWindow_Thumbnails),
+                        }
                     },
                     move || store.view_mode.get() == TaskViewMode::ThumbnailView,
                     move || store.toggle_view_mode(),
@@ -145,7 +148,7 @@ fn header_bar(store: AppStore) -> impl IntoElement {
                     move || {
                         let next = !store.always_on_top.get_untracked();
                         store.always_on_top.set(next);
-                        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                        if !crate::store_settings::headless() {
                             let mut attrs = WindowAttributes::default();
                             attrs.level = Some(if next {
                                 WindowLevel::Floating
@@ -170,7 +173,7 @@ fn header_bar(store: AppStore) -> impl IntoElement {
                     move || {
                         let next = !store.window_maximized.get_untracked();
                         store.window_maximized.set(next);
-                        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                        if !crate::store_settings::headless() {
                             main_window().set_mode(if next {
                                 WindowMode::Maximized
                             } else {
@@ -182,7 +185,14 @@ fn header_bar(store: AppStore) -> impl IntoElement {
                 .child(header_button(
                     t,
                     i::CAPTION_MOON,
-                    move || if t.dark.get() { "Dark" } else { "Light" },
+                    move || {
+                        let _ = t.language.get();
+                        tr(if t.dark.get() {
+                            m::ApplicationSettingsWindow_Dark
+                        } else {
+                            m::ApplicationSettingsWindow_Light
+                        })
+                    },
                     move || !t.dark.get(),
                     move || t.toggle(),
                 )),
@@ -577,7 +587,7 @@ fn capture_flyout(store: AppStore) -> impl IntoElement {
 
 fn capture_window_submenu(store: AppStore) -> impl IntoElement {
     let t = store.theme;
-    let windows = if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+    let windows = if crate::store_settings::headless() {
         Vec::new()
     } else {
         sharex_capture::visible_windows()
@@ -609,7 +619,7 @@ fn capture_window_submenu(store: AppStore) -> impl IntoElement {
 
 fn capture_monitor_submenu(store: AppStore) -> impl IntoElement {
     let t = store.theme;
-    let monitors = if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+    let monitors = if crate::store_settings::headless() {
         Vec::new()
     } else {
         sharex_capture::monitors().unwrap_or_default()
@@ -1126,71 +1136,86 @@ fn tools_flyout(store: AppStore) -> impl IntoElement {
 /// `MainMenuBuilder.Debug`: debug log, display diagnostics, and the 5 test upload items.
 fn debug_flyout(store: AppStore) -> impl IntoElement {
     let t = store.theme;
-    let uploads = !store.disable_upload.get_untracked();
-    let mut items = view()
-        .gap_1()
-        .child(flyout_action(
+    let render_item = move |entry: crate::debug_menu::DebugMenuItem| match entry {
+        crate::debug_menu::DebugMenuItem::ShowDebugLog => flyout_action(
             t,
             tr(m::MainMenuBuilder_ShowDebugLog),
             i::FILE_TEXT,
             None,
             true,
             move || crate::flow_diagnostics::open_debug_log_window(store),
-        ))
-        .child(flyout_action(
+        )
+        .into_element(),
+        crate::debug_menu::DebugMenuItem::DisplayDiagnostics => flyout_action(
             t,
             tr(m::MainMenuBuilder_DisplayDiagnostics),
             i::MONITOR,
             None,
             true,
             move || store.open_tool(ActiveTool::DisplayDiagnostics),
-        ));
-    if uploads {
-        items = items
-            .child(flyout_action(
-                t,
-                tr(m::MainMenuBuilder_TestImageUpload),
-                i::IMAGE_UPLOAD,
-                None,
-                true,
-                move || store.test_image_upload(),
-            ))
-            .child(flyout_action(
-                t,
-                tr(m::MainMenuBuilder_TestTextUpload),
-                i::FILE_UPLOAD,
-                None,
-                true,
-                move || store.upload_text_value("ShareX NSH test text upload".to_owned(), store.default_task_settings()),
-            ))
-            .child(flyout_action(
-                t,
-                tr(m::MainMenuBuilder_TestFileUpload),
-                i::UPLOAD,
-                None,
-                true,
-                move || store.upload_text_value("ShareX NSH test file upload".to_owned(), store.default_task_settings()),
-            ))
-            .child(flyout_action(
-                t,
-                tr(m::MainMenuBuilder_TestUrlShortener),
-                i::SHORT_LINK,
-                None,
-                true,
-                move || store.shorten_url_value("https://getsharex.com".to_owned(), store.default_task_settings()),
-            ))
-            .child(flyout_action(
-                t,
-                tr(m::MainMenuBuilder_TestUrlSharing),
-                i::SHARE,
-                None,
-                true,
-                move || {
-                    store.active_flyout.set(None);
-                    store.status_line.set("Test URL sharing triggered.".to_owned());
-                },
-            ));
+        )
+        .into_element(),
+        crate::debug_menu::DebugMenuItem::TestImageUpload => flyout_action(
+            t,
+            tr(m::MainMenuBuilder_TestImageUpload),
+            i::IMAGE_UPLOAD,
+            None,
+            true,
+            move || store.test_image_upload(false),
+        )
+        .into_element(),
+        crate::debug_menu::DebugMenuItem::TestTextUpload => flyout_action(
+            t,
+            tr(m::MainMenuBuilder_TestTextUpload),
+            i::FILE_UPLOAD,
+            None,
+            true,
+            move || crate::debug_menu::run_test_text_upload(store),
+        )
+        .into_element(),
+        crate::debug_menu::DebugMenuItem::TestFileUpload => flyout_action(
+            t,
+            tr(m::MainMenuBuilder_TestFileUpload),
+            i::UPLOAD,
+            None,
+            true,
+            move || store.test_image_upload(true),
+        )
+        .into_element(),
+        crate::debug_menu::DebugMenuItem::TestUrlShortener => flyout_action(
+            t,
+            tr(m::MainMenuBuilder_TestUrlShortener),
+            i::SHORT_LINK,
+            None,
+            true,
+            move || crate::debug_menu::run_test_url_shortener(store),
+        )
+        .into_element(),
+        crate::debug_menu::DebugMenuItem::TestUrlSharing => flyout_action(
+            t,
+            tr(m::MainMenuBuilder_TestUrlSharing),
+            i::SHARE,
+            None,
+            true,
+            move || crate::debug_menu::run_test_url_sharing(store),
+        )
+        .into_element(),
+    };
+
+    let mut items = view().gap_1();
+    for entry in crate::debug_menu::debug_menu_items(false) {
+        items = items.child(render_item(entry));
     }
+    items = items.child(when(
+        move || !store.uploads_disabled(),
+        move || {
+            let mut upload_items = view().gap_1();
+            for entry in crate::debug_menu::debug_menu_items(true).into_iter().skip(2) {
+                upload_items = upload_items.child(render_item(entry));
+            }
+            upload_items
+        },
+    ));
     view()
         .flex_1()
         .gap_1()

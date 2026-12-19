@@ -1110,7 +1110,7 @@ fn toast_monitor_index(choices: &[ToastMonitorChoice], monitor: &str, device: &s
 fn toast_monitor_view(t: ShareXTheme, ts: Working, ok: impl Fn() -> bool + Copy + 'static) -> View {
     const MONITOR: &str = "GeneralSettings.ToastWindowMonitor";
     const DEVICE: &str = "GeneralSettings.ToastWindowMonitorDeviceName";
-    let screens: Vec<ToastScreen> = if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+    let screens: Vec<ToastScreen> = if !crate::store_settings::headless() {
         let names = sharex_capture::monitor_display_names();
         sharex_capture::monitors()
             .unwrap_or_default()

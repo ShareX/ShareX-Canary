@@ -125,7 +125,7 @@ pub fn open_large_file_confirm_capture(
         .set("Confirm uploading large capture.".to_owned());
 }
 
-fn finish_confirmation(store: AppStore, confirmed: bool) {
+pub(super) fn finish_confirmation(store: AppStore, confirmed: bool) {
     let Some(session) = store.flow.confirm_slot.get_untracked() else {
         return;
     };

@@ -36,6 +36,29 @@ pub fn Host() -> impl IntoElement {
 }
 
 #[component]
+pub fn HostWithRect() -> impl IntoElement {
+    let theme = ShareXTheme::new(true);
+    let open = signal(true);
+    let img = image::RgbaImage::from_pixel(960, 540, image::Rgba([28, 32, 40, 255]));
+    let config = sharex_nsh_editor::EditorConfig::default();
+    let mut sess = EditorSession::with_options(
+        img,
+        None,
+        sharex_annotate::EditorOptions::default(),
+        config,
+    );
+    let mods = sharex_annotate::Modifiers::default();
+    sess.editor.set_tool(sharex_annotate::EditorTool::Rectangle);
+    sess.editor.press(sharex_annotate::Point::new(100.0, 100.0), mods);
+    sess.editor.drag(sharex_annotate::Point::new(240.0, 200.0), mods);
+    sess.editor.release(sharex_annotate::Point::new(240.0, 200.0), mods);
+    let session = stored(RefCell::new(Some(sess)));
+    let rendered = signal(None);
+    let tool = signal(sharex_annotate::EditorTool::Rectangle);
+    view().flex_1().child(editor_window(theme, open, session, rendered, tool, |_| {}, || {}))
+}
+
+#[component]
 pub fn HostStart() -> impl IntoElement {
     editor_host(true, false)
 }
@@ -49,15 +72,18 @@ fn start() -> Headless {
     start_root(Root::of::<Host>())
 }
 
-fn start_root(root: Root) -> Headless {
-    // SAFETY: set once before the headless engine starts.
-    unsafe { std::env::set_var("SHAREX_NSH_HEADLESS", "1") };
+fn start_root_sized(root: Root, width: f32, height: f32) -> Headless {
+    sharex_nsh_editor::set_headless_for_tests(true);
     let mut config = EngineConfig::new(root);
-    config.viewport = Size::new(Points(1280.0), Points(820.0));
+    config.viewport = Size::new(Points(width), Points(height));
     config.environment.os = nsh_core::platform::Os::Linux;
     let mut app = Headless::start(config).unwrap();
     app.wait_for("Image Editor").ok();
     app
+}
+
+fn start_root(root: Root) -> Headless {
+    start_root_sized(root, 1280.0, 820.0)
 }
 
 /// The view `selector` names is placed with room, and a view around it does not cut it.
@@ -158,4 +184,172 @@ fn background_mode_is_a_dropdown_and_smart_padding_starts_off() {
     // A plain image has no border to smart pad: the switch is off.
     let smart = app.screen().accessibility_state(&format!("role:switch[{}]", tr(ie::EditorView_SmartPadding))).unwrap();
     assert!(!format!("{:?}", smart.checked).contains("True"), "smart padding is on: {:?}", smart.checked);
+}
+
+#[test]
+fn background_gradient_edit_color_2_and_color_picker_fit_on_800px_screen() {
+    use sharex_l10n::{image_editor as ie, tr};
+    let mut app = start_root_sized(Root::of::<HostBackground>(), 1280.0, 800.0);
+    app.press("id:bg-mode").unwrap();
+    app.press("role:button[Gradient]").unwrap();
+    app.settle();
+    assert_room(&app, &format!("role:button[{}]", tr(ie::EditorView_Editgradientcolor1)));
+    assert_room(&app, &format!("role:button[{}]", tr(ie::EditorView_Editgradientcolor2)));
+    assert_eq!(cut_texts(&app), Vec::<String>::new());
+
+    // Open color picker overlay at 800px height and verify its bottom controls are not clipped.
+    app.on_screen_color(Some(nsh_core::Hsla::from(nsh_core::Rgba { r: 0.2, g: 0.4, b: 0.6, a: 1.0 }))).unwrap();
+    app.press("id:bg-mode").unwrap();
+    app.settle();
+    app.press("role:button[Color]").unwrap();
+    app.settle();
+    app.press(&format!("role:button[{}]", tr(ie::EditorView_Editbackgroundcolor))).unwrap();
+    app.settle();
+    let pick_sel = format!("role:button[{}]", tr(ie::ColorPickerPanel_Pickcolorfromscreen));
+    assert_room(&app, &pick_sel);
+    let pick_rect = app.screen().layout(&pick_sel).unwrap().unwrap().bounds;
+    assert!(
+        pick_rect.origin.y.0 + pick_rect.size.height.0 <= 800.0,
+        "Color picker clips below 800px viewport: {pick_rect:?}"
+    );
+    assert_eq!(cut_texts(&app), Vec::<String>::new());
+}
+
+#[test]
+fn undo_and_redo_controls_are_reachable_and_ctrl_z_y_work() {
+    use sharex_l10n::{image_editor as ie, tr};
+    let mut app = start_root(Root::of::<HostWithRect>());
+    let undo = format!("role:button[{}]", tr(ie::EditorView_Undo));
+    let redo = format!("role:button[{}]", tr(ie::EditorView_Redo));
+    assert_eq!(app.screen().count(&undo).unwrap(), 1, "Undo button must be reachable");
+    assert_eq!(app.screen().count(&redo).unwrap(), 1, "Redo button must be reachable");
+    assert!(app.screen().enabled(&undo).unwrap(), "Undo enabled with a drawn rectangle");
+    assert!(!app.screen().enabled(&redo).unwrap(), "Redo starts disabled");
+
+    // Ctrl+Z undoes without requiring focus on a specific child.
+    app.press_key("ctrl+z").unwrap();
+    app.settle();
+    assert!(!app.screen().enabled(&undo).unwrap(), "Ctrl+Z undid the rectangle");
+    assert!(app.screen().enabled(&redo).unwrap(), "Redo enabled after Ctrl+Z");
+
+    // Ctrl+Y redoes.
+    app.press_key("ctrl+y").unwrap();
+    app.settle();
+    assert!(app.screen().enabled(&undo).unwrap(), "Ctrl+Y redid the rectangle");
+    assert!(!app.screen().enabled(&redo).unwrap(), "Redo disabled after Ctrl+Y");
+
+    // Click Undo button, then Ctrl+Shift+Z redoes.
+    app.press(&undo).unwrap();
+    app.settle();
+    assert!(!app.screen().enabled(&undo).unwrap());
+    app.press_key("ctrl+shift+z").unwrap();
+    app.settle();
+    assert!(app.screen().enabled(&undo).unwrap(), "Ctrl+Shift+Z redid the rectangle");
+}
+
+#[test]
+fn customize_toolbar_shows_empty_caption_and_clicking_available_chip_adds_it() {
+    use sharex_l10n::{image_editor as ie, tr};
+    let mut app = start();
+    app.press(&format!("role:button[{}]", tr(ie::ToolbarCustomizationDialogView_CustomizeToolbar))).unwrap();
+    app.wait_for(tr(ie::ToolbarCustomizationDialogView_AvailableItems)).unwrap();
+
+    // All items start on the toolbar, so the empty-hidden caption must appear.
+    assert!(
+        app.screen().shows(tr(ie::ToolbarCustomizationDialogView_AllItemsOnToolbar)),
+        "Expected 'Every item is on the toolbar.' caption when no items are hidden"
+    );
+
+    // Click Spacer chip in Available items -> adds a spacer to the mock toolbar and selects it.
+    let spacer_btn = format!("role:button[{}]", tr(ie::ToolbarCustomizationDialogView_Spacer));
+    assert_eq!(app.screen().count(&spacer_btn).unwrap(), 1);
+    app.press(&spacer_btn).unwrap();
+    app.settle();
+    assert!(
+        app.screen().shows(tr(ie::ToolbarCustomizationDialogView_SpacerWidth)),
+        "Clicking Spacer chip in Available items should add and select it"
+    );
+}
+
+#[test]
+fn file_path_notification_and_toolbar_grip_match_gpui() {
+    use sharex_l10n::{image_editor as ie, tr};
+    let msg = sharex_nsh_editor::format_file_path_notification(
+        tr(ie::MainViewModel_ImageSavedToFile),
+        std::path::Path::new("/tmp/shot.png"),
+    );
+    assert!(msg.contains(tr(ie::MainViewModel_ImageSavedToFile)));
+    assert!(msg.contains(&tr(ie::MainViewModel_FilePathFormat).replace("{0}", "/tmp/shot.png")));
+
+    let clamped = sharex_nsh_editor::clamp_toolbar_offset((-5000.0, 3000.0), (1280.0, 800.0), (200.0, 40.0));
+    assert_eq!(clamped, (-540.0, 752.0));
+    assert_eq!(sharex_nsh_editor::clamp_toolbar_offset((f32::NAN, -10.0), (1280.0, 800.0), (200.0, 40.0)), (0.0, 0.0));
+    // A wide toolbar has less room to move: its ends stay inside the view.
+    assert_eq!(sharex_nsh_editor::clamp_toolbar_offset((-500.0, 0.0), (1000.0, 600.0), (900.0, 40.0)), (-50.0, 0.0));
+    // A toolbar wider than the view is centred.
+    assert_eq!(sharex_nsh_editor::clamp_toolbar_offset((300.0, 0.0), (600.0, 600.0), (900.0, 40.0)), (0.0, 0.0));
+
+    let app = start();
+    assert!(
+        app.screen().layout("id:top-toolbar-drag-handle").unwrap().is_some(),
+        "Top toolbar drag grip must be rendered"
+    );
+}
+
+/// An editor whose saved toolbar offset was set in a much wider window than this one.
+fn editor_with_saved_toolbar_offset(x: f64, y: f64) -> impl IntoElement {
+    let theme = ShareXTheme::new(true);
+    let open = signal(true);
+    let img = image::RgbaImage::from_pixel(960, 540, image::Rgba([28, 32, 40, 255]));
+    let options = sharex_annotate::EditorOptions {
+        top_toolbar_offset_x: x,
+        top_toolbar_offset_y: y,
+        ..Default::default()
+    };
+    let config = sharex_nsh_editor::EditorConfig { show_start_screen: false, ..Default::default() };
+    let session = stored(RefCell::new(Some(EditorSession::with_options(img, None, options, config))));
+    let rendered = signal(None);
+    let tool = signal(sharex_annotate::EditorTool::Rectangle);
+    view().flex_1().child(editor_window(theme, open, session, rendered, tool, |_| {}, || {}))
+}
+
+#[component]
+pub fn HostWithFarLeftToolbar() -> impl IntoElement {
+    editor_with_saved_toolbar_offset(-900.0, 5000.0)
+}
+
+#[component]
+pub fn HostWithFarRightToolbar() -> impl IntoElement {
+    editor_with_saved_toolbar_offset(900.0, 0.0)
+}
+
+#[test]
+fn a_wide_toolbar_saved_in_a_big_window_stays_on_screen_when_reopened_in_a_smaller_one() {
+    let width = 1280.0;
+    for root in [Root::of::<HostWithFarLeftToolbar>(), Root::of::<HostWithFarRightToolbar>()] {
+        let app = start_root_sized(root, width, 700.0);
+        let nodes = app.screen().layout_nodes();
+        let grip = app
+            .screen()
+            .layout("id:top-toolbar-drag-handle")
+            .unwrap()
+            .expect("the toolbar grip is on screen");
+        assert!(grip.bounds.origin.x.0 >= 0.0, "the grip is off the left edge: {:?}", grip.bounds);
+        // Everything of the toolbar row is inside the window: the buttons that sit in the same row as the grip.
+        let top = grip.bounds.origin.y.0;
+        let row: Vec<_> = nodes
+            .iter()
+            .filter(|n| (n.bounds.origin.y.0 - top).abs() < 12.0 && n.bounds.size.height.0 < 80.0)
+            .filter(|n| n.bounds.size.width.0 > 0.0)
+            .collect();
+        assert!(!row.is_empty());
+        let right_most = row
+            .iter()
+            .filter(|n| n.bounds.size.width.0 < width)
+            .map(|n| n.bounds.origin.x.0 + n.bounds.size.width.0)
+            .fold(0.0f32, f32::max);
+        assert!(right_most <= width + 1.0, "the toolbar runs off the right edge: {right_most}");
+        let y = grip.bounds.origin.y.0;
+        assert!(y >= 0.0 && y + grip.bounds.size.height.0 <= 700.0, "the grip is off the top or bottom: {y}");
+    }
 }

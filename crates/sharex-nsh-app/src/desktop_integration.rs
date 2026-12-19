@@ -117,7 +117,7 @@ pub(crate) fn failed_hotkeys_text(lines: &[String]) -> String {
 }
 
 fn show_main_window() {
-    if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+    if !crate::store_settings::headless() {
         let w = main_window();
         w.show();
         w.focus();
@@ -295,14 +295,14 @@ pub(crate) fn build_tray_menu(store: AppStore) -> Vec<MenuItem> {
                 label,
                 vec![
                     MenuItem::new(tr(m::MainMenuBuilder_Copy)).on_select(move || {
-                        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                        if !crate::store_settings::headless() {
                             let _ = sharex_core::clipboard::copy_text(copy_rt.text());
                         }
                     }),
                     MenuItem::new(tr(m::MainMenuBuilder_Open)).on_select(move || {
                         if open_rt.shortened_url.is_empty() && open_rt.url.is_empty() && !open_rt.file_path.is_empty() {
                             crate::flow_diagnostics::open_existing_file(store, std::path::Path::new(&open_rt.file_path));
-                        } else if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                        } else if !crate::store_settings::headless() {
                             open_rt.open();
                         }
                     }),
@@ -323,7 +323,7 @@ pub(crate) fn build_tray_menu(store: AppStore) -> Vec<MenuItem> {
     }));
     items.push(MenuItem::new(tr(m::MainMenuBuilder_ShowShareX)).on_select(show_main_window));
     items.push(MenuItem::new(tr(m::MainMenuBuilder_Exit)).on_select(move || {
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+        if !crate::store_settings::headless() {
             quit();
         }
     }));
@@ -339,7 +339,7 @@ fn tray_capture_menu(store: AppStore) -> Vec<MenuItem> {
         &sharex_core::locale::decimal_up_to(delay, 1),
     );
 
-    let windows: Vec<MenuItem> = if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+    let windows: Vec<MenuItem> = if crate::store_settings::headless() {
         vec![MenuItem::new(tr(m::MainMenuBuilder_NoWindowsFound)).disabled(true)]
     } else {
         let list = sharex_capture::visible_windows();
@@ -360,7 +360,7 @@ fn tray_capture_menu(store: AppStore) -> Vec<MenuItem> {
         }
     };
 
-    let monitors: Vec<MenuItem> = if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+    let monitors: Vec<MenuItem> = if crate::store_settings::headless() {
         vec![MenuItem::new(format!("1. {}", tr(m::MainMenuBuilder_Monitor))).on_select(move || {
             store.capture_monitor(0);
         })]
@@ -713,8 +713,7 @@ mod tests {
             text("tray-probe-ready")
         }
 
-        // SAFETY: set before spawning headless engine in test process.
-        unsafe { std::env::set_var("SHAREX_NSH_HEADLESS", "1") };
+        crate::store_settings::set_headless_for_tests(true);
         let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
             nsh_engine::Root::of::<TrayProbe>(),
         ))

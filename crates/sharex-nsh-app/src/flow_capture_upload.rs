@@ -1426,7 +1426,7 @@ pub fn open_before_upload_for_file(store: AppStore, path: PathBuf, task: TaskSet
         .set("Before upload window open.".to_owned());
 }
 
-fn confirm_before_upload(store: AppStore, mut session: BeforeUploadSession) {
+pub(super) fn confirm_before_upload(store: AppStore, mut session: BeforeUploadSession) {
     if let Some(opt) = session.options.get(session.selected) {
         opt.select(&mut session.task);
     }

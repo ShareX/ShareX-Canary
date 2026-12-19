@@ -7,8 +7,7 @@ use sharex_l10n::{main as m, tr, ui};
 
 #[test]
 fn a_right_click_on_a_text_box_is_left_to_the_platform_edit_menu() {
-    // SAFETY: set before spawning the headless engine; this process runs one test.
-    unsafe { std::env::set_var("SHAREX_NSH_HEADLESS", "1") };
+    sharex_nsh_app::set_headless_for_tests(true);
     let mut config = EngineConfig::new(Root::of::<sharex_nsh_app::App>());
     config.viewport = Size::new(Points(1280.0), Points(820.0));
     config.environment.os = nsh_core::platform::Os::Linux;

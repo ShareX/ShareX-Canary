@@ -158,12 +158,10 @@ pub fn format_xml(input_text: &str) -> Result<String, String> {
 }
 
 fn copy_text(store: AppStore, value: String, label: &str) {
-    if !headless()
-        && let Ok(mut cb) = arboard::Clipboard::new()
-    {
-        let _ = cb.set_text(value);
+    match crate::tool_windows::copy_text_to_clipboard(value) {
+        Ok(()) => store.status_line.set(format!("Copied {label}.")),
+        Err(error) => store.status_line.set(error),
     }
-    store.status_line.set(format!("Copied {label}."));
 }
 
 pub fn open_response_window(store: AppStore, result: UploadResult) {
@@ -1201,17 +1199,60 @@ pub fn toast_notification_window(store: AppStore) -> impl IntoElement {
 
 pub fn open_debug_log_window(store: AppStore) {
     store.active_flyout.set(None);
-    let log_text = sharex_core::debug_log::get().text().to_owned();
-    store.quick.debug_log_text.set(log_text);
-    store.quick.debug_log_confirm_upload.set(false);
-    store.quick.debug_log_rev.update(|n| *n += 1);
-    store.quick.debug_log_open.set(true);
-    store.status_line.set("Debug log window open.".to_owned());
+    let q = store.quick;
+    let rev = q.debug_log_rev.get_untracked().wrapping_add(1);
+    q.debug_log_rev.set(rev);
+    q.debug_log_confirm_upload.set(false);
+    q.debug_log_open.set(true);
+}
+
+struct LogSubscription(u64);
+
+impl Drop for LogSubscription {
+    fn drop(&mut self) {
+        sharex_core::debug_log::get().unsubscribe(self.0);
+    }
 }
 
 pub fn debug_log_window(store: AppStore) -> impl IntoElement {
     let t = store.theme;
     let q = store.quick;
+    // The flyout is destroyed on click. Own the listener in the window instead.
+    effect(move || {
+        if !q.debug_log_open.get() {
+            return;
+        }
+        let rev = q.debug_log_rev.get();
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        let (initial, sub_id) = {
+            let mut log = sharex_core::debug_log::get();
+            // Listener runs inside the logger and must not log.
+            log.subscribe(Box::new(move |line| {
+                let _ = tx.send(line.to_owned());
+            }))
+        };
+        q.debug_log_text.set(initial);
+
+        // Live-append new debug log lines while this window instance stays open.
+        let subscription = LogSubscription(sub_id);
+        spawn(async move {
+            let _subscription = subscription;
+            loop {
+                if !q.debug_log_open.get_untracked() || q.debug_log_rev.get_untracked() != rev {
+                    break;
+                }
+                let mut batch = String::new();
+                while let Ok(line) = rx.try_recv() {
+                    batch.push_str(&line);
+                }
+                if !batch.is_empty() {
+                    q.debug_log_text.update(|text| text.push_str(&batch));
+                }
+                timer(Duration::from_millis(100)).await;
+            }
+
+        });
+    });
     let mut attrs = WindowAttributes::default();
     attrs.min_size = Some(Some(size(px(600.0), px(420.0))));
     app_window()
@@ -1230,9 +1271,24 @@ pub fn debug_log_window(store: AppStore) -> impl IntoElement {
             let log_file = sharex_core::debug_log::get()
                 .file_path()
                 .map(PathBuf::from);
-            let has_log_file = log_file.as_deref().is_some_and(Path::is_file);
+            let has_log_file = log_file.is_some();
             let startup_path = sharex_core::paths::application_folder();
-            let has_text = !q.debug_log_text.get().is_empty();
+            let startup_label = crate::debug_menu::display_folder(&startup_path);
+            let log_scroll = nsh_core::element::element_ref();
+            let log_input = nsh_core::element::element_ref();
+            let log_selection = signal((0u32, 0u32));
+            let dbl_click = stored(std::cell::RefCell::new(
+                crate::debug_menu::DoubleClickDetector::default(),
+            ));
+
+            effect(move || {
+                let end = q.debug_log_text.with(|s| s.encode_utf16().count() as u32);
+                let scroll_ref = log_scroll;
+                nsh_core::element::after_render(move || {
+                    log_input.set_selection(end, end);
+                    scroll_ref.scroll_to_end(false);
+                });
+            });
 
             let top_bar = view()
                 .flex_row()
@@ -1244,54 +1300,64 @@ pub fn debug_log_window(store: AppStore) -> impl IntoElement {
                     tr(m::DebugLogWindow_LoadedAssemblies),
                     ActionVariant::Secondary,
                     true,
-                    move || {
-                        let summary = format!(
-                            "sharex-nsh-app v{}\nsharex-core\nsharex-uploaders\nsharex-capture\nsharex-tools\nsharex-l10n",
-                            env!("CARGO_PKG_VERSION")
-                        );
-                        crate::flow_upload_dialogs::open_output_box(
-                            store,
-                            tr(m::DebugLogWindow_LoadedAssemblies).to_owned(),
-                            summary,
-                        );
-                    },
+                    crate::debug_menu::log_loaded_assemblies,
                 ))
                 .child(flow_action_button(
                     t,
                     tr(m::DebugLogWindow_CopyAll),
                     ActionVariant::Secondary,
-                    has_text,
-                    move || copy_text(store, q.debug_log_text.get_untracked(), "debug log"),
-                ))
-                .child(when(
-                    move || has_log_file,
+                    true,
                     move || {
-                        let lf = log_file.clone().unwrap_or_default();
-                        flow_action_button(
-                            t,
-                            tr(m::DebugLogWindow_OpenLogFile),
-                            ActionVariant::Secondary,
-                            true,
-                            move || {
-                                if !headless() {
-                                    sharex_core::shell::open_path(&lf);
-                                }
-                            },
-                        )
+                        let raw = q.debug_log_text.get_untracked();
+                        if let Some(trimmed) = crate::debug_menu::copy_all_payload(&raw) {
+                            copy_text(store, trimmed.to_owned(), "debug log");
+                        }
                     },
                 ))
+                .child({
+                    let lf = log_file.clone();
+                    flow_action_button(
+                        t,
+                        tr(m::DebugLogWindow_OpenLogFile),
+                        ActionVariant::Secondary,
+                        has_log_file,
+                        move || {
+                            if !headless()
+                                && let Some(path) = lf.as_ref()
+                            {
+                                sharex_core::shell::open_path(path);
+                            }
+                        },
+                    )
+                })
+                .child(view().flex_1())
                 .child(when(
-                    move || !store.disable_upload.get(),
+                    move || !store.uploads_disabled(),
                     move || {
                         flow_action_button(
                             t,
                             tr(m::DebugLogWindow_UploadLog),
                             ActionVariant::Primary,
-                            has_text,
-                            move || q.debug_log_confirm_upload.set(true),
+                            true,
+                            move || {
+                                if !store.ensure_upload_allowed() {
+                                    return;
+                                }
+                                if !q.debug_log_text.get_untracked().is_empty() {
+                                    q.debug_log_confirm_upload.set(true);
+                                }
+                            },
                         )
                     },
                 ));
+
+            nsh_core::element::on_key("escape", move |_| {
+                if q.debug_log_confirm_upload.get_untracked() {
+                    q.debug_log_confirm_upload.set(false);
+                } else {
+                    q.debug_log_open.set(false);
+                }
+            });
 
             view()
                 .flex_1()
@@ -1334,31 +1400,66 @@ pub fn debug_log_window(store: AppStore) -> impl IntoElement {
                                         ActionVariant::Primary,
                                         true,
                                         move || {
-                                            q.debug_log_confirm_upload.set(false);
-                                            let txt = q.debug_log_text.get_untracked();
-                                            store.upload_text_value(
-                                                txt,
-                                                store.default_task_settings(),
-                                            );
+                                            crate::debug_menu::confirm_debug_log_upload(store);
                                         },
                                     )),
                             )
                     },
                 ))
                 .child(
-                    card(t).flex_1().child(
-                        input()
-                            .multiline(true)
-                            .value(move || q.debug_log_text.get())
-                            .on_change(move |v: &str| q.debug_log_text.set(v.to_owned()))
-                            .flex_1()
-                            .p_2()
-                            .rounded(px(4.0))
-                            .bg(move || t.control_bg())
-                            .border_1()
-                            .border_color(move || t.control_border())
-                            .text_color(move || t.text()),
-                    ),
+                    card(t)
+                        .flex_1()
+                        .min_h(px(0.0))
+                        .on_mouse_up(move |e: &MouseEvent| {
+                            if e.button != Some(MouseButton::Left) {
+                                return;
+                            }
+                            let is_double = dbl_click.with(|cell| {
+                                cell.borrow_mut().record_left_up(
+                                    std::time::Instant::now(),
+                                    e.page_position.x.0,
+                                    e.page_position.y.0,
+                                )
+                            });
+                            if !is_double {
+                                return;
+                            }
+                            let raw = q.debug_log_text.get_untracked();
+                            let byte_off = crate::debug_menu::utf16_offset_to_byte(
+                                &raw,
+                                log_selection.get_untracked().0,
+                            );
+                            if let Some(url) = crate::debug_menu::url_at(&raw, byte_off)
+                                && !headless()
+                            {
+                                sharex_core::shell::open_url(url);
+                            }
+                        })
+                        .child(
+                            scroll()
+                                .element_ref(&log_scroll)
+                                .flex_1()
+                                .child(
+                                    input()
+                                        .element_ref(&log_input)
+                                        .test_id("debug-log-body")
+                                        .multiline(true)
+                                        .readonly(true)
+                                        .value(move || q.debug_log_text.get())
+                                        .on_selection_change(
+                                            move |sel: &nsh_core::element::Selection| {
+                                                log_selection.set((sel.start, sel.end));
+                                            },
+                                        )
+                                        .flex_1()
+                                        .p_2()
+                                        .rounded(px(4.0))
+                                        .bg(move || t.control_bg())
+                                        .border_1()
+                                        .border_color(move || t.control_border())
+                                        .text_color(move || t.text()),
+                                ),
+                        ),
                 )
                 .child(
                     view()
@@ -1371,9 +1472,19 @@ pub fn debug_log_window(store: AppStore) -> impl IntoElement {
                                 .text_color(move || t.text_secondary()),
                         )
                         .child(
-                            text(startup_path.to_string_lossy().into_owned())
-                                .text_size(px(12.0))
-                                .text_color(move || t.text()),
+                            button()
+                                .on_press(move || {
+                                    if !headless() {
+                                        sharex_core::shell::open_path(&startup_path);
+                                    }
+                                })
+                                .px_0()
+                                .py_0()
+                                .child(
+                                    text(startup_label)
+                                        .text_size(px(12.0))
+                                        .text_color(move || t.accent()),
+                                ),
                         ),
                 )
         })
@@ -1455,8 +1566,7 @@ mod tests {
             text("open-probe-ready")
         }
 
-        // SAFETY: set before spawning headless engine in test process.
-        unsafe { std::env::set_var("SHAREX_NSH_HEADLESS", "1") };
+        crate::store_settings::set_headless_for_tests(true);
         let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<OpenProbe>())).unwrap();
         app.wait_for("open-probe-ready").unwrap();
         drop(app);

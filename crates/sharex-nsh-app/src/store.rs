@@ -311,7 +311,7 @@ impl AppStore {
         let dt = &app_cfg.default_task_settings;
         let quick = crate::flow_quick_actions::QuickHub::new();
         if load_db
-            && std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+            && !crate::store_settings::headless()
             && app_cfg.show_icon_pack_prompt
         {
             quick.icon_pack_open.set(true);
@@ -489,7 +489,7 @@ impl AppStore {
     }
 
     pub fn persist_config(&self) {
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+        if crate::store_settings::headless() {
             return;
         }
         if let Some(dir) = capture_service::history_db_path().parent() {
@@ -665,7 +665,7 @@ impl AppStore {
                 crate::flow_upload_dialogs::open_shorten_url_dialog(*self, resolved);
             }
             HotkeyType::ActiveWindowTopMost => {
-                if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+                if crate::store_settings::headless() {
                     self.status_line.set("Toggled active window topmost".to_owned());
                 } else {
                     let ok = sharex_capture::toggle_foreground_topmost();
@@ -745,7 +745,7 @@ impl AppStore {
             HotkeyType::ScreenColorPicker => self.open_tool(ActiveTool::ScreenColorPicker),
             HotkeyType::DisableHotkeys => self.toggle_disable_hotkeys_with(&resolved.general()),
             HotkeyType::OpenMainWindow => {
-                if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                if !crate::store_settings::headless() {
                     let w = desktop::main_window();
                     w.show();
                     w.focus();
@@ -762,7 +762,7 @@ impl AppStore {
                 self.open_view(MainView::History);
             }
             HotkeyType::ExitShareX => {
-                if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                if !crate::store_settings::headless() {
                     desktop::quit();
                 } else {
                     self.status_line.set(tr(m::MainMenuBuilder_Exit).to_owned());
@@ -973,7 +973,7 @@ impl AppStore {
     }
 
     fn persist_recent_tasks(&self) {
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+        if crate::store_settings::headless() {
             return;
         }
         let recent = self.recent_tasks.get_untracked();
@@ -1146,7 +1146,7 @@ impl AppStore {
             return Some((img, None));
         }
 
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+        if !crate::store_settings::headless()
             && let Some(img) = sharex_core::clipboard::read_image_by_mime().or_else(|| {
                 arboard::Clipboard::new()
                     .and_then(|mut cb| cb.get_image())
@@ -1167,7 +1167,7 @@ impl AppStore {
 
     pub fn run_ocr_on_file(&self, path: PathBuf) {
         self.open_tool(ActiveTool::Ocr);
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+        if crate::store_settings::headless() {
             self.status_line.set(format!("OCR queued for {}", path.display()));
             return;
         }
@@ -1450,13 +1450,13 @@ impl AppStore {
             );
         }
         if after_upload.contains(AfterUploadTasks::CopyURLToClipboard)
-            && std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+            && !crate::store_settings::headless()
             && let Ok(mut cb) = arboard::Clipboard::new()
         {
             let _ = cb.set_text(url.clone());
         }
         if after_upload.contains(AfterUploadTasks::OpenURL)
-            && std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+            && !crate::store_settings::headless()
         {
             sharex_core::shell::open_url(&url);
         }
@@ -1612,7 +1612,7 @@ impl AppStore {
         if save
             && flags.contains(AfterCaptureTasks::SaveImageToFileWithDialog)
             && explicit_path.is_none()
-            && std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+            && !crate::store_settings::headless()
         {
             let store = *self;
             let suggested = format!(
@@ -1659,7 +1659,7 @@ impl AppStore {
         if flags.contains(AfterCaptureTasks::DoOCR) {
             let store = *self;
             let ocr_img = img.clone();
-            if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+            if crate::store_settings::headless() {
                 self.status_line.set(tr(m::MainMenuBuilder_OCR).to_owned());
             } else {
                 let job = blocking(move || -> anyhow::Result<String> {
@@ -1689,7 +1689,7 @@ impl AppStore {
                 self.status_line.set("No QR code found in capture.".to_owned());
             } else {
                 let joined = decoded.join("\n");
-                if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                if !crate::store_settings::headless() {
                     let _ = sharex_core::clipboard::copy_text(&joined);
                 }
                 crate::flow_upload_dialogs::open_output_box(
@@ -1715,7 +1715,7 @@ impl AppStore {
                     .save(&final_target)
                     .map_err(anyhow::Error::from)
                     .map(|()| {
-                        if copy && std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                        if copy && !crate::store_settings::headless() {
                             let _ = sharex_core::clipboard::copy_image(&img);
                         }
                         let name = sharex_core::files::file_name(&final_target);
@@ -1744,7 +1744,7 @@ impl AppStore {
         match saved_res {
             Ok((path, file_name)) => {
                 if let Some(ref saved) = path
-                    && std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+                    && !crate::store_settings::headless()
                 {
                     if flags.contains(AfterCaptureTasks::CopyFileToClipboard) {
                         let _ = sharex_core::clipboard::copy_file(saved);
@@ -1765,7 +1765,7 @@ impl AppStore {
                 let mut thumb_path_str = None;
                 if flags.contains(AfterCaptureTasks::SaveThumbnailImageToFile)
                     && let Some(ref saved) = path
-                    && std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+                    && !crate::store_settings::headless()
                 {
                     let tw = task.image().thumbnail_width.max(1) as u32;
                     let th = task.image().thumbnail_height.max(1) as u32;
@@ -1794,7 +1794,7 @@ impl AppStore {
                 if flags.contains(AfterCaptureTasks::PerformActions)
                     && let Some(ref saved) = path
                     && let Some(ref actions) = task.external_programs
-                    && std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+                    && !crate::store_settings::headless()
                 {
                     let actions_clone = actions.clone();
                     let saved_clone = saved.clone();
@@ -1815,7 +1815,7 @@ impl AppStore {
                 let path_str = path.as_ref().map(|p| p.to_string_lossy().into_owned());
                 let cancel_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
                 let should_upload = flags.contains(AfterCaptureTasks::UploadImageToHost)
-                    && !self.disable_upload.get_untracked();
+                    && !self.uploads_disabled_untracked();
                 let entry = CaptureEntry {
                     id,
                     label: file_name.clone(),
@@ -1894,7 +1894,7 @@ impl AppStore {
                         self.binary_units.get_untracked(),
                     ) {
                         let est = u64::from(w) * u64::from(h) * 4;
-                        if est > limit && std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                        if est > limit && !crate::store_settings::headless() {
                             crate::flow_upload_dialogs::open_large_file_confirm_capture(
                                 *self,
                                 id,
@@ -1926,7 +1926,19 @@ impl AppStore {
         path_to_delete: Option<PathBuf>,
         task: TaskSettings,
     ) {
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+        // The setting or system policy may have changed while a prompt was open.
+        if !self.ensure_upload_allowed() {
+            self.entries.update(|entries| {
+                if let Some(entry) = entries.iter_mut().find(|e| e.id == id) {
+                    entry.task_status = TaskStatus::Stopped;
+                    entry.status = tr(m::UploadTask_OnUploadCompleted_Stopped).to_owned();
+                    entry.upload_cancel = None;
+                    entry.progress = None;
+                }
+            });
+            return;
+        }
+        if crate::store_settings::headless() {
             self.status_line
                 .set(format!("Queued capture upload: {file_name}"));
             return;
@@ -2003,7 +2015,7 @@ impl AppStore {
             self.screenshot_delay.set(0.0);
             self.persist_config();
         }
-        let headless = std::env::var_os("SHAREX_NSH_HEADLESS").is_some();
+        let headless = crate::store_settings::headless();
         if headless || delay <= 0.0 {
             action(task);
             return;
@@ -2028,7 +2040,7 @@ impl AppStore {
         let copy = flags.contains(AfterCaptureTasks::CopyImageToClipboard);
         let save = flags.contains(AfterCaptureTasks::SaveImageToFile);
         let upload = flags.contains(AfterCaptureTasks::UploadImageToHost)
-            && !self.disable_upload.get_untracked();
+            && !self.uploads_disabled_untracked();
         let dest = if task.image_destination == "FileUploader" {
             task.image_file_destination.as_str()
         } else {
@@ -2078,7 +2090,7 @@ impl AppStore {
         let store = *self;
         self.schedule_capture_with_task(task, move |task| {
             let show_cursor = task.capture().show_cursor;
-            let headless = std::env::var_os("SHAREX_NSH_HEADLESS").is_some();
+            let headless = crate::store_settings::headless();
             let desktop_shot = if headless {
                 Err(anyhow::anyhow!("headless mode"))
             } else {
@@ -2112,7 +2124,7 @@ impl AppStore {
         let store = *self;
         self.schedule_capture_with_task(task, move |task| {
             let show_cursor = task.capture().show_cursor;
-            if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+            if crate::store_settings::headless() {
                 store.record_headless_capture_with_task(
                     "Window Capture",
                     format!("Window 0x{handle:x}"),
@@ -2155,7 +2167,7 @@ impl AppStore {
         self.active_flyout.set(None);
         let store = *self;
         self.schedule_capture_with_task(task, move |task| {
-            if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+            if crate::store_settings::headless() {
                 store.record_headless_capture_with_task(
                     "Active Window Capture",
                     "Active Window".to_owned(),
@@ -2203,7 +2215,7 @@ impl AppStore {
             );
             return;
         }
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+        if crate::store_settings::headless() {
             self.record_headless_capture_with_task(
                 "Custom Window Capture",
                 title,
@@ -2228,7 +2240,7 @@ impl AppStore {
         let store = *self;
         self.schedule_capture_with_task(task, move |task| {
             let show_cursor = task.capture().show_cursor;
-            if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+            if crate::store_settings::headless() {
                 store.record_headless_capture_with_task(
                     &format!("Monitor {} Capture", index + 1),
                     format!("Monitor {}", index + 1),
@@ -2267,7 +2279,7 @@ impl AppStore {
         let store = *self;
         self.schedule_capture_with_task(task, move |task| {
             let show_cursor = task.capture().show_cursor;
-            if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+            if crate::store_settings::headless() {
                 store.record_headless_capture_with_task(
                     "Active Monitor Capture",
                     "Active Monitor".to_owned(),
@@ -2312,7 +2324,7 @@ impl AppStore {
         }
         let store = *self;
         self.schedule_capture_with_task(task, move |task| {
-            if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+            if crate::store_settings::headless() {
                 store.record_headless_capture_with_task(
                     "Custom Region Capture",
                     format!("{}×{} at ({}, {})", rect.width, rect.height, rect.x, rect.y),
@@ -2357,7 +2369,7 @@ impl AppStore {
         let store = *self;
         self.schedule_capture_with_task(task, move |task| {
             let show_cursor = task.capture().show_cursor;
-            if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+            if crate::store_settings::headless() {
                 store.record_headless_capture_with_task(
                     "Last Region Capture",
                     format!("{}×{} at ({}, {})", rect.width, rect.height, rect.x, rect.y),
@@ -2422,11 +2434,35 @@ impl AppStore {
         });
     }
 
-    pub fn test_image_upload(&self) {
-        let mut task = self.default_task_settings();
-        task.after_capture_job = AfterCaptureTasks::UploadImageToHost;
-        let sample = image::RgbaImage::from_pixel(64, 64, image::Rgba([9, 170, 255, 255]));
-        self.record_captured_image_with_task(sample, "Test", task, false);
+    /// Whether uploads are disabled by either `SystemOptions.DisableUpload` or the current `DisableUpload` setting (reactive).
+    pub fn uploads_disabled(&self) -> bool {
+        crate::debug_menu::disable_upload_policy() || self.disable_upload.get()
+    }
+
+    /// Untracked check for whether uploads are disabled by system policy or the current `DisableUpload` setting.
+    pub fn uploads_disabled_untracked(&self) -> bool {
+        crate::debug_menu::disable_upload_policy() || self.disable_upload.get_untracked()
+    }
+
+    /// Refusal message if uploads are currently disabled by system policy or user setting.
+    pub fn upload_refusal_untracked(&self) -> Option<&'static str> {
+        crate::debug_menu::upload_refusal_message(
+            crate::debug_menu::disable_upload_policy(),
+            self.disable_upload.get_untracked(),
+        )
+    }
+
+    /// Enforces `SystemOptions.DisableUpload` + `ApplicationConfig.DisableUpload` before dispatching any upload/URL action.
+    pub fn ensure_upload_allowed(&self) -> bool {
+        if let Some(msg) = self.upload_refusal_untracked() {
+            self.status_line.set(msg.to_owned());
+            return false;
+        }
+        true
+    }
+
+    pub fn test_image_upload(&self, as_file: bool) {
+        crate::debug_menu::run_test_image_upload(*self, as_file);
     }
 
     pub fn open_region_capture_with_task(&self, task: TaskSettings) {
@@ -2456,7 +2492,7 @@ impl AppStore {
         self.schedule_capture_with_task(task, move |task| {
             let show_cursor = task.capture().show_cursor;
             store.pending_task.with(|cell| *cell.borrow_mut() = Some(task));
-            if std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+            if !crate::store_settings::headless()
                 && let Ok(shot) = capture_service::capture_desktop_with_cursor(show_cursor)
             {
                 let w = shot.image.width();
@@ -2524,7 +2560,7 @@ impl AppStore {
             magnifier_pixel_count: rc.magnifier_pixel_count.clamp(3, 35) as u32,
             editor_options: Default::default(),
         });
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+        if !crate::store_settings::headless()
             && let Ok(shot) = capture_service::capture_desktop_with_cursor(false)
         {
             let w = shot.image.width();
@@ -2591,7 +2627,7 @@ impl AppStore {
             self.record_captured_image_with_task(cropped, "Region", task, true);
             return;
         }
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+        if !crate::store_settings::headless()
             && let Ok(mut shot) =
                 capture_service::capture_desktop_with_cursor(task.capture().show_cursor)
         {
@@ -2615,7 +2651,7 @@ impl AppStore {
 
     pub fn open_external_url(&self, url: &str) {
         self.active_flyout.set(None);
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+        if !crate::store_settings::headless() {
             sharex_core::shell::open_url(url);
         }
         self.status_line.set(format!("Opened {url}"));
@@ -2641,8 +2677,7 @@ impl AppStore {
         check_large: bool,
     ) {
         self.active_flyout.set(None);
-        if self.disable_upload.get_untracked() {
-            self.status_line.set(tr(m::YourSystemAdminDisabledTheUploadFeature).to_owned());
+        if !self.ensure_upload_allowed() {
             return;
         }
         if check_before
@@ -2654,7 +2689,7 @@ impl AppStore {
             return;
         }
         if check_large
-            && std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+            && !crate::store_settings::headless()
             && let Ok(meta) = std::fs::metadata(&path)
         {
             let cfg = crate::store_settings::load_app_config();
@@ -2706,7 +2741,7 @@ impl AppStore {
         };
         self.entries.update(|list| list.insert(0, entry));
         self.main_view.set(MainView::Tasks);
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+        if crate::store_settings::headless() {
             self.status_line.set(format!("Queued file upload: {file_name}"));
             return;
         }
@@ -2784,8 +2819,7 @@ impl AppStore {
 
     pub fn upload_text_value(&self, text_value: String, task: TaskSettings) {
         self.active_flyout.set(None);
-        if self.disable_upload.get_untracked() {
-            self.status_line.set(tr(m::YourSystemAdminDisabledTheUploadFeature).to_owned());
+        if !self.ensure_upload_allowed() {
             return;
         }
         if text_value.is_empty() {
@@ -2818,7 +2852,7 @@ impl AppStore {
         };
         self.entries.update(|list| list.insert(0, entry));
         self.main_view.set(MainView::Tasks);
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+        if crate::store_settings::headless() {
             self.status_line.set(format!(
                 "Queued text upload ({} chars)",
                 text_value.chars().count()
@@ -2863,11 +2897,10 @@ impl AppStore {
 
     pub fn upload_url_value(&self, url: String, task: TaskSettings) {
         self.active_flyout.set(None);
-        if self.disable_upload.get_untracked() {
-            self.status_line.set(tr(m::YourSystemAdminDisabledTheUploadFeature).to_owned());
+        if !self.ensure_upload_allowed() {
             return;
         }
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+        if crate::store_settings::headless() {
             self.status_line.set(format!("Queued URL upload: {url}"));
             return;
         }
@@ -2913,7 +2946,7 @@ impl AppStore {
     }
 
     pub fn download_url_to_screenshots(&self, url: String) {
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+        if crate::store_settings::headless() {
             self.status_line.set(format!("Download URL: {url}"));
             return;
         }
@@ -2993,10 +3026,14 @@ impl AppStore {
     }
 
     pub fn shorten_url_value(&self, url: String, task: TaskSettings) {
+        self.active_flyout.set(None);
+        if !self.ensure_upload_allowed() {
+            return;
+        }
         let dests = Self::destinations_from_task(&task);
         let name = shorten_task_name(&sharex_uploaders::shortener_name(&dests));
         let id = self.add_url_task_entry(name, task.url_shortener_destination.clone());
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+        if crate::store_settings::headless() {
             self.status_line.set(format!(
                 "Shorten URL ({}): {url}",
                 task.url_shortener_destination
@@ -3030,10 +3067,14 @@ impl AppStore {
     }
 
     pub fn share_url_value(&self, url: String, task: TaskSettings) {
+        self.active_flyout.set(None);
+        if !self.ensure_upload_allowed() {
+            return;
+        }
         let service = task.url_sharing_service_destination.clone();
         let name = share_task_name(&sharex_uploaders::sharing_service_name(&service));
         let id = self.add_url_task_entry(name, service.clone());
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+        if crate::store_settings::headless() {
             self.status_line.set(format!(
                 "Share URL ({}): {url}",
                 task.url_sharing_service_destination
@@ -3079,7 +3120,7 @@ impl AppStore {
     }
 
     pub fn delete_remote_s3_object(&self, url: String) {
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+        if crate::store_settings::headless() {
             self.status_line.set(tr(m::MainWindow_RemoteDeleteSucceeded).to_owned());
             return;
         }
@@ -3112,12 +3153,10 @@ impl AppStore {
 
     pub fn upload_file_dialog_with_task(&self, task: TaskSettings) {
         self.active_flyout.set(None);
-        if self.disable_upload.get_untracked() {
-            self.status_line
-                .set(tr(m::YourSystemAdminDisabledTheUploadFeature).to_owned());
+        if !self.ensure_upload_allowed() {
             return;
         }
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+        if crate::store_settings::headless() {
             self.status_line.set(format!(
                 "{}: {}",
                 tr(m::MainMenuBuilder_UploadFile),
@@ -3139,12 +3178,10 @@ impl AppStore {
 
     pub fn upload_clipboard_with_task(&self, task: TaskSettings) {
         self.active_flyout.set(None);
-        if self.disable_upload.get_untracked() {
-            self.status_line
-                .set(tr(m::YourSystemAdminDisabledTheUploadFeature).to_owned());
+        if !self.ensure_upload_allowed() {
             return;
         }
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+        if crate::store_settings::headless() {
             self.status_line.set(format!(
                 "{}: {}, {}",
                 tr(m::MainMenuBuilder_UploadClipboard),
@@ -3238,12 +3275,10 @@ impl AppStore {
 
     pub fn shorten_clipboard_url_with_task(&self, task: TaskSettings) {
         self.active_flyout.set(None);
-        if self.disable_upload.get_untracked() {
-            self.status_line
-                .set(tr(m::YourSystemAdminDisabledTheUploadFeature).to_owned());
+        if !self.ensure_upload_allowed() {
             return;
         }
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+        if crate::store_settings::headless() {
             self.status_line.set(format!(
                 "{}: {}",
                 tr(m::MainMenuBuilder_ShortenUrl),
@@ -3289,7 +3324,7 @@ impl AppStore {
             }
         });
         if let Some(item) = updated_item
-            && std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+            && !crate::store_settings::headless()
         {
             capture_service::set_history_favorite(&item);
         }
@@ -3298,7 +3333,7 @@ impl AppStore {
     pub fn delete_history_item(&self, id: i64) {
         self.history_items
             .update(|items| items.retain(|i| i.id != id));
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+        if !crate::store_settings::headless() {
             capture_service::delete_history_item(id);
         }
     }
@@ -3340,6 +3375,9 @@ impl AppStore {
                     store.open_tool(ActiveTool::ImageViewer);
                 }
             })),
+            open_file: Some(std::rc::Rc::new(move |path| {
+                crate::flow_diagnostics::open_existing_file(store, std::path::Path::new(path));
+            })),
             share_stats_snapshot: Some(std::rc::Rc::new(move |img| {
                 store.record_captured_image_with_task(
                     img,
@@ -3349,7 +3387,7 @@ impl AppStore {
                 );
             })),
             on_import: Some(std::rc::Rc::new(move |mut imported| {
-                if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                if !crate::store_settings::headless() {
                     capture_service::append_history_items(&mut imported);
                 } else {
                     let mut next_id = store
@@ -3375,7 +3413,7 @@ impl AppStore {
                         *slot = updated.clone();
                     }
                 });
-                if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                if !crate::store_settings::headless() {
                     capture_service::set_history_favorite(&updated);
                 }
             })),
@@ -3390,7 +3428,7 @@ impl AppStore {
                 store
                     .history_items
                     .update(|items| items.retain(|i| !ids.contains(&i.id)));
-                if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                if !crate::store_settings::headless() {
                     capture_service::delete_history_items_with_files(&ids, &paths, delete_files);
                 }
             })),
@@ -3419,7 +3457,7 @@ impl AppStore {
     pub fn open_screenshots_folder_for(&self, task: &TaskSettings) {
         self.active_flyout.set(None);
         let dir = Self::custom_screenshots_dir(task).unwrap_or_else(capture_service::screenshots_dir);
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+        if !crate::store_settings::headless() {
             let _ = std::fs::create_dir_all(&dir);
             #[cfg(target_os = "linux")]
             let _ = std::process::Command::new("xdg-open").arg(&dir).spawn();
@@ -3436,7 +3474,7 @@ impl AppStore {
     }
 
     pub fn check_updates(&self) {
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+        if crate::store_settings::headless() {
             self.update_status.set(tr(m::AboutWindow_UpToDate).to_owned());
             return;
         }
@@ -3519,6 +3557,48 @@ mod tests {
     use sharex_core::settings::TaskSettingsCapture;
 
     #[test]
+    fn pending_capture_prompts_recheck_upload_permission() {
+        #[component]
+        fn PendingCaptureProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            for large in [false, true] {
+                store.disable_upload.set(false);
+                let task = TaskSettings::default();
+                store.record_headless_capture_with_task("test", "1x1".into(), &task);
+                store.entries.update(|rows| rows[0].task_status = TaskStatus::Working);
+                let id = store.entries.with_untracked(|rows| rows[0].id);
+                let img = RgbaImage::new(1, 1);
+                if large {
+                    crate::flow_upload_dialogs::open_large_file_confirm_capture(
+                        store, id, Arc::new(img), "test.png".into(), None, task,
+                    );
+                    crate::debug_menu::with_disable_upload_policy_for_test(true, || {
+                        crate::flow_upload_dialogs::finish_confirmation(store, true);
+                    });
+                    assert!(!store.flow.confirm_open.get_untracked());
+                } else {
+                    crate::flow_capture_upload::open_before_upload_for_capture(
+                        store, id, img, "test.png".into(), None, task,
+                    );
+                    let pending = store.flow.before_upload_slot.get_untracked().unwrap();
+                    store.disable_upload.set(true);
+                    crate::flow_capture_upload::confirm_before_upload(store, pending);
+                    assert!(!store.flow.before_upload_open.get_untracked());
+                }
+                assert!(store.entries.with_untracked(|rows| rows[0].task_status == TaskStatus::Stopped));
+                assert!(!store.status_line.get_untracked().starts_with("Queued"));
+            }
+            text("pending-capture-ok")
+        }
+
+        crate::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<PendingCaptureProbe>(),
+        )).unwrap();
+        app.wait_for("pending-capture-ok").unwrap();
+    }
+
+    #[test]
     fn upload_task_texts_match_gpui() {
         assert_eq!(upload_dialog_title("File upload"), "ShareX - File upload");
         assert_eq!(shorten_task_name("is.gd"), "Shorten URL (is.gd)");
@@ -3552,8 +3632,7 @@ mod tests {
             text("toggle-probe-ready")
         }
 
-        // SAFETY: set before spawning headless engine in test process.
-        unsafe { std::env::set_var("SHAREX_NSH_HEADLESS", "1") };
+        crate::store_settings::set_headless_for_tests(true);
         let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
             nsh_engine::Root::of::<ToggleProbe>(),
         ))
@@ -3587,8 +3666,7 @@ mod tests {
             text("url-task-probe-ready")
         }
 
-        // SAFETY: set before spawning headless engine in test process.
-        unsafe { std::env::set_var("SHAREX_NSH_HEADLESS", "1") };
+        crate::store_settings::set_headless_for_tests(true);
         let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
             nsh_engine::Root::of::<UrlTaskProbe>(),
         ))
@@ -3724,8 +3802,7 @@ mod tests {
             text("editor-probe-ready")
         }
 
-        // SAFETY: set before spawning headless engine in test process.
-        unsafe { std::env::set_var("SHAREX_NSH_HEADLESS", "1") };
+        crate::store_settings::set_headless_for_tests(true);
         let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
             nsh_engine::Root::of::<EditorProbe>(),
         ))

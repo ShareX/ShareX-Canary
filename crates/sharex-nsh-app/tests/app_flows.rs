@@ -4,8 +4,7 @@ use nsh_engine::{EngineConfig, Root};
 use nsh_testing::Headless;
 
 fn start() -> Headless {
-    // SAFETY: set once before spawning headless engine in test process.
-    unsafe { std::env::set_var("SHAREX_NSH_HEADLESS", "1") };
+    sharex_nsh_app::set_headless_for_tests(true);
     let mut app = Headless::start(EngineConfig::new(Root::of::<sharex_nsh_app::App>())).unwrap();
     app.wait_for("ShareX Canary").unwrap();
     app
@@ -93,8 +92,7 @@ fn workflows_list_the_hotkeys_and_link_to_hotkey_settings() {
 /// A desktop-sized window: the default headless viewport is a 390 point phone, too narrow for the settings pages.
 fn start_wide() -> Headless {
     use nsh_core::geometry::{Points, Size};
-    // SAFETY: set once before spawning headless engine in test process.
-    unsafe { std::env::set_var("SHAREX_NSH_HEADLESS", "1") };
+    sharex_nsh_app::set_headless_for_tests(true);
     let mut config = EngineConfig::new(Root::of::<sharex_nsh_app::App>());
     config.viewport = Size::new(Points(1280.0), Points(820.0));
     // The platform the app runs on here: its raw key path is what a key capture needs.
@@ -1026,6 +1024,13 @@ fn slice3_debug_log_about_transparent_capture_and_pin_windows() {
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_ShowDebugLog))).unwrap();
     app.wait_for(tr(m::DebugLogWindow_LoadedAssemblies)).unwrap();
     app.wait_for(tr(m::DebugLogWindow_CopyAll)).unwrap();
+    let log_text = |app: &nsh_testing::Headless| {
+        app.screen().input_text("id:debug-log-body").unwrap().unwrap().to_owned()
+    };
+    assert!(log_text(&app).contains("ShareX NSH started"));
+    sharex_core::debug_log::write_line("live warning after flyout closed");
+    app.wait(std::time::Duration::from_millis(350)).unwrap();
+    assert!(log_text(&app).contains("live warning after flyout closed"));
     app.press(&format!("role:button[{}]", tr(m::DebugLogWindow_UploadLog))).unwrap();
     app.wait_for(tr(m::DebugLogWindow_UploadPrompt)).unwrap();
     app.press(&format!("role:button[{}]", tr(m::DebugLogWindow_Cancel))).unwrap();

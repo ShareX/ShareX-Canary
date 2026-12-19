@@ -179,7 +179,7 @@ impl SourceState {
     }
 
     pub fn refresh(&mut self, capture: &TaskSettingsCapture) {
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+        if crate::store_settings::headless() {
             // Keep fast deterministic device state in headless tests without hitting OS audio/video APIs.
             let selected = self.selected_id(capture).to_string();
             let demo = match self.kind {
@@ -736,7 +736,7 @@ pub fn toggle_pause_backend(backend: &RecorderSlot, state: &mut RecordWindowStat
 // =============================================================================
 
 fn virtual_screen_bounds() -> PixelRect {
-    if std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+    if !crate::store_settings::headless()
         && let Ok(list) = sharex_capture::monitors()
         && !list.is_empty()
     {
@@ -984,7 +984,7 @@ fn start_backend_now(store: AppStore) {
     if !rec.open {
         return;
     }
-    if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+    if crate::store_settings::headless() {
         rec.status = ScreenRecordingStatus::Recording;
         rec.started_at = Some(Instant::now());
         rec.status_detail.clear();
@@ -1014,7 +1014,7 @@ pub fn restart_active_recording(store: AppStore) {
         .output_dir
         .clone()
         .unwrap_or_else(|| resolve_recording_output_dir(&load_app_config(), &store.default_task_settings()));
-    let headless = std::env::var_os("SHAREX_NSH_HEADLESS").is_some();
+    let headless = crate::store_settings::headless();
     let is_gif = rec.is_gif;
     let region = rec.region;
     let capture = rec.capture.clone();

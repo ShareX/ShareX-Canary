@@ -6,8 +6,7 @@ use nsh_testing::Headless;
 use sharex_l10n::{main as m, tr};
 
 fn start(height: f32) -> Headless {
-    // SAFETY: set once before the headless engine starts; this binary has one test process.
-    unsafe { std::env::set_var("SHAREX_NSH_HEADLESS", "1") };
+    sharex_nsh_app::set_headless_for_tests(true);
     let mut config = EngineConfig::new(Root::of::<sharex_nsh_app::App>());
     config.viewport = Size::new(Points(1280.0), Points(height));
     config.environment.os = nsh_core::platform::Os::Linux;
