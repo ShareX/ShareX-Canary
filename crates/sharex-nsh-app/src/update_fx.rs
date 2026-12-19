@@ -1,146 +1,361 @@
-//! Signature ShareX-Canary update Restart UI effect — **Optical Aperture & Prism Shutter Pulse**.
+//! Signature ShareX-Canary GPU WGSL `shader()` overlay — **Optical Aperture & Prism Shutter Pulse**.
 //!
-//! Renders an expanding 8-blade optical aperture shockwave with RGB spectral prism dispersion,
-//! rotating volumetric aperture rays, an illuminated precision viewfinder micro-grid inside the
-//! passing wave crest, and a deep-sapphire optical vignette + centered status pill during the
-//! restart hold.
-//!
-//! Each frame is synthesized into a compact aspect-matched RGBA buffer (<= 384 px long edge,
-//! < 1.5 ms/frame) and presented via NSH's native `image()` element with hardware scaling.
+//! Radiates across the Main Window using NSH's native GPU `shader()` (`ShaderRole::Fill`) at
+//! `render_scale(0.6)` with zero CPU readback and smooth 60 FPS:
+//! - 8-blade expanding camera aperture shockwave with offset RGB spectral prism dispersion rings
+//! - Rotating volumetric aperture light rays + secondary harmonic echo ring
+//! - Precision viewfinder micro-grid illuminated ONLY inside the passing wave crest
+//! - Cinematic deep-sapphire optical vignette + pulsing aperture halo around the centered Restart
+//!   pill during the 600 ms handoff hold
+//! - Automatic solid-tint fallback when `!shaders_available()`.
 
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use nsh_core::element::ImageSrc;
-use nsh_core::prelude::*;
+use nsh_core::{element::shader, prelude::*, shader::Shader};
 use sharex_l10n::{main as m, tr};
 
 use crate::store::AppStore;
 
 const BEAM_MS: f32 = 1350.0;
-const RESTART_HOLD_MS: f32 = 550.0;
-const AHEAD: f32 = 0.11;
+const RESTART_HOLD_MS: f32 = 600.0;
 const BEHIND: f32 = 0.28;
 const BEAM_SPREAD: f32 = 0.48;
 const BEAM_ALPHA: f32 = 0.96;
-const MAX_RENDER_SIDE: f32 = 384.0;
-const FRAME_INTERVAL: Duration = Duration::from_millis(16);
 
-#[derive(Clone, PartialEq)]
-pub(crate) struct UpdateFxFrame {
-    pub image: ImageSrc,
-    pub show_pill: bool,
-    pub label: SharedString,
+const SHAREX_APERTURE_WGSL: &str = r#"
+struct Uniforms {
+    u_radius: f32,
+    u_progress: f32,
+    u_alpha: f32,
+    u_direction: f32,
+    u_holding: f32,
+    u_pad: f32,
+    u_origin: vec2f,
 }
 
-/// Starts the Optical Aperture & Prism Shutter Pulse on `MainWindow`, then runs `on_complete`.
+const AHEAD: f32 = 0.11;
+const BEHIND: f32 = 0.28;
+const SPREAD: f32 = 0.48;
+
+fn prism_color(t: f32) -> vec3f {
+    let a = vec3f(0.46, 0.58, 0.76);
+    let b = vec3f(0.46, 0.42, 0.34);
+    let c = vec3f(1.00, 1.00, 1.00);
+    let d = vec3f(0.55, 0.20, 0.08);
+    return clamp(a + b * cos(6.2831853 * (c * t + d)), vec3f(0.0), vec3f(1.0));
+}
+
+fn shade(uv: vec2f) -> vec4f {
+    let res = max(nsh.size, vec2f(1.0, 1.0));
+    let frag = uv * res;
+    let p = (frag - uniforms.u_origin) / res.y;
+    let dist = length(p);
+    let t = nsh.time;
+    let angle = atan2(p.y, p.x);
+
+    // 8-blade optical aperture contour + subtle harmonic breath
+    let aperture_shape = 1.0
+        + 0.036 * cos(angle * 8.0 - t * 2.6)
+        + 0.015 * sin(angle * 16.0 + t * 4.2);
+    let ring = uniforms.u_radius * aperture_shape;
+    let s = dist - ring;
+    let reach = select(BEHIND, AHEAD, s > 0.0) * SPREAD;
+    let active_wave = 1.0 - uniforms.u_holding;
+
+    // Chromatic prism dispersion: three offset spectral rings (R ahead, G core, B trailing)
+    let split = 0.018 * uniforms.u_direction;
+    let s_r = s - split;
+    let s_g = s;
+    let s_b = s + split;
+
+    let crest_r = exp(-(s_r * s_r) / max((reach * 0.28) * (reach * 0.28), 0.0001)) * uniforms.u_alpha * active_wave;
+    let crest_g = exp(-(s_g * s_g) / max((reach * 0.24) * (reach * 0.24), 0.0001)) * uniforms.u_alpha * active_wave;
+    let crest_b = exp(-(s_b * s_b) / max((reach * 0.28) * (reach * 0.28), 0.0001)) * uniforms.u_alpha * active_wave;
+
+    // Broad luminous prism wash + razor-sharp leading shutter edge + harmonic echo
+    let band = exp(-(s * s) / max(reach * reach, 0.0001)) * uniforms.u_alpha * active_wave;
+    let razor = exp(-(s * s) / max((reach * 0.11) * (reach * 0.11), 0.00004)) * uniforms.u_alpha * active_wave;
+    let inner_echo = exp(-pow((s + reach * 0.58) / max(reach * 0.20, 0.001), 2.0))
+        * uniforms.u_alpha
+        * active_wave
+        * 0.56;
+
+    // Volumetric rotating 8-blade aperture rays riding inside the wave band
+    let rays = pow(0.5 + 0.5 * cos(angle * 8.0 - t * 3.0 + dist * 4.0), 4.0) * band * 0.55;
+
+    let hue = uniforms.u_progress * 0.72 + s * 1.45 + 0.16 * sin(angle * 4.0 - t * 2.2);
+    let prism = prism_color(hue);
+    let echo_col = prism_color(hue + 0.36);
+
+    // Precision viewfinder micro-grid illuminated ONLY inside the wave band
+    let grid_spacing = 36.0;
+    let gx = abs(fract(frag.x / grid_spacing + 0.5) - 0.5) * grid_spacing;
+    let gy = abs(fract(frag.y / grid_spacing + 0.5) - 0.5) * grid_spacing;
+    let grid_line = max(1.0 - smoothstep(0.0, 1.35, gx), 1.0 - smoothstep(0.0, 1.35, gy));
+    let viewfinder = grid_line * band * 0.55;
+
+    let chroma_split = vec3f(crest_r * 1.00, crest_g * 0.92, crest_b * 1.08);
+    let rgb = prism * (band * 0.52)
+        + chroma_split * 0.62
+        + echo_col * (inner_echo * 0.72)
+        + vec3f(0.86, 0.97, 1.00) * (razor * 0.95)
+        + vec3f(0.42, 0.85, 1.00) * (rays + viewfinder);
+
+    let alpha = clamp(
+        band * 0.52
+            + max(crest_r, max(crest_g, crest_b)) * 0.45
+            + inner_echo * 0.42
+            + razor * 0.82
+            + (rays + viewfinder) * 0.40,
+        0.0,
+        0.92,
+    );
+
+    // Deep-sapphire optical vignette & pulsing center-aperture halo during Restart hold
+    let center_d = length((uv - vec2f(0.5, 0.5)) * vec2f(res.x / res.y, 1.0));
+    let vignette = smoothstep(0.22, 0.95, center_d);
+    let hold_strength = uniforms.u_holding * 1.0
+        + (1.0 - uniforms.u_holding) * smoothstep(0.52, 1.0, uniforms.u_progress) * max(0.0, -uniforms.u_direction);
+    let dim_alpha = (0.20 + 0.42 * vignette) * hold_strength;
+    let dark_tint = vec3f(0.03, 0.06, 0.14);
+
+    let combined_alpha = clamp(alpha + dim_alpha * (1.0 - alpha), 0.0, 0.94);
+    let halo = exp(-pow((center_d - 0.17) / 0.085, 2.0)) * uniforms.u_holding * (0.32 + 0.12 * sin(t * 6.5));
+    let final_rgb = mix(dark_tint, clamp(rgb, vec3f(0.0), vec3f(1.0)), clamp(alpha / max(combined_alpha, 0.001), 0.0, 1.0))
+        + vec3f(0.28, 0.78, 1.00) * halo;
+
+    return vec4f(clamp(final_rgb, vec3f(0.0), vec3f(1.0)), clamp(combined_alpha + halo * 0.65, 0.0, 0.96));
+}
+"#;
+
+fn compiled_beam_shader() -> Option<Shader> {
+    static SHADER: OnceLock<Option<Shader>> = OnceLock::new();
+    SHADER
+        .get_or_init(|| match Shader::compile(SHAREX_APERTURE_WGSL) {
+            Ok(s) => Some(s),
+            Err(err) => {
+                log::warn!("failed to compile ShareX aperture WGSL shader: {err}");
+                None
+            }
+        })
+        .clone()
+}
+
+#[derive(Clone, Default, PartialEq)]
+pub(crate) struct UpdateBeamState {
+    pub direction_out: bool,
+    pub progress: f32,
+    pub holding: bool,
+    pub label: String,
+    pub viewport: (f32, f32),
+}
+
+/// Starts the Optical Aperture & Prism Shutter GPU effect across `MainWindow`, then runs `on_complete`.
+///
+/// The animation timer is spawned inside `restart_fx_overlay` (which lives on `MainWindow`), so
+/// closing a dialog such as About immediately after triggering the effect never cancels the sweep.
 pub(crate) fn play_restart_sweep(
     store: AppStore,
     label: impl Into<SharedString>,
     on_complete: impl FnOnce() + 'static,
 ) {
-    let label: SharedString = label.into();
+    let label = label.into().to_string();
+    log::info!(
+        "update_fx: play_restart_sweep(shaders_available={}, label={:?})",
+        shaders_available(),
+        label
+    );
     let generation = store.restart_fx_gen.get_untracked().wrapping_add(1);
     store.restart_fx_gen.set(generation);
-    store.restart_fx_active.set(true);
-
-    let (vw, vh) = (960.0_f32, 620.0_f32);
-    let scale = (MAX_RENDER_SIDE / vw.max(vh)).min(1.0);
-    let bw = ((vw * scale).round() as u32).max(64);
-    let bh = ((vh * scale).round() as u32).max(48);
-
-    // Emit the initial frame immediately so the overlay is visible on the first tick.
-    let first = render_aperture_rgba(bw, bh, vw, vh, 0.0, false, 0.0);
-    store.restart_fx_frame.set(Some(UpdateFxFrame {
-        image: ImageSrc::rgba(bw, bh, first),
-        show_pill: false,
-        label: label.clone(),
-    }));
-
-    if crate::store_settings::headless() {
-        on_complete();
-        return;
-    }
-
-    log::info!("update_fx: started Optical Aperture & Prism Shutter sweep");
-    let started = Instant::now();
-    spawn(async move {
-        let mut on_complete = Some(on_complete);
-        loop {
-            timer(FRAME_INTERVAL).await;
-            if store.restart_fx_gen.get_untracked() != generation || !store.restart_fx_active.get_untracked()
-            {
-                return;
-            }
-            let elapsed_ms = started.elapsed().as_secs_f32() * 1000.0;
-            if elapsed_ms >= BEAM_MS + RESTART_HOLD_MS {
-                store.restart_fx_active.set(false);
-                store.restart_fx_frame.set(None);
-                log::info!("update_fx: Optical Aperture sweep complete");
-                if let Some(cb) = on_complete.take() {
-                    cb();
-                }
-                return;
-            }
-            let progress = (elapsed_ms / BEAM_MS).clamp(0.0, 1.0);
-            let holding = elapsed_ms >= BEAM_MS;
-            let t = elapsed_ms / 1000.0;
-            let raw = render_aperture_rgba(bw, bh, vw, vh, progress, holding, t);
-            store.restart_fx_frame.set(Some(UpdateFxFrame {
-                image: ImageSrc::rgba(bw, bh, raw),
-                show_pill: holding || progress > 0.62,
-                label: label.clone(),
-            }));
+    store.restart_fx_on_complete.with(|cell| {
+        *cell.borrow_mut() = Some(Box::new(on_complete));
+    });
+    store.restart_fx_state.update(|s| {
+        s.direction_out = true;
+        s.progress = 0.0;
+        s.holding = false;
+        s.label = label;
+        if s.viewport.0 < 10.0 {
+            s.viewport = (960.0, 620.0);
         }
     });
+    store.restart_fx_active.set(true);
+
+    if crate::store_settings::headless() {
+        let cb = store.restart_fx_on_complete.with(|c| c.borrow_mut().take());
+        if let Some(cb) = cb {
+            cb();
+        }
+    }
 }
 
-/// Renders the animated Optical Aperture & Prism Shutter overlay on top of `MainWindow`.
+fn ease_in_out(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
+    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn compute_uniforms(st: &UpdateBeamState) -> (f32, f32, f32, f32, f32, [f32; 2]) {
+    let (vw, vh) = (st.viewport.0.max(1.0), st.viewport.1.max(1.0));
+    let ox = (vw - 240.0).max(120.0);
+    let oy = 26.0_f32;
+    let corner = ox
+        .hypot(oy)
+        .max((vw - ox).hypot(oy))
+        .max(ox.hypot(vh - oy))
+        .max((vw - ox).hypot(vh - oy));
+    let end_radius = (corner / vh + 2.0 * BEHIND * BEAM_SPREAD) / 0.88;
+
+    let forward = if st.direction_out {
+        st.progress
+    } else {
+        1.0 - st.progress
+    };
+    let reach = ease_in_out(forward);
+    let radius = (end_radius * reach).max(0.001);
+    let alpha = if st.holding {
+        0.0
+    } else {
+        BEAM_ALPHA * smoothstep(0.015, 0.14, radius) * (1.0 - smoothstep(0.78, 1.0, forward))
+    };
+    let dir = if st.direction_out { -1.0 } else { 1.0 };
+    let holding = if st.holding { 1.0 } else { 0.0 };
+    (radius, st.progress, alpha, dir, holding, [ox, oy])
+}
+
+/// Full-window GPU `shader()` overlay + centered Restart hold pill, mounted on `MainWindow`.
 pub(crate) fn restart_fx_overlay(store: AppStore) -> impl IntoElement {
     let t = store.theme;
-    let viewport = signal((960.0_f32, 620.0_f32));
+
+    // Drive the sweep from MainWindow's reactive scope so closing About never cancels the timer.
+    if !crate::store_settings::headless() {
+        let generation = store.restart_fx_gen.get_untracked();
+        spawn(async move {
+            let started = Instant::now();
+            loop {
+                timer(Duration::from_millis(16)).await;
+                if store.restart_fx_gen.get_untracked() != generation
+                    || !store.restart_fx_active.get_untracked()
+                {
+                    return;
+                }
+                let elapsed_ms = started.elapsed().as_secs_f32() * 1000.0;
+                if elapsed_ms >= BEAM_MS + RESTART_HOLD_MS {
+                    store.restart_fx_active.set(false);
+                    store.restart_fx_state.update(|s| {
+                        s.holding = false;
+                        s.progress = 0.0;
+                    });
+                    log::info!("update_fx: GPU Optical Aperture sweep complete");
+                    let cb = store.restart_fx_on_complete.with(|c| c.borrow_mut().take());
+                    if let Some(cb) = cb {
+                        cb();
+                    }
+                    return;
+                }
+                let progress = (elapsed_ms / BEAM_MS).clamp(0.0, 1.0);
+                let holding = elapsed_ms >= BEAM_MS;
+                store.restart_fx_state.update(|s| {
+                    s.progress = progress;
+                    s.holding = holding;
+                });
+            }
+        });
+    }
+
+    let shader_el: AnyElement = if shaders_available()
+        && let Some(compiled) = compiled_beam_shader()
+    {
+        shader()
+            .absolute()
+            .inset_0()
+            .w_full()
+            .h_full()
+            .pointer_events(PointerEvents::None)
+            .source(compiled)
+            .render_scale(0.6_f32)
+            .uniform("u_radius", move || {
+                compute_uniforms(&store.restart_fx_state.get()).0
+            })
+            .uniform("u_progress", move || {
+                compute_uniforms(&store.restart_fx_state.get()).1
+            })
+            .uniform("u_alpha", move || {
+                compute_uniforms(&store.restart_fx_state.get()).2
+            })
+            .uniform("u_direction", move || {
+                compute_uniforms(&store.restart_fx_state.get()).3
+            })
+            .uniform("u_holding", move || {
+                compute_uniforms(&store.restart_fx_state.get()).4
+            })
+            .uniform("u_pad", 0.0_f32)
+            .uniform("u_origin", move || {
+                compute_uniforms(&store.restart_fx_state.get()).5
+            })
+            .on_ready(|| {
+                log::info!("update_fx: GPU aperture shader first frame ready");
+            })
+            .on_error(|err: &ShaderErrorEvent| {
+                log::warn!("update_fx: GPU aperture shader refused: {}", err.message);
+            })
+            .into_element()
+    } else {
+        view()
+            .absolute()
+            .inset_0()
+            .pointer_events(PointerEvents::None)
+            .bg(move || {
+                let st = store.restart_fx_state.get();
+                let a = if st.holding {
+                    0.42
+                } else {
+                    (st.progress * 0.28).min(0.28)
+                };
+                let c = t.accent();
+                hsla(c.h, c.s, c.l, a)
+            })
+            .into_element()
+    };
+
     view()
+        .test_id("update-beam-overlay")
         .absolute()
         .inset_0()
+        .pointer_events(PointerEvents::None)
         .on_layout(move |b: &Bounds<Points>| {
-            let w = b.size.width.0.max(320.0);
-            let h = b.size.height.0.max(240.0);
-            viewport.set((w, h));
+            let w = b.size.width.0;
+            let h = b.size.height.0;
+            if w > 10.0 && h > 10.0 {
+                store.restart_fx_state.update(|s| s.viewport = (w, h));
+            }
         })
-        .on_press(move || {
-            store.restart_fx_active.set(false);
-            store.restart_fx_frame.set(None);
-        })
-        .child(
-            canvas(move || {
-                let (vw, vh) = viewport.get();
-                let mut painter = Painter::new();
-                if let Some(frame) = store.restart_fx_frame.get() {
-                    let full = bounds(point(px(0.0), px(0.0)), size(px(vw), px(vh)));
-                    painter = painter.draw_image_part_src(&frame.image, None, full);
-                }
-                painter.finish()
-            })
-            .absolute()
-            .inset_0(),
-        )
+        .child(shader_el)
         .child(when(
             move || {
-                store
-                    .restart_fx_frame
-                    .with(|f| f.as_ref().is_some_and(|x| x.show_pill))
+                let st = store.restart_fx_state.get();
+                st.direction_out && (st.holding || st.progress > 0.65)
             },
             move || {
                 let label_text = move || {
-                    store
-                        .restart_fx_frame
-                        .with(|f| f.as_ref().map(|x| x.label.to_string()))
-                        .unwrap_or_else(|| tr(m::UpdateMessageWindow_RestartToUpdate).to_owned())
+                    let lbl = store.restart_fx_state.with(|s| s.label.clone());
+                    if lbl.is_empty() {
+                        tr(m::UpdateMessageWindow_RestartToUpdate).to_owned()
+                    } else {
+                        lbl
+                    }
                 };
                 view()
                     .absolute()
                     .inset_0()
                     .items_center()
                     .justify_center()
+                    .pointer_events(PointerEvents::None)
                     .child(
                         view()
                             .px(px(20.0))
@@ -166,175 +381,13 @@ pub(crate) fn restart_fx_overlay(store: AppStore) -> impl IntoElement {
         ))
 }
 
-fn ease_in_out(t: f32) -> f32 {
-    let t = t.clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
-fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
-    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
-#[inline]
-fn prism_color(t: f32) -> [f32; 3] {
-    let tau = std::f32::consts::TAU;
-    [
-        (0.46 + 0.46 * (tau * (t + 0.55)).cos()).clamp(0.0, 1.0),
-        (0.58 + 0.42 * (tau * (t + 0.20)).cos()).clamp(0.0, 1.0),
-        (0.76 + 0.34 * (tau * (t + 0.08)).cos()).clamp(0.0, 1.0),
-    ]
-}
-
-/// Synthesizes one frame of the Optical Aperture & Prism Shutter Pulse as RGBA8 pixels.
-pub(crate) fn render_aperture_rgba(
-    bw: u32,
-    bh: u32,
-    vw: f32,
-    vh: f32,
-    progress: f32,
-    holding: bool,
-    t: f32,
-) -> Vec<u8> {
-    let ox = 92.0_f32;
-    let oy = (vh - 64.0).max(40.0);
-    let corner = ox
-        .hypot(oy)
-        .max((vw - ox).hypot(oy))
-        .max(ox.hypot(vh - oy))
-        .max((vw - ox).hypot(vh - oy));
-    let end_radius = (corner / vh + 2.0 * BEHIND * BEAM_SPREAD) / 0.88;
-
-    let reach_p = ease_in_out(progress);
-    let u_radius = (end_radius * reach_p).max(0.001);
-    let u_alpha = if holding {
-        0.0
-    } else {
-        BEAM_ALPHA * smoothstep(0.015, 0.14, u_radius) * (1.0 - smoothstep(0.78, 1.0, progress))
-    };
-    let active_wave = if holding { 0.0_f32 } else { 1.0_f32 };
-    let hold_f = if holding { 1.0_f32 } else { 0.0_f32 };
-    let hold_strength = hold_f + (1.0 - hold_f) * smoothstep(0.52, 1.0, progress);
-    let halo_pulse = hold_f * (0.32 + 0.12 * (t * 6.5).sin());
-
-    let aspect = vw / vh;
-    let inv_bw = 1.0 / bw as f32;
-    let inv_bh = 1.0 / bh as f32;
-    let inv_vh = 1.0 / vh;
-    let grid_spacing = 36.0_f32;
-
-    let mut raw = vec![0u8; (bw * bh * 4) as usize];
-
-    for y in 0..bh {
-        let uv_y = (y as f32 + 0.5) * inv_bh;
-        let frag_y = uv_y * vh;
-        let py = (frag_y - oy) * inv_vh;
-        let gy = (((frag_y / grid_spacing + 0.5).fract() - 0.5).abs()) * grid_spacing;
-        let grid_y = 1.0 - smoothstep(0.0, 1.6, gy);
-        let cy = uv_y - 0.5;
-        let row_off = (y * bw * 4) as usize;
-
-        for x in 0..bw {
-            let uv_x = (x as f32 + 0.5) * inv_bw;
-            let frag_x = uv_x * vw;
-            let px = (frag_x - ox) * inv_vh;
-            let dist = (px * px + py * py).sqrt();
-            let angle = py.atan2(px);
-
-            let aperture_shape = 1.0
-                + 0.036 * (angle * 8.0 - t * 2.6).cos()
-                + 0.015 * (angle * 16.0 + t * 4.2).sin();
-            let ring = u_radius * aperture_shape;
-            let s = dist - ring;
-            let reach = (if s > 0.0 { AHEAD } else { BEHIND }) * BEAM_SPREAD;
-
-            let split = -0.018_f32;
-            let s_r = s - split;
-            let s_b = s + split;
-            let inv_cr = 1.0 / (reach * 0.28).max(0.001).powi(2);
-            let inv_cg = 1.0 / (reach * 0.24).max(0.001).powi(2);
-
-            let crest_r = (-(s_r * s_r) * inv_cr).exp() * u_alpha * active_wave;
-            let crest_g = (-(s * s) * inv_cg).exp() * u_alpha * active_wave;
-            let crest_b = (-(s_b * s_b) * inv_cr).exp() * u_alpha * active_wave;
-
-            let band = (-(s * s) / (reach * reach).max(0.0001)).exp() * u_alpha * active_wave;
-            let razor =
-                (-(s * s) / ((reach * 0.11).powi(2)).max(0.00004)).exp() * u_alpha * active_wave;
-            let echo_t = (s + reach * 0.58) / (reach * 0.20).max(0.001);
-            let inner_echo = (-(echo_t * echo_t)).exp() * u_alpha * active_wave * 0.56;
-
-            let ray_base = 0.5 + 0.5 * (angle * 8.0 - t * 3.0 + dist * 4.0).cos();
-            let rays = (ray_base * ray_base * ray_base * ray_base) * band * 0.55;
-
-            let hue = progress * 0.72 + s * 1.45 + 0.16 * (angle * 4.0 - t * 2.2).sin();
-            let prism = prism_color(hue);
-            let echo_col = prism_color(hue + 0.36);
-
-            let gx = (((frag_x / grid_spacing + 0.5).fract() - 0.5).abs()) * grid_spacing;
-            let grid_line = (1.0 - smoothstep(0.0, 1.6, gx)).max(grid_y);
-            let viewfinder = grid_line * band * 0.55;
-
-            let r = prism[0] * (band * 0.52)
-                + crest_r * 0.62
-                + echo_col[0] * (inner_echo * 0.72)
-                + 0.86 * (razor * 0.95)
-                + 0.42 * (rays + viewfinder);
-            let g = prism[1] * (band * 0.52)
-                + crest_g * 0.57
-                + echo_col[1] * (inner_echo * 0.72)
-                + 0.97 * (razor * 0.95)
-                + 0.85 * (rays + viewfinder);
-            let b = prism[2] * (band * 0.52)
-                + crest_b * 0.67
-                + echo_col[2] * (inner_echo * 0.72)
-                + 1.00 * (razor * 0.95)
-                + 1.00 * (rays + viewfinder);
-
-            let wave_alpha = (band * 0.52
-                + crest_r.max(crest_g).max(crest_b) * 0.45
-                + inner_echo * 0.42
-                + razor * 0.82
-                + (rays + viewfinder) * 0.40)
-                .clamp(0.0, 0.92);
-
-            let cx_d = (uv_x - 0.5) * aspect;
-            let center_d = (cx_d * cx_d + cy * cy).sqrt();
-            let vignette = smoothstep(0.22, 0.95, center_d);
-            let dim_alpha = (0.20 + 0.42 * vignette) * hold_strength;
-
-            let combined_alpha = (wave_alpha + dim_alpha * (1.0 - wave_alpha)).clamp(0.0, 0.94);
-            let mix_w = (wave_alpha / combined_alpha.max(0.001)).clamp(0.0, 1.0);
-            let halo_t = (center_d - 0.17) / 0.085;
-            let halo = (-(halo_t * halo_t)).exp() * halo_pulse;
-
-            let fr = (0.03 + (r.clamp(0.0, 1.0) - 0.03) * mix_w + 0.28 * halo).clamp(0.0, 1.0);
-            let fg = (0.06 + (g.clamp(0.0, 1.0) - 0.06) * mix_w + 0.78 * halo).clamp(0.0, 1.0);
-            let fb = (0.14 + (b.clamp(0.0, 1.0) - 0.14) * mix_w + 1.00 * halo).clamp(0.0, 1.0);
-            let fa = (combined_alpha + halo * 0.65).clamp(0.0, 0.96);
-
-            let idx = row_off + (x * 4) as usize;
-            raw[idx] = (fr * 255.0) as u8;
-            raw[idx + 1] = (fg * 255.0) as u8;
-            raw[idx + 2] = (fb * 255.0) as u8;
-            raw[idx + 3] = (fa * 255.0) as u8;
-        }
-    }
-
-    raw
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn aperture_frame_renders_luminous_prism_wave() {
-        let raw = render_aperture_rgba(192, 128, 960.0, 640.0, 0.45, false, 0.6);
-        assert_eq!(raw.len(), 192 * 128 * 4);
-        let max_alpha = raw.chunks_exact(4).map(|p| p[3]).max().unwrap_or(0);
-        let max_blue = raw.chunks_exact(4).map(|p| p[2]).max().unwrap_or(0);
-        assert!(max_alpha > 160, "expected strong wave alpha, got {max_alpha}");
-        assert!(max_blue > 200, "expected luminous cyan/blue crest, got {max_blue}");
+    fn sharex_aperture_wgsl_compiles_cleanly() {
+        let compiled = Shader::compile(SHAREX_APERTURE_WGSL);
+        assert!(compiled.is_ok(), "WGSL compile error: {:?}", compiled.err());
     }
 }
