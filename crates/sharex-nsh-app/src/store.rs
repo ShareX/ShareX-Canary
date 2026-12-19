@@ -228,7 +228,9 @@ pub struct AppStore {
     pub pending_task: Stored<RefCell<Option<TaskSettings>>>,
     pub editing_task: Stored<RefCell<Option<TaskSettings>>>,
     pub update_status: Signal<String>,
-    pub available_update: Stored<RefCell<Option<nsh_updater::Available>>>,
+    pub update_dialog_open: Signal<bool>,
+    pub available_update: Stored<RefCell<Option<updater_service::Release>>>,
+    pub staged_update: Stored<RefCell<Option<updater_service::StagedUpdate>>>,
     pub update_ready_version: Signal<Option<String>>,
     pub flow: crate::flow_capture_upload::FlowHub,
     pub quick: crate::flow_quick_actions::QuickHub,
@@ -408,8 +410,10 @@ impl AppStore {
             last_region: stored(RefCell::new(None)),
             pending_task: stored(RefCell::new(None)),
             editing_task: stored(RefCell::new(None)),
-            update_status: signal("Up to date (nsh-updater · ShareX/ShareX-Canary)".to_owned()),
+            update_status: signal(tr(m::AboutWindow_UpToDate).to_owned()),
+            update_dialog_open: signal(false),
             available_update: stored(RefCell::new(None)),
+            staged_update: stored(RefCell::new(None)),
             update_ready_version: signal(None),
             flow: crate::flow_capture_upload::FlowHub::new(),
             quick,
@@ -3480,54 +3484,87 @@ impl AppStore {
         }
         self.update_status
             .set(tr(m::AboutWindow_CheckingForUpdates).to_owned());
-        match updater_service::check_for_update() {
-            Ok(Some(avail)) => {
-                let ver = avail.version.clone();
+        let cfg = self.load_app_config();
+        match updater_service::check_for_update(&cfg) {
+            updater_service::UpdateStatus::Available(release) => {
+                let ver = release.tag_name.clone();
                 self.available_update.with(|cell| {
-                    *cell.borrow_mut() = Some(avail);
+                    *cell.borrow_mut() = Some(release);
+                });
+                self.staged_update.with(|cell| {
+                    *cell.borrow_mut() = None;
                 });
                 self.update_ready_version.set(Some(ver));
                 self.update_status
                     .set(tr(m::AboutWindow_NewVersionAvailable).to_owned());
+                self.update_dialog_open.set(true);
             }
-            Ok(None) => {
+            updater_service::UpdateStatus::UpToDate | updater_service::UpdateStatus::Disabled => {
                 self.available_update.with(|cell| {
+                    *cell.borrow_mut() = None;
+                });
+                self.staged_update.with(|cell| {
                     *cell.borrow_mut() = None;
                 });
                 self.update_ready_version.set(None);
                 self.update_status
                     .set(tr(m::AboutWindow_UpToDate).to_owned());
             }
-            Err(_) => {
+            updater_service::UpdateStatus::Failed(_) => {
                 self.update_status
                     .set(tr(m::AboutWindow_UpdateCheckFailed).to_owned());
             }
         }
     }
 
+    pub fn open_update_release_page(&self) {
+        let url = self
+            .available_update
+            .with(|cell| cell.borrow().as_ref().map(|r| r.page_url()));
+        if let Some(url) = url {
+            self.open_external_url(&url);
+        }
+    }
+
     pub fn install_and_restart_update(&self) {
-        let avail = self.available_update.with(|cell| cell.borrow().clone());
-        let Some(avail) = avail else { return };
-        self.update_status
-            .set(format!("Downloading & installing v{}...", avail.version));
-        match updater_service::download_and_install(&avail) {
-            Ok(true) => {
-                self.about_open.set(false);
-                self.restart_fx_active.set(true);
-                self.status_line
-                    .set(format!("Installed v{} — restarting via NSH...", avail.version));
-                nsh_core::element::desktop::restart();
+        let release = self.available_update.with(|cell| cell.borrow().clone());
+        let Some(release) = release else { return };
+        let cfg = self.load_app_config();
+        let staged = match self.staged_update.with(|cell| cell.borrow().clone()) {
+            Some(existing) if existing.tag == release.tag_name => Ok(Some(existing)),
+            _ => {
+                self.update_status
+                    .set(format!("Staging {}...", release.tag_name));
+                updater_service::stage_release(&cfg, &release)
             }
-            Ok(false) => {
-                self.update_status.set(format!(
-                    "Unpackaged run — download v{} from {}",
-                    avail.version, avail.url
-                ));
+        };
+        match staged {
+            Ok(Some(staged)) => {
+                self.staged_update.with(|cell| {
+                    *cell.borrow_mut() = Some(staged.clone());
+                });
+                self.about_open.set(false);
+                self.update_dialog_open.set(false);
+                self.restart_fx_active.set(true);
+                if let Err(err) = updater_service::apply_staged(&staged) {
+                    self.update_status.set(format!("Update install failed: {err}"));
+                }
+            }
+            Ok(None) => {
+                self.open_external_url(&release.page_url());
             }
             Err(err) => {
                 self.update_status.set(format!("Update install failed: {err}"));
             }
         }
+    }
+
+    pub(crate) fn load_app_config(&self) -> ApplicationConfig {
+        let dir = capture_service::history_db_path()
+            .parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(|| std::path::PathBuf::from("."));
+        sharex_core::settings::load(&dir.join("ApplicationConfig.json"), None)
     }
 }
 

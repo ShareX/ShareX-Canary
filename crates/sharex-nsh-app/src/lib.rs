@@ -124,6 +124,7 @@ pub fn App() -> impl IntoElement {
                 .content(content),
         )
         .child(shell::about_dialog(state))
+        .child(shell::update_message_dialog(state))
         .child(main_start_screen::start_screen_window(state))
         .child(main_tasks_view::delete_confirm_dialog(state))
         .child(main_tasks_view::delete_remote_confirm_dialog(state))

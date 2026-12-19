@@ -1617,6 +1617,124 @@ pub(crate) fn about_dialog(store: AppStore) -> impl IntoElement {
         })
 }
 
+pub(crate) fn update_message_dialog(store: AppStore) -> impl IntoElement {
+    let t = store.theme;
+    app_window()
+        .id("update-message-dialog")
+        .kind(WindowKind::Dialog)
+        .parent("main")
+        .default_size(size(px(560.0), px(440.0)))
+        .title(move || {
+            let _ = store.theme.language.get();
+            tr(sharex_l10n::helpers::UpdateMessageBox_UpdateMessageBox_update_is_available)
+        })
+        .open(move || store.update_dialog_open.get())
+        .on_open_change(move |change| {
+            if !change.open {
+                store.update_dialog_open.set(false);
+            }
+        })
+        .content(move || {
+            let release = store.available_update.with(|c| c.borrow().clone());
+            let staged_kind = store
+                .staged_update
+                .with(|c| c.borrow().as_ref().map(|s| s.action.clone()));
+            let (current_line, latest_line, notes, notes_cut) = match release {
+                Some(ref rel) => {
+                    let (cur, lat) = crate::updater_service::version_lines(
+                        crate::updater_service::CURRENT_VERSION,
+                        rel,
+                    );
+                    let (body, cut) = crate::updater_service::display_notes(&rel.body);
+                    (cur, lat, body, cut)
+                }
+                None => (String::new(), String::new(), String::new(), false),
+            };
+            let is_installer = matches!(
+                staged_kind,
+                Some(crate::updater_service::StagedAction::LaunchInstaller { .. })
+            );
+            view()
+                .flex_1()
+                .flex_col()
+                .p_5()
+                .gap_3()
+                .bg(move || t.bg_main())
+                .child(
+                    text(tr(sharex_l10n::helpers::UpdateMessageWindow_Header))
+                        .text_size(px(18.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(move || t.text()),
+                )
+                .child(
+                    view()
+                        .flex_col()
+                        .gap_1()
+                        .child(
+                            text(current_line)
+                                .text_size(px(12.0))
+                                .text_color(move || t.text_secondary()),
+                        )
+                        .child(
+                            text(latest_line)
+                                .text_size(px(12.0))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(move || t.text()),
+                        ),
+                )
+                .child(
+                    nsh_core::element::scroll()
+                        .flex_1()
+                        .p_3()
+                        .rounded(px(6.0))
+                        .bg(move || t.bg_panel())
+                        .border_1()
+                        .border_color(move || t.border())
+                        .child(
+                            text(notes)
+                                .text_size(px(12.0))
+                                .text_color(move || t.text()),
+                        ),
+                )
+                .child(when(
+                    move || notes_cut,
+                    move || {
+                        text(tr(m::UpdateMessageWindow_NotesCut))
+                            .text_size(px(11.0))
+                            .text_color(move || t.text_secondary())
+                    },
+                ))
+                .child(
+                    view()
+                        .flex_row()
+                        .justify_end()
+                        .gap_2()
+                        .child(action_button(
+                            t,
+                            if is_installer {
+                                tr(m::UpdateMessageWindow_InstallUpdate)
+                            } else {
+                                tr(m::UpdateMessageWindow_RestartToUpdate)
+                            },
+                            ActionVariant::Primary,
+                            move || store.install_and_restart_update(),
+                        ))
+                        .child(action_button(
+                            t,
+                            tr(m::UpdateMessageWindow_OpenReleasePage),
+                            ActionVariant::Secondary,
+                            move || store.open_update_release_page(),
+                        ))
+                        .child(action_button(
+                            t,
+                            tr(sharex_l10n::helpers::OutputBoxWindow_Close),
+                            ActionVariant::Secondary,
+                            move || store.update_dialog_open.set(false),
+                        )),
+                )
+        })
+}
+
 fn restart_fx_overlay(store: AppStore) -> impl IntoElement {
     let t = store.theme;
     view()
