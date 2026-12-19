@@ -360,6 +360,7 @@ pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() 
                 let secrets = PlatformSecretStore::for_personal_folder(&dir);
                 match prepare_import(&path).and_then(|p| apply_import_in(&dir, p, &secrets)) {
                     Ok((outcome, _cfg, hk)) => {
+                        crate::desktop_integration::warn_on_next_registration();
                         store.hotkeys.set(hk.hotkeys);
                         crate::settings_app::apply_saved(t);
                         on_reload();
