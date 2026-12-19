@@ -587,6 +587,9 @@ pub struct RecordWindowState {
     pub capture: TaskSettingsCapture,
     pub session_id: u64,
     pub status_detail: String,
+    /// How many Start presses in a row the backend refused; shown next to
+    /// the message so a second failure does not look like nothing happened.
+    pub start_failures: u32,
     pub tray: RecordTrayState,
 }
 
@@ -617,7 +620,21 @@ impl RecordWindowState {
             capture: capture.clone(),
             session_id: 0,
             status_detail: String::new(),
+            start_failures: 0,
             tray: RecordTrayState::new(),
+        }
+    }
+
+    /// The red message under the buttons after the backend refused to start.
+    /// From the second refusal in a row it ends with the count, so pressing
+    /// Start again visibly does something.
+    pub fn start_failure_text(&self) -> String {
+        if self.status_detail.is_empty() {
+            String::new()
+        } else if self.start_failures > 1 {
+            format!("{} (\u{d7}{})", self.status_detail, self.start_failures)
+        } else {
+            self.status_detail.clone()
         }
     }
 
@@ -910,6 +927,7 @@ where
                 rec.status = ScreenRecordingStatus::Idle;
                 rec.started_at = None;
                 rec.status_detail = e.to_string();
+                rec.start_failures += 1;
                 *slot.borrow_mut() = None;
                 rec.sync_tray();
                 false
@@ -917,6 +935,7 @@ where
                 rec.status = ScreenRecordingStatus::Recording;
                 rec.started_at = Some(Instant::now());
                 rec.status_detail.clear();
+                rec.start_failures = 0;
                 *slot.borrow_mut() = Some(b);
                 rec.sync_tray();
                 true
@@ -926,6 +945,7 @@ where
             rec.status = ScreenRecordingStatus::Idle;
             rec.started_at = None;
             rec.status_detail = e;
+            rec.start_failures += 1;
             *slot.borrow_mut() = None;
             rec.sync_tray();
             false
@@ -1979,7 +1999,7 @@ pub fn screen_record_window(store: AppStore) -> impl IntoElement {
                     .gap_1()
                     .child(row)
                     .child(text(w.tray.tooltip.clone()).text_size(px(12.0)).text_color(move || t.palette().text_secondary.to_hsla()))
-                    .when(!w.status_detail.is_empty(), |v| v.child(text(w.status_detail.clone()).text_size(px(12.0)).text_color(|| RECORDING_RED.to_hsla())))
+                    .when(!w.status_detail.is_empty(), |v| v.child(text(w.start_failure_text()).text_size(px(12.0)).text_color(|| RECORDING_RED.to_hsla())))
             }))
         })
 }
@@ -2168,6 +2188,33 @@ mod tests {
         assert!(!ok2);
         assert_ne!(rec.status, ScreenRecordingStatus::Recording);
         assert!(rec.status_detail.contains("simulated start failure"));
+    }
+
+    #[test]
+    fn pressing_start_again_after_a_failure_changes_the_message() {
+        let cap = TaskSettingsCapture::default();
+        let slot: RefCell<Option<Box<dyn sharex_record::RecorderBackend>>> = RefCell::new(None);
+        let mut rec = RecordWindowState::new(false, PixelRect::new(0, 0, 1280, 720), &cap);
+        rec.open = true;
+        rec.output_path = Some(PathBuf::from("/tmp/fail-retry.mp4"));
+        assert_eq!(rec.start_failure_text(), "");
+
+        assert!(!launch_backend_with(&mut rec, &slot, |_| Err("no capture backend".to_owned())));
+        let first = rec.start_failure_text();
+        assert_eq!(first, "no capture backend");
+
+        assert!(!launch_backend_with(&mut rec, &slot, |_| Err("no capture backend".to_owned())));
+        let second = rec.start_failure_text();
+        assert_eq!(second, "no capture backend (\u{d7}2)");
+        assert_ne!(first, second);
+
+        let starts = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let aborts = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        assert!(launch_backend_with(&mut rec, &slot, |_| {
+            Ok(Box::new(MockRecorder { aborts, starts, fail_start: false }))
+        }));
+        assert_eq!(rec.start_failure_text(), "");
+        assert_eq!(rec.start_failures, 0);
     }
 
     #[test]
