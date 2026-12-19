@@ -3576,8 +3576,10 @@ mod tests {
         #[component]
         fn UrlTaskProbe() -> impl IntoElement {
             let store = AppStore::with_history(false);
-            let mut task = TaskSettings::default();
-            task.url_shortener_destination = "BITLY".to_owned();
+            let task = TaskSettings {
+                url_shortener_destination: "BITLY".to_owned(),
+                ..TaskSettings::default()
+            };
             store.shorten_url_value("https://example.com".to_owned(), task.clone());
             store.share_url_value("https://example.com".to_owned(), task);
             *ROWS.lock().unwrap() =

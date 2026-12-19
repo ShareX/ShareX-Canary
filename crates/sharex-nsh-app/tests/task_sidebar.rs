@@ -34,12 +34,11 @@ fn the_last_task_settings_page_is_reachable_on_a_short_screen() {
         let nodes = app.screen().layout_nodes();
         let scroll = nodes
             .iter()
-            .filter(|n| {
+            .rfind(|n| {
                 n.scroll.as_ref().is_some_and(|s| !s.horizontal)
                     && n.bounds.origin.x.0 <= entry.origin.x.0
                     && n.bounds.origin.x.0 + n.bounds.size.width.0 >= entry.origin.x.0 + entry.size.width.0
             })
-            .last()
             .unwrap_or_else(|| panic!("{height} px: the Advanced entry is not in a scroll view"));
         let content = scroll.scroll.as_ref().and_then(|s| s.content_size).expect("the scroll view has a content size");
         let needed = entry.origin.y.0 + entry.size.height.0 - scroll.bounds.origin.y.0;

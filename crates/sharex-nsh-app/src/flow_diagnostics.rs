@@ -1432,7 +1432,8 @@ mod tests {
     fn opening_a_missing_file_says_so_and_an_existing_one_opens() {
         use std::sync::Mutex;
 
-        static SEEN: Mutex<Vec<(bool, Option<(String, String)>)>> = Mutex::new(Vec::new());
+        type SeenEntry = (bool, Option<(String, String)>);
+        static SEEN: Mutex<Vec<SeenEntry>> = Mutex::new(Vec::new());
 
         #[component]
         fn OpenProbe() -> impl IntoElement {
