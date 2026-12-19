@@ -6,6 +6,7 @@
 pub mod cli_dispatch;
 mod capture_service;
 mod sound_service;
+mod update_fx;
 mod watch_folders_service;
 #[path = "../../sharex-ui/src/code_menu.rs"]
 mod code_menu;

@@ -1736,31 +1736,7 @@ pub(crate) fn update_message_dialog(store: AppStore) -> impl IntoElement {
 }
 
 fn restart_fx_overlay(store: AppStore) -> impl IntoElement {
-    let t = store.theme;
-    view()
-        .absolute()
-        .inset_0()
-        .items_center()
-        .justify_center()
-        .bg(hsla(0.0, 0.0, 0.05, 0.78))
-        .child(
-            card(t)
-                .items_center()
-                .child(
-                    text(tr(m::UpdateMessageWindow_RestartToUpdate))
-                        .text_size(px(18.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || t.text()),
-                )
-                .child(
-                    text("Optical Aperture & Prism Shutter Preview (NSH)")
-                        .text_size(px(12.0))
-                        .text_color(move || t.text_secondary()),
-                )
-                .child(action_button(t, "Dismiss Preview", ActionVariant::Primary, move || {
-                    store.restart_fx_active.set(false);
-                })),
-        )
+    crate::update_fx::restart_fx_overlay(store)
 }
 
 /// Close-guard confirmation shown when exiting ShareX while a screen recording is active.

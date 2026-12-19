@@ -189,6 +189,8 @@ pub struct AppStore {
     pub region_select_callback: Stored<RefCell<Option<Box<dyn FnOnce(sharex_capture::PixelRect)>>>>,
     pub latest_preview: Signal<Option<(ImageSrc, u32, u32)>>,
     pub restart_fx_active: Signal<bool>,
+    pub(crate) restart_fx_frame: Signal<Option<crate::update_fx::UpdateFxFrame>>,
+    pub(crate) restart_fx_gen: Signal<u64>,
     pub pending_screenshot: Stored<Option<Screenshot>>,
     pub latest_captured_image: Stored<RefCell<Option<RgbaImage>>>,
     pub editor_open: Signal<bool>,
@@ -370,6 +372,8 @@ impl AppStore {
             region_select_callback: stored(RefCell::new(None)),
             latest_preview: signal(None),
             restart_fx_active: signal(false),
+            restart_fx_frame: signal(None),
+            restart_fx_gen: signal(0),
             pending_screenshot: stored(None),
             latest_captured_image: stored(RefCell::new(None)),
             editor_open: signal(false),
@@ -3475,9 +3479,13 @@ impl AppStore {
     pub fn trigger_restart_fx_preview(&self) {
         self.about_open.set(false);
         self.active_flyout.set(None);
-        self.restart_fx_active.set(true);
         self.status_line
-            .set("Playing Optical Aperture & Prism Shutter restart FX preview".to_owned());
+            .set(tr(m::AboutWindow_PreviewUpdateEffect).to_owned());
+        crate::update_fx::play_restart_sweep(
+            *self,
+            tr(m::UpdateMessageWindow_RestartToUpdate),
+            || {},
+        );
     }
 
     pub fn check_updates(&self) {
@@ -3575,10 +3583,17 @@ impl AppStore {
                 });
                 self.about_open.set(false);
                 self.update_dialog_open.set(false);
-                self.restart_fx_active.set(true);
-                if let Err(err) = updater_service::apply_staged(&staged) {
-                    self.update_status.set(format!("Update install failed: {err}"));
-                }
+                let store = *self;
+                let staged_apply = staged.clone();
+                crate::update_fx::play_restart_sweep(
+                    store,
+                    tr(m::UpdateMessageWindow_RestartToUpdate),
+                    move || {
+                        if let Err(err) = updater_service::apply_staged(&staged_apply) {
+                            store.update_status.set(format!("Update install failed: {err}"));
+                        }
+                    },
+                );
             }
             Ok(None) => {
                 self.open_external_url(&release.page_url());
