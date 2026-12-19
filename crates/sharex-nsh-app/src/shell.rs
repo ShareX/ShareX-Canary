@@ -1762,3 +1762,50 @@ fn restart_fx_overlay(store: AppStore) -> impl IntoElement {
                 })),
         )
 }
+
+/// Close-guard confirmation shown when exiting ShareX while a screen recording is active.
+pub(crate) fn recording_exit_confirm_dialog(store: AppStore) -> impl IntoElement {
+    let t = store.theme;
+    when(move || store.recording_exit_confirm_open.get(), move || {
+        view()
+            .absolute()
+            .inset_0()
+            .items_center()
+            .justify_center()
+            .bg(hsla(0.0, 0.0, 0.0, 0.55))
+            .child(
+                card(t)
+                    .w(px(460.0))
+                    .gap(px(12.0))
+                    .child(
+                        text("ShareX")
+                            .text_size(px(16.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(move || t.text()),
+                    )
+                    .child(
+                        text(tr(m::ShareXCannotBeClosedWhileScreenRecordingIsActive))
+                            .text_size(px(13.0))
+                            .text_color(move || t.text_secondary()),
+                    )
+                    .child(
+                        view()
+                            .flex_row()
+                            .justify_end()
+                            .gap(px(8.0))
+                            .child(action_button(
+                                t,
+                                tr(m::TaskSettingsWindow_No),
+                                ActionVariant::Secondary,
+                                move || store.recording_exit_confirm_open.set(false),
+                            ))
+                            .child(action_button(
+                                t,
+                                tr(m::TaskSettingsWindow_Yes),
+                                ActionVariant::Primary,
+                                move || store.force_quit(),
+                            )),
+                    ),
+            )
+    })
+}

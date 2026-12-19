@@ -229,6 +229,7 @@ pub struct AppStore {
     pub editing_task: Stored<RefCell<Option<TaskSettings>>>,
     pub update_status: Signal<String>,
     pub update_dialog_open: Signal<bool>,
+    pub recording_exit_confirm_open: Signal<bool>,
     pub available_update: Stored<RefCell<Option<updater_service::Release>>>,
     pub staged_update: Stored<RefCell<Option<updater_service::StagedUpdate>>>,
     pub update_ready_version: Signal<Option<String>>,
@@ -412,6 +413,7 @@ impl AppStore {
             editing_task: stored(RefCell::new(None)),
             update_status: signal(tr(m::AboutWindow_UpToDate).to_owned()),
             update_dialog_open: signal(false),
+            recording_exit_confirm_open: signal(false),
             available_update: stored(RefCell::new(None)),
             staged_update: stored(RefCell::new(None)),
             update_ready_version: signal(None),
@@ -1542,6 +1544,7 @@ impl AppStore {
     ) {
         self.latest_captured_image
             .with(|cell| *cell.borrow_mut() = Some(img.clone()));
+        crate::sound_service::play(sharex_core::NotificationSound::Capture, &task);
         let flags = task.after_capture_job;
         if allow_annotate && flags.contains(AfterCaptureTasks::AnnotateImage) {
             self.editing_task
@@ -3514,6 +3517,33 @@ impl AppStore {
                 self.update_status
                     .set(tr(m::AboutWindow_UpdateCheckFailed).to_owned());
             }
+        }
+    }
+
+    pub fn is_screen_recording_active(&self) -> bool {
+        let st = self.screen_record_window.get_untracked();
+        st.open
+            && (st.encoding
+                || matches!(
+                    st.status,
+                    crate::screen_recording::ScreenRecordingStatus::Working
+                        | crate::screen_recording::ScreenRecordingStatus::Paused
+                        | crate::screen_recording::ScreenRecordingStatus::Waiting
+                ))
+    }
+
+    pub fn request_quit(&self) {
+        if self.is_screen_recording_active() {
+            self.recording_exit_confirm_open.set(true);
+            return;
+        }
+        self.force_quit();
+    }
+
+    pub fn force_quit(&self) {
+        self.recording_exit_confirm_open.set(false);
+        if !crate::store_settings::headless() {
+            nsh_core::element::desktop::quit();
         }
     }
 

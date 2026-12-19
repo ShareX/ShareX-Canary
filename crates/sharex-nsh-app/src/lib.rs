@@ -5,6 +5,8 @@
 
 pub mod cli_dispatch;
 mod capture_service;
+mod sound_service;
+mod watch_folders_service;
 #[path = "../../sharex-ui/src/code_menu.rs"]
 mod code_menu;
 mod custom_uploader_settings;
@@ -126,6 +128,7 @@ pub fn App() -> impl IntoElement {
         )
         .child(shell::about_dialog(state))
         .child(shell::update_message_dialog(state))
+        .child(shell::recording_exit_confirm_dialog(state))
         .child(main_start_screen::start_screen_window(state))
         .child(main_tasks_view::delete_confirm_dialog(state))
         .child(main_tasks_view::delete_remote_confirm_dialog(state))

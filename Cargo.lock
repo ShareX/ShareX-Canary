@@ -9315,6 +9315,7 @@ dependencies = [
  "dirs 7.0.0",
  "image",
  "log",
+ "notify",
  "nsh-base",
  "nsh-core",
  "nsh-engine",

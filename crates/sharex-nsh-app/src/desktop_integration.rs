@@ -3,7 +3,7 @@
 use nsh_core::{
     desktop::Shortcut,
     element::desktop::{
-        MenuItem, main_window, quit, register_global_shortcut, set_tray, tray,
+        MenuItem, main_window, register_global_shortcut, set_tray, tray,
         unregister_all_global_shortcuts,
     },
     prelude::*,
@@ -24,6 +24,7 @@ use crate::store::{AppStore, MainView};
 /// Registers the reactive ShareX Canary system tray menu and config-driven global shortcuts.
 pub(crate) fn install(store: AppStore) {
     crate::cli_dispatch::install(store);
+    crate::watch_folders_service::install(store);
     effect(move || {
         let menu = build_tray_menu(store);
         set_tray(Some(
@@ -324,9 +325,7 @@ pub(crate) fn build_tray_menu(store: AppStore) -> Vec<MenuItem> {
     }));
     items.push(MenuItem::new(tr(m::MainMenuBuilder_ShowShareX)).on_select(show_main_window));
     items.push(MenuItem::new(tr(m::MainMenuBuilder_Exit)).on_select(move || {
-        if !crate::store_settings::headless() {
-            quit();
-        }
+        store.request_quit();
     }));
     items
 }
