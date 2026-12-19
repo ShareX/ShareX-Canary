@@ -187,12 +187,18 @@ fn read_clipboard() -> ClipboardContent {
             return ClipboardContent::Image(PreviewImage::new(Arc::new(image)));
         }
     }
-    if let Some(text) = clipboard_text() {
-        return ClipboardContent::Text(text);
-    }
-    match clipboard.get().file_list() {
-        Ok(files) if !files.is_empty() => ClipboardContent::Files(files),
-        _ => ClipboardContent::Empty,
+    // Match the direct clipboard upload: a file offer may also be readable as text
+    // (for example text/uri-list on Wayland). Prefer the actual file list.
+    files_or_text(clipboard.get().file_list().ok(), || clipboard.get_text().ok())
+}
+
+fn files_or_text(files: Option<Vec<PathBuf>>, read_text: impl FnOnce() -> Option<String>) -> ClipboardContent {
+    match files {
+        Some(files) if !files.is_empty() => ClipboardContent::Files(files),
+        _ => match read_text().filter(|text| !text.is_empty()) {
+            Some(text) => ClipboardContent::Text(text),
+            None => ClipboardContent::Empty,
+        },
     }
 }
 
@@ -2107,6 +2113,33 @@ impl Render for PromptDialog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clipboard_upload_prefers_file_list_to_text() {
+        let files = vec![PathBuf::from("first video.mp4"), PathBuf::from("second video.mp4")];
+        let content = files_or_text(Some(files.clone()), || panic!("text must not be read when files are offered"));
+        assert!(matches!(content, ClipboardContent::Files(paths) if paths == files));
+    }
+
+    #[test]
+    fn clipboard_upload_falls_back_to_text_without_files() {
+        for files in [None, Some(Vec::new())] {
+            let content = files_or_text(files, || Some("  plain text\n".into()));
+            assert!(matches!(content, ClipboardContent::Text(text) if text == "  plain text\n"));
+        }
+    }
+
+    #[test]
+    fn clipboard_upload_does_not_treat_plain_paths_as_file_offers() {
+        let content = files_or_text(None, || Some("/tmp/example.mp4".into()));
+        assert!(matches!(content, ClipboardContent::Text(text) if text == "/tmp/example.mp4"));
+    }
+
+    #[test]
+    fn clipboard_upload_is_empty_without_files_or_text() {
+        assert!(matches!(files_or_text(None, || None), ClipboardContent::Empty));
+        assert!(matches!(files_or_text(Some(Vec::new()), || Some(String::new())), ClipboardContent::Empty));
+    }
 
     #[test]
     fn url_dialogs_start_with_a_valid_clipboard_url_only() {
