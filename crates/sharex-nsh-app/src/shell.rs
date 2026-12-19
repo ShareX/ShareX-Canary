@@ -35,6 +35,7 @@ pub(crate) fn shell(store: AppStore) -> impl IntoElement {
     view()
         .flex_1()
         .flex_col()
+        .relative()
         .bg(move || t.bg_main())
         .on_file_drag_enter(move |e: &FileDragEvent| {
             let kind = if !e.uris.is_empty() {

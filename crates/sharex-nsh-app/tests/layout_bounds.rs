@@ -74,3 +74,28 @@ fn task_and_app_settings_keep_widgets_inside_960x620_viewport() {
         );
     }
 }
+
+#[test]
+fn about_window_preview_restart_effect_triggers_full_window_overlay() {
+    let mut app = start_at(960.0, 620.0);
+    app.press("role:button[About...]").unwrap();
+    app.wait_for(tr(m::AboutWindow_PreviewUpdateEffect)).unwrap();
+
+    let btn_sel = format!("role:button[{}]", tr(m::AboutWindow_PreviewUpdateEffect));
+    let btn = app
+        .screen()
+        .layout(&btn_sel)
+        .unwrap()
+        .expect("Preview restart effect button should have layout")
+        .bounds;
+    assert!(
+        btn.size.width.0 > 40.0 && btn.size.height.0 > 16.0,
+        "Preview restart effect button has collapsed bounds: {btn:?}"
+    );
+    assert!(
+        btn.origin.y.0 + btn.size.height.0 <= 460.0,
+        "Preview restart effect button clipped below 460px About dialog: {btn:?}"
+    );
+    app.press(&btn_sel).unwrap();
+    app.wait_for(tr(m::AboutWindow_PreviewUpdateEffect)).unwrap();
+}

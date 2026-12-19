@@ -97,25 +97,32 @@ pub(crate) fn play_restart_sweep(
 /// Renders the animated Optical Aperture & Prism Shutter overlay on top of `MainWindow`.
 pub(crate) fn restart_fx_overlay(store: AppStore) -> impl IntoElement {
     let t = store.theme;
+    let viewport = signal((960.0_f32, 620.0_f32));
     view()
         .absolute()
         .inset_0()
+        .on_layout(move |b: &Bounds<Points>| {
+            let w = b.size.width.0.max(320.0);
+            let h = b.size.height.0.max(240.0);
+            viewport.set((w, h));
+        })
         .on_press(move || {
             store.restart_fx_active.set(false);
             store.restart_fx_frame.set(None);
         })
-        .child(when(
-            move || store.restart_fx_frame.with(Option::is_some),
-            move || {
-                image(move || {
-                    store
-                        .restart_fx_frame
-                        .with(|f| f.as_ref().map(|x| x.image.clone()))
-                        .unwrap_or_else(|| ImageSrc::rgba(1, 1, vec![0, 0, 0, 0]))
-                })
-                .size_full()
-            },
-        ))
+        .child(
+            canvas(move || {
+                let (vw, vh) = viewport.get();
+                let mut painter = Painter::new();
+                if let Some(frame) = store.restart_fx_frame.get() {
+                    let full = bounds(point(px(0.0), px(0.0)), size(px(vw), px(vh)));
+                    painter = painter.draw_image_part_src(&frame.image, None, full);
+                }
+                painter.finish()
+            })
+            .absolute()
+            .inset_0(),
+        )
         .child(when(
             move || {
                 store
