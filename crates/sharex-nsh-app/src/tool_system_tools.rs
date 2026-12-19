@@ -1217,86 +1217,10 @@ pub(crate) fn monitor_test_window(store: AppStore) -> impl IntoElement {
 // 4. Display Diagnostics (`display_diagnostics_window.rs`, 12 labels)
 // =============================================================================
 
-#[derive(Clone, PartialEq)]
-struct DiagMonitor {
-    name: String,
-    x: i32,
-    y: i32,
-    width: i32,
-    height: i32,
-    primary: bool,
-}
-
-#[derive(Clone, PartialEq)]
-struct DiagReport {
-    monitors: Vec<DiagMonitor>,
-    text: String,
-}
-
-fn build_display_diagnostics(store: AppStore) -> DiagReport {
-    let generated = chrono::Local::now().format("%Y-%m-%d %H:%M:%S %:z").to_string();
-    let mut monitors = Vec::new();
-    #[cfg(target_os = "linux")]
-    if !headless() {
-        if let Ok(out) = std::process::Command::new("xrandr").arg("--query").output() {
-            let stdout = String::from_utf8_lossy(&out.stdout);
-            for line in stdout.lines() {
-                if line.contains(" connected") {
-                    let parts: Vec<&str> = line.split_whitespace().collect();
-                    let name = parts.first().copied().unwrap_or("Monitor").to_owned();
-                    let primary = parts.iter().any(|&p| p == "primary");
-                    for tok in &parts {
-                        if let Some((wh, xy)) = tok.split_once('+')
-                            && let Some((w, h)) = wh.split_once('x')
-                            && let Some((x, y)) = xy.split_once('+')
-                            && let (Ok(w), Ok(h), Ok(x), Ok(y)) =
-                                (w.parse::<i32>(), h.parse::<i32>(), x.parse::<i32>(), y.parse::<i32>())
-                        {
-                            monitors.push(DiagMonitor { name: name.clone(), x, y, width: w, height: h, primary });
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-    }
-    if monitors.is_empty() {
-        monitors.push(DiagMonitor {
-            name: "Primary".to_owned(),
-            x: 0,
-            y: 0,
-            width: 1920,
-            height: 1080,
-            primary: true,
-        });
-    }
-
-    let mut lines = vec![
-        "ShareX Canary (NSH) Diagnostics".to_owned(),
-        format!("Generated: {generated}"),
-        format!("OS: {} ({})", std::env::consts::OS, std::env::consts::ARCH),
-        format!("Monitors: {}", monitors.len()),
-    ];
-    for (idx, mon) in monitors.iter().enumerate() {
-        lines.push(format!(
-            "  [{}] {} {}x{} at ({}, {}){}",
-            idx + 1,
-            mon.name,
-            mon.width,
-            mon.height,
-            mon.x,
-            mon.y,
-            if mon.primary { " [Primary]" } else { "" }
-        ));
-    }
-    lines.push(format!("Recent tasks: {}", store.entries.with_untracked(|t| t.len())));
-    DiagReport { monitors, text: lines.join("\n") }
-}
-
 pub(crate) fn display_diagnostics_window(store: AppStore) -> impl IntoElement {
     let t = store.theme;
     let hub = store.tools;
-    let report = signal(build_display_diagnostics(store));
+    let report = signal(crate::debug_menu::collect_display_diagnostics(headless()));
     let status = signal(String::new());
 
     tool_window(
@@ -1310,67 +1234,75 @@ pub(crate) fn display_diagnostics_window(store: AppStore) -> impl IntoElement {
         || {},
         move || {
             let _ = hub.display_diagnostics_rev.get();
+            report.set(crate::debug_menu::collect_display_diagnostics(headless()));
+            status.set(String::new());
+
+            nsh_core::element::on_key("escape", move |_| {
+                hub.display_diagnostics_open.set(false);
+            });
+
             let toolbar = view()
                 .flex_row()
                 .items_center()
-                .justify_between()
                 .gap_2()
-                .child(
-                    view()
-                        .flex_row()
-                        .gap_2()
-                        .child(tool_btn(
-                            t,
-                            Some(i::COPY),
-                            tr(m::DisplayDiagnosticsWindow_CopyToClipboard),
-                            ActionVariant::Primary,
-                            || true,
-                            move || {
-                                let txt = report.with_untracked(|r| r.text.clone());
-                                match copy_text_to_clipboard(txt) {
-                                    Ok(()) => status.set(tr(m::DisplayDiagnosticsWindow_Copied).to_owned()),
-                                    Err(e) => status.set(e),
-                                }
+                .child(tool_btn(
+                    t,
+                    Some(i::CLIPBOARD_COPY),
+                    tr(m::DisplayDiagnosticsWindow_CopyToClipboard),
+                    ActionVariant::Primary,
+                    || true,
+                    move || {
+                        let txt = report.with_untracked(|r| r.text.clone());
+                        if txt.is_empty() {
+                            return;
+                        }
+                        match copy_text_to_clipboard(txt) {
+                            Ok(()) => status.set(tr(m::DisplayDiagnosticsWindow_Copied).to_owned()),
+                            Err(e) => status.set(e),
+                        }
+                    },
+                ))
+                .child(tool_btn(
+                    t,
+                    Some(i::SAVE_AS),
+                    tr(m::DisplayDiagnosticsWindow_SaveAs),
+                    ActionVariant::Secondary,
+                    || true,
+                    move || {
+                        let txt = report.with_untracked(|r| r.text.clone());
+                        if txt.is_empty() {
+                            return;
+                        }
+                        let name = format!(
+                            "ShareX-DisplayDiagnostics-{}.txt",
+                            chrono::Local::now().format("%Y%m%d-%H%M%S")
+                        );
+                        pick_save_file(
+                            name,
+                            vec![FileFilter::new(tr(m::DisplayDiagnosticsWindow_TextFile), ["txt"])],
+                            move |p| match crate::debug_menu::write_diagnostics_report(p, &txt) {
+                                Ok(saved) => status.set(fmt_one(
+                                    m::DisplayDiagnosticsWindow_Saved0,
+                                    &saved.display().to_string(),
+                                )),
+                                Err(e) => status.set(e.to_string()),
                             },
-                        ))
-                        .child(tool_btn(
-                            t,
-                            Some(i::SAVE),
-                            tr(m::DisplayDiagnosticsWindow_SaveAs),
-                            ActionVariant::Secondary,
-                            || true,
-                            move || {
-                                let txt = report.with_untracked(|r| r.text.clone());
-                                let name = format!(
-                                    "ShareX-DisplayDiagnostics-{}.txt",
-                                    chrono::Local::now().format("%Y%m%d-%H%M%S")
-                                );
-                                pick_save_file(
-                                    name,
-                                    vec![FileFilter::new(tr(m::DisplayDiagnosticsWindow_TextFile), ["txt"])],
-                                    move |p| match std::fs::write(&p, &txt) {
-                                        Ok(()) => status.set(fmt_one(
-                                            m::DisplayDiagnosticsWindow_Saved0,
-                                            &p.display().to_string(),
-                                        )),
-                                        Err(e) => status.set(e.to_string()),
-                                    },
-                                );
-                            },
-                        ))
-                        .child(tool_btn(
-                            t,
-                            Some(i::REFRESH),
-                            tr(m::DisplayDiagnosticsWindow_Refresh),
-                            ActionVariant::Secondary,
-                            || true,
-                            move || {
-                                report.set(build_display_diagnostics(store));
-                                status.set(String::new());
-                            },
-                        )),
-                )
-                .child(caption(t, move || status.get()));
+                        );
+                    },
+                ))
+                .child(view().flex_1())
+                .child(caption(t, move || status.get()))
+                .child(tool_btn(
+                    t,
+                    Some(i::REFRESH),
+                    tr(m::DisplayDiagnosticsWindow_Refresh),
+                    ActionVariant::Secondary,
+                    || true,
+                    move || {
+                        report.set(crate::debug_menu::collect_display_diagnostics(headless()));
+                        status.set(String::new());
+                    },
+                ));
 
             let layout_canvas = canvas(move || {
                 let rep = report.get();
@@ -1379,10 +1311,10 @@ pub(crate) fn display_diagnostics_window(store: AppStore) -> impl IntoElement {
                 let ch = 170.0_f32;
                 p = p.fill_color(t.bg_panel()).fill_rect(0.0, 0.0, cw, ch);
                 if !rep.monitors.is_empty() {
-                    let min_x = rep.monitors.iter().map(|m| m.x).min().unwrap_or(0);
-                    let min_y = rep.monitors.iter().map(|m| m.y).min().unwrap_or(0);
-                    let max_x = rep.monitors.iter().map(|m| m.x + m.width).max().unwrap_or(1920);
-                    let max_y = rep.monitors.iter().map(|m| m.y + m.height).max().unwrap_or(1080);
+                    let min_x = rep.monitors.iter().map(|m| m.bounds.x).min().unwrap_or(0);
+                    let min_y = rep.monitors.iter().map(|m| m.bounds.y).min().unwrap_or(0);
+                    let max_x = rep.monitors.iter().map(|m| m.bounds.right()).max().unwrap_or(1920);
+                    let max_y = rep.monitors.iter().map(|m| m.bounds.bottom()).max().unwrap_or(1080);
                     let span_w = (max_x - min_x).max(1) as f32;
                     let span_h = (max_y - min_y).max(1) as f32;
                     let pad = 16.0_f32;
@@ -1390,10 +1322,10 @@ pub(crate) fn display_diagnostics_window(store: AppStore) -> impl IntoElement {
                     let ox = (cw - span_w * scale) * 0.5;
                     let oy = (ch - span_h * scale) * 0.5;
                     for mon in &rep.monitors {
-                        let rx = ox + (mon.x - min_x) as f32 * scale;
-                        let ry = oy + (mon.y - min_y) as f32 * scale;
-                        let rw = (mon.width as f32 * scale).max(20.0);
-                        let rh = (mon.height as f32 * scale).max(16.0);
+                        let rx = ox + (mon.bounds.x - min_x) as f32 * scale;
+                        let ry = oy + (mon.bounds.y - min_y) as f32 * scale;
+                        let rw = (mon.bounds.width as f32 * scale).max(20.0);
+                        let rh = (mon.bounds.height as f32 * scale).max(16.0);
                         let fill = if mon.primary { t.accent() } else { t.control_bg() };
                         p = p
                             .fill_color(fill)
@@ -1401,18 +1333,35 @@ pub(crate) fn display_diagnostics_window(store: AppStore) -> impl IntoElement {
                             .stroke_color(t.border())
                             .line_width(1.5)
                             .stroke_rect(bounds(point(px(rx), px(ry)), size(px(rw), px(rh))));
-                        // Reserved taskbar bar at bottom edge of primary monitor preview.
-                        let bar_h = (rh * 0.08).clamp(3.0, 10.0);
-                        p = p
-                            .fill_color(t.bg_toolbar())
-                            .fill_rect(rx + 1.0, ry + rh - bar_h, rw - 2.0, bar_h);
+                        // Draw reserved strips only where working_area differs from bounds.
+                        let top_res = (mon.working_area.y - mon.bounds.y).max(0) as f32 * scale;
+                        if top_res >= 1.0 {
+                            let h = top_res.max(4.0).min(rh);
+                            p = p.fill_color(t.bg_toolbar()).fill_rect(rx + 1.0, ry + 1.0, (rw - 2.0).max(0.0), h);
+                        }
+                        let bot_res = (mon.bounds.bottom() - mon.working_area.bottom()).max(0) as f32 * scale;
+                        if bot_res >= 1.0 {
+                            let h = bot_res.max(4.0).min(rh);
+                            p = p.fill_color(t.bg_toolbar()).fill_rect(rx + 1.0, ry + rh - h - 1.0, (rw - 2.0).max(0.0), h);
+                        }
+                        let left_res = (mon.working_area.x - mon.bounds.x).max(0) as f32 * scale;
+                        if left_res >= 1.0 {
+                            let w = left_res.max(4.0).min(rw);
+                            p = p.fill_color(t.bg_toolbar()).fill_rect(rx + 1.0, ry + 1.0, w, (rh - 2.0).max(0.0));
+                        }
+                        let right_res = (mon.bounds.right() - mon.working_area.right()).max(0) as f32 * scale;
+                        if right_res >= 1.0 {
+                            let w = right_res.max(4.0).min(rw);
+                            p = p.fill_color(t.bg_toolbar()).fill_rect(rx + rw - w - 1.0, ry + 1.0, w, (rh - 2.0).max(0.0));
+                        }
                     }
-                    // Cursor indicator at primary center.
-                    let cx = cw * 0.5;
-                    let cy = ch * 0.5;
-                    p = p
-                        .fill_color(Rgba8 { r: 231, g: 72, b: 86, a: 255 }.to_hsla())
-                        .fill_rect(cx - 3.0, cy - 3.0, 6.0, 6.0);
+                    if let Some((mx, my)) = rep.cursor {
+                        let cx = ox + (mx - min_x) as f32 * scale;
+                        let cy = oy + (my - min_y) as f32 * scale;
+                        p = p
+                            .fill_color(Rgba8 { r: 231, g: 72, b: 86, a: 255 }.to_hsla())
+                            .fill_rect(cx - 3.0, cy - 3.0, 6.0, 6.0);
+                    }
                 }
                 p
             })
@@ -1459,19 +1408,31 @@ pub(crate) fn display_diagnostics_window(store: AppStore) -> impl IntoElement {
                 .p_4()
                 .gap_3()
                 .child(toolbar)
-                .child(caption(t, tr(m::DisplayDiagnosticsWindow_Description)))
                 .child(
                     card(t)
                         .gap_2()
                         .child(panel_heading(t, tr(m::DisplayDiagnosticsWindow_DisplayLayout)))
+                        .child(caption(t, tr(m::DisplayDiagnosticsWindow_Description)))
                         .child(layout_canvas)
                         .child(legend),
                 )
                 .child(
-                    card(t).flex_1().child(
+                    card(t).flex_1().min_h(px(0.0)).child(
                         scroll()
                             .flex_1()
-                            .child(body_text(t, move || report.with(|r| r.text.clone()))),
+                            .child(
+                                nsh_base::input()
+                                    .multiline(true)
+                                    .readonly(true)
+                                    .value(move || report.with(|r| r.text.clone()))
+                                    .flex_1()
+                                    .p_2()
+                                    .rounded(px(4.0))
+                                    .bg(move || t.control_bg())
+                                    .border_1()
+                                    .border_color(move || t.control_border())
+                                    .text_color(move || t.text()),
+                            ),
                     ),
                 )
                 .into_element()
