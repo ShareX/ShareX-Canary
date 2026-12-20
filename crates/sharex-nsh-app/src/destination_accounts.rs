@@ -28,7 +28,8 @@ use crate::{
     destination_pages::{self as pages, Step},
     oauth_listener_window::OAuthListenerState,
     settings_task::{hint_text, text_box},
-    store_settings::{LocalSlot, headless, job_proxy, save_uploaders},
+    store::AppStore,
+    store_settings::{LocalSlot, headless, job_proxy},
 };
 
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(180);
@@ -188,6 +189,7 @@ pub(crate) struct MegaTreeState {
 /// Reactive Destination Settings UI state shared across `destination_settings`, `destination_accounts`, and `destination_providers`.
 #[derive(Clone, Copy)]
 pub(crate) struct DestUi {
+    store: AppStore,
     pub config: LocalSlot<UploadersConfig>,
     pub fields: Signal<HashMap<(&'static str, &'static str), String>>,
     pub status: Signal<HashMap<&'static str, (String, Option<bool>)>>,
@@ -202,8 +204,9 @@ pub(crate) struct DestUi {
 }
 
 impl DestUi {
-    pub(crate) fn new(initial: UploadersConfig) -> Self {
+    pub(crate) fn new(store: AppStore, initial: UploadersConfig) -> Self {
         Self {
+            store,
             config: LocalSlot::new(initial),
             fields: signal(HashMap::new()),
             status: signal(HashMap::new()),
@@ -225,7 +228,7 @@ impl DestUi {
             snap = Some(cfg.clone());
         });
         if let Some(cfg) = snap {
-            save_uploaders(&cfg);
+            self.store.save_destination_uploaders(cfg);
         }
     }
 

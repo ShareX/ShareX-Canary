@@ -106,14 +106,41 @@ fn opens_image_resizer_and_system_video_tools() {
 
 #[test]
 fn destinations_show_display_names_and_store_the_pick() {
-    let mut app = start();
+    use sharex_l10n::{main as m, tr};
+
+    let mut app = start_wide();
+    let image_header = |name| tr(m::TaskSettingsForm_UpdateUploaderMenuNames_Image_uploader___0_)
+        .replace("{0}", name);
+    let not_configured = tr(m::HotkeySettingsWindow_NotConfigured);
+
     app.press("role:button[Destinations]").unwrap();
-    app.wait_for("Text uploader: Pastebin").unwrap();
-    app.press("role:button[Text uploader: Pastebin]").unwrap();
-    // Display names, not enum names ("Gist", "Paste_ee").
-    app.wait_for("Paste.ee").unwrap();
-    app.press("role:button[GitHub Gist]").unwrap();
-    app.wait_for("Text uploader: GitHub Gist").unwrap();
+    app.press(&format!("role:button[{}]", image_header(not_configured))).unwrap();
+    let add = tr(m::DestinationWorkspace_AddDestination);
+    assert!(!app.shows("role:button[Imgur]"));
+    assert!(!app.shows("role:button[File uploader]"));
+    app.press(&format!("role:button[{add}]")).unwrap();
+    app.wait_for(tr(m::DestinationWorkspace_EmptyTitle)).unwrap();
+
+    app.press(&format!("role:button[{add}]")).unwrap();
+    app.wait_for(tr(m::DestinationCatalog_Title)).unwrap();
+    app.type_text(&format!("text:{}", tr(m::DestinationCatalog_SearchPlaceholder)), "Amazon S3").unwrap();
+    app.press(&format!("role:button[{}]", tr(m::DestinationCatalog_Add))).unwrap();
+    app.wait_for(tr(m::DestinationWorkspace_AssignedFileTypes)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::DestinationRoutesWindow_Duplicate))).unwrap();
+    app.wait_for("Amazon S3 (copy)").unwrap();
+
+    app.press("role:button[Destinations]").unwrap();
+    app.wait_for(&image_header(not_configured)).unwrap();
+    assert!(!app.shows("role:button[Imgur]"));
+    assert!(!app.shows("role:button[File uploader]"));
+    app.press("id:destinations-flyout >> role:button[Amazon S3 (copy)]").unwrap();
+    app.wait_for(&image_header("Amazon S3 (copy)")).unwrap();
+    app.press("id:destinations-flyout >> role:button[Amazon S3]").unwrap();
+    app.wait_for(&image_header("Amazon S3")).unwrap();
+
+    app.press(&format!("id:destinations-flyout >> role:button[{}]", tr(m::MainMenuBuilder_DestinationSettings))).unwrap();
+    app.press("role:button[Destinations]").unwrap();
+    app.wait_for(&image_header("Amazon S3")).unwrap();
 }
 
 #[test]

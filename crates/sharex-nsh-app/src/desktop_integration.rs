@@ -13,7 +13,6 @@ use nsh_core::{
 };
 use sharex_core::{
     AfterCaptureTasks, AfterUploadTasks, HotkeyInfo, HotkeyType,
-    destinations_menu::{DestinationMenuItem, DestinationSectionKind, destinations_menu_model},
     settings::HotkeySettings,
     text::{after_capture_task_description, after_upload_task_description},
 };
@@ -21,7 +20,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use sharex_l10n::{main as m, tr};
 
-use crate::shell::{static_name, tool_categories};
+use crate::destinations_menu::{menu_sections, pick_menu_destination};
+use crate::shell::tool_categories;
 use crate::store::{AppStore, MainView};
 
 /// Decodes and caches the embedded ShareX Rust × NSH app icon as an [`ImageSrc`].
@@ -601,50 +601,34 @@ fn tray_after_upload_menu(store: AppStore) -> Vec<MenuItem> {
 }
 
 fn tray_destinations_menu(store: AppStore) -> Vec<MenuItem> {
-    let model = destinations_menu_model(&store.destination_task());
-    let mut items: Vec<MenuItem> = model
-        .sections
+    let mut items: Vec<MenuItem> = menu_sections(store)
         .into_iter()
         .map(|section| {
             let kind = section.kind;
-            let entries = section
+            let mut entries: Vec<_> = section
                 .items
                 .into_iter()
-                .map(|item| tray_destination_item(store, kind, item))
-                .collect::<Vec<_>>();
+                .map(|item| {
+                    MenuItem::new(item.label)
+                        .checked(item.selected)
+                        .on_select(move || pick_menu_destination(store, kind, &item.value))
+                })
+                .collect();
+            if entries.is_empty() {
+                entries.push(tray_destination_settings(store));
+            }
             MenuItem::submenu(section.header, entries)
         })
         .collect();
     items.push(MenuItem::separator());
-    items.push(MenuItem::new(model.settings_item).on_select(move || {
-        open_main_view(store, MainView::DestinationSettings);
-    }));
+    items.push(tray_destination_settings(store));
     items
 }
 
-fn tray_destination_item(
-    store: AppStore,
-    kind: DestinationSectionKind,
-    item: DestinationMenuItem,
-) -> MenuItem {
-    if item.children.is_empty() {
-        let value = static_name(kind, false, &item.value);
-        MenuItem::new(item.label)
-            .checked(item.selected)
-            .on_select(move || store.pick_destination(kind, value, false))
-    } else {
-        let children = item
-            .children
-            .into_iter()
-            .map(|child| {
-                let value = static_name(kind, true, &child.value);
-                MenuItem::new(child.label)
-                    .checked(child.selected)
-                    .on_select(move || store.pick_destination(kind, value, true))
-            })
-            .collect::<Vec<_>>();
-        MenuItem::submenu(item.label, children)
-    }
+fn tray_destination_settings(store: AppStore) -> MenuItem {
+    MenuItem::new(tr(m::MainMenuBuilder_DestinationSettings)).on_select(move || {
+        open_main_view(store, MainView::DestinationSettings);
+    })
 }
 
 #[cfg(test)]
@@ -726,6 +710,61 @@ mod tests {
             format!("[{}] {}", first.hotkey_info.display(), first.task_settings.display_name())
         );
         assert!(lines[0].starts_with('['));
+    }
+
+    #[test]
+    fn tray_destinations_reacts_to_routes_and_configured_shorteners() {
+        use sharex_core::destinations_menu::DestinationSectionKind;
+        use sharex_uploaders::{DestinationInstance, PremadeFileType};
+
+        #[component]
+        fn TrayDestinationsProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            view()
+                .child(nsh_base::button().child(text("Configure destinations")).on_press(move || {
+                    store.route_store.with(|routes| routes.update(|table| {
+                        table.instances.push(DestinationInstance {
+                            id: "archive".into(),
+                            name: "Team archive".into(),
+                            uploader: "AmazonS3".into(),
+                            settings: Default::default(),
+                            accepts: vec![PremadeFileType::Images, PremadeFileType::OtherFiles],
+                            secret_ref: None,
+                        });
+                        Ok(())
+                    })).unwrap();
+                    store.pick_route_destination(DestinationSectionKind::File, "archive");
+                    let mut config = store.destination_uploaders();
+                    config.yourls_api_url = "https://example.com/yourls-api.php".into();
+                    store.save_destination_uploaders(config);
+                    store.pick_destination(DestinationSectionKind::UrlShortener, "YOURLS", false);
+                }))
+                .child(text(move || {
+                    let menu = format!("{:?}", tray_destinations_menu(store));
+                    let settings = tr(m::MainMenuBuilder_DestinationSettings);
+                    let header = tr(m::TaskSettingsForm_UpdateUploaderMenuNames_Image_uploader___0_)
+                        .replace("{0}", "Team archive");
+                    if menu.contains("Imgur") || menu.contains("bit.ly") {
+                        "unexpected legacy entries"
+                    } else if menu.matches(settings).count() == 5 {
+                        "four empty sections link to settings"
+                    } else if menu.contains(&header) && menu.contains("yourls.org")
+                        && menu.matches(settings).count() == 2
+                    {
+                        "tray destinations updated"
+                    } else {
+                        "unexpected menu structure"
+                    }
+                }))
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<TrayDestinationsProbe>(),
+        )).unwrap();
+        app.wait_for("four empty sections link to settings").unwrap();
+        app.press("role:button[Configure destinations]").unwrap();
+        app.wait_for("tray destinations updated").unwrap();
     }
 
     #[test]

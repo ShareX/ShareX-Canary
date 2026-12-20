@@ -26,7 +26,7 @@ use sharex_uploaders::{
     instance_oauth::{self, SignedIn},
     instances::{self, FileTypeRef, MigrationReport, PremadeFileType, migrate_from_legacy},
     routes::{
-        CUSTOM_TARGET_PREFIX, FileTypeRouteTable, INSTANCE_TARGET_PREFIX, RouteOutcome, RouteSource, RouteStore, RouteTarget,
+        CUSTOM_TARGET_PREFIX, FileTypeRouteTable, INSTANCE_TARGET_PREFIX, RouteOutcome, RouteSource, RouteTarget,
         normalize_extension, resolve_upload_route_for_task,
     },
 };
@@ -43,7 +43,7 @@ use crate::{
     settings_task::text_box,
     store::{AppStore, MainView},
     store_settings::{
-        LocalSlot, config_dir, headless, known_hosts_path, load_app_config, load_uploaders, open_route_store, secret_store,
+        LocalSlot, config_dir, headless, known_hosts_path, load_app_config, secret_store,
     },
 };
 
@@ -352,7 +352,7 @@ impl FormEditorState {
 
 #[derive(Clone, Copy)]
 pub(crate) struct RoutesUi {
-    pub(crate) route_store: LocalSlot<Arc<RouteStore>>,
+    store: AppStore,
     pub(crate) table: LocalSlot<FileTypeRouteTable>,
     pub(crate) uploaders: LocalSlot<UploadersConfig>,
     pub(crate) status: Signal<(StatusKind, String)>,
@@ -385,15 +385,14 @@ pub(crate) struct RoutesUi {
 }
 
 impl RoutesUi {
-    pub(crate) fn new() -> Self {
-        let store = open_route_store();
-        let initial_tb = store.snapshot();
+    pub(crate) fn new(store: AppStore) -> Self {
+        let initial_tb = store.routes_snapshot();
         let kinds = build_uploader_kind_options();
         let first_id = initial_tb.instances.first().map(|i| i.id.clone());
         let ui = Self {
-            route_store: LocalSlot::new(store),
+            store,
             table: LocalSlot::new(initial_tb),
-            uploaders: LocalSlot::new(load_uploaders()),
+            uploaders: LocalSlot::new(store.destination_uploaders()),
             status: signal((StatusKind::Info, tr(m::DestinationRoutesWindow_StatusIntro).to_owned())),
             selected_id: signal(None),
             json_view: signal(false),
@@ -429,24 +428,28 @@ impl RoutesUi {
     }
 
     pub(crate) fn refresh_table(&self) {
-        let snap = self.route_store.with_untracked(|rs| rs.snapshot());
+        let snap = self.store.route_store.with(|rs| rs.snapshot());
         self.table.set(snap);
     }
 
     /// Reloads the route table from the underlying store and reconciles `selected_id`
     /// so external edits (such as closing the `Edit routes...` modal) stay in sync.
     pub(crate) fn reload_from_store(&self) {
-        let snap = self.route_store.with_untracked(|rs| rs.snapshot());
+        let snap = self.store.route_store.with(|rs| rs.snapshot());
         let next_id = reconcile_selected_instance(&snap, self.selected_id.get_untracked().as_deref());
         self.load_instance(next_id);
     }
 
     pub(crate) fn update_routes<R>(&self, f: impl FnOnce(&mut FileTypeRouteTable) -> Result<R, String>) -> Result<R, String> {
-        self.route_store.with_untracked(|rs| rs.update(f))
+        let result = self.store.route_store.with(|rs| rs.update(f));
+        if result.is_ok() {
+            self.store.bump_routes();
+        }
+        result
     }
 
     pub(crate) fn load_instance(&self, id_opt: Option<String>) {
-        let tb = self.route_store.with_untracked(|rs| rs.snapshot());
+        let tb = self.store.route_store.with(|rs| rs.snapshot());
         self.table.set(tb.clone());
         self.selected_id.set(id_opt.clone());
         self.ftp_result.set(None);
@@ -482,7 +485,7 @@ impl RoutesUi {
 
     fn commit_instance_settings(&self, parsed: Value) -> bool {
         let Some(id) = self.selected_id.get_untracked() else { return false };
-        let uploader = self.route_store.with_untracked(|rs| rs.snapshot().instance_by_id(&id).map(|i| i.uploader.clone()));
+        let uploader = self.store.route_store.with(|rs| rs.snapshot().instance_by_id(&id).map(|i| i.uploader.clone()));
         if let Some(uploader) = uploader
             && let Err(e) = instances::validate_instance_settings(&uploader, &parsed)
         {
@@ -1061,7 +1064,7 @@ pub(crate) fn instance_detail_view(t: ShareXTheme, store: Option<AppStore>, ui: 
                 on_test: Arc::new(move || {
                     let Some(f) = ui.form_state.get_untracked() else { return };
                     let Ok(edited) = f.edited_settings() else { return };
-                    let Some(stored) = ui.route_store.with_untracked(|rs| rs.snapshot().instance_by_id(&id_t).cloned()) else {
+                    let Some(stored) = ui.store.route_store.with(|rs| rs.snapshot().instance_by_id(&id_t).cloned()) else {
                         return;
                     };
                     let base = ui.uploaders.get_untracked();
@@ -1194,7 +1197,7 @@ pub(crate) fn instance_detail_view(t: ShareXTheme, store: Option<AppStore>, ui: 
                 Ok(fill(m::DestinationRoutesWindow_RemovedInstance, &[&name]))
             }) {
                 Ok(msg) => {
-                    let next_id = ui.route_store.with_untracked(|rs| rs.snapshot().instances.first().map(|i| i.id.clone()));
+                    let next_id = ui.store.route_store.with(|rs| rs.snapshot().instances.first().map(|i| i.id.clone()));
                     ui.load_instance(next_id);
                     ui.status.set((StatusKind::Success, msg));
                 }
@@ -1852,7 +1855,7 @@ pub(crate) fn extensions_tab_view(t: ShareXTheme, store: AppStore, ui: RoutesUi)
                         ui.status.set((StatusKind::Error, tr(m::DestinationRoutesWindow_SelectTarget).into()));
                         return;
                     }
-                    let tb = ui.route_store.with_untracked(|rs| rs.snapshot());
+                    let tb = ui.store.route_store.with(|rs| rs.snapshot());
                     let up = ui.uploaders.get_untracked();
                     let target = match RouteTarget::resolve_with_table(&key, &up, &tb) {
                         Ok(t) => t,
@@ -1862,7 +1865,7 @@ pub(crate) fn extensions_tab_view(t: ShareXTheme, store: AppStore, ui: RoutesUi)
                         }
                     };
                     for ext in &exts {
-                        if let Err(e) = ui.route_store.with_untracked(|rs| rs.set_route(ext, &target)) {
+                        if let Err(e) = ui.update_routes(|table| table.set(ext, &target).map_err(|e| e.to_string())) {
                             ui.status.set((StatusKind::Error, e));
                             return;
                         }
@@ -1957,7 +1960,7 @@ pub(crate) fn extensions_tab_view(t: ShareXTheme, store: AppStore, ui: RoutesUi)
                                 ui.status.set((StatusKind::Info, fill(m::DestinationRoutesWindow_LoadedExtension, &[&ext_edit])));
                             }))
                             .child(action_button(t, tr(m::AccessibleName_Remove), ActionVariant::Ghost, move || {
-                                match ui.route_store.with_untracked(|rs| rs.remove_route(&ext_rem)) {
+                                match ui.update_routes(|table| Ok(table.remove(&ext_rem))) {
                                     Ok(true) => {
                                         ui.refresh_table();
                                         ui.status.set((StatusKind::Success, fill(m::DestinationRoutesWindow_RemovedExtensionRoute, &[&ext_rem])));
@@ -2061,7 +2064,7 @@ pub(crate) fn migration_tab_view(t: ShareXTheme, store: AppStore, tab: Signal<us
                     ui.migration_preview.set(Some(res.report));
                 }))
                 .child(action_button(t, tr(m::DestinationRoutesWindow_ApplyMigration), ActionVariant::Primary, move || {
-                    let unmigrated = ui.route_store.with_untracked(|rs| instances::check_table_is_unmigrated(&rs.snapshot()));
+                    let unmigrated = ui.store.route_store.with(|rs| instances::check_table_is_unmigrated(&rs.snapshot()));
                     if let Err(e) = unmigrated {
                         let cfg = load_app_config();
                         let mut hk_cfg = sharex_core::settings::HotkeysConfig {
@@ -2070,7 +2073,7 @@ pub(crate) fn migration_tab_view(t: ShareXTheme, store: AppStore, tab: Signal<us
                         };
                         let up = ui.uploaders.get_untracked();
                         let preview = migrate_from_legacy(&cfg, &hk_cfg, &up);
-                        let snap = ui.route_store.with_untracked(|rs| rs.snapshot());
+                        let snap = ui.store.route_store.with(|rs| rs.snapshot());
                         let missing = instances::repair_hotkey_overrides(&mut hk_cfg, &preview, &snap).changed;
                         let mut msg = e.to_string();
                         if missing > 0 {
@@ -2094,14 +2097,15 @@ pub(crate) fn migration_tab_view(t: ShareXTheme, store: AppStore, tab: Signal<us
                     let migrated = instances::migrate_from_legacy_with_secrets(&cfg, &hk_cfg, &up, Some(sec.as_ref()));
                     let report = migrated.report.clone();
                     let hk_path = config_dir().map(|d| d.join("HotkeysConfig.json")).unwrap_or_default();
-                    let res = ui.route_store.with_untracked(|rs| {
+                    let res = ui.store.route_store.with(|rs| {
                         instances::apply_migration(rs, false, &hk_path, None, &mut hk_cfg, &migrated, sec.as_ref())
                     });
                     match res {
                         Ok(changed) => {
+                            store.bump_routes();
                             store.hotkeys.set(hk_cfg.hotkeys);
                             ui.migration_preview.set(Some(report.clone()));
-                            let first_id = ui.route_store.with_untracked(|rs| rs.snapshot().instances.first().map(|i| i.id.clone()));
+                            let first_id = ui.store.route_store.with(|rs| rs.snapshot().instances.first().map(|i| i.id.clone()));
                             ui.load_instance(first_id);
                             tab.set(TAB_INSTANCES);
                             ui.status.set((
