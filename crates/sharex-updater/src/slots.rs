@@ -369,7 +369,7 @@ impl SlotStore {
         state.active = pending.slot;
         state.active_version = pending.version;
         // The digest of the new slot comes with it, so that the next start hashes the program of the active
-        // slot again and refuses it when it is not the one that was signed.
+        // slot again and refuses it when it is not the one from the manifest.
         state.active_sha256 = Some(pending.exe_sha256);
         state.active_exe_rel_path = pending.exe_rel_path;
         state.last_seq = state.last_seq.max(pending.seq);
@@ -381,7 +381,7 @@ impl SlotStore {
     ///
     /// This is only for a root that the updater never wrote: the digest of the program that is there is taken
     /// as it is, and every start after that one is checked against it. A slot that the updater staged always
-    /// has the digest of the signed manifest, and this is never called for it.
+    /// has the digest of the manifest, and this is never called for it.
     pub fn remember_active_digest(&self, state: &mut SlotState, digest: Digest) -> Result<()> {
         state.active_sha256 = Some(digest);
         self.save(state)

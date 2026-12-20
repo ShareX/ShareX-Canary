@@ -4,11 +4,11 @@
 //! (pre-releases too when the update channel is Pre-release) for a version newer than this build's.
 //!
 //! When the install may be updated by the app itself, the release is downloaded in the background, checked against
-//! the signed manifest of the release (`sharex-updater`) and put in place: in the slot that is not running, in the
-//! installer of Windows, in the AppImage or in the bundle of macOS. The user is then asked to restart ShareX, and
-//! the new version starts. When the install may not be updated (a Flatpak, a Snap, a program of the system), when
-//! the setting `DisableSelfUpdate` is on, or when anything about the release is not what it must be, nothing is
-//! downloaded and the window only offers the release page (DIFFERENCES.md D024). "Install dev build" is not built.
+//! the release manifest (`sharex-updater`) and put in place: in the slot that is not running, in the installer of
+//! Windows, or in the bundle of macOS. The user is then asked to restart ShareX, and the new version starts. When
+//! the install may not be updated (Linux installs, a program of the system), when the setting `DisableSelfUpdate`
+//! is on, or when anything about the release is not what it must be, nothing is downloaded and the window only
+//! offers the release page (DIFFERENCES.md D024). "Install dev build" is not built.
 //!
 //! The version comparison, the release parsing and the choice of the newest release are pure and tested. The request
 //! goes through the shared http layer of `sharex-uploaders` (so the proxy settings apply) on a background thread with
@@ -27,8 +27,7 @@ use sharex_l10n::{helpers as h, main as m, tr};
 use sharex_ui::scroll_bar::ScrollBarExt;
 use sharex_ui::{content_text, hsla, icon, Theme};
 use sharex_updater::extract::{self, ArchiveFormat, Budget};
-use sharex_updater::keys::ReleaseKey;
-use sharex_updater::manifest::{self, Artifact, ArtifactKind, Channel, Digest, VerifiedManifest};
+use sharex_updater::manifest::{self, Artifact, ArtifactKind, Channel, Digest, ParsedManifest};
 use sharex_updater::mode::InstallMode;
 use sharex_updater::slots::SlotStore;
 use sharex_updater::swap;
@@ -48,19 +47,17 @@ pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The GitHub API the releases come from.
 pub const API_URL: &str = "https://api.github.com";
 const REPOSITORY: &str = "ShareX/ShareX-Canary";
-/// Where the files of a release are: the manifest, the signature of the manifest and the artifacts.
+/// Where the files of a release are: the manifest and the artifacts.
 pub const RELEASE_BASE: &str = "https://github.com/ShareX/ShareX-Canary";
-/// The file of the signed manifest of a release.
+/// The file of the release manifest.
 pub const MANIFEST_FILE: &str = "sharex-release.json";
-/// The file of the signature of the manifest: 64 raw bytes over the exact bytes of the manifest.
-pub const SIGNATURE_FILE: &str = "sharex-release.json.sig";
 /// How long a request of the check may take before it counts as failed.
 const TIMEOUT: Duration = Duration::from_secs(15);
 /// How long the download of a file of a release may take.
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
 /// The most bytes an artifact of a release may have.
 const MAX_ARTIFACT_BYTES: usize = 1024 * 1024 * 1024;
-/// The most bytes the manifest of a release and its signature may have.
+/// The most bytes the manifest of a release may have.
 const MAX_MANIFEST_BYTES: usize = 4 * 1024 * 1024;
 
 /// A version number: `18.0.1`, `v1.2`, `0.2.0-rc.1`. The launcher compares versions with the same type.
@@ -89,7 +86,7 @@ pub fn encode_segment(text: &str) -> String {
     encoded
 }
 
-/// Where the files of a release are: the manifest, the signature of the manifest and the artifacts.
+/// Where the files of a release are: the manifest and the artifacts.
 pub fn release_files_url(base: &str, tag: &str) -> String {
     format!("{}/releases/download/{}/", base.trim_end_matches('/'), encode_segment(tag))
 }
@@ -374,9 +371,7 @@ pub struct Staging<'a> {
     pub current: &'a str,
     /// The install this build runs in.
     pub mode: &'a InstallMode,
-    /// The keys the manifest of the release may be signed with.
-    pub keyring: &'a [ReleaseKey],
-    /// The channel the user follows: a release whose signed manifest says it is a pre-release is staged only for
+    /// The channel the user follows: a release whose manifest says it is a pre-release is staged only for
     /// the people who follow the pre-releases.
     pub channel: Channel,
     /// The time the manifest is read at.
@@ -390,13 +385,21 @@ pub struct Staging<'a> {
 
 /// Downloads the release of the tag and puts it in place, the way the install of this build needs it.
 ///
-/// Everything is checked before anything is written: the manifest has to be signed with a key of this build, has to
-/// be the manifest of this release and has to be newer than what is running, and the bytes of the artifact have to
-/// be the ones the manifest names. When anything of that is not so, the reason is the error and nothing is
-/// downloaded and nothing is written: the version that is running keeps running.
+/// Everything is checked before anything is written: the manifest has to be valid for this product, repo and
+/// release and has to be newer than what is running, and the bytes of the artifact have to be the ones the
+/// manifest names. Platform trust comes from OS code signing on Windows and macOS. When anything is not right,
+/// the reason is the error and nothing is written: the version that is running keeps running.
 pub fn stage_update(staging: &Staging) -> Result<StagedUpdate, String> {
-    let verified = read_manifest(staging)?;
-    let release = &verified.manifest;
+    let parsed = read_manifest(staging)?;
+    let release = &parsed.manifest;
+    // An expired manifest is a warning and not a refusal: a computer with the wrong clock still gets updates.
+    if parsed.expired {
+        log::warn!(
+            "the manifest of {} expired at {}",
+            release.version,
+            parsed.expires_at.map_or_else(String::new, |at| at.to_rfc3339())
+        );
+    }
 
     // The manifest has to be the one of the release that was found.
     let found = Version::parse(&release.version).ok_or_else(|| format!("the manifest holds the version {:?}", release.version))?;
@@ -409,7 +412,6 @@ pub fn stage_update(staging: &Staging) -> Result<StagedUpdate, String> {
     if found <= current {
         return Err(format!("{} is not newer than the running {current}", release.version));
     }
-    // The release page says whether a release is a pre-release, but the page is not signed: the manifest is.
     manifest::check_channel(release, staging.channel).map_err(|error| error.to_string())?;
 
     let kind = artifact_kind(staging.mode).ok_or_else(|| "this install takes no artifact of a release".to_string())?;
@@ -481,11 +483,10 @@ fn artifact_kind(mode: &InstallMode) -> Option<ArtifactKind> {
     }
 }
 
-/// Downloads the manifest of the release and checks the signature over its exact bytes.
-fn read_manifest(staging: &Staging) -> Result<VerifiedManifest, String> {
+/// Downloads and validates the manifest of the release.
+fn read_manifest(staging: &Staging) -> Result<ParsedManifest, String> {
     let bytes = download_file(staging, MANIFEST_FILE, MAX_MANIFEST_BYTES)?;
-    let signature = download_file(staging, SIGNATURE_FILE, MAX_MANIFEST_BYTES)?;
-    manifest::verify_at(&bytes, &signature, staging.keyring, staging.now, manifest::running_version()).map_err(|error| error.to_string())
+    manifest::parse_at(&bytes, staging.now, manifest::running_version()).map_err(|error| error.to_string())
 }
 
 /// Downloads one file of the release.
@@ -764,19 +765,18 @@ fn check_and_stage(request: &CheckRequest) -> Outcome {
     Outcome { status, staged }
 }
 
-/// Like [`check_and_stage`], with an explicit install mode, keyring and clock so tests do not depend on the
+/// Like [`check_and_stage`], with an explicit install mode and clock so tests do not depend on the
 /// host environment.
 #[cfg(test)]
 fn check_and_stage_with(
     request: &CheckRequest,
     mode: &InstallMode,
-    keyring: &[ReleaseKey],
     now: DateTime<Utc>,
 ) -> Outcome {
     let status = check(&request.base_url, &request.job, &request.current, request.include_pre_release, request.timeout);
     let staged = match &status {
         UpdateStatus::Available(release) if request.self_update => {
-            stage_in_background_with(request, release, mode, keyring, now)
+            stage_in_background_with(request, release, mode, now)
         }
         _ => None,
     };
@@ -793,21 +793,13 @@ fn stage_in_background(request: &CheckRequest, release: &Release) -> Option<Stag
         );
         return None;
     }
-    let keyring = match sharex_updater::keys::keyring() {
-        Ok(keyring) => keyring,
-        Err(error) => {
-            log::info!("the update of {} is not staged: {error}", release.tag_name);
-            return None;
-        }
-    };
-    stage_in_background_with(request, release, &mode, keyring, Utc::now())
+    stage_in_background_with(request, release, &mode, Utc::now())
 }
 
 fn stage_in_background_with(
     request: &CheckRequest,
     release: &Release,
     mode: &InstallMode,
-    keyring: &[ReleaseKey],
     now: DateTime<Utc>,
 ) -> Option<StagedUpdate> {
     if let InstallMode::NotifyOnly { reason } = mode {
@@ -820,7 +812,6 @@ fn stage_in_background_with(
         tag: &release.tag_name,
         current: &request.current,
         mode,
-        keyring,
         now,
         channel: if request.include_pre_release { Channel::Prerelease } else { Channel::Stable },
         slot_root: slot_root(),
@@ -1366,7 +1357,6 @@ fn install_update(path: &Path, sha256: &Digest, cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ed25519_dalek::Signer;
     use std::io::{Cursor, Read, Write};
 
     #[test]
@@ -1691,32 +1681,14 @@ mod tests {
         assert!(Version::parse(CURRENT_VERSION).is_some());
     }
 
-    // The staging of a release: a signed manifest, the file of the release and the install that takes it.
+    // The staging of a release: an unsigned manifest, the file of the release and the install that takes it.
 
-    /// The seed of the key the tests sign with. It signs nothing outside the tests.
-    const TEST_SEED: [u8; 32] = [7; 32];
-    /// The id the test keyring gives the test key.
-    const TEST_KEY_ID: &str = "sharex-release-2026-01";
     /// The version the test release is.
     const TEST_VERSION: &str = "0.3.0";
     /// The tag of the test release.
     const TEST_TAG: &str = "v0.3.0";
     /// The version that is running in the tests.
     const TEST_CURRENT: &str = "0.1.0";
-
-    /// The signing key of the tests.
-    fn test_signing_key() -> ed25519_dalek::SigningKey {
-        ed25519_dalek::SigningKey::from_bytes(&TEST_SEED)
-    }
-
-    /// The keyring of the tests: the test key under the id the manifests name.
-    fn test_keyring() -> Vec<sharex_updater::keys::ReleaseKey> {
-        vec![sharex_updater::keys::ReleaseKey {
-            id: TEST_KEY_ID,
-            key: test_signing_key().verifying_key().to_bytes(),
-            valid_until: Some("2028-01-01"),
-        }]
-    }
 
     /// The time the tests read a manifest at. It is a fixed moment, so that the tests say the same thing in a
     /// year as they say today.
@@ -1754,7 +1726,6 @@ mod tests {
             schema: sharex_updater::manifest::SCHEMA,
             product: sharex_updater::manifest::PRODUCT.to_string(),
             repo: sharex_updater::manifest::REPO.to_string(),
-            key_id: TEST_KEY_ID.to_string(),
             seq: 17,
             version: TEST_VERSION.to_string(),
             channel: sharex_updater::manifest::Channel::Stable,
@@ -1778,16 +1749,14 @@ mod tests {
         }
     }
 
-    /// The bytes of the test manifest and the signature over them.
-    fn signed_manifest() -> (Vec<u8>, Vec<u8>) {
-        sign_manifest(&test_manifest())
+    /// The JSON bytes of the test manifest.
+    fn manifest_bytes() -> Vec<u8> {
+        encode_manifest(&test_manifest())
     }
 
-    /// The bytes of a manifest and the signature over them.
-    fn sign_manifest(manifest: &sharex_updater::manifest::ReleaseManifest) -> (Vec<u8>, Vec<u8>) {
-        let bytes = serde_json::to_vec(manifest).expect("the manifest is written");
-        let signature = test_signing_key().sign(&bytes).to_bytes().to_vec();
-        (bytes, signature)
+    /// The JSON bytes of a manifest.
+    fn encode_manifest(manifest: &sharex_updater::manifest::ReleaseManifest) -> Vec<u8> {
+        serde_json::to_vec(manifest).expect("the manifest is written")
     }
 
     /// Stages the test release into the slots of `root` for a user of `channel`, from a server that answers
@@ -1797,7 +1766,6 @@ mod tests {
         let mode = InstallMode::AbSlot {
             root: root.to_path_buf(),
         };
-        let keyring = test_keyring();
         let job = Job::default();
         let staging = Staging {
             base: &base,
@@ -1805,7 +1773,6 @@ mod tests {
             tag: TEST_TAG,
             current: TEST_CURRENT,
             mode: &mode,
-            keyring: &keyring,
             now: test_now(),
             channel,
             slot_root: Some(root.to_path_buf()),
@@ -1815,22 +1782,22 @@ mod tests {
     }
 
     #[test]
-    fn a_signed_pre_release_is_not_staged_for_the_stable_channel() {
+    fn a_pre_release_is_not_staged_for_the_stable_channel() {
         let mut release = test_manifest();
         release.channel = Channel::Prerelease;
-        let (manifest, signature) = sign_manifest(&release);
+        let manifest = encode_manifest(&release);
 
-        // The release page may call the release stable; the signed manifest says it is a pre-release.
+        // The release page may call the release stable; the manifest says it is a pre-release.
         let root = temp_root("prerelease-stable");
-        let (staged, requests) = stage_into(&root, Channel::Stable, vec![manifest.clone(), signature.clone()]);
+        let (staged, requests) = stage_into(&root, Channel::Stable, vec![manifest.clone()]);
         let error = staged.err().expect("a pre-release is not for the stable channel");
         assert!(error.contains("pre-release"), "{error}");
-        assert_eq!(requests.len(), 2, "the artifact may not be asked for");
+        assert_eq!(requests.len(), 1, "the artifact may not be asked for");
         assert!(SlotStore::new(root).load().expect("the state is read").pending.is_none());
 
         // The same release is staged for a user who follows the pre-releases.
         let root = temp_root("prerelease-prerelease");
-        let (staged, _) = stage_into(&root, Channel::Prerelease, vec![manifest, signature, slot_archive()]);
+        let (staged, _) = stage_into(&root, Channel::Prerelease, vec![manifest, slot_archive()]);
         assert_eq!(staged.expect("the pre-release is staged").action, StagedAction::RestartToSlot);
     }
 
@@ -1842,8 +1809,8 @@ mod tests {
         state.failed_versions.push(TEST_VERSION.to_string());
         store.save(&state).expect("the state is written");
 
-        let (manifest, signature) = signed_manifest();
-        let (staged, _) = stage_into(&root, Channel::Stable, vec![manifest, signature, slot_archive()]);
+        let manifest = manifest_bytes();
+        let (staged, _) = stage_into(&root, Channel::Stable, vec![manifest, slot_archive()]);
         let error = staged.err().expect("the version is on the skiplist");
         assert!(error.contains("failed to start"), "{error}");
         let state = store.load().expect("the state is read");
@@ -1915,17 +1882,15 @@ mod tests {
     }
 
     #[test]
-    fn a_signed_release_is_staged_in_the_slot_that_is_not_running() {
-        let (manifest, signature) = signed_manifest();
+    fn an_unsigned_release_is_staged_in_the_slot_that_is_not_running() {
+        let manifest = manifest_bytes();
         let artifact = slot_archive();
-        // The staging asks for the manifest, its signature and the artifact: the list of the releases is not
-        // asked for here, the check has found the release already.
-        let (base, server) = serve_bytes(vec![manifest, signature, artifact]);
-        let root = temp_root("signed");
+        // The staging asks for the manifest and the artifact: no .sig file is requested.
+        let (base, server) = serve_bytes(vec![manifest, artifact]);
+        let root = temp_root("unsigned-staged");
         let mode = InstallMode::AbSlot {
             root: root.clone(),
         };
-        let keyring = test_keyring();
         let job = Job::default();
         let staging = Staging {
             base: &base,
@@ -1933,7 +1898,6 @@ mod tests {
             tag: TEST_TAG,
             current: TEST_CURRENT,
             mode: &mode,
-            keyring: &keyring,
             now: test_now(),
             channel: Channel::Stable,
             slot_root: Some(root.clone()),
@@ -1954,67 +1918,86 @@ mod tests {
             .join(sharex_updater::sys::slot_executable_name());
         assert_eq!(std::fs::read(&program_path).expect("the program is there"), program());
 
-        // The manifest, its signature and the artifact came from the release.
+        // Only the manifest and the artifact came from the release.
         let requests = server.join().unwrap();
-        assert_eq!(requests.len(), 3);
+        assert_eq!(requests.len(), 2);
         assert!(requests[0].contains(MANIFEST_FILE), "{}", requests[0]);
-        assert!(requests[1].contains(SIGNATURE_FILE), "{}", requests[1]);
+        assert!(requests[1].contains(".tar.gz"), "{}", requests[1]);
     }
 
     #[test]
-    fn a_release_without_a_signature_is_not_staged_and_the_release_page_is_offered() {
-        let (manifest, _) = signed_manifest();
-        // The signature of the manifest is not there.
-        let (base, server) = serve_parts(vec![Some(releases_json()), Some(manifest), None]);
+    fn a_release_without_a_manifest_is_not_staged_and_the_release_page_is_offered() {
+        // The manifest is not there (404).
+        let (base, server) = serve_parts(vec![Some(releases_json()), None]);
         let mode = InstallMode::AbSlot {
-            root: temp_root("missing-sig"),
+            root: temp_root("missing-manifest"),
         };
-        let keyring = test_keyring();
-        let outcome = check_and_stage_with(&request(base.clone(), base, true), &mode, &keyring, test_now());
+        let outcome = check_and_stage_with(&request(base.clone(), base, true), &mode, test_now());
         match outcome.status {
             UpdateStatus::Available(release) => assert_eq!(release.tag_name, TEST_TAG),
             other => panic!("{other:?}"),
         }
         assert!(outcome.staged.is_none(), "nothing may be staged");
         let requests = server.join().unwrap();
-        assert_eq!(requests.len(), 3, "the artifact may not be asked for");
+        assert_eq!(requests.len(), 2, "the artifact may not be asked for");
     }
 
     #[test]
-    fn a_release_with_a_tampered_signature_is_not_staged_and_the_release_page_is_offered() {
-        let (manifest, signature) = signed_manifest();
-        // One byte of the signature is changed: the signature does not verify over the manifest any more.
-        let mut tampered = signature;
+    fn a_release_with_a_tampered_artifact_is_not_staged_and_the_release_page_is_offered() {
+        let manifest = manifest_bytes();
+        let mut tampered = slot_archive();
         tampered[0] ^= 0xff;
         let (base, server) = serve_bytes(vec![releases_json(), manifest, tampered]);
         let mode = InstallMode::AbSlot {
-            root: temp_root("tampered-sig"),
+            root: temp_root("tampered-artifact"),
         };
-        let keyring = test_keyring();
-        let outcome = check_and_stage_with(&request(base.clone(), base, true), &mode, &keyring, test_now());
+        let outcome = check_and_stage_with(&request(base.clone(), base, true), &mode, test_now());
         match outcome.status {
             UpdateStatus::Available(release) => assert_eq!(release.tag_name, TEST_TAG),
             other => panic!("{other:?}"),
         }
         assert!(outcome.staged.is_none(), "nothing may be staged");
         let requests = server.join().unwrap();
-        assert_eq!(requests.len(), 3, "the artifact may not be asked for");
+        assert_eq!(requests.len(), 3);
     }
 
     #[test]
-    fn a_release_with_an_unsigned_manifest_is_not_staged() {
-        let (manifest, _) = signed_manifest();
-        // The signature is over other bytes: the manifest was changed after it was signed.
-        let other = test_signing_key().sign(b"something else").to_bytes().to_vec();
-        let (base, server) = serve_bytes(vec![releases_json(), manifest, other]);
-        let mode = InstallMode::AbSlot {
-            root: temp_root("unsigned-manifest"),
+    fn a_notify_only_install_is_not_staged_and_downloads_nothing_past_the_release_list() {
+        let (base, server) = serve_bytes(vec![releases_json()]);
+        let mode = InstallMode::NotifyOnly {
+            reason: "Linux installs notify only".to_string(),
         };
-        let keyring = test_keyring();
-        let outcome = check_and_stage_with(&request(base.clone(), base, true), &mode, &keyring, test_now());
-        assert!(matches!(outcome.status, UpdateStatus::Available(_)));
+        let outcome = check_and_stage_with(&request(base.clone(), base, true), &mode, test_now());
+        match outcome.status {
+            UpdateStatus::Available(release) => assert_eq!(release.tag_name, TEST_TAG),
+            other => panic!("{other:?}"),
+        }
         assert!(outcome.staged.is_none(), "nothing may be staged");
-        server.join().unwrap();
+        let requests = server.join().unwrap();
+        assert_eq!(requests.len(), 1, "only the release list may be asked for");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_install_is_notify_only_against_a_local_release_server_with_unsigned_manifest() {
+        // Real host install-mode detection on Linux must be NotifyOnly, so the update window offers
+        // the release page only and never downloads or swaps anything.
+        let mode = sharex_updater::mode::detect_install_mode();
+        assert!(matches!(mode, InstallMode::NotifyOnly { .. }), "{mode:?}");
+
+        // Serve a release list; only the release list should be fetched.
+        let (base, server) = serve_bytes(vec![releases_json()]);
+        let outcome = check_and_stage_with(&request(base.clone(), base, true), &mode, test_now());
+        match outcome.status {
+            UpdateStatus::Available(release) => {
+                assert_eq!(release.tag_name, TEST_TAG);
+                assert_eq!(release.page_url(), "https://github.com/ShareX/ShareX-Canary/releases/tag/v0.3.0");
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(outcome.staged.is_none(), "Linux must not stage or swap");
+        let requests = server.join().unwrap();
+        assert_eq!(requests.len(), 1, "only the release list may be asked for");
     }
 
     #[test]

@@ -1,19 +1,18 @@
-//! Signed self-updater (`sharex-updater`) integration for ShareX-Canary (NSH).
+//! Self-updater (`sharex-updater`) integration for ShareX-Canary (NSH).
 //!
 //! Checks GitHub Releases (`ShareX/ShareX-Canary`) through `sharex-uploaders`'s HTTP
 //! layer (honouring proxy settings and `UpdateChannel::Release | PreRelease`, filtering
-//! out C# tags above `MAX_RUST_MAJOR`). When self-update is permitted, verifies the
-//! Ed25519-signed `sharex-release.json` + `.sig`, downloads and SHA-256 checks the
-//! platform artifact, and stages it into the inactive A/B slot, AppImage, macOS bundle,
-//! or Windows installer fallback.
+//! out C# tags above `MAX_RUST_MAJOR`). When self-update is permitted, reads and validates
+//! `sharex-release.json`, downloads and SHA-256 checks the platform artifact, and stages
+//! it into the inactive A/B slot, macOS bundle, or Windows installer fallback. Platform
+//! trust comes from OS code signing on Windows and macOS; Linux installs notify only.
 
 use chrono::{DateTime, Utc};
 use sharex_core::settings::ApplicationConfig;
 use sharex_core::UpdateChannel;
 use sharex_l10n::{helpers as h, tr};
 use sharex_updater::extract::{self, ArchiveFormat, Budget};
-use sharex_updater::keys::{self, ReleaseKey};
-use sharex_updater::manifest::{self, Artifact, ArtifactKind, Channel, Digest, VerifiedManifest};
+use sharex_updater::manifest::{self, Artifact, ArtifactKind, Channel, Digest, ParsedManifest};
 use sharex_updater::mode::{detect_install_mode, InstallMode};
 use sharex_updater::slots::SlotStore;
 use sharex_updater::swap;
@@ -27,7 +26,6 @@ pub const API_URL: &str = "https://api.github.com";
 const REPOSITORY: &str = "ShareX/ShareX-Canary";
 pub const RELEASE_BASE: &str = "https://github.com/ShareX/ShareX-Canary";
 pub const MANIFEST_FILE: &str = "sharex-release.json";
-pub const SIGNATURE_FILE: &str = "sharex-release.json.sig";
 const TIMEOUT: Duration = Duration::from_secs(15);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
 const MAX_ARTIFACT_BYTES: usize = 1024 * 1024 * 1024;
@@ -286,12 +284,10 @@ fn download_file(job: &Job, tag: &str, file: &str, max_bytes: usize) -> Result<V
 fn read_manifest(
     job: &Job,
     tag: &str,
-    keyring: &[ReleaseKey],
     now: DateTime<Utc>,
-) -> Result<VerifiedManifest, String> {
+) -> Result<ParsedManifest, String> {
     let bytes = download_file(job, tag, MANIFEST_FILE, MAX_MANIFEST_BYTES)?;
-    let signature = download_file(job, tag, SIGNATURE_FILE, MAX_MANIFEST_BYTES)?;
-    manifest::verify_at(&bytes, &signature, keyring, now, manifest::running_version())
+    manifest::parse_at(&bytes, now, manifest::running_version())
         .map_err(|e| e.to_string())
 }
 
@@ -319,7 +315,7 @@ fn stage_macos_bundle(artifact: &Artifact, bytes: &[u8], bundle: &Path) -> Resul
     found
 }
 
-/// Downloads, verifies (Ed25519 + SHA-256), and stages `release` for the detected `InstallMode`.
+/// Downloads, validates (`sharex-release.json` + SHA-256), and stages `release` for the detected `InstallMode`.
 /// Returns `Ok(None)` when `DisableSelfUpdate` is set or `InstallMode::NotifyOnly` applies.
 pub fn stage_release(
     config: &ApplicationConfig,
@@ -332,15 +328,21 @@ pub fn stage_release(
     let Some(kind) = artifact_kind(&mode) else {
         return Ok(None);
     };
-    let keyring = keys::keyring().map_err(|e| e.to_string())?;
     let job = job_for_config(config);
     let channel = match config.update_channel {
         UpdateChannel::PreRelease => Channel::Prerelease,
         UpdateChannel::Release => Channel::Stable,
     };
 
-    let verified = read_manifest(&job, &release.tag_name, keyring, Utc::now())?;
-    let manifest = &verified.manifest;
+    let parsed = read_manifest(&job, &release.tag_name, Utc::now())?;
+    let manifest = &parsed.manifest;
+    if parsed.expired {
+        log::warn!(
+            "the manifest of {} expired at {}",
+            manifest.version,
+            parsed.expires_at.map_or_else(String::new, |at| at.to_rfc3339())
+        );
+    }
     let found = Version::parse(&manifest.version)
         .ok_or_else(|| format!("invalid manifest version {:?}", manifest.version))?;
     let tag_ver = Version::parse(&release.tag_name)
@@ -541,5 +543,21 @@ mod tests {
         let (notes, cut) = display_notes("Hello\u{202E}World\r\nNext");
         assert!(!cut);
         assert_eq!(notes, "HelloWorld\nNext");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_stage_release_returns_none_without_downloading() {
+        let release = Release {
+            tag_name: "v0.99.0".to_string(),
+            html_url: String::new(),
+            body: String::new(),
+            prerelease: false,
+            draft: false,
+            published_at: String::new(),
+        };
+        let staged = stage_release(&ApplicationConfig::default(), &release)
+            .expect("notify-only Linux installs should not error");
+        assert!(staged.is_none());
     }
 }
