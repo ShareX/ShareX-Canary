@@ -326,3 +326,69 @@ fn write_ours(path: &Path, contents: &str, executable: bool) -> std::io::Result<
     }
     result
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A scratch folder that goes away with the test.
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("sharex-nsh-fm-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn labels() -> Labels {
+        Labels { upload: "Upload with ShareX".into(), edit_image: "Edit with ShareX".into() }
+    }
+
+    /// A home where Nemo is in use and installed (a `nemo` program on the search path).
+    fn nemo_home(scratch: &Scratch) -> (Homes, Detect) {
+        let homes = Homes { data: scratch.0.join("data"), config: scratch.0.join("config") };
+        std::fs::create_dir_all(homes.data.join("nemo")).unwrap();
+        let bin = scratch.0.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(bin.join("nemo"), "").unwrap();
+        (homes, Detect { path_dirs: vec![bin], application_dirs: Vec::new() })
+    }
+
+    #[test]
+    fn nemo_cannot_run_a_program_with_a_percent_sign_in_its_path() {
+        let scratch = Scratch::new("nemo-percent");
+        let (homes, detect) = nemo_home(&scratch);
+        let err = set(&homes, Path::new("/opt/100%/sharex"), &labels(), Action::Upload, true, &detect).unwrap_err();
+        assert_eq!(err, sharex_l10n::tr(sharex_l10n::main::IntegrationHelpers_NemoPercentSign));
+        assert!(!homes.data.join("nemo/actions").exists() || std::fs::read_dir(homes.data.join("nemo/actions")).unwrap().next().is_none());
+    }
+
+    #[test]
+    fn a_path_without_a_percent_sign_is_written_for_nemo() {
+        let scratch = Scratch::new("nemo-ok");
+        let (homes, detect) = nemo_home(&scratch);
+        set(&homes, Path::new("/opt/sharex/sharex"), &labels(), Action::Upload, true, &detect).unwrap();
+        assert!(is_on(&homes, Path::new("/opt/sharex/sharex"), Action::Upload));
+        set(&homes, Path::new("/opt/sharex/sharex"), &labels(), Action::Upload, false, &detect).unwrap();
+        assert!(!is_on(&homes, Path::new("/opt/sharex/sharex"), Action::Upload));
+    }
+
+    #[test]
+    fn turning_an_entry_on_with_no_file_manager_says_so() {
+        let scratch = Scratch::new("none");
+        let homes = Homes { data: scratch.0.join("data"), config: scratch.0.join("config") };
+        let err = set(&homes, Path::new("/opt/sharex/sharex"), &labels(), Action::EditImage, true, &Detect::default()).unwrap_err();
+        assert_eq!(err, sharex_l10n::tr(sharex_l10n::main::IntegrationHelpers_NoFileManagerFound));
+        // Turning it off needs no file manager.
+        set(&homes, Path::new("/opt/sharex/sharex"), &labels(), Action::EditImage, false, &Detect::default()).unwrap();
+    }
+}

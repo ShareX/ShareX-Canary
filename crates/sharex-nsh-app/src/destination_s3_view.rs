@@ -99,8 +99,9 @@ fn s3_row(t: ShareXTheme, label: impl Into<SharedString>, right: impl IntoElemen
         .items_center()
         .justify_between()
         .gap_3()
+        .min_w_0()
         .child(view().w(px(210.0)).flex_shrink_0().child(text(label.into()).text_size(px(13.0)).text_color(move || t.text())))
-        .child(view().flex_1().flex_row().justify_end().child(right))
+        .child(view().flex_1().min_w_0().flex_row().justify_end().child(right))
 }
 
 /// Renders the Amazon S3 `Settings` and `Advanced` cards over a settings object signal `s3`.
@@ -245,7 +246,7 @@ pub(crate) fn s3_cards(
         .child(s3_row(t, format_label("URLPreview"), hint_text(t, move || s3.with(|o| preview_url_for(o)))));
 
     let storage_class_row = {
-        let mut chips = view().flex_row().flex_wrap().gap_1().justify_end();
+        let mut chips = view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end();
         for class in AmazonS3StorageClass::ALL {
             let name = class.name();
             let label = sharex_l10n::enum_description("AmazonS3StorageClass", name, name);
@@ -260,11 +261,20 @@ pub(crate) fn s3_cards(
             t,
             format_label("StorageClass"),
             view()
+                .flex_1()
+                .min_w_0()
                 .flex_row()
                 .items_center()
                 .gap_2()
                 .child(chips)
-                .child(action_button(t, "?", ActionVariant::Secondary, || open_browser_url(STORAGE_CLASSES_URL))),
+                .child(
+                    view().flex_shrink_0().child(action_button(
+                        t,
+                        "?",
+                        ActionVariant::Secondary,
+                        || open_browser_url(STORAGE_CLASSES_URL),
+                    )),
+                ),
         )
     };
 

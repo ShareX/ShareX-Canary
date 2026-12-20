@@ -1154,7 +1154,9 @@ pub fn run_command(
                 OpenItem::DeletionUrl if s.deletion_url => {
                     open_url_safe(e.deletion_url.as_deref().unwrap_or_default())
                 }
-                OpenItem::File if s.file_exists => open_path_safe(&entry_path(e)),
+                OpenItem::File => {
+                    crate::flow_diagnostics::open_existing_file(store, &entry_path(e));
+                }
                 OpenItem::Folder if s.file_exists => show_in_explorer_safe(&entry_path(e)),
                 OpenItem::ThumbnailFile if s.thumbnail_file_exists => {
                     if let Some(ref tf) = e.thumbnail_file {
@@ -1171,7 +1173,7 @@ pub fn run_command(
                 } else if s.url {
                     open_url_safe(e.url.as_deref().unwrap_or_default());
                 } else if s.file_path_valid {
-                    open_path_safe(&entry_path(e));
+                    crate::flow_diagnostics::open_existing_file(store, &entry_path(e));
                 }
             }
         }
@@ -1257,7 +1259,7 @@ pub fn run_command(
         Command::DeleteFile => {
             let app_cfg = crate::store_settings::load_app_config();
             if app_cfg.show_file_delete_confirmation
-                && std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+                && !crate::store_settings::headless()
             {
                 store.delete_confirm_ids.set(ids);
                 store.delete_confirm_dont_remind.set(false);
@@ -1270,7 +1272,7 @@ pub fn run_command(
             let uploaders = crate::uploaders_views::load_uploaders_config();
             if let Some((e, _)) = first.filter(|(e, _)| can_delete_remotely(e) && s3_configured(&uploaders)) {
                 let url = e.url.clone().unwrap_or_default();
-                if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                if !crate::store_settings::headless() {
                     store.delete_remote_url.set(Some(url));
                     store.delete_remote_confirm_open.set(true);
                 } else {
@@ -1329,7 +1331,7 @@ pub fn run_command(
             if let (Some(action), Some(path)) = (action, entries.first().and_then(|e| e.path.clone()))
             {
                 let name = action.name.clone();
-                if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                if !crate::store_settings::headless() {
                     std::thread::spawn(move || {
                         action.run(&path);
                     });
@@ -1444,7 +1446,7 @@ fn copy_items(
         }
         CopyItem::File => {
             if let Some((e, _)) = first.filter(|(_, s)| s.file_exists)
-                && std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+                && !crate::store_settings::headless()
             {
                 let _ = sharex_core::clipboard::copy_file(&entry_path(e));
             }
@@ -1453,7 +1455,7 @@ fn copy_items(
         }
         CopyItem::Image => {
             if let Some((e, _)) = first.filter(|(_, s)| s.image_file)
-                && std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+                && !crate::store_settings::headless()
             {
                 let _ = sharex_core::clipboard::copy_image_from_file(&entry_path(e));
             }
@@ -1467,7 +1469,7 @@ fn copy_items(
                 && h > 0
             {
                 let text = format!("{w} x {h}");
-                if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                if !crate::store_settings::headless() {
                     let _ = sharex_core::clipboard::copy_text(&text);
                 }
                 store.status_line.set(format!("Copied dimensions: {text}"));
@@ -1476,7 +1478,7 @@ fn copy_items(
         }
         CopyItem::Text => {
             if let Some((e, _)) = first.filter(|(_, s)| s.text_file)
-                && std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+                && !crate::store_settings::headless()
             {
                 let _ = sharex_core::clipboard::copy_text_from_file(&entry_path(e));
             }
@@ -1486,7 +1488,7 @@ fn copy_items(
         CopyItem::ThumbnailFile | CopyItem::ThumbnailImage => {
             if let Some((e, _)) = first.filter(|(_, s)| s.thumbnail_file_exists)
                 && let Some(ref tf) = e.thumbnail_file
-                && std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+                && !crate::store_settings::headless()
             {
                 let p = Path::new(tf);
                 let _ = if what == CopyItem::ThumbnailFile {
@@ -1500,7 +1502,7 @@ fn copy_items(
     };
 
     if let Some(text) = join_texts(&lines) {
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+        if !crate::store_settings::headless() {
             let _ = sharex_core::clipboard::copy_text(&text);
         }
         store
@@ -1583,19 +1585,19 @@ pub fn send_to_recycle_bin(path: &Path) -> std::io::Result<()> {
 }
 
 pub fn open_url_safe(url: &str) {
-    if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+    if !crate::store_settings::headless() {
         sharex_core::shell::open_url(url);
     }
 }
 
 fn open_path_safe(path: &Path) {
-    if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+    if !crate::store_settings::headless() {
         sharex_core::shell::open_path(path);
     }
 }
 
 fn show_in_explorer_safe(path: &Path) {
-    if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+    if !crate::store_settings::headless() {
         sharex_core::shell::show_in_explorer(path);
     }
 }

@@ -17,8 +17,11 @@ use nsh_core::{
 };
 use sharex_core::{
     drawing::DRect,
-    enums::{CameraCaptureResolution, CameraOverlayPosition, CameraOverlayShape, FFmpegAudioCodec, FFmpegVideoCodec},
-    settings::TaskSettingsCapture,
+    enums::{
+        CameraCaptureResolution, CameraOverlayPosition, CameraOverlayShape, FFmpegAudioCodec,
+        FFmpegVideoCodec, ScreenRecordOutput, ScreenRecordStartMethod,
+    },
+    settings::{TaskSettings, TaskSettingsCapture},
 };
 use sharex_icons::app as i;
 use sharex_l10n::{main as m, screen_capture as sc, tr};
@@ -179,7 +182,7 @@ impl SourceState {
     }
 
     pub fn refresh(&mut self, capture: &TaskSettingsCapture) {
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+        if crate::store_settings::headless() {
             // Keep fast deterministic device state in headless tests without hitting OS audio/video APIs.
             let selected = self.selected_id(capture).to_string();
             let demo = match self.kind {
@@ -511,6 +514,7 @@ pub struct SetupBarState {
     pub is_gif: bool,
     pub region: PixelRect,
     pub capture: TaskSettingsCapture,
+    pub task: Option<TaskSettings>,
     pub sources: [SourceState; 3],
     pub active_panel: Option<ActivePanel>,
     pub camera_tab: CameraTab,
@@ -546,6 +550,7 @@ impl SetupBarState {
             region,
             custom_delay_draft: sharex_core::locale::decimal_up_to(f64::from(capture.screen_record_start_delay), 2),
             capture,
+            task: None,
             sources,
             active_panel: None,
             camera_tab: CameraTab::Overlay,
@@ -587,6 +592,9 @@ pub struct RecordWindowState {
     pub capture: TaskSettingsCapture,
     pub session_id: u64,
     pub status_detail: String,
+    /// How many Start presses in a row the backend refused; shown next to
+    /// the message so a second failure does not look like nothing happened.
+    pub start_failures: u32,
     pub tray: RecordTrayState,
 }
 
@@ -617,7 +625,21 @@ impl RecordWindowState {
             capture: capture.clone(),
             session_id: 0,
             status_detail: String::new(),
+            start_failures: 0,
             tray: RecordTrayState::new(),
+        }
+    }
+
+    /// The red message under the buttons after the backend refused to start.
+    /// From the second refusal in a row it ends with the count, so pressing
+    /// Start again visibly does something.
+    pub fn start_failure_text(&self) -> String {
+        if self.status_detail.is_empty() {
+            String::new()
+        } else if self.start_failures > 1 {
+            format!("{} (\u{d7}{})", self.status_detail, self.start_failures)
+        } else {
+            self.status_detail.clone()
         }
     }
 
@@ -719,7 +741,7 @@ pub fn toggle_pause_backend(backend: &RecorderSlot, state: &mut RecordWindowStat
 // =============================================================================
 
 fn virtual_screen_bounds() -> PixelRect {
-    if std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+    if !crate::store_settings::headless()
         && let Ok(list) = sharex_capture::monitors()
         && !list.is_empty()
     {
@@ -743,8 +765,8 @@ fn clamp_and_round_region(region: PixelRect, bounds: PixelRect, even_size: bool)
     let y = region.y.max(bounds.y);
     let right = region.right().min(bounds.right());
     let bottom = region.bottom().min(bounds.bottom());
-    let mut w = (right - x).max(0) as u32;
-    let mut h = (bottom - y).max(0) as u32;
+    let mut w = right.saturating_sub(x).max(0) as u32;
+    let mut h = bottom.saturating_sub(y).max(0) as u32;
     if even_size {
         w &= !1;
         h &= !1;
@@ -752,29 +774,17 @@ fn clamp_and_round_region(region: PixelRect, bounds: PixelRect, even_size: bool)
     (w > 0 && h > 0).then_some(PixelRect::new(x, y, w, h))
 }
 
-pub fn current_recording_region(capture: &TaskSettingsCapture) -> PixelRect {
-    let cfg = load_app_config();
-    let r = cfg.screen_record_region;
-    let rect = if r.width > 0 && r.height > 0 {
-        PixelRect::new(r.x, r.y, r.width as u32, r.height as u32)
-    } else if !capture.capture_custom_region.is_empty() {
-        let lr = capture.capture_custom_region;
-        PixelRect::new(lr.x, lr.y, lr.width.max(1) as u32, lr.height.max(1) as u32)
-    } else {
-        virtual_screen_bounds()
-    };
-    let bounds = virtual_screen_bounds();
-    let even = capture.screen_record_use_native || capture.ffmpeg_options.video_codec == FFmpegVideoCodec::libx264;
-    clamp_and_round_region(rect, bounds, even).unwrap_or(rect)
-}
-
-pub fn open_setup_bar(store: AppStore, is_gif: bool, region: Option<PixelRect>) {
+fn open_setup_bar_with_task(store: AppStore, is_gif: bool, region: PixelRect, task: TaskSettings) {
     store.active_flyout.set(None);
-    let capture = store.default_task_settings().capture().clone();
-    let region = region.unwrap_or_else(|| current_recording_region(&capture));
+    let capture = task.capture().clone();
+    let even = !is_gif && (capture.screen_record_use_native || capture.ffmpeg_options.is_even_size_required());
+    let Some(region) = clamp_and_round_region(region, virtual_screen_bounds(), even) else {
+        return;
+    };
     let mut state = SetupBarState::new(is_gif, region, capture.clone());
+    state.task = Some(task.clone());
     if !capture.screen_record_show_bar && state.error_message.is_none() {
-        begin_recording(store, is_gif, region, capture);
+        begin_recording_with_task(store, is_gif, region, capture, Some(task));
         return;
     }
     state.open = true;
@@ -782,21 +792,65 @@ pub fn open_setup_bar(store: AppStore, is_gif: bool, region: Option<PixelRect>) 
     store.status_line.set(tr(m::MainMenuBuilder_ScreenRecording).to_owned());
 }
 
-pub fn start_screen_recording_flow(store: AppStore, is_gif: bool, select_region: bool) {
-    if store.screen_record_window.with_untracked(|w| w.open && matches!(w.status, ScreenRecordingStatus::Recording | ScreenRecordingStatus::Paused | ScreenRecordingStatus::Waiting)) {
+pub fn start_screen_recording_flow(store: AppStore, is_gif: bool) {
+    let output = if is_gif { ScreenRecordOutput::GIF } else { ScreenRecordOutput::FFmpeg };
+    start_screen_recording_with_task(store, output, ScreenRecordStartMethod::Region, store.default_task_settings());
+}
+
+pub fn start_screen_recording_with_task(
+    store: AppStore,
+    output: ScreenRecordOutput,
+    start_method: ScreenRecordStartMethod,
+    task: TaskSettings,
+) {
+    let is_gif = output == ScreenRecordOutput::GIF;
+    if store.screen_record_window.with_untracked(|w| {
+        w.open
+            && matches!(
+                w.status,
+                ScreenRecordingStatus::Recording
+                    | ScreenRecordingStatus::Paused
+                    | ScreenRecordingStatus::Waiting
+            )
+    }) {
         stop_active_recording(store);
         return;
     }
-    if select_region {
-        store.start_select_region(move |rect| {
-            let p = PixelRect::new(rect.x, rect.y, rect.width, rect.height);
-            update_app_config(move |cfg| {
-                cfg.screen_record_region = DRect { x: p.x, y: p.y, width: p.width as i32, height: p.height as i32 };
+    match start_method {
+        ScreenRecordStartMethod::Region => {
+            store.start_select_region(move |rect| {
+                let p = PixelRect::new(rect.x, rect.y, rect.width, rect.height);
+                update_app_config(move |cfg| {
+                    cfg.screen_record_region = DRect {
+                        x: p.x,
+                        y: p.y,
+                        width: p.width as i32,
+                        height: p.height as i32,
+                    };
+                });
+                open_setup_bar_with_task(store, is_gif, p, task);
             });
-            open_setup_bar(store, is_gif, Some(p));
-        });
-    } else {
-        open_setup_bar(store, is_gif, None);
+        }
+        ScreenRecordStartMethod::ActiveWindow => {
+            // Never substitute a previous region or the whole desktop for a missing window.
+            if crate::store_settings::headless() {
+                return;
+            }
+            let Some((window, client)) = sharex_capture::active_window() else {
+                return;
+            };
+            let region = if task.capture().capture_client_area { client } else { window.bounds };
+            let region = PixelRect::new(region.x, region.y, region.width, region.height);
+            open_setup_bar_with_task(store, is_gif, region, task);
+        }
+        ScreenRecordStartMethod::CustomRegion => {
+            let region = PixelRect::from(task.capture().capture_custom_region);
+            open_setup_bar_with_task(store, is_gif, region, task);
+        }
+        ScreenRecordStartMethod::LastRegion => {
+            let region = PixelRect::from(load_app_config().screen_record_region);
+            open_setup_bar_with_task(store, is_gif, region, task);
+        }
     }
 }
 
@@ -867,6 +921,14 @@ pub fn start_delay_duration(capture: &TaskSettingsCapture) -> Option<Duration> {
     }
 }
 
+fn recording_ffmpeg_options(capture: &TaskSettingsCapture, is_gif: bool) -> sharex_core::settings::task::FFmpegOptions {
+    let mut options = capture.ffmpeg_options.clone();
+    if is_gif {
+        options.video_codec = FFmpegVideoCodec::gif;
+    }
+    options
+}
+
 fn create_real_backend(
     is_gif: bool,
     region: PixelRect,
@@ -885,7 +947,9 @@ fn create_real_backend(
     let res = if capture.screen_record_use_native && !is_gif {
         sharex_record::create_native_recorder(opts, Default::default())
     } else {
-        sharex_record::create_ffmpeg_recorder(opts, capture.ffmpeg_options.clone(), Default::default())
+        let ffmpeg = recording_ffmpeg_options(capture, is_gif);
+        let two_pass = capture.screen_record_two_pass_encoding || ffmpeg.is_animated_image();
+        sharex_record::ffmpeg::create_ffmpeg_recorder_with_two_pass(opts, ffmpeg, two_pass, Default::default())
     };
     res.map_err(|e| e.to_string())
 }
@@ -910,6 +974,7 @@ where
                 rec.status = ScreenRecordingStatus::Idle;
                 rec.started_at = None;
                 rec.status_detail = e.to_string();
+                rec.start_failures += 1;
                 *slot.borrow_mut() = None;
                 rec.sync_tray();
                 false
@@ -917,6 +982,7 @@ where
                 rec.status = ScreenRecordingStatus::Recording;
                 rec.started_at = Some(Instant::now());
                 rec.status_detail.clear();
+                rec.start_failures = 0;
                 *slot.borrow_mut() = Some(b);
                 rec.sync_tray();
                 true
@@ -926,6 +992,7 @@ where
             rec.status = ScreenRecordingStatus::Idle;
             rec.started_at = None;
             rec.status_detail = e;
+            rec.start_failures += 1;
             *slot.borrow_mut() = None;
             rec.sync_tray();
             false
@@ -964,7 +1031,7 @@ fn start_backend_now(store: AppStore) {
     if !rec.open {
         return;
     }
-    if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+    if crate::store_settings::headless() {
         rec.status = ScreenRecordingStatus::Recording;
         rec.started_at = Some(Instant::now());
         rec.status_detail.clear();
@@ -994,7 +1061,7 @@ pub fn restart_active_recording(store: AppStore) {
         .output_dir
         .clone()
         .unwrap_or_else(|| resolve_recording_output_dir(&load_app_config(), &store.default_task_settings()));
-    let headless = std::env::var_os("SHAREX_NSH_HEADLESS").is_some();
+    let headless = crate::store_settings::headless();
     let is_gif = rec.is_gif;
     let region = rec.region;
     let capture = rec.capture.clone();
@@ -1012,13 +1079,24 @@ pub fn restart_active_recording(store: AppStore) {
     }
 }
 
+#[allow(dead_code)]
 pub fn begin_recording(store: AppStore, is_gif: bool, region: PixelRect, capture: TaskSettingsCapture) {
+    begin_recording_with_task(store, is_gif, region, capture, None);
+}
+
+pub fn begin_recording_with_task(
+    store: AppStore,
+    is_gif: bool,
+    region: PixelRect,
+    capture: TaskSettingsCapture,
+    task: Option<TaskSettings>,
+) {
     let mut setup = store.screen_record_setup.get_untracked();
     setup.open = false;
     store.screen_record_setup.set(setup);
 
     let cfg = load_app_config();
-    let task = store.default_task_settings();
+    let task = task.unwrap_or_else(|| store.default_task_settings());
     let out_dir = resolve_recording_output_dir(&cfg, &task);
     let out_path = next_recording_output_path(&out_dir, is_gif, &capture, None);
     let next_session_id = store
@@ -1135,7 +1213,7 @@ pub fn screen_recorder_bar_window(store: AppStore) -> impl IntoElement {
     attrs.min_size = Some(Some(size(px(480.0), px(96.0))));
     app_window()
         .id("screen-recorder-bar")
-        .title(tr(m::MainMenuBuilder_ScreenRecording))
+        .title(move || { let _ = store.theme.language.get(); tr(m::MainMenuBuilder_ScreenRecording) })
         .default_size(size(px(760.0), px(440.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -1230,7 +1308,7 @@ fn render_setup_bar(t: ShareXTheme, store: AppStore) -> impl IntoElement {
                 let st = store.screen_record_setup.get_untracked();
                 if st.error_message.is_none() {
                     st.persist_capture();
-                    begin_recording(store, st.is_gif, st.region, st.capture);
+                    begin_recording_with_task(store, st.is_gif, st.region, st.capture, st.task);
                 }
             })
             .flex_row()
@@ -1860,7 +1938,7 @@ pub fn screen_record_window(store: AppStore) -> impl IntoElement {
     attrs.min_size = Some(Some(size(px(360.0), px(72.0))));
     app_window()
         .id("screen-record-window")
-        .title(tr(sc::ScreenRecordWindow_Title))
+        .title(move || { let _ = store.theme.language.get(); tr(sc::ScreenRecordWindow_Title) })
         .default_size(size(px(520.0), px(120.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -1979,7 +2057,7 @@ pub fn screen_record_window(store: AppStore) -> impl IntoElement {
                     .gap_1()
                     .child(row)
                     .child(text(w.tray.tooltip.clone()).text_size(px(12.0)).text_color(move || t.palette().text_secondary.to_hsla()))
-                    .when(!w.status_detail.is_empty(), |v| v.child(text(w.status_detail.clone()).text_size(px(12.0)).text_color(|| RECORDING_RED.to_hsla())))
+                    .when(!w.status_detail.is_empty(), |v| v.child(text(w.start_failure_text()).text_size(px(12.0)).text_color(|| RECORDING_RED.to_hsla())))
             }))
         })
 }
@@ -1997,10 +2075,10 @@ pub fn screen_recorder_launcher_card(t: ShareXTheme, store: AppStore) -> impl In
                 .flex_wrap()
                 .gap_2()
                 .child(action_button(t, tr(m::MainMenuBuilder_ScreenRecording), ActionVariant::Primary, move || {
-                    start_screen_recording_flow(store, false, false);
+                    start_screen_recording_flow(store, false);
                 }))
                 .child(action_button(t, tr(m::MainMenuBuilder_ScreenRecordingGif), ActionVariant::Secondary, move || {
-                    start_screen_recording_flow(store, true, false);
+                    start_screen_recording_flow(store, true);
                 })),
         )
         .when_some(ffmpeg_hint, |v, msg| {
@@ -2011,6 +2089,22 @@ pub fn screen_recorder_launcher_card(t: ShareXTheme, store: AppStore) -> impl In
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invalid_recording_targets_are_rejected() {
+        let bounds = PixelRect::new(0, 0, 1920, 1080);
+        for rect in [PixelRect::new(0, 0, 0, 0), PixelRect::new(-100, 0, 50, 50), PixelRect::new(1919, 0, 50, 50)] {
+            assert!(clamp_and_round_region(rect, bounds, true).is_none());
+        }
+    }
+
+    #[test]
+    fn gif_recording_preserves_normal_video_codec() {
+        let mut capture = TaskSettingsCapture::default();
+        capture.ffmpeg_options.video_codec = FFmpegVideoCodec::libx264;
+        assert_eq!(recording_ffmpeg_options(&capture, true).video_codec, FFmpegVideoCodec::gif);
+        assert_eq!(recording_ffmpeg_options(&capture, false).video_codec, FFmpegVideoCodec::libx264);
+    }
 
     #[test]
     fn delay_label_matches_presets_and_custom() {
@@ -2168,6 +2262,33 @@ mod tests {
         assert!(!ok2);
         assert_ne!(rec.status, ScreenRecordingStatus::Recording);
         assert!(rec.status_detail.contains("simulated start failure"));
+    }
+
+    #[test]
+    fn pressing_start_again_after_a_failure_changes_the_message() {
+        let cap = TaskSettingsCapture::default();
+        let slot: RefCell<Option<Box<dyn sharex_record::RecorderBackend>>> = RefCell::new(None);
+        let mut rec = RecordWindowState::new(false, PixelRect::new(0, 0, 1280, 720), &cap);
+        rec.open = true;
+        rec.output_path = Some(PathBuf::from("/tmp/fail-retry.mp4"));
+        assert_eq!(rec.start_failure_text(), "");
+
+        assert!(!launch_backend_with(&mut rec, &slot, |_| Err("no capture backend".to_owned())));
+        let first = rec.start_failure_text();
+        assert_eq!(first, "no capture backend");
+
+        assert!(!launch_backend_with(&mut rec, &slot, |_| Err("no capture backend".to_owned())));
+        let second = rec.start_failure_text();
+        assert_eq!(second, "no capture backend (\u{d7}2)");
+        assert_ne!(first, second);
+
+        let starts = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let aborts = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        assert!(launch_backend_with(&mut rec, &slot, |_| {
+            Ok(Box::new(MockRecorder { aborts, starts, fail_start: false }))
+        }));
+        assert_eq!(rec.start_failure_text(), "");
+        assert_eq!(rec.start_failures, 0);
     }
 
     #[test]

@@ -33,7 +33,7 @@ pub fn load_uploaders_config() -> UploadersConfig {
 
 /// Saves `UploadersConfig.json` to ShareX Canary's data directory.
 pub fn save_uploaders_config(cfg: &UploadersConfig) {
-    if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+    if crate::store_settings::headless() {
         return;
     }
     if let Some(dir) = capture_service::history_db_path().parent() {
@@ -76,7 +76,7 @@ fn apply_upload_result(store: AppStore, label: &str, result: UploadResult) {
         .after_upload
         .get_untracked()
         .contains(AfterUploadTasks::CopyURLToClipboard)
-        && std::env::var_os("SHAREX_NSH_HEADLESS").is_none()
+        && !crate::store_settings::headless()
         && let Ok(mut cb) = arboard::Clipboard::new()
     {
         let _ = cb.set_text(url.clone());
@@ -94,7 +94,7 @@ pub fn upload_latest_capture(store: AppStore) {
         store.status_line.set("No captured file to upload yet.".to_owned());
         return;
     };
-    if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+    if crate::store_settings::headless() {
         store.status_line.set(format!(
             "Queued upload for {path} to {}",
             store.image_dest.get_untracked()
@@ -129,7 +129,7 @@ pub fn upload_latest_capture(store: AppStore) {
 /// Uploads clipboard text using the configured text uploader.
 pub fn upload_clipboard_text(store: AppStore) {
     store.active_flyout.set(None);
-    if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+    if crate::store_settings::headless() {
         store.status_line.set(format!(
             "Clipboard text upload target: {}",
             store.text_dest.get_untracked()
@@ -164,7 +164,7 @@ pub fn upload_clipboard_text(store: AppStore) {
 /// Shortens a URL from the clipboard using the configured URL shortener.
 pub fn shorten_clipboard_url(store: AppStore) {
     store.active_flyout.set(None);
-    if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+    if crate::store_settings::headless() {
         store.status_line.set(format!(
             "URL shortener target: {}",
             store.shortener_dest.get_untracked()

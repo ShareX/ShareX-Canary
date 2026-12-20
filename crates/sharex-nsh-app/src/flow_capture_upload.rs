@@ -74,6 +74,7 @@ pub struct FlowHub {
     pub prompt_open: Signal<bool>,
     pub prompt_rev: Signal<u64>,
     pub prompt_slot: LocalSlot<Option<crate::flow_upload_dialogs::PromptSession>>,
+    pub prompt_tx: LocalSlot<Option<Arc<std::sync::mpsc::SyncSender<crate::flow_upload_dialogs::PromptRequest>>>>,
 
     pub drag_drop_open: Signal<bool>,
     pub drag_drop_task: LocalSlot<Option<TaskSettings>>,
@@ -120,6 +121,7 @@ impl FlowHub {
             prompt_open: signal(false),
             prompt_rev: signal(0),
             prompt_slot: LocalSlot::new(None),
+            prompt_tx: LocalSlot::new(None),
             drag_drop_open: signal(false),
             drag_drop_task: LocalSlot::new(None),
             drag_drop_hover: signal(false),
@@ -746,7 +748,7 @@ pub fn after_capture_window(store: AppStore) -> impl IntoElement {
     attrs.min_size = Some(Some(size(px(820.0), px(540.0))));
     app_window()
         .id("after-capture")
-        .title(tr(m::AfterCaptureWindow_Title))
+        .title(move || { let _ = store.theme.language.get(); tr(m::AfterCaptureWindow_Title) })
         .default_size(size(px(1080.0), px(700.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -1426,7 +1428,7 @@ pub fn open_before_upload_for_file(store: AppStore, path: PathBuf, task: TaskSet
         .set("Before upload window open.".to_owned());
 }
 
-fn confirm_before_upload(store: AppStore, mut session: BeforeUploadSession) {
+pub(super) fn confirm_before_upload(store: AppStore, mut session: BeforeUploadSession) {
     if let Some(opt) = session.options.get(session.selected) {
         opt.select(&mut session.task);
     }
@@ -1461,7 +1463,7 @@ pub fn before_upload_window(store: AppStore) -> impl IntoElement {
     attrs.min_size = Some(Some(size(px(720.0), px(460.0))));
     app_window()
         .id("before-upload")
-        .title(tr(m::BeforeUploadWindow_Title))
+        .title(move || { let _ = store.theme.language.get(); tr(m::BeforeUploadWindow_Title) })
         .default_size(size(px(900.0), px(560.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -2028,10 +2030,8 @@ pub fn after_upload_window(store: AppStore) -> impl IntoElement {
                                             ActionVariant::Secondary,
                                             file_exists,
                                             move || {
-                                                if let Some(ref p) = file_path_open
-                                                    && !headless()
-                                                {
-                                                    sharex_core::shell::open_path(p);
+                                                if let Some(ref p) = file_path_open {
+                                                    crate::flow_diagnostics::open_existing_file(store, p);
                                                 }
                                             },
                                         ))
@@ -2200,7 +2200,7 @@ pub fn file_exist_window(store: AppStore) -> impl IntoElement {
     attrs.resizable = Some(false);
     app_window()
         .id("file-exist")
-        .title(tr(m::FileExistWindow_Title))
+        .title(move || { let _ = store.theme.language.get(); tr(m::FileExistWindow_Title) })
         .default_size(size(px(580.0), px(390.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)

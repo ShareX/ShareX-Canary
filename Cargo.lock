@@ -6072,8 +6072,8 @@ dependencies = [
 
 [[package]]
 name = "nsh-base"
-version = "0.10.0+sharex.1"
-source = "git+https://github.com/ShareX/nsh?rev=89a0071aec72e2562aead6f2f0f016213e860558#89a0071aec72e2562aead6f2f0f016213e860558"
+version = "0.10.1+sharex.1"
+source = "git+https://github.com/ShareX/nsh?rev=9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1#9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1"
 dependencies = [
  "chrono",
  "html5ever",
@@ -6091,8 +6091,8 @@ dependencies = [
 
 [[package]]
 name = "nsh-core"
-version = "0.10.0+sharex.1"
-source = "git+https://github.com/ShareX/nsh?rev=89a0071aec72e2562aead6f2f0f016213e860558#89a0071aec72e2562aead6f2f0f016213e860558"
+version = "0.10.1+sharex.1"
+source = "git+https://github.com/ShareX/nsh?rev=9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1#9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1"
 dependencies = [
  "cap-std",
  "crc32fast",
@@ -6131,8 +6131,8 @@ dependencies = [
 
 [[package]]
 name = "nsh-engine"
-version = "0.10.0+sharex.1"
-source = "git+https://github.com/ShareX/nsh?rev=89a0071aec72e2562aead6f2f0f016213e860558#89a0071aec72e2562aead6f2f0f016213e860558"
+version = "0.10.1+sharex.1"
+source = "git+https://github.com/ShareX/nsh?rev=9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1#9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1"
 dependencies = [
  "block2 0.6.2",
  "crossbeam-channel",
@@ -6157,8 +6157,8 @@ dependencies = [
 
 [[package]]
 name = "nsh-gpu"
-version = "0.10.0+sharex.1"
-source = "git+https://github.com/ShareX/nsh?rev=89a0071aec72e2562aead6f2f0f016213e860558#89a0071aec72e2562aead6f2f0f016213e860558"
+version = "0.10.1+sharex.1"
+source = "git+https://github.com/ShareX/nsh?rev=9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1#9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1"
 dependencies = [
  "js-sys",
  "log",
@@ -6172,8 +6172,8 @@ dependencies = [
 
 [[package]]
 name = "nsh-macros"
-version = "0.10.0+sharex.1"
-source = "git+https://github.com/ShareX/nsh?rev=89a0071aec72e2562aead6f2f0f016213e860558#89a0071aec72e2562aead6f2f0f016213e860558"
+version = "0.10.1+sharex.1"
+source = "git+https://github.com/ShareX/nsh?rev=9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1#9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1"
 dependencies = [
  "imagesize",
  "proc-macro2",
@@ -6184,23 +6184,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "nsh-package"
-version = "0.10.0+sharex.1"
-source = "git+https://github.com/ShareX/nsh?rev=89a0071aec72e2562aead6f2f0f016213e860558#89a0071aec72e2562aead6f2f0f016213e860558"
-dependencies = [
- "base64 0.22.1",
- "ed25519-dalek",
- "getrandom 0.3.4",
- "serde",
- "serde_json",
- "sha2",
- "thiserror 2.0.21",
-]
-
-[[package]]
 name = "nsh-platform-apple"
-version = "0.10.0+sharex.1"
-source = "git+https://github.com/ShareX/nsh?rev=89a0071aec72e2562aead6f2f0f016213e860558#89a0071aec72e2562aead6f2f0f016213e860558"
+version = "0.10.1+sharex.1"
+source = "git+https://github.com/ShareX/nsh?rev=9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1#9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1"
 dependencies = [
  "block2 0.6.2",
  "cc",
@@ -6225,8 +6211,8 @@ dependencies = [
 
 [[package]]
 name = "nsh-platform-linux"
-version = "0.10.0+sharex.1"
-source = "git+https://github.com/ShareX/nsh?rev=89a0071aec72e2562aead6f2f0f016213e860558#89a0071aec72e2562aead6f2f0f016213e860558"
+version = "0.10.1+sharex.1"
+source = "git+https://github.com/ShareX/nsh?rev=9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1#9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1"
 dependencies = [
  "crossbeam-channel",
  "gtk4",
@@ -6245,8 +6231,8 @@ dependencies = [
 
 [[package]]
 name = "nsh-platform-macos"
-version = "0.10.0+sharex.1"
-source = "git+https://github.com/ShareX/nsh?rev=89a0071aec72e2562aead6f2f0f016213e860558#89a0071aec72e2562aead6f2f0f016213e860558"
+version = "0.10.1+sharex.1"
+source = "git+https://github.com/ShareX/nsh?rev=9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1#9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1"
 dependencies = [
  "block2 0.6.2",
  "crossbeam-channel",
@@ -6274,8 +6260,8 @@ dependencies = [
 
 [[package]]
 name = "nsh-platform-windows"
-version = "0.10.0+sharex.1"
-source = "git+https://github.com/ShareX/nsh?rev=89a0071aec72e2562aead6f2f0f016213e860558#89a0071aec72e2562aead6f2f0f016213e860558"
+version = "0.10.1+sharex.1"
+source = "git+https://github.com/ShareX/nsh?rev=9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1#9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1"
 dependencies = [
  "crossbeam-channel",
  "image",
@@ -6294,8 +6280,8 @@ dependencies = [
 
 [[package]]
 name = "nsh-testing"
-version = "0.10.0+sharex.1"
-source = "git+https://github.com/ShareX/nsh?rev=89a0071aec72e2562aead6f2f0f016213e860558#89a0071aec72e2562aead6f2f0f016213e860558"
+version = "0.10.1+sharex.1"
+source = "git+https://github.com/ShareX/nsh?rev=9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1#9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1"
 dependencies = [
  "crossbeam-channel",
  "log",
@@ -6303,26 +6289,6 @@ dependencies = [
  "nsh-engine",
  "regex",
  "url",
-]
-
-[[package]]
-name = "nsh-updater"
-version = "0.10.0+sharex.1"
-source = "git+https://github.com/ShareX/nsh?rev=89a0071aec72e2562aead6f2f0f016213e860558#89a0071aec72e2562aead6f2f0f016213e860558"
-dependencies = [
- "base64 0.22.1",
- "ed25519-dalek",
- "flate2",
- "log",
- "nsh-package",
- "semver",
- "serde",
- "serde_json",
- "sha2",
- "tar",
- "thiserror 2.0.21",
- "zip",
- "zstd",
 ]
 
 [[package]]
@@ -9204,6 +9170,7 @@ dependencies = [
  "serde_json",
  "sharex-annotate",
  "sharex-capture",
+ "sharex-core",
  "sharex-icons",
  "sharex-imaging",
  "sharex-l10n",
@@ -9330,7 +9297,13 @@ dependencies = [
  "nsh-platform-linux",
  "nsh-platform-macos",
  "nsh-platform-windows",
+ "serde_json",
+ "sharex-capture",
+ "sharex-core",
+ "sharex-ipc",
  "sharex-nsh-app",
+ "sharex-session",
+ "sharex-uploaders",
 ]
 
 [[package]]
@@ -9343,11 +9316,11 @@ dependencies = [
  "dirs 7.0.0",
  "image",
  "log",
+ "notify",
  "nsh-base",
  "nsh-core",
  "nsh-engine",
  "nsh-testing",
- "nsh-updater",
  "serde_json",
  "sharex-annotate",
  "sharex-background-remover",
@@ -9369,6 +9342,7 @@ dependencies = [
  "sharex-session",
  "sharex-theme",
  "sharex-tools",
+ "sharex-updater",
  "sharex-uploaders",
  "ureq 3.5.2",
 ]
@@ -9432,6 +9406,8 @@ dependencies = [
  "log",
  "nsh-base",
  "nsh-core",
+ "nsh-engine",
+ "nsh-testing",
  "sharex-core",
  "sharex-icons",
  "sharex-l10n",
@@ -9462,6 +9438,7 @@ dependencies = [
 name = "sharex-nsh-ui"
 version = "0.4.0"
 dependencies = [
+ "chrono",
  "nsh-base",
  "nsh-core",
  "sharex-icons",
@@ -13134,7 +13111,6 @@ dependencies = [
  "typed-path",
  "windows-sys 0.61.2",
  "zeroize",
- "zopfli",
 ]
 
 [[package]]
@@ -13150,18 +13126,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[package]]
-name = "zopfli"
-version = "0.8.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aaf7fc5d30c28483d93805c4a5e12b05bbb52407fa67c5f8bd552374cd01fb11"
-dependencies = [
- "bumpalo",
- "crc32fast",
- "log",
- "simd-adler32",
-]
-
-[[package]]
 name = "zruntime"
 version = "0.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -13173,34 +13137,6 @@ dependencies = [
  "socket2",
  "tracing",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "zstd"
-version = "0.14.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "465cb081cac3a28a84ef547702dba1fe0f4a9f22e4e57a0b675ceee028c2af80"
-dependencies = [
- "zstd-safe",
-]
-
-[[package]]
-name = "zstd-safe"
-version = "8.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9b09bddd92c53b91833f4df03e0ea07e02d8367cfcd15a3b9acda94fc273f793"
-dependencies = [
- "zstd-sys",
-]
-
-[[package]]
-name = "zstd-sys"
-version = "2.2.0+zstd.1.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c3f4089cda6dda4dc43c43dd9f8964140064fd2f752f3da46c3a483c3c175160"
-dependencies = [
- "cc",
- "pkg-config",
 ]
 
 [[package]]

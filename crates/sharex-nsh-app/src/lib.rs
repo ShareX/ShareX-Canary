@@ -3,10 +3,15 @@
 //! Pure-Rust NSH root (`nsh.json` `"root": "App"`). Components run once; reactive bindings update
 //! only the nodes whose signals changed.
 
+pub mod cli_dispatch;
 mod capture_service;
+mod sound_service;
+mod update_fx;
+mod watch_folders_service;
 #[path = "../../sharex-ui/src/code_menu.rs"]
 mod code_menu;
 mod custom_uploader_settings;
+mod debug_menu;
 mod desktop_integration;
 mod flow_capture_upload;
 mod flow_diagnostics;
@@ -51,6 +56,7 @@ mod settings_views;
 mod shell;
 mod store;
 mod store_settings;
+pub use store_settings::set_headless_for_tests;
 mod tool_background_remover;
 mod tool_clipboard_viewer;
 mod tool_color_picker;
@@ -75,6 +81,11 @@ mod uploaders_views;
 
 use nsh_core::{element::desktop::window as app_window, prelude::*};
 
+pub use debug_menu::{
+    ConsoleLog, DebugForwardingLogger, configure_debug_log_file, guard_record, install_logger,
+};
+pub use log;
+
 /// The app's UI set (`nsh.json` `"rust": "crates/sharex-nsh-app"`).
 #[native_module("sharex/app")]
 fn native(registry: &mut Registry) {
@@ -84,10 +95,16 @@ fn native(registry: &mut Registry) {
 /// ShareX-Canary root component.
 #[component]
 pub fn App() -> impl IntoElement {
-    let headless = cfg!(test) || std::env::var_os("SHAREX_NSH_HEADLESS").is_some();
+    let headless = cfg!(test) || crate::store_settings::headless();
+    if !headless {
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        let startup = sharex_core::paths::AppPaths::detect_startup(&args);
+        debug_menu::configure_debug_log_file(&startup.paths);
+    }
     let state = store::AppStore::with_history(!headless);
     if !headless {
         settings_app::apply_saved(state.theme);
+        flow_upload_dialogs::install_upload_prompts(state);
         desktop_integration::install(state);
     }
 
@@ -96,7 +113,11 @@ pub fn App() -> impl IntoElement {
             .flex_1()
             .bg(move || state.theme.bg_main())
             .text_color(move || state.theme.text())
-            .child(shell::shell(state))
+            // A language change builds the shell again in the new language (navigation, headings, placeholders).
+            .child(dynamic(move || {
+                let _ = state.theme.language.get();
+                shell::shell(state)
+            }))
     };
 
     view()
@@ -108,6 +129,8 @@ pub fn App() -> impl IntoElement {
                 .content(content),
         )
         .child(shell::about_dialog(state))
+        .child(shell::update_message_dialog(state))
+        .child(shell::recording_exit_confirm_dialog(state))
         .child(main_start_screen::start_screen_window(state))
         .child(main_tasks_view::delete_confirm_dialog(state))
         .child(main_tasks_view::delete_remote_confirm_dialog(state))

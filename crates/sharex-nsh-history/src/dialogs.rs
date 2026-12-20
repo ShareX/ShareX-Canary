@@ -389,7 +389,7 @@ pub fn history_modal_overlay(
                                                 tr(s::HistoryWindows_Browse),
                                                 ActionVariant::Secondary,
                                                 move || {
-                                                    if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                                                    if !crate::is_headless() {
                                                         let picked = pick_paths(
                                                             OpenDialog::folders().title(browse_title),
                                                         );

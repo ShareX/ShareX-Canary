@@ -112,6 +112,8 @@ pub struct ToolHub {
     // Slice 4: screen & remote storage tools
     pub auto_capture_open: Signal<bool>,
     pub auto_capture_rev: Signal<u64>,
+    pub auto_capture_running: Signal<bool>,
+    pub auto_capture_autostart: Signal<bool>,
     pub scrolling_capture_open: Signal<bool>,
     pub scrolling_capture_rev: Signal<u64>,
     pub ruler_open: Signal<bool>,
@@ -208,6 +210,8 @@ impl ToolHub {
             video_trimmer_initial_file: signal(None),
             auto_capture_open: signal(false),
             auto_capture_rev: signal(0),
+            auto_capture_running: signal(false),
+            auto_capture_autostart: signal(false),
             scrolling_capture_open: signal(false),
             scrolling_capture_rev: signal(0),
             ruler_open: signal(false),

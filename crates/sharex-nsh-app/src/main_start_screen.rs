@@ -236,7 +236,7 @@ pub fn start_screen_window(store: AppStore) -> impl IntoElement {
         .kind(WindowKind::Dialog)
         .parent("main")
         .default_size(size(px(700.0), px(720.0)))
-        .title(tr(m::StartScreen_Welcome))
+        .title(move || { let _ = store.theme.language.get(); tr(m::StartScreen_Welcome) })
         .open(move || store.start_screen_open.get())
         .on_open_change(move |change| {
             if !change.open {

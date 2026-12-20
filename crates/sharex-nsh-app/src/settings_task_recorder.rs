@@ -314,7 +314,7 @@ pub(crate) fn screen_recorder_view(t: ShareXTheme, ts: Ctx, ok: impl Fn() -> boo
                 kind.empty_label_key().map(tr),
             )
         };
-        let group = view().flex_row().flex_wrap().gap_1().justify_end().child(each(
+        let group = view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end().child(each(
             choices,
             |d| format!("{}:{}", d.id, d.label),
             move |item, _| {
@@ -381,7 +381,7 @@ pub(crate) fn screen_recorder_view(t: ShareXTheme, ts: Ctx, ok: impl Fn() -> boo
         ));
 
     let res_chips = {
-        let mut group = view().flex_row().flex_wrap().gap_1().justify_end();
+        let mut group = view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end();
         for res in CAMERA_RESOLUTIONS {
             group = group.child(choice_chip(
                 t,
@@ -398,7 +398,7 @@ pub(crate) fn screen_recorder_view(t: ShareXTheme, ts: Ctx, ok: impl Fn() -> boo
     };
 
     let shape_chips = {
-        let mut group = view().flex_row().flex_wrap().gap_1().justify_end();
+        let mut group = view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end();
         for shape in CAMERA_SHAPES {
             group = group.child(choice_chip(
                 t,
@@ -415,7 +415,7 @@ pub(crate) fn screen_recorder_view(t: ShareXTheme, ts: Ctx, ok: impl Fn() -> boo
     };
 
     let pos_chips = {
-        let mut group = view().flex_row().flex_wrap().gap_1().justify_end();
+        let mut group = view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end();
         for pos in CAMERA_POSITIONS {
             group = group.child(choice_chip(
                 t,
@@ -769,6 +769,7 @@ pub(crate) fn command_preview_for(opts: &FFmpegOptions, cap: &TaskSettingsCaptur
         draw_cursor: cap.screen_record_show_cursor,
         platform,
         monitor_index: 0,
+        screens: Vec::new(),
         x11_display: Some(":0.0".into()),
         rawvideo_pixel_format: "bgra".into(),
         ffmpeg: opts.clone(),
@@ -789,6 +790,7 @@ fn custom_template_for(opts: &FFmpegOptions, cap: &TaskSettingsCapture, platform
         draw_cursor: cap.screen_record_show_cursor,
         platform,
         monitor_index: 0,
+        screens: Vec::new(),
         x11_display: Some(":0.0".into()),
         rawvideo_pixel_format: "bgra".into(),
         ffmpeg: opts.clone(),

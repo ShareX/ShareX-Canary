@@ -77,7 +77,7 @@ pub(crate) fn auto_capture_window(store: AppStore) -> impl IntoElement {
     let repeat_secs = signal("60".to_owned());
     let auto_minimize = signal(true);
     let wait_tasks = signal(true);
-    let running = signal(false);
+    let running = hub.auto_capture_running;
     let total_captures = signal(0u64);
     let time_left = signal(0.0_f64);
     let status = signal(tr(m::AutoCaptureWindow_Ready).to_owned());
@@ -105,7 +105,19 @@ pub(crate) fn auto_capture_window(store: AppStore) -> impl IntoElement {
             while running.get_untracked() && hub.auto_capture_open.get_untracked() {
                 let now = Instant::now();
                 if now >= next_due {
-                    store.trigger_fullscreen_capture();
+                    if !fullscreen.get_untracked()
+                        && let Some((x, y, w, h)) = custom_rect.get_untracked()
+                        && w > 0
+                        && h > 0
+                    {
+                        let mut task = store.default_task_settings();
+                        let mut cap = task.capture().clone();
+                        cap.capture_custom_region = sharex_core::drawing::DRect { x, y, width: w, height: h };
+                        task.capture_settings = Some(cap);
+                        store.capture_custom_region_with_task(task);
+                    } else {
+                        store.trigger_fullscreen_capture();
+                    }
                     total_captures.update(|n| *n += 1);
                     next_due = Instant::now() + Duration::from_secs_f64(interval);
                 }
@@ -140,6 +152,12 @@ pub(crate) fn auto_capture_window(store: AppStore) -> impl IntoElement {
         },
         move || {
             let _ = hub.auto_capture_rev.get();
+            if hub.auto_capture_autostart.get_untracked() {
+                hub.auto_capture_autostart.set(false);
+                if !running.get_untracked() {
+                    start_auto();
+                }
+            }
             let region_text = move || match custom_rect.get() {
                 Some((x, y, w, h)) => tr(m::AutoCaptureWindow_Region)
                     .replace("{0}", &x.to_string())
@@ -198,8 +216,14 @@ pub(crate) fn auto_capture_window(store: AppStore) -> impl IntoElement {
                                     ActionVariant::Secondary,
                                     move || !running.get() && !fullscreen.get(),
                                     move || {
-                                        custom_rect.set(Some((0, 0, 800, 600)));
-                                        store.open_region_capture();
+                                        store.start_select_region(move |rect| {
+                                            custom_rect.set(Some((
+                                                rect.x,
+                                                rect.y,
+                                                rect.width as i32,
+                                                rect.height as i32,
+                                            )));
+                                        });
                                     },
                                 )),
                         ),

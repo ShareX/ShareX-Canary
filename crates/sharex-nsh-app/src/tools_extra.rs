@@ -34,7 +34,7 @@ use crate::tools_views::tool_name;
 use sharex_l10n::main as m;
 
 fn latest_capture_or_sample() -> (image::RgbaImage, Option<PathBuf>) {
-    if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+    if !crate::store_settings::headless() {
         let dir = capture_service::screenshots_dir();
         if let Ok(read) = std::fs::read_dir(&dir) {
             let mut files: Vec<PathBuf> = read
@@ -175,7 +175,7 @@ pub(crate) fn image_converter_tool(t: ShareXTheme) -> impl IntoElement {
         let mut opts = ConvertOptions::default();
         opts.format = fmt;
         let out_path = capture_service::screenshots_dir().join(format!("converted.{ext}"));
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+        if crate::store_settings::headless() {
             match image_converter::encode_to_vec(&img, &opts) {
                 Ok(bytes) => status.set(format!("Encoded {} bytes as {ext}", bytes.len())),
                 Err(e) => status.set(format!("Convert failed: {e}")),
@@ -298,7 +298,7 @@ pub(crate) fn image_batch_studio_tool(t: ShareXTheme) -> impl IntoElement {
                     let (src, _) = latest_capture_or_sample();
                     match icon_converter::convert(&src, &[16, 32, 64, 128], IconBitDepth::TrueColor32) {
                         Ok(ico_bytes) => {
-                            if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                            if !crate::store_settings::headless() {
                                 let p = capture_service::screenshots_dir().join("sharex-icon.ico");
                                 let _ = icon_converter::save_icon(&ico_bytes, &p);
                                 status.set(format!(
@@ -476,7 +476,7 @@ pub(crate) fn system_and_video_tools(t: ShareXTheme) -> impl IntoElement {
                     output.set("Rendered 16px Checkerboard monitor test pattern.".to_owned());
                 }))
                 .child(action_button(t, "Network Probe", ActionVariant::Secondary, move || {
-                    if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+                    if crate::store_settings::headless() {
                         output.set("Network probe ready (Cloudflare 1.1.1.1 / Google 8.8.8.8 / Quad9 9.9.9.9)".to_owned());
                         return;
                     }

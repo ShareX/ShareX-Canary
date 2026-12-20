@@ -1,6 +1,6 @@
 //! Native Shell (NSH) History, Image History, and Stats views backed by `sharex-history`.
 
-use chrono::{Duration, Local, NaiveDate};
+use chrono::{Local, NaiveDate};
 use image::RgbaImage;
 use nsh_base::{button, input};
 use nsh_core::element::{
@@ -41,13 +41,28 @@ use dialogs::{
     import_folder, open_file_prompt_modal, parse_tags, settings_from_history,
     settings_from_image_history, stats_summary_text,
 };
-use image_grid::{ThumbCache, filter_image_grid_items, image_grid_panel};
+use image_grid::{ThumbCache, filter_image_history_items, image_grid_panel};
 use menu::{Handoff, MenuCommand, build_context_menu_items, execute_clipboard_or_shell};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static HEADLESS_OVERRIDE: AtomicBool = AtomicBool::new(false);
+
+/// Enables or disables headless mode for tests without mutating process environment variables.
+pub fn set_headless_for_tests(enabled: bool) {
+    HEADLESS_OVERRIDE.store(enabled, Ordering::Relaxed);
+}
+
+pub(crate) fn is_headless() -> bool {
+    HEADLESS_OVERRIDE.load(Ordering::Relaxed)
+        || std::env::var_os("SHAREX_NSH_HEADLESS").is_some()
+}
 
 pub type FileAction = Rc<dyn Fn(&str, &str)>;
 pub type HistoryItemsAction = Rc<dyn Fn(Vec<HistoryItem>)>;
 pub type HistoryItemUpdate = Rc<dyn Fn(HistoryItem)>;
 pub type HistoryDeleteAction = Rc<dyn Fn(Vec<i64>, bool)>;
+/// Opens the file at a path, saying so when it is gone (the host's `FileHelpers.OpenFile`).
+pub type OpenFileAction = Rc<dyn Fn(&str)>;
 pub type ShowImagesAction = Rc<dyn Fn(Vec<HistoryItem>, i64)>;
 
 /// Host application callbacks given to the History / Image History view.
@@ -61,6 +76,9 @@ pub struct HistoryServices {
     pub pin_to_screen: Option<FileAction>,
     pub analyze_image: Option<FileAction>,
     pub show_images: Option<ShowImagesAction>,
+    /// Every "open this file" in History goes through it, so a file that was deleted since the list was made gets
+    /// the host's "File does not exist" message. Without it the file is opened when it is there.
+    pub open_file: Option<OpenFileAction>,
     pub share_stats_snapshot: Option<Rc<dyn Fn(RgbaImage)>>,
     pub on_import: Option<HistoryItemsAction>,
     pub on_update_item: Option<HistoryItemUpdate>,
@@ -105,6 +123,19 @@ pub fn format_count(pattern: &str, count: usize) -> String {
     pattern
         .replace("{0:N0}", &formatted)
         .replace("{0}", &formatted)
+}
+
+/// Opens `path` from History. With the host's `open_file` a missing file is reported; without it a missing
+/// file is skipped. An item with no file path (URL only) is never a file to open.
+pub fn open_history_file(svc: &HistoryServices, path: &str, headless: bool) {
+    if path.is_empty() {
+        return;
+    }
+    if let Some(open) = &svc.open_file {
+        open(path);
+    } else if !headless && file_exists(path) {
+        sharex_core::shell::open_path(Path::new(path));
+    }
 }
 
 pub fn file_exists(path: &str) -> bool {
@@ -171,7 +202,10 @@ pub fn filter_items(items: &[HistoryItem], query: &str, favorites_only: bool) ->
 }
 
 fn item_icon(item: &HistoryItem) -> &'static str {
-    if is_image(&item.file_path) {
+    if is_image(&item.file_path)
+        || (item.file_path.trim().is_empty()
+            && (is_image(&item.file_name) || item.kind.eq_ignore_ascii_case("Image")))
+    {
         ia::IMAGE
     } else if is_video(&item.file_path) {
         ia::VIDEO
@@ -287,7 +321,7 @@ pub fn history_panel_with_services(
     let preview_below = signal(init_h.preview_below_list);
     let thumbs = Rc::new(ThumbCache::default());
     let svc_rc = Rc::new(services);
-    let headless = std::env::var_os("SHAREX_NSH_HEADLESS").is_some();
+    let headless = is_headless();
 
     let distinct_types = computed(move || {
         let mut set = BTreeSet::new();
@@ -320,14 +354,14 @@ pub fn history_panel_with_services(
         let is_img = image_mode.get();
         let img_cfg = image_settings.get();
         items.with(|all| {
-            let mut list = filter_items_advanced(all, &q, fav, &a, a_open);
             if is_img {
-                list = filter_image_grid_items(&list, &img_cfg)
+                filter_image_history_items(all, &q, fav, &img_cfg)
                     .into_iter()
                     .cloned()
-                    .collect();
+                    .collect()
+            } else {
+                filter_items_advanced(all, &q, fav, &a, a_open)
             }
-            list
         })
     });
 
@@ -358,13 +392,16 @@ pub fn history_panel_with_services(
                                     .collect::<Vec<_>>()
                             });
                         show(imgs, primary.id);
-                    } else if file_exists(&primary.file_path) {
+                    } else if file_exists(&primary.file_path) || svc.open_file.is_some() {
                         if headless {
                             modal.set(Some(open_file_prompt_modal(&primary.file_path)));
                         } else {
-                            sharex_core::shell::open_path(Path::new(&primary.file_path));
+                            open_history_file(&svc, &primary.file_path, headless);
                         }
                     }
+                }
+                MenuCommand::OpenFile => {
+                    open_history_file(&svc, &primary.file_path, headless);
                 }
                 MenuCommand::ToggleFavorite => {
                     for it in &selected_items {
@@ -468,10 +505,12 @@ pub fn history_panel_with_services(
 
     let open_primary = {
         let cmd_run = run_command.clone();
+        // With the host's open callback a missing file is still sent on, so the host can say it is gone.
+        let reports_missing = svc_rc.open_file.is_some();
         stored(move |it: HistoryItem| {
             if !it.url.trim().is_empty() && !image_mode.get_untracked() {
                 cmd_run(MenuCommand::OpenUrl);
-            } else if file_exists(&it.file_path) {
+            } else if reports_missing || file_exists(&it.file_path) {
                 if image_mode.get_untracked() {
                     cmd_run(MenuCommand::OpenImagePreview);
                 } else {
@@ -611,20 +650,35 @@ pub fn history_panel_with_services(
                     .border_b_1()
                     .border_color(move || theme.separator())
                     .on_context_menu(move |_: &ContextMenuEvent| show_cols())
-                        .child(dynamic(move || {
-                            let l = layout.get();
-                            let cells = l.arrange(760.0);
-                            cells
-                                .into_iter()
-                                .map(|(col, _, width)| {
-                                    text(col.title())
-                                        .w(px(width))
-                                        .text_size(px(12.0))
-                                        .text_color(move || theme.text_secondary())
-                                        .into_element()
-                                })
-                                .collect::<Vec<_>>()
-                        }))
+                        .child(
+                            view()
+                                .flex_1()
+                                .min_w_0()
+                                .flex_row()
+                                .items_center()
+                                .gap_2()
+                                .overflow_hidden()
+                                .child(dynamic(move || {
+                                    let l = layout.get();
+                                    let cells = l.arrange(520.0);
+                                    let last = cells.len().saturating_sub(1);
+                                    cells
+                                        .into_iter()
+                                        .enumerate()
+                                        .map(|(idx, (col, _, width))| {
+                                            let el = text(col.title())
+                                                .truncate()
+                                                .text_size(px(12.0))
+                                                .text_color(move || theme.text_secondary());
+                                            if idx == last {
+                                                el.flex_1().min_w_0().into_element()
+                                            } else {
+                                                el.w(px(width)).into_element()
+                                            }
+                                        })
+                                        .collect::<Vec<_>>()
+                                })),
+                        )
                         .child(action_button(
                             theme,
                             tr(s::HistoryWindow_ResetColumns),
@@ -664,11 +718,18 @@ pub fn history_panel_with_services(
                                     };
                                     let id = it.id;
                                     let is_selected = selection.with(|sel| sel.contains(&id));
-                                    let cells = layout.with(|l| l.arrange(760.0));
+                                    let cells = layout.with(|l| l.arrange(520.0));
+                                    let last = cells.len().saturating_sub(1);
                                     let it_press = it.clone();
 
-                                    let mut row_cells = view().flex_1().flex_row().items_center().gap_2();
-                                    for (col, _, width) in cells {
+                                    let mut row_cells = view()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .flex_row()
+                                        .items_center()
+                                        .gap_2()
+                                        .overflow_hidden();
+                                    for (idx, (col, _, width)) in cells.into_iter().enumerate() {
                                         if col == HistoryColumn::Icon {
                                             row_cells = row_cells.child(
                                                 view()
@@ -677,12 +738,15 @@ pub fn history_panel_with_services(
                                                     .child(icon(item_icon(&it), 14.0)),
                                             );
                                         } else {
-                                            row_cells = row_cells.child(
-                                                text(cell_text(&it, col))
-                                                    .w(px(width))
-                                                    .text_size(px(12.0))
-                                                    .text_color(move || theme.text()),
-                                            );
+                                            let el = text(cell_text(&it, col))
+                                                .truncate()
+                                                .text_size(px(12.0))
+                                                .text_color(move || theme.text());
+                                            row_cells = row_cells.child(if idx == last {
+                                                el.flex_1().min_w_0()
+                                            } else {
+                                                el.w(px(width))
+                                            });
                                         }
                                     }
 
@@ -782,8 +846,16 @@ pub fn history_panel_with_services(
         };
 
         let mut out: Vec<AnyElement> = vec![
-            section_heading(theme, it.file_name.clone()).into_element(),
+            text(it.file_name.clone())
+                .w_full()
+                .truncate()
+                .text_size(px(15.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(move || theme.text())
+                .into_element(),
             text(format!("{} · {} · {}", it.kind, it.host, short_date(&it)))
+                .w_full()
+                .truncate()
                 .text_size(px(12.0))
                 .text_color(move || theme.text_secondary())
                 .into_element(),
@@ -905,14 +977,12 @@ pub fn history_panel_with_services(
         .on_key_down(key_handler)
         .child(
             view()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .justify_between()
+                .w_full()
                 .gap_2()
                 .child(section_heading(theme, header_title))
                 .child(
                     view()
+                        .w_full()
                         .flex_row()
                         .flex_wrap()
                         .items_center()
@@ -927,7 +997,10 @@ pub fn history_panel_with_services(
                             theme,
                             tr(s::HistoryWindows_ShareX_Image_History),
                             move || image_mode.get(),
-                            move || image_mode.set(true),
+                            move || {
+                                image_mode.set(true);
+                                advanced_visible.set(false);
+                            },
                         ))
                         .child(
                             view()
@@ -941,7 +1014,7 @@ pub fn history_panel_with_services(
                                             persist_search(val);
                                         })
                                         .placeholder(tr(s::HistoryWindows_Search_file_names_and_tags))
-                                        .w(px(230.0))
+                                        .w(px(200.0))
                                         .h(px(30.0))
                                         .px_2()
                                         .rounded(px(4.0))
@@ -973,7 +1046,7 @@ pub fn history_panel_with_services(
                                             .absolute()
                                             .top(px(34.0))
                                             .left_0()
-                                            .w(px(230.0))
+                                            .w(px(200.0))
                                             .p_1()
                                             .rounded(px(4.0))
                                             .bg(move || theme.bg_popup())
@@ -1231,39 +1304,18 @@ pub fn history_panel_with_services(
                             .child(when(
                                 move || adv.with(|a| a.filter_date),
                                 move || {
-                                    view()
-                                        .flex_row()
-                                        .items_center()
-                                        .gap_1()
-                                        .child(action_button(
-                                            theme,
-                                            "-1d",
-                                            ActionVariant::Secondary,
-                                            move || {
-                                                adv.update(|a| {
-                                                    a.from -= Duration::days(1);
-                                                });
-                                            },
-                                        ))
-                                        .child(
-                                            text(move || {
-                                                adv.with(|a| {
-                                                    format!("{} → {}", a.from, a.to)
-                                                })
-                                            })
-                                            .text_size(px(12.0))
-                                            .text_color(move || theme.text()),
-                                        )
-                                        .child(action_button(
-                                            theme,
-                                            "+1d",
-                                            ActionVariant::Secondary,
-                                            move || {
-                                                adv.update(|a| {
-                                                    a.to += Duration::days(1);
-                                                });
-                                            },
-                                        ))
+                                    // The calendar of GPUI's date range filter: the picks wait for Accept, Dismiss drops them.
+                                    sharex_nsh_ui::date_range_picker(
+                                        theme,
+                                        move || adv.with(|a| a.from),
+                                        move || adv.with(|a| a.to),
+                                        move |from, to| {
+                                            adv.update(|a| {
+                                                a.from = from.min(to);
+                                                a.to = from.max(to);
+                                            });
+                                        },
+                                    )
                                 },
                             )),
                     )
@@ -1451,9 +1503,7 @@ pub fn history_panel_with_services(
                     modal.set(None);
                 }
                 PromptAction::OpenFile(path) => {
-                    if !headless {
-                        sharex_core::shell::open_path(Path::new(&path));
-                    }
+                    open_history_file(&svc_modal_prompt, &path, headless);
                     modal.set(None);
                 }
             },
@@ -1524,6 +1574,26 @@ mod tests {
         let res = filter_items_advanced(&items, "", false, &adv, true);
         assert_eq!(res.len(), 1);
         assert_eq!(res[0].id, 3);
+    }
+
+    #[test]
+    fn optional_metadata_columns_use_localized_titles_and_real_tag_values() {
+        let mut item = HistoryItem::default();
+        item.tags = parse_tags("ProcessName=example-app\nWindowTitle=Example document\nTag=release");
+        let mut layout = ColumnLayout::default();
+        for (col, key, value) in [
+            (HistoryColumn::ProcessName, s::HistoryWindow_ProcessName, "example-app"),
+            (HistoryColumn::WindowTitle, s::HistoryWindow_WindowTitle, "Example document"),
+            (HistoryColumn::Tag, s::HistoryWindow_Tag, "release"),
+        ] {
+            assert_eq!(col.title(), tr(key));
+            assert_eq!(cell_text(&item, col), value);
+            assert!(!layout.is_visible(col));
+            layout.set_visible(col, true);
+            assert!(layout.is_visible(col));
+        }
+        let persisted = layout.to_settings();
+        assert_eq!(ColumnLayout::load(Some(&persisted)), layout);
     }
 
     #[test]

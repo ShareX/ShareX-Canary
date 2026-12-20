@@ -34,21 +34,24 @@ impl PhotoEditor {
             FillKind::SolidColor => self.pick_color(
                 self.foreground,
                 tr(s::EditorCommands_SolidColor),
-                Box::new(|e, c| e.run_panel(|d| Ok(d.new_fill_layer(D::solid_fill(c))))),
+                Box::new(|e, c| e.add_fill_layer(D::solid_fill(c))),
             ),
             FillKind::Gradient => self.edit_gradient(
                 self.tools_gradient(),
-                Box::new(|e, g| e.run_panel(|d| Ok(d.new_fill_layer(D::gradient_fill(g))))),
+                Box::new(|e, g| e.add_fill_layer(D::gradient_fill(g))),
             ),
             FillKind::Pattern => {
                 // No dialog: the current pattern, else the first one.
                 let pattern = self.tools.pattern.clone().or_else(|| self.tools.patterns.first().cloned());
                 if let Some(p) = pattern {
-                    self.run_panel(|d| Ok(d.new_fill_layer(D::pattern_fill(p))));
-                    crate::dock::show(&mut self.dock.layout, "properties");
+                    self.add_fill_layer(D::pattern_fill(p));
                 }
             }
         }
+    }
+    fn add_fill_layer(&mut self, fill: sharex_photo_editor::kinds::FillContent) {
+        self.run_panel(|d| Ok(d.new_fill_layer(fill)));
+        crate::dock::show(&mut self.dock.layout, "properties");
     }
     pub fn layer_style(&mut self) {
         let Some(l) = self.active_doc().and_then(|d| d.active()) else {

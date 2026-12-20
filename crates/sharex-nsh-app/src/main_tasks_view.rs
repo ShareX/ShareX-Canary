@@ -1385,10 +1385,10 @@ pub fn delete_confirm_dialog(store: AppStore) -> impl IntoElement {
         .kind(WindowKind::Dialog)
         .parent("main")
         .default_size(size(px(440.0), px(190.0)))
-        .title(format!(
+        .title(move || { let _ = store.theme.language.get(); format!(
             "ShareX - {}",
             tr(m::MainForm_tsmiDeleteSelectedFile_Click_File_delete_confirmation)
-        ))
+        ) })
         .open(move || store.delete_confirm_open.get())
         .on_open_change(move |c| {
             if !c.open {
@@ -1487,7 +1487,7 @@ pub fn delete_remote_confirm_dialog(store: AppStore) -> impl IntoElement {
         .kind(WindowKind::Dialog)
         .parent("main")
         .default_size(size(px(440.0), px(170.0)))
-        .title(format!("ShareX - {}", tr(m::MainWindow_RemoteDeletion)))
+        .title(move || { let _ = store.theme.language.get(); format!("ShareX - {}", tr(m::MainWindow_RemoteDeletion)) })
         .open(move || store.delete_remote_confirm_open.get())
         .on_open_change(move |c| {
             if !c.open {

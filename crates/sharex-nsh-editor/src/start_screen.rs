@@ -132,7 +132,7 @@ pub fn start_screen_modal(
                     sharex_icons::app::LINK,
                     s::StartScreenDialogView_LoadImageFromURL,
                     Box::new(move || {
-                        let clip_url = if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+                        let clip_url = if crate::is_headless() {
                             String::new()
                         } else {
                             arboard::Clipboard::new()

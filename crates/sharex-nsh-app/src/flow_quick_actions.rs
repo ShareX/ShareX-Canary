@@ -395,7 +395,7 @@ pub fn quick_task_menu_window(store: AppStore) -> impl IntoElement {
     app_window()
         .id("quick-task-menu")
         .kind(WindowKind::Popup)
-        .title(tr(m::AfterCaptureWindow_Title))
+        .title(move || { let _ = store.theme.language.get(); tr(m::AfterCaptureWindow_Title) })
         .default_size(size(px(320.0), px(380.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -624,7 +624,7 @@ pub fn quick_task_menu_editor_window(store: AppStore) -> impl IntoElement {
     attrs.min_size = Some(Some(size(px(540.0), px(460.0))));
     app_window()
         .id("quick-task-menu-editor")
-        .title(tr(m::QuickTaskMenuEditorWindow_Title))
+        .title(move || { let _ = store.theme.language.get(); tr(m::QuickTaskMenuEditorWindow_Title) })
         .default_size(size(px(760.0), px(620.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -1078,7 +1078,7 @@ pub fn actions_toolbar_window(store: AppStore) -> impl IntoElement {
     app_window()
         .id("actions-toolbar")
         .kind(WindowKind::Popup)
-        .title(tr(m::ActionsToolbarWindow_Title))
+        .title(move || { let _ = store.theme.language.get(); tr(m::ActionsToolbarWindow_Title) })
         .default_size(size(px(460.0), px(46.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -1226,7 +1226,7 @@ pub fn actions_toolbar_editor_window(store: AppStore) -> impl IntoElement {
     attrs.min_size = Some(Some(size(px(520.0), px(430.0))));
     app_window()
         .id("actions-toolbar-editor")
-        .title(tr(m::ActionsToolbarEditorWindow_Title))
+        .title(move || { let _ = store.theme.language.get(); tr(m::ActionsToolbarEditorWindow_Title) })
         .default_size(size(px(620.0), px(570.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -1599,6 +1599,28 @@ pub fn pin_from_clipboard(store: AppStore) {
     store.status_line.set(msg);
 }
 
+pub fn pin_from_file_dialog(store: AppStore) {
+    store.active_flyout.set(None);
+    if headless() {
+        let msg = tr(t_l10n::PinToScreenStartupViewModel_No_image_selected).to_owned();
+        store.quick.pin_startup_status.set(msg.clone());
+        store.status_line.set(msg);
+        return;
+    }
+    let picked = pick_paths(
+        OpenDialog::files()
+            .filter(pin_image_filter())
+            .title(tr(t_l10n::PinToScreenStartupWindow_Select_image)),
+    );
+    spawn(async move {
+        if let Ok(Some(paths)) = picked.await
+            && let Some(p) = paths.into_iter().next()
+        {
+            pin_file(store, &p);
+        }
+    });
+}
+
 pub fn open_pin_startup(store: AppStore) {
     store.active_flyout.set(None);
     store.quick.pin_startup_status.set(String::new());
@@ -1613,7 +1635,7 @@ pub fn pin_startup_window(store: AppStore) -> impl IntoElement {
     attrs.resizable = Some(false);
     app_window()
         .id("pin-to-screen-startup")
-        .title(tr(t_l10n::PinToScreenStartupWindow_ShareX_Pin_to_Screen))
+        .title(move || { let _ = store.theme.language.get(); tr(t_l10n::PinToScreenStartupWindow_ShareX_Pin_to_Screen) })
         .default_size(size(px(480.0), px(280.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -1681,9 +1703,11 @@ pub fn pin_startup_window(store: AppStore) -> impl IntoElement {
                                     );
                                     return;
                                 }
-                                let picked = pick_paths(OpenDialog::files().title(tr(
-                                    t_l10n::PinToScreenStartupWindow_Select_image,
-                                )));
+                                let picked = pick_paths(
+                                    OpenDialog::files()
+                                        .filter(pin_image_filter())
+                                        .title(tr(t_l10n::PinToScreenStartupWindow_Select_image)),
+                                );
                                 spawn(async move {
                                     if let Ok(Some(paths)) = picked.await
                                         && let Some(p) = paths.into_iter().next()
@@ -1713,7 +1737,7 @@ pub fn pin_to_screen_window(store: AppStore) -> impl IntoElement {
     app_window()
         .id("pin-to-screen")
         .kind(WindowKind::Popup)
-        .title(tr(t_l10n::PinToScreenWindow_Pinned_image))
+        .title(move || { let _ = store.theme.language.get(); tr(t_l10n::PinToScreenWindow_Pinned_image) })
         .default_size(size(px(420.0), px(320.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -1813,9 +1837,9 @@ pub fn pin_to_screen_options_window(store: AppStore) -> impl IntoElement {
     attrs.min_size = Some(Some(size(px(520.0), px(460.0))));
     app_window()
         .id("pin-to-screen-options")
-        .title(tr(
+        .title(move || { let _ = store.theme.language.get(); tr(
             t_l10n::PinToScreenOptionsWindow_ShareX_Pin_to_Screen_options,
-        ))
+        ) })
         .default_size(size(px(620.0), px(620.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -2217,7 +2241,7 @@ pub fn print_options_window(store: AppStore) -> impl IntoElement {
     attrs.level = Some(WindowLevel::Floating);
     app_window()
         .id("print-options")
-        .title(tr(h::PrintWindow_Title))
+        .title(move || { let _ = store.theme.language.get(); tr(h::PrintWindow_Title) })
         .default_size(size(px(640.0), px(500.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -2428,7 +2452,7 @@ pub fn migration_report_window(store: AppStore) -> impl IntoElement {
     attrs.min_size = Some(Some(size(px(420.0), px(240.0))));
     app_window()
         .id("migration-report")
-        .title(format!("ShareX - {}", tr(m::MigrationReportWindow_Title)))
+        .title(move || { let _ = store.theme.language.get(); format!("ShareX - {}", tr(m::MigrationReportWindow_Title)) })
         .default_size(size(px(640.0), px(440.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -2544,7 +2568,7 @@ pub fn icon_pack_prompt_window(store: AppStore) -> impl IntoElement {
     app_window()
         .id("icon-pack-prompt")
         .kind(WindowKind::Dialog)
-        .title(tr(m::IconPackPrompt_Title))
+        .title(move || { let _ = store.theme.language.get(); tr(m::IconPackPrompt_Title) })
         .default_size(size(px(620.0), px(400.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -2661,9 +2685,30 @@ pub fn icon_pack_prompt_window(store: AppStore) -> impl IntoElement {
         })
 }
 
+/// The "Image files" filter of the pin to screen picker, the same five
+/// types as GPUI's `image_file_types`.
+pub(crate) fn pin_image_filter() -> nsh_core::file_dialog::FileFilter {
+    nsh_core::file_dialog::FileFilter::new(
+        format!(
+            "{} (*.png, *.jpg, *.jpeg, *.jpe, *.jfif, *.gif, *.bmp)",
+            sharex_nsh_ui::image_file_filter_label()
+        ),
+        ["png", "jpg", "jpeg", "jpe", "jfif", "gif", "bmp"],
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_pin_picker_filters_to_image_files() {
+        let f = pin_image_filter();
+        assert!(f.name.starts_with("Image files"), "{}", f.name);
+        assert!(f.matches(std::path::Path::new("a.PNG")));
+        assert!(f.matches(std::path::Path::new("a.jfif")));
+        assert!(!f.matches(std::path::Path::new("a.txt")));
+    }
 
     #[test]
     fn quick_task_defaults_and_placeholder_resolve() {

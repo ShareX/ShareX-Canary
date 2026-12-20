@@ -1,109 +1,502 @@
-//! Native Shell (`nsh-updater`) integration for ShareX-Canary.
+//! Signed self-updater (`sharex-updater`) integration for ShareX-Canary (NSH).
 //!
-//! Reads `nsh-updater.json` bundled by `nsh package` (or falls back to the built-in
-//! `ShareX/ShareX-Canary` GitHub Releases config), verifies `latest.json` (+ `.sig`),
-//! downloads & SHA-256 checks the platform archive, installs it in place via
-//! `nsh_updater::install::Installation`, and hands off to `nsh_core::element::desktop::restart()`.
+//! Checks GitHub Releases (`ShareX/ShareX-Canary`) through `sharex-uploaders`'s HTTP
+//! layer (honouring proxy settings and `UpdateChannel::Release | PreRelease`, filtering
+//! out C# tags above `MAX_RUST_MAJOR`). When self-update is permitted, verifies the
+//! Ed25519-signed `sharex-release.json` + `.sig`, downloads and SHA-256 checks the
+//! platform artifact, and stages it into the inactive A/B slot, AppImage, macOS bundle,
+//! or Windows installer fallback.
 
-use anyhow::{Context, Result, anyhow};
-use nsh_updater::{Available, CONFIG_ASSET, Config, Download, install::Installation};
-use std::io::Write;
-use std::path::PathBuf;
+use chrono::{DateTime, Utc};
+use sharex_core::settings::ApplicationConfig;
+use sharex_core::UpdateChannel;
+use sharex_l10n::{helpers as h, tr};
+use sharex_updater::extract::{self, ArchiveFormat, Budget};
+use sharex_updater::keys::{self, ReleaseKey};
+use sharex_updater::manifest::{self, Artifact, ArtifactKind, Channel, Digest, VerifiedManifest};
+use sharex_updater::mode::{detect_install_mode, InstallMode};
+use sharex_updater::slots::SlotStore;
+use sharex_updater::swap;
+pub use sharex_updater::version::Version;
+use sharex_uploaders::http::{self, Body, Job, Method, ProxySettings};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-pub const APP_ID: &str = "com.getsharex.ShareX.Canary";
-pub const GITHUB_REPO: &str = "ShareX/ShareX-Canary";
+pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const API_URL: &str = "https://api.github.com";
+const REPOSITORY: &str = "ShareX/ShareX-Canary";
+pub const RELEASE_BASE: &str = "https://github.com/ShareX/ShareX-Canary";
+pub const MANIFEST_FILE: &str = "sharex-release.json";
+pub const SIGNATURE_FILE: &str = "sharex-release.json.sig";
+const TIMEOUT: Duration = Duration::from_secs(15);
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
+const MAX_ARTIFACT_BYTES: usize = 1024 * 1024 * 1024;
+const MAX_MANIFEST_BYTES: usize = 4 * 1024 * 1024;
+/// Only Rust-line releases (0.x..7.x) are ever offered; C# tags (8.x..22.x) are skipped.
+pub const MAX_RUST_MAJOR: u64 = 7;
+pub const MAX_NOTES_CHARS: usize = 20_000;
 
-/// Loads `nsh-updater.json` next to the running binary, or builds the default GitHub config.
-pub fn load_config() -> (Config, Vec<u8>) {
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(dir) = exe.parent()
-    {
-        let asset_path = dir.join(CONFIG_ASSET);
-        if let Ok(bytes) = std::fs::read(&asset_path)
-            && let Ok(cfg) = Config::parse(&bytes)
-        {
-            return (cfg, bytes);
+/// Builds the release page URL from the tag alone (never trusts `html_url` from JSON).
+pub fn release_page_url(tag: &str) -> String {
+    format!(
+        "https://github.com/{REPOSITORY}/releases/tag/{}",
+        encode_segment(tag)
+    )
+}
+
+pub fn encode_segment(text: &str) -> String {
+    let mut encoded = String::new();
+    for b in text.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
+            encoded.push(b as char);
+        } else {
+            encoded.push_str(&format!("%{b:02X}"));
         }
     }
-
-    let mut cfg = Config::default();
-    cfg.id = APP_ID.to_owned();
-    cfg.version = env!("CARGO_PKG_VERSION").to_owned();
-    cfg.name = Some("ShareX Canary".to_owned());
-    cfg.github = Some(GITHUB_REPO.to_owned());
-    let bytes = serde_json::to_vec(&cfg).unwrap_or_default();
-    (cfg, bytes)
+    encoded
 }
 
-/// Checks GitHub Releases (`releases/latest/download/latest.json`) for a newer version.
-pub fn check_for_update() -> Result<Option<Available>> {
-    let (cfg, _) = load_config();
-    let manifest_url = cfg.manifest_url();
-    let manifest_bytes = http_get_bytes(&manifest_url)
-        .with_context(|| format!("failed to fetch update manifest from {manifest_url}"))?;
-
-    let sig_bytes = if let Some(sig_url) = cfg.signature_url() {
-        Some(
-            http_get_bytes(&sig_url)
-                .with_context(|| format!("failed to fetch manifest signature from {sig_url}"))?,
-        )
-    } else {
-        None
-    };
-
-    let platform = nsh_updater::platform();
-    cfg.check(&manifest_bytes, sig_bytes.as_deref(), &platform)
-        .map_err(|e| anyhow!("{e}"))
+pub fn release_file_url(base: &str, tag: &str, file: &str) -> String {
+    format!(
+        "{}/releases/download/{}/{}",
+        base.trim_end_matches('/'),
+        encode_segment(tag),
+        encode_segment(file)
+    )
 }
 
-/// Downloads, SHA-256 verifies, and installs `available` in place.
-/// Returns `Ok(true)` if installed and ready to restart, or `Ok(false)` if this run is not
-/// a packaged install (caller should open `available.url` instead).
-pub fn download_and_install(available: &Available) -> Result<bool> {
-    let (cfg, cfg_bytes) = load_config();
-    let Some(installation) = Installation::current(&cfg.id, &cfg_bytes) else {
-        return Ok(false);
-    };
-    if !installation.can_install() {
-        return Ok(false);
+pub fn sanitize(text: &str) -> String {
+    text.chars()
+        .filter(|c| match c {
+            '\n' | '\t' => true,
+            '\r' => false,
+            c if c.is_control() => false,
+            '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{206F}'
+            | '\u{FEFF}' => false,
+            _ => true,
+        })
+        .collect()
+}
+
+pub fn display_notes(body: &str) -> (String, bool) {
+    let clean = sanitize(body);
+    let clean = clean.trim();
+    match clean.char_indices().nth(MAX_NOTES_CHARS) {
+        Some((end, _)) => (clean[..end].trim_end().to_string(), true),
+        None => (clean.to_string(), false),
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Release {
+    pub tag_name: String,
+    pub html_url: String,
+    pub body: String,
+    pub prerelease: bool,
+    pub draft: bool,
+    pub published_at: String,
+}
+
+impl Release {
+    pub fn version(&self) -> Option<Version> {
+        Version::parse(&self.tag_name)
     }
 
-    let archive_bytes = http_get_bytes(&available.url)
-        .with_context(|| format!("failed to download update archive from {}", available.url))?;
-
-    let sha256 = available
-        .sha256
-        .as_deref()
-        .ok_or_else(|| anyhow!("manifest asset is missing sha256"))?;
-    let mut verifier = Download::new(sha256, available.size);
-    verifier.update(&archive_bytes).map_err(|e| anyhow!("{e}"))?;
-    verifier.finish().map_err(|e| anyhow!("{e}"))?;
-
-    let updates_dir = dirs::data_local_dir()
-        .or_else(dirs::home_dir)
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("sharex-canary")
-        .join("updates");
-    std::fs::create_dir_all(&updates_dir)?;
-    let archive_path = updates_dir.join(format!("download-{sha256}.archive"));
-    let mut file = std::fs::File::create(&archive_path)?;
-    file.write_all(&archive_bytes)?;
-    file.sync_all()?;
-    drop(file);
-
-    installation
-        .install(&archive_path)
-        .map_err(|e| anyhow!("{e}"))?;
-    let _ = std::fs::remove_file(&archive_path);
-    Ok(true)
+    pub fn page_url(&self) -> String {
+        release_page_url(&self.tag_name)
+    }
 }
 
-fn http_get_bytes(url: &str) -> Result<Vec<u8>> {
-    let mut resp = ureq::get(url)
-        .header("User-Agent", concat!("ShareX-Canary/", env!("CARGO_PKG_VERSION")))
-        .call()?;
-    let bytes = resp.body_mut().read_to_vec()?;
-    Ok(bytes)
+/// Formats the localized "Current version" / "Latest version (Pre-release)" lines.
+pub fn version_lines(current: &str, release: &Release) -> (String, String) {
+    let latest = sanitize(&release.tag_name);
+    let mut latest_line = format!(
+        "{}: {latest}",
+        tr(h::UpdateMessageBox_UpdateMessageBox_LatestVersion)
+    );
+    if release.prerelease {
+        latest_line.push_str(&format!(" ({})", tr(h::UpdateChannel_PreRelease)));
+    }
+    let current_line = format!(
+        "{}: {}",
+        tr(h::UpdateMessageBox_UpdateMessageBox_CurrentVersion),
+        sanitize(current)
+    );
+    (current_line, latest_line)
+}
+
+pub fn parse_releases(json: &str) -> Option<Vec<Release>> {
+    let value: serde_json::Value = serde_json::from_str(json).ok()?;
+    let text = |item: &serde_json::Value, key: &str| {
+        item.get(key)
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string()
+    };
+    let flag = |item: &serde_json::Value, key: &str| {
+        item.get(key).and_then(|v| v.as_bool()).unwrap_or(false)
+    };
+    let releases = value
+        .as_array()?
+        .iter()
+        .map(|item| Release {
+            tag_name: text(item, "tag_name"),
+            html_url: text(item, "html_url"),
+            body: text(item, "body"),
+            prerelease: flag(item, "prerelease"),
+            draft: flag(item, "draft"),
+            published_at: text(item, "published_at"),
+        })
+        .filter(|r| !r.tag_name.is_empty())
+        .collect();
+    Some(releases)
+}
+
+pub fn newest_update(
+    releases: &[Release],
+    current: &Version,
+    include_pre_release: bool,
+) -> Option<Release> {
+    releases
+        .iter()
+        .filter(|r| !r.draft)
+        .filter_map(|r| r.version().map(|v| (v, r)))
+        .filter(|(v, _)| v.major() <= MAX_RUST_MAJOR)
+        .filter(|(v, r)| include_pre_release || !(r.prerelease || v.is_pre_release()))
+        .filter(|(v, _)| v > current)
+        .max_by(|a, b| a.0.cmp(&b.0))
+        .map(|(_, r)| r.clone())
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UpdateStatus {
+    Disabled,
+    UpToDate,
+    Failed(String),
+    Available(Release),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StagedAction {
+    RestartToSlot,
+    SwapAppImageAndRestart,
+    SwapMacOsBundleAndRestart,
+    LaunchInstaller { path: PathBuf, sha256: Digest },
+}
+
+#[derive(Clone, Debug)]
+pub struct StagedUpdate {
+    pub tag: String,
+    pub action: StagedAction,
+    pub appimage: Option<Vec<u8>>,
+    pub bundle: Option<PathBuf>,
+}
+
+fn job_for_config(config: &ApplicationConfig) -> Job {
+    Job {
+        proxy: Some(ProxySettings {
+            method: config.other_str("ProxySettings.ProxyMethod"),
+            host: config.other_str("ProxySettings.Host"),
+            port: config.other_i64("ProxySettings.Port", 0),
+            username: config.other_str("ProxySettings.Username"),
+            password: config.other_str("ProxySettings.Password"),
+        }),
+        ..Default::default()
+    }
+}
+
+/// Checks GitHub Releases for an update newer than `CURRENT_VERSION`.
+pub fn check_for_update(config: &ApplicationConfig) -> UpdateStatus {
+    if config.disable_update_check() {
+        return UpdateStatus::Disabled;
+    }
+    let Some(current) = Version::parse(CURRENT_VERSION) else {
+        return UpdateStatus::Failed(format!("invalid build version {CURRENT_VERSION:?}"));
+    };
+    let job = job_for_config(config);
+    let include_pre = config.update_channel == UpdateChannel::PreRelease;
+    let url = format!("{API_URL}/repos/{REPOSITORY}/releases?per_page=30");
+    let headers = [(
+        "Accept".to_string(),
+        "application/vnd.github+json".to_string(),
+    )];
+    let response = match http::send_with_timeout(
+        &job,
+        Method::Get,
+        &url,
+        &headers,
+        Body::None,
+        Some(TIMEOUT),
+    ) {
+        Ok(resp) => resp,
+        Err(e) => return UpdateStatus::Failed(format!("{e:#}")),
+    };
+    if !response.is_success() {
+        return UpdateStatus::Failed(format!("HTTP {}", response.status));
+    }
+    match parse_releases(&response.text) {
+        Some(releases) => match newest_update(&releases, &current, include_pre) {
+            Some(release) => UpdateStatus::Available(release),
+            None => UpdateStatus::UpToDate,
+        },
+        None => UpdateStatus::Failed("release list is not valid JSON".to_owned()),
+    }
+}
+
+fn artifact_kind(mode: &InstallMode) -> Option<ArtifactKind> {
+    match mode {
+        InstallMode::AbSlot { .. } => Some(ArtifactKind::Slot),
+        InstallMode::WindowsInstallerFallback { .. } => Some(ArtifactKind::Installer),
+        InstallMode::LinuxAppImage { .. } => Some(ArtifactKind::AppImage),
+        InstallMode::MacOsBundle { .. } => Some(ArtifactKind::MacOsApp),
+        InstallMode::NotifyOnly { .. } => None,
+    }
+}
+
+fn slot_root() -> Option<PathBuf> {
+    std::env::var_os(sharex_updater::sys::SLOT_ROOT_ENV)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+}
+
+fn download_file(job: &Job, tag: &str, file: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
+    let url = release_file_url(RELEASE_BASE, tag, file);
+    let response = http::send_with_timeout(
+        job,
+        Method::Get,
+        &url,
+        &[],
+        Body::None,
+        Some(DOWNLOAD_TIMEOUT),
+    )
+    .map_err(|e| format!("{e:#}"))?;
+    if !response.is_success() {
+        return Err(format!("{file}: HTTP {}", response.status));
+    }
+    if response.bytes.len() > max_bytes {
+        return Err(format!("{file} exceeds {max_bytes} bytes"));
+    }
+    Ok(response.bytes)
+}
+
+fn read_manifest(
+    job: &Job,
+    tag: &str,
+    keyring: &[ReleaseKey],
+    now: DateTime<Utc>,
+) -> Result<VerifiedManifest, String> {
+    let bytes = download_file(job, tag, MANIFEST_FILE, MAX_MANIFEST_BYTES)?;
+    let signature = download_file(job, tag, SIGNATURE_FILE, MAX_MANIFEST_BYTES)?;
+    manifest::verify_at(&bytes, &signature, keyring, now, manifest::running_version())
+        .map_err(|e| e.to_string())
+}
+
+fn stage_macos_bundle(artifact: &Artifact, bytes: &[u8], bundle: &Path) -> Result<PathBuf, String> {
+    let format = ArchiveFormat::from_file_name(&artifact.file)
+        .ok_or_else(|| format!("{} is not a supported archive", artifact.file))?;
+    let root = bundle
+        .parent()
+        .ok_or_else(|| format!("{} has no parent directory", bundle.display()))?;
+    let budget = Budget::for_files(&artifact.files);
+    let (staging, _) = extract::extract_into_staging(bytes, format, &artifact.files, root, &budget)
+        .map_err(|e| e.to_string())?;
+    let found = std::fs::read_dir(&staging)
+        .map_err(|e| e.to_string())
+        .and_then(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .map(|e| e.path())
+                .find(|p| p.extension().is_some_and(|ext| ext == "app"))
+                .ok_or_else(|| "release payload contains no .app bundle".to_string())
+        });
+    if found.is_err() {
+        let _ = std::fs::remove_dir_all(&staging);
+    }
+    found
+}
+
+/// Downloads, verifies (Ed25519 + SHA-256), and stages `release` for the detected `InstallMode`.
+/// Returns `Ok(None)` when `DisableSelfUpdate` is set or `InstallMode::NotifyOnly` applies.
+pub fn stage_release(
+    config: &ApplicationConfig,
+    release: &Release,
+) -> Result<Option<StagedUpdate>, String> {
+    if config.disable_self_update() {
+        return Ok(None);
+    }
+    let mode = detect_install_mode();
+    let Some(kind) = artifact_kind(&mode) else {
+        return Ok(None);
+    };
+    let keyring = keys::keyring().map_err(|e| e.to_string())?;
+    let job = job_for_config(config);
+    let channel = match config.update_channel {
+        UpdateChannel::PreRelease => Channel::Prerelease,
+        UpdateChannel::Release => Channel::Stable,
+    };
+
+    let verified = read_manifest(&job, &release.tag_name, keyring, Utc::now())?;
+    let manifest = &verified.manifest;
+    let found = Version::parse(&manifest.version)
+        .ok_or_else(|| format!("invalid manifest version {:?}", manifest.version))?;
+    let tag_ver = Version::parse(&release.tag_name)
+        .ok_or_else(|| format!("invalid tag {:?}", release.tag_name))?;
+    if found != tag_ver {
+        return Err(format!(
+            "manifest version {} does not match tag {}",
+            manifest.version, release.tag_name
+        ));
+    }
+    let current = Version::parse(CURRENT_VERSION)
+        .ok_or_else(|| format!("invalid running version {CURRENT_VERSION:?}"))?;
+    if found <= current {
+        return Err(format!(
+            "{} is not newer than running {current}",
+            manifest.version
+        ));
+    }
+    manifest::check_channel(manifest, channel).map_err(|e| e.to_string())?;
+
+    let artifact = manifest::select_artifact(
+        manifest,
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+        kind,
+    )
+    .map_err(|e| e.to_string())?;
+    if artifact.size > MAX_ARTIFACT_BYTES as u64 {
+        return Err(format!(
+            "{} exceeds {MAX_ARTIFACT_BYTES} byte limit",
+            artifact.file
+        ));
+    }
+    let url = release_file_url(RELEASE_BASE, &release.tag_name, &artifact.file);
+    let bytes = http::download_bytes_with_timeout(
+        &job,
+        &url,
+        artifact.size as usize,
+        DOWNLOAD_TIMEOUT,
+    )
+    .map_err(|e| format!("{e:#}"))?;
+    extract::verify_download(&bytes, artifact.size, &artifact.sha256)
+        .map_err(|e| e.to_string())?;
+
+    let tag = release.tag_name.clone();
+    match &mode {
+        InstallMode::AbSlot { root } => {
+            let root = slot_root().unwrap_or_else(|| root.clone());
+            let store = SlotStore::new(root);
+            let state = store.load().map_err(|e| e.to_string())?;
+            if manifest.seq <= state.last_seq {
+                return Err(format!(
+                    "manifest seq {} is not newer than {}",
+                    manifest.seq, state.last_seq
+                ));
+            }
+            manifest::check_not_failed(manifest, &state.failed_versions)
+                .map_err(|e| e.to_string())?;
+            swap::stage_into_inactive_slot(&store, manifest, artifact, &bytes)
+                .map_err(|e| e.to_string())?;
+            Ok(Some(StagedUpdate {
+                tag,
+                action: StagedAction::RestartToSlot,
+                appimage: None,
+                bundle: None,
+            }))
+        }
+        InstallMode::WindowsInstallerFallback { installer_dir } => {
+            let path = swap::prepare_windows_installer(installer_dir, manifest, artifact, &bytes)
+                .map_err(|e| e.to_string())?;
+            Ok(Some(StagedUpdate {
+                tag,
+                action: StagedAction::LaunchInstaller {
+                    path,
+                    sha256: artifact.sha256,
+                },
+                appimage: None,
+                bundle: None,
+            }))
+        }
+        InstallMode::LinuxAppImage { .. } => Ok(Some(StagedUpdate {
+            tag,
+            action: StagedAction::SwapAppImageAndRestart,
+            appimage: Some(bytes),
+            bundle: None,
+        })),
+        InstallMode::MacOsBundle { bundle } => {
+            let staged = stage_macos_bundle(artifact, &bytes, bundle)?;
+            Ok(Some(StagedUpdate {
+                tag,
+                action: StagedAction::SwapMacOsBundleAndRestart,
+                appimage: None,
+                bundle: Some(staged),
+            }))
+        }
+        InstallMode::NotifyOnly { .. } => Ok(None),
+    }
+}
+
+pub fn effective_executable_path() -> PathBuf {
+    if let Some(appimage) = sharex_updater::sys::appimage_path() {
+        return appimage;
+    }
+    sharex_core::paths::effective_executable_path().unwrap_or_default()
+}
+
+/// Applies a staged update (slot restart, AppImage swap, macOS bundle swap, or Windows installer).
+pub fn apply_staged(staged: &StagedUpdate) -> Result<(), String> {
+    match &staged.action {
+        StagedAction::RestartToSlot => restart_via_launcher_or_nsh(),
+        StagedAction::SwapAppImageAndRestart => {
+            let bytes = staged
+                .appimage
+                .as_deref()
+                .ok_or_else(|| "missing staged AppImage bytes".to_string())?;
+            let path = sharex_updater::sys::appimage_path()
+                .ok_or_else(|| "APPIMAGE path is not set".to_string())?;
+            swap::swap_linux_appimage(&path, bytes).map_err(|e| e.to_string())?;
+            restart_via_launcher_or_nsh()
+        }
+        StagedAction::SwapMacOsBundleAndRestart => {
+            let staged_bundle = staged
+                .bundle
+                .as_deref()
+                .ok_or_else(|| "missing staged macOS bundle".to_string())?;
+            let mode = detect_install_mode();
+            let InstallMode::MacOsBundle { bundle } = mode else {
+                return Err("not running inside a macOS .app bundle".to_string());
+            };
+            let team_id = sharex_updater::sys::macos_team_id().unwrap_or_default();
+            swap::swap_macos_bundle(&bundle, staged_bundle, &team_id)
+                .map_err(|e| e.to_string())?;
+            restart_via_launcher_or_nsh()
+        }
+        StagedAction::LaunchInstaller { path, sha256 } => {
+            swap::launch_windows_installer(path, sha256).map_err(|e| e.to_string())
+        }
+    }
+}
+
+fn restart_via_launcher_or_nsh() -> Result<(), String> {
+    let path = effective_executable_path();
+    if !path.as_os_str().is_empty() {
+        let mut args = vec!["-restart-after".to_string(), std::process::id().to_string()];
+        for arg in std::env::args().skip(1) {
+            let lower = arg.trim_start_matches(['-', '/']).to_ascii_lowercase();
+            if matches!(lower.as_str(), "p" | "portable" | "sandbox") {
+                args.push(arg);
+            }
+        }
+        if std::process::Command::new(&path).args(&args).spawn().is_ok() {
+            std::process::exit(0);
+        }
+    }
+    nsh_core::element::desktop::restart();
+    Ok(())
 }
 
 #[cfg(test)]
@@ -111,36 +504,42 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_config_points_to_sharex_canary_github_latest_json() {
-        let (cfg, _) = load_config();
+    fn release_page_url_encodes_tag_safely() {
         assert_eq!(
-            cfg.manifest_url(),
-            "https://github.com/ShareX/ShareX-Canary/releases/latest/download/latest.json"
+            release_page_url("v0.5.0-rc.1"),
+            "https://github.com/ShareX/ShareX-Canary/releases/tag/v0.5.0-rc.1"
+        );
+        assert_eq!(
+            release_page_url("v0.5.0/../../evil"),
+            "https://github.com/ShareX/ShareX-Canary/releases/tag/v0.5.0%2F..%2F..%2Fevil"
         );
     }
 
     #[test]
-    fn manifest_check_detects_newer_version_for_current_platform() {
-        let (cfg, _) = load_config();
-        let plat = nsh_updater::platform();
-        let manifest = format!(
-            r#"{{
-              "id": "{APP_ID}",
-              "version": "99.0.0",
-              "notes": "Test release notes",
-              "platforms": {{
-                "{plat}": {{
-                  "url": "https://github.com/ShareX/ShareX-Canary/releases/download/v99.0.0/ShareX-Canary-99.0.0-{plat}.tar.gz",
-                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-                  "size": 1234
-                }}
-              }}
-            }}"#
+    fn newest_update_skips_csharp_major_versions_and_respects_channel() {
+        let releases = parse_releases(
+            r#"[
+              {"tag_name": "v22.4.0", "prerelease": false, "draft": false, "body": "C#"},
+              {"tag_name": "v0.9.0-rc.1", "prerelease": true, "draft": false, "body": "pre"},
+              {"tag_name": "v0.8.0", "prerelease": false, "draft": false, "body": "stable"}
+            ]"#,
+        )
+        .unwrap();
+        let current = Version::parse("0.7.0").unwrap();
+        assert_eq!(
+            newest_update(&releases, &current, false).unwrap().tag_name,
+            "v0.8.0"
         );
-        let avail = cfg
-            .check(manifest.as_bytes(), None, &plat)
-            .expect("valid manifest")
-            .expect("99.0.0 is newer than current");
-        assert_eq!(avail.version, "99.0.0");
+        assert_eq!(
+            newest_update(&releases, &current, true).unwrap().tag_name,
+            "v0.9.0-rc.1"
+        );
+    }
+
+    #[test]
+    fn display_notes_sanitizes_control_and_truncates() {
+        let (notes, cut) = display_notes("Hello\u{202E}World\r\nNext");
+        assert!(!cut);
+        assert_eq!(notes, "HelloWorld\nNext");
     }
 }

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use nsh_core::prelude::*;
 use sharex_l10n::{main as m, tr};
-use sharex_nsh_ui::{ActionVariant, ShareXTheme, action_button, card, section_heading, setting_toggle_row};
+use sharex_nsh_ui::{ActionVariant, ShareXTheme, action_button, card, section_heading, setting_toggle_row, setting_toggle_row_live};
 
 use crate::{settings_task::hint_text, store_settings::headless};
 
@@ -221,18 +221,23 @@ pub(crate) fn read_startup_ui(checked_before: bool) -> StartupUi {
     if headless() {
         return StartupUi { checked: false, enabled: false, label: startup_default_label().to_owned() };
     }
-    match startup::state() {
-        Err(_) => StartupUi { checked: checked_before, enabled: false, label: startup_default_label().to_owned() },
+    startup_ui_for(startup::state(), checked_before, cfg!(windows))
+}
+
+/// The run-at-login row for the system's `state` (GPUI `startup::option`): checked when the system runs ShareX at
+/// login, switchable only when the user can change it, and worded after who holds it.
+pub(crate) fn startup_ui_for(state: Result<startup::StartupState, String>, checked_before: bool, windows: bool) -> StartupUi {
+    let default_label = if windows { tr(m::ApplicationSettingsForm_cbStartWithWindows_Text) } else { tr(m::StartScreen_RunAtLogin) };
+    match state {
+        Err(_) => StartupUi { checked: checked_before, enabled: false, label: default_label.to_owned() },
         Ok(state) => {
             let checked = matches!(state, startup::StartupState::Enabled | startup::StartupState::EnabledByPolicy);
             let (enabled, label) = match state {
-                startup::StartupState::DisabledByUser if cfg!(windows) => {
-                    (false, tr(m::ApplicationSettingsForm_cbStartWithWindows_DisabledByUser_Text).to_owned())
-                }
+                startup::StartupState::DisabledByUser if windows => (false, tr(m::ApplicationSettingsForm_cbStartWithWindows_DisabledByUser_Text).to_owned()),
                 startup::StartupState::DisabledByUser => (false, tr(m::ApplicationSettingsWindow_StartupDisabledInSystemSettings).to_owned()),
                 startup::StartupState::DisabledByPolicy => (false, tr(m::ApplicationSettingsForm_cbStartWithWindows_DisabledByPolicy_Text).to_owned()),
                 startup::StartupState::EnabledByPolicy => (false, tr(m::ApplicationSettingsForm_cbStartWithWindows_EnabledByPolicy_Text).to_owned()),
-                startup::StartupState::Enabled | startup::StartupState::Disabled => (true, startup_default_label().to_owned()),
+                startup::StartupState::Enabled | startup::StartupState::Disabled => (true, default_label.to_owned()),
             };
             StartupUi { checked, enabled, label }
         }
@@ -241,8 +246,14 @@ pub(crate) fn read_startup_ui(checked_before: bool) -> StartupUi {
 
 fn native_messaging_targets(browser: Browser) -> (Vec<PathBuf>, Vec<PathBuf>) {
     let Some(home) = dirs::home_dir() else { return (Vec::new(), Vec::new()) };
+    native_messaging_targets_in(&home, cfg!(target_os = "macos"), browser)
+}
+
+/// The manifests of `browser` under `home`: every place one can be (to clear them), and those of the browsers that
+/// are installed (to write). Chrome on Linux always has the Google Chrome folder; macOS goes by the browser's folder.
+fn native_messaging_targets_in(home: &Path, macos: bool, browser: Browser) -> (Vec<PathBuf>, Vec<PathBuf>) {
     let file = format!("{}.json", browser.host_name());
-    if cfg!(target_os = "macos") {
+    if macos {
         let support = home.join("Library/Application Support");
         match browser {
             Browser::Chrome => {
@@ -325,6 +336,12 @@ fn set_browser(browser: Browser, on: bool) -> Result<(), String> {
         Err(e) => return Err(e),
     };
     let (all, targets) = native_messaging_targets(browser);
+    write_browser_manifests(browser, on, &host, all, targets)
+}
+
+/// Clears the manifests of `browser` and, when `on`, writes `host` into those of the installed browsers (GPUI
+/// `native_messaging::set`). No installed browser is "Chrome/Firefox not found".
+fn write_browser_manifests(browser: Browser, on: bool, host: &Path, all: Vec<PathBuf>, targets: Vec<PathBuf>) -> Result<(), String> {
     let mut errors = Vec::new();
     let mut not_removed = Vec::new();
     for m in all {
@@ -519,9 +536,9 @@ pub(crate) fn integration_page(t: ShareXTheme) -> View {
     let mut startup_card = card(t).child(section_heading(t, startup_section_title())).child(
         view()
             .opacity(move || if startup_ui.get().enabled || headless() { 1.0_f32 } else { 0.45_f32 })
-            .child(setting_toggle_row(
+            .child(setting_toggle_row_live(
                 t,
-                startup_ui.get_untracked().label,
+                move || startup_ui.get().label,
                 move || startup_ui.get().checked,
                 move |on| {
                     error.set(String::new());
@@ -641,4 +658,98 @@ pub(crate) fn integration_page(t: ShareXTheme) -> View {
     page.child(when(move || !error.get().is_empty(), move || {
         card(t).child(hint_text(t, move || error.get()))
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use startup::StartupState as S;
+
+    /// A scratch folder that goes away with the test.
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("sharex-nsh-int-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn the_run_at_login_row_follows_the_system_state() {
+        let on = startup_ui_for(Ok(S::Enabled), false, false);
+        assert!(on.checked && on.enabled);
+        assert_eq!(on.label, tr(m::StartScreen_RunAtLogin));
+
+        let off = startup_ui_for(Ok(S::Disabled), true, false);
+        assert!(!off.checked && off.enabled);
+
+        let held = startup_ui_for(Ok(S::DisabledByUser), false, false);
+        assert!(!held.checked && !held.enabled);
+        assert_eq!(held.label, tr(m::ApplicationSettingsWindow_StartupDisabledInSystemSettings));
+
+        let task_manager = startup_ui_for(Ok(S::DisabledByUser), false, true);
+        assert!(!task_manager.enabled);
+        assert_eq!(task_manager.label, tr(m::ApplicationSettingsForm_cbStartWithWindows_DisabledByUser_Text));
+
+        let policy_off = startup_ui_for(Ok(S::DisabledByPolicy), true, true);
+        assert!(!policy_off.enabled);
+        assert_eq!(policy_off.label, tr(m::ApplicationSettingsForm_cbStartWithWindows_DisabledByPolicy_Text));
+
+        let policy_on = startup_ui_for(Ok(S::EnabledByPolicy), false, true);
+        assert!(policy_on.checked && !policy_on.enabled);
+        assert_eq!(policy_on.label, tr(m::ApplicationSettingsForm_cbStartWithWindows_EnabledByPolicy_Text));
+
+        // An unreadable state keeps the check and cannot be changed.
+        let unreadable = startup_ui_for(Err("no".into()), true, false);
+        assert!(unreadable.checked && !unreadable.enabled);
+        assert_eq!(unreadable.label, tr(m::StartScreen_RunAtLogin));
+    }
+
+    #[test]
+    fn chrome_on_linux_always_has_the_google_chrome_folder_but_macos_goes_by_the_browser() {
+        let scratch = Scratch::new("targets");
+        let (all, targets) = native_messaging_targets_in(&scratch.0, false, Browser::Chrome);
+        assert_eq!(all.len(), 4);
+        assert_eq!(targets.len(), 1);
+        assert!(targets[0].starts_with(scratch.0.join(".config/google-chrome")));
+
+        let (_, none) = native_messaging_targets_in(&scratch.0, true, Browser::Chrome);
+        assert!(none.is_empty());
+        let (_, no_firefox) = native_messaging_targets_in(&scratch.0, true, Browser::Firefox);
+        assert!(no_firefox.is_empty());
+
+        std::fs::create_dir_all(scratch.0.join("Library/Application Support/Chromium")).unwrap();
+        let (_, chromium) = native_messaging_targets_in(&scratch.0, true, Browser::Chrome);
+        assert_eq!(chromium.len(), 1);
+        assert!(chromium[0].starts_with(scratch.0.join("Library/Application Support/Chromium")));
+    }
+
+    #[test]
+    fn a_missing_browser_is_reported_and_an_installed_one_gets_the_host() {
+        let scratch = Scratch::new("write");
+        let host = scratch.0.join("sharex-native-messaging-host");
+
+        let (all, targets) = native_messaging_targets_in(&scratch.0, true, Browser::Chrome);
+        let err = write_browser_manifests(Browser::Chrome, true, &host, all, targets).unwrap_err();
+        assert!(err.contains(tr(m::IntegrationHelpers_ChromeNotFound)), "{err}");
+        let (all, targets) = native_messaging_targets_in(&scratch.0, true, Browser::Firefox);
+        let err = write_browser_manifests(Browser::Firefox, true, &host, all, targets).unwrap_err();
+        assert!(err.contains(tr(m::IntegrationHelpers_FirefoxNotFound)), "{err}");
+
+        std::fs::create_dir_all(scratch.0.join("Library/Application Support/Google/Chrome")).unwrap();
+        let (all, targets) = native_messaging_targets_in(&scratch.0, true, Browser::Chrome);
+        write_browser_manifests(Browser::Chrome, true, &host, all.clone(), targets.clone()).unwrap();
+        assert!(manifest_points_at(&targets[0], Browser::Chrome, &host));
+        write_browser_manifests(Browser::Chrome, false, &host, all, targets.clone()).unwrap();
+        assert!(!targets[0].exists());
+    }
 }

@@ -3,7 +3,7 @@
 use nsh_core::{
     desktop::Shortcut,
     element::desktop::{
-        MenuItem, main_window, quit, register_global_shortcut, set_tray, tray,
+        MenuItem, main_window, register_global_shortcut, set_tray, tray,
         unregister_all_global_shortcuts,
     },
     prelude::*,
@@ -14,6 +14,8 @@ use sharex_core::{
     settings::HotkeySettings,
     text::{after_capture_task_description, after_upload_task_description},
 };
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use sharex_l10n::{main as m, tr};
 
 use crate::shell::{static_name, tool_categories};
@@ -21,6 +23,8 @@ use crate::store::{AppStore, MainView};
 
 /// Registers the reactive ShareX Canary system tray menu and config-driven global shortcuts.
 pub(crate) fn install(store: AppStore) {
+    crate::cli_dispatch::install(store);
+    crate::watch_folders_service::install(store);
     effect(move || {
         let menu = build_tray_menu(store);
         set_tray(Some(
@@ -36,14 +40,19 @@ pub(crate) fn install(store: AppStore) {
         store.registered_hotkeys.set(Vec::new());
         let hotkeys = store.hotkeys.get();
         let disabled = store.disable_hotkeys.get();
+        let mut pending = Vec::new();
         for (index, keystroke, hk) in collect_global_shortcuts(&hotkeys, disabled) {
             let task = hk.task_settings.clone();
             let job = hk.task_settings.job;
-            let label = hk.task_settings.display_name();
             let answer = register_global_shortcut(&keystroke, move || {
                 store.run_hotkey_job_with_settings(job, Some(task.clone()));
             });
-            spawn(async move {
+            pending.push((index, keystroke, answer));
+        }
+        let all = hotkeys.clone();
+        spawn(async move {
+            let mut failed = Vec::new();
+            for (index, keystroke, answer) in pending {
                 if answer.await {
                     store.registered_hotkeys.update(|v| {
                         if !v.contains(&index) {
@@ -51,18 +60,66 @@ pub(crate) fn install(store: AppStore) {
                         }
                     });
                 } else {
-                    log::warn!(
-                        "global shortcut #{} failed to register: {label} ({keystroke})",
-                        index + 1
-                    );
+                    log::warn!("global shortcut #{} failed to register: {keystroke}", index + 1);
+                    failed.push(index);
                 }
-            });
-        }
+            }
+            // GPUI `hotkeys::show_failed`: once after the first registration and after a backup
+            // restore, not after every edit.
+            if WARN_ON_NEXT_REGISTRATION.swap(false, Ordering::Relaxed) && !failed.is_empty() {
+                let lines = failed_hotkey_lines(&all, &failed);
+                crate::flow_diagnostics::open_error_window(
+                    store,
+                    crate::flow_diagnostics::ErrorSession {
+                        title: failed_hotkeys_title(),
+                        message: failed_hotkeys_text(&lines),
+                        log_file: None,
+                        bug_report_url: None,
+                        unhandled_exception: false,
+                    },
+                );
+            }
+        });
     });
 }
 
+/// Whether the next registration reports the hotkeys the system refused. True at start-up.
+static WARN_ON_NEXT_REGISTRATION: AtomicBool = AtomicBool::new(true);
+
+/// Asks for the failed-hotkeys warning after the next registration (a restored backup, GPUI
+/// `app_settings/backup.rs`).
+pub(crate) fn warn_on_next_registration() {
+    WARN_ON_NEXT_REGISTRATION.store(true, Ordering::Relaxed);
+}
+
+/// Title of the warning (GPUI `hotkeys::show_failed`).
+pub(crate) fn failed_hotkeys_title() -> String {
+    format!("ShareX - {}", tr(m::HotkeyManager_ShowFailedHotkeys_Hotkey_registration_failed))
+}
+
+/// One `[keys] task` line per failed hotkey.
+pub(crate) fn failed_hotkey_lines(hotkeys: &[HotkeySettings], failed: &[usize]) -> Vec<String> {
+    failed
+        .iter()
+        .filter_map(|&i| hotkeys.get(i))
+        .map(|h| format!("[{}] {}", h.hotkey_info.display(), h.task_settings.display_name()))
+        .collect()
+}
+
+/// "Unable to register hotkey(s):" and the failed hotkeys' `lines` (GPUI `failed_hotkeys_text`).
+pub(crate) fn failed_hotkeys_text(lines: &[String]) -> String {
+    let word = if lines.len() > 1 {
+        tr(m::HotkeyManager_ShowFailedHotkeys_hotkeys)
+    } else {
+        tr(m::HotkeyManager_ShowFailedHotkeys_hotkey)
+    };
+    tr(m::HotkeyManager_ShowFailedHotkeys_Unable_to_register_hotkey)
+        .replace("{0}", word)
+        .replace("{1}", &lines.join("\n"))
+}
+
 fn show_main_window() {
-    if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+    if !crate::store_settings::headless() {
         let w = main_window();
         w.show();
         w.focus();
@@ -240,12 +297,14 @@ pub(crate) fn build_tray_menu(store: AppStore) -> Vec<MenuItem> {
                 label,
                 vec![
                     MenuItem::new(tr(m::MainMenuBuilder_Copy)).on_select(move || {
-                        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                        if !crate::store_settings::headless() {
                             let _ = sharex_core::clipboard::copy_text(copy_rt.text());
                         }
                     }),
                     MenuItem::new(tr(m::MainMenuBuilder_Open)).on_select(move || {
-                        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                        if open_rt.shortened_url.is_empty() && open_rt.url.is_empty() && !open_rt.file_path.is_empty() {
+                            crate::flow_diagnostics::open_existing_file(store, std::path::Path::new(&open_rt.file_path));
+                        } else if !crate::store_settings::headless() {
                             open_rt.open();
                         }
                     }),
@@ -266,9 +325,7 @@ pub(crate) fn build_tray_menu(store: AppStore) -> Vec<MenuItem> {
     }));
     items.push(MenuItem::new(tr(m::MainMenuBuilder_ShowShareX)).on_select(show_main_window));
     items.push(MenuItem::new(tr(m::MainMenuBuilder_Exit)).on_select(move || {
-        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
-            quit();
-        }
+        store.request_quit();
     }));
     items
 }
@@ -282,7 +339,7 @@ fn tray_capture_menu(store: AppStore) -> Vec<MenuItem> {
         &sharex_core::locale::decimal_up_to(delay, 1),
     );
 
-    let windows: Vec<MenuItem> = if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+    let windows: Vec<MenuItem> = if crate::store_settings::headless() {
         vec![MenuItem::new(tr(m::MainMenuBuilder_NoWindowsFound)).disabled(true)]
     } else {
         let list = sharex_capture::visible_windows();
@@ -303,7 +360,7 @@ fn tray_capture_menu(store: AppStore) -> Vec<MenuItem> {
         }
     };
 
-    let monitors: Vec<MenuItem> = if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+    let monitors: Vec<MenuItem> = if crate::store_settings::headless() {
         vec![MenuItem::new(format!("1. {}", tr(m::MainMenuBuilder_Monitor))).on_select(move || {
             store.capture_monitor(0);
         })]
@@ -355,9 +412,9 @@ fn tray_capture_menu(store: AppStore) -> Vec<MenuItem> {
         MenuItem::new(tr(m::MainMenuBuilder_LastRegion))
             .on_select(move || store.capture_last_region()),
         MenuItem::new(tr(m::MainMenuBuilder_ScreenRecording))
-            .on_select(move || crate::screen_recording::open_setup_bar(store, false, None)),
+            .on_select(move || crate::screen_recording::start_screen_recording_flow(store, false)),
         MenuItem::new(tr(m::MainMenuBuilder_ScreenRecordingGif))
-            .on_select(move || crate::screen_recording::open_setup_bar(store, true, None)),
+            .on_select(move || crate::screen_recording::start_screen_recording_flow(store, true)),
         MenuItem::new(tr(m::MainMenuBuilder_ScrollingCapture))
             .on_select(move || store.open_tool(crate::tools_views::ActiveTool::ScrollingCapture)),
         MenuItem::new(tr(m::MainMenuBuilder_AutoCapture))
@@ -616,6 +673,30 @@ mod tests {
     }
 
     #[test]
+    fn the_failed_hotkeys_warning_names_one_or_many() {
+        let one = failed_hotkeys_text(&["[Print Screen] Capture entire screen".into()]);
+        assert!(one.starts_with("Unable to register hotkey:"), "{one}");
+        assert!(one.contains("[Print Screen] Capture entire screen"));
+        let many = failed_hotkeys_text(&["[A] a".into(), "[B] b".into()]);
+        assert!(many.starts_with("Unable to register hotkeys:"), "{many}");
+        assert!(many.contains("[A] a\n[B] b"));
+        assert_eq!(failed_hotkeys_title(), "ShareX - Hotkey registration failed");
+    }
+
+    #[test]
+    fn failed_hotkey_lines_show_keys_and_task_and_skip_unknown_indexes() {
+        let list = default_hotkeys();
+        let lines = failed_hotkey_lines(&list, &[0, 9999]);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        let first = &list[0];
+        assert_eq!(
+            lines[0],
+            format!("[{}] {}", first.hotkey_info.display(), first.task_settings.display_name())
+        );
+        assert!(lines[0].starts_with('['));
+    }
+
+    #[test]
     fn tray_menu_matches_gpui_structure() {
         use std::sync::Mutex;
 
@@ -632,8 +713,7 @@ mod tests {
             text("tray-probe-ready")
         }
 
-        // SAFETY: set before spawning headless engine in test process.
-        unsafe { std::env::set_var("SHAREX_NSH_HEADLESS", "1") };
+        crate::store_settings::set_headless_for_tests(true);
         let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
             nsh_engine::Root::of::<TrayProbe>(),
         ))

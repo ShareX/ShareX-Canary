@@ -7,7 +7,7 @@ use nsh_core::geometry::px;
 use nsh_core::prelude::*;
 use sharex_core::settings::history::ImageHistoryThumbnailHeaderPosition as HeaderPosition;
 use sharex_core::settings::ImageHistorySettings;
-use sharex_history::HistoryItem;
+use sharex_history::{HistoryItem, Wildcard};
 use sharex_icons::app as ia;
 use sharex_l10n::{history as s, tr};
 use sharex_nsh_ui::{ActionVariant, Rgba8Ext, ShareXTheme, action_button, icon};
@@ -64,16 +64,49 @@ impl ThumbCache {
     }
 }
 
+/// Applies Image History-specific visibility rules matching GPUI's `image_filter`
+/// (non-empty `file_path`, favorites, `image_only`, `filter_missing_files`, and wildcard search).
+pub fn filter_image_history_items<'a>(
+    items: &'a [HistoryItem],
+    search: &str,
+    favorites_only: bool,
+    settings: &ImageHistorySettings,
+) -> Vec<&'a HistoryItem> {
+    let search = search.trim();
+    let pattern = (!search.is_empty()).then(|| Wildcard::new(search));
+    items
+        .iter()
+        .filter(|it| {
+            if it.file_path.trim().is_empty() || (favorites_only && !it.favorite()) {
+                return false;
+            }
+            if settings.image_only && !is_image(&it.file_path) && !is_video(&it.file_path) {
+                return false;
+            }
+            if settings.filter_missing_files && !file_exists(&it.file_path) {
+                return false;
+            }
+            match &pattern {
+                Some(p) => {
+                    p.is_match(&it.file_name)
+                        || it
+                            .tags
+                            .values()
+                            .flatten()
+                            .any(|v| !v.is_empty() && p.is_match(v))
+                }
+                None => true,
+            }
+        })
+        .collect()
+}
+
 /// Applies Image History-specific visibility rules (`filter_missing_files`, `image_only`).
 pub fn filter_image_grid_items<'a>(
     items: &'a [HistoryItem],
     settings: &ImageHistorySettings,
 ) -> Vec<&'a HistoryItem> {
-    items
-        .iter()
-        .filter(|it| !settings.filter_missing_files || file_exists(&it.file_path))
-        .filter(|it| !settings.image_only || is_image(&it.file_path) || is_video(&it.file_path))
-        .collect()
+    filter_image_history_items(items, "", false, settings)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -171,6 +204,9 @@ pub fn image_grid_panel(
                                 .gap_1()
                                 .child(
                                     text(name)
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
                                         .text_size(px(12.0))
                                         .text_color(move || t.text()),
                                 )
@@ -316,5 +352,39 @@ mod tests {
         assert!(cache.get_or_load(p, 32, 32).is_some(), "a restored file is not stuck as missing");
 
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn filter_image_history_matches_gpui_rules() {
+        use super::filter_image_history_items;
+        use sharex_core::settings::ImageHistorySettings;
+        use sharex_history::HistoryItem;
+
+        let items = vec![
+            HistoryItem {
+                id: 1,
+                file_name: "a.png".into(),
+                file_path: "/tmp/a.png".into(),
+                ..Default::default()
+            },
+            HistoryItem {
+                id: 2,
+                file_name: "b.txt".into(),
+                file_path: "/tmp/b.txt".into(),
+                ..Default::default()
+            },
+            HistoryItem {
+                id: 3,
+                file_name: "c.png".into(),
+                file_path: String::new(),
+                ..Default::default()
+            },
+        ];
+        let mut s = ImageHistorySettings::default();
+        let ids = |v: Vec<&HistoryItem>| v.into_iter().map(|i| i.id).collect::<Vec<_>>();
+        assert_eq!(ids(filter_image_history_items(&items, "", false, &s)), vec![1]);
+        s.image_only = false;
+        assert_eq!(ids(filter_image_history_items(&items, "", false, &s)), vec![1, 2]);
+        assert_eq!(ids(filter_image_history_items(&items, " b ", false, &s)), vec![2]);
     }
 }

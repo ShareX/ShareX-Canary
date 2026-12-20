@@ -35,6 +35,7 @@ pub(crate) fn shell(store: AppStore) -> impl IntoElement {
     view()
         .flex_1()
         .flex_col()
+        .relative()
         .bg(move || t.bg_main())
         .on_file_drag_enter(move |e: &FileDragEvent| {
             let kind = if !e.uris.is_empty() {
@@ -130,9 +131,12 @@ fn header_bar(store: AppStore) -> impl IntoElement {
                 .child(header_button(
                     t,
                     i::IMAGE,
-                    move || match store.view_mode.get() {
-                        TaskViewMode::ListView => "List",
-                        TaskViewMode::ThumbnailView => "Thumbnails",
+                    move || {
+                        let _ = t.language.get();
+                        match store.view_mode.get() {
+                            TaskViewMode::ListView => tr(sharex_l10n::uploaders::DestinationSettings_Field_List),
+                            TaskViewMode::ThumbnailView => tr(sharex_l10n::tools::VideoThumbnailerWindow_Thumbnails),
+                        }
                     },
                     move || store.view_mode.get() == TaskViewMode::ThumbnailView,
                     move || store.toggle_view_mode(),
@@ -145,7 +149,7 @@ fn header_bar(store: AppStore) -> impl IntoElement {
                     move || {
                         let next = !store.always_on_top.get_untracked();
                         store.always_on_top.set(next);
-                        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                        if !crate::store_settings::headless() {
                             let mut attrs = WindowAttributes::default();
                             attrs.level = Some(if next {
                                 WindowLevel::Floating
@@ -170,7 +174,7 @@ fn header_bar(store: AppStore) -> impl IntoElement {
                     move || {
                         let next = !store.window_maximized.get_untracked();
                         store.window_maximized.set(next);
-                        if std::env::var_os("SHAREX_NSH_HEADLESS").is_none() {
+                        if !crate::store_settings::headless() {
                             main_window().set_mode(if next {
                                 WindowMode::Maximized
                             } else {
@@ -182,7 +186,14 @@ fn header_bar(store: AppStore) -> impl IntoElement {
                 .child(header_button(
                     t,
                     i::CAPTION_MOON,
-                    move || if t.dark.get() { "Dark" } else { "Light" },
+                    move || {
+                        let _ = t.language.get();
+                        tr(if t.dark.get() {
+                            m::ApplicationSettingsWindow_Dark
+                        } else {
+                            m::ApplicationSettingsWindow_Light
+                        })
+                    },
                     move || !t.dark.get(),
                     move || t.toggle(),
                 )),
@@ -522,7 +533,7 @@ fn capture_flyout(store: AppStore) -> impl IntoElement {
             i::SCREEN_RECORDING,
             None,
             true,
-            move || crate::screen_recording::open_setup_bar(store, false, None),
+            move || crate::screen_recording::start_screen_recording_flow(store, false),
         ))
         .child(flyout_action(
             t,
@@ -530,7 +541,7 @@ fn capture_flyout(store: AppStore) -> impl IntoElement {
             i::FILM,
             None,
             true,
-            move || crate::screen_recording::open_setup_bar(store, true, None),
+            move || crate::screen_recording::start_screen_recording_flow(store, true),
         ))
         .child(flyout_action(
             t,
@@ -577,7 +588,7 @@ fn capture_flyout(store: AppStore) -> impl IntoElement {
 
 fn capture_window_submenu(store: AppStore) -> impl IntoElement {
     let t = store.theme;
-    let windows = if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+    let windows = if crate::store_settings::headless() {
         Vec::new()
     } else {
         sharex_capture::visible_windows()
@@ -609,7 +620,7 @@ fn capture_window_submenu(store: AppStore) -> impl IntoElement {
 
 fn capture_monitor_submenu(store: AppStore) -> impl IntoElement {
     let t = store.theme;
-    let monitors = if std::env::var_os("SHAREX_NSH_HEADLESS").is_some() {
+    let monitors = if crate::store_settings::headless() {
         Vec::new()
     } else {
         sharex_capture::monitors().unwrap_or_default()
@@ -1126,71 +1137,86 @@ fn tools_flyout(store: AppStore) -> impl IntoElement {
 /// `MainMenuBuilder.Debug`: debug log, display diagnostics, and the 5 test upload items.
 fn debug_flyout(store: AppStore) -> impl IntoElement {
     let t = store.theme;
-    let uploads = !store.disable_upload.get_untracked();
-    let mut items = view()
-        .gap_1()
-        .child(flyout_action(
+    let render_item = move |entry: crate::debug_menu::DebugMenuItem| match entry {
+        crate::debug_menu::DebugMenuItem::ShowDebugLog => flyout_action(
             t,
             tr(m::MainMenuBuilder_ShowDebugLog),
             i::FILE_TEXT,
             None,
             true,
             move || crate::flow_diagnostics::open_debug_log_window(store),
-        ))
-        .child(flyout_action(
+        )
+        .into_element(),
+        crate::debug_menu::DebugMenuItem::DisplayDiagnostics => flyout_action(
             t,
             tr(m::MainMenuBuilder_DisplayDiagnostics),
             i::MONITOR,
             None,
             true,
             move || store.open_tool(ActiveTool::DisplayDiagnostics),
-        ));
-    if uploads {
-        items = items
-            .child(flyout_action(
-                t,
-                tr(m::MainMenuBuilder_TestImageUpload),
-                i::IMAGE_UPLOAD,
-                None,
-                true,
-                move || store.test_image_upload(),
-            ))
-            .child(flyout_action(
-                t,
-                tr(m::MainMenuBuilder_TestTextUpload),
-                i::FILE_UPLOAD,
-                None,
-                true,
-                move || store.upload_text_value("ShareX NSH test text upload".to_owned(), store.default_task_settings()),
-            ))
-            .child(flyout_action(
-                t,
-                tr(m::MainMenuBuilder_TestFileUpload),
-                i::UPLOAD,
-                None,
-                true,
-                move || store.upload_text_value("ShareX NSH test file upload".to_owned(), store.default_task_settings()),
-            ))
-            .child(flyout_action(
-                t,
-                tr(m::MainMenuBuilder_TestUrlShortener),
-                i::SHORT_LINK,
-                None,
-                true,
-                move || store.shorten_url_value("https://getsharex.com".to_owned(), store.default_task_settings()),
-            ))
-            .child(flyout_action(
-                t,
-                tr(m::MainMenuBuilder_TestUrlSharing),
-                i::SHARE,
-                None,
-                true,
-                move || {
-                    store.active_flyout.set(None);
-                    store.status_line.set("Test URL sharing triggered.".to_owned());
-                },
-            ));
+        )
+        .into_element(),
+        crate::debug_menu::DebugMenuItem::TestImageUpload => flyout_action(
+            t,
+            tr(m::MainMenuBuilder_TestImageUpload),
+            i::IMAGE_UPLOAD,
+            None,
+            true,
+            move || store.test_image_upload(false),
+        )
+        .into_element(),
+        crate::debug_menu::DebugMenuItem::TestTextUpload => flyout_action(
+            t,
+            tr(m::MainMenuBuilder_TestTextUpload),
+            i::FILE_UPLOAD,
+            None,
+            true,
+            move || crate::debug_menu::run_test_text_upload(store),
+        )
+        .into_element(),
+        crate::debug_menu::DebugMenuItem::TestFileUpload => flyout_action(
+            t,
+            tr(m::MainMenuBuilder_TestFileUpload),
+            i::UPLOAD,
+            None,
+            true,
+            move || store.test_image_upload(true),
+        )
+        .into_element(),
+        crate::debug_menu::DebugMenuItem::TestUrlShortener => flyout_action(
+            t,
+            tr(m::MainMenuBuilder_TestUrlShortener),
+            i::SHORT_LINK,
+            None,
+            true,
+            move || crate::debug_menu::run_test_url_shortener(store),
+        )
+        .into_element(),
+        crate::debug_menu::DebugMenuItem::TestUrlSharing => flyout_action(
+            t,
+            tr(m::MainMenuBuilder_TestUrlSharing),
+            i::SHARE,
+            None,
+            true,
+            move || crate::debug_menu::run_test_url_sharing(store),
+        )
+        .into_element(),
+    };
+
+    let mut items = view().gap_1();
+    for entry in crate::debug_menu::debug_menu_items(false) {
+        items = items.child(render_item(entry));
     }
+    items = items.child(when(
+        move || !store.uploads_disabled(),
+        move || {
+            let mut upload_items = view().gap_1();
+            for entry in crate::debug_menu::debug_menu_items(true).into_iter().skip(2) {
+                upload_items = upload_items.child(render_item(entry));
+            }
+            upload_items
+        },
+    ));
     view()
         .flex_1()
         .gap_1()
@@ -1463,7 +1489,7 @@ pub(crate) fn about_dialog(store: AppStore) -> impl IntoElement {
         .kind(WindowKind::Dialog)
         .parent("main")
         .default_size(size(px(760.0), px(460.0)))
-        .title(tr(m::AboutWindow_Title))
+        .title(move || { let _ = store.theme.language.get(); tr(m::AboutWindow_Title) })
         .open(move || store.about_open.get())
         .on_open_change(move |change| {
             if !change.open {
@@ -1592,30 +1618,171 @@ pub(crate) fn about_dialog(store: AppStore) -> impl IntoElement {
         })
 }
 
-fn restart_fx_overlay(store: AppStore) -> impl IntoElement {
+pub(crate) fn update_message_dialog(store: AppStore) -> impl IntoElement {
     let t = store.theme;
-    view()
-        .absolute()
-        .inset_0()
-        .items_center()
-        .justify_center()
-        .bg(hsla(0.0, 0.0, 0.05, 0.78))
-        .child(
-            card(t)
-                .items_center()
+    app_window()
+        .id("update-message-dialog")
+        .kind(WindowKind::Dialog)
+        .parent("main")
+        .default_size(size(px(560.0), px(440.0)))
+        .title(move || {
+            let _ = store.theme.language.get();
+            tr(sharex_l10n::helpers::UpdateMessageBox_UpdateMessageBox_update_is_available)
+        })
+        .open(move || store.update_dialog_open.get())
+        .on_open_change(move |change| {
+            if !change.open {
+                store.update_dialog_open.set(false);
+            }
+        })
+        .content(move || {
+            let release = store.available_update.with(|c| c.borrow().clone());
+            let staged_kind = store
+                .staged_update
+                .with(|c| c.borrow().as_ref().map(|s| s.action.clone()));
+            let (current_line, latest_line, notes, notes_cut) = match release {
+                Some(ref rel) => {
+                    let (cur, lat) = crate::updater_service::version_lines(
+                        crate::updater_service::CURRENT_VERSION,
+                        rel,
+                    );
+                    let (body, cut) = crate::updater_service::display_notes(&rel.body);
+                    (cur, lat, body, cut)
+                }
+                None => (String::new(), String::new(), String::new(), false),
+            };
+            let is_installer = matches!(
+                staged_kind,
+                Some(crate::updater_service::StagedAction::LaunchInstaller { .. })
+            );
+            view()
+                .flex_1()
+                .flex_col()
+                .p_5()
+                .gap_3()
+                .bg(move || t.bg_main())
                 .child(
-                    text(tr(m::UpdateMessageWindow_RestartToUpdate))
+                    text(tr(sharex_l10n::helpers::UpdateMessageWindow_Header))
                         .text_size(px(18.0))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(move || t.text()),
                 )
                 .child(
-                    text("Optical Aperture & Prism Shutter Preview (NSH)")
-                        .text_size(px(12.0))
-                        .text_color(move || t.text_secondary()),
+                    view()
+                        .flex_col()
+                        .gap_1()
+                        .child(
+                            text(current_line)
+                                .text_size(px(12.0))
+                                .text_color(move || t.text_secondary()),
+                        )
+                        .child(
+                            text(latest_line)
+                                .text_size(px(12.0))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(move || t.text()),
+                        ),
                 )
-                .child(action_button(t, "Dismiss Preview", ActionVariant::Primary, move || {
-                    store.restart_fx_active.set(false);
-                })),
-        )
+                .child(
+                    nsh_core::element::scroll()
+                        .flex_1()
+                        .p_3()
+                        .rounded(px(6.0))
+                        .bg(move || t.bg_panel())
+                        .border_1()
+                        .border_color(move || t.border())
+                        .child(
+                            text(notes)
+                                .text_size(px(12.0))
+                                .text_color(move || t.text()),
+                        ),
+                )
+                .child(when(
+                    move || notes_cut,
+                    move || {
+                        text(tr(m::UpdateMessageWindow_NotesCut))
+                            .text_size(px(11.0))
+                            .text_color(move || t.text_secondary())
+                    },
+                ))
+                .child(
+                    view()
+                        .flex_row()
+                        .justify_end()
+                        .gap_2()
+                        .child(action_button(
+                            t,
+                            if is_installer {
+                                tr(m::UpdateMessageWindow_InstallUpdate)
+                            } else {
+                                tr(m::UpdateMessageWindow_RestartToUpdate)
+                            },
+                            ActionVariant::Primary,
+                            move || store.install_and_restart_update(),
+                        ))
+                        .child(action_button(
+                            t,
+                            tr(m::UpdateMessageWindow_OpenReleasePage),
+                            ActionVariant::Secondary,
+                            move || store.open_update_release_page(),
+                        ))
+                        .child(action_button(
+                            t,
+                            tr(sharex_l10n::helpers::OutputBoxWindow_Close),
+                            ActionVariant::Secondary,
+                            move || store.update_dialog_open.set(false),
+                        )),
+                )
+        })
+}
+
+fn restart_fx_overlay(store: AppStore) -> impl IntoElement {
+    crate::update_fx::restart_fx_overlay(store)
+}
+
+/// Close-guard confirmation shown when exiting ShareX while a screen recording is active.
+pub(crate) fn recording_exit_confirm_dialog(store: AppStore) -> impl IntoElement {
+    let t = store.theme;
+    when(move || store.recording_exit_confirm_open.get(), move || {
+        view()
+            .absolute()
+            .inset_0()
+            .items_center()
+            .justify_center()
+            .bg(hsla(0.0, 0.0, 0.0, 0.55))
+            .child(
+                card(t)
+                    .w(px(460.0))
+                    .gap(px(12.0))
+                    .child(
+                        text("ShareX")
+                            .text_size(px(16.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(move || t.text()),
+                    )
+                    .child(
+                        text(tr(m::ShareXCannotBeClosedWhileScreenRecordingIsActive))
+                            .text_size(px(13.0))
+                            .text_color(move || t.text_secondary()),
+                    )
+                    .child(
+                        view()
+                            .flex_row()
+                            .justify_end()
+                            .gap(px(8.0))
+                            .child(action_button(
+                                t,
+                                tr(m::TaskSettingsWindow_No),
+                                ActionVariant::Secondary,
+                                move || store.recording_exit_confirm_open.set(false),
+                            ))
+                            .child(action_button(
+                                t,
+                                tr(m::TaskSettingsWindow_Yes),
+                                ActionVariant::Primary,
+                                move || store.force_quit(),
+                            )),
+                    ),
+            )
+    })
 }

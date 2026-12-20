@@ -358,8 +358,18 @@ fn adjustment(h: Handle, v: View, l: &Layer) -> View {
             let mut a = settings.clone();
             let mut f = crate::dialog::FormDialog::new(a.kind.name(), 420.);
             f.values = crate::adjustments::adjustment_values(a.kind, &a);
+            if kind == sharex_photo_editor::adjustment::AdjustmentKind::ReplaceColor
+                && let Some(d) = e.active_doc()
+            {
+                crate::replace_color::attach(&mut f.values, std::rc::Rc::new(sharex_photo_editor::compositor::flatten(d)), &a);
+            }
             e.show_form(
-                f.on_change(move |_, v, _| crate::adjustments::show_groups(kind, v))
+                f.on_change(move |_, v, id| {
+                    crate::adjustments::show_groups(kind, v);
+                    if kind == sharex_photo_editor::adjustment::AdjustmentKind::ReplaceColor {
+                        crate::replace_color::changed(v, id);
+                    }
+                })
                     .on_ok(move |e, v| {
                         crate::adjustments::read(&mut a, &v);
                         let name = tr(s::PropertiesPanel_ModifyAdjustment).replacen("{0}", a.kind.name(), 1);

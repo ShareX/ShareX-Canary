@@ -480,6 +480,31 @@ fn pixel_rect(x: i32, y: i32, width: u32, height: u32) -> PixelRect {
     PixelRect { x, y, width, height }
 }
 
+/// For each display, the index of the backdrop monitor that covers the same
+/// part of the desktop. Both lists are put in left to right, top to bottom
+/// order by their own position, then paired by rank, so the answer does not
+/// depend on which order the capture backend listed its monitors in. `None`
+/// when the counts differ and a position match is not possible.
+fn match_monitors_to_displays(displays: &[Display], monitors: &[PixelRect]) -> Option<Vec<usize>> {
+    if displays.len() != monitors.len() {
+        return None;
+    }
+    let mut by_display: Vec<usize> = (0..displays.len()).collect();
+    by_display.sort_by(|&a, &b| {
+        let (pa, pb) = (displays[a].bounds.origin, displays[b].bounds.origin);
+        pa.x.0.total_cmp(&pb.x.0).then(pa.y.0.total_cmp(&pb.y.0)).then(a.cmp(&b))
+    });
+    let mut by_monitor: Vec<usize> = (0..monitors.len()).collect();
+    by_monitor.sort_by(|&a, &b| {
+        (monitors[a].x, monitors[a].y, a).cmp(&(monitors[b].x, monitors[b].y, b))
+    });
+    let mut matched = vec![0; displays.len()];
+    for (d, m) in by_display.into_iter().zip(by_monitor) {
+        matched[d] = m;
+    }
+    Some(matched)
+}
+
 fn build_monitor_surfaces(
     displays: &[Display],
     backdrop: Option<&RegionBackdrop>,
@@ -511,6 +536,7 @@ fn build_monitor_surfaces(
     let min_x = displays.iter().map(|d| d.bounds.origin.x.0).fold(f32::INFINITY, f32::min);
     let min_y = displays.iter().map(|d| d.bounds.origin.y.0).fold(f32::INFINITY, f32::min);
     let bg_mons = backdrop.map(|b| b.monitors.as_slice()).unwrap_or(&[]);
+    let matched = match_monitors_to_displays(displays, bg_mons);
 
     displays
         .iter()
@@ -520,8 +546,8 @@ fn build_monitor_surfaces(
             let lh = d.bounds.size.height.0.max(1.0);
             let ox = (d.bounds.origin.x.0 - min_x).max(0.0);
             let oy = (d.bounds.origin.y.0 - min_y).max(0.0);
-            let src_rect = if bg_mons.len() == displays.len() {
-                bg_mons[idx]
+            let src_rect = if let Some(m) = matched.as_ref() {
+                bg_mons[m[idx]]
             } else if bg_mons.len() == 1 {
                 bg_mons[0]
             } else {
@@ -1761,6 +1787,74 @@ mod tests {
         assert_eq!(surfaces[1].src_rect, pixel_rect(1920, 0, 1280, 720));
         assert_eq!(surfaces[1].logical_origin, (1920.0, 0.0));
         assert!(!surfaces[1].show_hud);
+    }
+
+    #[test]
+    fn surfaces_match_monitors_by_position_not_list_order() {
+        use nsh_core::desktop::DisplayId;
+        let d1 = Display::new(
+            DisplayId(1),
+            bounds(point(px(0.0), px(0.0)), size(px(1920.0), px(1080.0))),
+            bounds(point(px(0.0), px(0.0)), size(px(1920.0), px(1080.0))),
+            true,
+        );
+        let d2 = Display::new(
+            DisplayId(2),
+            bounds(point(px(1920.0), px(0.0)), size(px(1280.0), px(720.0))),
+            bounds(point(px(1920.0), px(0.0)), size(px(1280.0), px(720.0))),
+            false,
+        );
+        let rgba = vec![0u8; 4];
+        // The backend listed the right hand monitor first.
+        let bg = RegionBackdrop {
+            image: ImageSrc::rgba(1, 1, rgba.clone()),
+            pixel_width: 3200,
+            pixel_height: 1080,
+            scale: 1.0,
+            snap_rects: vec![],
+            monitors: vec![
+                pixel_rect(1920, 0, 1280, 720),
+                pixel_rect(0, 0, 1920, 1080),
+            ],
+            raw_rgba: std::sync::Arc::new(rgba),
+        };
+        let surfaces = build_monitor_surfaces(&[d1, d2], Some(&bg));
+        assert_eq!(surfaces[0].src_rect, pixel_rect(0, 0, 1920, 1080));
+        assert_eq!(surfaces[0].logical_origin, (0.0, 0.0));
+        assert!(surfaces[0].show_hud);
+        assert_eq!(surfaces[1].src_rect, pixel_rect(1920, 0, 1280, 720));
+        assert_eq!(surfaces[1].logical_origin, (1920.0, 0.0));
+        assert_eq!(surfaces[1].virtual_size, (1280.0, 720.0));
+    }
+
+    #[test]
+    fn stacked_monitors_listed_bottom_first_still_match() {
+        use nsh_core::desktop::DisplayId;
+        let top = Display::new(
+            DisplayId(1),
+            bounds(point(px(0.0), px(0.0)), size(px(1600.0), px(900.0))),
+            bounds(point(px(0.0), px(0.0)), size(px(1600.0), px(900.0))),
+            true,
+        );
+        let bottom = Display::new(
+            DisplayId(2),
+            bounds(point(px(0.0), px(900.0)), size(px(1024.0), px(768.0))),
+            bounds(point(px(0.0), px(900.0)), size(px(1024.0), px(768.0))),
+            false,
+        );
+        let rgba = vec![0u8; 4];
+        let bg = RegionBackdrop {
+            image: ImageSrc::rgba(1, 1, rgba.clone()),
+            pixel_width: 1600,
+            pixel_height: 1668,
+            scale: 1.0,
+            snap_rects: vec![],
+            monitors: vec![pixel_rect(0, 900, 1024, 768), pixel_rect(0, 0, 1600, 900)],
+            raw_rgba: std::sync::Arc::new(rgba),
+        };
+        let surfaces = build_monitor_surfaces(&[top, bottom], Some(&bg));
+        assert_eq!(surfaces[0].src_rect, pixel_rect(0, 0, 1600, 900));
+        assert_eq!(surfaces[1].src_rect, pixel_rect(0, 900, 1024, 768));
     }
 
     #[test]
