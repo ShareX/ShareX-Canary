@@ -36,6 +36,7 @@ mod destination_providers;
 mod destination_routes;
 mod destination_s3_view;
 mod destination_settings;
+mod destinations_menu;
 mod oauth_listener_window;
 mod screen_recording;
 #[cfg(test)]

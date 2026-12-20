@@ -29,6 +29,10 @@ use sharex_nsh_history::thumbs::ThumbService;
 use sharex_nsh_photo_editor::PhotoSession;
 use sharex_nsh_region::{RegionBackdrop, RegionOverlayOptions, RegionSelection};
 use sharex_nsh_ui::ShareXTheme;
+use sharex_uploaders::{
+    UploadersConfig,
+    routes::{FileTypeRouteTable, RouteStore},
+};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -367,6 +371,9 @@ pub struct AppStore {
     pub image_dest: Signal<String>,
     pub text_dest: Signal<String>,
     pub file_dest: Signal<String>,
+    pub route_store: Stored<Arc<RouteStore>>,
+    pub routes_rev: Signal<u64>,
+    sandbox_destination_uploaders: Stored<Option<UploadersConfig>>,
     pub shortener_dest: Signal<String>,
     /// The image and text tasks' file destination, used when their destination is "FileUploader".
     pub image_file_dest: Signal<String>,
@@ -552,6 +559,14 @@ impl AppStore {
             image_dest: signal(dt.image_destination.clone()),
             text_dest: signal(dt.text_destination.clone()),
             file_dest: signal(dt.file_destination.clone()),
+            route_store: stored(if crate::store_settings::headless() {
+                // Headless sessions keep their own routes and never load the installed profile.
+                Arc::new(RouteStore::load(PathBuf::new(), true))
+            } else {
+                crate::store_settings::open_route_store()
+            }),
+            routes_rev: signal(0),
+            sandbox_destination_uploaders: stored(None),
             shortener_dest: signal(dt.url_shortener_destination.clone()),
             image_file_dest: signal(dt.image_file_destination.clone()),
             text_file_dest: signal(dt.text_file_destination.clone()),
@@ -697,24 +712,45 @@ impl AppStore {
         }
     }
 
-    /// The default task's destinations, for `sharex_core::destinations_menu::destinations_menu_model`.
-    /// Reads every destination signal, so a view built from it follows each pick.
-    pub fn destination_task(&self) -> TaskSettings {
-        TaskSettings {
-            image_destination: self.image_dest.get(),
-            image_file_destination: self.image_file_dest.get(),
-            text_destination: self.text_dest.get(),
-            text_file_destination: self.text_file_dest.get(),
-            file_destination: self.file_dest.get(),
-            url_shortener_destination: self.shortener_dest.get(),
-            url_sharing_service_destination: self.sharing_dest.get(),
-            ..TaskSettings::default()
-        }
+    pub fn routes_snapshot(&self) -> FileTypeRouteTable {
+        self.routes_rev.get();
+        self.route_store.with(|routes| routes.snapshot())
     }
 
-    /// `destination_task` without tracking: for building a view once.
-    pub fn destination_task_untracked(&self) -> TaskSettings {
-        untracked(|| self.destination_task())
+    pub fn bump_routes(&self) {
+        self.routes_rev.update(|revision| *revision = revision.wrapping_add(1));
+    }
+
+    pub(crate) fn destination_uploaders(&self) -> UploadersConfig {
+        self.sandbox_destination_uploaders
+            .get()
+            .unwrap_or_else(crate::store_settings::load_uploaders)
+    }
+
+    pub(crate) fn save_destination_uploaders(&self, config: UploadersConfig) {
+        if crate::store_settings::headless() {
+            self.sandbox_destination_uploaders.replace(Some(config));
+        } else {
+            crate::store_settings::save_uploaders(&config);
+        }
+        self.bump_routes();
+    }
+
+    pub fn pick_route_destination(&self, kind: DestinationSectionKind, instance_id: &str) {
+        let Some(file_type) = crate::destinations_menu::route_file_type(kind) else {
+            return;
+        };
+        match self.route_store.with(|routes| {
+            routes.update(|table| {
+                if !table.find_instance(instance_id).is_some_and(|instance| instance.id == instance_id) {
+                    return Err(tr(m::DestinationRoutesWindow_InstanceGone).into());
+                }
+                table.set_destination_route(file_type, instance_id)
+            })
+        }) {
+            Ok(()) => self.bump_routes(),
+            Err(error) => self.status_line.set(error),
+        }
     }
 
     /// Picks `value` (the enum name, "AmazonS3") in `kind`. `file_child` is a file destination picked under the
@@ -3352,7 +3388,7 @@ impl AppStore {
         let pending = self.sxcu_import_pending.get_untracked()?;
         self.sxcu_import_pending.set(None);
         let dest = pending.item.destination_type;
-        let mut uploaders = crate::store_settings::load_uploaders();
+        let mut uploaders = self.destination_uploaders();
         uploaders.custom_uploaders_list.push(pending.item);
         let index = uploaders.custom_uploaders_list.len() - 1;
         let idx = index as i32;
@@ -3360,18 +3396,23 @@ impl AppStore {
             use sharex_uploaders::custom::CustomUploaderDestinationType as D;
             if dest.contains(D::ImageUploader) {
                 uploaders.custom_image_uploader_selected = idx;
+                self.image_dest.set("CustomImageUploader".into());
             }
             if dest.contains(D::TextUploader) {
                 uploaders.custom_text_uploader_selected = idx;
+                self.text_dest.set("CustomTextUploader".into());
             }
             if dest.contains(D::FileUploader) {
                 uploaders.custom_file_uploader_selected = idx;
+                self.file_dest.set("CustomFileUploader".into());
             }
             if dest.contains(D::URLShortener) {
                 uploaders.custom_url_shortener_selected = idx;
+                self.shortener_dest.set("CustomURLShortener".into());
             }
             if dest.contains(D::URLSharingService) {
                 uploaders.custom_url_sharing_service_selected = idx;
+                self.sharing_dest.set("CustomURLSharingService".into());
             }
             crate::store_settings::update_app_config(move |cfg| {
                 if dest.contains(D::ImageUploader) {
@@ -3392,7 +3433,7 @@ impl AppStore {
                 }
             });
         }
-        crate::store_settings::save_uploaders(&uploaders);
+        self.save_destination_uploaders(uploaders);
         log::info!(
             "imported custom uploader #{index} (activate={activate}) from {}",
             pending.path.display()

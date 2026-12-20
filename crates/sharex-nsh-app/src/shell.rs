@@ -9,19 +9,19 @@ use nsh_core::{
     prelude::*,
 };
 use sharex_core::{
-    AfterCaptureTasks, AfterUploadTasks, HotkeyType, TaskViewMode, destinations,
-    destinations_menu::{DestinationMenuItem, DestinationSectionKind, destinations_menu_model},
+    AfterCaptureTasks, AfterUploadTasks, HotkeyType, TaskViewMode,
 };
 use sharex_icons::app as i;
 use sharex_l10n::{main as m, tr};
 use sharex_nsh_ui::{
-    ActionVariant, ShareXTheme, action_button, card, check_item, flyout_item, header_button,
+    ActionVariant, ShareXTheme, action_button, card, flyout_item, header_button,
     nav_item, nav_separator, section_heading, status_badge,
 };
 
 #[path = "flyout_controls.rs"]
 mod flyout_controls;
 
+use crate::destinations_menu::{menu_sections, pick_menu_destination};
 use crate::store::{AppStore, CaptureSubmenu, FlyoutPanel, MainView};
 use crate::tools_views::ActiveTool;
 use flyout_controls::{
@@ -476,7 +476,7 @@ fn flyout_drawer(store: AppStore) -> impl IntoElement {
         ))
         .child(when(
             move || store.active_flyout.get() == Some(FlyoutPanel::Destinations),
-            move || view().w(px(280.0)).flex_1().child(destinations_flyout(store)),
+            move || view().w(px(360.0)).min_w_0().flex_1().child(destinations_flyout(store)),
         ))
         .child(when(
             move || store.active_flyout.get() == Some(FlyoutPanel::Debug),
@@ -1328,106 +1328,169 @@ fn workflow_item(t: ShareXTheme, title: String, keys: Option<String>, on_press: 
     item
 }
 
-/// `MainMenuBuilder.BuildDestinationsMenu` from the shared `sharex_core::destinations_menu` model: one category per
-/// data type, headed "Image uploader: Imgur", that opens its destinations by their display names. Picking one stores
-/// its enum name, as the GPUI app does.
-fn destinations_flyout(store: AppStore) -> impl IntoElement {
-    let t = store.theme;
-    let model = destinations_menu_model(&store.destination_task_untracked());
-    let mut sections = view().gap_1();
-    for section in model.sections {
-        let kind = section.kind;
-        let items = section.items;
-        sections = sections
-            .child(flyout_item(t, move || section_header(store, kind), i::DESTINATIONS, None, move || {
-                store.dest_section_open.update(|open| {
-                    *open = if *open == Some(kind) { None } else { Some(kind) };
-                });
-            }))
-            .child(when(
-                move || store.dest_section_open.get() == Some(kind),
-                move || destination_items(store, kind, items.clone()),
-            ));
-    }
-    view()
-        .flex_1()
-        .gap_1()
-        .child(section_heading(t, tr(m::MainMenuBuilder_Destinations)))
+fn destination_header_item(
+    t: ShareXTheme,
+    label: String,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
+    let tooltip_label = label.clone();
+    nsh_base::button()
+        .on_press(on_press)
+        .w_full()
+        .min_w_0()
+        .h(px(30.0))
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .px_3()
+        .rounded(px(4.0))
+        .overflow_hidden()
+        .bg(Hsla::transparent_black())
+        .active(|s| s.opacity(0.78))
+        .tooltip(sharex_nsh_ui::styled_tooltip(t, tooltip_label))
         .child(
-            scroll().flex_1().child(
-                sections.child(nav_separator(t)).child(flyout_item(
-                    t,
-                    model.settings_item,
-                    i::DESTINATION_SETTINGS,
-                    None,
-                    move || store.open_view(MainView::DestinationSettings),
-                )),
-            ),
+            view()
+                .flex_shrink_0()
+                .text_color(move || t.text_secondary())
+                .child(sharex_nsh_ui::icon(i::DESTINATIONS, 14.0)),
+        )
+        .child(
+            view()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .child(
+                    text(label)
+                        .w_full()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(13.0))
+                        .text_color(move || t.text()),
+                ),
         )
 }
 
-/// A category's header with its current destination ("Image uploader: Imgur"), following each pick.
-pub(crate) fn section_header(store: AppStore, kind: DestinationSectionKind) -> String {
-    destinations_menu_model(&store.destination_task())
-        .sections
-        .into_iter()
-        .find(|s| s.kind == kind)
-        .map(|s| s.header)
-        .unwrap_or_default()
-}
-
-/// A category's destinations as checkable rows; "FileUploader" is followed by the file destinations, indented.
-pub(crate) fn destination_items(store: AppStore, kind: DestinationSectionKind, items: Vec<DestinationMenuItem>) -> View {
-    let t = store.theme;
-    let mut list = view().gap_1().pl_3();
-    for item in items {
-        let value = static_name(kind, false, &item.value);
-        list = list.child(check_item(
-            t,
-            item.label,
-            move || is_selected(store, kind, value, false),
-            move || store.pick_destination(kind, value, false),
-        ));
-        if !item.children.is_empty() {
-            let mut files = view().gap_1().pl_4();
-            for child in item.children {
-                let value = static_name(kind, true, &child.value);
-                files = files.child(check_item(
-                    t,
-                    child.label,
-                    move || is_selected(store, kind, value, true),
-                    move || store.pick_destination(kind, value, true),
-                ));
+fn destination_check_item(
+    t: ShareXTheme,
+    label: String,
+    checked: bool,
+    on_toggle: impl Fn() + 'static,
+) -> impl IntoElement {
+    let tooltip_label = label.clone();
+    nsh_base::button()
+        .on_press(on_toggle)
+        .w_full()
+        .min_w_0()
+        .h(px(30.0))
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .px_3()
+        .rounded(px(4.0))
+        .overflow_hidden()
+        .bg(move || {
+            if checked {
+                t.control_bg()
+            } else {
+                Hsla::transparent_black()
             }
-            list = list.child(files);
-        }
-    }
-    list
+        })
+        .active(|s| s.opacity(0.8))
+        .tooltip(sharex_nsh_ui::styled_tooltip(t, tooltip_label))
+        .child(
+            view()
+                .flex_shrink_0()
+                .size(px(15.0))
+                .rounded(px(3.0))
+                .border_1()
+                .border_color(move || if checked { t.accent() } else { t.control_border() })
+                .bg(move || if checked { t.accent() } else { Hsla::transparent_black() })
+                .items_center()
+                .justify_center()
+                .child(when(
+                    move || checked,
+                    move || {
+                        view()
+                            .text_color(move || t.accent_fg())
+                            .child(sharex_nsh_ui::icon(i::CHECK, 10.0))
+                    },
+                )),
+        )
+        .child(
+            view()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .child(
+                    text(label)
+                        .w_full()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(13.0))
+                        .text_color(move || t.text()),
+                ),
+        )
 }
 
-/// The `'static` enum name for `value` from its destination list (the model hands out owned copies).
-pub(crate) fn static_name(kind: DestinationSectionKind, file_child: bool, value: &str) -> &'static str {
-    let list = match (kind, file_child) {
-        (_, true) | (DestinationSectionKind::File, _) => &destinations::FILE_DESTINATIONS,
-        (DestinationSectionKind::Image, false) => &destinations::IMAGE_DESTINATIONS,
-        (DestinationSectionKind::Text, false) => &destinations::TEXT_DESTINATIONS,
-        (DestinationSectionKind::UrlShortener, _) => &destinations::URL_SHORTENERS,
-        (DestinationSectionKind::UrlSharing, _) => &destinations::URL_SHARING_SERVICES,
-    };
-    list.names().find(|n| *n == value).unwrap_or("")
-}
-
-/// Whether `value` is the category's current destination (`file_child`: its file destination under "FileUploader").
-fn is_selected(store: AppStore, kind: DestinationSectionKind, value: &str, file_child: bool) -> bool {
-    match (kind, file_child) {
-        (DestinationSectionKind::Image, false) => store.image_dest.with(|v| v == value),
-        (DestinationSectionKind::Image, true) => store.image_file_dest.with(|v| v == value),
-        (DestinationSectionKind::Text, false) => store.text_dest.with(|v| v == value),
-        (DestinationSectionKind::Text, true) => store.text_file_dest.with(|v| v == value),
-        (DestinationSectionKind::File, _) => store.file_dest.with(|v| v == value),
-        (DestinationSectionKind::UrlShortener, _) => store.shortener_dest.with(|v| v == value),
-        (DestinationSectionKind::UrlSharing, _) => store.sharing_dest.with(|v| v == value),
-    }
+fn destinations_flyout(store: AppStore) -> impl IntoElement {
+    let t = store.theme;
+    view()
+        .test_id("destinations-flyout")
+        .w_full()
+        .min_w_0()
+        .flex_1()
+        .gap_1()
+        .child(section_heading(t, tr(m::MainMenuBuilder_Destinations)))
+        .child(scroll().w_full().min_w_0().flex_1().child(
+            view()
+                .w_full()
+                .min_w_0()
+                .gap_1()
+                .child(dynamic(move || {
+                    let mut sections = view().w_full().min_w_0().gap_1();
+                    for section in menu_sections(store) {
+                        let kind = section.kind;
+                        sections = sections
+                            .child(destination_header_item(t, section.header, move || {
+                                store.dest_section_open.update(|open| {
+                                    *open = if *open == Some(kind) { None } else { Some(kind) };
+                                });
+                            }))
+                            .child(when(
+                                move || store.dest_section_open.get() == Some(kind),
+                                move || {
+                                    let mut list = view().w_full().min_w_0().gap_1().pl_3();
+                                    if section.items.is_empty() {
+                                        return list.child(flyout_item(
+                                            t,
+                                            tr(m::DestinationWorkspace_AddDestination),
+                                            i::DESTINATION_SETTINGS,
+                                            None,
+                                            move || store.open_view(MainView::DestinationSettings),
+                                        ));
+                                    }
+                                    for item in &section.items {
+                                        let value = item.value.clone();
+                                        let selected = item.selected;
+                                        list = list.child(destination_check_item(
+                                            t,
+                                            item.label.clone(),
+                                            selected,
+                                            move || pick_menu_destination(store, kind, &value),
+                                        ));
+                                    }
+                                    list
+                                },
+                            ));
+                    }
+                    sections
+                }))
+                .child(nav_separator(t))
+                .child(flyout_item(
+                    t, tr(m::MainMenuBuilder_DestinationSettings), i::DESTINATION_SETTINGS, None,
+                    move || store.open_view(MainView::DestinationSettings),
+                )),
+        ))
 }
 
 fn workspace(store: AppStore) -> impl IntoElement {
