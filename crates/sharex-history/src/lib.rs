@@ -9,7 +9,13 @@ use std::path::Path;
 
 pub mod dashboard;
 pub mod filter;
+mod paging;
 pub mod stats;
+pub mod timeline;
+
+pub use paging::{
+    AdvancedHistoryQuery, DeleteFileOutcome, HistoryPage, HistoryPageQuery, MediaFilter,
+};
 
 pub use filter::{HistoryFilter, Wildcard};
 
@@ -63,6 +69,22 @@ impl HistoryItem {
         }
     }
 
+    pub fn ocr_text(&self) -> Option<&str> {
+        self.tags.get("OCR").and_then(|text| text.as_deref())
+    }
+
+    pub fn set_ocr_text(&mut self, text: &str) {
+        if text.is_empty() {
+            self.tags.remove("OCR");
+        } else {
+            self.tags.insert("OCR".into(), Some(text.into()));
+        }
+    }
+
+    pub fn file_missing(&self) -> bool {
+        !self.file_path.is_empty() && !Path::new(&self.file_path).is_file()
+    }
+
     pub fn tag(&self) -> Option<&str> {
         self.tags.get("Tag").and_then(|v| v.as_deref())
     }
@@ -111,7 +133,10 @@ impl History {
         let connection = Connection::open(path)?;
         connection.busy_timeout(std::time::Duration::from_millis(5000))?;
         connection.execute_batch(
-            "CREATE TABLE IF NOT EXISTS History (
+            "PRAGMA journal_mode = WAL;
+PRAGMA synchronous = NORMAL;
+PRAGMA temp_store = MEMORY;
+CREATE TABLE IF NOT EXISTS History (
     Id INTEGER PRIMARY KEY AUTOINCREMENT,
     FileName TEXT,
     FilePath TEXT,
@@ -123,7 +148,8 @@ impl History {
     DeletionURL TEXT,
     ShortenedURL TEXT,
     Tags TEXT
-);",
+);
+CREATE INDEX IF NOT EXISTS idx_history_datetime_id ON History (DateTime DESC, Id DESC);",
         )?;
         Ok(Self { connection })
     }
@@ -131,27 +157,10 @@ impl History {
     pub fn load(&self) -> Result<Vec<HistoryItem>> {
         let mut stmt = self
             .connection
-            .prepare("SELECT Id, FileName, FilePath, DateTime, Type, Host, URL, ThumbnailURL, DeletionURL, ShortenedURL, Tags FROM History;")?;
-        let text = |row: &rusqlite::Row, i: usize| -> String { row.get::<_, Option<String>>(i).ok().flatten().unwrap_or_default() };
-        let items = stmt
-            .query_map([], |row| {
-                let tags: BTreeMap<String, Option<String>> = serde_json::from_str(&text(row, 10)).ok().unwrap_or_default();
-                Ok(HistoryItem {
-                    id: row.get(0)?,
-                    file_name: text(row, 1),
-                    file_path: text(row, 2),
-                    date_time: parse_date(&text(row, 3)),
-                    kind: text(row, 4),
-                    host: text(row, 5),
-                    url: text(row, 6),
-                    thumbnail_url: text(row, 7),
-                    deletion_url: text(row, 8),
-                    shortened_url: text(row, 9),
-                    tags,
-                })
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(items)
+            .prepare(&format!("SELECT {HISTORY_COLUMNS} FROM History"))?;
+        Ok(stmt
+            .query_map([], read_item)?
+            .collect::<rusqlite::Result<_>>()?)
     }
 
     fn values(item: &HistoryItem) -> [Option<String>; 10] {
@@ -173,16 +182,20 @@ impl History {
     /// Adds items and sets their ids.
     pub fn append(&mut self, items: &mut [HistoryItem]) -> Result<()> {
         let tx = self.connection.transaction()?;
-        for item in items.iter_mut() {
+        let mut ids = Vec::with_capacity(items.len());
+        for item in items.iter() {
             let v = Self::values(item);
             tx.execute(
                 "INSERT INTO History (FileName, FilePath, DateTime, Type, Host, URL, ThumbnailURL, DeletionURL, ShortenedURL, Tags)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10);",
                 params![v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9]],
             )?;
-            item.id = tx.last_insert_rowid();
+            ids.push(tx.last_insert_rowid());
         }
         tx.commit()?;
+        for (item, id) in items.iter_mut().zip(ids) {
+            item.id = id;
+        }
         Ok(())
     }
 
@@ -213,6 +226,30 @@ impl History {
         tx.commit()?;
         Ok(())
     }
+}
+
+const HISTORY_COLUMNS: &str = "Id, FileName, FilePath, DateTime, Type, Host, URL, ThumbnailURL, DeletionURL, ShortenedURL, Tags";
+
+fn read_item(row: &rusqlite::Row<'_>) -> rusqlite::Result<HistoryItem> {
+    let text = |i| {
+        row.get::<_, Option<String>>(i)
+            .ok()
+            .flatten()
+            .unwrap_or_default()
+    };
+    Ok(HistoryItem {
+        id: row.get(0)?,
+        file_name: text(1),
+        file_path: text(2),
+        date_time: parse_date(&text(3)),
+        kind: text(4),
+        host: text(5),
+        url: text(6),
+        thumbnail_url: text(7),
+        deletion_url: text(8),
+        shortened_url: text(9),
+        tags: serde_json::from_str(&text(10)).unwrap_or_default(),
+    })
 }
 
 #[cfg(test)]

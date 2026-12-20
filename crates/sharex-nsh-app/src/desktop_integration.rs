@@ -303,17 +303,21 @@ pub(crate) fn build_tray_menu(store: AppStore) -> Vec<MenuItem> {
         open_main_view(store, MainView::CustomUploaderSettings);
     }));
     items.push(MenuItem::separator());
-    items.push(MenuItem::new(tr(m::MainMenuBuilder_ScreenshotsFolder)).on_select(move || {
-        store.open_screenshots_folder();
-    }));
-    items.push(MenuItem::new(tr(m::MainMenuBuilder_History)).on_select(move || {
-        show_main_window();
-        store.run_hotkey_job_with_settings(HotkeyType::OpenHistory, None);
-    }));
-    items.push(MenuItem::new(tr(m::MainMenuBuilder_ImageHistory)).on_select(move || {
-        show_main_window();
-        store.run_hotkey_job_with_settings(HotkeyType::OpenImageHistory, None);
-    }));
+    items.push(
+        MenuItem::new(tr(m::MainMenuBuilder_ScreenshotsFolder)).on_select(move || {
+            store.open_screenshots_folder();
+        }),
+    );
+    items.push(
+        MenuItem::new(tr(m::MainMenuBuilder_History)).on_select(move || {
+            store.show_history_workspace(false);
+        }),
+    );
+    items.push(
+        MenuItem::new(tr(m::MainMenuBuilder_ImageHistory)).on_select(move || {
+            store.show_history_workspace(true);
+        }),
+    );
     let recent = store.recent_tasks.get();
     if !recent.is_empty() {
         let mut recent_items = Vec::with_capacity(recent.len());

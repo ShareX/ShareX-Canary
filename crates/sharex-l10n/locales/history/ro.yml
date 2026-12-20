@@ -44,6 +44,7 @@ history:
   HistoryWindows_Close: "Închide"
   HistoryWindows_Copy: "Copiere"
   HistoryWindows_Date: "Dată"
+  HistoryWindows_Date_placeholder: "AAAA-LL-ZZ"
   HistoryWindows_Date_range: "Interval de date"
   HistoryWindows_Delete_file_and_history_item: "Șterge fișierul și elementul din istoric..."
   HistoryWindows_Delete_from_history: "Șterge din istoric..."

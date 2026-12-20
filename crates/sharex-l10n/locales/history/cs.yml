@@ -44,6 +44,7 @@ history:
   HistoryWindows_Close: "Zavřít"
   HistoryWindows_Copy: "Kopírovat"
   HistoryWindows_Date: "Datum"
+  HistoryWindows_Date_placeholder: "RRRR-MM-DD"
   HistoryWindows_Date_range: "Rozsah dat"
   HistoryWindows_Delete_file_and_history_item: "Odstranit soubor a položku historie..."
   HistoryWindows_Delete_from_history: "Odstranit z historie..."

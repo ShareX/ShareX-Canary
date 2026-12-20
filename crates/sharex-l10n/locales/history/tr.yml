@@ -44,6 +44,7 @@ history:
   HistoryWindows_Close: "Kapat"
   HistoryWindows_Copy: "Kopyala"
   HistoryWindows_Date: "Tarih"
+  HistoryWindows_Date_placeholder: "YYYY-AA-GG"
   HistoryWindows_Date_range: "Tarih aralığı"
   HistoryWindows_Delete_file_and_history_item: "Dosyayı ve geçmiş öğesini sil..."
   HistoryWindows_Delete_from_history: "Geçmişten sil..."

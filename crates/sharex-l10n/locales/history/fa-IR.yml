@@ -44,6 +44,7 @@ history:
   HistoryWindows_Close: "بستن"
   HistoryWindows_Copy: "کپی"
   HistoryWindows_Date: "تاریخ"
+  HistoryWindows_Date_placeholder: "سال-ماه-روز"
   HistoryWindows_Date_range: "بازه تاریخ"
   HistoryWindows_Delete_file_and_history_item: "حذف فایل و مورد تاریخچه..."
   HistoryWindows_Delete_from_history: "حذف از تاریخچه..."

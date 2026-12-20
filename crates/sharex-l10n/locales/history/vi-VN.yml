@@ -44,6 +44,7 @@ history:
   HistoryWindows_Close: "Đóng"
   HistoryWindows_Copy: "Sao chép"
   HistoryWindows_Date: "Ngày"
+  HistoryWindows_Date_placeholder: "YYYY-MM-DD"
   HistoryWindows_Date_range: "Khoảng ngày"
   HistoryWindows_Delete_file_and_history_item: "Xóa tệp và mục lịch sử..."
   HistoryWindows_Delete_from_history: "Xóa khỏi lịch sử..."

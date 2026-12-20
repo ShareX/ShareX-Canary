@@ -44,6 +44,7 @@ history:
   HistoryWindows_Close: "Закрыть"
   HistoryWindows_Copy: "Копировать"
   HistoryWindows_Date: "Дата"
+  HistoryWindows_Date_placeholder: "ГГГГ-ММ-ДД"
   HistoryWindows_Date_range: "Диапазон дат"
   HistoryWindows_Delete_file_and_history_item: "Удалить файл и элемент истории..."
   HistoryWindows_Delete_from_history: "Удалить из истории..."

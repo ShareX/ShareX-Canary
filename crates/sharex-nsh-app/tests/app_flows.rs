@@ -12,8 +12,11 @@ fn start() -> Headless {
 
 #[test]
 fn captures_fullscreen_from_start_screen_and_populates_task_list() {
+    use sharex_l10n::{helpers as hl, tr};
+
     let mut app = start();
-    app.press("role:button[Capture Fullscreen (Shift+Print)]").unwrap();
+    app.press(&format!("role:button[{}]", tr(hl::HotkeyType_PrintScreen)))
+        .unwrap();
     app.wait_for("Fullscreen Capture #1").unwrap();
 }
 
@@ -180,7 +183,8 @@ fn hotkey_editor_escape_clears_and_reset_asks_first() {
     app.press("role:button[Not configured]").unwrap();
     app.wait_for("Press a hotkey...").unwrap();
     app.press_key("escape").unwrap();
-    app.wait_for("Not configured").unwrap();
+    app.wait_for("role:button[Not configured]").unwrap();
+    app.settle();
     assert!(!app.shows("Press a hotkey..."));
 
     app.press("role:button[Reset...]").unwrap();
@@ -508,8 +512,13 @@ fn workflows_run_active_window_and_added_tool_jobs() {
 
     app.press("role:button[Workflows]").unwrap();
     app.wait_for(color_job).unwrap();
-    app.press(&format!("role:button[{color_job}] >> nth=0")).unwrap();
-    app.wait_for(sharex_l10n::tr(sharex_l10n::helpers::ColorPickerWindow_Title)).unwrap();
+    // The flyout and the underlying hotkey settings row both name the job.
+    app.press(&format!("role:button[{color_job}] >> nth=1"))
+        .unwrap();
+    app.wait_for(sharex_l10n::tr(
+        sharex_l10n::helpers::ColorPickerWindow_Title,
+    ))
+    .unwrap();
 }
 
 #[test]
@@ -529,8 +538,11 @@ fn disable_hotkeys_workflow_toggles_hotkey_state() {
 
     app.press("role:button[Workflows]").unwrap();
     app.wait_for(toggle_job).unwrap();
-    app.press(&format!("role:button[{toggle_job}] >> nth=0")).unwrap();
-    app.wait_for(tr(m::TaskHelpers_ToggleHotkeys_Hotkeys_disabled_)).unwrap();
+    // The flyout and the underlying hotkey settings row both name the job.
+    app.press(&format!("role:button[{toggle_job}] >> nth=1"))
+        .unwrap();
+    app.wait_for(tr(m::TaskHelpers_ToggleHotkeys_Hotkeys_disabled_))
+        .unwrap();
 }
 
 /// A page of the task settings window: the nav and the main window share some titles, the page's button is last.
@@ -1004,12 +1016,16 @@ fn main_window_task_bar_columns_views_filters_and_header_controls() {
     app.wait_for(tr(m::MainWindow_Restore)).unwrap();
 
     // Capture populates task area (defaults to Thumbnail view); switch to List view to verify columns.
-    app.press("role:button[Capture Fullscreen (Shift+Print)]").unwrap();
+    app.press(&format!(
+        "role:button[{}]",
+        tr(sharex_l10n::helpers::HotkeyType_PrintScreen)
+    ))
+    .unwrap();
     app.wait_for("Fullscreen Capture #1").unwrap();
     app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_ListView))).unwrap();
     app.wait_for(tr(m::TaskListView_Filename)).unwrap();
     app.wait_for(tr(m::TaskListView_Status)).unwrap();
-    app.wait_for(tr(m::TaskListView_Progress)).unwrap();
+    app.wait_for(tr(sharex_l10n::history::HistoryWindows_Date)).unwrap();
     app.wait_for(tr(m::TaskListView_URL)).unwrap();
 
     // Filter to Videos hides the image capture and shows No matching tasks; All brings it back.
@@ -1405,41 +1421,85 @@ fn history_and_stats_controls_and_persistence() {
     use sharex_l10n::{history as h, main as m, tr};
 
     let mut app = start_wide();
-
-    // Open History view -> verify toolbar, preview, columns, and Advanced filters.
-    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_History))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_History)))
+        .unwrap();
     app.wait_for(tr(h::HistoryWindows_Advanced)).unwrap();
-    app.wait_for(tr(h::HistoryWindow_ResetColumns)).unwrap();
-    app.wait_for(tr(h::HistoryWindows_Select_an_item_to_preview)).unwrap();
 
-    // Open Advanced filters bar and check fields.
-    app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Advanced))).unwrap();
-    app.wait_for(tr(h::HistoryWindows_Advanced_filters)).unwrap();
+    app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Advanced)))
+        .unwrap();
+    app.wait_for(tr(h::HistoryWindows_Advanced_filters))
+        .unwrap();
     app.wait_for(tr(h::HistoryWindows_All_types)).unwrap();
     app.wait_for(tr(h::HistoryWindows_All_hosts)).unwrap();
 
-    // Open History Settings modal and toggle preview below list, then close.
-    app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Settings))).unwrap();
-    app.wait_for(tr(h::HistoryWindows_History_settings)).unwrap();
-    app.wait_for(tr(h::HistoryWindows_Show_preview_below_list)).unwrap();
-    app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Done))).unwrap();
+    app.press(&format!(
+        "role:button[{}]",
+        tr(m::ApplicationSettingsWindow_ListView)
+    ))
+    .unwrap();
+    app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Settings)))
+        .unwrap();
+    app.wait_for(tr(h::HistoryWindows_Show_preview_below_list))
+        .unwrap();
+    app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Done)))
+        .unwrap();
 
-    // Open Import folder modal then cancel.
-    app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Import))).unwrap();
+    app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Import)))
+        .unwrap();
     app.wait_for(tr(h::HistoryWindows_Import_folder)).unwrap();
     app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Cancel))).unwrap();
 
-    // Switch to Image History and check Image History settings.
-    app.press(&format!("role:button[{}]", tr(h::HistoryWindows_ShareX_Image_History))).unwrap();
-    app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Settings))).unwrap();
-    app.wait_for(tr(h::HistoryWindows_Image_history_settings)).unwrap();
-    app.wait_for(tr(h::HistoryWindows_Thumbnail_width)).unwrap();
-    app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Done))).unwrap();
+    for key in [
+        m::ApplicationSettingsWindow_ThumbnailView,
+        m::MainWindow_GridWithPreview,
+    ] {
+        app.press(&format!("role:button[{}]", tr(key))).unwrap();
+        app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Settings)))
+            .unwrap();
+        app.wait_for(tr(h::HistoryWindows_Thumbnail_width)).unwrap();
+        app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Done)))
+            .unwrap();
+    }
 
-    // Navigate to Stats tab and check Share button + sections (even with empty history).
-    app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Stats))).unwrap();
-    app.wait_for(tr(h::StatsWindow_Stats)).unwrap();
+    for key in [
+        m::MainWindow_FilterImages,
+        m::MainWindow_FilterVideos,
+        m::MainWindow_FilterUploaded,
+    ] {
+        app.press(&format!("role:button[{}]", tr(key))).unwrap();
+    }
+    app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Favorites)))
+        .unwrap();
+
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Stats)))
+        .unwrap();
+    app.wait_for(tr(h::StatsWindow_Title)).unwrap();
     app.wait_for(tr(h::StatsWindow_Share)).unwrap();
+}
+
+#[test]
+fn unified_history_view_modes_preserve_a_live_capture() {
+    use sharex_l10n::{history as h, main as m, tr};
+
+    let mut app = start_wide();
+    app.press(&format!(
+        "role:button[{}]",
+        tr(sharex_l10n::helpers::HotkeyType_PrintScreen)
+    ))
+    .unwrap();
+    app.wait_for("Fullscreen Capture #1").unwrap();
+
+    for mode in [m::ApplicationSettingsWindow_ThumbnailView, m::MainWindow_GridWithPreview, m::ApplicationSettingsWindow_ListView] {
+        app.press(&format!("role:button[{}]", tr(mode))).unwrap();
+        app.wait_for("Fullscreen Capture #1").unwrap();
+    }
+
+    app.press(&format!("role:button[{}]", tr(m::MainWindow_FilterUploaded))).unwrap();
+    app.wait_for(tr(m::MainWindow_NoMatchingTasks)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainWindow_FilterAll))).unwrap();
+    app.wait_for("Fullscreen Capture #1").unwrap();
+    app.press(&format!("role:button[{}]", tr(h::HistoryWindows_Favorites))).unwrap();
+    app.wait_for(tr(m::MainWindow_NoMatchingTasks)).unwrap();
 }
 
 #[test]
