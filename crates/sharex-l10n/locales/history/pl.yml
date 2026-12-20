@@ -44,6 +44,7 @@ history:
   HistoryWindows_Close: "Zamknij"
   HistoryWindows_Copy: "Kopiuj"
   HistoryWindows_Date: "Data"
+  HistoryWindows_Date_placeholder: "RRRR-MM-DD"
   HistoryWindows_Date_range: "Zakres dat"
   HistoryWindows_Delete_file_and_history_item: "Usuń plik i element historii..."
   HistoryWindows_Delete_from_history: "Usuń z historii..."

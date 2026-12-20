@@ -1156,27 +1156,18 @@ pub fn stop_active_recording(store: AppStore) {
 
     if let Some(path) = out_path {
         if path.exists() {
-            let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("recording").to_owned();
-            let mut items = vec![sharex_history::HistoryItem {
-                id: 0,
+            let file_name = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("recording")
+                .to_owned();
+            store.import_history(vec![sharex_history::HistoryItem {
                 file_name,
                 file_path: path.display().to_string(),
                 date_time: Some(chrono::Local::now().fixed_offset()),
                 kind: if is_gif { "Image".to_owned() } else { "File".to_owned() },
                 ..Default::default()
-            }];
-            capture_service::append_history_items(&mut items);
-            match capture_service::load_history_checked(500) {
-                Ok(loaded) => {
-                    store.history_items.set(loaded);
-                    store.history_load_error.set(None);
-                }
-                Err((db_path, err)) => {
-                    store.history_load_error.set(Some(
-                        sharex_nsh_history::history_read_error_notice(&db_path, &err),
-                    ));
-                }
-            }
+            }]);
         }
         store.status_line.set(format!("{}: {}", tr(m::MainMenuBuilder_ScreenRecording), path.display()));
     }

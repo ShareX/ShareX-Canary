@@ -44,6 +44,7 @@ history:
   HistoryWindows_Close: "閉じる"
   HistoryWindows_Copy: "コピー"
   HistoryWindows_Date: "日付"
+  HistoryWindows_Date_placeholder: "YYYY-MM-DD"
   HistoryWindows_Date_range: "日付範囲"
   HistoryWindows_Delete_file_and_history_item: "ファイルと履歴項目を削除..."
   HistoryWindows_Delete_from_history: "履歴から削除..."

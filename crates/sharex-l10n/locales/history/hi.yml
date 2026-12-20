@@ -44,6 +44,7 @@ history:
   HistoryWindows_Close: "बंद करें"
   HistoryWindows_Copy: "कॉपी करें"
   HistoryWindows_Date: "दिनांक"
+  HistoryWindows_Date_placeholder: "वर्ष-माह-दिन"
   HistoryWindows_Date_range: "दिनांक सीमा"
   HistoryWindows_Delete_file_and_history_item: "फ़ाइल और इतिहास आइटम हटाएँ..."
   HistoryWindows_Delete_from_history: "इतिहास से हटाएँ..."

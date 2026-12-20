@@ -44,6 +44,7 @@ history:
   HistoryWindows_Close: "關閉"
   HistoryWindows_Copy: "複製"
   HistoryWindows_Date: "日期"
+  HistoryWindows_Date_placeholder: "YYYY-MM-DD"
   HistoryWindows_Date_range: "日期範圍"
   HistoryWindows_Delete_file_and_history_item: "刪除檔案與歷史記錄項目..."
   HistoryWindows_Delete_from_history: "從歷史記錄中刪除..."

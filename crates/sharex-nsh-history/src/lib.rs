@@ -31,6 +31,7 @@ pub mod dialogs;
 pub mod image_grid;
 pub mod menu;
 pub mod stats_window;
+pub mod thumbs;
 mod widgets;
 
 use columns::{ColumnLayout, HistoryColumn};

@@ -2,7 +2,10 @@
 //! empty-area menu, task shortcuts (`Ctrl+C`, `Ctrl+V`, `Ctrl+U`, `Ctrl+D`, `Ctrl+E`, `Ctrl+P`, `Enter`, `Delete`),
 //! and command execution (`UploadInfoManager`, `UploadInfoStatus`).
 
-use nsh_core::element::desktop::MenuItem;
+use nsh_core::{
+    element::desktop::MenuItem,
+    prelude::blocking,
+};
 use sharex_core::{
     TaskStatus, TaskViewMode,
     destinations::{FILE_DESTINATIONS, URL_SHARING_SERVICES, URL_SHORTENERS},
@@ -1254,9 +1257,14 @@ pub fn run_command(
             store.open_editor_beautifier(path);
         }
         Command::DeleteItem => {
-            store.remove_tasks(&ids);
+            if !ids.is_empty() {
+                store.remove_tasks(&ids);
+            }
         }
         Command::DeleteFile => {
+            if ids.is_empty() {
+                return;
+            }
             let app_cfg = crate::store_settings::load_app_config();
             if app_cfg.show_file_delete_confirmation
                 && !crate::store_settings::headless()
@@ -1512,36 +1520,41 @@ fn copy_items(
 }
 
 pub fn execute_delete_files(store: AppStore, ids: &[u64]) {
-    let entries = store.entries.get_untracked();
-    let mut failed_ids = Vec::new();
-    let mut failed_paths = Vec::new();
-    for id in ids {
-        if let Some(entry) = entries.iter().find(|e| e.id == *id)
-            && let Some(ref p) = entry.path
-        {
-            let path = Path::new(p);
-            if path.is_file() {
-                if let Err(err) = send_to_recycle_bin(path) {
-                    log::warn!("{} was not deleted: {err}", path.display());
-                    failed_ids.push(*id);
-                    failed_paths.push(p.clone());
-                }
+    let tasks = store.entries.with_untracked(|entries| {
+        entries
+            .iter()
+            .filter(|entry| ids.contains(&entry.id))
+            .map(|entry| (entry.id, entry.path.clone()))
+            .collect::<Vec<_>>()
+    });
+    let job = blocking(move || {
+        let mut removed = Vec::new();
+        let mut failed = Vec::new();
+        for (id, path) in tasks {
+            if let Some(path) = path
+                && Path::new(&path).is_file()
+                && let Err(error) = send_to_recycle_bin(Path::new(&path))
+            {
+                log::warn!("{path} was not deleted: {error}");
+                failed.push(path);
+            } else {
+                removed.push(id);
             }
         }
-    }
-    let to_remove: Vec<u64> = ids
-        .iter()
-        .copied()
-        .filter(|id| cfg!(windows) || !failed_ids.contains(id))
-        .collect();
-    store.remove_tasks(&to_remove);
-    if !failed_paths.is_empty() {
-        store.status_line.set(format!(
-            "{} {}",
-            tr(m::MainWindow_DeleteFilesNotTrashed),
-            failed_paths.join(", ")
-        ));
-    }
+        (removed, failed)
+    });
+    store.spawn_history(async move {
+        if let Ok((removed, failed)) = job.await {
+            store.forget_trashed_tasks(&removed);
+            if !failed.is_empty() {
+                store.status_line.set(format!(
+                    "{} {}",
+                    tr(m::MainWindow_DeleteFilesNotTrashed),
+                    failed.join(", ")
+                ));
+            }
+        }
+    });
 }
 
 pub fn send_to_recycle_bin(path: &Path) -> std::io::Result<()> {

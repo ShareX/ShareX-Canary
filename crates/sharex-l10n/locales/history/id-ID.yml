@@ -44,6 +44,7 @@ history:
   HistoryWindows_Close: "Tutup"
   HistoryWindows_Copy: "Salin"
   HistoryWindows_Date: "Tanggal"
+  HistoryWindows_Date_placeholder: "TTTT-BB-HH"
   HistoryWindows_Date_range: "Rentang tanggal"
   HistoryWindows_Delete_file_and_history_item: "Hapus file dan item riwayat..."
   HistoryWindows_Delete_from_history: "Hapus dari riwayat..."

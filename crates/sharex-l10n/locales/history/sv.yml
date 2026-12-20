@@ -44,6 +44,7 @@ history:
   HistoryWindows_Close: "Stäng"
   HistoryWindows_Copy: "Kopiera"
   HistoryWindows_Date: "Datum"
+  HistoryWindows_Date_placeholder: "ÅÅÅÅ-MM-DD"
   HistoryWindows_Date_range: "Datumintervall"
   HistoryWindows_Delete_file_and_history_item: "Ta bort fil och historikobjekt..."
   HistoryWindows_Delete_from_history: "Ta bort från historiken..."

@@ -44,6 +44,7 @@ history:
   HistoryWindows_Close: "Sluiten"
   HistoryWindows_Copy: "Kopieer"
   HistoryWindows_Date: "Datum"
+  HistoryWindows_Date_placeholder: "JJJJ-MM-DD"
   HistoryWindows_Date_range: "Datumbereik"
   HistoryWindows_Delete_file_and_history_item: "Bestand en geschiedenisitem verwijderen..."
   HistoryWindows_Delete_from_history: "Uit geschiedenis verwijderen..."
