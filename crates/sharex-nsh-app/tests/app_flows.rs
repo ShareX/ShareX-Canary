@@ -1468,3 +1468,25 @@ fn screen_recording_and_deferred_controls_flow() {
     app.press(&format!("role:button[{}]", tr(m::DestinationRoutesWindow_FileTypeRoutes))).unwrap();
     app.wait_for(tr(m::DestinationRoutesWindow_NoCompatibleInstances)).unwrap();
 }
+
+#[test]
+fn main_window_minimize_and_task_settings_customize_toolbar_modals() {
+    use sharex_l10n::{image_editor as ie, main as m, tr};
+    let mut app = start_wide();
+
+    // Main window header exposes Minimize alongside Always on top and Maximize.
+    app.press(&format!("role:button[{}]", tr(m::MainWindow_Minimize))).unwrap();
+
+    // Task settings -> Region capture -> Customize toolbar... opens the toolbar customization modal.
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_TaskSettings))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_RegionCapture))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_CustomizeToolbarWithEllipsis))).unwrap();
+    app.wait_for(tr(ie::ToolbarCustomizationDialogView_OK)).unwrap();
+    app.press(&format!("role:button[{}]", tr(ie::ToolbarCustomizationDialogView_Cancel))).unwrap();
+
+    // Task settings -> Image editor -> Customize toolbar... opens the toolbar customization modal.
+    app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_ImageEditor))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_CustomizeToolbarWithEllipsis))).unwrap();
+    app.wait_for(tr(ie::ToolbarCustomizationDialogView_OK)).unwrap();
+    app.press(&format!("role:button[{}]", tr(ie::ToolbarCustomizationDialogView_Cancel))).unwrap();
+}

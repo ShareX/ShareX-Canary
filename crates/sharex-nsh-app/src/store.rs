@@ -136,6 +136,79 @@ impl PartialEq for CaptureEntry {
     }
 }
 
+/// Pending `.sxcu` custom uploader import awaiting user confirmation (`TaskHelpers.ImportCustomUploader`).
+#[derive(Clone, Debug)]
+pub struct SxcuImportPending {
+    pub path: PathBuf,
+    pub item: sharex_uploaders::CustomUploaderItem,
+    pub label: String,
+    pub destinations: Option<String>,
+}
+
+impl PartialEq for SxcuImportPending {
+    fn eq(&self, other: &Self) -> bool {
+        self.path == other.path && self.label == other.label && self.destinations == other.destinations
+    }
+}
+
+/// Strip control and bidirectional override characters from a host name before displaying it.
+fn sanitize_sxcu_host(url: &str) -> String {
+    let url = url.trim();
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = authority.rsplit('@').next().unwrap_or_default();
+    let is_hidden = |c: char| {
+        c.is_control()
+            || matches!(
+                c,
+                '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+            )
+    };
+    host.chars()
+        .filter(|&c| !is_hidden(c))
+        .collect::<String>()
+        .trim()
+        .to_string()
+}
+
+/// Display label for `.sxcu` import confirmation: `Name (host)` when host adds clarity.
+pub fn custom_uploader_import_label(item: &sharex_uploaders::CustomUploaderItem) -> String {
+    let name = item.display_name();
+    let host = sanitize_sxcu_host(&item.request_url);
+    if item.name.is_empty() || host.is_empty() || name.eq_ignore_ascii_case(&host) {
+        name
+    } else {
+        format!("{name} ({host})")
+    }
+}
+
+/// Slash-joined list of destination types for a custom uploader (`images/texts/files/urls`).
+pub fn custom_uploader_destinations_text(
+    dest: sharex_uploaders::custom::CustomUploaderDestinationType,
+) -> Option<String> {
+    use sharex_uploaders::custom::CustomUploaderDestinationType as D;
+    let mut list: Vec<&str> = Vec::new();
+    if dest.contains(D::ImageUploader) {
+        list.push("images");
+    }
+    if dest.contains(D::TextUploader) {
+        list.push("texts");
+    }
+    if dest.contains(D::FileUploader) {
+        list.push("files");
+    }
+    if dest.contains(D::URLShortener) || dest.contains(D::URLSharingService) {
+        list.push("urls");
+    }
+    (!list.is_empty()).then(|| list.join("/"))
+}
+
+pub(crate) fn is_sxcu_path(path: &std::path::Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("sxcu"))
+}
+
 /// Single owner of ShareX-Canary's UI state.
 #[derive(Clone, Copy)]
 pub struct AppStore {
@@ -233,6 +306,7 @@ pub struct AppStore {
     pub update_status: Signal<String>,
     pub update_dialog_open: Signal<bool>,
     pub recording_exit_confirm_open: Signal<bool>,
+    pub sxcu_import_pending: Signal<Option<SxcuImportPending>>,
     pub available_update: Stored<RefCell<Option<updater_service::Release>>>,
     pub staged_update: Stored<RefCell<Option<updater_service::StagedUpdate>>>,
     pub update_ready_version: Signal<Option<String>>,
@@ -420,6 +494,7 @@ impl AppStore {
             update_status: signal(tr(m::AboutWindow_UpToDate).to_owned()),
             update_dialog_open: signal(false),
             recording_exit_confirm_open: signal(false),
+            sxcu_import_pending: signal(None),
             available_update: stored(RefCell::new(None)),
             staged_update: stored(RefCell::new(None)),
             update_ready_version: signal(None),
@@ -3110,11 +3185,104 @@ impl AppStore {
     }
 
     pub fn upload_dropped_paths(&self, paths: Vec<PathBuf>, links: Vec<String>) {
+        let mut sxcu_paths = Vec::new();
+        let mut upload_paths = Vec::new();
+        for p in paths {
+            if is_sxcu_path(&p) {
+                sxcu_paths.push(p);
+            } else {
+                upload_paths.push(p);
+            }
+        }
+        if let Some(first_sxcu) = sxcu_paths.into_iter().next() {
+            self.request_import_custom_uploader(&first_sxcu);
+        }
         let task = self.default_task_settings();
-        self.upload_files_batch(paths, task.clone());
+        if !upload_paths.is_empty() {
+            self.upload_files_batch(upload_paths, task.clone());
+        }
         for link in links {
             self.shorten_url_value(link, task.clone());
         }
+    }
+
+    /// Reads a `.sxcu` file and opens the Yes/No/Cancel confirmation modal (`TaskHelpers.ImportCustomUploader`).
+    pub fn request_import_custom_uploader(&self, path: &std::path::Path) {
+        let parsed = std::fs::read_to_string(path)
+            .map_err(anyhow::Error::from)
+            .and_then(|t| sharex_uploaders::CustomUploaderItem::from_json(&t));
+        match parsed {
+            Ok(item) => {
+                let label = custom_uploader_import_label(&item);
+                let destinations = custom_uploader_destinations_text(item.destination_type);
+                self.sxcu_import_pending.set(Some(SxcuImportPending {
+                    path: path.to_path_buf(),
+                    item,
+                    label,
+                    destinations,
+                }));
+            }
+            Err(err) => {
+                log::error!("importing custom uploader {} failed: {err:#}", path.display());
+                self.status_line
+                    .set(format!("Custom uploader import failed: {err}"));
+            }
+        }
+    }
+
+    /// Completes a pending `.sxcu` import: appends the uploader and optionally activates it for its destination types.
+    pub fn confirm_import_custom_uploader(&self, activate: bool) -> Option<usize> {
+        let pending = self.sxcu_import_pending.get_untracked()?;
+        self.sxcu_import_pending.set(None);
+        let dest = pending.item.destination_type;
+        let mut uploaders = crate::store_settings::load_uploaders();
+        uploaders.custom_uploaders_list.push(pending.item);
+        let index = uploaders.custom_uploaders_list.len() - 1;
+        let idx = index as i32;
+        if activate {
+            use sharex_uploaders::custom::CustomUploaderDestinationType as D;
+            if dest.contains(D::ImageUploader) {
+                uploaders.custom_image_uploader_selected = idx;
+            }
+            if dest.contains(D::TextUploader) {
+                uploaders.custom_text_uploader_selected = idx;
+            }
+            if dest.contains(D::FileUploader) {
+                uploaders.custom_file_uploader_selected = idx;
+            }
+            if dest.contains(D::URLShortener) {
+                uploaders.custom_url_shortener_selected = idx;
+            }
+            if dest.contains(D::URLSharingService) {
+                uploaders.custom_url_sharing_service_selected = idx;
+            }
+            crate::store_settings::update_app_config(move |cfg| {
+                if dest.contains(D::ImageUploader) {
+                    cfg.default_task_settings.image_destination = "CustomImageUploader".into();
+                }
+                if dest.contains(D::TextUploader) {
+                    cfg.default_task_settings.text_destination = "CustomTextUploader".into();
+                }
+                if dest.contains(D::FileUploader) {
+                    cfg.default_task_settings.file_destination = "CustomFileUploader".into();
+                }
+                if dest.contains(D::URLShortener) {
+                    cfg.default_task_settings.url_shortener_destination = "CustomURLShortener".into();
+                }
+                if dest.contains(D::URLSharingService) {
+                    cfg.default_task_settings.url_sharing_service_destination =
+                        "CustomURLSharingService".into();
+                }
+            });
+        }
+        crate::store_settings::save_uploaders(&uploaders);
+        log::info!(
+            "imported custom uploader #{index} (activate={activate}) from {}",
+            pending.path.display()
+        );
+        self.status_line
+            .set(format!("Imported custom uploader: {}", pending.label));
+        Some(index)
     }
 
     pub fn download_url_to_screenshots(&self, url: String) {

@@ -79,6 +79,7 @@ const REGION: &[Card] = &[
             check(m::TaskSettingsWindow_CompactRegionCaptureToolbar, region!("CompactToolbar")),
             check(m::TaskSettingsWindow_UseCustomToolbarButtonSize, region!("UseCustomToolbarButtonSize")),
             int(m::TaskSettingsWindow_ToolbarButtonSizePixels, region!("ToolbarButtonSize"), 16.0, 96.0).gate(region!("UseCustomToolbarButtonSize")),
+            action(m::TaskSettingsWindow_CustomizeToolbarWithEllipsis, Act::CustomizeRegionToolbar),
         ],
     },
     Card {
@@ -193,6 +194,7 @@ const IMAGE_EDITOR: &[Card] = &[Card {
         check(m::TaskSettingsWindow_AutoExpandCanvas, "ToolsSettings.ImageEditorOptions.AutoExpandCanvas"),
         color(m::TaskSettingsWindow_CanvasFillColor, "ToolsSettings.ImageEditorOptions.CanvasFillColorHex"),
         check(m::TaskSettingsWindow_ShowNotifications, "ToolsSettings.ImageEditorOptions.ShowNotifications"),
+        action(m::TaskSettingsWindow_CustomizeToolbarWithEllipsis, Act::CustomizeEditorToolbar),
     ],
 }];
 

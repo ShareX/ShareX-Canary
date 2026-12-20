@@ -162,6 +162,17 @@ fn header_bar(store: AppStore) -> impl IntoElement {
                 ))
                 .child(header_button(
                     t,
+                    i::CAPTION_MINIMIZE,
+                    move || tr(m::MainWindow_Minimize),
+                    move || false,
+                    move || {
+                        if !crate::store_settings::headless() {
+                            main_window().minimize();
+                        }
+                    },
+                ))
+                .child(header_button(
+                    t,
                     i::CAPTION_MAXIMIZE,
                     move || {
                         if store.window_maximized.get() {
@@ -1783,6 +1794,89 @@ pub(crate) fn recording_exit_confirm_dialog(store: AppStore) -> impl IntoElement
                                 move || store.force_quit(),
                             )),
                     ),
+            )
+    })
+}
+
+/// Confirmation modal for importing a `.sxcu` custom uploader file (`TaskHelpers.ImportCustomUploader`).
+pub(crate) fn sxcu_import_dialog(store: AppStore) -> impl IntoElement {
+    let t = store.theme;
+    when(move || store.sxcu_import_pending.with(|p| p.is_some()), move || {
+        let pending = store.sxcu_import_pending.get_untracked();
+        let Some(pending) = pending else {
+            return view();
+        };
+        let has_destinations = pending.destinations.is_some();
+        let prompt = match &pending.destinations {
+            None => tr(m::TaskHelpers_AddCustomUploaderConfirmation).replace("{0}", &pending.label),
+            Some(d) => tr(m::TaskHelpers_SetActiveCustomUploaderConfirmation)
+                .replace("{0}", &pending.label)
+                .replace("{1}", d),
+        };
+        let mut buttons = view().flex_row().justify_end().gap(px(8.0));
+        if has_destinations {
+            buttons = buttons
+                .child(action_button(
+                    t,
+                    tr(m::MultiUploadConfirmationWindow_Cancel),
+                    ActionVariant::Secondary,
+                    move || store.sxcu_import_pending.set(None),
+                ))
+                .child(action_button(
+                    t,
+                    tr(m::TaskSettingsWindow_No),
+                    ActionVariant::Secondary,
+                    move || {
+                        store.confirm_import_custom_uploader(false);
+                    },
+                ))
+                .child(action_button(
+                    t,
+                    tr(m::TaskSettingsWindow_Yes),
+                    ActionVariant::Primary,
+                    move || {
+                        store.confirm_import_custom_uploader(true);
+                    },
+                ));
+        } else {
+            buttons = buttons
+                .child(action_button(
+                    t,
+                    tr(m::TaskSettingsWindow_No),
+                    ActionVariant::Secondary,
+                    move || store.sxcu_import_pending.set(None),
+                ))
+                .child(action_button(
+                    t,
+                    tr(m::TaskSettingsWindow_Yes),
+                    ActionVariant::Primary,
+                    move || {
+                        store.confirm_import_custom_uploader(false);
+                    },
+                ));
+        }
+        view()
+            .absolute()
+            .inset_0()
+            .items_center()
+            .justify_center()
+            .bg(hsla(0.0, 0.0, 0.0, 0.55))
+            .child(
+                card(t)
+                    .w(px(480.0))
+                    .gap(px(12.0))
+                    .child(
+                        text(tr(m::TaskHelpers_CustomUploaderConfirmationTitle))
+                            .text_size(px(16.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(move || t.text()),
+                    )
+                    .child(
+                        text(prompt)
+                            .text_size(px(13.0))
+                            .text_color(move || t.text_secondary()),
+                    )
+                    .child(buttons),
             )
     })
 }

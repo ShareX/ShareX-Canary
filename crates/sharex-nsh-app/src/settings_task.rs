@@ -49,6 +49,10 @@ pub(crate) struct Ctx {
     defaults: Signal<TaskSettings>,
     /// `ApplicationConfig.NameParserAutoIncrementNumber`, shown by the file naming page.
     pub(crate) auto_increment: Signal<i64>,
+    /// Toolbar customization modal state (shared by Region Capture and Image Editor pages).
+    pub(crate) toolbar_customize_open: Signal<bool>,
+    pub(crate) toolbar_customize_is_region: Signal<bool>,
+    pub(crate) toolbar_customize_layout: Signal<sharex_nsh_editor::toolbar_items::ToolbarLayout>,
 }
 
 impl Ctx {
@@ -58,7 +62,16 @@ impl Ctx {
             Target::Default => defaults.clone(),
             Target::Hotkey(i) => store.hotkeys.with(|v| v.get(i).map(|h| h.task_settings.clone())).unwrap_or_default(),
         };
-        Self { store, target, raw: signal(raw), defaults: signal(defaults), auto_increment: signal(load_app_config().name_parser_auto_increment_number) }
+        Self {
+            store,
+            target,
+            raw: signal(raw),
+            defaults: signal(defaults),
+            auto_increment: signal(load_app_config().name_parser_auto_increment_number),
+            toolbar_customize_open: signal(false),
+            toolbar_customize_is_region: signal(false),
+            toolbar_customize_layout: signal(sharex_nsh_editor::toolbar_items::ToolbarLayout::editor(&[])),
+        }
     }
 
     /// The value shown at `path`: a hotkey's own section, or the default one while it uses those.
@@ -220,6 +233,10 @@ pub(crate) enum Act {
     ImageEffects,
     /// "Select region...": opens the Region overlay in SelectOnly mode and stores `CaptureCustomRegion`.
     SelectRegion,
+    /// "Customize toolbar..." on the Region Capture page.
+    CustomizeRegionToolbar,
+    /// "Customize toolbar..." on the Image Editor page.
+    CustomizeEditorToolbar,
 }
 
 /// The variables a name or format box offers in its code menu (`code_menu.rs`).
@@ -978,6 +995,24 @@ fn row_view(t: ShareXTheme, ts: Working, row: Row, section: Option<Section>) -> 
                             let val = format!("{}, {}, {}, {}", rect.x, rect.y, rect.width, rect.height);
                             write(ts, REGION, Value::String(val));
                         }),
+                        Act::CustomizeRegionToolbar => {
+                            let saved_val = ts.get("CaptureSettings.RegionCaptureOptions.ToolbarItems");
+                            let saved: Vec<sharex_annotate::ToolbarItemOptions> =
+                                serde_json::from_value(saved_val).unwrap_or_default();
+                            ts.toolbar_customize_is_region.set(true);
+                            ts.toolbar_customize_layout
+                                .set(sharex_nsh_region::region_toolbar_layout(&saved, true));
+                            ts.toolbar_customize_open.set(true);
+                        }
+                        Act::CustomizeEditorToolbar => {
+                            let saved_val = ts.get("ToolsSettings.ImageEditorOptions.ToolbarItems");
+                            let saved: Vec<sharex_annotate::ToolbarItemOptions> =
+                                serde_json::from_value(saved_val).unwrap_or_default();
+                            ts.toolbar_customize_is_region.set(false);
+                            ts.toolbar_customize_layout
+                                .set(sharex_nsh_editor::toolbar_items::ToolbarLayout::editor(&saved));
+                            ts.toolbar_customize_open.set(true);
+                        }
                     }
                 }
             }))
@@ -1703,7 +1738,41 @@ pub(crate) fn task_page(store: AppStore, target: Target) -> View {
             page
         }));
     }
-    view().flex_row().gap_4().items_start().child(nav).child(body)
+    view()
+        .flex_1()
+        .relative()
+        .child(view().flex_row().gap_4().items_start().child(nav).child(body))
+        .child(dynamic(move || {
+            let is_region = ts.toolbar_customize_is_region.get();
+            let defaults = if is_region {
+                sharex_nsh_region::region_toolbar_layout(&[], true)
+            } else {
+                sharex_nsh_editor::toolbar_items::ToolbarLayout::editor(&[])
+            };
+            sharex_nsh_editor::toolbar_customize_dialog::toolbar_customize_modal(
+                t,
+                ts.toolbar_customize_open,
+                ts.toolbar_customize_layout,
+                defaults,
+                move |items| {
+                    if is_region {
+                        if let Ok(value) = serde_json::to_value(&items) {
+                            ts.write("CaptureSettings.RegionCaptureOptions.ToolbarItems", value);
+                        }
+                    } else {
+                        let items = items.clone();
+                        ts.edit_task(move |task, defaults| {
+                            task.ensure_section("ToolsSettings", defaults);
+                            let mut o = task.image_editor_options();
+                            o.toolbar_items = items.clone();
+                            task.set_image_editor_options(&o);
+                        });
+                    }
+                    ts.toolbar_customize_open.set(false);
+                },
+                move || ts.toolbar_customize_open.set(false),
+            )
+        }))
 }
 
 #[cfg(test)]
