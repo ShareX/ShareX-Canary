@@ -86,6 +86,8 @@ pub struct HistoryServices {
     pub on_save_history_settings: Option<Rc<dyn Fn(HistorySettings)>>,
     pub on_save_image_settings: Option<Rc<dyn Fn(ImageHistorySettings)>>,
     pub on_open_stats_tab: Option<Rc<dyn Fn()>>,
+    /// Optional localized `(title, body)` read error surfaced when opening/reading `History.db` fails.
+    pub load_error: Option<Signal<Option<(String, String)>>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -320,6 +322,7 @@ pub fn history_panel_with_services(
     let loaded = signal(true);
     let preview_below = signal(init_h.preview_below_list);
     let thumbs = Rc::new(ThumbCache::default());
+    let load_error_sig = services.load_error;
     let svc_rc = Rc::new(services);
     let headless = is_headless();
 
@@ -666,6 +669,11 @@ pub fn history_panel_with_services(
                                         .into_iter()
                                         .enumerate()
                                         .map(|(idx, (col, _, width))| {
+                                            let width = if col == HistoryColumn::Date {
+                                                width.max(158.0)
+                                            } else {
+                                                width
+                                            };
                                             let el = text(col.title())
                                                 .truncate()
                                                 .text_size(px(12.0))
@@ -730,6 +738,11 @@ pub fn history_panel_with_services(
                                         .gap_2()
                                         .overflow_hidden();
                                     for (idx, (col, _, width)) in cells.into_iter().enumerate() {
+                                        let width = if col == HistoryColumn::Date {
+                                            width.max(158.0)
+                                        } else {
+                                            width
+                                        };
                                         if col == HistoryColumn::Icon {
                                             row_cells = row_cells.child(
                                                 view()
@@ -1014,9 +1027,10 @@ pub fn history_panel_with_services(
                                             persist_search(val);
                                         })
                                         .placeholder(tr(s::HistoryWindows_Search_file_names_and_tags))
-                                        .w(px(200.0))
+                                        .w(px(240.0))
                                         .h(px(30.0))
-                                        .px_2()
+                                        .pl_2()
+                                        .pr(px(28.0))
                                         .rounded(px(4.0))
                                         .bg(move || theme.control_bg())
                                         .border_1()
@@ -1046,7 +1060,7 @@ pub fn history_panel_with_services(
                                             .absolute()
                                             .top(px(34.0))
                                             .left_0()
-                                            .w(px(200.0))
+                                            .w(px(240.0))
                                             .p_1()
                                             .rounded(px(4.0))
                                             .bg(move || theme.bg_popup())
@@ -1322,6 +1336,47 @@ pub fn history_panel_with_services(
             },
         ))
         .child(when(
+            move || load_error_sig.is_some_and(|sig| sig.with(Option::is_some)),
+            move || {
+                let (title, body) = load_error_sig
+                    .and_then(|sig| sig.get_untracked())
+                    .unwrap_or_default();
+                card(theme)
+                    .p_3()
+                    .gap_2()
+                    .border_1()
+                    .border_color(move || theme.status_error())
+                    .child(
+                        view()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .gap_2()
+                            .child(
+                                text(title)
+                                    .text_size(px(13.0))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(move || theme.status_error()),
+                            )
+                            .child(action_button(
+                                theme,
+                                tr(sharex_l10n::helpers::ErrorWindow_OK),
+                                ActionVariant::Secondary,
+                                move || {
+                                    if let Some(sig) = load_error_sig {
+                                        sig.set(None);
+                                    }
+                                },
+                            )),
+                    )
+                    .child(
+                        text(body)
+                            .text_size(px(12.0))
+                            .text_color(move || theme.text()),
+                    )
+            },
+        ))
+        .child(when(
             move || image_mode.get(),
             move || {
                 image_grid_panel(
@@ -1534,6 +1589,18 @@ pub fn history_panel(
 
 pub use stats_window::{stats_panel, stats_panel_with_services};
 
+/// Formats the localized title and body for a history file read failure, matching GPUI
+/// `history_window::read_error_box`.
+pub fn history_read_error_notice(path: &std::path::Path, err: &dyn std::fmt::Display) -> (String, String) {
+    let title = format!("ShareX - {}", tr(s::HistoryManager_Error));
+    let body = format!(
+        "{} {}\n\n{err}",
+        tr(s::HistoryManager_ErrorOccurredWhileReadingHistoryFile),
+        path.display()
+    );
+    (title, body)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1574,6 +1641,72 @@ mod tests {
         let res = filter_items_advanced(&items, "", false, &adv, true);
         assert_eq!(res.len(), 1);
         assert_eq!(res[0].id, 3);
+    }
+
+    #[test]
+    fn history_read_error_notice_uses_localized_title_and_body() {
+        let (title, body) = history_read_error_notice(std::path::Path::new("History.db"), &"corrupt header");
+        assert_eq!(title, format!("ShareX - {}", tr(s::HistoryManager_Error)));
+        assert!(
+            body.starts_with(&format!("{} History.db\n\n", tr(s::HistoryManager_ErrorOccurredWhileReadingHistoryFile))),
+            "{body}"
+        );
+        assert!(body.contains("corrupt header"), "{body}");
+    }
+
+    #[test]
+    fn history_panel_surfaces_read_error_notice_for_corrupted_db() {
+        let dir = std::env::temp_dir().join(format!(
+            "sharex-nsh-history-panel-corrupt-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("History.db");
+        std::fs::write(&db, b"corrupted sqlite payload").unwrap();
+
+        let err_msg = match sharex_history::History::open(&db).and_then(|h| h.load()) {
+            Ok(_) => panic!("expected corrupted sqlite db to fail"),
+            Err(e) => e.to_string(),
+        };
+        let (expected_title, expected_body) = history_read_error_notice(&db, &err_msg);
+
+        static NOTICE: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
+        *NOTICE.lock().unwrap() = Some((expected_title.clone(), expected_body.clone()));
+
+        #[component]
+        fn HistoryErrorProbe() -> impl IntoElement {
+            let notice = NOTICE.lock().unwrap().clone();
+            let theme = ShareXTheme::new(true);
+            let items = signal(Vec::new());
+            let image_mode = signal(false);
+            let hs = signal(HistorySettings::default());
+            let is = signal(ImageHistorySettings::default());
+            let load_error = signal(notice);
+            let services = HistoryServices {
+                load_error: Some(load_error),
+                ..Default::default()
+            };
+            history_panel_with_services(
+                theme,
+                items,
+                image_mode,
+                hs,
+                is,
+                services,
+                |_| {},
+                |_| {},
+            )
+        }
+
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<HistoryErrorProbe>(),
+        ))
+        .unwrap();
+        app.wait_for(&expected_title).unwrap();
+        app.wait_for(&expected_body).unwrap();
+        drop(app);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

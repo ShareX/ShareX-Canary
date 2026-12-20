@@ -1379,7 +1379,7 @@ pub(crate) fn app_settings_view(store: AppStore) -> impl IntoElement {
     scroll().flex_1().child(
         view()
             .gap_4()
-            .child(section_heading(t, tr(m::MainMenuBuilder_ApplicationSettings)))
+            .child(section_heading(t, tr(m::MainMenuBuilder_ApplicationSettings).trim_end_matches("...").trim_end_matches('…').to_owned()))
             .child(view().flex_row().gap_4().child(nav).child(body)),
     )
 }

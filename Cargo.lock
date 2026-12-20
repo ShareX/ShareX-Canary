@@ -6073,7 +6073,7 @@ dependencies = [
 [[package]]
 name = "nsh-base"
 version = "0.10.1+sharex.1"
-source = "git+https://github.com/ShareX/nsh?rev=9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1#9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1"
+source = "git+https://github.com/ShareX/nsh?rev=0def3740172acbfe777d829d449e159c73276f70#0def3740172acbfe777d829d449e159c73276f70"
 dependencies = [
  "chrono",
  "html5ever",
@@ -6092,7 +6092,7 @@ dependencies = [
 [[package]]
 name = "nsh-core"
 version = "0.10.1+sharex.1"
-source = "git+https://github.com/ShareX/nsh?rev=9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1#9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1"
+source = "git+https://github.com/ShareX/nsh?rev=0def3740172acbfe777d829d449e159c73276f70#0def3740172acbfe777d829d449e159c73276f70"
 dependencies = [
  "cap-std",
  "crc32fast",
@@ -6132,7 +6132,7 @@ dependencies = [
 [[package]]
 name = "nsh-engine"
 version = "0.10.1+sharex.1"
-source = "git+https://github.com/ShareX/nsh?rev=9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1#9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1"
+source = "git+https://github.com/ShareX/nsh?rev=0def3740172acbfe777d829d449e159c73276f70#0def3740172acbfe777d829d449e159c73276f70"
 dependencies = [
  "block2 0.6.2",
  "crossbeam-channel",
@@ -6158,7 +6158,7 @@ dependencies = [
 [[package]]
 name = "nsh-gpu"
 version = "0.10.1+sharex.1"
-source = "git+https://github.com/ShareX/nsh?rev=9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1#9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1"
+source = "git+https://github.com/ShareX/nsh?rev=0def3740172acbfe777d829d449e159c73276f70#0def3740172acbfe777d829d449e159c73276f70"
 dependencies = [
  "js-sys",
  "log",
@@ -6173,7 +6173,7 @@ dependencies = [
 [[package]]
 name = "nsh-macros"
 version = "0.10.1+sharex.1"
-source = "git+https://github.com/ShareX/nsh?rev=9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1#9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1"
+source = "git+https://github.com/ShareX/nsh?rev=0def3740172acbfe777d829d449e159c73276f70#0def3740172acbfe777d829d449e159c73276f70"
 dependencies = [
  "imagesize",
  "proc-macro2",
@@ -6186,7 +6186,7 @@ dependencies = [
 [[package]]
 name = "nsh-platform-apple"
 version = "0.10.1+sharex.1"
-source = "git+https://github.com/ShareX/nsh?rev=9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1#9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1"
+source = "git+https://github.com/ShareX/nsh?rev=0def3740172acbfe777d829d449e159c73276f70#0def3740172acbfe777d829d449e159c73276f70"
 dependencies = [
  "block2 0.6.2",
  "cc",
@@ -6212,7 +6212,7 @@ dependencies = [
 [[package]]
 name = "nsh-platform-linux"
 version = "0.10.1+sharex.1"
-source = "git+https://github.com/ShareX/nsh?rev=9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1#9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1"
+source = "git+https://github.com/ShareX/nsh?rev=0def3740172acbfe777d829d449e159c73276f70#0def3740172acbfe777d829d449e159c73276f70"
 dependencies = [
  "crossbeam-channel",
  "gtk4",
@@ -6232,7 +6232,7 @@ dependencies = [
 [[package]]
 name = "nsh-platform-macos"
 version = "0.10.1+sharex.1"
-source = "git+https://github.com/ShareX/nsh?rev=9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1#9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1"
+source = "git+https://github.com/ShareX/nsh?rev=0def3740172acbfe777d829d449e159c73276f70#0def3740172acbfe777d829d449e159c73276f70"
 dependencies = [
  "block2 0.6.2",
  "crossbeam-channel",
@@ -6261,7 +6261,7 @@ dependencies = [
 [[package]]
 name = "nsh-platform-windows"
 version = "0.10.1+sharex.1"
-source = "git+https://github.com/ShareX/nsh?rev=9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1#9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1"
+source = "git+https://github.com/ShareX/nsh?rev=0def3740172acbfe777d829d449e159c73276f70#0def3740172acbfe777d829d449e159c73276f70"
 dependencies = [
  "crossbeam-channel",
  "image",
@@ -6281,7 +6281,7 @@ dependencies = [
 [[package]]
 name = "nsh-testing"
 version = "0.10.1+sharex.1"
-source = "git+https://github.com/ShareX/nsh?rev=9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1#9ecb44eb59e338d773c3c5baba1e2ea94d6f79a1"
+source = "git+https://github.com/ShareX/nsh?rev=0def3740172acbfe777d829d449e159c73276f70#0def3740172acbfe777d829d449e159c73276f70"
 dependencies = [
  "crossbeam-channel",
  "log",

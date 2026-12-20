@@ -218,6 +218,7 @@ pub struct AppStore {
     pub view_mode: Signal<TaskViewMode>,
     pub entries: Signal<Vec<CaptureEntry>>,
     pub history_items: Signal<Vec<HistoryItem>>,
+    pub history_load_error: Signal<Option<(String, String)>>,
     pub history_image_mode: Signal<bool>,
     pub history_settings: Signal<sharex_core::settings::HistorySettings>,
     pub image_history_settings: Signal<sharex_core::settings::ImageHistorySettings>,
@@ -251,6 +252,7 @@ pub struct AppStore {
     pub delete_remote_url: Signal<Option<String>>,
     pub recent_tasks: Signal<Vec<RecentTask>>,
     pub registered_hotkeys: Signal<Vec<usize>>,
+    pub failed_hotkeys: Signal<Vec<usize>>,
     pub preview_decoded: Signal<Option<(u64, ImageSrc, u32, u32)>>,
     pub after_capture: Signal<AfterCaptureTasks>,
     pub after_upload: Signal<AfterUploadTasks>,
@@ -306,6 +308,7 @@ pub struct AppStore {
     pub update_status: Signal<String>,
     pub update_dialog_open: Signal<bool>,
     pub recording_exit_confirm_open: Signal<bool>,
+    pub csharp_takeover_modal: Signal<crate::csharp_takeover::TakeoverModal>,
     pub sxcu_import_pending: Signal<Option<SxcuImportPending>>,
     pub available_update: Stored<RefCell<Option<updater_service::Release>>>,
     pub staged_update: Stored<RefCell<Option<updater_service::StagedUpdate>>>,
@@ -347,8 +350,17 @@ impl AppStore {
                 next += 1;
             }
         }
+        let mut history_load_error = None;
         if load_db {
-            db_items = capture_service::load_history(200);
+            match capture_service::load_history_checked(200) {
+                Ok(items) => {
+                    db_items = items;
+                }
+                Err((path, err)) => {
+                    history_load_error =
+                        Some(sharex_nsh_history::history_read_error_notice(&path, &err));
+                }
+            }
             if initial.is_empty() {
                 let opt = |s: &str| (!s.is_empty()).then(|| s.to_owned());
                 for item in &db_items {
@@ -403,6 +415,7 @@ impl AppStore {
             view_mode: signal(app_cfg.task_view_mode),
             entries: signal(initial),
             history_items: signal(db_items),
+            history_load_error: signal(history_load_error),
             history_image_mode: signal(false),
             history_settings: signal(app_cfg.history_settings.clone()),
             image_history_settings: signal(app_cfg.image_history_settings.clone()),
@@ -436,6 +449,7 @@ impl AppStore {
             delete_remote_url: signal(None),
             recent_tasks: signal(recent_list),
             registered_hotkeys: signal(Vec::new()),
+            failed_hotkeys: signal(Vec::new()),
             preview_decoded: signal(None),
             after_capture: signal(dt.after_capture_job),
             after_upload: signal(dt.after_upload_job),
@@ -494,6 +508,7 @@ impl AppStore {
             update_status: signal(tr(m::AboutWindow_UpToDate).to_owned()),
             update_dialog_open: signal(false),
             recording_exit_confirm_open: signal(false),
+            csharp_takeover_modal: signal(crate::csharp_takeover::TakeoverModal::Closed),
             sxcu_import_pending: signal(None),
             available_update: stored(RefCell::new(None)),
             staged_update: stored(RefCell::new(None)),
@@ -727,9 +742,8 @@ impl AppStore {
             }
             HotkeyType::PinToScreenFromFile => crate::flow_quick_actions::pin_from_file_dialog(*self),
             HotkeyType::PinToScreenCloseAll => {
-                self.quick.pin_open.set(false);
-                self.quick.pin_slot.set(None);
-                self.status_line.set("Closed pinned image.".to_owned());
+                self.quick.close_all_pins();
+                self.status_line.set("Closed pinned images.".to_owned());
             }
             HotkeyType::FileUpload => self.upload_file_dialog_with_task(resolved),
             HotkeyType::FolderUpload => {
@@ -3792,6 +3806,7 @@ impl AppStore {
             on_open_stats_tab: Some(std::rc::Rc::new(move || {
                 store.open_view(MainView::Stats);
             })),
+            load_error: Some(store.history_load_error),
         }
     }
 

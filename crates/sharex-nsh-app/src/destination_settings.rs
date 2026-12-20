@@ -43,7 +43,7 @@ pub(crate) fn destination_settings_view(store: AppStore) -> impl IntoElement {
         .items_center()
         .justify_between()
         .gap_3()
-        .child(section_heading(t, tr(m::MainMenuBuilder_DestinationSettings)))
+        .child(section_heading(t, tr(m::MainMenuBuilder_DestinationSettings).trim_end_matches("...").trim_end_matches('…').to_owned()))
         .child(
             view()
                 .flex_row()
@@ -340,7 +340,7 @@ fn editor_row_frame(t: ShareXTheme, label: impl Into<SharedString>, right: impl 
         .gap_3()
         .min_w_0()
         .child(view().w(px(210.0)).flex_shrink_0().child(text(label.into()).text_size(px(13.0)).text_color(move || t.text())))
-        .child(view().flex_1().min_w_0().flex_row().justify_end().child(right))
+        .child(view().flex_1().min_w_0().overflow_hidden().flex_row().justify_end().child(right))
 }
 
 fn render_editor_row(t: ShareXTheme, ui: DestUi, editor: Editor, _account: Option<Accounts>) -> Option<View> {
@@ -464,7 +464,7 @@ fn render_editor_row(t: ShareXTheme, ui: DestUi, editor: Editor, _account: Optio
                     )
                 },
             );
-            editor_row_frame(t, label, view().flex_row().flex_wrap().gap_1().justify_end().child(chips))
+            editor_row_frame(t, label, view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end().child(chips))
         }
         Kind::Selection(list) => {
             let chips = each(
@@ -486,7 +486,7 @@ fn render_editor_row(t: ShareXTheme, ui: DestUi, editor: Editor, _account: Optio
                     )
                 },
             );
-            editor_row_frame(t, label, view().flex_row().flex_wrap().gap_1().justify_end().child(chips))
+            editor_row_frame(t, label, view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end().child(chips))
         }
         Kind::Object(_) | Kind::List(_) | Kind::UserInfo | Kind::Hidden => return None,
     })

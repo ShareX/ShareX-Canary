@@ -140,6 +140,10 @@ impl ShareXTheme {
     pub fn status_success(&self) -> Hsla {
         self.palette().status_success.to_hsla()
     }
+
+    pub fn status_error(&self) -> Hsla {
+        self.palette().status_error.to_hsla()
+    }
 }
 
 /// Centralized motion constants for ShareX-Canary controls and overlays.

@@ -36,8 +36,13 @@ enum HotkeyStatus {
 }
 
 /// Computes registration status for row `index`: mirrors `desktop_integration::collect_global_shortcuts`,
-/// marking unrepresentable keystrokes and duplicates as `Failed`.
-fn row_status(hotkeys: &[HotkeySettings], index: usize, disable_hotkeys: bool) -> HotkeyStatus {
+/// marking unrepresentable keystrokes, duplicates, and OS registration failures as `Failed`.
+fn row_status(
+    hotkeys: &[HotkeySettings],
+    index: usize,
+    disable_hotkeys: bool,
+    failed_hotkeys: &[usize],
+) -> HotkeyStatus {
     let Some(hk) = hotkeys.get(index) else {
         return HotkeyStatus::NotConfigured;
     };
@@ -46,6 +51,9 @@ fn row_status(hotkeys: &[HotkeySettings], index: usize, disable_hotkeys: bool) -
     }
     if disable_hotkeys && hk.task_settings.job != HotkeyType::DisableHotkeys {
         return HotkeyStatus::NotConfigured;
+    }
+    if failed_hotkeys.contains(&index) {
+        return HotkeyStatus::Failed;
     }
     let Some(keystroke) = hotkey_info_to_nsh_keystroke(&hk.hotkey_info) else {
         return HotkeyStatus::Failed;
@@ -351,10 +359,7 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
         }))
         .child(
             view()
-                .tooltip(
-                    nsh_base::tooltip()
-                        .child(text(tr(m::HotkeySettingsWindow_EditTaskSettings)).text_size(px(12.0))),
-                )
+                .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(m::HotkeySettingsWindow_EditTaskSettings)))
                 .child(action_button(t, tr(m::HotkeySettingsWindow_EditTask), ActionVariant::Secondary, move || {
                     capturing.set(None);
                     if let Some(s) = selected.get_untracked().filter(|_| has_selection()) {
@@ -435,10 +440,7 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
             )
             .child(
                 view()
-                    .tooltip(
-                        nsh_base::tooltip()
-                            .child(text(tr(m::HotkeySettingsWindow_CompositorHotkeySnippet)).text_size(px(12.0))),
-                    )
+                    .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(m::HotkeySettingsWindow_CompositorHotkeySnippet)))
                     .child(action_button(t, tr(m::HotkeySettingsWindow_CompositorSnippet), ActionVariant::Secondary, move || {
                         snippet_copied.set(false);
                         show_snippet.set(true);
@@ -528,7 +530,13 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
         let hk = computed(move || store.hotkeys.with(|v| v.get(i).cloned()));
         let task_name = move || hk.get().map(|h| h.task_settings.display_name()).unwrap_or_default();
         let customized = move || hk.get().is_some_and(|h| !h.task_settings.is_using_default_settings());
-        let status = computed(move || store.hotkeys.with(|v| row_status(v, i, disabled.get())));
+        let status = computed(move || {
+            store.hotkeys.with(|v| {
+                store
+                    .failed_hotkeys
+                    .with(|failed| row_status(v, i, disabled.get(), failed))
+            })
+        });
         let key_name = move || {
             if capturing.get() == Some(i) {
                 return tr(m::HotkeySettingsWindow_PressAHotkey).to_owned();
@@ -770,7 +778,7 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
         .flex_1()
         .w_full()
         .gap_3()
-        .child(section_heading(t, tr(m::MainMenuBuilder_HotkeySettings)))
+        .child(section_heading(t, tr(m::MainMenuBuilder_HotkeySettings).trim_end_matches("...").trim_end_matches('…').to_owned()))
         .child(toolbar)
         .child(when(move || disabled.get(), banner))
         .child(when(move || is_wayland, wayland_banner))
@@ -901,10 +909,11 @@ mod tests {
         empty.task_settings.job = HotkeyType::RectangleRegion;
 
         let list = vec![first, dup, empty];
-        assert_eq!(row_status(&list, 0, false), HotkeyStatus::Registered);
-        assert_eq!(row_status(&list, 1, false), HotkeyStatus::Failed);
-        assert_eq!(row_status(&list, 2, false), HotkeyStatus::NotConfigured);
-        assert_eq!(row_status(&list, 0, true), HotkeyStatus::NotConfigured);
+        assert_eq!(row_status(&list, 0, false, &[]), HotkeyStatus::Registered);
+        assert_eq!(row_status(&list, 0, false, &[0]), HotkeyStatus::Failed);
+        assert_eq!(row_status(&list, 1, false, &[]), HotkeyStatus::Failed);
+        assert_eq!(row_status(&list, 2, false, &[]), HotkeyStatus::NotConfigured);
+        assert_eq!(row_status(&list, 0, true, &[]), HotkeyStatus::NotConfigured);
 
         let hypr = build_compositor_snippet(&list[..1], &Compositor::Hyprland);
         assert!(hypr.contains("bind = , Print, exec, sharex-trigger -RectangleRegion"));

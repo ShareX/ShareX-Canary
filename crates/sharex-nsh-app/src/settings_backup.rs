@@ -313,7 +313,18 @@ pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() 
                 match export_entries_from_dir(&dir, &store.hotkeys.get_untracked()) {
                     Ok(e) => e,
                     Err(e) => {
-                        status.set(tr(m::SettingManager_ExportBackupError).replace("{0}", &e.to_string()));
+                        let detail = tr(m::SettingManager_ExportBackupError).replace("{0}", &e.to_string());
+                        status.set(tr(m::ApplicationSettingsWindow_BackupExportFailed).to_owned());
+                        crate::flow_diagnostics::open_error_window(
+                            store,
+                            crate::flow_diagnostics::ErrorSession {
+                                title: tr(m::SettingManager_ErrorTitle).to_owned(),
+                                message: detail,
+                                log_file: None,
+                                bug_report_url: None,
+                                unhandled_exception: false,
+                            },
+                        );
                         return;
                     }
                 }
@@ -334,7 +345,20 @@ pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() 
                 status.set(tr(m::ApplicationSettingsWindow_ExportingBackup).to_owned());
                 match export_archive_to(&path, entries, history_db.as_deref()) {
                     Ok(()) => status.set(tr(m::ApplicationSettingsWindow_BackupExportedTo).replace("{0}", &path.to_string_lossy())),
-                    Err(e) => status.set(tr(m::SettingManager_ExportBackupError).replace("{0}", &e.to_string())),
+                    Err(e) => {
+                        let detail = tr(m::SettingManager_ExportBackupError).replace("{0}", &e.to_string());
+                        status.set(tr(m::ApplicationSettingsWindow_BackupExportFailed).to_owned());
+                        crate::flow_diagnostics::open_error_window(
+                            store,
+                            crate::flow_diagnostics::ErrorSession {
+                                title: tr(m::SettingManager_ErrorTitle).to_owned(),
+                                message: detail,
+                                log_file: None,
+                                bug_report_url: None,
+                                unhandled_exception: false,
+                            },
+                        );
+                    }
                 }
                 busy.set(false);
             });
@@ -366,7 +390,20 @@ pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() 
                         on_reload();
                         status.set(done_message(tr(m::ApplicationSettingsWindow_BackupImportedFrom).replace("{0}", &path.to_string_lossy()), &outcome));
                     }
-                    Err(e) => status.set(tr(m::SettingManager_ImportBackupError).replace("{0}", &e.to_string())),
+                    Err(e) => {
+                        let detail = tr(m::SettingManager_ImportBackupError).replace("{0}", &e.to_string());
+                        status.set(tr(m::ApplicationSettingsWindow_BackupImportFailed).to_owned());
+                        crate::flow_diagnostics::open_error_window(
+                            store,
+                            crate::flow_diagnostics::ErrorSession {
+                                title: tr(m::SettingManager_ErrorTitle).to_owned(),
+                                message: detail,
+                                log_file: None,
+                                bug_report_url: None,
+                                unhandled_exception: false,
+                            },
+                        );
+                    }
                 }
                 busy.set(false);
             });

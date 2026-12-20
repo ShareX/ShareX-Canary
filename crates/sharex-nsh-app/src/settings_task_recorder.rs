@@ -922,7 +922,12 @@ fn ffmpeg_options_content(
             .flex_row()
             .items_center()
             .justify_between()
-            .child(hint_text(t, || tr(sc::FFmpegOptionsWindow_Reset_encoding_options).to_owned()))
+            .child(
+                view()
+                    .gap_1()
+                    .child(section_heading(t, tr(sc::FFmpegOptionsWindow_Reset_all_options)))
+                    .child(hint_text(t, || tr(sc::FFmpegOptionsWindow_Reset_encoding_options).to_owned())),
+            )
             .child(
                 view()
                     .flex_row()
@@ -987,7 +992,12 @@ fn ffmpeg_options_content(
                     })),
             );
 
-        let v_chips = view().flex_row().flex_wrap().gap_1().child(each(
+        let v_chips = view()
+            .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(sc::FFmpegOptionsWindow_Choose_video_source)))
+            .flex_row()
+            .flex_wrap()
+            .gap_1()
+            .child(each(
             move || video_sources.get(),
             |d| format!("{}:{}", d.value, d.title),
             move |item, _| {
@@ -1004,7 +1014,12 @@ fn ffmpeg_options_content(
             },
         ));
 
-        let a_chips = view().flex_row().flex_wrap().gap_1().child(each(
+        let a_chips = view()
+            .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(sc::FFmpegOptionsWindow_Choose_audio_source)))
+            .flex_row()
+            .flex_wrap()
+            .gap_1()
+            .child(each(
             move || audio_sources.get(),
             |d| format!("{}:{}", d.value, d.title),
             move |item, _| {

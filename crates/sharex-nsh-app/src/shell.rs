@@ -32,6 +32,12 @@ use flyout_controls::{
 /// right-hand workspace (Start Screen / Task List / History / Settings) + status bar.
 pub(crate) fn shell(store: AppStore) -> impl IntoElement {
     let t = store.theme;
+    nsh_core::element::on_key("escape", move |_| {
+        if store.active_flyout.get_untracked().is_some() {
+            store.active_flyout.set(None);
+            store.capture_submenu.set(None);
+        }
+    });
     view()
         .flex_1()
         .flex_col()
@@ -61,6 +67,11 @@ pub(crate) fn shell(store: AppStore) -> impl IntoElement {
             store.upload_dropped_paths(paths, e.links.clone());
         })
         .on_key_down(move |e: &KeyEvent| {
+            if e.key == "Escape" && store.active_flyout.get_untracked().is_some() {
+                store.active_flyout.set(None);
+                store.capture_submenu.set(None);
+                return;
+            }
             let ctrl = e.modifiers.ctrl || e.modifiers.cmd;
             let shift = e.modifiers.shift;
             let alt = e.modifiers.alt;
@@ -83,13 +94,15 @@ pub(crate) fn shell(store: AppStore) -> impl IntoElement {
         .child(
             view()
                 .flex_1()
+                .min_h(px(0.0))
                 .flex_row()
+                .relative()
                 .child(sidebar(store))
+                .child(workspace(store))
                 .child(when(
                     move || store.active_flyout.get().is_some(),
                     move || flyout_drawer(store),
-                ))
-                .child(workspace(store)),
+                )),
         )
         .child(status_bar(store))
         .child(crate::main_tasks_view::drop_overlay(store))
@@ -143,7 +156,7 @@ fn header_bar(store: AppStore) -> impl IntoElement {
                 ))
                 .child(
                     view()
-                        .tooltip(nsh_base::tooltip().child(text(tr(m::MainWindow_AlwaysOnTop)).text_size(px(12.0))))
+                        .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(m::MainWindow_AlwaysOnTop)))
                         .child(header_button(
                             t,
                             i::CAPTION_PIN,
@@ -166,7 +179,7 @@ fn header_bar(store: AppStore) -> impl IntoElement {
                 )
                 .child(
                     view()
-                        .tooltip(nsh_base::tooltip().child(text(tr(m::MainWindow_Minimize)).text_size(px(12.0))))
+                        .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(m::MainWindow_Minimize)))
                         .child(header_button(
                             t,
                             i::CAPTION_MINIMIZE,
@@ -181,7 +194,7 @@ fn header_bar(store: AppStore) -> impl IntoElement {
                 )
                 .child(
                     view()
-                        .tooltip(nsh_base::tooltip().child(text(tr(m::MainWindow_MaximizeOrRestore)).text_size(px(12.0))))
+                        .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(m::MainWindow_MaximizeOrRestore)))
                         .child(header_button(
                             t,
                             i::CAPTION_MAXIMIZE,
@@ -226,7 +239,9 @@ fn header_bar(store: AppStore) -> impl IntoElement {
 fn sidebar(store: AppStore) -> impl IntoElement {
     let t = store.theme;
     scroll()
-        .w(px(215.0))
+        .w(px(236.0))
+        .flex_shrink_0()
+        .h_full()
         .bg(move || t.bg_panel())
         .border_r_1()
         .border_color(move || t.border())
@@ -438,6 +453,10 @@ fn sidebar(store: AppStore) -> impl IntoElement {
 fn flyout_drawer(store: AppStore) -> impl IntoElement {
     let t = store.theme;
     view()
+        .absolute()
+        .left(px(236.0))
+        .top_0()
+        .bottom_0()
         .p_3()
         .gap_2()
         .bg(move || t.bg_popup())

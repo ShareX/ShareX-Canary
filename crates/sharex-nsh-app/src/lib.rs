@@ -11,6 +11,7 @@ mod watch_folders_service;
 #[path = "../../sharex-ui/src/code_menu.rs"]
 mod code_menu;
 mod custom_uploader_settings;
+pub mod csharp_takeover;
 mod debug_menu;
 mod desktop_integration;
 mod flow_capture_upload;
@@ -106,6 +107,7 @@ pub fn App() -> impl IntoElement {
         settings_app::apply_saved(state.theme);
         flow_upload_dialogs::install_upload_prompts(state);
         desktop_integration::install(state);
+        csharp_takeover::offer_once(state);
     }
 
     let content = move || {
@@ -131,6 +133,7 @@ pub fn App() -> impl IntoElement {
         .child(shell::about_dialog(state))
         .child(shell::update_message_dialog(state))
         .child(shell::recording_exit_confirm_dialog(state))
+        .child(csharp_takeover::takeover_dialog(state))
         .child(shell::sxcu_import_dialog(state))
         .child(main_start_screen::start_screen_window(state))
         .child(main_tasks_view::delete_confirm_dialog(state))
