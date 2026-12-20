@@ -349,12 +349,19 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
                 selected.set(store.remove_hotkey(s));
             }
         }))
-        .child(action_button(t, tr(m::HotkeySettingsWindow_EditTask), ActionVariant::Secondary, move || {
-            capturing.set(None);
-            if let Some(s) = selected.get_untracked().filter(|_| has_selection()) {
-                editing.set(Some(s));
-            }
-        }))
+        .child(
+            view()
+                .tooltip(
+                    nsh_base::tooltip()
+                        .child(text(tr(m::HotkeySettingsWindow_EditTaskSettings)).text_size(px(12.0))),
+                )
+                .child(action_button(t, tr(m::HotkeySettingsWindow_EditTask), ActionVariant::Secondary, move || {
+                    capturing.set(None);
+                    if let Some(s) = selected.get_untracked().filter(|_| has_selection()) {
+                        editing.set(Some(s));
+                    }
+                })),
+        )
         .child(action_button(t, tr(m::MainWindow_RunAction), ActionVariant::Secondary, move || {
             capturing.set(None);
             if let Some(s) = selected.get_untracked().filter(|_| has_selection()) {
@@ -426,10 +433,17 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
                     .text_size(px(13.0))
                     .text_color(move || t.text()),
             )
-            .child(action_button(t, tr(m::HotkeySettingsWindow_CompositorSnippet), ActionVariant::Secondary, move || {
-                snippet_copied.set(false);
-                show_snippet.set(true);
-            }))
+            .child(
+                view()
+                    .tooltip(
+                        nsh_base::tooltip()
+                            .child(text(tr(m::HotkeySettingsWindow_CompositorHotkeySnippet)).text_size(px(12.0))),
+                    )
+                    .child(action_button(t, tr(m::HotkeySettingsWindow_CompositorSnippet), ActionVariant::Secondary, move || {
+                        snippet_copied.set(false);
+                        show_snippet.set(true);
+                    })),
+            )
     };
 
     let snippet_compositor = compositor.clone();

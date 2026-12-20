@@ -3,6 +3,7 @@ pub(super) fn icon_button(h: Handle, tip: Key, key: &'static str, size: f32, che
     view().opacity(if !enabled { 0.35 } else if checked { 1. } else { 0.7 }).child(
         nsh_base::button()
             .accessibility_label(tr(tip))
+            .tooltip(nsh_base::tooltip().child(h.label(tr(tip))))
             .on_press(move || {
                 if enabled {
                     h.run(&press)
@@ -14,7 +15,7 @@ pub(super) fn icon_button(h: Handle, tip: Key, key: &'static str, size: f32, che
 
 /// A text button with a tooltip (the accessibility label).
 pub(super) fn icon_text_button(h: Handle, tip: Key, text: &'static str, press: impl Fn(&mut PhotoEditor) + 'static) -> View {
-    view().child(nsh_base::button().accessibility_label(tr(tip)).on_press(move || h.run(&press)).child(h.label(text)))
+    view().child(nsh_base::button().accessibility_label(tr(tip)).tooltip(nsh_base::tooltip().child(h.label(tr(tip)))).on_press(move || h.run(&press)).child(h.label(text)))
 }
 
 /// The footer's New fill or adjustment layer menu: the three fill kinds, then the adjustment kinds in their groups.
@@ -66,6 +67,7 @@ fn footer(h: Handle, e: &PhotoEditor) -> View {
     row = row.child(view().opacity(if has_doc { 0.7 } else { 0.35 }).child(
         nsh_base::button()
             .accessibility_label(tr(s::LayersPanel_NewFillOrAdjustmentTip))
+            .tooltip(nsh_base::tooltip().child(h.label(tr(s::LayersPanel_NewFillOrAdjustmentTip))))
             .on_press(move || {
                 let mut items = vec![];
                 h.run(|e| items = adjustment_menu(h, e));
@@ -179,6 +181,7 @@ pub(super) fn render(h: Handle, e: &mut PhotoEditor, id: &str) -> View {
             .child(
                 nsh_base::button()
                     .accessibility_label(tr(s::LayersPanel_ToggleVisibilityTip))
+                    .tooltip(nsh_base::tooltip().child(h.label(tr(s::LayersPanel_ToggleVisibilityTip))))
                     .on_press(move || {
                         h.run(|e| {
                             if let Some(d) = e.active_doc_mut() {
@@ -233,7 +236,7 @@ pub(super) fn render(h: Handle, e: &mut PhotoEditor, id: &str) -> View {
                             }
                         })
                     })
-                    .child(nsh_base::button().accessibility_label(tr(s::LayersPanel_MaskThumbnailTip)).child(image(thumb).w(px(30.)).h(px(30.)))),
+                    .child(nsh_base::button().accessibility_label(tr(s::LayersPanel_MaskThumbnailTip)).tooltip(nsh_base::tooltip().child(h.label(tr(s::LayersPanel_MaskThumbnailTip)))).child(image(thumb).w(px(30.)).h(px(30.)))),
             )
         }
         if l.link_id != 0 {
@@ -247,7 +250,7 @@ pub(super) fn render(h: Handle, e: &mut PhotoEditor, id: &str) -> View {
         }
         if locked {
             let tip = tr(if l.lock_all { s::LayersPanel_FullyLockedTip } else { s::LayersPanel_PartiallyLockedTip });
-            let badge = nsh_base::button().accessibility_label(tip).child(icon(icons::LOCK, 16.));
+            let badge = nsh_base::button().accessibility_label(tip).tooltip(nsh_base::tooltip().child(h.label(tip))).child(icon(icons::LOCK, 16.));
             // On the background layer a click makes it a normal layer.
             row = row.child(if background {
                 badge.on_press(move || h.run(|e| if let Some(d) = e.active_doc_mut() {

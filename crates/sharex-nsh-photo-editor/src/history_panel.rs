@@ -4,6 +4,7 @@ fn source_button(h: Handle, is_source: bool, id: sharex_photo_editor::history::E
     view().child(
         nsh_base::button()
             .accessibility_label(tr(s::HistoryPanel_HistoryBrushSourceTip))
+            .tooltip(nsh_base::tooltip().child(h.label(tr(s::HistoryPanel_HistoryBrushSourceTip))))
             .on_press(move || {
                 h.run(|e| {
                     if let Some(d) = e.active_doc_mut() {
@@ -56,9 +57,9 @@ pub(super) fn render(h: Handle, e: &mut PhotoEditor, _id: &str) -> View {
 
 
 v.child(view().flex_row()
-.child(nsh_base::button().accessibility_label(tr(s::HistoryPanel_NewDocumentTip)).on_press(move||h.run(|e|e.execute("image.duplicate"))).child(icon(icons::NEW_DOCUMENT,16.)))
-.child(nsh_base::button().accessibility_label(tr(s::HistoryPanel_NewSnapshotTip)).on_press(move||h.run(|e|if let Some(d)=e.active_doc_mut(){d.create_snapshot(None);})).child(icon(icons::SNAPSHOT,16.)))
-.child(nsh_base::button().accessibility_label(tr(s::HistoryPanel_DeleteStatesTip)).on_press(move||h.run(|e|if let Some(d)=e.active_doc_mut(){d.history_mut().discard_redo()})).child(icon(icons::TRASH,16.))))
+.child(nsh_base::button().accessibility_label(tr(s::HistoryPanel_NewDocumentTip)).tooltip(nsh_base::tooltip().child(h.label(tr(s::HistoryPanel_NewDocumentTip)))).on_press(move||h.run(|e|e.execute("image.duplicate"))).child(icon(icons::NEW_DOCUMENT,16.)))
+.child(nsh_base::button().accessibility_label(tr(s::HistoryPanel_NewSnapshotTip)).tooltip(nsh_base::tooltip().child(h.label(tr(s::HistoryPanel_NewSnapshotTip)))).on_press(move||h.run(|e|if let Some(d)=e.active_doc_mut(){d.create_snapshot(None);})).child(icon(icons::SNAPSHOT,16.)))
+.child(nsh_base::button().accessibility_label(tr(s::HistoryPanel_DeleteStatesTip)).tooltip(nsh_base::tooltip().child(h.label(tr(s::HistoryPanel_DeleteStatesTip)))).on_press(move||h.run(|e|if let Some(d)=e.active_doc_mut(){d.history_mut().discard_redo()})).child(icon(icons::TRASH,16.))))
 }
 pub fn history_icon(name: &str) -> &'static str {
     let n = name.to_lowercase();

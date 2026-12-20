@@ -3367,6 +3367,11 @@ impl AppStore {
 
     pub fn shorten_url_value(&self, url: String, task: TaskSettings) {
         self.active_flyout.set(None);
+        if url.trim().is_empty() {
+            self.status_line
+                .set(tr(m::UploadTask_ThreadDoWork_URL_is_empty_).to_owned());
+            return;
+        }
         if !self.ensure_upload_allowed() {
             return;
         }
@@ -3407,6 +3412,11 @@ impl AppStore {
 
     pub fn share_url_value(&self, url: String, task: TaskSettings) {
         self.active_flyout.set(None);
+        if url.trim().is_empty() {
+            self.status_line
+                .set(tr(m::UploadTask_ThreadDoWork_URL_is_empty_).to_owned());
+            return;
+        }
         if !self.ensure_upload_allowed() {
             return;
         }
@@ -4222,6 +4232,42 @@ mod tests {
         assert_eq!(got[1], ((191, 73), [210, 80, 40, 255]));
         assert_eq!(got[2], ((64, 48), [15, 200, 90, 255]));
         assert_eq!(got[3], ((64, 48), [15, 200, 90, 255]));
+    }
+
+    #[test]
+    fn empty_url_reports_localized_error_without_adding_task_row() {
+        use std::sync::Mutex;
+        static OUT: Mutex<Option<(String, usize, String, usize)>> = Mutex::new(None);
+
+        #[component]
+        fn UrlEmptyProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let before = store.entries.get_untracked().len();
+            store.shorten_url_value("   ".to_owned(), TaskSettings::default());
+            let s1 = store.status_line.get_untracked();
+            let c1 = store.entries.get_untracked().len() - before;
+
+            store.share_url_value(String::new(), TaskSettings::default());
+            let s2 = store.status_line.get_untracked();
+            let c2 = store.entries.get_untracked().len() - before;
+
+            *OUT.lock().unwrap() = Some((s1, c1, s2, c2));
+            text("url-empty-probe-ready")
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<UrlEmptyProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("url-empty-probe-ready").unwrap();
+        drop(app);
+
+        let (s1, c1, s2, c2) = OUT.lock().unwrap().take().unwrap();
+        assert_eq!(s1, tr(m::UploadTask_ThreadDoWork_URL_is_empty_));
+        assert_eq!(s2, tr(m::UploadTask_ThreadDoWork_URL_is_empty_));
+        assert_eq!(c1, 0);
+        assert_eq!(c2, 0);
     }
 
     #[test]

@@ -565,6 +565,7 @@ pub(crate) fn integration_page(t: ShareXTheme) -> View {
         let win_upload = signal(windows_shell_enabled(0));
         let win_image = signal(windows_shell_enabled(1));
         let win_photo = signal(windows_shell_enabled(2));
+        let win_send_to = signal(sharex_core::integration::is_send_to_enabled());
         startup_card = startup_card
             .child(setting_toggle_row(t, tr(m::ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu), move || win_upload.get(), move |on| {
                 win_upload.set(on);
@@ -577,6 +578,13 @@ pub(crate) fn integration_page(t: ShareXTheme) -> View {
             .child(setting_toggle_row(t, tr(m::ApplicationSettingsWindow_ShowEditWithShareXPhotoEditorButtonInWindowsExplorerContextMenu), move || win_photo.get(), move |on| {
                 win_photo.set(on);
                 windows_shell_set(2, on);
+            }))
+            .child(setting_toggle_row(t, tr(m::ApplicationSettingsWindow_ShowShareXInSendToMenu), move || win_send_to.get(), move |on| {
+                error.set(String::new());
+                win_send_to.set(on);
+                if let Err(e) = sharex_core::integration::set_send_to(on) {
+                    error.set(e.to_string());
+                }
             }));
     }
 

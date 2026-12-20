@@ -526,6 +526,11 @@ fn toolbar(h: Handle, e: &mut PhotoEditor) -> View {
             } else {
                 s::ToolbarControl_ExpandTip
             }))
+            .tooltip(nsh_base::tooltip().child(h.label(tr(if two {
+                s::ToolbarControl_CollapseTip
+            } else {
+                s::ToolbarControl_ExpandTip
+            }))))
             .on_press(move || {
                 h.run(|e| {
                     if !e.tools.busy {
@@ -549,7 +554,8 @@ fn toolbar(h: Handle, e: &mut PhotoEditor) -> View {
         }
         let mut row = view().flex_row().child(
             nsh_base::button()
-                .accessibility_label(g.hint)
+                .accessibility_label(g.hint.clone())
+                .tooltip(nsh_base::tooltip().child(h.label(g.hint)))
                 .on_press(move || h.run(|e| e.select_tool(id)))
                 .child(icon(tool_icon(id), if active == id { 24. } else { 18. })),
         );
@@ -590,6 +596,7 @@ fn toolbar(h: Handle, e: &mut PhotoEditor) -> View {
         view().child(
             nsh_base::button()
                 .accessibility_label(tr(tip))
+                .tooltip(nsh_base::tooltip().child(h.label(tr(tip))))
                 .on_press(move || {
                     h.run(|e| {
                         e.pick_color(c, tr(title), Box::new(move |e, new| if background { e.set_background(new) } else { e.set_foreground(new) }))
@@ -601,6 +608,7 @@ fn toolbar(h: Handle, e: &mut PhotoEditor) -> View {
     let command_button = |tip: sharex_l10n::Key, glyph: &'static str, id: &'static str| {
         nsh_base::button()
             .accessibility_label(tr(tip))
+            .tooltip(nsh_base::tooltip().child(h.label(tr(tip))))
             .on_press(move || {
                 h.run(|e| {
                     if e.can_execute(id) {
@@ -617,6 +625,7 @@ fn toolbar(h: Handle, e: &mut PhotoEditor) -> View {
                 .child(
                     nsh_base::button()
                         .accessibility_label(tr(s::ToolbarControl_EditToolbarEllipsis))
+                        .tooltip(nsh_base::tooltip().child(h.label(tr(s::ToolbarControl_EditToolbarEllipsis))))
                         .on_press(move || h.run(|e| e.customize_toolbar()))
                         .child(icon(icons::EDIT_TOOLBAR, 20.)),
                 )
@@ -633,6 +642,7 @@ fn toolbar(h: Handle, e: &mut PhotoEditor) -> View {
                     view().opacity(if quick_mask { 1. } else { 0.7 }).child(
                         nsh_base::button()
                             .accessibility_label(tr(s::ToolbarControl_QuickMaskTip))
+                            .tooltip(nsh_base::tooltip().child(h.label(tr(s::ToolbarControl_QuickMaskTip))))
                             .on_press(move || h.run(|e| e.execute("select.quickMask")))
                             .child(icon(icons::QUICK_MASK, 20.)),
                     ),
@@ -640,6 +650,7 @@ fn toolbar(h: Handle, e: &mut PhotoEditor) -> View {
                 .child(
                     nsh_base::button()
                         .accessibility_label(tr(s::ToolbarControl_ScreenModeTip))
+                        .tooltip(nsh_base::tooltip().child(h.label(tr(s::ToolbarControl_ScreenModeTip))))
                         .on_press(move || h.run(|e| e.execute("view.screenMode")))
                         .child(icon(icons::SCREEN_MODE, 20.)),
                 ),
@@ -729,7 +740,8 @@ fn options(h: Handle, e: &mut PhotoEditor) -> View {
                 active,
             } => row.child(
                 nsh_base::button()
-                    .accessibility_label(tooltip)
+                    .accessibility_label(tooltip.clone())
+                    .tooltip(nsh_base::tooltip().child(h.label(tooltip)))
                     .on_press(move || h.run(|e| e.set_tool_option(id, V::Click)))
                     .child(icon(key, if active { 22. } else { 16. })),
             ),
@@ -757,7 +769,7 @@ fn options(h: Handle, e: &mut PhotoEditor) -> View {
                 let hardness = (preset.hardness * 100.0).round() as f64;
                 let names: Vec<String> = list.iter().map(|b| b.name.clone()).collect();
                 let title = format!("{} {} ▾", preset.name, crate::util::format_number(size as f64, "0"));
-                let mut r = row.child(view().child(nsh_base::button().accessibility_label(tip).on_press(move || {
+                let mut r = row.child(view().child(nsh_base::button().accessibility_label(tip).tooltip(nsh_base::tooltip().child(h.label(tip))).on_press(move || {
                     let menu = names
                         .iter()
                         .enumerate()
@@ -1167,7 +1179,7 @@ fn replace_preview(h: Handle, p: crate::replace_color::ReplacePreview) -> View {
             .child(h.label(tr(label))));
     }
     view().flex_col().gap_1().items_center().child(tools)
-        .child(view().test_id("replace-preview").w(px(w as f32)).h(px(ht as f32)).child(image(im.src).w(px(w as f32)).h(px(ht as f32)))
+        .child(view().test_id("replace-preview").cursor(nsh_core::Cursor::Crosshair).w(px(w as f32)).h(px(ht as f32)).child(image(im.src).w(px(w as f32)).h(px(ht as f32)))
             .tooltip(nsh_base::tooltip().child(h.label(tr(s::ReplaceColorEditor_ClickToSample))))
             .on_press(move |ev: &PressEvent| h.run(|e| e.form_edit(replace::ROW, |v| replace::edit(v, |p| {
                 p.sample(ev.position.x.0, ev.position.y.0, ev.modifiers.shift, ev.modifiers.alt);
@@ -1310,6 +1322,20 @@ fn dialog(h: Handle, e: &mut PhotoEditor) -> View {
                         line.child(col)
                     }
                     Control::Note(note) => line.child(h.label(note)),
+                    Control::Swatch(c) => {
+                        let hex = format!("#{:02X}{:02X}{:02X}", c.r, c.g, c.b);
+                        let a11y = if label.is_empty() { hex.clone() } else { format!("{label} {hex}") };
+                        let swatch = view()
+                            .test_id(id)
+                            .label(a11y)
+                            .tooltip(nsh_base::tooltip().child(h.label(hex)))
+                            .w(px(40.))
+                            .h(px(18.))
+                            .border_1()
+                            .border_color(rgb(0x808080))
+                            .bg(rgba(u32::from_be_bytes([c.r, c.g, c.b, c.a])));
+                        line.child(h.label(label)).child(swatch)
+                    }
                     Control::Gradient(g) => line.child(h.button(label, move |e| {
                         e.edit_gradient(
                             *g.clone(),
@@ -1338,12 +1364,14 @@ let mut col=view().flex_col()
 .child(view().w(px(48.)).h(px(24.)).bg(rgba(u32::from_be_bytes([c.r,c.g,c.b,c.a]))))
 // The Current swatch: a press restores the colour the dialog opened with.
 .child(nsh_base::button().accessibility_label(tr(s::ColorPickerDialog_RestoreCurrentTip))
+.tooltip(nsh_base::tooltip().child(h.label(tr(s::ColorPickerDialog_RestoreCurrentTip))))
 .on_press(move||h.run(|e|e.form_edit(id,|v|crate::color_picker::update(v,|p|p.set_color(initial)))))
 .child(view().w(px(48.)).h(px(24.)).bg(rgba(u32::from_be_bytes([initial.r,initial.g,initial.b,initial.a])))));
 // Not a web colour: the swatch beside the warning uses the nearest one.
 let web=crate::color_picker::nearest_web_color(c);
 if web!=c{
 col=col.child(nsh_base::button().accessibility_label(tr(s::ColorPickerDialog_NotWebColorTip))
+.tooltip(nsh_base::tooltip().child(h.label(tr(s::ColorPickerDialog_NotWebColorTip))))
 .on_press(move||h.run(|e|e.form_edit(id,|v|crate::color_picker::update(v,|p|p.set_color(web)))))
 .child(view().flex_row().child(icon(icons::WEB_COLOR,16.)).child(view().w(px(14.)).h(px(14.)).bg(rgba(u32::from_be_bytes([web.r,web.g,web.b,web.a]))))))
 }

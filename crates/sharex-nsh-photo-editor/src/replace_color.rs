@@ -77,6 +77,27 @@ pub fn read(v: &Values, a: &mut AdjustmentSettings) {
     if let Some(p) = get(v) { a.sample_colors = p.samples.clone(); a.excluded_colors = p.excluded.clone(); }
 }
 
+pub fn set_result_swatch(v: &mut Values, color: Color) {
+    if let Some(r) = v.get_mut("ui.result") {
+        r.control = Control::Swatch(color);
+    }
+}
+
+/// Flattens the document with `excluded` temporarily hidden so reopening an adjustment layer samples
+/// the underlying image instead of its own already-applied output.
+pub fn sample_source_without(doc: &mut sharex_photo_editor::PhotoDocument, excluded: sharex_photo_editor::layer::LayerId) -> Pixmap {
+    let was_visible = doc.find_layer_mut(excluded).map(|l| {
+        let prev = l.visible;
+        l.visible = false;
+        prev
+    });
+    let flat = sharex_photo_editor::compositor::flatten(doc);
+    if let (Some(prev), Some(l)) = (was_visible, doc.find_layer_mut(excluded)) {
+        l.visible = prev;
+    }
+    flat
+}
+
 pub fn attach(v: &mut Values, source: Rc<Pixmap>, a: &AdjustmentSettings) {
     let mut p = ReplacePreview::new(source, a.sample_colors.last().copied().unwrap_or(a.color));
     if !a.sample_colors.is_empty() { p.samples = a.sample_colors.clone(); }
@@ -98,5 +119,5 @@ pub fn changed(v: &mut Values, id: &str) {
     let mut a = AdjustmentSettings::new(sharex_photo_editor::adjustment::AdjustmentKind::ReplaceColor);
     crate::adjustments::read(&mut a, v);
     let c = crate::adjustments::replace_result(&a);
-    v.set_text("ui.result", format!("#{:02X}{:02X}{:02X}", c.r, c.g, c.b));
+    set_result_swatch(v, c);
 }

@@ -51,6 +51,8 @@ fn replace_color_controls_sample_switch_modes_and_fit_default_window() {
     assert!(app.screen().selected(&format!("role:button[{}]", tr(s::ReplaceColorEditor_Image))).unwrap());
     app.press(&format!("role:button[{}]", tr(s::ReplaceColorEditor_Selection))).unwrap();
     assert!(app.screen().selected(&format!("role:button[{}]", tr(s::ReplaceColorEditor_Selection))).unwrap());
+    let swatch = app.screen().layout("id:ui.result").unwrap().expect("result swatch should be rendered");
+    assert!(!swatch.clipped && swatch.bounds.size.width.0 >= 40. && swatch.bounds.size.height.0 >= 18., "swatch layout: {swatch:?}");
     let nodes = app.screen().layout_nodes();
     for node in nodes.iter().filter(|n| n.text.is_some() && !n.hidden) {
         assert!(node.bounds.origin.x.0 >= 0. && node.bounds.origin.y.0 >= 0. && node.bounds.origin.x.0 + node.bounds.size.width.0 <= 1180. && node.bounds.origin.y.0 + node.bounds.size.height.0 <= 760., "text outside default viewport: {node:?}");
