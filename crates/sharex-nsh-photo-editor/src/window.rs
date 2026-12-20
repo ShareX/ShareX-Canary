@@ -19,10 +19,14 @@ use nsh_core::{
     prelude::*,
 };
 use sharex_icons::photo_editor as icons;
-use sharex_l10n::{photo_editor as s, tr};
+use sharex_l10n::{helpers as hl, photo_editor as s, tr};
 use sharex_nsh_ui::{ActionVariant, ShareXTheme, action_button, icon, setting_slider, setting_switch_row};
 use sharex_photo_editor::tools::{OptionValue, OverlayItem, ToolId, ToolOption};
 use std::cell::RefCell;
+
+#[cfg(test)]
+#[path = "replace_window_tests.rs"]
+pub mod replace_window_tests;
 
 #[derive(Clone, Copy)]
 struct Handle {
@@ -351,8 +355,8 @@ pub fn photo_editor_window_with_services(
                     }
                     if e.active.is_some() {
                         row = row
-                            .child(h.button("Pixel", PhotoEditor::pixel_mode))
-                            .child(h.button("Export PNG", move |e| {
+                            .child(h.button(tr(hl::HotkeyType_PixelEditor), PhotoEditor::pixel_mode))
+                            .child(h.button(tr(s::EditorCommands_QuickExportAsPng), move |e| {
                                 if let Some(img) = e.flattened() {
                                     on_export(img)
                                 }
@@ -1136,6 +1140,41 @@ fn draw(e: &mut PhotoEditor) -> Painter {
     }
     p
 }
+fn replace_preview(h: Handle, p: crate::replace_color::ReplacePreview) -> View {
+    use crate::replace_color::{self as replace, SampleMode};
+    let mut tools = view().flex_row().gap_1();
+    for (mode, tip, suffix) in [
+        (SampleMode::Replace, s::ReplaceColorEditor_EyedropperTip, ""),
+        (SampleMode::Add, s::ReplaceColorEditor_AddToSampleTip, "+"),
+        (SampleMode::Subtract, s::ReplaceColorEditor_SubtractFromSampleTip, "-"),
+    ] {
+        tools = tools.child(
+            nsh_base::button().accessibility_label(tr(tip)).selected(p.mode == mode)
+                .p_1().rounded(px(3.)).bg(move || if p.mode == mode { h.t.accent() } else { h.t.control_bg() })
+                .tooltip(nsh_base::tooltip().child(h.label(tr(tip))))
+                .on_press(move || h.run(|e| e.form_edit(replace::ROW, |v| replace::edit(v, |p| p.mode = mode))))
+                .child(view().flex_row().child(icon(icons::EYEDROPPER, 16.)).child(h.label(suffix))),
+        );
+    }
+    let picture = p.picture();
+    let (w, ht) = (picture.width(), picture.height());
+    let im = crate::thumbnails::to_image(&picture);
+    let mut radios = view().flex_row().gap_4();
+    for (show, label) in [(false, s::ReplaceColorEditor_Selection), (true, s::ReplaceColorEditor_Image)] {
+        radios = radios.child(nsh_base::button().accessibility_label(tr(label)).selected(p.show_image == show)
+            .p_1().rounded(px(3.)).bg(move || if p.show_image == show { h.t.accent() } else { h.t.control_bg() })
+            .on_press(move || h.run(|e| e.form_edit(replace::ROW, |v| replace::edit(v, |p| p.show_image = show))))
+            .child(h.label(tr(label))));
+    }
+    view().flex_col().gap_1().items_center().child(tools)
+        .child(view().test_id("replace-preview").w(px(w as f32)).h(px(ht as f32)).child(image(im.src).w(px(w as f32)).h(px(ht as f32)))
+            .tooltip(nsh_base::tooltip().child(h.label(tr(s::ReplaceColorEditor_ClickToSample))))
+            .on_press(move |ev: &PressEvent| h.run(|e| e.form_edit(replace::ROW, |v| replace::edit(v, |p| {
+                p.sample(ev.position.x.0, ev.position.y.0, ev.modifiers.shift, ev.modifiers.alt);
+            })))))
+        .child(radios)
+}
+
 fn dialog(h: Handle, e: &mut PhotoEditor) -> View {
     let Some(d) = e.dialogs.last() else { return view() };
     let mut body = view().flex_col().child(h.label(d.title().to_owned()));
@@ -1178,6 +1217,7 @@ fn dialog(h: Handle, e: &mut PhotoEditor) -> View {
                     continue;
                 }
                 line = match r.control.clone() {
+                    Control::ReplacePreview(p) => line.child(replace_preview(h, *p)),
                     Control::Check(b) => line.child(setting_switch_row(
                         h.t,
                         label,
@@ -1241,9 +1281,16 @@ fn dialog(h: Handle, e: &mut PhotoEditor) -> View {
                     Control::Combo { items, selected } | Control::List { items, selected, .. } => {
                         line.child(h.choice(label, items, selected, move |e, i| e.form_edit(id, |x| x.set_index(id, i))))
                     }
-                    Control::Color { value, title } => line.child(h.button(format!("{} {}", label, value.to_hex(true)), move |e| {
-                        e.pick_color(value, &title, Box::new(move |e, c| e.form_edit(id, |x| x.set_color(id, c))))
-                    })),
+                    Control::Color { value, title } => {
+                        let button = h.button(format!("{} {}", label, value.to_hex(true)), move |e| {
+                            e.pick_color(value, &title, Box::new(move |e, c| e.form_edit(id, |x| x.set_color(id, c))))
+                        });
+                        line = match r.tip.clone() {
+                            Some(tip) => line.child(view().tooltip(nsh_base::tooltip().child(h.label(tip))).child(button)),
+                            None => line.child(button),
+                        };
+                        line
+                    }
                     Control::Anchor { selected, arrows } => {
                         let mut col = view().flex_col();
                         for y in 0..3 {

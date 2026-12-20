@@ -224,7 +224,12 @@ pub fn adjustment_values(kind: K, a: &AdjustmentSettings) -> Values {
             f = f.extra_button("load", tr(s::ColorLookupEditor_LoadLutEllipsis));
         }
         K::ReplaceColor => {
-            f = f.color("sample", tr(s::EditorCommands_ColorColon), a.color, tr(s::EditorCommands_ColorColon));
+            f = header(f, "ui.selection", s::ReplaceColorEditor_Selection);
+            f = f.color("sample", tr(s::EditorCommands_ColorColon), a.color, tr(s::EditorCommands_Color));
+            // The swatch's hint (`ReplaceColorEditor.SelectColorTip`), as the reference's swatch button has.
+            if let Some(r) = f.values.get_mut("sample") {
+                r.tip = Some(tr(s::ReplaceColorEditor_SelectColorTip).to_string());
+            }
             f = slider_row(f, a, "fuzziness", s::EditorCommands_FuzzinessColon, 0., 200., 40., 1., "0");
             f = header(f, "ui.replacement", s::ReplaceColorEditor_Replacement);
             f = slider_row(f, a, "hue", s::AdjustmentEditor_HueColon, -180., 180., 0., 1., "0");
@@ -327,6 +332,7 @@ pub(crate) fn read(a: &mut AdjustmentSettings, v: &Values) {
             _ => a.set(row.id, v.num(row.id) as f32),
         }
     }
+    crate::replace_color::read(v, a);
 }
 #[derive(Default)]
 struct Last(Option<(&'static FilterDefinition, FilterValues)>);
@@ -426,7 +432,7 @@ fn histogram_picture(values: &[i32; 256], height: u32) -> Control {
     Control::Picture { width, height: h, rgba: std::rc::Rc::new(rgba) }
 }
 /// The Result swatch: the sample shifted by the hue, saturation and lightness (`replace_result`).
-fn replace_result(a: &AdjustmentSettings) -> Color {
+pub(crate) fn replace_result(a: &AdjustmentSettings) -> Color {
     let sample = a.sample_colors.last().copied().unwrap_or(Color::BLACK);
     let (r, g, b) = adjustments::shift_hsl(sample.r as f32 / 255.0, sample.g as f32 / 255.0, sample.b as f32 / 255.0, a.get("hue", 0.0), a.get("saturation", 0.0) / 100.0, a.get("lightness", 0.0) / 100.0);
     let byte = |v: f32| (v * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
@@ -505,7 +511,7 @@ impl PhotoEditor {
         let id = match editable_raster(d, title) {
             Ok(id) if can_cover(d, id) => id,
             Ok(_) => {
-                self.show_message("Image too large");
+                self.show_message(tr(s::PhotoEditorWindow_BitmapAllocationFailed));
                 return false;
             }
             Err(m) => {
@@ -521,7 +527,8 @@ impl PhotoEditor {
             return false;
         };
         let mut result=r.clone();
-        if !filter_raster(&mut result,bounds,sel.as_ref(),lock,apply){self.show_message("Filter changed image dimensions");return false}
+        // The reference drops a filter that changed the image's dimensions without a message (`compute`).
+        if !filter_raster(&mut result,bounds,sel.as_ref(),lock,apply){return false}
         *r=result;
         d.invalidate(None);
         d.commit(title);
@@ -551,6 +558,9 @@ impl PhotoEditor {
         let histograms: Option<[[i32; 256]; 4]> = flat.as_ref().map(|p| adjustments::histogram(p, None));
         let mut f = F::new(k.name(), 430.);
         f.values = adjustment_values(k, &a);
+        if k == K::ReplaceColor && let Some(source) = &flat {
+            crate::replace_color::attach(&mut f.values, source.clone(), &a);
+        }
         if k == K::MatchColor {
             let names: Vec<String> = std::iter::once(tr(s::PropertiesPanel_None).to_string()).chain(self.docs.iter().map(|d| d.doc.display_name())).collect();
             if let Some(r) = f.values.get_mut("ui.source") {
@@ -615,6 +625,9 @@ impl PhotoEditor {
         let flat_for_auto = flat;
         self.show_form(
             f.on_change(move |e, v, id| {
+                if k == K::ReplaceColor {
+                    crate::replace_color::changed(v, id);
+                }
                 if id.is_empty() {
                     show_groups(k, v);
                     if k == K::MatchColor || k == K::ReplaceColor {

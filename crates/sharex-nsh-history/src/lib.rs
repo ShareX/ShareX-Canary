@@ -1577,6 +1577,26 @@ mod tests {
     }
 
     #[test]
+    fn optional_metadata_columns_use_localized_titles_and_real_tag_values() {
+        let mut item = HistoryItem::default();
+        item.tags = parse_tags("ProcessName=example-app\nWindowTitle=Example document\nTag=release");
+        let mut layout = ColumnLayout::default();
+        for (col, key, value) in [
+            (HistoryColumn::ProcessName, s::HistoryWindow_ProcessName, "example-app"),
+            (HistoryColumn::WindowTitle, s::HistoryWindow_WindowTitle, "Example document"),
+            (HistoryColumn::Tag, s::HistoryWindow_Tag, "release"),
+        ] {
+            assert_eq!(col.title(), tr(key));
+            assert_eq!(cell_text(&item, col), value);
+            assert!(!layout.is_visible(col));
+            layout.set_visible(col, true);
+            assert!(layout.is_visible(col));
+        }
+        let persisted = layout.to_settings();
+        assert_eq!(ColumnLayout::load(Some(&persisted)), layout);
+    }
+
+    #[test]
     fn tags_parse_and_format_roundtrip_and_import_skips_duplicates() {
         let text = "WindowTitle=Editor\nFavorite\nTag=release";
         let tags = parse_tags(text);
