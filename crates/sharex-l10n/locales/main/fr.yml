@@ -9,6 +9,7 @@ main:
   AboutWindow_PreviewUpdateEffect: "Aperçu de l'effet de redémarrage"
   AboutWindow_PrivacyPolicy: "Politique de confidentialité"
   AboutWindow_ProjectPage: "Page du projet"
+  AboutWindow_RestartToUpdate: "Redémarrer pour mettre à jour..."
   AboutWindow_SteamBuild: "Version Steam"
   AboutWindow_Team: "Équipe"
   AboutWindow_Title: "ShareX - À propos"

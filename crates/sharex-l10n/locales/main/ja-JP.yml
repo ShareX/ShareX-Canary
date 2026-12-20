@@ -9,6 +9,7 @@ main:
   AboutWindow_PreviewUpdateEffect: "再起動エフェクトをプレビュー"
   AboutWindow_PrivacyPolicy: "プライバシーポリシー"
   AboutWindow_ProjectPage: "プロジェクトページ"
+  AboutWindow_RestartToUpdate: "再起動して更新..."
   AboutWindow_SteamBuild: "Steam ビルド"
   AboutWindow_Team: "チーム"
   AboutWindow_Title: "ShareX - バージョン情報"

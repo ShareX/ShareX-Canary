@@ -9,6 +9,7 @@ main:
   AboutWindow_PreviewUpdateEffect: "Previzualizează efectul de repornire"
   AboutWindow_PrivacyPolicy: "Politica de confidențialitate"
   AboutWindow_ProjectPage: "Pagina proiectului"
+  AboutWindow_RestartToUpdate: "Repornește pentru actualizare..."
   AboutWindow_SteamBuild: "Versiune Steam"
   AboutWindow_Team: "Echipă"
   AboutWindow_Title: "ShareX - Despre"

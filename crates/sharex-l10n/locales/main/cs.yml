@@ -9,6 +9,7 @@ main:
   AboutWindow_PreviewUpdateEffect: "Náhled efektu restartu"
   AboutWindow_PrivacyPolicy: "Zásady ochrany osobních údajů"
   AboutWindow_ProjectPage: "Stránka projektu"
+  AboutWindow_RestartToUpdate: "Restartovat a aktualizovat..."
   AboutWindow_SteamBuild: "Sestavení Steam"
   AboutWindow_Team: "Tým"
   AboutWindow_Title: "ShareX – O aplikaci"

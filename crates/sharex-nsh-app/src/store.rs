@@ -209,6 +209,18 @@ pub(crate) fn is_sxcu_path(path: &std::path::Path) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case("sxcu"))
 }
 
+/// Reactive UI state for ShareX-Canary's silent background updater and About status block.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UpdateUiState {
+    Idle,
+    Checking,
+    Downloading { version: String },
+    ReadyToRestart { version: String, is_installer: bool },
+    AvailableNotifyOnly { version: String },
+    UpToDate,
+    Failed,
+}
+
 /// Single owner of ShareX-Canary's UI state.
 #[derive(Clone, Copy)]
 pub struct AppStore {
@@ -258,6 +270,7 @@ pub struct AppStore {
     pub after_upload: Signal<AfterUploadTasks>,
     pub status_line: Signal<String>,
     pub about_open: Signal<bool>,
+    pub about_update_disabled: Signal<bool>,
     pub region_open: Signal<bool>,
     pub region_backdrop: Signal<Option<RegionBackdrop>>,
     pub region_options: Signal<RegionOverlayOptions>,
@@ -306,6 +319,7 @@ pub struct AppStore {
     pub pending_task: Stored<RefCell<Option<TaskSettings>>>,
     pub editing_task: Stored<RefCell<Option<TaskSettings>>>,
     pub update_status: Signal<String>,
+    pub update_ui_state: Signal<UpdateUiState>,
     pub update_dialog_open: Signal<bool>,
     pub recording_exit_confirm_open: Signal<bool>,
     pub csharp_takeover_modal: Signal<crate::csharp_takeover::TakeoverModal>,
@@ -455,6 +469,7 @@ impl AppStore {
             after_upload: signal(dt.after_upload_job),
             status_line: signal(tr(m::AutoCaptureWindow_Ready).to_owned()),
             about_open: signal(false),
+            about_update_disabled: signal(false),
             region_open: signal(false),
             region_backdrop: signal(None),
             region_options: signal(RegionOverlayOptions::default()),
@@ -506,6 +521,7 @@ impl AppStore {
             pending_task: stored(RefCell::new(None)),
             editing_task: stored(RefCell::new(None)),
             update_status: signal(tr(m::AboutWindow_UpToDate).to_owned()),
+            update_ui_state: signal(UpdateUiState::Idle),
             update_dialog_open: signal(false),
             recording_exit_confirm_open: signal(false),
             csharp_takeover_modal: signal(crate::csharp_takeover::TakeoverModal::Closed),
@@ -3837,44 +3853,198 @@ impl AppStore {
         );
     }
 
+    /// Opens the About window and kicks off a non-blocking background update check when permitted.
+    pub fn open_about(&self) {
+        self.active_flyout.set(None);
+        let disabled = if crate::store_settings::headless() {
+            false
+        } else {
+            !updater_service::should_auto_check(&self.load_app_config())
+        };
+        self.about_update_disabled.set(disabled);
+        self.about_open.set(true);
+        if !disabled {
+            self.check_updates_in_background();
+        }
+    }
+
     pub fn check_updates(&self) {
-        if crate::store_settings::headless() {
-            self.update_status.set(tr(m::AboutWindow_UpToDate).to_owned());
+        self.check_updates_in_background();
+    }
+
+    /// Non-blocking update check + silent A/B background staging (never blocks the UI thread).
+    pub fn check_updates_in_background(&self) {
+        if matches!(
+            self.update_ui_state.get_untracked(),
+            UpdateUiState::Checking
+                | UpdateUiState::Downloading { .. }
+                | UpdateUiState::ReadyToRestart { .. }
+        ) {
             return;
         }
+        if crate::store_settings::headless() {
+            if self.update_ui_state.get_untracked() == UpdateUiState::Idle {
+                self.update_ui_state.set(UpdateUiState::UpToDate);
+                self.update_status.set(tr(m::AboutWindow_UpToDate).to_owned());
+            }
+            return;
+        }
+
+        enum UpdateBgEvent {
+            Downloading(updater_service::Release),
+            ReadyToRestart(updater_service::Release, updater_service::StagedUpdate),
+            AvailableNotifyOnly(updater_service::Release),
+            UpToDate,
+            Failed,
+        }
+
+        self.update_ui_state.set(UpdateUiState::Checking);
         self.update_status
             .set(tr(m::AboutWindow_CheckingForUpdates).to_owned());
         let cfg = self.load_app_config();
-        match updater_service::check_for_update(&cfg) {
-            updater_service::UpdateStatus::Available(release) => {
-                let ver = release.tag_name.clone();
-                self.available_update.with(|cell| {
-                    *cell.borrow_mut() = Some(release);
-                });
-                self.staged_update.with(|cell| {
-                    *cell.borrow_mut() = None;
-                });
-                self.update_ready_version.set(Some(ver));
-                self.update_status
-                    .set(tr(m::AboutWindow_NewVersionAvailable).to_owned());
-                self.update_dialog_open.set(true);
-            }
-            updater_service::UpdateStatus::UpToDate | updater_service::UpdateStatus::Disabled => {
-                self.available_update.with(|cell| {
-                    *cell.borrow_mut() = None;
-                });
-                self.staged_update.with(|cell| {
-                    *cell.borrow_mut() = None;
-                });
-                self.update_ready_version.set(None);
-                self.update_status
-                    .set(tr(m::AboutWindow_UpToDate).to_owned());
-            }
-            updater_service::UpdateStatus::Failed(_) => {
-                self.update_status
-                    .set(tr(m::AboutWindow_UpdateCheckFailed).to_owned());
-            }
+        let (tx, rx) = std::sync::mpsc::channel::<UpdateBgEvent>();
+        let spawned = std::thread::Builder::new()
+            .name("update-check".to_owned())
+            .spawn(move || match updater_service::check_for_update(&cfg) {
+                updater_service::UpdateStatus::Available(release) => {
+                    if updater_service::can_self_update(&cfg) {
+                        let _ = tx.send(UpdateBgEvent::Downloading(release.clone()));
+                        match updater_service::stage_release(&cfg, &release) {
+                            Ok(Some(staged)) => {
+                                let _ = tx.send(UpdateBgEvent::ReadyToRestart(release, staged));
+                            }
+                            Ok(None) => {
+                                let _ = tx.send(UpdateBgEvent::AvailableNotifyOnly(release));
+                            }
+                            Err(err) => {
+                                log::warn!(
+                                    "Silent update staging failed for {}: {err}",
+                                    release.tag_name
+                                );
+                                let _ = tx.send(UpdateBgEvent::AvailableNotifyOnly(release));
+                            }
+                        }
+                    } else {
+                        let _ = tx.send(UpdateBgEvent::AvailableNotifyOnly(release));
+                    }
+                }
+                updater_service::UpdateStatus::UpToDate
+                | updater_service::UpdateStatus::Disabled => {
+                    let _ = tx.send(UpdateBgEvent::UpToDate);
+                }
+                updater_service::UpdateStatus::Failed(err) => {
+                    log::warn!("Update check failed: {err}");
+                    let _ = tx.send(UpdateBgEvent::Failed);
+                }
+            });
+
+        if let Err(err) = spawned {
+            log::warn!("Failed to spawn update-check thread: {err}");
+            self.update_ui_state.set(UpdateUiState::Failed);
+            self.update_status
+                .set(tr(m::AboutWindow_UpdateCheckFailed).to_owned());
+            return;
         }
+
+        let store = *self;
+        spawn(async move {
+            loop {
+                match rx.try_recv() {
+                    Ok(UpdateBgEvent::Downloading(release)) => {
+                        let ver = release.tag_name.clone();
+                        store.available_update.with(|cell| {
+                            *cell.borrow_mut() = Some(release);
+                        });
+                        store.staged_update.with(|cell| {
+                            *cell.borrow_mut() = None;
+                        });
+                        store.update_ready_version.set(None);
+                        store
+                            .update_ui_state
+                            .set(UpdateUiState::Downloading { version: ver });
+                        store.update_status.set(
+                            tr(sharex_l10n::helpers::DownloaderForm_StartDownload_Downloading_)
+                                .to_owned(),
+                        );
+                    }
+                    Ok(UpdateBgEvent::ReadyToRestart(release, staged)) => {
+                        let ver = release.tag_name.clone();
+                        let is_installer = matches!(
+                            staged.action,
+                            updater_service::StagedAction::LaunchInstaller { .. }
+                        );
+                        store.available_update.with(|cell| {
+                            *cell.borrow_mut() = Some(release);
+                        });
+                        store.staged_update.with(|cell| {
+                            *cell.borrow_mut() = Some(staged);
+                        });
+                        store.update_ready_version.set(Some(ver.clone()));
+                        store.update_ui_state.set(UpdateUiState::ReadyToRestart {
+                            version: ver,
+                            is_installer,
+                        });
+                        store
+                            .update_status
+                            .set(tr(m::AboutWindow_RestartToUpdate).to_owned());
+                        break;
+                    }
+                    Ok(UpdateBgEvent::AvailableNotifyOnly(release)) => {
+                        let ver = release.tag_name.clone();
+                        store.available_update.with(|cell| {
+                            *cell.borrow_mut() = Some(release);
+                        });
+                        store.staged_update.with(|cell| {
+                            *cell.borrow_mut() = None;
+                        });
+                        store.update_ready_version.set(None);
+                        store
+                            .update_ui_state
+                            .set(UpdateUiState::AvailableNotifyOnly { version: ver });
+                        store
+                            .update_status
+                            .set(tr(m::AboutWindow_NewVersionAvailable).to_owned());
+                        break;
+                    }
+                    Ok(UpdateBgEvent::UpToDate) => {
+                        store.available_update.with(|cell| {
+                            *cell.borrow_mut() = None;
+                        });
+                        store.staged_update.with(|cell| {
+                            *cell.borrow_mut() = None;
+                        });
+                        store.update_ready_version.set(None);
+                        store.update_ui_state.set(UpdateUiState::UpToDate);
+                        store
+                            .update_status
+                            .set(tr(m::AboutWindow_UpToDate).to_owned());
+                        break;
+                    }
+                    Ok(UpdateBgEvent::Failed) => {
+                        store.update_ui_state.set(UpdateUiState::Failed);
+                        store
+                            .update_status
+                            .set(tr(m::AboutWindow_UpdateCheckFailed).to_owned());
+                        break;
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        timer(std::time::Duration::from_millis(50)).await;
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        if matches!(
+                            store.update_ui_state.get_untracked(),
+                            UpdateUiState::Checking | UpdateUiState::Downloading { .. }
+                        ) {
+                            store.update_ui_state.set(UpdateUiState::Failed);
+                            store
+                                .update_status
+                                .set(tr(m::AboutWindow_UpdateCheckFailed).to_owned());
+                        }
+                        break;
+                    }
+                }
+            }
+        });
     }
 
     pub fn is_screen_recording_active(&self) -> bool {
@@ -3914,42 +4084,29 @@ impl AppStore {
     }
 
     pub fn install_and_restart_update(&self) {
-        let release = self.available_update.with(|cell| cell.borrow().clone());
-        let Some(release) = release else { return };
-        let cfg = self.load_app_config();
-        let staged = match self.staged_update.with(|cell| cell.borrow().clone()) {
-            Some(existing) if existing.tag == release.tag_name => Ok(Some(existing)),
-            _ => {
-                self.update_status
-                    .set(format!("Staging {}...", release.tag_name));
-                updater_service::stage_release(&cfg, &release)
-            }
-        };
-        match staged {
-            Ok(Some(staged)) => {
-                self.staged_update.with(|cell| {
-                    *cell.borrow_mut() = Some(staged.clone());
-                });
-                self.about_open.set(false);
-                self.update_dialog_open.set(false);
-                let store = *self;
-                let staged_apply = staged.clone();
-                crate::update_fx::play_restart_sweep(
-                    store,
-                    tr(m::UpdateMessageWindow_RestartToUpdate),
-                    move || {
-                        if let Err(err) = updater_service::apply_staged(&staged_apply) {
-                            store.update_status.set(format!("Update install failed: {err}"));
-                        }
-                    },
-                );
-            }
-            Ok(None) => {
-                self.open_external_url(&release.page_url());
-            }
-            Err(err) => {
-                self.update_status.set(format!("Update install failed: {err}"));
-            }
+        let staged = self.staged_update.with(|cell| cell.borrow().clone());
+        if let Some(staged_apply) = staged {
+            self.about_open.set(false);
+            self.update_dialog_open.set(false);
+            let store = *self;
+            let label = match staged_apply.action {
+                updater_service::StagedAction::LaunchInstaller { .. } => {
+                    tr(m::UpdateMessageWindow_InstallUpdate)
+                }
+                _ => tr(m::UpdateMessageWindow_RestartToUpdate),
+            };
+            crate::update_fx::play_restart_sweep(store, label, move || {
+                if crate::store_settings::headless() {
+                    return;
+                }
+                if let Err(err) = updater_service::apply_staged(&staged_apply) {
+                    store.update_status.set(format!("Update install failed: {err}"));
+                }
+            });
+            return;
+        }
+        if let Some(release) = self.available_update.with(|cell| cell.borrow().clone()) {
+            self.open_external_url(&release.page_url());
         }
     }
 

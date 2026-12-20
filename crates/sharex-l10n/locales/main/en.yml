@@ -9,6 +9,7 @@ main:
   AboutWindow_PreviewUpdateEffect: "Preview restart effect"
   AboutWindow_PrivacyPolicy: "Privacy policy"
   AboutWindow_ProjectPage: "Project page"
+  AboutWindow_RestartToUpdate: "Restart to Update..."
   AboutWindow_SteamBuild: "Steam build"
   AboutWindow_Team: "Team"
   AboutWindow_Title: "ShareX - About"

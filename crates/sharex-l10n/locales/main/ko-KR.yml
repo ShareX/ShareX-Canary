@@ -9,6 +9,7 @@ main:
   AboutWindow_PreviewUpdateEffect: "다시 시작 효과 미리 보기"
   AboutWindow_PrivacyPolicy: "개인정보 처리방침"
   AboutWindow_ProjectPage: "프로젝트 페이지"
+  AboutWindow_RestartToUpdate: "다시 시작하여 업데이트..."
   AboutWindow_SteamBuild: "Steam 빌드"
   AboutWindow_Team: "팀"
   AboutWindow_Title: "ShareX - 정보"

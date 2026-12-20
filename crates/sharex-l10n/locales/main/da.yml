@@ -9,6 +9,7 @@ main:
   AboutWindow_PreviewUpdateEffect: "Forhåndsvis genstartseffekt"
   AboutWindow_PrivacyPolicy: "Privatlivspolitik"
   AboutWindow_ProjectPage: "Projektside"
+  AboutWindow_RestartToUpdate: "Genstart for at opdatere..."
   AboutWindow_SteamBuild: "Steam-version"
   AboutWindow_Team: "Team"
   AboutWindow_Title: "ShareX - Om"

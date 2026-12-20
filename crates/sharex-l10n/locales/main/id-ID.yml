@@ -9,6 +9,7 @@ main:
   AboutWindow_PreviewUpdateEffect: "Pratinjau efek mulai ulang"
   AboutWindow_PrivacyPolicy: "Kebijakan privasi"
   AboutWindow_ProjectPage: "Halaman proyek"
+  AboutWindow_RestartToUpdate: "Mulai ulang untuk memperbarui..."
   AboutWindow_SteamBuild: "Versi Steam"
   AboutWindow_Team: "Tim"
   AboutWindow_Title: "ShareX - Tentang"

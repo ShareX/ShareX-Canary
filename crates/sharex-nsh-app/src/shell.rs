@@ -442,10 +442,7 @@ fn sidebar(store: AppStore) -> impl IntoElement {
                     i::INFO,
                     false,
                     move || store.about_open.get(),
-                    move || {
-                        store.active_flyout.set(None);
-                        store.about_open.set(true);
-                    },
+                    move || store.open_about(),
                 )),
         )
 }
@@ -1523,147 +1520,6 @@ fn status_bar(store: AppStore) -> impl IntoElement {
         )
 }
 
-/// ShareX About Window (`about_window.rs`: 300px side panel + Team & Links).
-pub(crate) fn about_dialog(store: AppStore) -> impl IntoElement {
-    let t = store.theme;
-    app_window()
-        .id("about")
-        .kind(WindowKind::Dialog)
-        .parent("main")
-        .default_size(size(px(760.0), px(460.0)))
-        .title(move || { let _ = store.theme.language.get(); tr(m::AboutWindow_Title) })
-        .open(move || store.about_open.get())
-        .on_open_change(move |change| {
-            if !change.open {
-                store.about_open.set(false);
-            }
-        })
-        .content(move || {
-            view()
-                .flex_1()
-                .flex_row()
-                .bg(move || t.bg_main())
-                .child(
-                    // Left 300px side panel matching `AboutPanel`
-                    view()
-                        .w(px(300.0))
-                        .p_6()
-                        .gap_4()
-                        .items_center()
-                        .bg(move || t.bg_panel())
-                        .border_r_1()
-                        .border_color(move || t.border())
-                        .children(
-                            crate::desktop_integration::app_icon_src()
-                                .map(|src| nsh_core::element::image(src).w(px(72.0)).h(px(72.0))),
-                        )
-                        .child(
-                            text("ShareX")
-                                .text_size(px(38.0))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(move || t.text()),
-                        )
-                        .child(
-                            text(format!("ShareX {} Canary (NSH)", env!("CARGO_PKG_VERSION")))
-                                .text_size(px(15.0))
-                                .text_color(move || t.text_secondary()),
-                        )
-                        .child(
-                            text(move || store.update_status.get())
-                                .text_size(px(12.0))
-                                .text_color(move || t.text_secondary()),
-                        )
-                        .child(action_button(
-                            t,
-                            "Check for Updates",
-                            ActionVariant::Secondary,
-                            move || store.check_updates(),
-                        ))
-                        .child(when(
-                            move || store.update_ready_version.get().is_some(),
-                            move || {
-                                action_button(
-                                    t,
-                                    move || {
-                                        format!(
-                                            "Install & Restart ({})",
-                                            store.update_ready_version.get().unwrap_or_default()
-                                        )
-                                    },
-                                    ActionVariant::Primary,
-                                    move || store.install_and_restart_update(),
-                                )
-                            },
-                        ))
-                        .child(action_button(
-                            t,
-                            tr(m::AboutWindow_PreviewUpdateEffect),
-                            ActionVariant::Primary,
-                            move || store.trigger_restart_fx_preview(),
-                        ))
-                        .child(view().flex_1())
-                        .child(
-                            text(tr(m::AboutWindow_Copyright))
-                                .text_size(px(11.0))
-                                .text_color(move || t.text_secondary()),
-                        ),
-                )
-                .child(
-                    // Right panel: Team & Links
-                    view()
-                        .flex_1()
-                        .p_6()
-                        .gap_3()
-                        .child(section_heading(t, tr(m::AboutWindow_Team)))
-                        .child(
-                            view()
-                                .flex_row()
-                                .gap_3()
-                                .child(action_button(t, "Jaex", ActionVariant::Ghost, move || {
-                                    store.open_external_url("https://github.com/Jaex");
-                                }))
-                                .child(action_button(t, "McoreD", ActionVariant::Ghost, move || {
-                                    store.open_external_url("https://github.com/McoreD");
-                                })),
-                        )
-                        .child(section_heading(t, tr(m::AboutWindow_Links)))
-                        .child(
-                            view()
-                                .flex_row()
-                                .flex_wrap()
-                                .gap_2()
-                                .child(action_button(t, tr(m::AboutWindow_Website), ActionVariant::Secondary, move || {
-                                    store.open_external_url("https://getsharex.com");
-                                }))
-                                .child(action_button(t, tr(m::AboutWindow_ProjectPage), ActionVariant::Secondary, move || {
-                                    store.open_external_url("https://github.com/ShareX/ShareX");
-                                }))
-                                .child(action_button(t, tr(m::AboutWindow_Changelog), ActionVariant::Secondary, move || {
-                                    store.open_external_url("https://getsharex.com/changelog");
-                                }))
-                                .child(action_button(t, tr(m::AboutWindow_PrivacyPolicy), ActionVariant::Secondary, move || {
-                                    store.open_external_url("https://getsharex.com/privacy-policy");
-                                }))
-                                .child(action_button(t, tr(m::AboutWindow_Donate), ActionVariant::Secondary, move || {
-                                    store.open_external_url("https://getsharex.com/donate");
-                                }))
-                                .child(action_button(t, "Discord", ActionVariant::Secondary, move || {
-                                    store.open_external_url("https://discord.gg/ShareX");
-                                })),
-                        )
-                        .child(view().flex_1())
-                        .child(
-                            view()
-                                .flex_row()
-                                .justify_end()
-                                .child(action_button(t, tr(sharex_l10n::helpers::OutputBoxWindow_Close), ActionVariant::Secondary, move || {
-                                    store.about_open.set(false);
-                                })),
-                        ),
-                )
-        })
-}
-
 pub(crate) fn update_message_dialog(store: AppStore) -> impl IntoElement {
     let t = store.theme;
     app_window()
@@ -1697,10 +1553,41 @@ pub(crate) fn update_message_dialog(store: AppStore) -> impl IntoElement {
                 }
                 None => (String::new(), String::new(), String::new(), false),
             };
+            let has_staged = staged_kind.is_some();
             let is_installer = matches!(
                 staged_kind,
                 Some(crate::updater_service::StagedAction::LaunchInstaller { .. })
             );
+            let mut buttons = view().flex_row().justify_end().gap_2();
+            if has_staged {
+                buttons = buttons.child(action_button(
+                    t,
+                    if is_installer {
+                        tr(m::UpdateMessageWindow_InstallUpdate)
+                    } else {
+                        tr(m::AboutWindow_RestartToUpdate)
+                    },
+                    ActionVariant::Primary,
+                    move || store.install_and_restart_update(),
+                ));
+            }
+            buttons = buttons
+                .child(action_button(
+                    t,
+                    tr(m::UpdateMessageWindow_OpenReleasePage),
+                    if has_staged {
+                        ActionVariant::Secondary
+                    } else {
+                        ActionVariant::Primary
+                    },
+                    move || store.open_update_release_page(),
+                ))
+                .child(action_button(
+                    t,
+                    tr(sharex_l10n::helpers::OutputBoxWindow_Close),
+                    ActionVariant::Secondary,
+                    move || store.update_dialog_open.set(false),
+                ));
             view()
                 .flex_1()
                 .flex_col()
@@ -1751,34 +1638,7 @@ pub(crate) fn update_message_dialog(store: AppStore) -> impl IntoElement {
                             .text_color(move || t.text_secondary())
                     },
                 ))
-                .child(
-                    view()
-                        .flex_row()
-                        .justify_end()
-                        .gap_2()
-                        .child(action_button(
-                            t,
-                            if is_installer {
-                                tr(m::UpdateMessageWindow_InstallUpdate)
-                            } else {
-                                tr(m::UpdateMessageWindow_RestartToUpdate)
-                            },
-                            ActionVariant::Primary,
-                            move || store.install_and_restart_update(),
-                        ))
-                        .child(action_button(
-                            t,
-                            tr(m::UpdateMessageWindow_OpenReleasePage),
-                            ActionVariant::Secondary,
-                            move || store.open_update_release_page(),
-                        ))
-                        .child(action_button(
-                            t,
-                            tr(sharex_l10n::helpers::OutputBoxWindow_Close),
-                            ActionVariant::Secondary,
-                            move || store.update_dialog_open.set(false),
-                        )),
-                )
+                .child(buttons)
         })
 }
 

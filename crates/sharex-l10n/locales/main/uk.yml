@@ -9,6 +9,7 @@ main:
   AboutWindow_PreviewUpdateEffect: "Попередній перегляд ефекту перезапуску"
   AboutWindow_PrivacyPolicy: "Політика конфіденційності"
   AboutWindow_ProjectPage: "Сторінка проєкту"
+  AboutWindow_RestartToUpdate: "Перезапустити для оновлення..."
   AboutWindow_SteamBuild: "Версія Steam"
   AboutWindow_Team: "Команда"
   AboutWindow_Title: "ShareX - Про програму"

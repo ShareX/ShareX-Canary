@@ -9,6 +9,7 @@ main:
   AboutWindow_PreviewUpdateEffect: "Újraindítási effektus előnézete"
   AboutWindow_PrivacyPolicy: "Adatvédelmi szabályzat"
   AboutWindow_ProjectPage: "Projektoldal"
+  AboutWindow_RestartToUpdate: "Újraindítás a frissítéshez..."
   AboutWindow_SteamBuild: "Steam-változat"
   AboutWindow_Team: "Csapat"
   AboutWindow_Title: "ShareX - Névjegy"

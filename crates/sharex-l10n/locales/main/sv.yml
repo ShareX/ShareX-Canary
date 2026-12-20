@@ -9,6 +9,7 @@ main:
   AboutWindow_PreviewUpdateEffect: "Förhandsgranska omstartseffekt"
   AboutWindow_PrivacyPolicy: "Integritetspolicy"
   AboutWindow_ProjectPage: "Projektsida"
+  AboutWindow_RestartToUpdate: "Starta om för att uppdatera..."
   AboutWindow_SteamBuild: "Steam-version"
   AboutWindow_Team: "Team"
   AboutWindow_Title: "ShareX - Om"

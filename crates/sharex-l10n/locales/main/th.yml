@@ -9,6 +9,7 @@ main:
   AboutWindow_PreviewUpdateEffect: "แสดงตัวอย่างเอฟเฟกต์การรีสตาร์ท"
   AboutWindow_PrivacyPolicy: "นโยบายความเป็นส่วนตัว"
   AboutWindow_ProjectPage: "โครงการ หน้า"
+  AboutWindow_RestartToUpdate: "เริ่มใหม่เพื่ออัปเดต..."
   AboutWindow_SteamBuild: "Steam รุ่น"
   AboutWindow_Team: "ทีม"
   AboutWindow_Title: "ShareX - เกี่ยวกับ"

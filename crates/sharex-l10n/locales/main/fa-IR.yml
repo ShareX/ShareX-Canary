@@ -9,6 +9,7 @@ main:
   AboutWindow_PreviewUpdateEffect: "پیش‌نمایش جلوه راه‌اندازی مجدد"
   AboutWindow_PrivacyPolicy: "سیاست حفظ حریم خصوصی"
   AboutWindow_ProjectPage: "صفحه پروژه"
+  AboutWindow_RestartToUpdate: "راه‌اندازی مجدد برای به‌روزرسانی..."
   AboutWindow_SteamBuild: "نسخه Steam"
   AboutWindow_Team: "تیم"
   AboutWindow_Title: "ShareX - درباره"

@@ -9,6 +9,7 @@ main:
   AboutWindow_PreviewUpdateEffect: "Yeniden başlatma efektini önizle"
   AboutWindow_PrivacyPolicy: "Gizlilik ilkesi"
   AboutWindow_ProjectPage: "Proje sayfası"
+  AboutWindow_RestartToUpdate: "Güncellemek için yeniden başlat..."
   AboutWindow_SteamBuild: "Steam derlemesi"
   AboutWindow_Team: "Ekip"
   AboutWindow_Title: "ShareX - Hakkında"

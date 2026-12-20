@@ -9,6 +9,7 @@ main:
   AboutWindow_PreviewUpdateEffect: "預覽重新啟動效果"
   AboutWindow_PrivacyPolicy: "隱私權政策"
   AboutWindow_ProjectPage: "專案頁面"
+  AboutWindow_RestartToUpdate: "重新啟動以更新..."
   AboutWindow_SteamBuild: "Steam 版本"
   AboutWindow_Team: "團隊"
   AboutWindow_Title: "ShareX - 關於"

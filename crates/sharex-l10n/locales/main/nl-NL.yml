@@ -9,6 +9,7 @@ main:
   AboutWindow_PreviewUpdateEffect: "Herstarteffect voorvertonen"
   AboutWindow_PrivacyPolicy: "Privacybeleid"
   AboutWindow_ProjectPage: "Projectpagina"
+  AboutWindow_RestartToUpdate: "Opnieuw starten om bij te werken..."
   AboutWindow_SteamBuild: "Steam-versie"
   AboutWindow_Team: "Team"
   AboutWindow_Title: "ShareX - Info"

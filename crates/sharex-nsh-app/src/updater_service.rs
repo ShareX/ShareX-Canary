@@ -207,6 +207,36 @@ fn job_for_config(config: &ApplicationConfig) -> Job {
     }
 }
 
+/// Whether automatic update checks are permitted (policy + user preference).
+pub fn should_auto_check(config: &ApplicationConfig) -> bool {
+    !config.disable_update_check() && config.auto_check_update
+}
+
+/// Pure helper deciding whether self-update staging is permitted for a given `InstallMode`.
+pub fn can_self_update_for_mode(
+    config: &ApplicationConfig,
+    mode: &InstallMode,
+    has_launcher: bool,
+) -> bool {
+    if config.disable_self_update() {
+        return false;
+    }
+    match mode {
+        InstallMode::NotifyOnly { .. } => false,
+        InstallMode::AbSlot { .. } => has_launcher,
+        InstallMode::WindowsInstallerFallback { .. }
+        | InstallMode::LinuxAppImage { .. }
+        | InstallMode::MacOsBundle { .. } => true,
+    }
+}
+
+/// Whether this installation can silently download and stage an update in the background.
+pub fn can_self_update(config: &ApplicationConfig) -> bool {
+    let mode = detect_install_mode();
+    let has_launcher = sharex_core::paths::launcher_path().is_some();
+    can_self_update_for_mode(config, &mode, has_launcher)
+}
+
 /// Checks GitHub Releases for an update newer than `CURRENT_VERSION`.
 pub fn check_for_update(config: &ApplicationConfig) -> UpdateStatus {
     if config.disable_update_check() {
@@ -559,5 +589,35 @@ mod tests {
         let staged = stage_release(&ApplicationConfig::default(), &release)
             .expect("notify-only Linux installs should not error");
         assert!(staged.is_none());
+    }
+
+    #[test]
+    fn should_auto_check_and_can_self_update_respect_config_and_install_mode() {
+        let mut cfg = ApplicationConfig::default();
+        assert!(should_auto_check(&cfg));
+
+        cfg.auto_check_update = false;
+        assert!(!should_auto_check(&cfg));
+
+        cfg.auto_check_update = true;
+        let notify = InstallMode::NotifyOnly {
+            reason: "test".to_string(),
+        };
+        let ab_slot = InstallMode::AbSlot {
+            root: PathBuf::from("/tmp/slots"),
+        };
+        let installer = InstallMode::WindowsInstallerFallback {
+            installer_dir: PathBuf::from(r"C:\Program Files\ShareX"),
+        };
+
+        assert!(!can_self_update_for_mode(&cfg, &notify, true));
+        assert!(!can_self_update_for_mode(&cfg, &ab_slot, false));
+        assert!(can_self_update_for_mode(&cfg, &ab_slot, true));
+        assert!(can_self_update_for_mode(&cfg, &installer, false));
+
+        let disabled: ApplicationConfig =
+            serde_json::from_str(r#"{"DisableSelfUpdate": true}"#).unwrap();
+        assert!(!can_self_update_for_mode(&disabled, &ab_slot, true));
+        assert!(!can_self_update_for_mode(&disabled, &installer, true));
     }
 }

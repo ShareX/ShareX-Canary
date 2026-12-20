@@ -9,6 +9,7 @@ main:
   AboutWindow_PreviewUpdateEffect: "Neustart-Effekt vorschauen"
   AboutWindow_PrivacyPolicy: "Datenschutzrichtlinie"
   AboutWindow_ProjectPage: "Projektseite"
+  AboutWindow_RestartToUpdate: "Zum Aktualisieren neu starten..."
   AboutWindow_SteamBuild: "Steam-Version"
   AboutWindow_Team: "Team"
   AboutWindow_Title: "ShareX - Info"

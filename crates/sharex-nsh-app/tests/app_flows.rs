@@ -27,14 +27,39 @@ fn opens_after_capture_flyout_and_toggles_flags() {
 
 #[test]
 fn toggles_theme_and_opens_settings_and_about_preview() {
+    use sharex_l10n::{main as m, tr};
+
     let mut app = start_wide();
     app.press("role:button[Dark]").unwrap();
     app.wait_for("Light").unwrap();
     app.press("role:button[Application settings...]").unwrap();
-    app.wait_for(sharex_l10n::tr(sharex_l10n::main::ApplicationSettingsWindow_Application)).unwrap();
+    app.wait_for(tr(m::ApplicationSettingsWindow_Application)).unwrap();
     app.press("role:button[About...]").unwrap();
-    app.wait_for("Preview restart effect").unwrap();
-    app.press("role:button[Preview restart effect]").unwrap();
+    app.wait_for(tr(m::AboutWindow_Team)).unwrap();
+    app.wait_for(tr(m::AboutWindow_Links)).unwrap();
+    app.wait_for("text:https://getsharex.com").unwrap();
+    app.wait_for("text:https://github.com/Jaex").unwrap();
+    app.wait_for("text:https://github.com/McoreD").unwrap();
+    app.wait_for("text:https://apps.microsoft.com/detail/9nblggh4z1sp").unwrap();
+    app.wait_for(tr(m::AboutWindow_UpToDate)).unwrap();
+    assert!(!app.shows(tr(m::AboutWindow_PreviewUpdateEffect)));
+}
+
+#[test]
+fn about_window_shows_restart_to_update_when_staged_and_triggers_sweep() {
+    use nsh_core::geometry::{Points, Size};
+    use sharex_l10n::{main as m, tr};
+
+    sharex_nsh_app::set_headless_for_tests(true);
+    let mut config = EngineConfig::new(Root::of::<sharex_nsh_app::AppWithStagedUpdateForTests>());
+    config.viewport = Size::new(Points(1280.0), Points(820.0));
+    config.environment.os = nsh_core::platform::Os::Linux;
+    let mut app = Headless::start(config).unwrap();
+    app.wait_for("ShareX Canary").unwrap();
+    app.press("role:button[About...]").unwrap();
+    let restart_label = tr(m::AboutWindow_RestartToUpdate);
+    app.wait_for(restart_label).unwrap();
+    app.press(&format!("role:button[{restart_label}]")).unwrap();
     app.wait_for("id:update-beam-overlay").unwrap();
 }
 
@@ -1019,12 +1044,13 @@ fn slice3_debug_log_about_transparent_capture_and_pin_windows() {
     sharex_core::debug_log::write_line("ShareX NSH started");
     let mut app = start_wide();
 
-    // About dialog: Team + Links sections + Close.
+    // About dialog: Team + Links sections + Escape dismissal.
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_About))).unwrap();
     app.wait_for(tr(m::AboutWindow_Team)).unwrap();
     app.wait_for(tr(m::AboutWindow_Links)).unwrap();
     app.wait_for(tr(m::AboutWindow_Donate)).unwrap();
-    app.press(&format!("role:button[{}]", tr(sharex_l10n::helpers::OutputBoxWindow_Close))).unwrap();
+    app.wait_for("text:https://getsharex.com").unwrap();
+    app.press_window_close("about").unwrap();
 
     // Debug flyout -> Debug log window + Upload confirmation prompt + Cancel.
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Debug))).unwrap();
