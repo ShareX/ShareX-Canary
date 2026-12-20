@@ -38,6 +38,7 @@ pub enum CliAction {
     RunJob(HotkeyType),
     RunWorkflow(String),
     OpenImageEditor(Option<PathBuf>),
+    ImportCustomUploader(PathBuf),
     UploadFile(PathBuf),
     ShowMainWindow,
 }
@@ -57,7 +58,7 @@ pub fn parse_args(args: &[String]) -> (Vec<CliAction>, bool) {
     let mut i = 0;
     while i < args.len() {
         let raw = &args[i];
-        if raw.starts_with('-') || raw.starts_with('/') {
+        if raw.starts_with('-') || (raw.starts_with('/') && !raw[1..].contains('/')) {
             let name = raw.trim_start_matches(['-', '/']);
             let lower = name.to_ascii_lowercase();
             match lower.as_str() {
@@ -82,6 +83,15 @@ pub fn parse_args(args: &[String]) -> (Vec<CliAction>, bool) {
                         actions.push(CliAction::RunWorkflow(target.clone()));
                     }
                 }
+                "customuploader" => {
+                    if let Some(target) = args.get(i + 1) {
+                        i += 1;
+                        let path = PathBuf::from(target);
+                        if crate::store::is_sxcu_path(&path) && path.exists() {
+                            actions.push(CliAction::ImportCustomUploader(path));
+                        }
+                    }
+                }
                 _ => {
                     if let Some(job) = HotkeyType::from_name(name) {
                         actions.push(CliAction::RunJob(job));
@@ -91,7 +101,11 @@ pub fn parse_args(args: &[String]) -> (Vec<CliAction>, bool) {
         } else {
             let path = PathBuf::from(raw);
             if path.exists() {
-                actions.push(CliAction::UploadFile(path));
+                if crate::store::is_sxcu_path(&path) {
+                    actions.push(CliAction::ImportCustomUploader(path));
+                } else {
+                    actions.push(CliAction::UploadFile(path));
+                }
             }
         }
         i += 1;
@@ -126,6 +140,9 @@ pub(crate) fn dispatch_action(store: AppStore, action: CliAction) {
         }
         CliAction::OpenImageEditor(None) => {
             store.run_hotkey_job_with_settings(HotkeyType::ImageEditor, None);
+        }
+        CliAction::ImportCustomUploader(path) => {
+            store.request_import_custom_uploader(&path);
         }
         CliAction::UploadFile(path) => {
             store.upload_files_batch(vec![path], sharex_core::settings::TaskSettings::default());
@@ -221,5 +238,48 @@ mod tests {
         let (actions, silent) = parse_args(&["--region".to_owned()]);
         assert!(!silent);
         assert_eq!(actions, vec![CliAction::RunJob(HotkeyType::RectangleRegion)]);
+    }
+
+    #[test]
+    fn parse_args_routes_sxcu_files_to_custom_uploader_import() {
+        let dir = std::env::temp_dir().join(format!("sharex-cli-sxcu-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let sxcu = dir.join("demo.sxcu");
+        let txt = dir.join("note.txt");
+        std::fs::write(&sxcu, "{}").unwrap();
+        std::fs::write(&txt, "hi").unwrap();
+
+        let (actions, _) = parse_args(&[
+            "-CustomUploader".to_owned(),
+            sxcu.to_string_lossy().into_owned(),
+            sxcu.to_string_lossy().into_owned(),
+            txt.to_string_lossy().into_owned(),
+        ]);
+        assert_eq!(
+            actions,
+            vec![
+                CliAction::ImportCustomUploader(sxcu.clone()),
+                CliAction::ImportCustomUploader(sxcu.clone()),
+                CliAction::UploadFile(txt.clone()),
+            ]
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sxcu_import_label_strips_bidi_and_formats_host() {
+        let mut item = sharex_uploaders::CustomUploaderItem::new();
+        item.name = "MyHost".to_owned();
+        item.request_url = "https://user:pass@upload.\u{202E}example.com/api".to_owned();
+        assert_eq!(
+            crate::store::custom_uploader_import_label(&item),
+            "MyHost (upload.example.com)"
+        );
+        let dest_text = crate::store::custom_uploader_destinations_text(
+            sharex_uploaders::custom::CustomUploaderDestinationType::ImageUploader
+                | sharex_uploaders::custom::CustomUploaderDestinationType::URLShortener,
+        );
+        assert_eq!(dest_text.as_deref(), Some("images/urls"));
     }
 }
