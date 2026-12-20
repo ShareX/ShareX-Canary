@@ -412,9 +412,9 @@ fn tray_capture_menu(store: AppStore) -> Vec<MenuItem> {
         MenuItem::new(tr(m::MainMenuBuilder_LastRegion))
             .on_select(move || store.capture_last_region()),
         MenuItem::new(tr(m::MainMenuBuilder_ScreenRecording))
-            .on_select(move || crate::screen_recording::open_setup_bar(store, false, None)),
+            .on_select(move || crate::screen_recording::start_screen_recording_flow(store, false)),
         MenuItem::new(tr(m::MainMenuBuilder_ScreenRecordingGif))
-            .on_select(move || crate::screen_recording::open_setup_bar(store, true, None)),
+            .on_select(move || crate::screen_recording::start_screen_recording_flow(store, true)),
         MenuItem::new(tr(m::MainMenuBuilder_ScrollingCapture))
             .on_select(move || store.open_tool(crate::tools_views::ActiveTool::ScrollingCapture)),
         MenuItem::new(tr(m::MainMenuBuilder_AutoCapture))

@@ -81,6 +81,40 @@ fn save_qr_image(text: &str, qr_size: u32, path: &Path) -> Result<(), String> {
     }
 }
 
+/// Captures the full desktop and scans it for QR codes, opening the QR Code window with results.
+pub(crate) fn scan_qr_screen(store: AppStore) {
+    let found = if crate::store_settings::headless() {
+        Vec::new()
+    } else {
+        sharex_capture::capture_all()
+            .ok()
+            .map(|s| qr::scan(&s.image))
+            .unwrap_or_default()
+    };
+    store.tools.qr_initial_text.set(Some(found.join("\n\n")));
+    store.open_tool(crate::tools_views::ActiveTool::QrCode);
+    store.status_line.set(format!("{} QR code(s)", found.len()));
+}
+
+/// Lets the user pick a screen region, scans it for QR codes, and opens the QR Code window with results.
+pub(crate) fn scan_qr_region(store: AppStore) {
+    store.start_select_region(move |rect| {
+        let found = if crate::store_settings::headless() {
+            Vec::new()
+        } else {
+            sharex_capture::capture_all()
+                .ok()
+                .and_then(|s| s.crop(rect))
+                .map(|img| qr::scan(&img))
+                .unwrap_or_default()
+        };
+        store.tools.qr_initial_text.set(Some(found.join("\n\n")));
+        store.open_tool(crate::tools_views::ActiveTool::QrCode);
+        store.status_line.set(format!("{} QR code(s)", found.len()));
+    });
+    store.status_line.set(tr(tl::QRCodeWindow_Scan_region).to_owned());
+}
+
 pub(crate) fn qr_code_window(store: AppStore) -> impl IntoElement {
     let t = store.theme;
     let tools = store.tools;
@@ -158,8 +192,22 @@ pub(crate) fn qr_code_window(store: AppStore) -> impl IntoElement {
                     ActionVariant::Secondary,
                     idle,
                     move || {
-                        store.open_region_capture();
+                        scanning.set(true);
                         status.set(tr(tl::QRCodeWindow_Scan_region).to_owned());
+                        store.start_select_region(move |rect| {
+                            let found = if crate::store_settings::headless() {
+                                Vec::new()
+                            } else {
+                                sharex_capture::capture_all()
+                                    .ok()
+                                    .and_then(|s| s.crop(rect))
+                                    .map(|img| qr::scan(&img))
+                                    .unwrap_or_default()
+                            };
+                            content.set(found.join("\n\n"));
+                            status.set(format!("{} QR code(s)", found.len()));
+                            scanning.set(false);
+                        });
                     },
                 ))
                 .child(tool_btn(

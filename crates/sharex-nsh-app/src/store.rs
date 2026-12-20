@@ -650,7 +650,7 @@ impl AppStore {
             HotkeyType::PinToScreenFromClipboard => {
                 crate::flow_quick_actions::pin_from_clipboard(*self);
             }
-            HotkeyType::PinToScreenFromFile => crate::flow_quick_actions::open_pin_startup(*self),
+            HotkeyType::PinToScreenFromFile => crate::flow_quick_actions::pin_from_file_dialog(*self),
             HotkeyType::PinToScreenCloseAll => {
                 self.quick.pin_open.set(false);
                 self.quick.pin_slot.set(None);
@@ -688,6 +688,35 @@ impl AppStore {
                     });
                 }
             }
+            HotkeyType::ActiveWindowBorderless => {
+                if crate::store_settings::headless() {
+                    self.status_line.set("Toggled active window borderless".to_owned());
+                } else {
+                    use sharex_tools::borderless_window as bw;
+                    if let Some(backend) = bw::backend() {
+                        let h = bw::foreground_window();
+                        if h > 0 {
+                            let exclude_taskbar = resolved.tools().borderless_window_settings.exclude_taskbar_area;
+                            match bw::manager().toggle(backend, h, exclude_taskbar) {
+                                Ok(_) => {
+                                    crate::sound_service::play(
+                                        sharex_core::NotificationSound::ActionCompleted,
+                                        &resolved,
+                                    );
+                                    self.status_line.set("Toggled active window borderless".to_owned());
+                                }
+                                Err(e) => {
+                                    self.status_line.set(format!("Borderless window failed: {e}"));
+                                }
+                            }
+                        } else {
+                            self.status_line.set("No active window found".to_owned());
+                        }
+                    } else {
+                        self.status_line.set("Borderless window is not available on this platform".to_owned());
+                    }
+                }
+            }
             HotkeyType::ImageEditor => {
                 self.editing_task.with(|cell| *cell.borrow_mut() = Some(resolved));
                 self.open_editor_start_screen();
@@ -697,6 +726,8 @@ impl AppStore {
                 self.open_editor_beautifier(None);
             }
             HotkeyType::PhotoEditor => self.open_photo_editor(),
+            HotkeyType::PixelEditor => {}
+            HotkeyType::ImageViewer => self.open_tool(ActiveTool::ImageViewer),
             HotkeyType::ColorPicker => self.open_tool(ActiveTool::ColorPicker),
             HotkeyType::BackgroundRemover => self.open_tool(ActiveTool::BackgroundRemover),
             HotkeyType::ImageEffects => self.open_tool(ActiveTool::ImageEffects),
@@ -710,8 +741,11 @@ impl AppStore {
             HotkeyType::IconConverter => self.open_tool(ActiveTool::IconConverter),
             HotkeyType::OCR => self.open_tool(ActiveTool::Ocr),
             HotkeyType::QRCode => self.open_tool(ActiveTool::QrCode),
+            HotkeyType::QRCodeDecodeFromScreen => crate::tool_qr_code::scan_qr_screen(*self),
+            HotkeyType::QRCodeScanRegion => crate::tool_qr_code::scan_qr_region(*self),
             HotkeyType::HashCheck => self.open_tool(ActiveTool::HashChecker),
             HotkeyType::Metadata => self.open_tool(ActiveTool::MetadataViewer),
+            HotkeyType::StripMetadata => self.strip_metadata_dialog_with_task(resolved),
             HotkeyType::IndexFolder => self.open_tool(ActiveTool::DirectoryIndexer),
             HotkeyType::ClipboardViewer => self.open_tool(ActiveTool::ClipboardViewer),
             HotkeyType::InspectWindow => self.open_tool(ActiveTool::InspectWindow),
@@ -723,23 +757,84 @@ impl AppStore {
             HotkeyType::VideoConverter => self.open_tool(ActiveTool::VideoConverter),
             HotkeyType::VideoThumbnailer => self.open_tool(ActiveTool::VideoThumbnailer),
             HotkeyType::VideoTrimmer => self.open_tool(ActiveTool::VideoTrimmer),
-            HotkeyType::AutoCapture | HotkeyType::StartAutoCapture | HotkeyType::StopAutoCapture => {
-                self.open_tool(ActiveTool::AutoCapture)
+            HotkeyType::AutoCapture => self.open_tool(ActiveTool::AutoCapture),
+            HotkeyType::StartAutoCapture => {
+                self.tools.auto_capture_autostart.set(true);
+                if crate::store_settings::headless() {
+                    self.tools.auto_capture_running.set(true);
+                }
+                self.open_tool(ActiveTool::AutoCapture);
+                self.status_line.set(tr(m::AutoCaptureWindow_Start).to_owned());
+            }
+            HotkeyType::StopAutoCapture => {
+                self.tools.auto_capture_autostart.set(false);
+                self.tools.auto_capture_running.set(false);
+                self.status_line.set(tr(m::AutoCaptureWindow_Ready).to_owned());
             }
             HotkeyType::ScrollingCapture => self.open_tool(ActiveTool::ScrollingCapture),
-            HotkeyType::ScreenRecorder
-            | HotkeyType::ScreenRecorderActiveWindow => {
-                crate::screen_recording::start_screen_recording_flow(*self, false, true);
+            HotkeyType::ScreenRecorder => {
+                crate::screen_recording::start_screen_recording_with_task(
+                    *self,
+                    sharex_core::enums::ScreenRecordOutput::FFmpeg,
+                    sharex_core::enums::ScreenRecordStartMethod::Region,
+                    resolved,
+                );
             }
-            HotkeyType::ScreenRecorderCustomRegion | HotkeyType::StartScreenRecorder => {
-                crate::screen_recording::start_screen_recording_flow(*self, false, false);
+            HotkeyType::ScreenRecorderActiveWindow => {
+                crate::screen_recording::start_screen_recording_with_task(
+                    *self,
+                    sharex_core::enums::ScreenRecordOutput::FFmpeg,
+                    sharex_core::enums::ScreenRecordStartMethod::ActiveWindow,
+                    resolved,
+                );
             }
-            HotkeyType::ScreenRecorderGIF
-            | HotkeyType::ScreenRecorderGIFActiveWindow => {
-                crate::screen_recording::start_screen_recording_flow(*self, true, true);
+            HotkeyType::ScreenRecorderCustomRegion => {
+                crate::screen_recording::start_screen_recording_with_task(
+                    *self,
+                    sharex_core::enums::ScreenRecordOutput::FFmpeg,
+                    sharex_core::enums::ScreenRecordStartMethod::CustomRegion,
+                    resolved,
+                );
             }
-            HotkeyType::ScreenRecorderGIFCustomRegion | HotkeyType::StartScreenRecorderGIF => {
-                crate::screen_recording::start_screen_recording_flow(*self, true, false);
+            HotkeyType::StartScreenRecorder => {
+                crate::screen_recording::start_screen_recording_with_task(
+                    *self,
+                    sharex_core::enums::ScreenRecordOutput::FFmpeg,
+                    sharex_core::enums::ScreenRecordStartMethod::LastRegion,
+                    resolved,
+                );
+            }
+            HotkeyType::ScreenRecorderGIF => {
+                crate::screen_recording::start_screen_recording_with_task(
+                    *self,
+                    sharex_core::enums::ScreenRecordOutput::GIF,
+                    sharex_core::enums::ScreenRecordStartMethod::Region,
+                    resolved,
+                );
+            }
+            HotkeyType::ScreenRecorderGIFActiveWindow => {
+                crate::screen_recording::start_screen_recording_with_task(
+                    *self,
+                    sharex_core::enums::ScreenRecordOutput::GIF,
+                    sharex_core::enums::ScreenRecordStartMethod::ActiveWindow,
+                    resolved,
+                );
+            }
+            HotkeyType::ScreenRecorderGIFCustomRegion => {
+                crate::screen_recording::start_screen_recording_with_task(
+                    *self,
+                    sharex_core::enums::ScreenRecordOutput::GIF,
+                    sharex_core::enums::ScreenRecordStartMethod::CustomRegion,
+                    resolved,
+                );
+            }
+            HotkeyType::StartScreenRecorderGIF => {
+                crate::screen_recording::start_screen_recording_with_task(
+                    *self,
+                    sharex_core::enums::ScreenRecordOutput::GIF,
+                    sharex_core::enums::ScreenRecordStartMethod::LastRegion,
+                    resolved,
+                );
             }
             HotkeyType::StopScreenRecording => {
                 crate::screen_recording::stop_active_recording(*self);
@@ -752,7 +847,8 @@ impl AppStore {
             HotkeyType::AbortScreenRecording => {
                 crate::screen_recording::abort_active_recording(*self, false);
             }
-            HotkeyType::Ruler | HotkeyType::ClassicRuler => self.open_tool(ActiveTool::Ruler),
+            HotkeyType::Ruler => self.open_tool(ActiveTool::Ruler),
+            HotkeyType::ClassicRuler => self.open_classic_ruler_with_task(resolved),
             HotkeyType::MouseHighlighter => self.open_tool(ActiveTool::MouseHighlighter),
             HotkeyType::ScreenColorPicker => self.open_tool(ActiveTool::ScreenColorPicker),
             HotkeyType::DisableHotkeys => self.toggle_disable_hotkeys_with(&resolved.general()),
@@ -773,6 +869,14 @@ impl AppStore {
                 self.history_image_mode.set(true);
                 self.open_view(MainView::History);
             }
+            HotkeyType::ToggleTrayMenu => {
+                if !crate::store_settings::headless() {
+                    let items = crate::desktop_integration::build_tray_menu(*self);
+                    let _ = desktop::popup_menu(items);
+                }
+                self.status_line
+                    .set(sharex_core::text::hotkey_type_description(HotkeyType::ToggleTrayMenu).to_owned());
+            }
             HotkeyType::ExitShareX => {
                 if !crate::store_settings::headless() {
                     desktop::quit();
@@ -780,13 +884,60 @@ impl AppStore {
                     self.status_line.set(tr(m::MainMenuBuilder_Exit).to_owned());
                 }
             }
-            other => {
-                self.status_line.set(format!(
-                    "{}: not available yet in this version",
-                    sharex_core::text::hotkey_type_description(other)
-                ));
-            }
         }
+    }
+
+    /// `TaskHelpers.OpenClassicRuler`: opens the frozen-screen region overlay with ruler ticks and
+    /// measurement telemetry, copying the measured rectangle text when confirmed.
+    pub fn open_classic_ruler_with_task(&self, task: TaskSettings) {
+        let store = *self;
+        self.start_select_region(move |rect| {
+            let text = sharex_nsh_region::selection::ruler_text(rect);
+            if !crate::store_settings::headless()
+                && let Ok(mut cb) = arboard::Clipboard::new()
+            {
+                let _ = cb.set_text(text.clone());
+            }
+            crate::sound_service::play(
+                sharex_core::NotificationSound::ActionCompleted,
+                &task,
+            );
+            store.status_line.set(text.replace('\n', " · "));
+        });
+        self.status_line
+            .set(sharex_core::text::hotkey_type_description(HotkeyType::ClassicRuler).to_owned());
+    }
+
+    /// `TaskHelpers.StripMetadata`: prompts for a file and strips its metadata.
+    pub fn strip_metadata_dialog_with_task(&self, task: TaskSettings) {
+        if crate::store_settings::headless() {
+            self.status_line
+                .set(sharex_core::text::hotkey_type_description(HotkeyType::StripMetadata).to_owned());
+            return;
+        }
+        let store = *self;
+        let picked = pick_paths(
+            nsh_core::file_dialog::OpenDialog::files()
+                .title(sharex_core::text::hotkey_type_description(HotkeyType::StripMetadata)),
+        );
+        spawn(async move {
+            if let Ok(Some(paths)) = picked.await
+                && let Some(path) = paths.into_iter().next()
+            {
+                match sharex_tools::metadata::strip(&path) {
+                    Ok(()) => {
+                        crate::sound_service::play(
+                            sharex_core::NotificationSound::ActionCompleted,
+                            &task,
+                        );
+                        store.status_line.set(format!("Stripped metadata: {}", path.display()));
+                    }
+                    Err(e) => {
+                        store.status_line.set(format!("Strip metadata failed: {e}"));
+                    }
+                }
+            }
+        });
     }
 
     pub fn toggle_disable_hotkeys(&self) {
@@ -2622,8 +2773,13 @@ impl AppStore {
             .with(|b| b.as_ref().map(|bg| bg.scale).unwrap_or(1.0));
         let rect = sel.to_pixel_rect(scale);
         if let Some(cb) = self.region_select_callback.with(|c| c.borrow_mut().take()) {
+            // The overlay starts at the screenshot's top left. Selection consumers
+            // use desktop coordinates, which may start left of or above (0, 0).
+            let desktop_rect = self.pending_screenshot.with(|slot| {
+                slot.as_ref().map_or(rect, |shot| rect.offset(shot.origin.0, shot.origin.1))
+            });
             self.pending_screenshot.replace(None);
-            cb(rect);
+            cb(desktop_rect);
             return;
         }
         self.last_region.with(|slot| *slot.borrow_mut() = Some(rect));
@@ -3900,5 +4056,108 @@ mod tests {
         assert_eq!(got[1], ((191, 73), [210, 80, 40, 255]));
         assert_eq!(got[2], ((64, 48), [15, 200, 90, 255]));
         assert_eq!(got[3], ((64, 48), [15, 200, 90, 255]));
+    }
+
+    #[test]
+    fn avalonia_parity_hotkey_jobs_route_correctly() {
+        use std::sync::Mutex;
+
+        static CHECKS: Mutex<Vec<(&'static str, bool)>> = Mutex::new(Vec::new());
+
+        #[component]
+        fn HotkeyParityProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let mut out = Vec::new();
+
+            // 1. ImageViewer opens the dedicated Image Viewer tool window.
+            store.run_hotkey_job_with_settings(HotkeyType::ImageViewer, None);
+            out.push(("image_viewer_open", store.tools.image_viewer_open.get_untracked()));
+
+            // 2. QRCodeDecodeFromScreen opens QR Code window without "not available yet".
+            store.run_hotkey_job_with_settings(HotkeyType::QRCodeDecodeFromScreen, None);
+            out.push(("qr_screen_open", store.tools.qr_code_open.get_untracked()));
+            out.push((
+                "qr_screen_status_ok",
+                !store.status_line.get_untracked().contains("not available yet"),
+            ));
+
+            // 3. QRCodeScanRegion enters region selection overlay.
+            store.region_open.set(false);
+            store.run_hotkey_job_with_settings(HotkeyType::QRCodeScanRegion, None);
+            out.push(("qr_region_select_open", store.region_open.get_untracked()));
+            store.region_open.set(false);
+
+            // 4. ClassicRuler enters frozen-screen region overlay, not the floating Ruler tool.
+            store.tools.ruler_open.set(false);
+            store.run_hotkey_job_with_settings(HotkeyType::ClassicRuler, None);
+            out.push(("classic_ruler_overlay_open", store.region_open.get_untracked()));
+            out.push(("classic_ruler_not_floating_tool", !store.tools.ruler_open.get_untracked()));
+            store.region_open.set(false);
+
+            // 5. StartAutoCapture starts running; StopAutoCapture stops it.
+            store.run_hotkey_job_with_settings(HotkeyType::StartAutoCapture, None);
+            out.push(("auto_capture_started", store.tools.auto_capture_running.get_untracked()));
+            store.run_hotkey_job_with_settings(HotkeyType::StopAutoCapture, None);
+            out.push(("auto_capture_stopped", !store.tools.auto_capture_running.get_untracked()));
+
+            // 6. A missing active window must not record the configured custom region.
+            let mut rec_task = TaskSettings::for_job(HotkeyType::ScreenRecorderActiveWindow);
+            rec_task.override_screenshots_folder = true;
+            rec_task.screenshots_folder = "/tmp/workflow-rec-out".to_owned();
+            rec_task.use_default_capture_settings = false;
+            let mut cap = TaskSettingsCapture::default();
+            cap.screen_record_show_bar = true;
+            cap.capture_custom_region = sharex_core::drawing::DRect { x: 10, y: 20, width: 640, height: 480 };
+            rec_task.capture_settings = Some(cap);
+            store.run_hotkey_job_with_settings(HotkeyType::ScreenRecorderActiveWindow, Some(rec_task.clone()));
+            out.push(("rec_active_window_no_region_picker", !store.region_open.get_untracked()));
+            out.push(("rec_missing_window_cancelled", !store.screen_record_setup.get_untracked().open));
+
+            // 7. Custom recording preserves both workflow settings and the requested region.
+            store.run_hotkey_job_with_settings(HotkeyType::ScreenRecorderCustomRegion, Some(rec_task));
+            out.push((
+                "rec_workflow_task_preserved",
+                store
+                    .screen_record_setup
+                    .get_untracked()
+                    .task
+                    .as_ref()
+                    .is_some_and(|t| t.screenshots_folder == "/tmp/workflow-rec-out"),
+            ));
+
+            let custom_setup = store.screen_record_setup.get_untracked();
+            out.push((
+                "rec_custom_region_applied",
+                custom_setup.region.width == 640 && custom_setup.region.height == 480,
+            ));
+
+            // 8. StripMetadata, ActiveWindowBorderless, ToggleTrayMenu, PinToScreenFromFile do not report "not available yet".
+            for (name, job) in [
+                ("strip_metadata", HotkeyType::StripMetadata),
+                ("active_window_borderless", HotkeyType::ActiveWindowBorderless),
+                ("toggle_tray_menu", HotkeyType::ToggleTrayMenu),
+                ("pin_from_file", HotkeyType::PinToScreenFromFile),
+            ] {
+                store.status_line.set(String::new());
+                store.run_hotkey_job_with_settings(job, None);
+                let s = store.status_line.get_untracked();
+                out.push((name, !s.is_empty() && !s.contains("not available yet")));
+            }
+
+            *CHECKS.lock().unwrap() = out;
+            text("hotkey-parity-probe-ready")
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<HotkeyParityProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("hotkey-parity-probe-ready").unwrap();
+        drop(app);
+
+        for (label, ok) in CHECKS.lock().unwrap().iter() {
+            assert!(*ok, "hotkey parity check failed: {label}");
+        }
     }
 }

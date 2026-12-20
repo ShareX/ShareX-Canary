@@ -533,7 +533,7 @@ fn capture_flyout(store: AppStore) -> impl IntoElement {
             i::SCREEN_RECORDING,
             None,
             true,
-            move || crate::screen_recording::open_setup_bar(store, false, None),
+            move || crate::screen_recording::start_screen_recording_flow(store, false),
         ))
         .child(flyout_action(
             t,
@@ -541,7 +541,7 @@ fn capture_flyout(store: AppStore) -> impl IntoElement {
             i::FILM,
             None,
             true,
-            move || crate::screen_recording::open_setup_bar(store, true, None),
+            move || crate::screen_recording::start_screen_recording_flow(store, true),
         ))
         .child(flyout_action(
             t,

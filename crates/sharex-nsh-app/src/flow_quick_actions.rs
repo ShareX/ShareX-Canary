@@ -1599,6 +1599,28 @@ pub fn pin_from_clipboard(store: AppStore) {
     store.status_line.set(msg);
 }
 
+pub fn pin_from_file_dialog(store: AppStore) {
+    store.active_flyout.set(None);
+    if headless() {
+        let msg = tr(t_l10n::PinToScreenStartupViewModel_No_image_selected).to_owned();
+        store.quick.pin_startup_status.set(msg.clone());
+        store.status_line.set(msg);
+        return;
+    }
+    let picked = pick_paths(
+        OpenDialog::files()
+            .filter(pin_image_filter())
+            .title(tr(t_l10n::PinToScreenStartupWindow_Select_image)),
+    );
+    spawn(async move {
+        if let Ok(Some(paths)) = picked.await
+            && let Some(p) = paths.into_iter().next()
+        {
+            pin_file(store, &p);
+        }
+    });
+}
+
 pub fn open_pin_startup(store: AppStore) {
     store.active_flyout.set(None);
     store.quick.pin_startup_status.set(String::new());

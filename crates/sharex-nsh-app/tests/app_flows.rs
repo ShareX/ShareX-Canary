@@ -35,7 +35,7 @@ fn toggles_theme_and_opens_settings_and_about_preview() {
     app.press("role:button[About...]").unwrap();
     app.wait_for("Preview restart effect").unwrap();
     app.press("role:button[Preview restart effect]").unwrap();
-    app.wait_for("Dismiss Preview").unwrap();
+    app.wait_for("id:update-beam-overlay").unwrap();
 }
 
 #[test]
@@ -1410,9 +1410,11 @@ fn screen_recording_and_deferred_controls_flow() {
 
     let mut app = start_wide();
 
-    // 1. Open Capture -> Screen recording... setup bar (Cancel button visible, no stray Off label).
+    // 1. Open Capture -> Screen recording... select a region and open the setup bar (Cancel button visible, no stray Off label).
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Capture))).unwrap();
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_ScreenRecording))).unwrap();
+    app.wait_for(tr(sc::RegionCaptureWindow_RectangleRegion)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Fullscreen))).unwrap();
     app.wait_for(&format!("role:button[{}]", tr(m::TaskSettingsWindow_Cancel))).unwrap();
     assert!(!app.shows(tr(m::ScreenRecorderBar_Off)));
 
