@@ -181,8 +181,10 @@ pub fn toast_overlay(
                 .left_0()
                 .right_0()
                 .items_center()
+                .pointer_events(nsh_core::PointerEvents::BoxNone)
                 .child(
                     button()
+                        .test_id("toast-overlay")
                         .on_press(move || toast.set(None))
                         .px_4()
                         .py_2()
@@ -463,8 +465,10 @@ pub fn crop_confirm_bar(
                 .left_0()
                 .right_0()
                 .items_center()
+                .pointer_events(nsh_core::PointerEvents::BoxNone)
                 .child(
                     card(t)
+                        .test_id("crop-confirm-bar")
                         .p_2()
                         .gap_2()
                         .bg(move || t.bg_toolbar())
@@ -489,15 +493,18 @@ pub fn crop_confirm_bar(
 }
 
 /// Inline text editing bar when creating or editing a `Text` or `SpeechBalloon` annotation.
+/// Mounts one auto-focused `input` per text edit and tracks a live `draft` signal so typing
+/// updates only the active text preview layer without rebuilding the window or dropping focus.
 pub fn inline_text_editor(
     t: ShareXTheme,
-    editing: impl Fn() -> Option<String> + Copy + 'static,
+    open: impl Fn() -> bool + Copy + 'static,
+    draft: Signal<String>,
     on_change: impl Fn(&str) + Copy + 'static,
     on_commit: impl Fn(&str) + Copy + 'static,
     on_cancel: impl Fn() + Copy + 'static,
 ) -> impl IntoElement {
     when(
-        move || editing().is_some(),
+        open,
         move || {
             view()
                 .absolute()
@@ -505,8 +512,10 @@ pub fn inline_text_editor(
                 .left_0()
                 .right_0()
                 .items_center()
+                .pointer_events(nsh_core::PointerEvents::BoxNone)
                 .child(
                     card(t)
+                        .test_id("inline-text-editor")
                         .w(px(420.0))
                         .p_2()
                         .gap_2()
@@ -515,9 +524,17 @@ pub fn inline_text_editor(
                         .items_center()
                         .child(
                             input()
-                                .value(move || editing().unwrap_or_default())
-                                .on_change(on_change)
-                                .on_submit(on_commit)
+                                .test_id("inline-text-input")
+                                .auto_focus(true)
+                                .value(move || draft.get())
+                                .on_change(move |txt: &str| {
+                                    draft.set(txt.to_owned());
+                                    on_change(txt);
+                                })
+                                .on_submit(move |txt: &str| {
+                                    draft.set(txt.to_owned());
+                                    on_commit(txt);
+                                })
                                 .placeholder(tr(s::ToolbarCustomizationItemViewModel_Text))
                                 .flex_1()
                                 .h(px(34.0))
@@ -534,7 +551,7 @@ pub fn inline_text_editor(
                             tr(s::NewImageDialogView_OK),
                             ActionVariant::Primary,
                             move || {
-                                let txt = editing().unwrap_or_default();
+                                let txt = draft.get_untracked();
                                 on_commit(&txt);
                             },
                         ))

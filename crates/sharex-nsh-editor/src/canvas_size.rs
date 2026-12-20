@@ -53,8 +53,10 @@ pub fn canvas_size_panel(
                 .left_0()
                 .right_0()
                 .items_center()
+                .pointer_events(nsh_core::PointerEvents::BoxNone)
                 .child(
                     card(t)
+                        .test_id("canvas-size-panel")
                         .p_2()
                         .gap_2()
                         .bg(move || t.bg_toolbar())

@@ -25,6 +25,7 @@ use sharex_annotate::options::{EditorOptions, ToolbarItemOptions};
 use sharex_capture::PixelRect;
 use sharex_icons::image_editor as ie;
 use sharex_l10n::{main as m, screen_capture as sc, tr, ui as u};
+use sharex_nsh_editor::annotation_layers::{AnnotationLayers, EffectTextures, LayerTarget};
 use sharex_nsh_editor::toolbar::{Popup, ToolbarMetrics, main_toolbar, options_toolbar};
 use sharex_nsh_editor::toolbar_items::{HostItem, ItemKind, ToolbarLayout};
 use sharex_nsh_ui::{ActionVariant, ShareXTheme, action_button};
@@ -278,6 +279,8 @@ impl RegionBackdrop {
 struct AnnotState {
     editor: AnnotEditor,
     renderer: Renderer,
+    layers: AnnotationLayers,
+    effect_textures: EffectTextures,
     active_host: Option<&'static str>,
 }
 
@@ -288,6 +291,8 @@ impl Default for AnnotState {
         Self {
             editor,
             renderer: Renderer::default(),
+            layers: AnnotationLayers::default(),
+            effect_textures: EffectTextures::default(),
             active_host: Some(RECTANGLE_REGION_ITEM_ID),
         }
     }
@@ -612,7 +617,7 @@ pub fn region_overlay_window_with_options(
     let layout_ver = signal(0u64);
     let popup = signal(Option::<Popup>::None);
     let layout_sig = signal(region_toolbar_layout(&[], true));
-    let rendered_annot = signal(Option::<(ImageSrc, u32, u32)>::None);
+    let annot_ver = signal(0u64);
     let init_flag = signal(false);
 
     let sync_open = move || {
@@ -647,6 +652,8 @@ pub fn region_overlay_window_with_options(
                 let mut guard = cell.borrow_mut();
                 if let Some(st) = guard.as_mut() {
                     st.editor = AnnotEditor::new(base, opts.editor_options.clone());
+                    st.layers.clear_all();
+                    st.effect_textures.clear();
                     st.active_host = Some(RECTANGLE_REGION_ITEM_ID);
                 }
             });
@@ -663,27 +670,21 @@ pub fn region_overlay_window_with_options(
             popup.set(None);
             regions_sig.set(Vec::new());
             freehand_pts.set(Vec::new());
-            rendered_annot.set(None);
+            annot_ver.update(|v| *v += 1);
         } else if !is_open && init_flag.get_untracked() {
             init_flag.set(false);
         }
     };
 
     let apply_changes = move |ch: Changes| {
-        if ch.image || ch.content {
-            let next_src = annot_store.with(|cell| {
+        if ch.any() {
+            annot_store.with(|cell| {
                 let mut guard = cell.borrow_mut();
-                let st_mut = guard.as_mut()?;
-                if st_mut.editor.document.annotations.is_empty() {
-                    return None;
+                if let Some(st_mut) = guard.as_mut() {
+                    let _ = apply_annot_changes(st_mut, ch);
                 }
-                let img = st_mut
-                    .renderer
-                    .flatten(&st_mut.editor.document, &|a| st_mut.editor.step_radius(a));
-                let (w, h) = (img.width(), img.height());
-                Some((ImageSrc::rgba(w, h, img.into_raw()), w, h))
             });
-            rendered_annot.set(next_src);
+            annot_ver.update(|v| *v += 1);
         }
         editor_ver.update(|v| *v += 1);
     };
@@ -1432,11 +1433,28 @@ pub fn region_overlay_window_with_options(
                                         Some(mon_src_bounds),
                                         full,
                                     );
-                                    if let Some((annot_src, _, _)) = rendered_annot.get() {
-                                        painter = painter.draw_image_part_src(
-                                            &annot_src,
-                                            Some(mon_src_bounds),
-                                            full,
+                                    let _ = annot_ver.get();
+                                    let annot_frame = annot_store.with(|cell| {
+                                        cell.borrow().as_ref().map(|st| st.layers.frame())
+                                    });
+                                    if let Some(frame) = annot_frame
+                                        && frame.has_annotations()
+                                    {
+                                        let mon_scale = (mon_src.width as f32 / vw.max(1.0)).max(0.001);
+                                        let mon_target = LayerTarget {
+                                            width: bg.pixel_width,
+                                            height: bg.pixel_height,
+                                            view: sharex_render::View::identity(),
+                                            origin: (
+                                                -(mon_src.x as f32) / mon_scale,
+                                                -(mon_src.y as f32) / mon_scale,
+                                            ),
+                                            scale: mon_scale,
+                                        };
+                                        painter = frame.paint_annotations_over(
+                                            painter,
+                                            &mon_target,
+                                            &bg.image,
                                         );
                                     }
                                 } else {
@@ -1596,6 +1614,28 @@ pub fn region_overlay_window(
         on_confirm,
         on_cancel,
     )
+}
+
+fn apply_annot_changes(st_mut: &mut AnnotState, ch: Changes) -> bool {
+    if !ch.any() {
+        return false;
+    }
+    if st_mut.editor.document.annotations.is_empty() {
+        st_mut.layers.clear();
+        return true;
+    }
+    let (w, h) = (
+        st_mut.editor.document.width(),
+        st_mut.editor.document.height(),
+    );
+    let target = LayerTarget::for_image(w, h, 1.0);
+    let _ = st_mut.layers.update(
+        &mut st_mut.renderer,
+        &st_mut.editor,
+        &mut st_mut.effect_textures,
+        &target,
+    );
+    true
 }
 
 #[cfg(test)]
@@ -1915,5 +1955,39 @@ mod tests {
             surface_local_to_virtual(s1.logical_origin, s1.virtual_size, s1.logical_size, (100.0, 50.0)),
             (100.0, 50.0)
         );
+    }
+
+    #[test]
+    fn selection_only_release_and_escape_update_region_layers() {
+        let mut st = AnnotState::default();
+        let bg = RgbaImage::from_pixel(200, 150, image::Rgba([40, 80, 120, 255]));
+        st.editor.document = sharex_annotate::Document::new(bg);
+        st.editor.set_tool(EditorTool::Rectangle);
+        let mods = sharex_annotate::Modifiers::default();
+
+        // Draw and keep active: layers split while interacting.
+        st.editor.press(AnnotPoint::new(20.0, 20.0), mods);
+        let ch_drag = st.editor.drag(AnnotPoint::new(100.0, 90.0), mods);
+        assert!(apply_annot_changes(&mut st, ch_drag));
+        assert!(st.layers.is_split());
+
+        // Release returns Changes::SELECTION; must still collapse layers to rest.
+        let ch_rel = st.editor.release(AnnotPoint::new(100.0, 90.0), mods);
+        assert!(ch_rel.selection && !ch_rel.image, "unexpected release changes: {ch_rel:?}");
+        assert!(apply_annot_changes(&mut st, ch_rel));
+        assert!(!st.layers.is_split());
+
+        // Draw a second shape and press Escape: must clear the ghost shape and collapse layers.
+        st.editor.press(AnnotPoint::new(120.0, 20.0), mods);
+        let ch_drag2 = st.editor.drag(AnnotPoint::new(180.0, 80.0), mods);
+        assert!(apply_annot_changes(&mut st, ch_drag2));
+        assert!(st.layers.is_split());
+        assert_eq!(st.editor.document.annotations.len(), 2);
+
+        let (handled, ch_esc) = st.editor.escape();
+        assert!(handled && ch_esc.selection && !ch_esc.image, "unexpected escape changes: {ch_esc:?}");
+        assert!(apply_annot_changes(&mut st, ch_esc));
+        assert!(!st.layers.is_split());
+        assert_eq!(st.editor.document.annotations.len(), 1);
     }
 }
