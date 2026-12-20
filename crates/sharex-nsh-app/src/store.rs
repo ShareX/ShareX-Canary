@@ -2232,6 +2232,7 @@ impl AppStore {
             })
             .unwrap_or_else(|| Arc::new(std::sync::atomic::AtomicBool::new(false)));
         let interaction = self.uploader_interaction();
+        let task_for_route = task.clone();
         let job = blocking(move || -> anyhow::Result<sharex_uploaders::UploadResult> {
             let mut encoded = Vec::new();
             image::DynamicImage::ImageRgba8(img).write_to(
@@ -2242,10 +2243,11 @@ impl AppStore {
                 cancel: cancel_flag,
                 ..Default::default()
             };
-            let res = sharex_uploaders::upload(
+            let res = crate::uploaders_views::upload_routed(
                 &job,
                 &cfg,
                 &dests,
+                Some(&task_for_route),
                 sharex_uploaders::DataKind::Image,
                 Arc::from(encoded),
                 &file_name,
@@ -3030,16 +3032,18 @@ impl AppStore {
         let cfg = crate::uploaders_views::load_uploaders_config();
         let dests = Self::destinations_from_task(&task);
         let interaction = self.uploader_interaction();
+        let task_for_route = task.clone();
         let job = blocking(move || -> anyhow::Result<sharex_uploaders::UploadResult> {
             let bytes = std::fs::read(&path)?;
             let job = sharex_uploaders::Job {
                 cancel: cancel_flag,
                 ..Default::default()
             };
-            Ok(sharex_uploaders::upload(
+            Ok(crate::uploaders_views::upload_routed(
                 &job,
                 &cfg,
                 &dests,
+                Some(&task_for_route),
                 data_kind,
                 Arc::from(bytes),
                 &file_name,
@@ -3144,15 +3148,17 @@ impl AppStore {
         let dests = Self::destinations_from_task(&task);
         let bytes: Arc<[u8]> = Arc::from(text_value.into_bytes());
         let interaction = self.uploader_interaction();
+        let task_for_route = task.clone();
         let job = blocking(move || {
             let job = sharex_uploaders::Job {
                 cancel: cancel_flag,
                 ..Default::default()
             };
-            sharex_uploaders::upload(
+            crate::uploaders_views::upload_routed(
                 &job,
                 &cfg,
                 &dests,
+                Some(&task_for_route),
                 sharex_uploaders::DataKind::Text,
                 bytes,
                 "TextUpload.txt",
@@ -3582,12 +3588,14 @@ impl AppStore {
             let store = *self;
             let bytes: Arc<[u8]> = Arc::from(txt.into_bytes());
             let interaction = self.uploader_interaction();
+            let task_for_route = task.clone();
             let job = blocking(move || {
                 let job = sharex_uploaders::Job::default();
-                sharex_uploaders::upload(
+                crate::uploaders_views::upload_routed(
                     &job,
                     &cfg,
                     &dests,
+                    Some(&task_for_route),
                     sharex_uploaders::DataKind::Text,
                     bytes,
                     "clipboard.txt",
@@ -3615,6 +3623,7 @@ impl AppStore {
         {
             let store = *self;
             let interaction = self.uploader_interaction();
+            let task_for_route = task.clone();
             let job = blocking(move || -> anyhow::Result<sharex_uploaders::UploadResult> {
                 let mut encoded = Vec::new();
                 image::DynamicImage::ImageRgba8(rgba).write_to(
@@ -3622,10 +3631,11 @@ impl AppStore {
                     image::ImageFormat::Png,
                 )?;
                 let job = sharex_uploaders::Job::default();
-                Ok(sharex_uploaders::upload(
+                Ok(crate::uploaders_views::upload_routed(
                     &job,
                     &cfg,
                     &dests,
+                    Some(&task_for_route),
                     sharex_uploaders::DataKind::Image,
                     Arc::from(encoded),
                     "clipboard.png",

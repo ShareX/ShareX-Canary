@@ -38,7 +38,7 @@ use crate::{
     },
     destination_ftp_view::{self as ftp_view, FtpTestHook, TestRequest},
     destination_s3_view as s3_view,
-    oauth_listener_window::{OAuthListenerState, oauth_listener_window},
+    oauth_listener_window::OAuthListenerState,
     settings_task::hint_text,
     settings_task::text_box,
     store::{AppStore, MainView},
@@ -84,7 +84,7 @@ pub(crate) fn fill(key: Key, args: &[&str]) -> String {
     out
 }
 
-fn premade_name(ft: PremadeFileType) -> &'static str {
+pub(crate) fn premade_name(ft: PremadeFileType) -> &'static str {
     tr(match ft {
         PremadeFileType::Images => m::DestinationRoutesWindow_FileTypeImages,
         PremadeFileType::Videos => m::DestinationRoutesWindow_FileTypeVideos,
@@ -96,7 +96,7 @@ fn premade_name(ft: PremadeFileType) -> &'static str {
     })
 }
 
-fn file_type_name(table: &FileTypeRouteTable, ft: &FileTypeRef) -> String {
+pub(crate) fn file_type_name(table: &FileTypeRouteTable, ft: &FileTypeRef) -> String {
     match ft {
         FileTypeRef::Premade(pm) => premade_name(*pm).to_string(),
         FileTypeRef::Custom(_) => table.file_type_name(ft),
@@ -119,7 +119,7 @@ pub(crate) fn premade_extension_preview(ft: PremadeFileType) -> String {
     }
 }
 
-fn service_kind(svc: UploaderService) -> &'static str {
+pub(crate) fn service_kind(svc: UploaderService) -> &'static str {
     tr(match svc {
         UploaderService::Image(_) => m::DestinationRoutesWindow_KindImage,
         UploaderService::Text(_) => m::DestinationRoutesWindow_KindText,
@@ -246,7 +246,7 @@ pub(crate) fn explain_filename_summary(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum StatusKind {
+pub(crate) enum StatusKind {
     Info,
     Success,
     Error,
@@ -351,12 +351,12 @@ impl FormEditorState {
 }
 
 #[derive(Clone, Copy)]
-struct RoutesUi {
-    route_store: LocalSlot<Arc<RouteStore>>,
-    table: LocalSlot<FileTypeRouteTable>,
-    uploaders: LocalSlot<UploadersConfig>,
-    status: Signal<(StatusKind, String)>,
-    selected_id: Signal<Option<String>>,
+pub(crate) struct RoutesUi {
+    pub(crate) route_store: LocalSlot<Arc<RouteStore>>,
+    pub(crate) table: LocalSlot<FileTypeRouteTable>,
+    pub(crate) uploaders: LocalSlot<UploadersConfig>,
+    pub(crate) status: Signal<(StatusKind, String)>,
+    pub(crate) selected_id: Signal<Option<String>>,
     json_view: Signal<bool>,
     json_draft: Signal<String>,
     form_state: LocalSlot<Option<FormEditorState>>,
@@ -369,7 +369,7 @@ struct RoutesUi {
     sign_in: LocalSlot<Option<(String, Arc<AtomicBool>)>>,
     pending_code: LocalSlot<Option<(String, PendingSignIn)>>,
     code_draft: Signal<String>,
-    oauth_listener: OAuthListenerState,
+    pub(crate) oauth_listener: OAuthListenerState,
     account_signed_in: Signal<bool>,
     ftp_running: Signal<bool>,
     ftp_result: Signal<Option<(bool, String)>>,
@@ -385,7 +385,7 @@ struct RoutesUi {
 }
 
 impl RoutesUi {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let store = open_route_store();
         let initial_tb = store.snapshot();
         let kinds = build_uploader_kind_options();
@@ -428,16 +428,24 @@ impl RoutesUi {
         ui
     }
 
-    fn refresh_table(&self) {
+    pub(crate) fn refresh_table(&self) {
         let snap = self.route_store.with_untracked(|rs| rs.snapshot());
         self.table.set(snap);
     }
 
-    fn update_routes<R>(&self, f: impl FnOnce(&mut FileTypeRouteTable) -> Result<R, String>) -> Result<R, String> {
+    /// Reloads the route table from the underlying store and reconciles `selected_id`
+    /// so external edits (such as closing the `Edit routes...` modal) stay in sync.
+    pub(crate) fn reload_from_store(&self) {
+        let snap = self.route_store.with_untracked(|rs| rs.snapshot());
+        let next_id = reconcile_selected_instance(&snap, self.selected_id.get_untracked().as_deref());
+        self.load_instance(next_id);
+    }
+
+    pub(crate) fn update_routes<R>(&self, f: impl FnOnce(&mut FileTypeRouteTable) -> Result<R, String>) -> Result<R, String> {
         self.route_store.with_untracked(|rs| rs.update(f))
     }
 
-    fn load_instance(&self, id_opt: Option<String>) {
+    pub(crate) fn load_instance(&self, id_opt: Option<String>) {
         let tb = self.route_store.with_untracked(|rs| rs.snapshot());
         self.table.set(tb.clone());
         self.selected_id.set(id_opt.clone());
@@ -517,6 +525,13 @@ impl RoutesUi {
     }
 }
 
+fn reconcile_selected_instance(tb: &FileTypeRouteTable, current_id: Option<&str>) -> Option<String> {
+    match current_id {
+        Some(id) if tb.instance_by_id(id).is_some() => Some(id.to_owned()),
+        _ => tb.instances.first().map(|i| i.id.clone()),
+    }
+}
+
 fn compatible_replacements(tb: &FileTypeRouteTable, inst_id: &str) -> Vec<instances::DestinationInstance> {
     let referencing: Vec<FileTypeRef> = tb
         .routes
@@ -554,6 +569,7 @@ pub(crate) fn destination_routes_window(
     store: AppStore,
     open: Signal<bool>,
     tab: Signal<usize>,
+    ui: RoutesUi,
 ) -> impl IntoElement {
     app_window()
         .id("destination-routes")
@@ -565,11 +581,25 @@ pub(crate) fn destination_routes_window(
                 open.set(false);
             }
         })
-        .content(move || destination_routes_content(t, store, open, tab))
+        .content(move || destination_routes_content(t, store, open, tab, ui))
 }
 
-fn destination_routes_content(t: ShareXTheme, store: AppStore, open: Signal<bool>, tab: Signal<usize>) -> View {
-    let ui = RoutesUi::new();
+fn destination_routes_content(
+    t: ShareXTheme,
+    store: AppStore,
+    open: Signal<bool>,
+    tab: Signal<usize>,
+    ui: RoutesUi,
+) -> View {
+    let was_open = LocalSlot::new(false);
+    effect(move || {
+        let is_open = open.get();
+        let prev = was_open.get_untracked();
+        was_open.set(is_open);
+        if !prev && is_open {
+            ui.reload_from_store();
+        }
+    });
 
     nsh_core::element::on_key("escape", move |_| {
         open.set(false);
@@ -621,6 +651,7 @@ fn destination_routes_content(t: ShareXTheme, store: AppStore, open: Signal<bool
     );
 
     view()
+        .test_id("destination-routes-content")
         .flex_1()
         .bg(move || t.bg_main())
         .p_4()
@@ -636,7 +667,6 @@ fn destination_routes_content(t: ShareXTheme, store: AppStore, open: Signal<bool
                 .child(when(move || tab.get() == TAB_EXTENSION_ROUTES, move || extensions_tab_view(t, store, ui)))
                 .child(when(move || tab.get() == TAB_MIGRATION, move || migration_tab_view(t, store, tab, ui))),
         )
-        .child(oauth_listener_window(t, ui.oauth_listener))
 }
 
 fn instances_tab_view(t: ShareXTheme, ui: RoutesUi) -> View {
@@ -753,7 +783,7 @@ fn instances_tab_view(t: ShareXTheme, ui: RoutesUi) -> View {
             let Some((id, _)) = item.get_untracked() else {
                 return card(t).child(hint_text(t, || tr(m::DestinationRoutesWindow_SelectInstanceHint).to_owned()));
             };
-            instance_detail_view(t, ui, id)
+            instance_detail_view(t, None, ui, id)
         },
     );
 
@@ -765,7 +795,7 @@ fn instances_tab_view(t: ShareXTheme, ui: RoutesUi) -> View {
         .child(view().flex_1().child(detail))
 }
 
-fn instance_detail_view(t: ShareXTheme, ui: RoutesUi, id: String) -> View {
+pub(crate) fn instance_detail_view(t: ShareXTheme, store: Option<AppStore>, ui: RoutesUi, id: String) -> View {
     let Some(inst) = ui.table.with_untracked(|tb| tb.instance_by_id(&id).cloned()) else {
         return card(t).child(hint_text(t, || tr(m::DestinationRoutesWindow_InstanceGone).to_owned()));
     };
@@ -773,9 +803,11 @@ fn instance_detail_view(t: ShareXTheme, ui: RoutesUi, id: String) -> View {
     let inst_id_dup = id.clone();
     let inst_id_ren = id.clone();
     let inst_id_acc = id.clone();
+    let inst_id_route = id.clone();
     let inst_id_rem = id.clone();
     let inst_id_compat = id.clone();
     let sid_hint = id.clone();
+    let is_remote_browsable = ftp_view::is_ftp(&inst.uploader) || s3_view::is_s3(&inst.uploader);
 
     let mut out = view().gap_3();
 
@@ -818,6 +850,69 @@ fn instance_detail_view(t: ShareXTheme, ui: RoutesUi, id: String) -> View {
                         }
                     })),
             ),
+    );
+
+    // Quick "Assigned file types" routing chips: toggle routing a file type directly to this instance.
+    let mut assigned_row = view().flex_row().flex_wrap().gap_1();
+    for ft in PremadeFileType::ALL {
+        if instances::validate_accepts(&inst.uploader, &inst.settings, &[ft]).is_err() {
+            continue;
+        }
+        let id_click = inst_id_route.clone();
+        assigned_row = assigned_row.child(choice_chip(
+            t,
+            premade_name(ft),
+            move || {
+                ui.selected_id.with(|sel| {
+                    sel.as_deref().is_some_and(|cur| {
+                        let target = FileTypeRef::Premade(ft);
+                        ui.table.with(|tb| {
+                            tb.routes
+                                .iter()
+                                .any(|r| r.file_type == target && r.instance_id == cur)
+                        })
+                    })
+                })
+            },
+            move || {
+                let ft_ref = FileTypeRef::Premade(ft);
+                let ft_label = premade_name(ft);
+                let res = ui.update_routes(|tb| {
+                    let already = tb
+                        .routes
+                        .iter()
+                        .any(|r| r.file_type == ft_ref && r.instance_id == id_click);
+                    if already {
+                        let _ = tb.remove_destination_route(&ft_ref);
+                        Ok(fill(m::DestinationRoutesWindow_RemovedFileTypeRoute, &[ft_label]))
+                    } else {
+                        let inst_name = tb
+                            .instance_by_id(&id_click)
+                            .map(|i| i.name.clone())
+                            .unwrap_or_else(|| id_click.clone());
+                        tb.set_destination_route(ft_ref, &id_click)?;
+                        Ok(fill(m::DestinationRoutesWindow_Routed, &[ft_label, &inst_name]))
+                    }
+                });
+                match res {
+                    Ok(msg) => {
+                        ui.refresh_table();
+                        ui.status.set((StatusKind::Success, msg));
+                    }
+                    Err(e) => ui.status.set((StatusKind::Error, e)),
+                }
+            },
+        ));
+    }
+    out = out.child(
+        card(t)
+            .gap_2()
+            .child(
+                text(tr(m::DestinationWorkspace_AssignedFileTypes))
+                    .text_size(px(12.0))
+                    .text_color(move || t.text_secondary()),
+            )
+            .child(assigned_row),
     );
 
     // Narrow-only Accepts checkboxes
@@ -1023,6 +1118,19 @@ fn instance_detail_view(t: ShareXTheme, ui: RoutesUi, id: String) -> View {
     });
 
     out = out.child(view().gap_2().child(card(t).child(toggle_bar)).child(settings_block).child(form_block));
+
+    if let Some(app_store) = store
+        && is_remote_browsable
+    {
+        out = out.child(
+            view().flex_row().child(action_button(
+                t,
+                tr(s::DestinationSettings_Remote_storage_browser),
+                ActionVariant::Secondary,
+                move || app_store.open_tool(crate::tools_views::ActiveTool::RemoteStorageBrowser),
+            )),
+        );
+    }
 
     // Remove card with compatible replacement
     let inst_id_ref_label = inst.id.clone();
@@ -1401,7 +1509,7 @@ fn sync_flat_into_form(ui: RoutesUi, updated: &Value) {
     });
 }
 
-fn file_types_tab_view(t: ShareXTheme, ui: RoutesUi) -> View {
+pub(crate) fn file_types_tab_view(t: ShareXTheme, ui: RoutesUi) -> View {
     let add_route_card = card(t)
         .gap_2()
         .child(section_heading(t, tr(m::DestinationRoutesWindow_AddRoute)))
@@ -1685,7 +1793,7 @@ fn file_types_tab_view(t: ShareXTheme, ui: RoutesUi) -> View {
     view().gap_3().child(add_route_card).child(routes_list).child(custom_card)
 }
 
-fn extensions_tab_view(t: ShareXTheme, store: AppStore, ui: RoutesUi) -> View {
+pub(crate) fn extensions_tab_view(t: ShareXTheme, store: AppStore, ui: RoutesUi) -> View {
     let target_open = signal(false);
 
     let editor_card = card(t)
@@ -1921,7 +2029,7 @@ fn extensions_tab_view(t: ShareXTheme, store: AppStore, ui: RoutesUi) -> View {
     view().gap_3().child(editor_card).child(list_card).child(test_card)
 }
 
-fn migration_tab_view(t: ShareXTheme, store: AppStore, tab: Signal<usize>, ui: RoutesUi) -> View {
+pub(crate) fn migration_tab_view(t: ShareXTheme, store: AppStore, tab: Signal<usize>, ui: RoutesUi) -> View {
     card(t)
         .gap_2()
         .child(section_heading(t, tr(m::DestinationRoutesWindow_MigrateTitle)))
@@ -2192,5 +2300,36 @@ fn render_form_row(t: ShareXTheme, form: LocalSlot<Option<FormEditorState>>, idx
                     },
                 ))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn make_instance(id: &str, name: &str) -> instances::DestinationInstance {
+        instances::DestinationInstance {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            uploader: "AmazonS3".to_owned(),
+            accepts: vec![],
+            settings: json!({}),
+            secret_ref: None,
+        }
+    }
+
+    #[test]
+    fn reconcile_selected_instance_preserves_existing_and_falls_back_when_removed() {
+        let mut tb = FileTypeRouteTable::default();
+        assert_eq!(reconcile_selected_instance(&tb, None), None);
+        assert_eq!(reconcile_selected_instance(&tb, Some("missing")), None);
+
+        tb.instances.push(make_instance("a", "S3 Images"));
+        tb.instances.push(make_instance("b", "S3 Text"));
+
+        assert_eq!(reconcile_selected_instance(&tb, Some("b")).as_deref(), Some("b"));
+        assert_eq!(reconcile_selected_instance(&tb, None).as_deref(), Some("a"));
+        assert_eq!(reconcile_selected_instance(&tb, Some("deleted")).as_deref(), Some("a"));
     }
 }

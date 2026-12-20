@@ -29,7 +29,9 @@ pub(crate) mod destination_form;
 #[allow(dead_code)]
 pub(crate) mod destination_pages;
 mod destination_accounts;
+mod destination_catalog;
 mod destination_ftp_view;
+mod destination_import;
 mod destination_providers;
 mod destination_routes;
 mod destination_s3_view;
