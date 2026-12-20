@@ -9406,6 +9406,8 @@ dependencies = [
  "log",
  "nsh-base",
  "nsh-core",
+ "nsh-engine",
+ "nsh-testing",
  "sharex-core",
  "sharex-icons",
  "sharex-l10n",

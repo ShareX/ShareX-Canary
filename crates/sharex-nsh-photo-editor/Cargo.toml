@@ -19,3 +19,7 @@ sharex-nsh-ui.workspace = true
 sharex-photo-editor.workspace = true
 sharex-theme.workspace = true
 tiny-skia.workspace = true
+
+[dev-dependencies]
+nsh-engine.workspace = true
+nsh-testing.workspace = true

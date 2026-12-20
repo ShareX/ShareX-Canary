@@ -220,6 +220,7 @@ fn toolbar_icon_btn(
     button()
         .on_press(on_press)
         .accessibility_label(tip)
+        .selected(active)
         .size(px(m.button()))
         .rounded(px(4.0))
         .items_center()

@@ -69,6 +69,7 @@ impl NumberSpec {
 /// One control of a form row.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Control {
+    ReplacePreview(Box<crate::replace_color::ReplacePreview>),
     Picker(crate::color_picker::Picker),
     Number(NumberSpec),
     /// A slider with its number box.
@@ -126,6 +127,8 @@ pub struct Row {
     pub control: Control,
     pub visible: bool,
     pub enabled: bool,
+    /// The hint on the row's control (a tooltip), when it has one.
+    pub tip: Option<String>,
 }
 
 impl Row {
@@ -136,6 +139,7 @@ impl Row {
             control,
             visible: true,
             enabled: true,
+            tip: None,
         }
     }
 }

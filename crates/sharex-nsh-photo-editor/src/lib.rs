@@ -11,6 +11,7 @@ mod window;
 pub use window::{photo_editor_window, photo_editor_window_with_services};
 
 pub mod adjustments;
+pub mod replace_color;
 pub mod brush_tip;
 pub mod brushes_panel;
 pub mod commands;
@@ -52,3 +53,5 @@ pub mod wheel;
 
 #[cfg(test)]
 mod editor_tests;
+#[cfg(test)]
+mod replace_color_tests;

@@ -272,6 +272,28 @@ fn customize_toolbar_shows_empty_caption_and_clicking_available_chip_adds_it() {
 }
 
 #[test]
+fn every_builtin_toolbar_entry_is_present_and_tool_buttons_activate_at_default_size() {
+    use sharex_nsh_editor::{tools::ToolbarItem, toolbar_items::ToolbarLayout};
+    use sharex_annotate::EditorTool;
+    let layout = ToolbarLayout::editor(&[]);
+    let mut app = start_root_sized(Root::of::<Host>(), 1120., 740.);
+    // The shared definitions (including localized names) are compiled into NSH.
+    for item in &layout.items {
+        assert_room(&app, &format!("role:button[{}]", item.tooltip()));
+    }
+    for item in &layout.items {
+        if let sharex_nsh_editor::toolbar_items::ItemKind::Builtin(ToolbarItem::Tool(tool)) = item.kind {
+            // Image and Emoji open pickers instead of changing the active tool.
+            if matches!(tool, EditorTool::Image | EditorTool::Emoji) { continue; }
+            let selector = format!("role:button[{}]", item.tooltip());
+            app.press(&selector).unwrap();
+            assert!(app.screen().selected(&selector).unwrap(), "{tool:?} did not become active");
+        }
+    }
+    assert_eq!(cut_texts(&app), Vec::<String>::new());
+}
+
+#[test]
 fn file_path_notification_and_toolbar_grip_match_gpui() {
     use sharex_l10n::{image_editor as ie, tr};
     let msg = sharex_nsh_editor::format_file_path_notification(
