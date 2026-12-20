@@ -150,6 +150,7 @@ overrides:
       - libxkbcommon-x11-0
       - libwayland-client0
       - libvulkan1
+      - libgtk-4-1
       - "libasound2t64 | libasound2"
       - ffmpeg
     recommends: [wl-clipboard, xclip, xdg-utils, libnotify-bin]
@@ -166,6 +167,7 @@ overrides:
       - libxkbcommon-x11
       - libwayland-client
       - vulkan-loader
+      - gtk4
       - alsa-lib
       - "(ffmpeg-free or ffmpeg)"
     recommends: [wl-clipboard, xclip, xdg-utils, libnotify]

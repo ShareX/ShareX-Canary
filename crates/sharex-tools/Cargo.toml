@@ -40,10 +40,9 @@ sharex-capture.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # The Inspect window on X11: the EWMH client list, window properties (`WM_CLASS`, `_NET_WM_PID`, `_NET_WM_ICON`, the
-# window type and state atoms) and geometry, in pure Rust (the version `sharex-capture` and `sharex-ui` already build).
+# window type and state atoms) and geometry, in pure Rust (the version `sharex-capture` already builds).
 # The Mouse highlighter on X11 (TL-05): XInput 2 raw events for the pointer and its buttons, and click-through ARGB
-# overlay windows (Shape's input region). GPUI's X11 backend already builds `xinput`, and `sharex-record`'s `xfixes`
-# brings `shape`, so nothing new is compiled.
+# overlay windows (Shape's input region). `sharex-record`'s `xfixes` brings `shape`.
 x11rb = { version = "0.13", default-features = false, features = ["xinput", "shape"] }
 
 [target.'cfg(unix)'.dependencies]
