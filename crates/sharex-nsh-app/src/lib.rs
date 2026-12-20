@@ -3,6 +3,7 @@
 //! Pure-Rust NSH root (`nsh.json` `"root": "App"`). Components run once; reactive bindings update
 //! only the nodes whose signals changed.
 
+mod about_window;
 pub mod cli_dispatch;
 mod capture_service;
 mod sound_service;
@@ -112,7 +113,45 @@ pub fn App() -> impl IntoElement {
         desktop_integration::install(state);
         csharp_takeover::offer_once(state);
     }
+    app_root(state)
+}
 
+/// Headless test helper mounting the full `App` with a silently staged A/B update ready to restart.
+#[doc(hidden)]
+#[component]
+pub fn AppWithStagedUpdateForTests() -> impl IntoElement {
+    let state = store::AppStore::with_history(false);
+    let release = updater_service::Release {
+        tag_name: "v0.5.0".to_owned(),
+        html_url: updater_service::release_page_url("v0.5.0"),
+        body: "Test release notes".to_owned(),
+        prerelease: false,
+        draft: false,
+        published_at: String::new(),
+    };
+    let staged = updater_service::StagedUpdate {
+        tag: "v0.5.0".to_owned(),
+        action: updater_service::StagedAction::RestartToSlot,
+        appimage: None,
+        bundle: None,
+    };
+    state.available_update.with(|c| {
+        *c.borrow_mut() = Some(release);
+    });
+    state.staged_update.with(|c| {
+        *c.borrow_mut() = Some(staged);
+    });
+    state.update_ready_version.set(Some("v0.5.0".to_owned()));
+    state
+        .update_ui_state
+        .set(store::UpdateUiState::ReadyToRestart {
+            version: "v0.5.0".to_owned(),
+            is_installer: false,
+        });
+    app_root(state)
+}
+
+fn app_root(state: store::AppStore) -> impl IntoElement {
     let content = move || {
         view()
             .flex_1()
@@ -133,7 +172,6 @@ pub fn App() -> impl IntoElement {
                 .title("ShareX Canary (NSH)")
                 .content(content),
         )
-        .child(shell::about_dialog(state))
         .child(shell::update_message_dialog(state))
         .child(shell::recording_exit_confirm_dialog(state))
         .child(csharp_takeover::takeover_dialog(state))

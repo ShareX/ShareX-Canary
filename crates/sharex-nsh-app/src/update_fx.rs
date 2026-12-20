@@ -190,6 +190,20 @@ pub(crate) fn play_restart_sweep(
     }
 }
 
+/// Dismisses any active restart sweep overlay and invalidates its pending timer/callback.
+pub(crate) fn dismiss_restart_sweep(store: AppStore) {
+    let generation = store.restart_fx_gen.get_untracked().wrapping_add(1);
+    store.restart_fx_gen.set(generation);
+    store.restart_fx_on_complete.with(|cell| {
+        *cell.borrow_mut() = None;
+    });
+    store.restart_fx_active.set(false);
+    store.restart_fx_state.update(|s| {
+        s.holding = false;
+        s.progress = 0.0;
+    });
+}
+
 fn ease_in_out(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)

@@ -13,8 +13,8 @@
 | **UI Engine** | Native Shell (`ShareX/nsh`), pure-Rust (no JS VM), GTK4/native controls + WGSL shaders | `gpui-kit` `1.0.0` + `gpui-fast` custom-drawn UI |
 | **UI Crates** | 6 `sharex-nsh-*` crates (GPUI crates removed in PR #2033) | 7 GPUI crates (`sharex-ui`, `sharex-region`, `sharex-editor`, `sharex-history-ui`, `sharex-photo-editor-ui`, `sharex-app`, `sharex-panic`) |
 | **App Identity & Icon** | Dedicated ShareX Rust NSH icon (PR #2035), `sharex-canary` data dir | Standard ShareX GPUI icon and data dir |
-| **Update Experience** | GPU restart FX shipped; Chrome-style silent background A/B staging with 1-click restart (PR #2036, in review) | Shares `sharex-updater` slots and manifests underneath while prompting Yes/No before downloading |
-| **History Workspace** | Unified workspace combining Main, History, and Image History with SQLite WAL paging (PR #2037, in review) | Separate Main, History, and Image History windows |
+| **Update Experience** | Inline About panel + GPU restart FX + Chrome-style silent background A/B staging with 1-click restart (PR #2036, shipped) | Shares `sharex-updater` slots and manifests underneath while prompting Yes/No before downloading |
+| **History Workspace** | Unified workspace combining Main, History, and Image History with SQLite WAL paging (PR #2037, shipped) | Separate Main, History, and Image History windows |
 | **Destination Settings** | Catalog-first, multi-instance 3-tab workspace with built-in ShareX import (PR #2038, shipped) | Classic provider-list destination settings |
 
 ## Bleeding-Edge Features in ShareX-Canary
@@ -33,18 +33,19 @@
 - **Catalog-First, Multi-Instance Destination Settings** ([PR #2038](https://github.com/ShareX/ShareX-Canary/pull/2038), `90631a740`):
   - *What changed:* Adds a 3-tab workspace (`My Destinations`, `Routing`, `Custom Uploaders`) showing only destinations you added from a searchable catalog, first-class multiple instances per provider (for example, separate Amazon S3 configs for Images and Text) with 1-click Duplicate, built-in `Import from ShareX...` with sealed secrets, and wires all GUI uploads through `FileTypeRoutes.json`.
   - *How it feels:* Keeps setup tidy by showing only what you use while making multi-account and per-file-type routing straightforward.
+- **Chrome-Style Silent Background A/B Updater & Inline About Panel** ([PR #2036](https://github.com/ShareX/ShareX-Canary/pull/2036)):
+  - *What changed:* Renders About inline as a main workspace panel (`MainView::About`, matching Destinations and Task Settings instead of a separate dialog window) with ShareX-GPUI's two-column layout, checks for updates off-thread when opened, silently downloads and verifies SHA-256 checksums, stages the update into the inactive A/B slot on the Windows launcher and signed macOS `.app`, shows a one-click `Restart to Update...` button (`Install update` for Program Files installs; notify-only link on Linux), and sweeps the GPU Optical Aperture restart FX directly across the main window.
+  - *How it feels:* About opens in place like every other settings panel, and updates stay out of your way until you are ready to click restart. `ShareX-GPUI` keeps About as a separate dialog window and prompts Yes/No before downloading while sharing `sharex-updater` slots and manifests underneath.
+- **Unified History Workspace** ([PR #2037](https://github.com/ShareX/ShareX-Canary/pull/2037), `7698cc129`):
+  - *What changed:* Combines the Main Window, History, and Image History into one workspace with `Grid`, `Grid + Preview`, and `List + Preview` views. Backed by SQLite WAL indexed paging (`idx_history_datetime_id`, 60 rows/page, zero-blocking async startup, ~0.094 ms median on 10k rows), a 2-worker LIFO thumbnail/preview LRU cache, debounced search and filters, inline Undo Delete, and lazy `Stats`.
+  - *How it feels:* One fast window for live captures and past items, whereas `ShareX-GPUI` keeps separate Main, History, and Image History windows.
 - **Parity Benchmarking Harness** (`benchmarking/parity` workspace member):
   - *What changed:* Added a dedicated workspace crate for benchmarking NSH runtime and UI parity alongside GPUI.
   - *How it feels:* Keeps performance checks repeatable as new Canary features land.
 
 ### In Review (Open PRs)
 
-- **Chrome-Style Silent Background A/B Updater & About Window Parity** ([PR #2036](https://github.com/ShareX/ShareX-Canary/pull/2036)):
-  - *What changed:* Checks for updates off-thread when the About window opens, silently downloads and verifies SHA-256 checksums, stages the update into the inactive A/B slot on the Windows launcher and signed macOS `.app`, and shows a one-click `Restart to Update...` button (`Install update` for Program Files installs; notify-only link on Linux).
-  - *How it feels:* Updates stay out of your way until you are ready to click restart. `ShareX-GPUI` shares `sharex-updater` slots and manifests underneath while prompting Yes/No before downloading.
-- **Unified History Workspace** ([PR #2037](https://github.com/ShareX/ShareX-Canary/pull/2037)):
-  - *What changed:* Combines the Main Window, History, and Image History into one workspace with `Grid`, `Grid + Preview`, and `List + Preview` views. Backed by SQLite WAL indexed paging (`idx_history_datetime_id`, 60 rows/page, zero-blocking async startup, ~0.094 ms median on 10k rows), a 2-worker LIFO thumbnail/preview LRU cache, debounced search and filters, inline Undo Delete, and lazy `Stats`.
-  - *How it feels:* One fast window for live captures and past items, whereas `ShareX-GPUI` keeps separate Main, History, and Image History windows.
+None currently.
 
 ## Native Shell Fork Enhancements (`ShareX/nsh`)
 
