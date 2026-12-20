@@ -14,7 +14,7 @@ Options:
   --version <X.Y.Z>                  Set explicit release version instead of bumping
   --no-bump                          Keep current version (no bump); commit/push/tag as-is
   --summary <text>                   Conventional Commit header (default: "chore(release): v<version>")
-  --branch <name>                    Require current branch name (default: rust)
+  --branch <name>                    Require current branch name (default: develop)
   --yes                              Skip confirmation prompt
   --dry-run                          Print actions without changing git state or files
   --no-tag                           Skip tag creation/push
@@ -144,7 +144,7 @@ BUMP_ARG=""
 EXPLICIT_VERSION=""
 NO_BUMP=0
 SUMMARY=""
-REQUIRED_BRANCH="rust"
+REQUIRED_BRANCH="develop"
 AUTO_YES=0
 DRY_RUN=0
 NO_TAG=0

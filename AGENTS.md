@@ -6,7 +6,7 @@ Follow [grow-together](https://github.com/BriarForge/skills/blob/main/grow-toget
 before planning, editing or building, including when resuming work. In each checkout,
 check `git status -sb`, `git branch -vv` and `git remote -v`. Confirm the branch and its upstream.
 
-On `rust`, pull with `git pull --no-rebase --ff-only origin rust` before creating a task branch.
+On `develop`, pull with `git pull --no-rebase --ff-only origin develop` before creating a task branch.
 For a dependency fork, first pull its tracked working branch, then run
 `git fetch --no-tags upstream` and `git ls-remote --tags --refs upstream` if that remote exists.
 Check upstream fixes before patching. Record each patch and pin the merged fork commit.
@@ -29,7 +29,7 @@ resolve the problem before editing. Never auto-stash, reset or force a pull.
 - Commit messages follow Conventional Commits 1.0.0: `<type>[optional scope][!]: <description>`, for example
   `feat(region): add layer-shell overlay surface` or `fix(uploaders): respect Retry-After header`. Put issue references
   in footers (`Fixes: #123`, `Refs: #123`), not in the header.
-- After committing, push the task branch, open a pull request against `rust` in `ShareX/ShareX-Canary` (not the
+- After committing, push the task branch, open a pull request against `develop` in `ShareX/ShareX-Canary` (not the
   `upstream` remote), and merge it yourself with a merge commit (no squash or rebase).
 - Once the pull request is merged, delete its branch both on GitHub and locally, so no merged branches are left
   behind.

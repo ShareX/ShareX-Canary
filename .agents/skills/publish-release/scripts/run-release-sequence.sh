@@ -29,7 +29,7 @@ Sequence options:
   --assets <set>                 Required asset set: all, windows, windows-x64, linux, macos (default: all)
   --repo <owner/name>            GitHub repository override (default: inferred from origin URL)
   --push-remote <name>           Git remote for branch/tag push (default: origin)
-  --branch <name>                Required branch name (default: rust)
+  --branch <name>                Required branch name (default: develop)
   --set-prerelease               Force GitHub release as pre-release
   --no-prerelease                Force GitHub release as stable (latest)
   --keep-draft                   Keep GitHub release in draft state instead of publishing
@@ -578,7 +578,7 @@ WORKFLOW_NAME="Release"
 ASSET_SET="all"
 GH_TARGET_REPO=""
 PUSH_REMOTE="origin"
-TARGET_BRANCH="rust"
+TARGET_BRANCH="develop"
 SET_PRERELEASE=""
 KEEP_DRAFT=0
 

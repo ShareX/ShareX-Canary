@@ -93,11 +93,11 @@ jobs:
               echo "Error: tag '${GITHUB_REF_NAME}' does not match Cargo.toml [workspace.package] version '$cargo_version'." >&2
               exit 1
             fi
-            # A release is built only from a commit that is on rust: a tag can be pushed on any commit, and the
-            # build of a tag is the one that gets signed. "identical" or "behind" means rust holds the commit.
-            on_rust="$(gh api "repos/${GITHUB_REPOSITORY}/compare/rust...${GITHUB_SHA}" --jq .status)"
-            if [[ "$on_rust" != "identical" && "$on_rust" != "behind" ]]; then
-              echo "Error: tag '${GITHUB_REF_NAME}' points at ${GITHUB_SHA}, which is not on rust ($on_rust)." >&2
+            # A release is built only from a commit that is on develop: a tag can be pushed on any commit, and the
+            # build of a tag is the one that gets signed. "identical" or "behind" means develop holds the commit.
+            on_develop="$(gh api "repos/${GITHUB_REPOSITORY}/compare/develop...${GITHUB_SHA}" --jq .status)"
+            if [[ "$on_develop" != "identical" && "$on_develop" != "behind" ]]; then
+              echo "Error: tag '${GITHUB_REF_NAME}' points at ${GITHUB_SHA}, which is not on develop ($on_develop)." >&2
               exit 1
             fi
             version="$tag_ver"
@@ -172,7 +172,7 @@ jobs:
           }
 
       # A release tag builds from nothing that another run left behind: a cache can be written by any workflow run on
-      # rust, and what a release builds is what gets signed. Runs by hand keep the caches.
+      # develop, and what a release builds is what gets signed. Runs by hand keep the caches.
       - name: Cache ONNX Runtime binaries
         if: needs.prepare.outputs.is_tag != 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -323,7 +323,7 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       # The action would restore the signing module, signtool and the Artifact Signing library from the Actions cache,
-      # which any workflow run on `rust` can write, and run them here with the Azure login. They are downloaded from
+      # which any workflow run on `develop` can write, and run them here with the Azure login. They are downloaded from
       # the PowerShell Gallery and nuget.org instead, at the versions the action pins.
       - name: Sign Windows binaries
         if: env.SIGN == 'true'

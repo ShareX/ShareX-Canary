@@ -16,7 +16,7 @@ Release asset names, titles, and release-body format follow `https://github.com/
 
 Run the release sequence in strict order. Write the changelog section (Step 2, using `../sharex-changelog/SKILL.md`) **before** passing `--assume-changelog-done` to `run-release-sequence.sh`; the script refuses to bump or tag until `../sharex.github.io/changelog.md` contains the `vX.Y.Z` section.
 
-1. **Step 1 — Maintenance & git safety:** Verify HEAD is not detached, checkout is on the release branch (`rust` by default), working tree is clean (refuses dirty trees unless `--auto-commit` is passed), fetch tags from `origin`, and fast-forward pull (`git pull --ff-only`).
+1. **Step 1 — Maintenance & git safety:** Verify HEAD is not detached, checkout is on the release branch (`develop` by default), working tree is clean (refuses dirty trees unless `--auto-commit` is passed), fetch tags from `origin`, and fast-forward pull (`git pull --ff-only`).
 2. **Step 2 — Changelog via `sharex-changelog` (`.agents/skills/sharex-changelog/SKILL.md`):**
    - Resolve the target release version (`Cargo.toml` `[workspace.package] version` + `--bump auto|x|y|z`, `--version X.Y.Z`, or `--no-bump`). Under [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/#specification), `--bump auto` infers `x` (major) on `!` or uppercase `BREAKING CHANGE:` / `BREAKING-CHANGE:`, `y` (minor) on `feat`, and `z` (patch) otherwise.
    - Follow `.agents/skills/sharex-changelog/SKILL.md` to draft and insert `## [ShareX X.Y.Z](https://github.com/<owner>/<repo>/releases/tag/vX.Y.Z) - YYYY-MM-DD {#vX.Y.Z}` into `../sharex.github.io/changelog.md` (override with `--changelog-path`).
@@ -90,7 +90,7 @@ Target a specific workflow and asset subset (e.g. Windows x64 first release):
 ## Useful Flags
 
 - `--bump <auto|x|y|z|major|minor|patch>` / `--version <X.Y.Z>` / `--no-bump`: choose how the release version is determined from root `Cargo.toml` (`auto` infers SemVer bump from Conventional Commits since the last `v*` tag).
-- `--branch <name>`: required branch name (default: `rust`).
+- `--branch <name>`: required branch name (default: `develop`).
 - `--repo <owner/name>` / `--push-remote <name>`: override GitHub target repo (resolved from `origin` URL by default, supporting `git@github-<alias>:Owner/Repo.git`) and git push remote (`origin`).
 - `--assume-changelog-done` / `--skip-changelog` / `--changelog-path <path>` / `--no-changelog-push`: control `sharex-changelog` integration and `../sharex.github.io` publishing.
 - `--skip-maintenance` / `--auto-commit`: skip git pull/fetch prep, or auto-commit pending tree changes before pulling.

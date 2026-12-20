@@ -1,14 +1,14 @@
 name: Rust
 
 # The repo is public, so standard runners cost nothing and every run covers Linux, Windows and macOS. Pull requests and
-# pushes to rust test only the packages their change can reach (.github/scripts/affected-packages.py); nightly, a run by
+# pushes to develop test only the packages their change can reach (.github/scripts/affected-packages.py); nightly, a run by
 # hand and a pull request labelled `ci:full` test the full workspace.
 on:
   push:
-    branches: [rust]
+    branches: [develop]
     paths: ["crates/**", "benchmarking/**", "Cargo.toml", "Cargo.lock", ".github/workflows/rust.yml", ".github/scripts/**", "scripts/third-party-notices.py", "packaging/licenses/**", "scripts/legacy.rev", "scripts/fetch-legacy.sh", "docs/rust/DIFFERENCES.md", "scripts/check-differences.sh", "scripts/build-release-manifest.py", "scripts/test-build-release-manifest.py", "scripts/api-keys-env.ps1"]
   pull_request:
-    branches: [rust]
+    branches: [develop]
     types: [opened, synchronize, reopened, labeled]
     paths: ["crates/**", "benchmarking/**", "Cargo.toml", "Cargo.lock", ".github/workflows/rust.yml", ".github/scripts/**", "scripts/third-party-notices.py", "packaging/licenses/**", "scripts/legacy.rev", "scripts/fetch-legacy.sh", "docs/rust/DIFFERENCES.md", "scripts/check-differences.sh", "scripts/build-release-manifest.py", "scripts/test-build-release-manifest.py", "scripts/api-keys-env.ps1"]
   schedule:
@@ -65,7 +65,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # A pull request checks out its merge commit: HEAD^1 is rust, so HEAD^1..HEAD is the change.
+          # A pull request checks out its merge commit: HEAD^1 is develop, so HEAD^1..HEAD is the change.
           fetch-depth: 2
 
       - name: Install Linux dependencies
@@ -113,13 +113,13 @@ jobs:
           restore-keys: |
             onnxruntime-${{ runner.os }}-
 
-      # Only the whole-workspace runs on rust (nightly, or started by hand) save the cache; everything else restores it.
+      # Only the whole-workspace runs on develop (nightly, or started by hand) save the cache; everything else restores it.
       # A push builds only the packages it reaches, and a cache key is saved once, so a push could fill it with a few
       # packages until the next lock change. A new prefix starts a cache for the updated ci profile.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           prefix-key: v4-ci
-          save-if: ${{ github.ref == 'refs/heads/rust' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+          save-if: ${{ github.ref == 'refs/heads/develop' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
 
       # The C# app is not tracked: fetch it (scripts/legacy.rev) for the tests that compare with its sources. Linux
       # only, as they read files and run the same everywhere; SHAREX_REQUIRE_LEGACY makes them fail rather than skip
