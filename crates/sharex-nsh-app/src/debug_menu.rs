@@ -884,19 +884,22 @@ mod tests {
 
         let report = build_display_diagnostics_report(&snap);
         assert_eq!(report.monitors.len(), 2);
-        assert!(report.text.starts_with("ShareX display diagnostics\n=========================="));
-        assert!(report.text.contains("ShareX\n"));
-        assert!(report.text.contains("Operating system\n"));
-        assert!(report.text.contains("Arch Linux"));
-        assert!(report.text.contains("wayland"));
-        assert!(report.text.contains("Hyprland"));
-        assert!(report.text.contains("Monitor 1 (primary)\n"));
-        assert!(report.text.contains("(0, 0) 3840 x 2160"));
-        assert!(report.text.contains("(0, 32) 3840 x 2128"));
-        assert!(report.text.contains("125%"));
-        assert!(report.text.contains("Monitor 2\n"));
-        assert!(report.text.contains("(3840, 0) 2560 x 1440"));
-        assert!(report.text.contains("100%"));
+        #[cfg(windows)]
+        assert!(report.text.contains("\r\n"));
+        let normalized = report.text.replace("\r\n", "\n");
+        assert!(normalized.starts_with("ShareX display diagnostics\n=========================="));
+        assert!(normalized.contains("ShareX\n"));
+        assert!(normalized.contains("Operating system\n"));
+        assert!(normalized.contains("Arch Linux"));
+        assert!(normalized.contains("wayland"));
+        assert!(normalized.contains("Hyprland"));
+        assert!(normalized.contains("Monitor 1 (primary)\n"));
+        assert!(normalized.contains("(0, 0) 3840 x 2160"));
+        assert!(normalized.contains("(0, 32) 3840 x 2128"));
+        assert!(normalized.contains("125%"));
+        assert!(normalized.contains("Monitor 2\n"));
+        assert!(normalized.contains("(3840, 0) 2560 x 1440"));
+        assert!(normalized.contains("100%"));
 
         let dir = std::env::temp_dir().join(format!("sharex-diag-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -958,10 +961,11 @@ mod tests {
         };
         let report = build_display_diagnostics_report(&failed_snap);
         assert!(report.monitors.is_empty());
-        assert!(!report.text.contains("1920 x 1080"));
-        assert!(report.text.contains("Monitors\n"));
-        assert!(report.text.contains("Unavailable"));
-        assert!(report.text.contains("portal denied"));
+        let normalized = report.text.replace("\r\n", "\n");
+        assert!(!normalized.contains("1920 x 1080"));
+        assert!(normalized.contains("Monitors\n"));
+        assert!(normalized.contains("Unavailable"));
+        assert!(normalized.contains("portal denied"));
     }
 
     #[test]

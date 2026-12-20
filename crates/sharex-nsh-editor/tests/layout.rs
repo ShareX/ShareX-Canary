@@ -150,13 +150,19 @@ fn effects_browser_lists_favorites_and_categories_with_room() {
 #[test]
 fn background_color_can_be_picked_from_the_screen() {
     use sharex_l10n::{image_editor as ie, tr};
+    use std::time::Duration;
     let mut app = start_root(Root::of::<HostBackground>());
     app.on_screen_color(Some(nsh_core::Hsla::from(nsh_core::Rgba { r: 0.2, g: 0.4, b: 0.6, a: 1.0 }))).unwrap();
     app.press("id:bg-mode").unwrap();
+    app.wait_for_within("role:button[Color]", Duration::from_secs(10)).unwrap();
     app.press("role:button[Color]").unwrap();
-    app.press(&format!("role:button[{}]", tr(ie::EditorView_Editbackgroundcolor))).unwrap();
-    app.press(&format!("role:button[{}]", tr(ie::ColorPickerPanel_Pickcolorfromscreen))).unwrap();
-    app.settle();
+    let edit_bg = format!("role:button[{}]", tr(ie::EditorView_Editbackgroundcolor));
+    app.wait_for_within(&edit_bg, Duration::from_secs(10)).unwrap();
+    app.press(&edit_bg).unwrap();
+    let pick_screen = format!("role:button[{}]", tr(ie::ColorPickerPanel_Pickcolorfromscreen));
+    app.wait_for_within(&pick_screen, Duration::from_secs(10)).unwrap();
+    app.press(&pick_screen).unwrap();
+    app.wait_for_within("text:/^#336699$/", Duration::from_secs(10)).unwrap();
     assert_eq!(app.screen().input_text("text:/^#[0-9A-F]{6}/").unwrap(), Some("#336699"));
 }
 
@@ -172,15 +178,18 @@ fn start_screen_and_background_panel_have_no_cut_texts() {
 #[test]
 fn background_mode_is_a_dropdown_and_smart_padding_starts_off() {
     use sharex_l10n::{image_editor as ie, tr};
+    use std::time::Duration;
     let mut app = start_root(Root::of::<HostBackground>());
     // The modes are a list behind one box, not a row of chips.
     assert!(app.screen().layout("role:button[Gradient]").unwrap().is_none(), "the mode list starts closed");
     app.press("id:bg-mode").unwrap();
+    app.wait_for_within("role:button[Gradient]", Duration::from_secs(10)).unwrap();
     for mode in ["Gradient", "Color", "Transparent", "Image"] {
         assert_room(&app, &format!("role:button[{mode}]"));
     }
     app.press("role:button[Gradient]").unwrap();
-    assert!(app.screen().layout("role:button[Image]").unwrap().is_none(), "picking a mode closes the list");
+    app.wait_for_gone("role:button[Image]", Duration::from_secs(10))
+        .expect("picking a mode closes the list");
     // A plain image has no border to smart pad: the switch is off.
     let smart = app.screen().accessibility_state(&format!("role:switch[{}]", tr(ie::EditorView_SmartPadding))).unwrap();
     assert!(!format!("{:?}", smart.checked).contains("True"), "smart padding is on: {:?}", smart.checked);
@@ -189,23 +198,28 @@ fn background_mode_is_a_dropdown_and_smart_padding_starts_off() {
 #[test]
 fn background_gradient_edit_color_2_and_color_picker_fit_on_800px_screen() {
     use sharex_l10n::{image_editor as ie, tr};
+    use std::time::Duration;
     let mut app = start_root_sized(Root::of::<HostBackground>(), 1280.0, 800.0);
     app.press("id:bg-mode").unwrap();
+    app.wait_for_within("role:button[Gradient]", Duration::from_secs(10)).unwrap();
     app.press("role:button[Gradient]").unwrap();
-    app.settle();
-    assert_room(&app, &format!("role:button[{}]", tr(ie::EditorView_Editgradientcolor1)));
-    assert_room(&app, &format!("role:button[{}]", tr(ie::EditorView_Editgradientcolor2)));
+    let edit_g1 = format!("role:button[{}]", tr(ie::EditorView_Editgradientcolor1));
+    let edit_g2 = format!("role:button[{}]", tr(ie::EditorView_Editgradientcolor2));
+    app.wait_for_within(&edit_g2, Duration::from_secs(10)).unwrap();
+    assert_room(&app, &edit_g1);
+    assert_room(&app, &edit_g2);
     assert_eq!(cut_texts(&app), Vec::<String>::new());
 
     // Open color picker overlay at 800px height and verify its bottom controls are not clipped.
     app.on_screen_color(Some(nsh_core::Hsla::from(nsh_core::Rgba { r: 0.2, g: 0.4, b: 0.6, a: 1.0 }))).unwrap();
     app.press("id:bg-mode").unwrap();
-    app.settle();
+    app.wait_for_within("role:button[Color]", Duration::from_secs(10)).unwrap();
     app.press("role:button[Color]").unwrap();
-    app.settle();
-    app.press(&format!("role:button[{}]", tr(ie::EditorView_Editbackgroundcolor))).unwrap();
-    app.settle();
+    let edit_bg = format!("role:button[{}]", tr(ie::EditorView_Editbackgroundcolor));
+    app.wait_for_within(&edit_bg, Duration::from_secs(10)).unwrap();
+    app.press(&edit_bg).unwrap();
     let pick_sel = format!("role:button[{}]", tr(ie::ColorPickerPanel_Pickcolorfromscreen));
+    app.wait_for_within(&pick_sel, Duration::from_secs(10)).unwrap();
     assert_room(&app, &pick_sel);
     let pick_rect = app.screen().layout(&pick_sel).unwrap().unwrap().bounds;
     assert!(
