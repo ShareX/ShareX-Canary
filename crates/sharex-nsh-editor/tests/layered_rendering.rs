@@ -189,20 +189,25 @@ fn cut_out_vertical_horizontal_subthreshold_press_release_and_clone_preview() {
     assert!(matches!(preview, Some((EditorTool::Clone, r)) if r.width() == 80.0 && r.height() == 70.0));
 }
 
-use sharex_l10n::{image_editor as s, tr};
 use std::sync::Mutex;
 
 static LAST_TEXT_SAVE: Mutex<Option<RgbaImage>> = Mutex::new(None);
 static LAST_CANCEL_SAVE: Mutex<Option<RgbaImage>> = Mutex::new(None);
+static LAST_REPLACE_SAVE: Mutex<Option<RgbaImage>> = Mutex::new(None);
+static TEXT_SESSION_SPLIT: Mutex<Option<bool>> = Mutex::new(None);
 
 #[component]
 fn TextEditorHost() -> impl IntoElement {
     let theme = ShareXTheme::new(true);
     let open = signal(true);
+    let mut opts = EditorOptions::default();
+    opts.text_font_size = 48.0;
+    opts.text_bold = true;
+    opts.text_thickness = 8;
     let mut sess = EditorSession::with_options(
         gradient_image(640, 480),
         None,
-        EditorOptions::default(),
+        opts,
         EditorConfig::default(),
     );
     sess.editor.set_tool(EditorTool::Text);
@@ -215,8 +220,10 @@ fn TextEditorHost() -> impl IntoElement {
         stored_sess,
         rendered,
         tool,
-        |img| {
+        move |img| {
             *LAST_TEXT_SAVE.lock().unwrap() = Some(img);
+            let split = stored_sess.with(|c| c.borrow().as_ref().map(|s| s.layers.is_split()));
+            *TEXT_SESSION_SPLIT.lock().unwrap() = split;
         },
         || {},
     ))
@@ -254,9 +261,28 @@ fn inline_text_typing_hello_commits_on_ok_and_enter_with_nonzero_bounds() {
     let bb = sess.editor.bounds_of(balloon);
     assert!(bb.width() > 0.0 && bb.height() > 0.0, "non-empty balloon bounds: {bb:?}");
 
-    // 2. Headless UI test: click canvas with Text tool -> inline input mounts auto-focused -> type "Hello" -> press OK.
+    // 2. Verify `text_natural_size` includes padding + stroke width so 48pt bold "Hello" with 8px
+    // outline fits on one line (never wraps/clips to "Hel").
+    let style = sharex_annotate::TextStyle {
+        font_family: "Segoe UI".into(),
+        font_size: 48.0,
+        bold: true,
+        italic: false,
+        color: sharex_annotate::Rgba8::WHITE,
+        alignment: sharex_annotate::TextAlignment::Left,
+    };
+    let (raw_w, raw_h) =
+        sharex_annotate::TextMeasure::measure_styled(&sharex_render::EngineMeasure, "Hello", &style);
+    let (nat_w, nat_h) = sharex_render::text_natural_size("Hello", &style, 8.0);
+    assert!(
+        nat_w >= raw_w + 31.0 && nat_h >= raw_h + 31.0,
+        "natural size ({nat_w}, {nat_h}) must include TEXT_PADDING*2 + stroke_width*2 over raw ({raw_w}, {raw_h})"
+    );
+
+    // 3. Headless UI test: click canvas with Text tool -> inline input mounts auto-focused -> type "Hello" -> press OK.
     let base = gradient_image(640, 480);
     *LAST_TEXT_SAVE.lock().unwrap() = None;
+    *TEXT_SESSION_SPLIT.lock().unwrap() = None;
     let mut app = start_headless(Root::of::<TextEditorHost>());
     app.press_at("id:editor-canvas", point(px(150.0), px(150.0))).unwrap();
     app.settle();
@@ -268,14 +294,34 @@ fn inline_text_typing_hello_commits_on_ok_and_enter_with_nonzero_bounds() {
     app.press("id:inline-text-editor >> role:button[OK]").unwrap();
     app.settle();
     assert!(app.screen().layout("id:inline-text-editor").unwrap().is_none());
-    app.press(&format!("role:button[{}]", tr(s::EditorView_SaveimageCtrlS))).unwrap();
+    app.press("role:button[/^Save image \\(/]").unwrap();
     app.settle();
     let after_ok = LAST_TEXT_SAVE.lock().unwrap().clone().expect("saved after OK");
+    assert_eq!(
+        *TEXT_SESSION_SPLIT.lock().unwrap(),
+        Some(false),
+        "committing text must collapse layers to rest"
+    );
     let ok_diff = diff_pixel_count(&base, &after_ok);
     assert!(ok_diff > 50, "expected rendered Hello pixels after OK, got {ok_diff} diff pixels");
+    let (mut min_x, mut max_x) = (u32::MAX, 0u32);
+    for y in 0..base.height() {
+        for x in 0..base.width() {
+            if base.get_pixel(x, y) != after_ok.get_pixel(x, y) {
+                min_x = min_x.min(x);
+                max_x = max_x.max(x);
+            }
+        }
+    }
+    let span = (max_x - min_x + 1) as f32;
+    assert!(
+        span >= raw_w * 0.85,
+        "rendered 'Hello' width ({span}px) looks clipped vs raw glyph width ({raw_w}px)"
+    );
 
-    // 3. Repeat with Enter submit at another location.
+    // 4. Repeat with Enter submit at another location.
     *LAST_TEXT_SAVE.lock().unwrap() = None;
+    *TEXT_SESSION_SPLIT.lock().unwrap() = None;
     app.press_at("id:editor-canvas", point(px(260.0), px(260.0))).unwrap();
     app.settle();
     assert!(app.screen().layout("id:inline-text-editor").unwrap().is_some());
@@ -286,11 +332,30 @@ fn inline_text_typing_hello_commits_on_ok_and_enter_with_nonzero_bounds() {
     app.press_key("enter").unwrap();
     app.settle();
     assert!(app.screen().layout("id:inline-text-editor").unwrap().is_none());
-    app.press(&format!("role:button[{}]", tr(s::EditorView_SaveimageCtrlS))).unwrap();
+    app.press("role:button[/^Save image \\(/]").unwrap();
     app.settle();
     let after_enter = LAST_TEXT_SAVE.lock().unwrap().clone().expect("saved after Enter");
+    assert_eq!(
+        *TEXT_SESSION_SPLIT.lock().unwrap(),
+        Some(false),
+        "committing text via Enter must collapse layers to rest"
+    );
     let enter_diff = diff_pixel_count(&after_ok, &after_enter);
     assert!(enter_diff > 50, "expected rendered Hello pixels after Enter, got {enter_diff} diff pixels");
+    let (mut min_x2, mut max_x2) = (u32::MAX, 0u32);
+    for y in 0..after_ok.height() {
+        for x in 0..after_ok.width() {
+            if after_ok.get_pixel(x, y) != after_enter.get_pixel(x, y) {
+                min_x2 = min_x2.min(x);
+                max_x2 = max_x2.max(x);
+            }
+        }
+    }
+    let span2 = (max_x2 - min_x2 + 1) as f32;
+    assert!(
+        span2 >= raw_w * 0.85,
+        "rendered 'Hello' width after Enter ({span2}px) looks clipped vs raw glyph width ({raw_w}px)"
+    );
 }
 
 #[component]
@@ -330,8 +395,7 @@ fn canvas_size_cancel_dismisses_cleanly_even_with_bottom_toast() {
     let mut app = start_headless(Root::of::<CanvasSizeCancelHost>());
     assert!(app.screen().layout("id:canvas-size-panel").unwrap().is_some());
     // Trigger a real bottom-band toast inside the editor window via the Copy toolbar button.
-    app.press(&format!("role:button[{}]", tr(s::EditorView_CopyimagetoclipboardCtrlC)))
-        .unwrap();
+    app.press("role:button[/^Copy image to clipboard \\(/]").unwrap();
     app.settle();
     assert!(app.screen().layout("id:toast-overlay").unwrap().is_some());
     // One plain click on Cancel must dismiss without resizing, drawing, or adding undo history.
@@ -339,9 +403,108 @@ fn canvas_size_cancel_dismisses_cleanly_even_with_bottom_toast() {
     app.settle();
     assert!(app.screen().layout("id:canvas-size-panel").unwrap().is_none());
     // Verify image dimensions and pixels are completely untouched (no resize, no draw underneath).
-    app.press(&format!("role:button[{}]", tr(s::EditorView_SaveimageCtrlS))).unwrap();
+    app.press("role:button[/^Save image \\(/]").unwrap();
     app.settle();
     let saved = LAST_CANCEL_SAVE.lock().unwrap().clone().expect("saved image");
     assert_eq!(saved.dimensions(), (640, 480));
     assert_eq!(diff_pixel_count(&base, &saved), 0);
+}
+
+#[test]
+fn escape_during_draw_clears_ghost_shape_and_collapses_layers() {
+    let base = gradient_image(640, 480);
+    // Drive Escape directly on a live session + layer update path so we test mid-drag cancel
+    // deterministically (synthetic Headless::drag sends mouse-up immediately).
+    let mut sess = EditorSession::with_options(
+        base.clone(),
+        None,
+        EditorOptions::default(),
+        EditorConfig::default(),
+    );
+    let mods = Modifiers::default();
+    sess.editor.set_tool(EditorTool::Rectangle);
+    sess.editor.press(AnnotPoint::new(120.0, 120.0), mods);
+    sess.editor.drag(AnnotPoint::new(280.0, 220.0), mods);
+    let _ = sess.update_layers();
+    assert!(sess.layers.is_split());
+    let ch = sess.cancel_active_drag();
+    assert!(ch.selection && !ch.image, "unexpected cancel changes: {ch:?}");
+    assert!(sess.editor.document.annotations.is_empty());
+    // Re-mirror editor `apply_changes` condition: `st.layers.is_split()` forces layer update.
+    if ch.image || ch.content || sess.layers.is_split() || sess.editor.editing_text().is_some() {
+        let _ = sess.update_layers();
+    }
+    assert!(!sess.layers.is_split(), "Escape must collapse split layers");
+    assert_eq!(diff_pixel_count(&base, &sess.flatten()), 0);
+}
+
+#[component]
+fn ReplaceSessionHost() -> impl IntoElement {
+    let theme = ShareXTheme::new(true);
+    let open = signal(true);
+    let first = EditorSession::with_options(
+        RgbaImage::from_pixel(320, 240, Rgba([20, 40, 200, 255])),
+        None,
+        EditorOptions::default(),
+        EditorConfig::default(),
+    );
+    let stored_sess = stored(RefCell::new(Some(first)));
+    let rendered = signal(None);
+    let replaced = signal(false);
+    let tool = signal(EditorTool::Rectangle);
+    view().flex_1().child(editor_window(
+        theme,
+        open,
+        stored_sess,
+        rendered,
+        tool,
+        move |img| {
+            *LAST_REPLACE_SAVE.lock().unwrap() = Some(img);
+            if !replaced.get_untracked() {
+                replaced.set(true);
+                // Replace the session on the engine thread while `open` stays `true`, just like
+                // `Store::open_editor_with_options`.
+                let replacement = RgbaImage::from_pixel(500, 300, Rgba([220, 80, 30, 255]));
+                let mut new_sess = EditorSession::with_options(
+                    replacement,
+                    None,
+                    EditorOptions::default(),
+                    EditorConfig::default(),
+                );
+                let new_src = new_sess.render_src();
+                stored_sess.with(|c| {
+                    *c.borrow_mut() = Some(new_sess);
+                });
+                rendered.set(Some(new_src));
+            }
+        },
+        || {},
+    ))
+}
+
+#[test]
+fn replacing_session_while_open_refreshes_canvas_and_layers() {
+    *LAST_REPLACE_SAVE.lock().unwrap() = None;
+    let mut app = start_headless(Root::of::<ReplaceSessionHost>());
+    let before_bounds = app.screen().layout("id:editor-canvas").unwrap().unwrap().bounds;
+    assert_eq!(
+        (before_bounds.size.width.0.round() as i32, before_bounds.size.height.0.round() as i32),
+        (320, 240)
+    );
+
+    // First save triggers replacing the session while `open` remains `true`.
+    let replacement = RgbaImage::from_pixel(500, 300, Rgba([220, 80, 30, 255]));
+    app.press("role:button[/^Save image \\(/]").unwrap();
+    app.settle();
+
+    let after_bounds = app.screen().layout("id:editor-canvas").unwrap().unwrap().bounds;
+    assert_eq!(
+        (after_bounds.size.width.0.round() as i32, after_bounds.size.height.0.round() as i32),
+        (500, 300)
+    );
+    app.press("role:button[/^Save image \\(/]").unwrap();
+    app.settle();
+    let saved = LAST_REPLACE_SAVE.lock().unwrap().clone().expect("saved replaced image");
+    assert_eq!(saved.dimensions(), (500, 300));
+    assert_eq!(diff_pixel_count(&replacement, &saved), 0);
 }

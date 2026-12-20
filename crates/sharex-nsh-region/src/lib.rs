@@ -677,27 +677,12 @@ pub fn region_overlay_window_with_options(
     };
 
     let apply_changes = move |ch: Changes| {
-        if ch.image || ch.content {
+        if ch.any() {
             annot_store.with(|cell| {
                 let mut guard = cell.borrow_mut();
-                let Some(st_mut) = guard.as_mut() else {
-                    return;
-                };
-                if st_mut.editor.document.annotations.is_empty() {
-                    st_mut.layers.clear();
-                    return;
+                if let Some(st_mut) = guard.as_mut() {
+                    let _ = apply_annot_changes(st_mut, ch);
                 }
-                let (w, h) = (
-                    st_mut.editor.document.width(),
-                    st_mut.editor.document.height(),
-                );
-                let target = LayerTarget::for_image(w, h, 1.0);
-                let _ = st_mut.layers.update(
-                    &mut st_mut.renderer,
-                    &st_mut.editor,
-                    &mut st_mut.effect_textures,
-                    &target,
-                );
             });
             annot_ver.update(|v| *v += 1);
         }
@@ -1631,6 +1616,28 @@ pub fn region_overlay_window(
     )
 }
 
+fn apply_annot_changes(st_mut: &mut AnnotState, ch: Changes) -> bool {
+    if !ch.any() {
+        return false;
+    }
+    if st_mut.editor.document.annotations.is_empty() {
+        st_mut.layers.clear();
+        return true;
+    }
+    let (w, h) = (
+        st_mut.editor.document.width(),
+        st_mut.editor.document.height(),
+    );
+    let target = LayerTarget::for_image(w, h, 1.0);
+    let _ = st_mut.layers.update(
+        &mut st_mut.renderer,
+        &st_mut.editor,
+        &mut st_mut.effect_textures,
+        &target,
+    );
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1948,5 +1955,39 @@ mod tests {
             surface_local_to_virtual(s1.logical_origin, s1.virtual_size, s1.logical_size, (100.0, 50.0)),
             (100.0, 50.0)
         );
+    }
+
+    #[test]
+    fn selection_only_release_and_escape_update_region_layers() {
+        let mut st = AnnotState::default();
+        let bg = RgbaImage::from_pixel(200, 150, image::Rgba([40, 80, 120, 255]));
+        st.editor.document = sharex_annotate::Document::new(bg);
+        st.editor.set_tool(EditorTool::Rectangle);
+        let mods = sharex_annotate::Modifiers::default();
+
+        // Draw and keep active: layers split while interacting.
+        st.editor.press(AnnotPoint::new(20.0, 20.0), mods);
+        let ch_drag = st.editor.drag(AnnotPoint::new(100.0, 90.0), mods);
+        assert!(apply_annot_changes(&mut st, ch_drag));
+        assert!(st.layers.is_split());
+
+        // Release returns Changes::SELECTION; must still collapse layers to rest.
+        let ch_rel = st.editor.release(AnnotPoint::new(100.0, 90.0), mods);
+        assert!(ch_rel.selection && !ch_rel.image, "unexpected release changes: {ch_rel:?}");
+        assert!(apply_annot_changes(&mut st, ch_rel));
+        assert!(!st.layers.is_split());
+
+        // Draw a second shape and press Escape: must clear the ghost shape and collapse layers.
+        st.editor.press(AnnotPoint::new(120.0, 20.0), mods);
+        let ch_drag2 = st.editor.drag(AnnotPoint::new(180.0, 80.0), mods);
+        assert!(apply_annot_changes(&mut st, ch_drag2));
+        assert!(st.layers.is_split());
+        assert_eq!(st.editor.document.annotations.len(), 2);
+
+        let (handled, ch_esc) = st.editor.escape();
+        assert!(handled && ch_esc.selection && !ch_esc.image, "unexpected escape changes: {ch_esc:?}");
+        assert!(apply_annot_changes(&mut st, ch_esc));
+        assert!(!st.layers.is_split());
+        assert_eq!(st.editor.document.annotations.len(), 1);
     }
 }

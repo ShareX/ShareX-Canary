@@ -50,7 +50,7 @@ use overlays::{
 };
 use sharex_annotate::{
     Changes, Editor, EditorOptions, EditorTool, Kind, Modifiers,
-    Point as AnnotPoint, PressResult, Rect, Rgba8, TextMeasure, canvas_resize,
+    Point as AnnotPoint, PressResult, Rect, Rgba8, canvas_resize,
 };
 use sharex_icons::app as ia;
 use sharex_imaging::effects::EffectDefinition;
@@ -62,7 +62,13 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
+
+fn next_session_id() -> u64 {
+    NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed)
+}
 use std::time::Duration;
 use toolbar::{
     Popup, ToolbarMetrics, ZOOM_LEVELS, bottom_toolbar, main_toolbar_with_leading, options_toolbar,
@@ -144,6 +150,7 @@ enum DragMode {
 /// cached layered annotation rendering state, host configuration, background framing, effect preview,
 /// and resize/text state.
 pub struct EditorSession {
+    session_id: u64,
     pub editor: Editor,
     pub renderer: Renderer,
     pub layers: AnnotationLayers,
@@ -197,6 +204,7 @@ impl EditorSession {
         let saved_edits = editor.edit_count();
         let has_image = !config.show_start_screen || file_path.is_some();
         Self {
+            session_id: next_session_id(),
             editor,
             renderer: Renderer::new(),
             layers: AnnotationLayers::default(),
@@ -220,6 +228,12 @@ impl EditorSession {
             canvas_page_origin: (0.0, 0.0),
             has_image,
         }
+    }
+
+    /// Unique monotonic id for this `EditorSession` instance so `editor_window` detects
+    /// session replacement even while already open.
+    pub fn session_id(&self) -> u64 {
+        self.session_id
     }
 
     /// True if a canvas drag (annotation, handle, crop, or canvas resize) is currently active.
@@ -512,6 +526,7 @@ pub fn editor_window(
     let effect_panel_store: Stored<RefCell<Option<EffectPanelSession>>> =
         stored(RefCell::new(None));
     let initialized_for_open = signal(false);
+    let last_session_id = signal(0u64);
 
     let show_toast = move |icon_key: Option<&'static str>, msg: String| {
         toast.set(Some(ToastNotification {
@@ -660,17 +675,27 @@ pub fn editor_window(
 
     let sync_open = move || {
         let is_open = open.get();
-        if is_open && !initialized_for_open.get_untracked() {
+        // Subscribe to external `rendered` updates so replacing the session while the window is
+        // already open refreshes canvas dims, layers, and flags.
+        rendered.with(|_| ());
+        let cur_session_id =
+            session.with(|c| c.borrow().as_ref().map_or(0, EditorSession::session_id));
+        let needs_init = is_open
+            && (!initialized_for_open.get_untracked()
+                || (cur_session_id != 0 && cur_session_id != last_session_id.get_untracked()));
+        if needs_init {
             initialized_for_open.set(true);
+            last_session_id.set(cur_session_id);
             session.with(|c| {
                 let mut b = c.borrow_mut();
                 if let Some(st) = b.as_mut() {
-                    if st.config.show_start_screen {
-                        start_screen_state.update(|ss| *ss = StartScreenState {
-                            open: true,
+                    let show_start = st.config.show_start_screen;
+                    start_screen_state.update(|ss| {
+                        *ss = StartScreenState {
+                            open: show_start,
                             ..Default::default()
-                        });
-                    }
+                        }
+                    });
                     if st.config.open_background_panel {
                         st.background_open = true;
                     }
@@ -682,6 +707,7 @@ pub fn editor_window(
             refresh();
         } else if !is_open && initialized_for_open.get_untracked() {
             initialized_for_open.set(false);
+            last_session_id.set(0);
             bg_color_picker.set(None);
             toolbar_drag.set(None);
         }
@@ -736,7 +762,11 @@ pub fn editor_window(
                 st.text_editing = None;
             }
             image_changed = ch.image;
-            if ch.image || ch.content {
+            if ch.image
+                || ch.content
+                || st.layers.is_split()
+                || st.editor.editing_text().is_some()
+            {
                 if st.background_open || st.effect_panel.is_some() {
                     let src = st.render_src();
                     dims_now = Some((src.1.max(1) as f32, src.2.max(1) as f32));
@@ -1342,12 +1372,15 @@ pub fn editor_window(
             };
             st.text_editing = None;
             st.editor.finish_text_edit(&committed, |a| {
-                a.text_style()
-                    .map_or((0.0, 0.0), |ts| EngineMeasure.measure_styled(&committed, ts))
+                a.text_style().map_or((0.0, 0.0), |ts| {
+                    sharex_render::text_natural_size(&committed, ts, a.stroke_width)
+                })
             })
         });
         text_edit_open.set(false);
-        apply_changes(ch);
+        // `finish_text_edit` returns `Changes::SELECTION`; include `CONTENT` when it handled an
+        // active edit so composite mode (`background_open` / `effect_panel`) repaints too.
+        apply_changes(if ch.any() { ch | Changes::CONTENT } else { ch });
     };
 
     let open_file_menu = move || -> Vec<MenuItem> {
@@ -1816,7 +1849,7 @@ pub fn editor_window(
                                             if st.editor.editing_text().is_some() {
                                                 st.drag_mode = None;
                                             }
-                                            Changes::ALL
+                                            Changes::CONTENT | Changes::SELECTION
                                         }
                                         PressResult::None => {
                                             if st.editor.editing_text().is_some() {
@@ -1917,7 +1950,11 @@ pub fn editor_window(
                             oy,
                         )));
                     });
-                    view().items_center().gap_1().child(main_toolbar_with_leading::<EditorSession>(
+                    view()
+                        .items_center()
+                        .gap_1()
+                        .pointer_events(nsh_core::PointerEvents::BoxNone)
+                        .child(main_toolbar_with_leading::<EditorSession>(
                         theme,
                         ToolbarMetrics::default(),
                         Some(handle),
@@ -2044,6 +2081,7 @@ pub fn editor_window(
                         .w_full()
                         .items_center()
                         .pb_2()
+                        .pointer_events(nsh_core::PointerEvents::BoxNone)
                         .child(bottom_toolbar(
                             theme,
                             zoom,
@@ -2148,6 +2186,7 @@ pub fn editor_window(
                             }
                         });
                         let (iw, ih) = (img.width(), img.height());
+                        canvas_dims.set((iw.max(1) as f32, ih.max(1) as f32));
                         rendered.set(Some((
                             ImageSrc::rgba(iw, ih, img.into_raw()),
                             iw,
@@ -2575,9 +2614,14 @@ pub fn editor_window(
                                         .right(move || px(-shown_toolbar_offset().0))
                                         .items_center()
                                         .pointer_events(nsh_core::PointerEvents::BoxNone)
-                                        .child(view().on_layout(move |b: &Bounds<Points>| {
-                                            toolbar_size.set((b.size.width.0, b.size.height.0));
-                                        }).child(main_bar)),
+                                        .child(
+                                            view()
+                                                .pointer_events(nsh_core::PointerEvents::BoxNone)
+                                                .on_layout(move |b: &Bounds<Points>| {
+                                                    toolbar_size.set((b.size.width.0, b.size.height.0));
+                                                })
+                                                .child(main_bar),
+                                        ),
                                 )
                                 .child(
                                     view()
@@ -2642,7 +2686,7 @@ pub fn editor_window(
                                 && matches!(a.kind, Kind::Text { .. })
                                 && let Some(ts) = a.text_style()
                             {
-                                let size = EngineMeasure.measure_styled(txt, ts);
+                                let size = sharex_render::text_natural_size(txt, ts, a.stroke_width);
                                 st.editor.size_editing_text(size);
                             }
                             ch
