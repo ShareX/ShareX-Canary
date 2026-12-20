@@ -104,6 +104,7 @@ pub fn App() -> impl IntoElement {
     let state = store::AppStore::with_history(!headless);
     if !headless {
         settings_app::apply_saved(state.theme);
+        flow_upload_dialogs::install_upload_prompts(state);
         desktop_integration::install(state);
     }
 

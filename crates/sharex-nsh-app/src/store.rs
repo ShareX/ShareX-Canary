@@ -1515,6 +1515,12 @@ impl AppStore {
         }
     }
 
+    pub fn uploader_interaction(&self) -> Arc<dyn sharex_uploaders::Interaction> {
+        Arc::new(crate::flow_upload_dialogs::NshInteraction::new(
+            self.flow.prompt_tx.get_untracked(),
+        ))
+    }
+
     fn destinations_from_task(task: &TaskSettings) -> sharex_uploaders::Destinations {
         sharex_uploaders::Destinations {
             image: task.image_destination.clone(),
@@ -2118,6 +2124,7 @@ impl AppStore {
                     .and_then(|e| e.upload_cancel.clone())
             })
             .unwrap_or_else(|| Arc::new(std::sync::atomic::AtomicBool::new(false)));
+        let interaction = self.uploader_interaction();
         let job = blocking(move || -> anyhow::Result<sharex_uploaders::UploadResult> {
             let mut encoded = Vec::new();
             image::DynamicImage::ImageRgba8(img).write_to(
@@ -2128,8 +2135,6 @@ impl AppStore {
                 cancel: cancel_flag,
                 ..Default::default()
             };
-            let interaction: Arc<dyn sharex_uploaders::Interaction> =
-                Arc::new(sharex_uploaders::NoInteraction);
             let res = sharex_uploaders::upload(
                 &job,
                 &cfg,
@@ -2917,14 +2922,13 @@ impl AppStore {
         let store = *self;
         let cfg = crate::uploaders_views::load_uploaders_config();
         let dests = Self::destinations_from_task(&task);
+        let interaction = self.uploader_interaction();
         let job = blocking(move || -> anyhow::Result<sharex_uploaders::UploadResult> {
             let bytes = std::fs::read(&path)?;
             let job = sharex_uploaders::Job {
                 cancel: cancel_flag,
                 ..Default::default()
             };
-            let interaction: Arc<dyn sharex_uploaders::Interaction> =
-                Arc::new(sharex_uploaders::NoInteraction);
             Ok(sharex_uploaders::upload(
                 &job,
                 &cfg,
@@ -3032,13 +3036,12 @@ impl AppStore {
         let cfg = crate::uploaders_views::load_uploaders_config();
         let dests = Self::destinations_from_task(&task);
         let bytes: Arc<[u8]> = Arc::from(text_value.into_bytes());
+        let interaction = self.uploader_interaction();
         let job = blocking(move || {
             let job = sharex_uploaders::Job {
                 cancel: cancel_flag,
                 ..Default::default()
             };
-            let interaction: Arc<dyn sharex_uploaders::Interaction> =
-                Arc::new(sharex_uploaders::NoInteraction);
             sharex_uploaders::upload(
                 &job,
                 &cfg,
@@ -3211,10 +3214,9 @@ impl AppStore {
         }
         let store = *self;
         let cfg = crate::uploaders_views::load_uploaders_config();
+        let interaction = self.uploader_interaction();
         let job = blocking(move || {
             let job = sharex_uploaders::Job::default();
-            let interaction: Arc<dyn sharex_uploaders::Interaction> =
-                Arc::new(sharex_uploaders::NoInteraction);
             sharex_uploaders::shorten_url(&job, &cfg, &dests, &url, &interaction)
         });
         spawn(async move {
@@ -3264,10 +3266,9 @@ impl AppStore {
         }
         let store = *self;
         let cfg = crate::uploaders_views::load_uploaders_config();
+        let interaction = self.uploader_interaction();
         let job = blocking(move || {
             let job = sharex_uploaders::Job::default();
-            let interaction: Arc<dyn sharex_uploaders::Interaction> =
-                Arc::new(sharex_uploaders::NoInteraction);
             sharex_uploaders::share_url(&job, &cfg, &service, &url, &interaction)
         });
         spawn(async move {
@@ -3370,10 +3371,9 @@ impl AppStore {
         {
             let store = *self;
             let bytes: Arc<[u8]> = Arc::from(txt.into_bytes());
+            let interaction = self.uploader_interaction();
             let job = blocking(move || {
                 let job = sharex_uploaders::Job::default();
-                let interaction: Arc<dyn sharex_uploaders::Interaction> =
-                    Arc::new(sharex_uploaders::NoInteraction);
                 sharex_uploaders::upload(
                     &job,
                     &cfg,
@@ -3404,6 +3404,7 @@ impl AppStore {
                 RgbaImage::from_raw(img.width as u32, img.height as u32, img.bytes.into_owned())
         {
             let store = *self;
+            let interaction = self.uploader_interaction();
             let job = blocking(move || -> anyhow::Result<sharex_uploaders::UploadResult> {
                 let mut encoded = Vec::new();
                 image::DynamicImage::ImageRgba8(rgba).write_to(
@@ -3411,8 +3412,6 @@ impl AppStore {
                     image::ImageFormat::Png,
                 )?;
                 let job = sharex_uploaders::Job::default();
-                let interaction: Arc<dyn sharex_uploaders::Interaction> =
-                    Arc::new(sharex_uploaders::NoInteraction);
                 Ok(sharex_uploaders::upload(
                     &job,
                     &cfg,
@@ -3468,10 +3467,9 @@ impl AppStore {
         let store = *self;
         let cfg = crate::uploaders_views::load_uploaders_config();
         let dests = Self::destinations_from_task(&task);
+        let interaction = self.uploader_interaction();
         let job = blocking(move || {
             let job = sharex_uploaders::Job::default();
-            let interaction: Arc<dyn sharex_uploaders::Interaction> =
-                Arc::new(sharex_uploaders::NoInteraction);
             sharex_uploaders::shorten_url(&job, &cfg, &dests, &trimmed, &interaction)
         });
         spawn(async move {

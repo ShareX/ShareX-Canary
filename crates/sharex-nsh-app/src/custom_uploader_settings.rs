@@ -22,7 +22,7 @@ use sharex_nsh_ui::{
     setting_toggle_row,
 };
 use sharex_uploaders::{
-    CustomUploaderItem, Interaction, Job, NoInteraction, UploadResult,
+    CustomUploaderItem, Job, UploadResult,
     config::UploadersConfig,
     custom::{CustomUploaderBody, CustomUploaderDestinationType as Dest, HttpMethod, syntax::Parser},
     http::ResponseInfo,
@@ -347,6 +347,7 @@ fn write_kv_pairs(item: &mut CustomUploaderItem, map: KvMap, rows: &[(String, St
 
 #[derive(Clone, Copy)]
 struct CustomUi {
+    store: AppStore,
     uploaders: LocalSlot<UploadersConfig>,
     selected: Signal<Option<usize>>,
     section: Signal<usize>,
@@ -370,9 +371,10 @@ struct CustomUi {
 }
 
 impl CustomUi {
-    fn new(initial: UploadersConfig) -> Self {
+    fn new(store: AppStore, initial: UploadersConfig) -> Self {
         let sel = initial_selection(initial.custom_uploaders_list.len(), initial.custom_image_uploader_selected);
         let ui = Self {
+            store,
             uploaders: LocalSlot::new(initial),
             selected: signal(sel),
             section: signal(0),
@@ -671,6 +673,7 @@ impl CustomUi {
             tr(m::CustomUploaderSettingsWindow_Testing).replace("{0}", &item.display_name()),
         );
         let proxy = job_proxy();
+        let interaction = self.store.uploader_interaction();
         let ui = *self;
         spawn(async move {
             let (tx, rx) = std::sync::mpsc::channel::<UploadResult>();
@@ -681,7 +684,6 @@ impl CustomUi {
                 };
                 let mut temp = UploadersConfig::default();
                 temp.custom_uploaders_list.push(item);
-                let interaction: Arc<dyn Interaction> = Arc::new(NoInteraction);
                 let res = sharex_uploaders::services::custom(
                     &job,
                     &temp,
@@ -1911,7 +1913,7 @@ fn render_modals(t: ShareXTheme, ui: CustomUi) -> impl IntoElement {
 /// Full Custom uploader settings view (`MainView::CustomUploaderSettings`).
 pub(crate) fn custom_uploader_settings_view(store: AppStore) -> impl IntoElement {
     let t = store.theme;
-    let ui = CustomUi::new(load_uploaders());
+    let ui = CustomUi::new(store, load_uploaders());
 
     let header = section_heading(t, tr(m::CustomUploaderSettingsWindow_Title));
 

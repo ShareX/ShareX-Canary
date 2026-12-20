@@ -74,6 +74,7 @@ pub struct FlowHub {
     pub prompt_open: Signal<bool>,
     pub prompt_rev: Signal<u64>,
     pub prompt_slot: LocalSlot<Option<crate::flow_upload_dialogs::PromptSession>>,
+    pub prompt_tx: LocalSlot<Option<Arc<std::sync::mpsc::SyncSender<crate::flow_upload_dialogs::PromptRequest>>>>,
 
     pub drag_drop_open: Signal<bool>,
     pub drag_drop_task: LocalSlot<Option<TaskSettings>>,
@@ -120,6 +121,7 @@ impl FlowHub {
             prompt_open: signal(false),
             prompt_rev: signal(0),
             prompt_slot: LocalSlot::new(None),
+            prompt_tx: LocalSlot::new(None),
             drag_drop_open: signal(false),
             drag_drop_task: LocalSlot::new(None),
             drag_drop_hover: signal(false),

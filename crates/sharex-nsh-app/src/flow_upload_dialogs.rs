@@ -2,7 +2,8 @@
 //! Folder upload, InputBox, OutputBox), and Drag-and-drop upload floating target (#2009).
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::Duration;
 
 use image::RgbaImage;
 use nsh_base::input;
@@ -24,6 +25,10 @@ use sharex_core::{
 use sharex_icons::app as i;
 use sharex_l10n::{helpers as h, main as m, tr, uploaders as u};
 use sharex_nsh_ui::{ActionVariant, card, check_item, icon};
+use sharex_uploaders::{
+    EmailPromptResult, InstancePickerPrompt, Interaction, YouTubeVideoOptions,
+    config::YouTubeVideoPrivacy,
+};
 
 use crate::{
     flow_capture_upload::{
@@ -834,23 +839,346 @@ pub fn upload_dialogs_window(store: AppStore) -> impl IntoElement {
 }
 
 // =============================================================================
-// 3. InputBox & OutputBox dialogs
+// 3. Interactive uploader prompts (InputBox, OutputBox, Select, Email, YouTube, PickInstance)
 // =============================================================================
 
-#[derive(Clone)]
 #[allow(dead_code)]
-pub enum PromptSession {
+pub enum PromptOutcome<T> {
+    Resolved(T),
+    Unavailable,
+}
+
+type ReplySlot<T> = Arc<Mutex<Option<mpsc::SyncSender<PromptOutcome<T>>>>>;
+
+fn make_reply_slot<T>(tx: mpsc::SyncSender<PromptOutcome<T>>) -> ReplySlot<T> {
+    Arc::new(Mutex::new(Some(tx)))
+}
+
+fn send_reply<T>(slot: &ReplySlot<T>, outcome: PromptOutcome<T>) {
+    if let Ok(mut guard) = slot.lock()
+        && let Some(tx) = guard.take()
+    {
+        let _ = tx.send(outcome);
+    }
+}
+
+pub enum PromptRequest {
     InputBox {
         title: String,
-        value: String,
-        ok_label: String,
-        cancel_label: String,
-        on_submit: Option<Arc<dyn Fn(Option<String>) + Send + Sync>>,
+        default: String,
+        reply: mpsc::SyncSender<PromptOutcome<Option<String>>>,
+    },
+    Select {
+        values: Vec<String>,
+        reply: mpsc::SyncSender<PromptOutcome<Option<String>>>,
     },
     OutputBox {
         title: String,
         text: String,
+        reply: mpsc::SyncSender<PromptOutcome<()>>,
     },
+    Email {
+        to_email: String,
+        subject: String,
+        body: String,
+        reply: mpsc::SyncSender<PromptOutcome<Option<EmailPromptResult>>>,
+    },
+    YouTube {
+        options: YouTubeVideoOptions,
+        reply: mpsc::SyncSender<PromptOutcome<Option<YouTubeVideoOptions>>>,
+    },
+    PickInstance {
+        prompt: InstancePickerPrompt,
+        reply: mpsc::SyncSender<PromptOutcome<Option<String>>>,
+    },
+}
+
+/// Bridges background uploader worker threads to NSH's reactive prompt window.
+#[derive(Clone)]
+pub struct NshInteraction {
+    sender: Option<Arc<mpsc::SyncSender<PromptRequest>>>,
+}
+
+impl NshInteraction {
+    pub fn new(sender: Option<Arc<mpsc::SyncSender<PromptRequest>>>) -> Self {
+        Self { sender }
+    }
+
+    #[cfg(test)]
+    pub fn headless() -> Self {
+        Self { sender: None }
+    }
+}
+
+pub fn youtube_visibility_label(v: YouTubeVideoPrivacy) -> &'static str {
+    match v {
+        YouTubeVideoPrivacy::Public => tr(u::YouTubeVideoPrivacy_Public),
+        YouTubeVideoPrivacy::Unlisted => tr(u::YouTubeVideoPrivacy_Unlisted),
+        YouTubeVideoPrivacy::Private => tr(u::YouTubeVideoPrivacy_Private),
+    }
+}
+
+impl Interaction for NshInteraction {
+    fn input_box(&self, title: &str, default: &str) -> Option<String> {
+        let Some(sender) = &self.sender else {
+            return Some(default.to_owned());
+        };
+        let (reply_tx, reply_rx) = mpsc::sync_channel(1);
+        let req = PromptRequest::InputBox {
+            title: title.to_owned(),
+            default: default.to_owned(),
+            reply: reply_tx,
+        };
+        if sender.try_send(req).is_err() {
+            return Some(default.to_owned());
+        }
+        match reply_rx.recv() {
+            Ok(PromptOutcome::Resolved(value)) => value,
+            Ok(PromptOutcome::Unavailable) | Err(_) => Some(default.to_owned()),
+        }
+    }
+
+    fn select(&self, values: &[String]) -> Option<String> {
+        let filtered: Vec<String> = values
+            .iter()
+            .map(|v| v.trim().to_owned())
+            .filter(|v| !v.is_empty())
+            .collect();
+        if filtered.is_empty() {
+            return None;
+        }
+        let Some(sender) = &self.sender else {
+            return filtered.first().cloned();
+        };
+        let (reply_tx, reply_rx) = mpsc::sync_channel(1);
+        let req = PromptRequest::Select {
+            values: filtered.clone(),
+            reply: reply_tx,
+        };
+        if sender.try_send(req).is_err() {
+            return filtered.first().cloned();
+        }
+        match reply_rx.recv() {
+            Ok(PromptOutcome::Resolved(value)) => value,
+            Ok(PromptOutcome::Unavailable) | Err(_) => filtered.first().cloned(),
+        }
+    }
+
+    fn output_box(&self, title: &str, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        let Some(sender) = &self.sender else {
+            return;
+        };
+        let (reply_tx, reply_rx) = mpsc::sync_channel(1);
+        let req = PromptRequest::OutputBox {
+            title: title.to_owned(),
+            text: text.to_owned(),
+            reply: reply_tx,
+        };
+        if sender.try_send(req).is_ok() {
+            let _ = reply_rx.recv();
+        }
+    }
+
+    fn email_dialog(&self, to_email: &str, subject: &str, body: &str) -> Option<EmailPromptResult> {
+        let sender = self.sender.as_ref()?;
+        let (reply_tx, reply_rx) = mpsc::sync_channel(1);
+        let req = PromptRequest::Email {
+            to_email: to_email.to_owned(),
+            subject: subject.to_owned(),
+            body: body.to_owned(),
+            reply: reply_tx,
+        };
+        if sender.try_send(req).is_err() {
+            return None;
+        }
+        match reply_rx.recv() {
+            Ok(PromptOutcome::Resolved(value)) => value,
+            Ok(PromptOutcome::Unavailable) | Err(_) => None,
+        }
+    }
+
+    fn pick_instance(&self, prompt: &InstancePickerPrompt) -> Option<String> {
+        if prompt.compatible_instances.is_empty() {
+            return None;
+        }
+        let sender = self.sender.as_ref()?;
+        let (reply_tx, reply_rx) = mpsc::sync_channel(1);
+        let req = PromptRequest::PickInstance {
+            prompt: prompt.clone(),
+            reply: reply_tx,
+        };
+        if sender.try_send(req).is_err() {
+            return None;
+        }
+        match reply_rx.recv() {
+            Ok(PromptOutcome::Resolved(value)) => value,
+            Ok(PromptOutcome::Unavailable) | Err(_) => None,
+        }
+    }
+
+    fn youtube_video_options(&self, options: &YouTubeVideoOptions) -> Option<YouTubeVideoOptions> {
+        let Some(sender) = &self.sender else {
+            return Some(options.clone());
+        };
+        let (reply_tx, reply_rx) = mpsc::sync_channel(1);
+        let req = PromptRequest::YouTube {
+            options: options.clone(),
+            reply: reply_tx,
+        };
+        if sender.try_send(req).is_err() {
+            return Some(options.clone());
+        }
+        match reply_rx.recv() {
+            Ok(PromptOutcome::Resolved(value)) => value,
+            Ok(PromptOutcome::Unavailable) | Err(_) => Some(options.clone()),
+        }
+    }
+}
+
+/// Installs the reactive upload-prompt pump so background uploaders can open modal dialogs.
+pub(crate) fn install_upload_prompts(store: AppStore) {
+    let (tx, rx) = mpsc::sync_channel::<PromptRequest>(16);
+    store.flow.prompt_tx.set(Some(Arc::new(tx)));
+    spawn(async move {
+        loop {
+            timer(Duration::from_millis(25)).await;
+            if store.flow.prompt_open.get_untracked() {
+                continue;
+            }
+            match rx.try_recv() {
+                Ok(req) => open_prompt_request(store, req),
+                Err(mpsc::TryRecvError::Empty) => {}
+                Err(mpsc::TryRecvError::Disconnected) => break,
+            }
+        }
+    });
+}
+
+#[derive(Clone)]
+pub enum PromptSession {
+    InputBox {
+        title: String,
+        value: Signal<String>,
+        ok_label: String,
+        cancel_label: String,
+        on_submit: Option<Arc<dyn Fn(Option<String>) + Send + Sync>>,
+        reply: Option<ReplySlot<Option<String>>>,
+    },
+    OutputBox {
+        title: String,
+        text: String,
+        reply: Option<ReplySlot<()>>,
+    },
+    Select {
+        values: Vec<String>,
+        reply: ReplySlot<Option<String>>,
+    },
+    Email {
+        to_email: Signal<String>,
+        subject: Signal<String>,
+        body: Signal<String>,
+        reply: ReplySlot<Option<EmailPromptResult>>,
+    },
+    YouTube {
+        title: Signal<String>,
+        description: Signal<String>,
+        visibility: Signal<YouTubeVideoPrivacy>,
+        reply: ReplySlot<Option<YouTubeVideoOptions>>,
+    },
+    PickInstance {
+        prompt: InstancePickerPrompt,
+        selected: Signal<Option<String>>,
+        reply: ReplySlot<Option<String>>,
+    },
+}
+
+fn dismiss_prompt_session(session: &PromptSession) {
+    match session {
+        PromptSession::InputBox {
+            on_submit, reply, ..
+        } => {
+            if let Some(cb) = on_submit {
+                cb(None);
+            }
+            if let Some(slot) = reply {
+                send_reply(slot, PromptOutcome::Resolved(None));
+            }
+        }
+        PromptSession::OutputBox { reply, .. } => {
+            if let Some(slot) = reply {
+                send_reply(slot, PromptOutcome::Resolved(()));
+            }
+        }
+        PromptSession::Select { reply, .. } => {
+            send_reply(reply, PromptOutcome::Resolved(None));
+        }
+        PromptSession::Email { reply, .. } => {
+            send_reply(reply, PromptOutcome::Resolved(None));
+        }
+        PromptSession::YouTube { reply, .. } => {
+            send_reply(reply, PromptOutcome::Resolved(None));
+        }
+        PromptSession::PickInstance { reply, .. } => {
+            send_reply(reply, PromptOutcome::Resolved(None));
+        }
+    }
+}
+
+pub fn open_prompt_request(store: AppStore, req: PromptRequest) {
+    let session = match req {
+        PromptRequest::InputBox {
+            title,
+            default,
+            reply,
+        } => PromptSession::InputBox {
+            title,
+            value: signal(default),
+            ok_label: tr(u::YouTubeVideoOptionsWindow_OK).to_owned(),
+            cancel_label: tr(u::YouTubeVideoOptionsWindow_Cancel).to_owned(),
+            on_submit: None,
+            reply: Some(make_reply_slot(reply)),
+        },
+        PromptRequest::Select { values, reply } => PromptSession::Select {
+            values,
+            reply: make_reply_slot(reply),
+        },
+        PromptRequest::OutputBox { title, text, reply } => PromptSession::OutputBox {
+            title,
+            text,
+            reply: Some(make_reply_slot(reply)),
+        },
+        PromptRequest::Email {
+            to_email,
+            subject,
+            body,
+            reply,
+        } => PromptSession::Email {
+            to_email: signal(to_email),
+            subject: signal(subject),
+            body: signal(body),
+            reply: make_reply_slot(reply),
+        },
+        PromptRequest::YouTube { options, reply } => PromptSession::YouTube {
+            title: signal(options.title),
+            description: signal(options.description),
+            visibility: signal(options.visibility),
+            reply: make_reply_slot(reply),
+        },
+        PromptRequest::PickInstance { prompt, reply } => {
+            let first_id = prompt.compatible_instances.first().map(|i| i.id.clone());
+            PromptSession::PickInstance {
+                prompt,
+                selected: signal(first_id),
+                reply: make_reply_slot(reply),
+            }
+        }
+    };
+    store.flow.prompt_slot.set(Some(session));
+    store.flow.prompt_rev.update(|n| *n += 1);
+    store.flow.prompt_open.set(true);
 }
 
 #[allow(dead_code)]
@@ -864,10 +1192,15 @@ pub fn open_input_box(
 ) {
     store.flow.prompt_slot.set(Some(PromptSession::InputBox {
         title,
-        value: default,
-        ok_label: ok_label.unwrap_or("OK").to_owned(),
-        cancel_label: cancel_label.unwrap_or("Cancel").to_owned(),
+        value: signal(default),
+        ok_label: ok_label
+            .unwrap_or(tr(u::YouTubeVideoOptionsWindow_OK))
+            .to_owned(),
+        cancel_label: cancel_label
+            .unwrap_or(tr(u::YouTubeVideoOptionsWindow_Cancel))
+            .to_owned(),
         on_submit: Some(Arc::new(on_submit)),
+        reply: None,
     }));
     store.flow.prompt_rev.update(|n| *n += 1);
     store.flow.prompt_open.set(true);
@@ -875,10 +1208,11 @@ pub fn open_input_box(
 
 #[allow(dead_code)]
 pub fn open_output_box(store: AppStore, title: String, text: String) {
-    store
-        .flow
-        .prompt_slot
-        .set(Some(PromptSession::OutputBox { title, text }));
+    store.flow.prompt_slot.set(Some(PromptSession::OutputBox {
+        title,
+        text,
+        reply: None,
+    }));
     store.flow.prompt_rev.update(|n| *n += 1);
     store.flow.prompt_open.set(true);
 }
@@ -909,19 +1243,28 @@ pub fn prompt_box_window(store: AppStore) -> impl IntoElement {
                     };
                     tr(h::OutputBoxWindow_Title).replace("{0}", &display)
                 }
+                Some(PromptSession::Select { .. }) => {
+                    tr(u::ParserSelectWindow_ShareX_Select).to_owned()
+                }
+                Some(PromptSession::Email { .. }) => {
+                    tr(u::EmailWindow_ShareX_Send_email).to_owned()
+                }
+                Some(PromptSession::YouTube { .. }) => {
+                    tr(u::YouTubeVideoOptionsWindow_ShareX_YouTube_video_options).to_owned()
+                }
+                Some(PromptSession::PickInstance { .. }) => {
+                    tr(m::InstancePickerWindow_ChooseDestination).to_owned()
+                }
                 None => tr(h::InputBoxWindow_Default_title).to_owned(),
             }
         })
-        .default_size(size(px(640.0), px(420.0)))
+        .default_size(size(px(600.0), px(460.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
         .open(move || flow.prompt_open.get())
         .on_close_press(move |_| {
-            if let Some(PromptSession::InputBox {
-                on_submit: Some(cb), ..
-            }) = flow.prompt_slot.get_untracked()
-            {
-                cb(None);
+            if let Some(session) = flow.prompt_slot.get_untracked() {
+                dismiss_prompt_session(&session);
             }
             flow.prompt_open.set(false);
             flow.prompt_slot.set(None);
@@ -934,11 +1277,13 @@ pub fn prompt_box_window(store: AppStore) -> impl IntoElement {
                     ok_label,
                     cancel_label,
                     on_submit,
+                    reply,
                     ..
                 }) => {
-                    let val_ok = value.clone();
                     let cb_ok = on_submit.clone();
                     let cb_cancel = on_submit;
+                    let reply_ok = reply.clone();
+                    let reply_cancel = reply;
                     view()
                         .flex_1()
                         .p(px(16.0))
@@ -947,14 +1292,8 @@ pub fn prompt_box_window(store: AppStore) -> impl IntoElement {
                         .text_color(move || t.text())
                         .child(
                             input()
-                                .value(move || value.clone())
-                                .on_change(move |v: &str| {
-                                    flow.prompt_slot.update(|slot| {
-                                        if let Some(PromptSession::InputBox { value, .. }) = slot {
-                                            *value = v.to_owned();
-                                        }
-                                    });
-                                })
+                                .value(move || value.get())
+                                .on_change(move |v: &str| value.set(v.to_owned()))
                                 .h(px(36.0))
                                 .px(px(10.0))
                                 .rounded(px(4.0))
@@ -977,6 +1316,9 @@ pub fn prompt_box_window(store: AppStore) -> impl IntoElement {
                                         if let Some(ref cb) = cb_cancel {
                                             cb(None);
                                         }
+                                        if let Some(ref slot) = reply_cancel {
+                                            send_reply(slot, PromptOutcome::Resolved(None));
+                                        }
                                         flow.prompt_open.set(false);
                                         flow.prompt_slot.set(None);
                                     },
@@ -987,12 +1329,15 @@ pub fn prompt_box_window(store: AppStore) -> impl IntoElement {
                                     ActionVariant::Primary,
                                     true,
                                     move || {
-                                        let submitted = match flow.prompt_slot.get_untracked() {
-                                            Some(PromptSession::InputBox { value, .. }) => value,
-                                            _ => val_ok.clone(),
-                                        };
+                                        let submitted = value.get_untracked();
                                         if let Some(ref cb) = cb_ok {
-                                            cb(Some(submitted));
+                                            cb(Some(submitted.clone()));
+                                        }
+                                        if let Some(ref slot) = reply_ok {
+                                            send_reply(
+                                                slot,
+                                                PromptOutcome::Resolved(Some(submitted)),
+                                            );
                                         }
                                         flow.prompt_open.set(false);
                                         flow.prompt_slot.set(None);
@@ -1001,7 +1346,11 @@ pub fn prompt_box_window(store: AppStore) -> impl IntoElement {
                         )
                         .into_element()
                 }
-                Some(PromptSession::OutputBox { text: body_text, .. }) => {
+                Some(PromptSession::OutputBox {
+                    text: body_text,
+                    reply,
+                    ..
+                }) => {
                     let body_copy = body_text.clone();
                     view()
                         .flex_1()
@@ -1049,10 +1398,432 @@ pub fn prompt_box_window(store: AppStore) -> impl IntoElement {
                                     ActionVariant::Primary,
                                     true,
                                     move || {
+                                        if let Some(ref slot) = reply {
+                                            send_reply(slot, PromptOutcome::Resolved(()));
+                                        }
                                         flow.prompt_open.set(false);
                                         flow.prompt_slot.set(None);
                                     },
                                 )),
+                        )
+                        .into_element()
+                }
+                Some(PromptSession::Select { values, reply }) => {
+                    let mut list = view().flex_1().gap(px(8.0));
+                    for val in values {
+                        let chosen = val.clone();
+                        let slot = reply.clone();
+                        list = list.child(flow_action_button(
+                            t,
+                            val,
+                            ActionVariant::Secondary,
+                            true,
+                            move || {
+                                send_reply(&slot, PromptOutcome::Resolved(Some(chosen.clone())));
+                                flow.prompt_open.set(false);
+                                flow.prompt_slot.set(None);
+                            },
+                        ));
+                    }
+                    view()
+                        .flex_1()
+                        .p(px(16.0))
+                        .gap(px(12.0))
+                        .bg(move || t.bg_main())
+                        .text_color(move || t.text())
+                        .child(scroll().flex_1().child(list))
+                        .into_element()
+                }
+                Some(PromptSession::Email {
+                    to_email,
+                    subject,
+                    body,
+                    reply,
+                }) => {
+                    let reply_send = reply.clone();
+                    let reply_cancel = reply;
+                    view()
+                        .flex_1()
+                        .p(px(16.0))
+                        .gap(px(12.0))
+                        .bg(move || t.bg_main())
+                        .text_color(move || t.text())
+                        .child(
+                            card(t)
+                                .flex_1()
+                                .p(px(16.0))
+                                .gap(px(12.0))
+                                .child(
+                                    view()
+                                        .gap(px(5.0))
+                                        .child(
+                                            text(tr(u::EmailWindow_To_email))
+                                                .text_size(px(13.0))
+                                                .font_weight(FontWeight::SEMIBOLD),
+                                        )
+                                        .child(
+                                            input()
+                                                .value(move || to_email.get())
+                                                .on_change(move |v: &str| to_email.set(v.to_owned()))
+                                                .placeholder(
+                                                    tr(u::EmailWindow_name_example_com).to_owned(),
+                                                )
+                                                .h(px(34.0))
+                                                .px(px(10.0))
+                                                .rounded(px(4.0))
+                                                .bg(move || t.control_bg())
+                                                .border_1()
+                                                .border_color(move || t.control_border())
+                                                .text_color(move || t.text()),
+                                        ),
+                                )
+                                .child(
+                                    view()
+                                        .gap(px(5.0))
+                                        .child(
+                                            text(tr(u::EmailWindow_Subject))
+                                                .text_size(px(13.0))
+                                                .font_weight(FontWeight::SEMIBOLD),
+                                        )
+                                        .child(
+                                            input()
+                                                .value(move || subject.get())
+                                                .on_change(move |v: &str| subject.set(v.to_owned()))
+                                                .placeholder(
+                                                    tr(u::EmailWindow_Email_subject).to_owned(),
+                                                )
+                                                .h(px(34.0))
+                                                .px(px(10.0))
+                                                .rounded(px(4.0))
+                                                .bg(move || t.control_bg())
+                                                .border_1()
+                                                .border_color(move || t.control_border())
+                                                .text_color(move || t.text()),
+                                        ),
+                                )
+                                .child(
+                                    view()
+                                        .flex_1()
+                                        .gap(px(5.0))
+                                        .child(
+                                            text(tr(u::EmailWindow_Message))
+                                                .text_size(px(13.0))
+                                                .font_weight(FontWeight::SEMIBOLD),
+                                        )
+                                        .child(
+                                            input()
+                                                .multiline(true)
+                                                .value(move || body.get())
+                                                .on_change(move |v: &str| body.set(v.to_owned()))
+                                                .flex_1()
+                                                .p_2()
+                                                .rounded(px(4.0))
+                                                .bg(move || t.control_bg())
+                                                .border_1()
+                                                .border_color(move || t.control_border())
+                                                .text_color(move || t.text()),
+                                        ),
+                                ),
+                        )
+                        .child(
+                            view()
+                                .flex_row()
+                                .justify_end()
+                                .gap(px(8.0))
+                                .child(flow_action_button(
+                                    t,
+                                    tr(u::EmailWindow_Send),
+                                    ActionVariant::Primary,
+                                    true,
+                                    move || {
+                                        let to = to_email.get_untracked();
+                                        let subj = subject.get_untracked();
+                                        let msg = body.get_untracked();
+                                        let mut cfg = crate::uploaders_views::load_uploaders_config();
+                                        if cfg.email_remember_last_to {
+                                            cfg.email_last_to = to.clone();
+                                            crate::uploaders_views::save_uploaders_config(&cfg);
+                                        }
+                                        send_reply(
+                                            &reply_send,
+                                            PromptOutcome::Resolved(Some(EmailPromptResult {
+                                                to_email: to,
+                                                subject: subj,
+                                                body: msg,
+                                            })),
+                                        );
+                                        flow.prompt_open.set(false);
+                                        flow.prompt_slot.set(None);
+                                    },
+                                ))
+                                .child(flow_action_button(
+                                    t,
+                                    tr(u::EmailWindow_Cancel),
+                                    ActionVariant::Secondary,
+                                    true,
+                                    move || {
+                                        send_reply(&reply_cancel, PromptOutcome::Resolved(None));
+                                        flow.prompt_open.set(false);
+                                        flow.prompt_slot.set(None);
+                                    },
+                                )),
+                        )
+                        .into_element()
+                }
+                Some(PromptSession::YouTube {
+                    title,
+                    description,
+                    visibility,
+                    reply,
+                }) => {
+                    let reply_ok = reply.clone();
+                    let reply_cancel = reply;
+                    let mut vis_row = view().flex_row().flex_wrap().gap(px(8.0));
+                    for &v in YouTubeVideoPrivacy::ALL {
+                        let label = youtube_visibility_label(v);
+                        vis_row = vis_row.child(
+                            nsh_base::button()
+                                .on_press(move || visibility.set(v))
+                                .h(px(30.0))
+                                .px_3()
+                                .rounded(px(4.0))
+                                .border_1()
+                                .bg(move || {
+                                    if visibility.get() == v {
+                                        t.accent()
+                                    } else {
+                                        t.control_bg()
+                                    }
+                                })
+                                .border_color(move || {
+                                    if visibility.get() == v {
+                                        t.accent_border()
+                                    } else {
+                                        t.control_border()
+                                    }
+                                })
+                                .child(
+                                    text(label).text_size(px(13.0)).text_color(move || {
+                                        if visibility.get() == v {
+                                            t.accent_fg()
+                                        } else {
+                                            t.text()
+                                        }
+                                    }),
+                                ),
+                        );
+                    }
+                    view()
+                        .flex_1()
+                        .p(px(16.0))
+                        .gap(px(12.0))
+                        .bg(move || t.bg_main())
+                        .text_color(move || t.text())
+                        .child(
+                            card(t)
+                                .flex_1()
+                                .p(px(16.0))
+                                .gap(px(12.0))
+                                .child(
+                                    view()
+                                        .gap(px(5.0))
+                                        .child(
+                                            text(tr(u::YouTubeVideoOptionsWindow_Title))
+                                                .text_size(px(13.0))
+                                                .font_weight(FontWeight::SEMIBOLD),
+                                        )
+                                        .child(
+                                            input()
+                                                .value(move || title.get())
+                                                .on_change(move |v: &str| title.set(v.to_owned()))
+                                                .placeholder(
+                                                    tr(u::YouTubeVideoOptionsWindow_Video_title)
+                                                        .to_owned(),
+                                                )
+                                                .h(px(34.0))
+                                                .px(px(10.0))
+                                                .rounded(px(4.0))
+                                                .bg(move || t.control_bg())
+                                                .border_1()
+                                                .border_color(move || t.control_border())
+                                                .text_color(move || t.text()),
+                                        ),
+                                )
+                                .child(
+                                    view()
+                                        .flex_1()
+                                        .gap(px(5.0))
+                                        .child(
+                                            text(tr(u::YouTubeVideoOptionsWindow_Description))
+                                                .text_size(px(13.0))
+                                                .font_weight(FontWeight::SEMIBOLD),
+                                        )
+                                        .child(
+                                            input()
+                                                .multiline(true)
+                                                .value(move || description.get())
+                                                .on_change(move |v: &str| {
+                                                    description.set(v.to_owned())
+                                                })
+                                                .flex_1()
+                                                .p_2()
+                                                .rounded(px(4.0))
+                                                .bg(move || t.control_bg())
+                                                .border_1()
+                                                .border_color(move || t.control_border())
+                                                .text_color(move || t.text()),
+                                        ),
+                                )
+                                .child(
+                                    view()
+                                        .gap(px(5.0))
+                                        .child(
+                                            text(tr(u::YouTubeVideoOptionsWindow_Visibility))
+                                                .text_size(px(13.0))
+                                                .font_weight(FontWeight::SEMIBOLD),
+                                        )
+                                        .child(vis_row),
+                                ),
+                        )
+                        .child(
+                            view()
+                                .flex_row()
+                                .justify_end()
+                                .gap(px(8.0))
+                                .child(flow_action_button(
+                                    t,
+                                    tr(u::YouTubeVideoOptionsWindow_OK),
+                                    ActionVariant::Primary,
+                                    true,
+                                    move || {
+                                        send_reply(
+                                            &reply_ok,
+                                            PromptOutcome::Resolved(Some(YouTubeVideoOptions {
+                                                title: title.get_untracked(),
+                                                description: description.get_untracked(),
+                                                visibility: visibility.get_untracked(),
+                                            })),
+                                        );
+                                        flow.prompt_open.set(false);
+                                        flow.prompt_slot.set(None);
+                                    },
+                                ))
+                                .child(flow_action_button(
+                                    t,
+                                    tr(u::YouTubeVideoOptionsWindow_Cancel),
+                                    ActionVariant::Secondary,
+                                    true,
+                                    move || {
+                                        send_reply(&reply_cancel, PromptOutcome::Resolved(None));
+                                        flow.prompt_open.set(false);
+                                        flow.prompt_slot.set(None);
+                                    },
+                                )),
+                        )
+                        .into_element()
+                }
+                Some(PromptSession::PickInstance {
+                    prompt,
+                    selected,
+                    reply,
+                }) => {
+                    let reply_ok = reply.clone();
+                    let reply_cancel = reply;
+                    let summary = format!(
+                        "{} ({} -> {}): {}",
+                        prompt.file_name, prompt.route_label, prompt.target_name, prompt.reason
+                    );
+                    let mut rows = view().flex_1().gap(px(6.0));
+                    for opt in prompt.compatible_instances {
+                        let opt_id = opt.id.clone();
+                        let opt_id_check = opt.id.clone();
+                        let opt_id_text = opt.id.clone();
+                        let label = format!("{} ({})", opt.name, opt.uploader);
+                        rows = rows.child(
+                            nsh_base::button()
+                                .on_press(move || selected.set(Some(opt_id.clone())))
+                                .h(px(34.0))
+                                .px_3()
+                                .rounded(px(4.0))
+                                .border_1()
+                                .bg(move || {
+                                    if selected.get().as_deref() == Some(opt_id_check.as_str()) {
+                                        t.accent()
+                                    } else {
+                                        t.control_bg()
+                                    }
+                                })
+                                .border_color(move || t.control_border())
+                                .child(text(label).text_size(px(13.0)).text_color(move || {
+                                    if selected.get().as_deref() == Some(opt_id_text.as_str()) {
+                                        t.accent_fg()
+                                    } else {
+                                        t.text()
+                                    }
+                                })),
+                        );
+                    }
+                    view()
+                        .flex_1()
+                        .bg(move || t.bg_main())
+                        .text_color(move || t.text())
+                        .child(flow_header(
+                            t,
+                            i::UPLOAD,
+                            tr(m::InstancePickerWindow_ChooseDestination).to_owned(),
+                            Some(SharedString::from(summary)),
+                            None,
+                        ))
+                        .child(
+                            view()
+                                .flex_1()
+                                .p(px(16.0))
+                                .child(scroll().flex_1().child(rows)),
+                        )
+                        .child(
+                            view()
+                                .px(px(16.0))
+                                .pb(px(16.0))
+                                .flex_row()
+                                .justify_end()
+                                .gap(px(8.0))
+                                .child(flow_action_button(
+                                    t,
+                                    tr(u::YouTubeVideoOptionsWindow_Cancel),
+                                    ActionVariant::Secondary,
+                                    true,
+                                    move || {
+                                        send_reply(&reply_cancel, PromptOutcome::Resolved(None));
+                                        flow.prompt_open.set(false);
+                                        flow.prompt_slot.set(None);
+                                    },
+                                ))
+                                .child(
+                                    nsh_base::button()
+                                        .disabled(move || selected.get().is_none())
+                                        .on_press(move || {
+                                            if let Some(id) = selected.get_untracked() {
+                                                send_reply(
+                                                    &reply_ok,
+                                                    PromptOutcome::Resolved(Some(id)),
+                                                );
+                                                flow.prompt_open.set(false);
+                                                flow.prompt_slot.set(None);
+                                            }
+                                        })
+                                        .h(px(32.0))
+                                        .px_3()
+                                        .rounded(px(4.0))
+                                        .bg(move || t.accent())
+                                        .border_1()
+                                        .border_color(move || t.accent_border())
+                                        .disabled_style(|s| s.opacity(0.45))
+                                        .child(
+                                            text(tr(m::InstancePickerWindow_UploadToSelected))
+                                                .text_size(px(13.0))
+                                                .text_color(move || t.accent_fg()),
+                                        ),
+                                ),
                         )
                         .into_element()
                 }
@@ -1211,5 +1982,134 @@ mod tests {
         let cfg = DropWindowConfig::from_app_config(&ApplicationConfig::default());
         assert_eq!(cfg.size, 150.0);
         assert_eq!(cfg.alignment, ContentAlignment::BottomRight);
+    }
+
+    #[test]
+    fn nsh_interaction_headless_fallbacks_match_gpui() {
+        let interaction = NshInteraction::headless();
+        assert_eq!(
+            interaction.input_box("Prompt", "default-val"),
+            Some("default-val".to_owned())
+        );
+        assert_eq!(
+            interaction.select(&["  ".to_owned(), "alpha".to_owned(), "beta".to_owned()]),
+            Some("alpha".to_owned())
+        );
+        assert_eq!(interaction.select(&[]), None);
+        interaction.output_box("Output", "hello");
+        assert_eq!(interaction.email_dialog("a@b.c", "subj", "body"), None);
+
+        let picker_prompt = InstancePickerPrompt {
+            file_name: "clip.mp4".to_owned(),
+            route_label: "Videos".to_owned(),
+            target_name: "Missing".to_owned(),
+            reason: "Not configured".to_owned(),
+            compatible_instances: vec![sharex_uploaders::InstancePickerOption {
+                id: "inst-1".to_owned(),
+                name: "Primary".to_owned(),
+                uploader: "YouTube".to_owned(),
+            }],
+        };
+        assert_eq!(interaction.pick_instance(&picker_prompt), None);
+
+        let yt = YouTubeVideoOptions {
+            title: "Demo".to_owned(),
+            description: "Desc".to_owned(),
+            visibility: YouTubeVideoPrivacy::Unlisted,
+        };
+        assert_eq!(interaction.youtube_video_options(&yt), Some(yt));
+        assert_eq!(
+            youtube_visibility_label(YouTubeVideoPrivacy::Private),
+            tr(u::YouTubeVideoPrivacy_Private)
+        );
+        assert_eq!(
+            youtube_visibility_label(YouTubeVideoPrivacy::Public),
+            tr(u::YouTubeVideoPrivacy_Public)
+        );
+        assert_eq!(
+            youtube_visibility_label(YouTubeVideoPrivacy::Unlisted),
+            tr(u::YouTubeVideoPrivacy_Unlisted)
+        );
+    }
+
+    #[test]
+    fn nsh_interaction_channel_round_trips_all_prompts() {
+        let (tx, rx) = mpsc::sync_channel::<PromptRequest>(8);
+        let interaction = NshInteraction::new(Some(Arc::new(tx)));
+
+        let responder = std::thread::spawn(move || {
+            for _ in 0..6 {
+                match rx.recv().expect("prompt request") {
+                    PromptRequest::InputBox { reply, .. } => {
+                        let _ = reply.send(PromptOutcome::Resolved(Some("typed".to_owned())));
+                    }
+                    PromptRequest::Select { values, reply } => {
+                        let _ = reply.send(PromptOutcome::Resolved(values.get(1).cloned()));
+                    }
+                    PromptRequest::OutputBox { reply, .. } => {
+                        let _ = reply.send(PromptOutcome::Resolved(()));
+                    }
+                    PromptRequest::Email {
+                        to_email,
+                        subject,
+                        body,
+                        reply,
+                    } => {
+                        let _ = reply.send(PromptOutcome::Resolved(Some(EmailPromptResult {
+                            to_email: format!("sent-{to_email}"),
+                            subject,
+                            body,
+                        })));
+                    }
+                    PromptRequest::YouTube { mut options, reply } => {
+                        options.visibility = YouTubeVideoPrivacy::Public;
+                        let _ = reply.send(PromptOutcome::Resolved(Some(options)));
+                    }
+                    PromptRequest::PickInstance { prompt, reply } => {
+                        let id = prompt.compatible_instances[0].id.clone();
+                        let _ = reply.send(PromptOutcome::Resolved(Some(id)));
+                    }
+                }
+            }
+        });
+
+        assert_eq!(interaction.input_box("T", "d"), Some("typed".to_owned()));
+        assert_eq!(
+            interaction.select(&["first".to_owned(), "second".to_owned()]),
+            Some("second".to_owned())
+        );
+        interaction.output_box("Out", "payload");
+        assert_eq!(
+            interaction.email_dialog("user@example.com", "Hi", "Body"),
+            Some(EmailPromptResult {
+                to_email: "sent-user@example.com".to_owned(),
+                subject: "Hi".to_owned(),
+                body: "Body".to_owned(),
+            })
+        );
+        let yt_in = YouTubeVideoOptions {
+            title: "Clip".to_owned(),
+            description: "Notes".to_owned(),
+            visibility: YouTubeVideoPrivacy::Private,
+        };
+        let yt_out = interaction.youtube_video_options(&yt_in).unwrap();
+        assert_eq!(yt_out.visibility, YouTubeVideoPrivacy::Public);
+
+        let picker_prompt = InstancePickerPrompt {
+            file_name: "a.png".to_owned(),
+            route_label: "PNG".to_owned(),
+            target_name: "Old".to_owned(),
+            reason: "Invalid".to_owned(),
+            compatible_instances: vec![sharex_uploaders::InstancePickerOption {
+                id: "inst-42".to_owned(),
+                name: "Backup".to_owned(),
+                uploader: "Imgur".to_owned(),
+            }],
+        };
+        assert_eq!(
+            interaction.pick_instance(&picker_prompt),
+            Some("inst-42".to_owned())
+        );
+        responder.join().unwrap();
     }
 }
