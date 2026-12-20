@@ -736,6 +736,16 @@ fn run_preview_action(store: AppStore, command: main_task_menu::Command, entry: 
     main_task_menu::run_command(store, command, &[entry], &mut parser);
 }
 
+fn preview_fit_size(img_w: u32, img_h: u32, max_w: f32, max_h: f32) -> (f32, f32) {
+    let scale = (max_w / img_w.max(1) as f32)
+        .min(max_h / img_h.max(1) as f32)
+        .min(1.0);
+    (
+        (img_w as f32 * scale).max(1.0),
+        (img_h as f32 * scale).max(1.0),
+    )
+}
+
 fn preview_panel(
     store: AppStore,
     modal: Signal<Option<HistoryModal>>,
@@ -743,7 +753,12 @@ fn preview_panel(
 ) -> impl IntoElement {
     use main_task_menu::{Command, CopyItem};
     let t = store.theme;
-    let content = card(t).p_3().gap_2().child(dynamic(move || {
+    let content = card(t)
+        .min_w_0()
+        .overflow_hidden()
+        .p_3()
+        .gap_2()
+        .child(dynamic(move || {
         let Some(entry) = selected_entry(store) else {
             return view()
                 .flex_1()
@@ -759,10 +774,20 @@ fn preview_panel(
         let image = history_image(store, &entry, None);
         let missing = matches!(image, Thumb::Missing);
         let body = match image {
-            Thumb::Ready { src, .. } => nsh_image(src)
-                .max_w(px(480.0))
-                .max_h(px(320.0))
-                .into_element(),
+            Thumb::Ready { src, width, height } => {
+                let max_w = if side {
+                    (store.image_preview_width.get().clamp(180, 600) as f32 - 26.0).max(120.0)
+                } else {
+                    480.0
+                };
+                let max_h = if side {
+                    320.0
+                } else {
+                    (store.image_preview_height.get().clamp(120, 460) as f32 - 80.0).max(80.0)
+                };
+                let (fit_w, fit_h) = preview_fit_size(width, height, max_w, max_h);
+                nsh_image(src).w(px(fit_w)).h(px(fit_h)).into_element()
+            }
             Thumb::Loading => text(tr(h::HistoryWindows_Loading)).into_element(),
             Thumb::Missing => text(tr(m::MainWindow_MissingFile)).into_element(),
             Thumb::Unavailable => text(tr(h::HistoryWindows_No_image_preview)).into_element(),
@@ -773,7 +798,15 @@ fn preview_panel(
             .min_w_0()
             .gap_2()
             .child(text(entry_title(&entry)).truncate())
-            .child(view().w_full().items_center().justify_center().child(body));
+            .child(
+                view()
+                    .w_full()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .items_center()
+                    .justify_center()
+                    .child(body),
+            );
         if let Some(url) = entry_result_url(&entry) {
             panel = panel.child(text(url.to_owned()).truncate().text_size(px(11.0)));
         }
@@ -1729,7 +1762,7 @@ fn thumbnail_card(
         view()
             .w_full()
             .min_w_0()
-            .h(px(20.0))
+            .h(px(22.0))
             .overflow_hidden()
             .flex_row()
             .items_center()
@@ -2253,5 +2286,29 @@ mod tests {
             e.task_status = st;
             assert_eq!(status_text(&e), tr(expected));
         }
+    }
+
+    #[test]
+    fn preview_fit_size_constrains_images_with_aspect_ratio() {
+        let (max_w, max_h) = (274.0, 320.0);
+
+        let (w1, h1) = preview_fit_size(480, 320, max_w, max_h);
+        assert!(w1 <= max_w && h1 <= max_h);
+        assert!((w1 - 274.0).abs() < 0.01);
+        assert!(((w1 / h1) - (480.0 / 320.0)).abs() < 0.01);
+
+        let (w2, h2) = preview_fit_size(1920, 1080, max_w, max_h);
+        assert!(w2 <= max_w && h2 <= max_h);
+        assert!((w2 - 274.0).abs() < 0.01);
+        assert!(((w2 / h2) - (1920.0 / 1080.0)).abs() < 0.01);
+
+        let (w3, h3) = preview_fit_size(400, 1000, max_w, max_h);
+        assert!(w3 <= max_w && h3 <= max_h);
+        assert!((h3 - 320.0).abs() < 0.01);
+        assert!((w3 - 128.0).abs() < 0.01);
+        assert!(((w3 / h3) - (400.0 / 1000.0)).abs() < 0.01);
+
+        let (w4, h4) = preview_fit_size(64, 64, max_w, max_h);
+        assert_eq!((w4, h4), (64.0, 64.0));
     }
 }
