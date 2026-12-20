@@ -60,6 +60,7 @@ pub(super) fn channels(h: Handle, e: &mut PhotoEditor, i: usize) -> View {
                 .child(
                     nsh_base::button()
                         .accessibility_label(tr(s::ChannelsPanel_ShowOverlayTip))
+                        .tooltip(nsh_base::tooltip().child(h.label(tr(s::ChannelsPanel_ShowOverlayTip))))
                         .on_press(move || {
                             h.run(|e| {
                                 if let Some(d) = e.active_doc_mut()

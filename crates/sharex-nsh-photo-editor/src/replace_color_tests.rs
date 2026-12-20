@@ -76,3 +76,44 @@ fn gradient_and_pattern_fill_create_localized_layers_show_properties_and_undo() 
         assert!(!matches!(&e.active_doc().unwrap().active().unwrap().content, LayerContent::Fill(_)));
     }
 }
+
+#[test]
+fn replace_color_adjustment_layer_samples_without_itself_and_preserves_visibility() {
+    use sharex_photo_editor::{adjustment::{AdjustmentKind, AdjustmentSettings}, layer::LayerContent};
+    let mut e = PhotoEditor::new(Default::default());
+    e.open_image(image::RgbaImage::from_pixel(16, 16, image::Rgba([255, 0, 0, 255])), None);
+    let mut settings = AdjustmentSettings::new(AdjustmentKind::ReplaceColor);
+    settings.sample_colors = vec![Color::rgb(255, 0, 0)];
+    settings.set("fuzziness", 40.);
+    settings.set("hue", 120.);
+    let d = e.active_doc_mut().unwrap();
+    d.new_adjustment_layer(AdjustmentKind::ReplaceColor, Color::rgb(255, 0, 0), Color::BLACK);
+    let adj_id = d.active().unwrap().id();
+    if let LayerContent::Adjustment(adj) = &mut d.active_mut().unwrap().content {
+        adj.settings = settings;
+    }
+    let with_adj = sharex_photo_editor::compositor::flatten(d);
+    assert_eq!(&with_adj.data()[0..4], &[0, 255, 0, 255], "flattened doc shows shifted green");
+
+    let source = replace::sample_source_without(d, adj_id);
+    assert_eq!(&source.data()[0..4], &[255, 0, 0, 255], "sample source excludes active Replace Color layer");
+    assert!(d.find_layer(adj_id).unwrap().visible, "layer visibility is restored");
+}
+
+#[test]
+fn replace_color_result_row_is_live_swatch_and_read_skips_ui_rows() {
+    use crate::dialog::Control;
+    use sharex_photo_editor::adjustment::{AdjustmentKind, AdjustmentSettings};
+    let mut e = editor();
+    let initial = e.form().unwrap().values.get("ui.result").unwrap().control.clone();
+    assert!(matches!(initial, Control::Swatch(_)), "ui.result should be a Control::Swatch, got {initial:?}");
+
+    e.form_edit(replace::ROW, |v| replace::edit(v, |p| p.sample(1., 1., false, false)));
+    e.form_edit("hue", |v| v.set_num("hue", 120.));
+    let updated = e.form().unwrap().values.get("ui.result").unwrap().control.clone();
+    assert_eq!(updated, Control::Swatch(Color::rgb(0, 255, 0)));
+
+    let mut a = AdjustmentSettings::new(AdjustmentKind::ReplaceColor);
+    crate::adjustments::read(&mut a, &e.form().unwrap().values);
+    assert!(!a.values.iter().any(|(k, _)| k == "ui.result" || k == "ui.replace"), "ui rows must not pollute AdjustmentSettings::values");
+}

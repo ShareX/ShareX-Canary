@@ -90,6 +90,8 @@ pub enum Control {
     },
     /// A line of text (a note, a read-only value).
     Note(String),
+    /// A read-only colour swatch (e.g. Replace Color's Result preview).
+    Swatch(Color),
     /// The 3x3 anchor grid of Canvas Size; the selected cell (0..9).
     Anchor {
         selected: usize,
