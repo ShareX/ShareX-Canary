@@ -1,181 +1,109 @@
-<p align="center"><a href="https://getsharex.com"><img src="https://getsharex.com/img/ShareX_Banner.png" alt="ShareX Banner"/></a></p>
-<h3 align="center">Screen capture, file sharing and productivity tool</h3>
-<br>
+<p align="center">
+  <a href="https://getsharex.com">
+    <img src="./assets/icon.png" alt="ShareX Canary Icon" width="128" />
+  </a>
+</p>
+
+<h1 align="center">ShareX Canary</h1>
+<p align="center">
+  Bleeding-edge cross-platform screen capture, file sharing, and productivity suite built in pure Rust with Native Shell (NSH).
+</p>
+
 <div align="center">
-  <a href="https://github.com/ShareX/ShareX-Canary/actions/workflows/rust.yml"><img src="https://img.shields.io/github/actions/workflow/status/ShareX/ShareX-Canary/rust.yml?branch=rust&label=Build&cacheSeconds=3600" alt="GitHub Workflow Status"/></a>
-  <a href="./LICENSE.txt"><img src="https://img.shields.io/github/license/ShareX/ShareX?label=License&color=brightgreen&cacheSeconds=3600" alt="License"/></a>
-  <a href="https://github.com/ShareX/ShareX/releases/latest"><img src="https://img.shields.io/github/v/release/ShareX/ShareX?label=Release&color=brightgreen&cacheSeconds=3600" alt="Release"/></a>
-  <a href="https://getsharex.com/downloads"><img src="https://img.shields.io/github/downloads/ShareX/ShareX/total?label=Downloads&cacheSeconds=3600" alt="Downloads"/></a>
-  <a href="https://discord.gg/ShareX"><img src="https://img.shields.io/discord/194170124859736065?label=Discord&cacheSeconds=3600" alt="Discord"/></a>
-  <a href="https://twitter.com/intent/follow?screen_name=ShareX"><img src="https://img.shields.io/twitter/follow/ShareX?cacheSeconds=3600" alt="Twitter"/></a>
+  <a href="https://github.com/ShareX/ShareX-Canary/actions/workflows/rust.yml"><img src="https://img.shields.io/github/actions/workflow/status/ShareX/ShareX-Canary/rust.yml?branch=develop&label=CI%20%28develop%29" alt="CI Status (develop)" /></a>
+  <a href="./LICENSE.txt"><img src="https://img.shields.io/github/license/ShareX/ShareX-Canary?label=License&color=brightgreen" alt="GPL-3.0-or-later License" /></a>
+  <a href="https://github.com/ShareX/ShareX-Canary/releases"><img src="https://img.shields.io/github/v/release/ShareX/ShareX-Canary?include_prereleases&label=Canary&color=blue" alt="Canary Releases" /></a>
+  <a href="https://discord.gg/ShareX"><img src="https://img.shields.io/discord/194170124859736065?label=Discord" alt="Discord" /></a>
 </div>
+
 <br>
-<p align="center"><a href="https://getsharex.com"><img src="https://getsharex.com/img/ShareX_Screenshot.png" alt="ShareX Screenshot"/></a></p>
-<p align="center">For further information please check our <a href="https://getsharex.com">website</a></p>
 
-# ShareX - Free Screen Capture, Screenshot, File Sharing and Productivity Tool
+> **Looking for what makes Canary different?** Read [CANARY_DIFFERENCES.md](CANARY_DIFFERENCES.md) for the live side-by-side comparison with [`ShareX-GPUI`](https://github.com/ShareX/ShareX-GPUI), shipped Canary experiments, open feature PRs, and `ShareX/nsh` fork patches.
 
-> See [CANARY_DIFFERENCES.md](CANARY_DIFFERENCES.md) for the bleeding-edge features ShareX Canary is testing compared to `ShareX-GPUI`.
+## What Is ShareX Canary?
 
-ShareX is a free and open source screenshot tool, screen recorder, file sharing tool and productivity application for Windows, macOS and Linux. It is designed for users who need fast screen capture, powerful screenshot editing, automated sharing, custom upload destinations and practical utilities in one lightweight desktop app.
+`ShareX-Canary` is the bleeding-edge testbed for new ShareX desktop architecture and UX ideas across **Windows**, **macOS**, and **Linux**. It runs a pure-Rust **Native Shell (`ShareX/nsh`)** UI stack (built with `default-features = false` so no JavaScript VM is shipped) on top of ShareX's shared Rust domain crates.
 
-With ShareX, you can capture any area of your screen, record video or GIFs, annotate screenshots, upload files, copy shareable links, extract text with OCR, scan QR codes, pick colors and run custom workflows from hotkeys. ShareX is built for speed and control: capture a screenshot, edit it, save it, copy it, upload it or pass it through your own task chain with minimal manual work.
+| Repository | Primary Branch | Role | UI Stack |
+|---|---|---|---|
+| **ShareX Canary** (`ShareX/ShareX-Canary`) | `develop` | Bleeding-edge architecture and UX testbed | Native Shell (`ShareX/nsh`), pure Rust (native controls + WGSL shaders) |
+| **[ShareX GPUI](https://github.com/ShareX/ShareX-GPUI)** | `rust` | Cross-platform Rust release line for proven changes | `gpui-kit` + `gpui-fast` |
+| **[ShareX](https://github.com/ShareX/ShareX)** | `master` | Classic C# ShareX application | .NET / Windows |
 
-## Why ShareX?
+Canary uses its own app icon and separate `sharex-canary` data directory so you can run it side-by-side with `ShareX-GPUI` or C# ShareX without clobbering settings.
 
-ShareX combines screen capture, screen recording, image editing, file uploading and automation features that are often split across multiple applications. It is completely free, open source, lightweight, privacy focused and has no advertisements. No account is required to use ShareX.
+## Canary Highlights
 
-ShareX is especially useful for developers, designers, support teams, content creators, technical writers, QA testers and power users who frequently create screenshots, record short clips, share files or document workflows. It can be used as a simple screenshot app, but it also supports advanced workflows for users who want precise control over capture methods, after-capture tasks, upload destinations and hotkeys.
+For the full, always-current breakdown of shipped features, open experiments, and differences from `ShareX-GPUI`, see **[CANARY_DIFFERENCES.md](CANARY_DIFFERENCES.md)**. Key highlights on `develop` include:
 
-## Screenshot and Screen Recording Features
+- **Native Shell (NSH) UI stack:** 6 `sharex-nsh-*` UI crates over 24 shared pure-Rust domain crates, using native OS controls and WGSL shaders with zero embedded JS runtime.
+- **Unified History Workspace:** Combines the Main Window, History, and Image History into a single fast view (`Grid`, `Grid + Preview`, `List + Preview`) backed by SQLite WAL indexed paging, debounced search and filters, inline Undo Delete, and lazy Stats.
+- **Catalog-First Multi-Instance Destinations:** A 3-tab workspace (`My Destinations`, `Routing`, `Custom Uploaders`) that shows only the destinations you add, supports multiple named instances per provider, routes uploads through `FileTypeRoutes.json`, and includes built-in `Import from ShareX...`.
+- **GPU Restart Transition FX:** Smooth WGSL shader transition (`Optical Aperture & Prism Shutter`) for update restarts, paired with A/B slot update plumbing (`sharex-updater`).
+- **Native Desktop Integration (`ShareX/nsh` fork):** Wayland `zwlr_layer_shell_v1` capture overlays, `Key::PrintScreen` global hotkeys, Hyprland IPC hotkey and tray-focus bridges, in-memory RGBA region magnifier blitting, and X11 floating window support.
 
-ShareX supports many ways to capture your screen:
+## Core Features
 
-* Fullscreen capture
-* Active window capture
-* Active monitor capture
-* Region capture
-* Scrolling screenshot capture
-* Last region capture
-* Custom region capture
-* Screen recording
-* GIF screen recording
-* Auto capture
+- **Screen Capture & Recording:** Fullscreen, active window, active monitor, region capture, scrolling screenshot, last/custom region, screen recording, GIF recording, and auto capture.
+- **Built-in Image & Photo Editors:** Inline region annotation, post-capture Image Editor (shapes, arrows, text, step numbers, blur, pixelate, spotlight, smart eraser, crop, beautifier, effects), and a layer-based Photo Editor (brushes, selections, masks, adjustment layers, filters, editable project files).
+- **Upload Automation & Workflows:** Upload images, text, files, folders, clipboard content, and URLs to built-in cloud/storage destinations (Amazon S3, Cloudflare R2, Google Cloud Storage, FTP/SFTP, and more) or custom `.sxcu` uploaders, chained with configurable hotkeys and after-capture / after-upload tasks.
+- **Productivity Tools:** Color picker and screen color picker, ruler, pin to screen, OCR, background remover, QR code scanner/generator, hash checker, metadata viewer/stripper, image studio (combiner, splitter, converter, resizer, comparer, watermark, thumbnailer, icon converter), video/GIF converter and trimmers, directory indexer, clipboard viewer, window inspector, display diagnostics, monitor test, and network monitor.
 
-After capturing a screenshot or recording, ShareX can automatically copy the result to the clipboard, save it to a file, open it in the image editor or photo editor, upload it, print it, show it in the file manager, run an action, scan a QR code or recognize text with OCR. These after-capture tasks make ShareX a flexible screenshot workflow tool instead of only a basic snipping utility.
+## Platform Support
 
-## Region Capture and Annotation
+| Platform | Native Shell Backend | Notes |
+|---|---|---|
+| **Windows** | Win32 / Direct2D + WGSL | Native tray, global hotkeys, DXGI capture, A/B slot self-updater |
+| **macOS** | AppKit + Metal / WGSL | Native menus/tray, Apple Silicon ONNX Runtime support for OCR & Background Remover |
+| **Linux** | GTK 4 + WGSL (Wayland & X11) | `zwlr_layer_shell_v1` overlays, Hyprland IPC hotkeys & tray focus, X11 `_NET_WM_STATE_ABOVE` floating windows |
 
-ShareX region capture includes tools for selecting exactly what you want to capture and marking it before saving, copying or uploading. You can draw rectangles, ellipses, lines, arrows, freehand lines, text, speech balloons and step numbers, insert images, emojis and cursors, clone parts of the screenshot, and add highlights, blur effects, pixelation, magnification and spotlight effects.
+See [docs/rust/PLATFORMS.md](docs/rust/PLATFORMS.md) for detailed platform notes.
 
-These annotation tools help create clear screenshots for bug reports, documentation, tutorials, support replies, pull requests and release notes. Sensitive information can be hidden with blur, pixelate or smart eraser tools before a screenshot is shared.
+## Building and Running from Source
 
-## Built-in Image Editor
+Install the current Rust toolchain (`edition = "2024"`) and platform system packages (for Linux dependencies, see [.github/workflows/rust.yml](.github/workflows/rust.yml) and [docs/rust/DEVELOPMENT.md](docs/rust/DEVELOPMENT.md)).
 
-The ShareX image editor lets you crop, annotate, redact, highlight and prepare screenshots after capture. It includes common editing tools such as shapes, arrows, text, freehand drawing, image, emoji and cursor insertion, clone, smart eraser, blur, pixelate, magnify, spotlight, crop, cut out, background editing and image effects.
+```sh
+# Build the main ShareX Canary binary
+cargo build --locked -p sharex
 
-Because the editor is part of the capture workflow, you can take a screenshot, mark the important area, hide private details and then copy, save or upload the edited image without switching between separate apps.
+# Run in portable mode (keeps settings/captures inside the build folder)
+cargo run --locked -p sharex -- -portable
 
-## Photo Editor
+# Run in an isolated sandbox (no writes to your real profile)
+cargo run --locked -p sharex -- -sandbox
 
-For edits that go beyond annotation, the ShareX [photo editor](https://getsharex.com/docs/photo-editor) is a layer-based editor with selection tools, retouching brushes, adjustment layers, masks, filters, layer styles and editable project files. Edited images can be sent straight back to ShareX to run after-capture tasks, upload or pin to screen.
+# Run the full workspace test suite
+cargo test --workspace --locked
+```
 
-## File Sharing and Upload Automation
+Additional helper binaries in the workspace:
 
-ShareX can upload images, text, files, folders, clipboard content and URLs to many different destinations. After uploading, it can automatically copy the URL to the clipboard, open the URL, shorten the URL, show a QR code or run other configured tasks.
+- `sharex-trigger` (`cargo build --locked -p sharex-trigger`): lightweight IPC hotkey trigger client for compositor shortcuts (Wayland/Hyprland/X11/macOS).
+- `sharex-native-messaging-host` (`cargo build --locked -p sharex-native-messaging-host`): browser extension native messaging host for Chrome and Firefox.
 
-Advanced users can create custom uploaders for services that are not built in. ShareX also provides guides for destinations such as Amazon S3, Google Cloud Storage and Cloudflare R2, making it suitable for both personal screenshot sharing and team workflows where files need to be uploaded to controlled storage.
+Use `-portable` or `-sandbox` while developing so you do not overwrite your personal ShareX configuration.
 
-## Productivity Tools
+## Workspace Layout & Documentation
 
-ShareX includes many utilities that support everyday desktop work:
-
-### Screen & color
-
-* [Color picker](https://getsharex.com/docs/color-picker)
-* [Mouse highlighter](https://getsharex.com/docs/mouse-highlighter)
-* [Pin to screen](https://getsharex.com/docs/pin-to-screen)
-* [Ruler](https://getsharex.com/docs/ruler)
-* [Screen color picker](https://getsharex.com/docs/screen-color-picker)
-
-### Images
-
-* [Background remover](https://getsharex.com/docs/background-remover)
-* [Icon converter](https://getsharex.com/docs/icon-converter)
-* [Image beautifier](https://getsharex.com/docs/image-beautifier)
-* [Image combiner](https://getsharex.com/docs/image-combiner)
-* [Image comparer](https://getsharex.com/docs/image-comparer)
-* [Image converter](https://getsharex.com/docs/image-converter)
-* [Image editor](https://getsharex.com/docs/image-editor)
-* [Image effects](https://getsharex.com/docs/image-effects)
-* [Image resizer](https://getsharex.com/docs/image-resizer)
-* [Image splitter](https://getsharex.com/docs/image-splitter)
-* [Image thumbnailer](https://getsharex.com/docs/image-thumbnailer)
-* [Image viewer](https://getsharex.com/docs/image-viewer)
-* [Image watermark](https://getsharex.com/docs/image-watermark)
-* [Photo editor](https://getsharex.com/docs/photo-editor)
-
-### Video
-
-* [Animated GIF maker](https://getsharex.com/docs/animated-gif-maker)
-* [Animated GIF trimmer](https://getsharex.com/docs/animated-gif-trimmer)
-* [Video converter](https://getsharex.com/docs/video-converter)
-* [Video player](https://getsharex.com/docs/video-player)
-* [Video thumbnailer](https://getsharex.com/docs/video-thumbnailer)
-* [Video trimmer](https://getsharex.com/docs/video-trimmer)
-
-### Data & text
-
-* [Analyze image](https://getsharex.com/docs/analyze-image)
-* [Hash checker](https://getsharex.com/docs/hash-checker)
-* [Index folder](https://getsharex.com/docs/index-folder)
-* [Metadata](https://getsharex.com/docs/metadata)
-* [OCR](https://getsharex.com/docs/ocr)
-* [QR code](https://getsharex.com/docs/qr-code)
-* [Remote storage browser](https://getsharex.com/docs/remote-storage-browser)
-
-### System
-
-* [Borderless window](https://getsharex.com/docs/borderless-window)
-* [Clipboard viewer](https://getsharex.com/docs/clipboard-viewer)
-* [Inspect window](https://getsharex.com/docs/inspect-window)
-* [Monitor test](https://getsharex.com/docs/monitor-test)
-* [Network monitor](https://getsharex.com/docs/network-monitor)
-
-These tools make ShareX useful beyond screenshots. It can help inspect images, prepare assets, extract information, verify files and speed up repetitive tasks.
-
-## Custom Workflows and Hotkeys
-
-ShareX is built around configurable workflows. You can assign hotkeys to capture methods, choose what happens after capture, decide what happens after upload and create actions that run external tools or scripts. This makes it possible to build a workflow such as capture region, annotate image, save locally, upload to a destination, shorten the URL and copy the final link to the clipboard.
-
-The workflow system is one of the main reasons ShareX is popular with power users. Simple tasks can stay simple, while advanced users can automate detailed screenshot, screen recording and file sharing processes.
-
-## Download ShareX
-
-ShareX is available from the official website, GitHub releases, Microsoft Store and Steam. You can install the regular setup version, use a portable version or try development builds if you want the newest changes before a stable release.
-
-For the safest download options, use the official links below.
+- **[CANARY_DIFFERENCES.md](CANARY_DIFFERENCES.md):** Live guide to Canary-exclusive features, open experiments, `ShareX/nsh` fork patches, and `ShareX-GPUI` differences.
+- **[docs/rust/ARCHITECTURE.md](docs/rust/ARCHITECTURE.md):** Crate boundaries across the 24 shared domain crates and 6 `sharex-nsh-*` UI crates.
+- **[docs/rust/DEVELOPMENT.md](docs/rust/DEVELOPMENT.md):** Local development, packaging, ONNX Runtime setup, and third-party notices.
+- **[docs/rust/PLATFORMS.md](docs/rust/PLATFORMS.md):** Windows, macOS, and Linux (Wayland / X11) backend details.
+- **[docs/rust/STATUS.md](docs/rust/STATUS.md)** & **[docs/rust/FEATURES.md](docs/rust/FEATURES.md):** Area status and cross-platform feature checklist.
+- **[AGENTS.md](AGENTS.md):** Branching, localization, Conventional Commits, and pull request rules (any PR adding or graduating a Canary-exclusive feature updates `CANARY_DIFFERENCES.md` in the same PR).
 
 ## Links
-* Official website: https://getsharex.com
-* Downloads: https://getsharex.com/downloads
-* GitHub: https://github.com/ShareX/ShareX
-* Changelog: https://getsharex.com/changelog
-* Screenshots: https://getsharex.com/screenshots
-* Privacy policy: https://getsharex.com/privacy-policy
-* Donate: https://getsharex.com/donate
-* X: https://x.com/ShareX
-* Discord: https://discord.gg/ShareX
-* Reddit: https://www.reddit.com/r/sharex
-* Steam page: https://store.steampowered.com/app/400040/ShareX/
-* Microsoft Store page: https://apps.microsoft.com/detail/9nblggh4z1sp
-* ShareX related projects on GitHub: https://github.com/topics/sharex
 
-## Documents
-* Image effects: https://getsharex.com/image-effects
-* Actions: https://getsharex.com/actions
-* Dev builds: https://getsharex.com/docs/dev-builds
-* Keybinds: https://getsharex.com/docs/keybinds
-* Region capture: https://getsharex.com/docs/region-capture
-* Image editor: https://getsharex.com/docs/image-editor
-* Photo editor: https://getsharex.com/docs/photo-editor
-* Background remover: https://getsharex.com/docs/background-remover
-* Pin to screen: https://getsharex.com/docs/pin-to-screen
-* Scrolling screenshot: https://getsharex.com/docs/scrolling-screenshot
-* Command line arguments: https://getsharex.com/docs/command-line-arguments
-* OCR: https://getsharex.com/docs/ocr
-* Custom uploader: https://getsharex.com/docs/custom-uploader
-* Amazon S3 guide: https://getsharex.com/docs/amazon-s3
-* Google Cloud Storage guide: https://getsharex.com/docs/google-cloud-storage
-* Cloudflare R2 guide: https://getsharex.com/docs/cloudflare-r2
-* Brand assets: https://getsharex.com/brand-assets
+- **Website:** https://getsharex.com
+- **Canary Releases:** https://github.com/ShareX/ShareX-Canary/releases
+- **Canary Differences:** [CANARY_DIFFERENCES.md](CANARY_DIFFERENCES.md)
+- **ShareX GPUI:** https://github.com/ShareX/ShareX-GPUI
+- **Classic ShareX (C#):** https://github.com/ShareX/ShareX
+- **Documentation:** https://getsharex.com/docs/keybinds
+- **Discord:** https://discord.gg/ShareX
+- **Donate:** https://getsharex.com/donate
 
-## Star History
+## License
 
-<a href="https://www.star-history.com/?repos=sharex%2Fsharex&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=sharex/sharex&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=sharex/sharex&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=sharex/sharex&type=date&legend=top-left" />
- </picture>
-</a>
+ShareX Canary is free and open source software licensed under [GPL-3.0-or-later](./LICENSE.txt).
