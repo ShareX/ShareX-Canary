@@ -146,7 +146,7 @@ pub(crate) fn failed_hotkeys_text(lines: &[String]) -> String {
         .replace("{1}", &lines.join("\n"))
 }
 
-fn show_main_window() {
+pub(crate) fn show_main_window() {
     if !crate::store_settings::headless() {
         let w = main_window();
         w.show();

@@ -441,7 +441,7 @@ fn sidebar(store: AppStore) -> impl IntoElement {
                     tr(m::MainMenuBuilder_About),
                     i::INFO,
                     false,
-                    move || store.about_open.get(),
+                    move || store.main_view.get() == MainView::About,
                     move || store.open_about(),
                 )),
         )
@@ -1256,6 +1256,16 @@ fn debug_flyout(store: AppStore) -> impl IntoElement {
             upload_items
         },
     ));
+    items = items
+        .child(nav_separator(t))
+        .child(flyout_action(
+            t,
+            tr(m::AboutWindow_PreviewUpdateEffect),
+            i::SPARKLES,
+            None,
+            true,
+            move || store.trigger_restart_fx_preview(),
+        ));
     view()
         .flex_1()
         .gap_1()
@@ -1432,54 +1442,69 @@ fn is_selected(store: AppStore, kind: DestinationSectionKind, value: &str, file_
 fn workspace(store: AppStore) -> impl IntoElement {
     view()
         .flex_1()
-        .p_5()
-        .gap_4()
+        .min_w_0()
+        .min_h(px(0.0))
         .child(when(
-            move || store.main_view.get() == MainView::Tasks,
-            move || crate::main_tasks_view::tasks_workspace(store),
+            move || store.main_view.get() == MainView::About,
+            move || crate::about_window::about_panel(store),
         ))
         .child(when(
-            move || store.main_view.get() == MainView::History,
-            move || history_page(store),
-        ))
-        .child(when(
-            move || store.main_view.get() == MainView::ApplicationSettings,
-            move || crate::settings_app::app_settings_view(store),
-        ))
-        .child(when(
-            move || store.main_view.get() == MainView::TaskSettings,
-            move || crate::settings_views::task_settings_view(store),
-        ))
-        .child(when(
-            move || store.main_view.get() == MainView::HotkeySettings,
-            move || crate::settings_views::hotkey_settings_view(store),
-        ))
-        .child(when(
-            move || store.main_view.get() == MainView::DestinationSettings,
-            move || crate::settings_views::destination_settings_view(store),
-        ))
-        .child(when(
-            move || store.main_view.get() == MainView::Tools,
-            move || crate::tools_views::tools_workspace(store),
-        ))
-        .child(when(
-            move || store.main_view.get() == MainView::Stats,
+            move || store.main_view.get() != MainView::About,
             move || {
-                let svcs = store.history_services();
-                sharex_nsh_history::stats_panel_with_services(
-                    store.theme,
-                    store.history_items,
-                    svcs.share_stats_snapshot,
-                )
+                view()
+                    .flex_1()
+                    .min_w_0()
+                    .min_h(px(0.0))
+                    .p_5()
+                    .gap_4()
+                    .child(when(
+                        move || store.main_view.get() == MainView::Tasks,
+                        move || crate::main_tasks_view::tasks_workspace(store),
+                    ))
+                    .child(when(
+                        move || store.main_view.get() == MainView::History,
+                        move || history_page(store),
+                    ))
+                    .child(when(
+                        move || store.main_view.get() == MainView::ApplicationSettings,
+                        move || crate::settings_app::app_settings_view(store),
+                    ))
+                    .child(when(
+                        move || store.main_view.get() == MainView::TaskSettings,
+                        move || crate::settings_views::task_settings_view(store),
+                    ))
+                    .child(when(
+                        move || store.main_view.get() == MainView::HotkeySettings,
+                        move || crate::settings_views::hotkey_settings_view(store),
+                    ))
+                    .child(when(
+                        move || store.main_view.get() == MainView::DestinationSettings,
+                        move || crate::settings_views::destination_settings_view(store),
+                    ))
+                    .child(when(
+                        move || store.main_view.get() == MainView::Tools,
+                        move || crate::tools_views::tools_workspace(store),
+                    ))
+                    .child(when(
+                        move || store.main_view.get() == MainView::Stats,
+                        move || {
+                            let svcs = store.history_services();
+                            sharex_nsh_history::stats_panel_with_services(
+                                store.theme,
+                                store.history_items,
+                                svcs.share_stats_snapshot,
+                            )
+                        },
+                    ))
+                    .child(when(
+                        move || store.main_view.get() == MainView::Debug,
+                        move || crate::settings_views::debug_view(store),
+                    ))
+                    .child(when(
+                        move || store.main_view.get() == MainView::CustomUploaderSettings,
+                        move || crate::uploaders_views::custom_uploader_settings_view(store),
+                    ))
             },
-        ))
-        .child(when(
-            move || store.main_view.get() == MainView::Debug,
-            move || crate::settings_views::debug_view(store),
-        ))
-        .child(when(
-            move || store.main_view.get() == MainView::CustomUploaderSettings,
-            move || crate::uploaders_views::custom_uploader_settings_view(store),
         ))
 }
 

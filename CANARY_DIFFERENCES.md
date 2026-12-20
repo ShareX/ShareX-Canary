@@ -39,9 +39,9 @@
 
 ### In Review (Open PRs)
 
-- **Chrome-Style Silent Background A/B Updater & About Window Parity** ([PR #2036](https://github.com/ShareX/ShareX-Canary/pull/2036)):
-  - *What changed:* Checks for updates off-thread when the About window opens, silently downloads and verifies SHA-256 checksums, stages the update into the inactive A/B slot on the Windows launcher and signed macOS `.app`, and shows a one-click `Restart to Update...` button (`Install update` for Program Files installs; notify-only link on Linux).
-  - *How it feels:* Updates stay out of your way until you are ready to click restart. `ShareX-GPUI` shares `sharex-updater` slots and manifests underneath while prompting Yes/No before downloading.
+- **Chrome-Style Silent Background A/B Updater & Inline About Panel** ([PR #2036](https://github.com/ShareX/ShareX-Canary/pull/2036)):
+  - *What changed:* Renders About inline as a main workspace panel (`MainView::About`, matching Destinations and Task Settings instead of a separate dialog window) with ShareX-GPUI's two-column layout, checks for updates off-thread when opened, silently downloads and verifies SHA-256 checksums, stages the update into the inactive A/B slot on the Windows launcher and signed macOS `.app`, shows a one-click `Restart to Update...` button (`Install update` for Program Files installs; notify-only link on Linux), and sweeps the GPU Optical Aperture restart FX directly across the main window.
+  - *How it feels:* About opens in place like every other settings panel, and updates stay out of your way until you are ready to click restart. `ShareX-GPUI` keeps About as a separate dialog window and prompts Yes/No before downloading while sharing `sharex-updater` slots and manifests underneath.
 - **Unified History Workspace** ([PR #2037](https://github.com/ShareX/ShareX-Canary/pull/2037)):
   - *What changed:* Combines the Main Window, History, and Image History into one workspace with `Grid`, `Grid + Preview`, and `List + Preview` views. Backed by SQLite WAL indexed paging (`idx_history_datetime_id`, 60 rows/page, zero-blocking async startup, ~0.094 ms median on 10k rows), a 2-worker LIFO thumbnail/preview LRU cache, debounced search and filters, inline Undo Delete, and lazy `Stats`.
   - *How it feels:* One fast window for live captures and past items, whereas `ShareX-GPUI` keeps separate Main, History, and Image History windows.

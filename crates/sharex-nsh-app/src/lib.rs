@@ -171,7 +171,6 @@ fn app_root(state: store::AppStore) -> impl IntoElement {
                 .title("ShareX Canary (NSH)")
                 .content(content),
         )
-        .child(about_window::about_dialog(state))
         .child(shell::update_message_dialog(state))
         .child(shell::recording_exit_confirm_dialog(state))
         .child(csharp_takeover::takeover_dialog(state))

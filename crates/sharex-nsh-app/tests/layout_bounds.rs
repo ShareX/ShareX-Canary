@@ -79,23 +79,25 @@ fn task_and_app_settings_keep_widgets_inside_960x620_viewport() {
 fn about_window_preview_restart_effect_triggers_full_window_overlay() {
     let mut app = start_at(960.0, 620.0);
     app.press("role:button[About...]").unwrap();
-    app.wait_for(tr(m::AboutWindow_PreviewUpdateEffect)).unwrap();
+    app.wait_for("id:about-panel").unwrap();
+    app.wait_for(tr(m::AboutWindow_Team)).unwrap();
 
-    let btn_sel = format!("role:button[{}]", tr(m::AboutWindow_PreviewUpdateEffect));
-    let btn = app
+    let panel = app
         .screen()
-        .layout(&btn_sel)
+        .layout("id:about-panel")
         .unwrap()
-        .expect("Preview restart effect button should have layout")
+        .expect("Inline About panel should have layout")
         .bounds;
     assert!(
-        btn.size.width.0 > 40.0 && btn.size.height.0 > 16.0,
-        "Preview restart effect button has collapsed bounds: {btn:?}"
+        panel.origin.x.0 >= 230.0 && panel.size.width.0 > 500.0 && panel.size.height.0 > 450.0,
+        "Inline About panel should fill workspace to the right of sidebar: {panel:?}"
     );
-    assert!(
-        btn.origin.y.0 + btn.size.height.0 <= 460.0,
-        "Preview restart effect button clipped below 460px About dialog: {btn:?}"
-    );
+
+    // Triggering the GPU restart FX preview from Debug flyout overlays the full main window.
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Debug)))
+        .unwrap();
+    let btn_sel = format!("role:button[{}]", tr(m::AboutWindow_PreviewUpdateEffect));
+    app.wait_for(&btn_sel).unwrap();
     app.press(&btn_sel).unwrap();
-    app.wait_for(tr(m::AboutWindow_PreviewUpdateEffect)).unwrap();
+    app.wait_for("id:update-beam-overlay").unwrap();
 }

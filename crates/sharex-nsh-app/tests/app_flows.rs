@@ -35,6 +35,7 @@ fn toggles_theme_and_opens_settings_and_about_preview() {
     app.press("role:button[Application settings...]").unwrap();
     app.wait_for(tr(m::ApplicationSettingsWindow_Application)).unwrap();
     app.press("role:button[About...]").unwrap();
+    app.wait_for("id:about-panel").unwrap();
     app.wait_for(tr(m::AboutWindow_Team)).unwrap();
     app.wait_for(tr(m::AboutWindow_Links)).unwrap();
     app.wait_for("text:https://getsharex.com").unwrap();
@@ -43,6 +44,10 @@ fn toggles_theme_and_opens_settings_and_about_preview() {
     app.wait_for("text:https://apps.microsoft.com/detail/9nblggh4z1sp").unwrap();
     app.wait_for(tr(m::AboutWindow_UpToDate)).unwrap();
     assert!(!app.shows(tr(m::AboutWindow_PreviewUpdateEffect)));
+    // Debug flyout preview still plays the GPU restart sweep directly over the inline About panel.
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Debug))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::AboutWindow_PreviewUpdateEffect))).unwrap();
+    app.wait_for("id:update-beam-overlay").unwrap();
 }
 
 #[test]
@@ -57,10 +62,12 @@ fn about_window_shows_restart_to_update_when_staged_and_triggers_sweep() {
     let mut app = Headless::start(config).unwrap();
     app.wait_for("ShareX Canary").unwrap();
     app.press("role:button[About...]").unwrap();
+    app.wait_for("id:about-panel").unwrap();
     let restart_label = tr(m::AboutWindow_RestartToUpdate);
     app.wait_for(restart_label).unwrap();
     app.press(&format!("role:button[{restart_label}]")).unwrap();
     app.wait_for("id:update-beam-overlay").unwrap();
+    app.wait_for("id:about-panel").unwrap();
 }
 
 #[test]
@@ -1070,13 +1077,13 @@ fn slice3_debug_log_about_transparent_capture_and_pin_windows() {
     sharex_core::debug_log::write_line("ShareX NSH started");
     let mut app = start_wide();
 
-    // About dialog: Team + Links sections + Escape dismissal.
+    // Inline About workspace panel: Team + Links sections (no separate OS dialog window).
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_About))).unwrap();
+    app.wait_for("id:about-panel").unwrap();
     app.wait_for(tr(m::AboutWindow_Team)).unwrap();
     app.wait_for(tr(m::AboutWindow_Links)).unwrap();
     app.wait_for(tr(m::AboutWindow_Donate)).unwrap();
     app.wait_for("text:https://getsharex.com").unwrap();
-    app.press_window_close("about").unwrap();
 
     // Debug flyout -> Debug log window + Upload confirmation prompt + Cancel.
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Debug))).unwrap();

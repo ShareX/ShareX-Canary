@@ -1,27 +1,22 @@
-//! ShareX-Canary About window with ShareX-GPUI UI parity and silent A/B updater status.
+//! ShareX-Canary inline About workspace panel (`MainView::About`) with ShareX-GPUI UI parity
+//! and silent A/B updater status.
 //!
 //! Layout matches `ShareX-GPUI/crates/sharex-app/src/about_window.rs`:
-//! - 920 x 540 resizable dialog (min 650 x 500), Escape closes.
 //! - Left 300px side panel: 240 x 330 brand/logo block (160 x 160 logo + 50px bold "ShareX"),
-//!   21px product/version title, automatic update status (checking / downloading /
+//!   21px centered product/version title, automatic update status (checking / downloading /
 //!   "Restart to Update..." once silently staged / notify-only link / up to date / failed),
-//!   and 12px copyright pinned at the bottom.
+//!   and 12px centered copyright pinned at the bottom.
 //! - Right scrollable panel: vertically and horizontally centered Team and Links sections
 //!   with 180px labels and clickable underlined HTTPS URLs.
 
 use std::time::Duration;
 
 use nsh_base::button;
-use nsh_core::{
-    desktop::{WindowAttributes, WindowKind},
-    element::desktop::window as app_window,
-    geometry::{px, size},
-    prelude::*,
-};
+use nsh_core::{geometry::px, prelude::*};
 use sharex_l10n::{helpers as h, main as m, tr};
 use sharex_nsh_ui::{ActionVariant, ShareXTheme, action_button};
 
-use crate::store::{AppStore, UpdateUiState};
+use crate::store::{AppStore, MainView, UpdateUiState};
 
 /// Canonical ShareX links (`HelpersLib/Links.cs`).
 pub mod links {
@@ -111,7 +106,7 @@ fn indeterminate_progress_bar(t: ShareXTheme, store: AppStore) -> impl IntoEleme
         spawn(async move {
             loop {
                 timer(Duration::from_millis(32)).await;
-                if !store.about_open.get_untracked()
+                if store.main_view.get_untracked() != MainView::About
                     || !matches!(
                         store.update_ui_state.get_untracked(),
                         UpdateUiState::Checking
@@ -186,6 +181,8 @@ fn update_status_block(store: AppStore) -> impl IntoElement {
                         .child(indeterminate_progress_bar(t, store))
                         .child(
                             text(tr(m::AboutWindow_CheckingForUpdates))
+                                .w_full()
+                                .text_center()
                                 .text_size(px(13.0))
                                 .font_weight(FontWeight::NORMAL)
                                 .text_color(move || t.text_secondary()),
@@ -199,6 +196,8 @@ fn update_status_block(store: AppStore) -> impl IntoElement {
                         .child(indeterminate_progress_bar(t, store))
                         .child(
                             text(tr(h::DownloaderForm_StartDownload_Downloading_))
+                                .w_full()
+                                .text_center()
                                 .text_size(px(13.0))
                                 .font_weight(FontWeight::NORMAL)
                                 .text_color(move || t.text_secondary()),
@@ -229,6 +228,8 @@ fn update_status_block(store: AppStore) -> impl IntoElement {
                             .child(indeterminate_progress_bar(t, store))
                             .child(
                                 text(label)
+                                    .w_full()
+                                    .text_center()
                                     .text_size(px(13.0))
                                     .font_weight(FontWeight::NORMAL)
                                     .text_color(move || t.text_secondary()),
@@ -246,11 +247,15 @@ fn update_status_block(store: AppStore) -> impl IntoElement {
                         ))
                         .into_element(),
                     UpdateUiState::UpToDate => text(tr(m::AboutWindow_UpToDate))
+                        .w_full()
+                        .text_center()
                         .text_size(px(13.0))
                         .font_weight(FontWeight::NORMAL)
                         .text_color(move || t.text_secondary())
                         .into_element(),
                     UpdateUiState::Failed => text(tr(m::AboutWindow_UpdateCheckFailed))
+                        .w_full()
+                        .text_center()
                         .text_size(px(13.0))
                         .font_weight(FontWeight::NORMAL)
                         .text_color(move || t.text_secondary())
@@ -262,6 +267,8 @@ fn update_status_block(store: AppStore) -> impl IntoElement {
                         .gap(px(6.0))
                         .child(
                             text(tr(m::AboutWindow_UpdateInstallFailed))
+                                .w_full()
+                                .text_center()
                                 .text_size(px(13.0))
                                 .font_weight(FontWeight::NORMAL)
                                 .text_color(move || t.text_secondary()),
@@ -313,6 +320,8 @@ fn side_panel(store: AppStore) -> impl IntoElement {
         )
         .child(
             text(product_title)
+                .w_full()
+                .text_center()
                 .text_size(px(21.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(move || t.text_secondary()),
@@ -324,6 +333,8 @@ fn side_panel(store: AppStore) -> impl IntoElement {
                 let _ = t.language.get();
                 tr(m::AboutWindow_Copyright)
             })
+            .w_full()
+            .text_center()
             .text_size(px(12.0))
             .font_weight(FontWeight::NORMAL)
             .text_color(move || t.text_secondary()),
@@ -397,42 +408,19 @@ fn sections_panel(store: AppStore) -> impl IntoElement {
         )
 }
 
-/// ShareX-Canary About window (`id("about")`, 920 x 540, min 650 x 500, Escape closes).
-pub(crate) fn about_dialog(store: AppStore) -> impl IntoElement {
+/// Inline ShareX-Canary About workspace panel (`MainView::About`).
+pub(crate) fn about_panel(store: AppStore) -> impl IntoElement {
     let t = store.theme;
-    let mut attrs = WindowAttributes::default();
-    attrs.min_size = Some(Some(size(px(650.0), px(500.0))));
-    attrs.resizable = Some(true);
-    app_window()
-        .id("about")
-        .kind(WindowKind::Dialog)
-        .parent("main")
-        .default_size(size(px(920.0), px(540.0)))
-        .attributes(attrs)
-        .title(move || {
-            let _ = store.theme.language.get();
-            tr(m::AboutWindow_Title)
-        })
-        .open(move || store.about_open.get())
-        .on_open_change(move |change| {
-            if !change.open {
-                store.about_open.set(false);
-            }
-        })
-        .content(move || {
-            view()
-                .flex_1()
-                .size_full()
-                .flex_row()
-                .bg(move || t.bg_main())
-                .on_key_down(move |e: &KeyEvent| {
-                    if e.key == "Escape" {
-                        store.about_open.set(false);
-                    }
-                })
-                .child(side_panel(store))
-                .child(sections_panel(store))
-        })
+    view()
+        .test_id("about-panel")
+        .flex_1()
+        .size_full()
+        .min_w_0()
+        .min_h(px(0.0))
+        .flex_row()
+        .bg(move || t.bg_main())
+        .child(side_panel(store))
+        .child(sections_panel(store))
 }
 
 #[cfg(test)]
