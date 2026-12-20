@@ -1,7 +1,7 @@
 //! ShareX Uploaders & Custom Uploader (`.sxcu`) UI backed by `sharex-uploaders`.
 
 use nsh_core::prelude::*;
-use sharex_core::AfterUploadTasks;
+use sharex_core::{AfterUploadTasks, settings::TaskSettings};
 use sharex_uploaders::{
     DataKind, Destinations, Job, NoInteraction, UploadResult,
     config::UploadersConfig,
@@ -9,6 +9,43 @@ use sharex_uploaders::{
 use std::sync::Arc;
 
 use crate::{capture_service, store::AppStore};
+
+/// Routes and executes an upload through `FileTypeRoutes.json` (`DestinationInstance`s + sealed secrets),
+/// respecting task-level route overrides and uploader filters and falling back cleanly to `Destinations`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn upload_routed(
+    job: &Job,
+    cfg: &UploadersConfig,
+    dests: &Destinations,
+    task: Option<&TaskSettings>,
+    kind: DataKind,
+    data: Arc<[u8]>,
+    file_name: &str,
+    interaction: &Arc<dyn sharex_uploaders::Interaction>,
+) -> UploadResult {
+    let routes = crate::store_settings::open_route_store().snapshot();
+    let secrets = crate::store_settings::secret_store();
+    let overrides = task.map(|t| t.route_overrides.as_slice()).unwrap_or(&[]);
+    let filters = task
+        .and_then(|t| t.upload_settings.as_ref())
+        .map(|u| u.uploader_filters.as_slice())
+        .unwrap_or(&[]);
+    sharex_uploaders::routes::upload_routed_for_task_with_secrets(
+        job,
+        cfg,
+        dests,
+        &routes,
+        secrets.as_deref(),
+        overrides,
+        filters,
+        None,
+        kind,
+        data,
+        file_name,
+        interaction,
+    )
+    .result
+}
 
 #[cfg(test)]
 const SAMPLE_SXCU: &str = r#"{
@@ -114,10 +151,11 @@ pub fn upload_latest_capture(store: AppStore) {
     let dests = current_destinations(store);
     let job = Job::default();
     let interaction: Arc<dyn sharex_uploaders::Interaction> = Arc::new(NoInteraction);
-    let result = sharex_uploaders::upload(
+    let result = upload_routed(
         &job,
         &cfg,
         &dests,
+        None,
         DataKind::Image,
         Arc::from(bytes),
         &file_name,
@@ -149,10 +187,11 @@ pub fn upload_clipboard_text(store: AppStore) {
     let job = Job::default();
     let interaction: Arc<dyn sharex_uploaders::Interaction> = Arc::new(NoInteraction);
     let bytes: Arc<[u8]> = Arc::from(text.as_bytes().to_vec());
-    let result = sharex_uploaders::upload(
+    let result = upload_routed(
         &job,
         &cfg,
         &dests,
+        None,
         DataKind::Text,
         bytes,
         "clipboard.txt",

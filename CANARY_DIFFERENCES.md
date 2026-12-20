@@ -15,7 +15,7 @@
 | **App Identity & Icon** | Dedicated ShareX Rust NSH icon (PR #2035), `sharex-canary` data dir | Standard ShareX GPUI icon and data dir |
 | **Update Experience** | GPU restart FX shipped; Chrome-style silent background A/B staging with 1-click restart (PR #2036, in review) | Shares `sharex-updater` slots and manifests underneath while prompting Yes/No before downloading |
 | **History Workspace** | Unified workspace combining Main, History, and Image History with SQLite WAL paging (PR #2037, in review) | Separate Main, History, and Image History windows |
-| **Destination Settings** | Catalog-first, multi-instance 3-tab workspace with built-in ShareX import (PR #2038, in review) | Classic provider-list destination settings |
+| **Destination Settings** | Catalog-first, multi-instance 3-tab workspace with built-in ShareX import (PR #2038, shipped) | Classic provider-list destination settings |
 
 ## Bleeding-Edge Features in ShareX-Canary
 
@@ -30,6 +30,9 @@
 - **GPU Restart Transition FX** (`743eb9f0b`, `e5a7282ca`):
   - *What changed:* Added an animated Optical Aperture & Prism Shutter transition powered by a native GPU WGSL shader when restarting for an update, with a preview button in Settings.
   - *How it feels:* Gives update restarts a smooth, deliberate visual handoff instead of an abrupt window close and relaunch.
+- **Catalog-First, Multi-Instance Destination Settings** ([PR #2038](https://github.com/ShareX/ShareX-Canary/pull/2038), `90631a740`):
+  - *What changed:* Adds a 3-tab workspace (`My Destinations`, `Routing`, `Custom Uploaders`) showing only destinations you added from a searchable catalog, first-class multiple instances per provider (for example, separate Amazon S3 configs for Images and Text) with 1-click Duplicate, built-in `Import from ShareX...` with sealed secrets, and wires all GUI uploads through `FileTypeRoutes.json`.
+  - *How it feels:* Keeps setup tidy by showing only what you use while making multi-account and per-file-type routing straightforward.
 - **Parity Benchmarking Harness** (`benchmarking/parity` workspace member):
   - *What changed:* Added a dedicated workspace crate for benchmarking NSH runtime and UI parity alongside GPUI.
   - *How it feels:* Keeps performance checks repeatable as new Canary features land.
@@ -42,9 +45,6 @@
 - **Unified History Workspace** ([PR #2037](https://github.com/ShareX/ShareX-Canary/pull/2037)):
   - *What changed:* Combines the Main Window, History, and Image History into one workspace with `Grid`, `Grid + Preview`, and `List + Preview` views. Backed by SQLite WAL indexed paging (`idx_history_datetime_id`, 60 rows/page, zero-blocking async startup, ~0.094 ms median on 10k rows), a 2-worker LIFO thumbnail/preview LRU cache, debounced search and filters, inline Undo Delete, and lazy `Stats`.
   - *How it feels:* One fast window for live captures and past items, whereas `ShareX-GPUI` keeps separate Main, History, and Image History windows.
-- **Catalog-First, Multi-Instance Destination Settings** ([PR #2038](https://github.com/ShareX/ShareX-Canary/pull/2038)):
-  - *What changed:* Adds a 3-tab workspace (`My Destinations`, `Routing`, `Custom Uploaders`) showing only destinations you added from a searchable catalog, first-class multiple instances per provider (for example, separate Amazon S3 configs for Images and Text) with 1-click Duplicate, built-in `Import from ShareX...` with sealed secrets, and wires all GUI uploads through `FileTypeRoutes.json`.
-  - *How it feels:* Keeps setup tidy by showing only what you use while making multi-account and per-file-type routing straightforward.
 
 ## Native Shell Fork Enhancements (`ShareX/nsh`)
 

@@ -5802,8 +5802,10 @@ dependencies = [
 name = "sharex-nsh-app"
 version = "0.4.0"
 dependencies = [
+ "aes-gcm",
  "anyhow",
  "arboard",
+ "base64 0.23.1",
  "chrono",
  "dirs",
  "image",
