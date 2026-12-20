@@ -617,6 +617,13 @@ pub fn error_window(store: AppStore) -> impl IntoElement {
     let mut attrs = WindowAttributes::default();
     attrs.level = Some(WindowLevel::Floating);
     attrs.min_size = Some(Some(size(px(620.0), px(440.0))));
+    let close_error = move || {
+        flow.error_open.set(false);
+        flow.error_slot.set(None);
+        if store.status_line.get_untracked() == "Error window open." {
+            store.status_line.set("Ready".to_owned());
+        }
+    };
     app_window()
         .id("error-window")
         .title(move || { let _ = store.theme.language.get(); tr(h::ErrorWindow_Title) })
@@ -624,11 +631,9 @@ pub fn error_window(store: AppStore) -> impl IntoElement {
         .default_position(WindowPosition::Center)
         .attributes(attrs)
         .open(move || flow.error_open.get())
-        .on_close_press(move |_| {
-            flow.error_open.set(false);
-            flow.error_slot.set(None);
-        })
+        .on_close_press(move |_| close_error())
         .content(move || {
+            nsh_core::element::on_key("escape", move |_| close_error());
             let _ = flow.error_rev.get();
             let Some(session) = flow.error_slot.get_untracked() else {
                 return view().flex_1();
@@ -736,10 +741,7 @@ pub fn error_window(store: AppStore) -> impl IntoElement {
                                                         tr(h::ErrorWindow_Continue),
                                                         ActionVariant::Primary,
                                                         true,
-                                                        move || {
-                                                            flow.error_open.set(false);
-                                                            flow.error_slot.set(None);
-                                                        },
+                                                        move || close_error(),
                                                     ))
                                                     .child(flow_action_button(
                                                         t,
@@ -763,10 +765,7 @@ pub fn error_window(store: AppStore) -> impl IntoElement {
                                                     tr(h::ErrorWindow_OK),
                                                     ActionVariant::Primary,
                                                     true,
-                                                    move || {
-                                                        flow.error_open.set(false);
-                                                        flow.error_slot.set(None);
-                                                    },
+                                                    move || close_error(),
                                                 )
                                             },
                                         )),

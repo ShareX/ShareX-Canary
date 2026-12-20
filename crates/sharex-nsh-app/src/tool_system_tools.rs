@@ -1316,69 +1316,126 @@ pub(crate) fn display_diagnostics_window(store: AppStore) -> impl IntoElement {
                     },
                 ));
 
-            let layout_canvas = canvas(move || {
-                let rep = report.get();
-                let mut p = Painter::new();
+            let reserved_color = Rgba8 { r: 234, g: 179, b: 8, a: 220 }.to_hsla();
+            let layout_canvas = {
                 let cw = 760.0_f32;
                 let ch = 170.0_f32;
-                p = p.fill_color(t.bg_panel()).fill_rect(0.0, 0.0, cw, ch);
-                if !rep.monitors.is_empty() {
-                    let min_x = rep.monitors.iter().map(|m| m.bounds.x).min().unwrap_or(0);
-                    let min_y = rep.monitors.iter().map(|m| m.bounds.y).min().unwrap_or(0);
-                    let max_x = rep.monitors.iter().map(|m| m.bounds.right()).max().unwrap_or(1920);
-                    let max_y = rep.monitors.iter().map(|m| m.bounds.bottom()).max().unwrap_or(1080);
-                    let span_w = (max_x - min_x).max(1) as f32;
-                    let span_h = (max_y - min_y).max(1) as f32;
-                    let pad = 16.0_f32;
-                    let scale = ((cw - pad * 2.0) / span_w).min((ch - pad * 2.0) / span_h);
-                    let ox = (cw - span_w * scale) * 0.5;
-                    let oy = (ch - span_h * scale) * 0.5;
-                    for mon in &rep.monitors {
-                        let rx = ox + (mon.bounds.x - min_x) as f32 * scale;
-                        let ry = oy + (mon.bounds.y - min_y) as f32 * scale;
-                        let rw = (mon.bounds.width as f32 * scale).max(20.0);
-                        let rh = (mon.bounds.height as f32 * scale).max(16.0);
-                        let fill = if mon.primary { t.accent() } else { t.control_bg() };
-                        p = p
-                            .fill_color(fill)
-                            .fill_rect(rx, ry, rw, rh)
-                            .stroke_color(t.border())
-                            .line_width(1.5)
-                            .stroke_rect(bounds(point(px(rx), px(ry)), size(px(rw), px(rh))));
-                        // Draw reserved strips only where working_area differs from bounds.
-                        let top_res = (mon.working_area.y - mon.bounds.y).max(0) as f32 * scale;
-                        if top_res >= 1.0 {
-                            let h = top_res.max(4.0).min(rh);
-                            p = p.fill_color(t.bg_toolbar()).fill_rect(rx + 1.0, ry + 1.0, (rw - 2.0).max(0.0), h);
+                let pad = 16.0_f32;
+                let canvas_el = canvas(move || {
+                    let rep = report.get();
+                    let mut p = Painter::new();
+                    p = p.fill_color(t.bg_panel()).fill_rect(0.0, 0.0, cw, ch);
+                    if !rep.monitors.is_empty() {
+                        let min_x = rep.monitors.iter().map(|m| m.bounds.x).min().unwrap_or(0);
+                        let min_y = rep.monitors.iter().map(|m| m.bounds.y).min().unwrap_or(0);
+                        let max_x = rep.monitors.iter().map(|m| m.bounds.right()).max().unwrap_or(1920);
+                        let max_y = rep.monitors.iter().map(|m| m.bounds.bottom()).max().unwrap_or(1080);
+                        let span_w = (max_x - min_x).max(1) as f32;
+                        let span_h = (max_y - min_y).max(1) as f32;
+                        let scale = ((cw - pad * 2.0) / span_w).min((ch - pad * 2.0) / span_h);
+                        let ox = (cw - span_w * scale) * 0.5;
+                        let oy = (ch - span_h * scale) * 0.5;
+                        for mon in &rep.monitors {
+                            let rx = ox + (mon.bounds.x - min_x) as f32 * scale;
+                            let ry = oy + (mon.bounds.y - min_y) as f32 * scale;
+                            let rw = (mon.bounds.width as f32 * scale).max(20.0);
+                            let rh = (mon.bounds.height as f32 * scale).max(16.0);
+                            let fill = if mon.primary { t.accent() } else { t.control_bg() };
+                            p = p
+                                .fill_color(fill)
+                                .fill_rect(rx, ry, rw, rh)
+                                .stroke_color(t.border())
+                                .line_width(1.5)
+                                .stroke_rect(bounds(point(px(rx), px(ry)), size(px(rw), px(rh))));
+                            // Draw reserved strips only where working_area differs from bounds.
+                            let top_res = (mon.working_area.y - mon.bounds.y).max(0) as f32 * scale;
+                            if top_res >= 1.0 {
+                                let h = top_res.max(4.0).min(rh);
+                                p = p.fill_color(reserved_color).fill_rect(rx + 1.0, ry + 1.0, (rw - 2.0).max(0.0), h);
+                            }
+                            let bot_res = (mon.bounds.bottom() - mon.working_area.bottom()).max(0) as f32 * scale;
+                            if bot_res >= 1.0 {
+                                let h = bot_res.max(4.0).min(rh);
+                                p = p.fill_color(reserved_color).fill_rect(rx + 1.0, ry + rh - h - 1.0, (rw - 2.0).max(0.0), h);
+                            }
+                            let left_res = (mon.working_area.x - mon.bounds.x).max(0) as f32 * scale;
+                            if left_res >= 1.0 {
+                                let w = left_res.max(4.0).min(rw);
+                                p = p.fill_color(reserved_color).fill_rect(rx + 1.0, ry + 1.0, w, (rh - 2.0).max(0.0));
+                            }
+                            let right_res = (mon.bounds.right() - mon.working_area.right()).max(0) as f32 * scale;
+                            if right_res >= 1.0 {
+                                let w = right_res.max(4.0).min(rw);
+                                p = p.fill_color(reserved_color).fill_rect(rx + rw - w - 1.0, ry + 1.0, w, (rh - 2.0).max(0.0));
+                            }
                         }
-                        let bot_res = (mon.bounds.bottom() - mon.working_area.bottom()).max(0) as f32 * scale;
-                        if bot_res >= 1.0 {
-                            let h = bot_res.max(4.0).min(rh);
-                            p = p.fill_color(t.bg_toolbar()).fill_rect(rx + 1.0, ry + rh - h - 1.0, (rw - 2.0).max(0.0), h);
-                        }
-                        let left_res = (mon.working_area.x - mon.bounds.x).max(0) as f32 * scale;
-                        if left_res >= 1.0 {
-                            let w = left_res.max(4.0).min(rw);
-                            p = p.fill_color(t.bg_toolbar()).fill_rect(rx + 1.0, ry + 1.0, w, (rh - 2.0).max(0.0));
-                        }
-                        let right_res = (mon.bounds.right() - mon.working_area.right()).max(0) as f32 * scale;
-                        if right_res >= 1.0 {
-                            let w = right_res.max(4.0).min(rw);
-                            p = p.fill_color(t.bg_toolbar()).fill_rect(rx + rw - w - 1.0, ry + 1.0, w, (rh - 2.0).max(0.0));
+                        if let Some((mx, my)) = rep.cursor {
+                            let cx = ox + (mx - min_x) as f32 * scale;
+                            let cy = oy + (my - min_y) as f32 * scale;
+                            p = p
+                                .fill_color(Rgba8 { r: 231, g: 72, b: 86, a: 255 }.to_hsla())
+                                .fill_rect(cx - 3.0, cy - 3.0, 6.0, 6.0);
                         }
                     }
-                    if let Some((mx, my)) = rep.cursor {
-                        let cx = ox + (mx - min_x) as f32 * scale;
-                        let cy = oy + (my - min_y) as f32 * scale;
-                        p = p
-                            .fill_color(Rgba8 { r: 231, g: 72, b: 86, a: 255 }.to_hsla())
-                            .fill_rect(cx - 3.0, cy - 3.0, 6.0, 6.0);
+                    p
+                })
+                .w(px(cw))
+                .h(px(ch));
+
+                let labels_overlay = dynamic(move || {
+                    let rep = report.get();
+                    let mut layer = view().absolute().inset_0();
+                    if !rep.monitors.is_empty() {
+                        let min_x = rep.monitors.iter().map(|m| m.bounds.x).min().unwrap_or(0);
+                        let min_y = rep.monitors.iter().map(|m| m.bounds.y).min().unwrap_or(0);
+                        let max_x = rep.monitors.iter().map(|m| m.bounds.right()).max().unwrap_or(1920);
+                        let max_y = rep.monitors.iter().map(|m| m.bounds.bottom()).max().unwrap_or(1080);
+                        let span_w = (max_x - min_x).max(1) as f32;
+                        let span_h = (max_y - min_y).max(1) as f32;
+                        let scale = ((cw - pad * 2.0) / span_w).min((ch - pad * 2.0) / span_h);
+                        let ox = (cw - span_w * scale) * 0.5;
+                        let oy = (ch - span_h * scale) * 0.5;
+                        for (idx, mon) in rep.monitors.iter().enumerate() {
+                            let rx = ox + (mon.bounds.x - min_x) as f32 * scale;
+                            let ry = oy + (mon.bounds.y - min_y) as f32 * scale;
+                            let rw = (mon.bounds.width as f32 * scale).max(20.0);
+                            let rh = (mon.bounds.height as f32 * scale).max(16.0);
+                            let primary = mon.primary;
+                            let id_label = format!("#{}", idx + 1);
+                            let res_label = format!("{}×{}", mon.bounds.width, mon.bounds.height);
+                            layer = layer.child(
+                                view()
+                                    .absolute()
+                                    .left(px(rx))
+                                    .top(px(ry))
+                                    .w(px(rw))
+                                    .h(px(rh))
+                                    .items_center()
+                                    .justify_center()
+                                    .child(
+                                        text(id_label)
+                                            .text_size(px(13.0))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(move || if primary { t.accent_fg() } else { t.text() }),
+                                    )
+                                    .child(
+                                        text(res_label)
+                                            .text_size(px(11.0))
+                                            .text_color(move || if primary { t.accent_fg() } else { t.text_secondary() }),
+                                    ),
+                            );
+                        }
                     }
-                }
-                p
-            })
-            .w(px(760.0))
-            .h(px(170.0));
+                    layer
+                });
+
+                view()
+                    .relative()
+                    .w(px(cw))
+                    .h(px(ch))
+                    .child(canvas_el)
+                    .child(labels_overlay)
+            };
 
             let legend = view()
                 .flex_row()
@@ -1397,7 +1454,14 @@ pub(crate) fn display_diagnostics_window(store: AppStore) -> impl IntoElement {
                         .flex_row()
                         .items_center()
                         .gap_1()
-                        .child(view().size(px(10.0)).rounded(px(2.0)).bg(move || t.bg_toolbar()))
+                        .child(
+                            view()
+                                .size(px(10.0))
+                                .rounded(px(2.0))
+                                .bg(reserved_color)
+                                .border_1()
+                                .border_color(move || t.border()),
+                        )
                         .child(caption(t, tr(m::DisplayDiagnosticsWindow_ReservedArea))),
                 )
                 .child(
@@ -1432,17 +1496,17 @@ pub(crate) fn display_diagnostics_window(store: AppStore) -> impl IntoElement {
                     card(t).flex_1().min_h(px(0.0)).child(
                         scroll()
                             .flex_1()
+                            .min_h(px(0.0))
+                            .w_full()
+                            .p_3()
+                            .rounded(px(4.0))
+                            .bg(move || t.control_bg())
+                            .border_1()
+                            .border_color(move || t.control_border())
                             .child(
-                                nsh_base::input()
-                                    .multiline(true)
-                                    .readonly(true)
-                                    .value(move || report.with(|r| r.text.clone()))
-                                    .flex_1()
-                                    .p_2()
-                                    .rounded(px(4.0))
-                                    .bg(move || t.control_bg())
-                                    .border_1()
-                                    .border_color(move || t.control_border())
+                                text(move || report.with(|r| r.text.clone()))
+                                    .app_class("font-mono")
+                                    .text_size(px(12.0))
                                     .text_color(move || t.text()),
                             ),
                     ),

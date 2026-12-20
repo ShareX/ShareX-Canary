@@ -571,6 +571,10 @@ pub(crate) fn destination_routes_window(
 fn destination_routes_content(t: ShareXTheme, store: AppStore, open: Signal<bool>, tab: Signal<usize>) -> View {
     let ui = RoutesUi::new();
 
+    nsh_core::element::on_key("escape", move |_| {
+        open.set(false);
+    });
+
     let header = view()
         .flex_row()
         .items_center()
@@ -724,7 +728,14 @@ fn instances_tab_view(t: ShareXTheme, ui: RoutesUi) -> View {
         ))
         .child(when(
             move || ui.table.with(|tb| tb.instances.is_empty()),
-            move || hint_text(t, || tr(m::DestinationRoutesWindow_NoInstances).to_owned()),
+            move || {
+                hint_text(t, || {
+                    fill(
+                        m::DestinationRoutesWindow_NoInstances,
+                        &[tr(m::DestinationRoutesWindow_Migration)],
+                    )
+                })
+            },
         ));
 
     let detail = each(
@@ -1106,7 +1117,11 @@ fn instance_oauth_card(t: ShareXTheme, ui: RoutesUi, inst: &instances::Destinati
                 .child(text(tr(m::DestinationRoutesWindow_Account)).text_size(px(13.0)).text_color(move || t.text()))
                 .child(
                     text(move || {
-                        if ui.account_signed_in.get() {
+                        if ui.sign_in.with(Option::is_some) {
+                            tr(m::DestinationRoutesWindow_WaitingForBrowser)
+                        } else if ui.pending_code.with(Option::is_some) {
+                            tr(m::DestinationRoutesWindow_WaitingForCode)
+                        } else if ui.account_signed_in.get() {
                             tr(m::DestinationRoutesWindow_SignedIn)
                         } else {
                             tr(m::DestinationRoutesWindow_NotSignedIn)
@@ -1296,6 +1311,11 @@ fn instance_oauth_card(t: ShareXTheme, ui: RoutesUi, inst: &instances::Destinati
                     .flex_row()
                     .items_center()
                     .gap_2()
+                    .child(
+                        text(tr(m::DestinationRoutesWindow_CodeLabel))
+                            .text_size(px(12.0))
+                            .text_color(move || t.text_secondary()),
+                    )
                     .child(
                         input()
                             .placeholder(tr(m::DestinationRoutesWindow_CodeWatermark))

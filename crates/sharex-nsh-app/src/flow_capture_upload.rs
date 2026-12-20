@@ -262,7 +262,13 @@ pub fn flow_header(
                     text(title)
                         .text_size(px(18.0))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || accent_text_color(t)),
+                        .text_color(move || {
+                            if accent_color == Some(false) {
+                                danger_color(t)
+                            } else {
+                                accent_text_color(t)
+                            }
+                        }),
                 )
                 .child(when(
                     move || has_sub,

@@ -251,6 +251,7 @@ pub struct AppStore {
     pub delete_remote_url: Signal<Option<String>>,
     pub recent_tasks: Signal<Vec<RecentTask>>,
     pub registered_hotkeys: Signal<Vec<usize>>,
+    pub failed_hotkeys: Signal<Vec<usize>>,
     pub preview_decoded: Signal<Option<(u64, ImageSrc, u32, u32)>>,
     pub after_capture: Signal<AfterCaptureTasks>,
     pub after_upload: Signal<AfterUploadTasks>,
@@ -306,6 +307,7 @@ pub struct AppStore {
     pub update_status: Signal<String>,
     pub update_dialog_open: Signal<bool>,
     pub recording_exit_confirm_open: Signal<bool>,
+    pub csharp_takeover_modal: Signal<crate::csharp_takeover::TakeoverModal>,
     pub sxcu_import_pending: Signal<Option<SxcuImportPending>>,
     pub available_update: Stored<RefCell<Option<updater_service::Release>>>,
     pub staged_update: Stored<RefCell<Option<updater_service::StagedUpdate>>>,
@@ -436,6 +438,7 @@ impl AppStore {
             delete_remote_url: signal(None),
             recent_tasks: signal(recent_list),
             registered_hotkeys: signal(Vec::new()),
+            failed_hotkeys: signal(Vec::new()),
             preview_decoded: signal(None),
             after_capture: signal(dt.after_capture_job),
             after_upload: signal(dt.after_upload_job),
@@ -494,6 +497,7 @@ impl AppStore {
             update_status: signal(tr(m::AboutWindow_UpToDate).to_owned()),
             update_dialog_open: signal(false),
             recording_exit_confirm_open: signal(false),
+            csharp_takeover_modal: signal(crate::csharp_takeover::TakeoverModal::Closed),
             sxcu_import_pending: signal(None),
             available_update: stored(RefCell::new(None)),
             staged_update: stored(RefCell::new(None)),
@@ -727,9 +731,8 @@ impl AppStore {
             }
             HotkeyType::PinToScreenFromFile => crate::flow_quick_actions::pin_from_file_dialog(*self),
             HotkeyType::PinToScreenCloseAll => {
-                self.quick.pin_open.set(false);
-                self.quick.pin_slot.set(None);
-                self.status_line.set("Closed pinned image.".to_owned());
+                self.quick.close_all_pins();
+                self.status_line.set("Closed pinned images.".to_owned());
             }
             HotkeyType::FileUpload => self.upload_file_dialog_with_task(resolved),
             HotkeyType::FolderUpload => {

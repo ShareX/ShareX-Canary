@@ -328,7 +328,7 @@ pub fn task_bar(store: AppStore) -> impl IntoElement {
                     move || {
                         button()
                             .accessibility_label(tr(m::MainWindow_ClearSearch))
-                            .tooltip(text(tr(m::MainWindow_ClearSearch)))
+                            .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(m::MainWindow_ClearSearch)))
                             .on_press(move || store.task_search_query.set(String::new()))
                             .w(px(20.0))
                             .h(px(20.0))
@@ -400,7 +400,7 @@ pub fn task_bar(store: AppStore) -> impl IntoElement {
                 let active = move || store.view_mode.get() == mode;
                 button()
                     .accessibility_label(label)
-                    .tooltip(text(label))
+                    .tooltip(sharex_nsh_ui::styled_tooltip(t, label))
                     .on_press(move || store.set_view_mode(mode))
                     .w(px(28.0))
                     .h(px(28.0))
@@ -480,7 +480,20 @@ pub fn task_bar(store: AppStore) -> impl IntoElement {
                         .child(
                             button()
                                 .accessibility_label(move || Some(SharedString::from(clear_label())))
-                                .tooltip(text(clear_label))
+                                .tooltip(
+                                    nsh_base::tooltip()
+                                        .px_2()
+                                        .py_1()
+                                        .rounded(px(6.0))
+                                        .bg(move || t.bg_popup())
+                                        .border_1()
+                                        .border_color(move || t.border())
+                                        .child(
+                                            text(clear_label)
+                                                .text_size(px(12.0))
+                                                .text_color(move || t.text()),
+                                        ),
+                                )
                                 .disabled(move || store.entry_count() == 0)
                                 .on_press(move || store.clear_all_tasks())
                                 .w(px(28.0))

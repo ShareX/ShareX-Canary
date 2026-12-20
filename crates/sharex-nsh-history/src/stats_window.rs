@@ -599,7 +599,7 @@ pub fn stats_panel_with_services(
                                 };
                                 row.child(
                                     view()
-                                        .tooltip(text(tr(s::StatsWindow_ShareToolTip)))
+                                        .tooltip(sharex_nsh_ui::styled_tooltip(theme, tr(s::StatsWindow_ShareToolTip)))
                                         .child(icon_button(
                                             theme,
                                             i::SHARE,
@@ -858,7 +858,14 @@ pub fn stats_panel_with_services(
                             .flex_row()
                             .items_center()
                             .justify_between()
-                            .child(text(active_note).text_size(px(12.0)).text_color(move || theme.text_secondary()))
+                            .child(
+                                view()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap_3()
+                                    .child(section_heading(theme, tr(s::StatsWindow_EveryDay)))
+                                    .child(text(active_note).text_size(px(12.0)).text_color(move || theme.text_secondary())),
+                            )
                             .child(span_chips),
                     )
                     .child(cal_canvas)
@@ -1063,4 +1070,28 @@ pub fn stats_panel_with_services(
 /// Renders the Stats dashboard with default no-op Share callback.
 pub fn stats_panel(theme: ShareXTheme, items: Signal<Vec<HistoryItem>>) -> impl IntoElement {
     stats_panel_with_services(theme, items, None)
+}
+
+/// Localized Stats window title (`StatsWindow_Title`).
+pub fn stats_window_title() -> &'static str {
+    tr(s::StatsWindow_Title)
+}
+
+/// Localized total count readout (`StatsWindow_TotalCount`, e.g. `"42 total"`).
+pub fn stats_total_count_label(total: usize) -> String {
+    tr(s::StatsWindow_TotalCount).replace("{0}", &number(total))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stats_window_labels_match_localized_keys() {
+        assert_eq!(stats_window_title(), tr(s::StatsWindow_Title));
+        let count = stats_total_count_label(42);
+        assert!(!count.contains("{0}"), "{count}");
+        assert!(count.contains("42"), "{count}");
+        assert!(!tr(s::StatsWindow_EveryDay).is_empty());
+    }
 }

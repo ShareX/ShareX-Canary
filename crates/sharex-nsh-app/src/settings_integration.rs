@@ -311,7 +311,7 @@ fn manifest_points_at(manifest: &Path, browser: Browser, host: &Path) -> bool {
     value["name"] == browser.host_name() && value["path"].as_str().is_some_and(|p| Path::new(p) == host)
 }
 
-fn browser_enabled(browser: Browser) -> bool {
+pub(crate) fn browser_enabled(browser: Browser) -> bool {
     if headless() {
         return false;
     }
@@ -323,7 +323,7 @@ fn browser_enabled(browser: Browser) -> bool {
     !targets.is_empty() && targets.iter().all(|m| manifest_points_at(m, browser, &host))
 }
 
-fn set_browser(browser: Browser, on: bool) -> Result<(), String> {
+pub(crate) fn set_browser(browser: Browser, on: bool) -> Result<(), String> {
     if headless() {
         return Ok(());
     }
@@ -498,7 +498,7 @@ fn windows_shell_keys(menu: usize) -> Vec<(&'static str, &'static str, String)> 
 }
 
 #[cfg(windows)]
-fn windows_shell_enabled(menu: usize) -> bool {
+pub(crate) fn windows_shell_enabled(menu: usize) -> bool {
     if headless() {
         return false;
     }
@@ -511,7 +511,7 @@ fn windows_shell_enabled(menu: usize) -> bool {
 }
 
 #[cfg(windows)]
-fn windows_shell_set(menu: usize, on: bool) {
+pub(crate) fn windows_shell_set(menu: usize, on: bool) {
     if headless() {
         return;
     }
@@ -523,6 +523,82 @@ fn windows_shell_set(menu: usize, on: bool) {
             let _ = std::process::Command::new("reg").args(["add", &cmd_key, "/ve", "/t", "REG_SZ", "/d", &cmd, "/f"]).output();
         }
     }
+}
+
+#[cfg(windows)]
+fn windows_send_to_shortcut_path() -> Option<PathBuf> {
+    let appdata = std::env::var_os("APPDATA")?;
+    Some(
+        PathBuf::from(appdata)
+            .join("Microsoft")
+            .join("Windows")
+            .join("SendTo")
+            .join("ShareX.lnk"),
+    )
+}
+
+#[cfg(windows)]
+pub(crate) fn windows_send_to_enabled() -> bool {
+    if headless() {
+        return false;
+    }
+    let Some(lnk) = windows_send_to_shortcut_path() else {
+        return false;
+    };
+    if !lnk.is_file() {
+        return false;
+    }
+    let Some(exe) = sharex_core::paths::effective_executable_path() else {
+        return false;
+    };
+    let escaped = lnk.to_string_lossy().replace('\'', "''");
+    let script = format!("(New-Object -ComObject WScript.Shell).CreateShortcut('{escaped}').TargetPath");
+    let Ok(out) = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .output()
+    else {
+        return false;
+    };
+    if !out.status.success() {
+        return false;
+    }
+    let target = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    target.eq_ignore_ascii_case(&exe.to_string_lossy())
+}
+
+#[cfg(windows)]
+pub(crate) fn windows_set_send_to(on: bool) -> Result<(), String> {
+    if headless() {
+        return Ok(());
+    }
+    let lnk = windows_send_to_shortcut_path().ok_or("SendTo folder not found")?;
+    if !on {
+        if lnk.is_file() {
+            std::fs::remove_file(&lnk).map_err(|e| e.to_string())?;
+        }
+        return Ok(());
+    }
+    let exe = sharex_core::paths::effective_executable_path().ok_or("executable path not found")?;
+    if let Some(parent) = lnk.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let lnk_esc = lnk.to_string_lossy().replace('\'', "''");
+    let exe_esc = exe.to_string_lossy().replace('\'', "''");
+    let work_esc = exe
+        .parent()
+        .map(|p| p.to_string_lossy().replace('\'', "''"))
+        .unwrap_or_default();
+    let script = format!(
+        "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk_esc}');$s.TargetPath='{exe_esc}';$s.WorkingDirectory='{work_esc}';$s.Save()"
+    );
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
+    }
+    Ok(())
 }
 
 /// The Integration settings page.
@@ -565,7 +641,7 @@ pub(crate) fn integration_page(t: ShareXTheme) -> View {
         let win_upload = signal(windows_shell_enabled(0));
         let win_image = signal(windows_shell_enabled(1));
         let win_photo = signal(windows_shell_enabled(2));
-        let win_send_to = signal(sharex_core::integration::is_send_to_enabled());
+        let win_send_to = signal(windows_send_to_enabled());
         startup_card = startup_card
             .child(setting_toggle_row(t, tr(m::ApplicationSettingsWindow_ShowUploadWithShareXButtonInWindowsExplorerContextMenu), move || win_upload.get(), move |on| {
                 win_upload.set(on);
@@ -582,8 +658,8 @@ pub(crate) fn integration_page(t: ShareXTheme) -> View {
             .child(setting_toggle_row(t, tr(m::ApplicationSettingsWindow_ShowShareXInSendToMenu), move || win_send_to.get(), move |on| {
                 error.set(String::new());
                 win_send_to.set(on);
-                if let Err(e) = sharex_core::integration::set_send_to(on) {
-                    error.set(e.to_string());
+                if let Err(e) = windows_set_send_to(on) {
+                    error.set(e);
                 }
             }));
     }

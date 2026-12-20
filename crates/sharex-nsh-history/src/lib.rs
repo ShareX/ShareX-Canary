@@ -666,6 +666,11 @@ pub fn history_panel_with_services(
                                         .into_iter()
                                         .enumerate()
                                         .map(|(idx, (col, _, width))| {
+                                            let width = if col == HistoryColumn::Date {
+                                                width.max(158.0)
+                                            } else {
+                                                width
+                                            };
                                             let el = text(col.title())
                                                 .truncate()
                                                 .text_size(px(12.0))
@@ -730,6 +735,11 @@ pub fn history_panel_with_services(
                                         .gap_2()
                                         .overflow_hidden();
                                     for (idx, (col, _, width)) in cells.into_iter().enumerate() {
+                                        let width = if col == HistoryColumn::Date {
+                                            width.max(158.0)
+                                        } else {
+                                            width
+                                        };
                                         if col == HistoryColumn::Icon {
                                             row_cells = row_cells.child(
                                                 view()
@@ -1014,9 +1024,10 @@ pub fn history_panel_with_services(
                                             persist_search(val);
                                         })
                                         .placeholder(tr(s::HistoryWindows_Search_file_names_and_tags))
-                                        .w(px(200.0))
+                                        .w(px(240.0))
                                         .h(px(30.0))
-                                        .px_2()
+                                        .pl_2()
+                                        .pr(px(28.0))
                                         .rounded(px(4.0))
                                         .bg(move || theme.control_bg())
                                         .border_1()
@@ -1046,7 +1057,7 @@ pub fn history_panel_with_services(
                                             .absolute()
                                             .top(px(34.0))
                                             .left_0()
-                                            .w(px(200.0))
+                                            .w(px(240.0))
                                             .p_1()
                                             .rounded(px(4.0))
                                             .bg(move || theme.bg_popup())
@@ -1534,6 +1545,18 @@ pub fn history_panel(
 
 pub use stats_window::{stats_panel, stats_panel_with_services};
 
+/// Formats the localized title and body for a history file read failure, matching GPUI
+/// `history_window::read_error_box`.
+pub fn history_read_error_notice(path: &std::path::Path, err: &dyn std::fmt::Display) -> (String, String) {
+    let title = format!("ShareX - {}", tr(s::HistoryManager_Error));
+    let body = format!(
+        "{} {}\n\n{err}",
+        tr(s::HistoryManager_ErrorOccurredWhileReadingHistoryFile),
+        path.display()
+    );
+    (title, body)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1574,6 +1597,17 @@ mod tests {
         let res = filter_items_advanced(&items, "", false, &adv, true);
         assert_eq!(res.len(), 1);
         assert_eq!(res[0].id, 3);
+    }
+
+    #[test]
+    fn history_read_error_notice_uses_localized_title_and_body() {
+        let (title, body) = history_read_error_notice(std::path::Path::new("History.db"), &"corrupt header");
+        assert_eq!(title, format!("ShareX - {}", tr(s::HistoryManager_Error)));
+        assert!(
+            body.starts_with(&format!("{} History.db\n\n", tr(s::HistoryManager_ErrorOccurredWhileReadingHistoryFile))),
+            "{body}"
+        );
+        assert!(body.contains("corrupt header"), "{body}");
     }
 
     #[test]

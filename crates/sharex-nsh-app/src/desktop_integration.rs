@@ -38,6 +38,7 @@ pub(crate) fn install(store: AppStore) {
     effect(move || {
         unregister_all_global_shortcuts();
         store.registered_hotkeys.set(Vec::new());
+        store.failed_hotkeys.set(Vec::new());
         let hotkeys = store.hotkeys.get();
         let disabled = store.disable_hotkeys.get();
         let mut pending = Vec::new();
@@ -61,6 +62,11 @@ pub(crate) fn install(store: AppStore) {
                     });
                 } else {
                     log::warn!("global shortcut #{} failed to register: {keystroke}", index + 1);
+                    store.failed_hotkeys.update(|v| {
+                        if !v.contains(&index) {
+                            v.push(index);
+                        }
+                    });
                     failed.push(index);
                 }
             }

@@ -14,8 +14,8 @@ pub use controls::{
     header_button, image_file_filter_label, message_box_labels, nav_item, nav_separator,
     section_heading, setting_choice_row, setting_input_row, setting_select_row, setting_slider,
     setting_switch_row, setting_toggle_row, setting_toggle_row_live, settings_search_placeholder, shortcut_text,
-    status_badge,
+    status_badge, styled_tooltip,
 };
-pub use date_picker::{date_range_picker, picked_range};
+pub use date_picker::{calendar_item_class, calendar_item_label, date_range_picker, picked_range};
 pub use icons::{icon, icon_in_pack};
 pub use theme::{MotionTokens, Rgba8Ext, ShareXTheme};

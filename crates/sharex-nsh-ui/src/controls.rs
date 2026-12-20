@@ -3,11 +3,35 @@
 use nsh_base::{
     ColorChannel, ColorPickerEvent, ColorSpace, SelectEntry, SelectItem, SelectValue, SliderValue,
     button, color_area, color_picker, color_slider, color_swatch, input, select, slider, switch,
+    tooltip,
 };
-use nsh_core::prelude::*;
+use nsh_core::{color::hsla, prelude::*};
 use std::rc::Rc;
 
 use crate::{Rgba8Ext, ShareXTheme};
+
+/// Shared themed tooltip bubble used across ShareX app and editors.
+///
+/// Renders an opaque elevated surface with a 1px border, 6px radius, comfortable
+/// padding, and high-contrast primary text in both light and dark themes.
+pub fn styled_tooltip(
+    t: ShareXTheme,
+    label: impl Into<String>,
+) -> impl nsh_core::element::IntoTooltip {
+    let label = label.into();
+    tooltip()
+        .px_2()
+        .py_1()
+        .rounded(px(6.0))
+        .bg(move || t.bg_popup())
+        .border_1()
+        .border_color(move || t.border())
+        .child(
+            text(label)
+                .text_size(px(12.0))
+                .text_color(move || t.text()),
+        )
+}
 
 /// Visual emphasis for [`action_button`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -279,6 +303,36 @@ pub fn status_badge(t: ShareXTheme, label: impl IntoReactive<SharedString> + 'st
         )
 }
 
+fn switch_track_bg(t: ShareXTheme, checked: bool) -> Hsla {
+    if checked {
+        t.accent()
+    } else if t.dark.get() {
+        hsla(0.0, 0.0, 0.25, 1.0)
+    } else {
+        t.control_border()
+    }
+}
+
+fn switch_track_border(t: ShareXTheme, checked: bool) -> Hsla {
+    if checked {
+        t.accent_border()
+    } else if t.dark.get() {
+        hsla(0.0, 0.0, 0.44, 1.0)
+    } else {
+        t.control_border()
+    }
+}
+
+fn switch_thumb_bg(t: ShareXTheme, checked: bool) -> Hsla {
+    if checked {
+        t.accent_fg()
+    } else if t.dark.get() {
+        hsla(0.0, 0.0, 0.90, 1.0)
+    } else {
+        hsla(0.0, 0.0, 1.0, 1.0)
+    }
+}
+
 /// Labeled toggle row backed by `nsh_base::switch`.
 pub fn setting_switch_row(
     t: ShareXTheme,
@@ -308,22 +362,21 @@ pub fn setting_switch_row(
             switch()
                 .checked(checked)
                 .on_change(move |&value: &bool| on_change(value))
+                .flex_row()
+                .items_center()
                 .w(px(40.0))
                 .h(px(22.0))
                 .rounded(px(11.0))
                 .p(px(2.0))
-                .bg(move || {
-                    if checked() {
-                        t.accent()
-                    } else {
-                        t.control_border()
-                    }
-                })
+                .border_1()
+                .border_color(move || switch_track_border(t, checked()))
+                .bg(move || switch_track_bg(t, checked()))
                 .child(
                     view()
-                        .size(px(18.0))
-                        .rounded(px(9.0))
-                        .bg(move || t.bg_main()),
+                        .size(px(16.0))
+                        .rounded(px(8.0))
+                        .ml(move || if checked() { px(18.0) } else { px(0.0) })
+                        .bg(move || switch_thumb_bg(t, checked())),
                 ),
         )
 }
@@ -352,22 +405,21 @@ pub fn setting_toggle_row(
                 .accessibility_label(title)
                 .checked(checked)
                 .on_change(move |&value: &bool| on_change(value))
+                .flex_row()
+                .items_center()
                 .w(px(40.0))
                 .h(px(22.0))
                 .rounded(px(11.0))
                 .p(px(2.0))
-                .bg(move || {
-                    if checked() {
-                        t.accent()
-                    } else {
-                        t.control_border()
-                    }
-                })
+                .border_1()
+                .border_color(move || switch_track_border(t, checked()))
+                .bg(move || switch_track_bg(t, checked()))
                 .child(
                     view()
-                        .size(px(18.0))
-                        .rounded(px(9.0))
-                        .bg(move || t.bg_main()),
+                        .size(px(16.0))
+                        .rounded(px(8.0))
+                        .ml(move || if checked() { px(18.0) } else { px(0.0) })
+                        .bg(move || switch_thumb_bg(t, checked())),
                 ),
         )
 }
@@ -392,12 +444,22 @@ pub fn setting_toggle_row_live(
                 .accessibility_label(move || Some(SharedString::from(title())))
                 .checked(checked)
                 .on_change(move |&value: &bool| on_change(value))
+                .flex_row()
+                .items_center()
                 .w(px(40.0))
                 .h(px(22.0))
                 .rounded(px(11.0))
                 .p(px(2.0))
-                .bg(move || if checked() { t.accent() } else { t.control_border() })
-                .child(view().size(px(18.0)).rounded(px(9.0)).bg(move || t.bg_main())),
+                .border_1()
+                .border_color(move || switch_track_border(t, checked()))
+                .bg(move || switch_track_bg(t, checked()))
+                .child(
+                    view()
+                        .size(px(16.0))
+                        .rounded(px(8.0))
+                        .ml(move || if checked() { px(18.0) } else { px(0.0) })
+                        .bg(move || switch_thumb_bg(t, checked())),
+                ),
         )
 }
 

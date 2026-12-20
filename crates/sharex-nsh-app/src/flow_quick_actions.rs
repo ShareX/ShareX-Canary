@@ -165,9 +165,10 @@ pub struct QuickHub {
     pub pin_startup_open: Signal<bool>,
     pub pin_startup_status: Signal<String>,
 
-    pub pin_open: Signal<bool>,
+    pub pin_next_id: Signal<u64>,
+    pub pin_ids: Signal<Vec<u64>>,
     pub pin_rev: Signal<u64>,
-    pub pin_slot: LocalSlot<Option<PinSession>>,
+    pub pin_sessions: LocalSlot<Vec<PinSession>>,
 
     pub pin_options_open: Signal<bool>,
     pub pin_options_rev: Signal<u64>,
@@ -215,9 +216,10 @@ impl QuickHub {
             pin_startup_open: signal(false),
             pin_startup_status: signal(String::new()),
 
-            pin_open: signal(false),
+            pin_next_id: signal(1),
+            pin_ids: signal(Vec::new()),
             pin_rev: signal(0),
-            pin_slot: LocalSlot::new(None),
+            pin_sessions: LocalSlot::new(Vec::new()),
 
             pin_options_open: signal(false),
             pin_options_rev: signal(0),
@@ -241,6 +243,25 @@ impl QuickHub {
             debug_log_confirm_upload: signal(false),
             debug_log_text: signal(String::new()),
         }
+    }
+
+    /// Close a single pinned screenshot window by its session ID.
+    pub fn close_pin(&self, id: u64) {
+        self.pin_sessions.update(|list| list.retain(|s| s.id != id));
+        self.pin_ids.update(|ids| ids.retain(|&x| x != id));
+        self.pin_rev.update(|n| *n += 1);
+    }
+
+    /// Close all open pinned screenshot windows (`PinToScreenCloseAll`).
+    pub fn close_all_pins(&self) {
+        self.pin_sessions.update(Vec::clear);
+        self.pin_ids.set(Vec::new());
+        self.pin_rev.update(|n| *n += 1);
+    }
+
+    /// Number of currently open pinned screenshot windows.
+    pub fn open_pin_count(&self) -> usize {
+        self.pin_ids.with(|ids| ids.len())
     }
 }
 
@@ -1408,6 +1429,7 @@ pub fn actions_toolbar_editor_window(store: AppStore) -> impl IntoElement {
 
 #[derive(Clone)]
 pub struct PinSession {
+    pub id: u64,
     pub rgba: Arc<RgbaImage>,
     pub preview: ImageSrc,
     pub scale_pct: i32,
@@ -1550,17 +1572,22 @@ pub fn pin_image(store: AppStore, img: RgbaImage) {
         .default_task_settings
         .tools()
         .pin_to_screen_options;
-    store.quick.pin_slot.set(Some(PinSession {
-        rgba: Arc::new(img),
-        preview,
-        scale_pct: opts.initial_scale.clamp(20, 500),
-        opacity_pct: opts.initial_opacity.clamp(10, 100),
-        minimized: false,
-        options: opts,
-    }));
+    let id = store.quick.pin_next_id.get_untracked();
+    store.quick.pin_next_id.set(id + 1);
+    store.quick.pin_sessions.update(|list| {
+        list.push(PinSession {
+            id,
+            rgba: Arc::new(img),
+            preview,
+            scale_pct: opts.initial_scale.clamp(20, 500),
+            opacity_pct: opts.initial_opacity.clamp(10, 100),
+            minimized: false,
+            options: opts,
+        });
+    });
+    store.quick.pin_ids.update(|ids| ids.push(id));
     store.quick.pin_startup_open.set(false);
     store.quick.pin_rev.update(|n| *n += 1);
-    store.quick.pin_open.set(true);
     store
         .status_line
         .set(tr(t_l10n::PinToScreenWindow_Pinned_image).to_owned());
@@ -1732,88 +1759,114 @@ pub fn pin_startup_window(store: AppStore) -> impl IntoElement {
 pub fn pin_to_screen_window(store: AppStore) -> impl IntoElement {
     let t = store.theme;
     let q = store.quick;
-    let mut attrs = WindowAttributes::default();
-    attrs.level = Some(WindowLevel::Floating);
-    app_window()
-        .id("pin-to-screen")
-        .kind(WindowKind::Popup)
-        .title(move || { let _ = store.theme.language.get(); tr(t_l10n::PinToScreenWindow_Pinned_image) })
-        .default_size(size(px(420.0), px(320.0)))
-        .default_position(WindowPosition::Center)
-        .attributes(attrs)
-        .open(move || q.pin_open.get())
-        .on_close_press(move |_| {
-            q.pin_open.set(false);
-            q.pin_slot.set(None);
-        })
-        .content(move || {
-            let _ = q.pin_rev.get();
-            let Some(sess) = q.pin_slot.get_untracked() else {
-                return view().flex_1();
-            };
-            let w = if sess.minimized {
-                sess.options.minimize_size.width as f32
+    each(
+        move || q.pin_ids.get(),
+        |id| *id,
+        move |id_sig, _| {
+            let id = id_sig.get_untracked();
+            let top_most = q
+                .pin_sessions
+                .get_untracked()
+                .into_iter()
+                .find(|s| s.id == id)
+                .map(|s| s.options.top_most)
+                .unwrap_or(true);
+            let mut attrs = WindowAttributes::default();
+            attrs.level = Some(if top_most {
+                WindowLevel::Floating
             } else {
-                sess.rgba.width() as f32 * (sess.scale_pct as f32 / 100.0)
-            }
-            .clamp(48.0, 1280.0);
-            let h = if sess.minimized {
-                sess.options.minimize_size.height as f32
-            } else {
-                sess.rgba.height() as f32 * (sess.scale_pct as f32 / 100.0)
-            }
-            .clamp(48.0, 900.0);
-            let opacity = (sess.opacity_pct as f32 / 100.0).clamp(0.1, 1.0);
-            let rgba_copy = sess.rgba.clone();
-
-            view()
-                .flex_1()
-                .window_drag(true)
-                .opacity(opacity)
-                .bg(move || t.bg_panel())
-                .border_1()
-                .border_color(move || t.accent_border())
-                .on_context_menu(move |e: &ContextMenuEvent| {
-                    let rgba_for_menu = rgba_copy.clone();
-                    let items = vec![
-                        MenuItem::new(tr(t_l10n::PinToScreenWindow_Copy_image)).on_select(
-                            move || {
-                                if !headless() {
-                                    let _ = sharex_core::clipboard::copy_image(&rgba_for_menu);
-                                }
-                            },
-                        ),
-                        MenuItem::new(tr(t_l10n::PinToScreenWindow_Reset_scale_and_opacity))
-                            .on_select(move || {
-                                q.pin_slot.update(|slot| {
-                                    if let Some(s) = slot {
-                                        s.scale_pct = s.options.initial_scale;
-                                        s.opacity_pct = s.options.initial_opacity;
-                                        s.minimized = false;
-                                    }
-                                });
-                                q.pin_rev.update(|n| *n += 1);
-                            }),
-                        MenuItem::new(tr(t_l10n::PinToScreenWindow_Options)).on_select(move || {
-                            q.pin_options_slot.set(PinOptionsDraft::from_options(
-                                &load_app_config()
-                                    .default_task_settings
-                                    .tools()
-                                    .pin_to_screen_options,
-                            ));
-                            q.pin_options_rev.update(|n| *n += 1);
-                            q.pin_options_open.set(true);
-                        }),
-                        MenuItem::separator(),
-                        MenuItem::new(tr(t_l10n::PinToScreenWindow_Close)).on_select(move || {
-                            q.pin_open.set(false);
-                            q.pin_slot.set(None);
-                        }),
-                    ];
-                    let _ = popup_menu_at(items, e.page_position);
+                WindowLevel::Normal
+            });
+            app_window()
+                .id(format!("pin-to-screen-{id}"))
+                .kind(WindowKind::Popup)
+                .title(move || {
+                    let _ = store.theme.language.get();
+                    tr(t_l10n::PinToScreenWindow_Pinned_image)
                 })
-                .child(nsh_image(sess.preview).w(px(w)).h(px(h)))
-        })
+                .default_size(size(px(420.0), px(320.0)))
+                .default_position(WindowPosition::Center)
+                .attributes(attrs)
+                .open(move || q.pin_ids.with(|ids| ids.contains(&id)))
+                .on_close_press(move |_| q.close_pin(id))
+                .content(move || {
+                    let _ = q.pin_rev.get();
+                    let Some(sess) = q
+                        .pin_sessions
+                        .get_untracked()
+                        .into_iter()
+                        .find(|s| s.id == id)
+                    else {
+                        return view().flex_1();
+                    };
+                    let w = if sess.minimized {
+                        sess.options.minimize_size.width as f32
+                    } else {
+                        sess.rgba.width() as f32 * (sess.scale_pct as f32 / 100.0)
+                    }
+                    .clamp(48.0, 1280.0);
+                    let h = if sess.minimized {
+                        sess.options.minimize_size.height as f32
+                    } else {
+                        sess.rgba.height() as f32 * (sess.scale_pct as f32 / 100.0)
+                    }
+                    .clamp(48.0, 900.0);
+                    let opacity = (sess.opacity_pct as f32 / 100.0).clamp(0.1, 1.0);
+                    let rgba_copy = sess.rgba.clone();
+
+                    view()
+                        .flex_1()
+                        .window_drag(true)
+                        .opacity(opacity)
+                        .bg(move || t.bg_panel())
+                        .border_1()
+                        .border_color(move || t.accent_border())
+                        .on_context_menu(move |e: &ContextMenuEvent| {
+                            let rgba_for_menu = rgba_copy.clone();
+                            let items = vec![
+                                MenuItem::new(tr(t_l10n::PinToScreenWindow_Copy_image)).on_select(
+                                    move || {
+                                        if !headless() {
+                                            let _ =
+                                                sharex_core::clipboard::copy_image(&rgba_for_menu);
+                                        }
+                                    },
+                                ),
+                                MenuItem::new(tr(
+                                    t_l10n::PinToScreenWindow_Reset_scale_and_opacity,
+                                ))
+                                .on_select(move || {
+                                    q.pin_sessions.update(|list| {
+                                        if let Some(s) = list.iter_mut().find(|s| s.id == id) {
+                                            s.scale_pct = s.options.initial_scale;
+                                            s.opacity_pct = s.options.initial_opacity;
+                                            s.minimized = false;
+                                        }
+                                    });
+                                    q.pin_rev.update(|n| *n += 1);
+                                }),
+                                MenuItem::new(tr(t_l10n::PinToScreenWindow_Options)).on_select(
+                                    move || {
+                                        q.pin_options_slot.set(PinOptionsDraft::from_options(
+                                            &load_app_config()
+                                                .default_task_settings
+                                                .tools()
+                                                .pin_to_screen_options,
+                                        ));
+                                        q.pin_options_rev.update(|n| *n += 1);
+                                        q.pin_options_open.set(true);
+                                    },
+                                ),
+                                MenuItem::separator(),
+                                MenuItem::new(tr(t_l10n::PinToScreenWindow_Close))
+                                    .on_select(move || q.close_pin(id)),
+                            ];
+                            let _ = popup_menu_at(items, e.page_position);
+                        })
+                        .child(nsh_image(sess.preview).w(px(w)).h(px(h)))
+                })
+        },
+    )
 }
 
 fn placement_label(p: ContentAlignment) -> &'static str {
@@ -2099,12 +2152,22 @@ pub fn pin_to_screen_options_window(store: AppStore) -> impl IntoElement {
                             true,
                             move || {
                                 let d = q.pin_options_slot.get_untracked();
+                                let mut saved = None;
                                 update_app_config(|c| {
                                     let current =
                                         c.default_task_settings.tools().pin_to_screen_options;
                                     let next = d.to_options(&current);
                                     c.default_task_settings.set_pin_to_screen_options(&next);
+                                    saved = Some(next);
                                 });
+                                if let Some(opts) = saved {
+                                    q.pin_sessions.update(|list| {
+                                        for s in list.iter_mut() {
+                                            s.options = opts.clone();
+                                        }
+                                    });
+                                    q.pin_rev.update(|n| *n += 1);
+                                }
                                 q.pin_options_open.set(false);
                             },
                         )),
@@ -2576,6 +2639,7 @@ pub fn icon_pack_prompt_window(store: AppStore) -> impl IntoElement {
         .on_close_press(move |_| {
             update_app_config(|c| c.show_icon_pack_prompt = false);
             q.icon_pack_open.set(false);
+            crate::csharp_takeover::offer_once(store);
         })
         .content(move || {
             let _ = q.icon_pack_rev.get();
@@ -2679,6 +2743,7 @@ pub fn icon_pack_prompt_window(store: AppStore) -> impl IntoElement {
                             move || {
                                 update_app_config(|c| c.show_icon_pack_prompt = false);
                                 q.icon_pack_open.set(false);
+                                crate::csharp_takeover::offer_once(store);
                             },
                         )),
                 )
@@ -2747,5 +2812,46 @@ mod tests {
         assert!(cats.contains(&HotkeyCategory::ScreenCapture));
         assert!(!hotkey_icon(HotkeyType::RectangleTransparent).is_empty());
         assert!(!hotkey_icon(HotkeyType::StopUploads).is_empty());
+    }
+
+    #[test]
+    fn pin_to_screen_supports_multiple_windows_and_close_all() {
+        use std::sync::Mutex;
+
+        static RESULT: Mutex<Option<(usize, usize, usize, usize, bool)>> = Mutex::new(None);
+
+        #[component]
+        fn PinProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let c0 = store.quick.open_pin_count();
+
+            pin_image(store, RgbaImage::new(32, 24));
+            pin_image(store, RgbaImage::new(64, 48));
+            pin_image(store, RgbaImage::new(16, 16));
+            let c3 = store.quick.open_pin_count();
+            let ids = store.quick.pin_ids.get_untracked();
+
+            store.quick.close_pin(ids[1]);
+            let c2 = store.quick.open_pin_count();
+            let remaining_ok = store.quick.pin_ids.get_untracked() == vec![ids[0], ids[2]];
+
+            store.run_hotkey_job(HotkeyType::PinToScreenCloseAll);
+            let c_final = store.quick.open_pin_count();
+            let empty_ok = remaining_ok && store.quick.pin_sessions.get_untracked().is_empty();
+
+            *RESULT.lock().unwrap() = Some((c0, c3, c2, c_final, empty_ok));
+            text("pin-probe-ready")
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<PinProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("pin-probe-ready").unwrap();
+        drop(app);
+        let (c0, c3, c2, c_final, ok) = RESULT.lock().unwrap().take().unwrap();
+        assert_eq!((c0, c3, c2, c_final), (0, 3, 2, 0));
+        assert!(ok);
     }
 }
