@@ -2331,18 +2331,21 @@ mod tests {
 
     #[test]
     fn custom_output_folder_is_honoured_for_recordings() {
+        let custom_dir = std::env::temp_dir().join("custom-sharex-recordings");
+        let override_expected = std::env::temp_dir().join("task-override-recordings");
+
         let mut cfg = sharex_core::settings::ApplicationConfig::default();
         cfg.use_custom_screenshots_path = true;
-        cfg.custom_screenshots_path = "/tmp/custom-sharex-recordings".to_owned();
+        cfg.custom_screenshots_path = custom_dir.to_string_lossy().into_owned();
         cfg.save_image_sub_folder_pattern = String::new();
         let task = sharex_core::settings::TaskSettings::default();
         let dir = resolve_recording_output_dir(&cfg, &task);
-        assert_eq!(dir, PathBuf::from("/tmp/custom-sharex-recordings"));
+        assert_eq!(dir, custom_dir);
 
         let mut override_task = sharex_core::settings::TaskSettings::default();
         override_task.override_screenshots_folder = true;
-        override_task.screenshots_folder = "/tmp/task-override-recordings".to_owned();
+        override_task.screenshots_folder = override_expected.to_string_lossy().into_owned();
         let override_dir = resolve_recording_output_dir(&cfg, &override_task);
-        assert_eq!(override_dir, PathBuf::from("/tmp/task-override-recordings"));
+        assert_eq!(override_dir, override_expected);
     }
 }

@@ -22,15 +22,29 @@ fn start_at(width: f32, height: f32) -> Headless {
 fn amazon_s3_storage_class_chips_stay_inside_right_pane_at_960x620() {
     let mut app = start_at(960.0, 620.0);
     app.press("role:button[Destination settings...]").unwrap();
+    app.wait_for(tr(m::DestinationWorkspace_AddDestination))
+        .unwrap();
+    app.press(&format!(
+        "role:button[{}]",
+        tr(m::DestinationWorkspace_AddDestination)
+    ))
+    .unwrap();
+    app.wait_for(tr(m::DestinationCatalog_Title)).unwrap();
+    app.type_text(
+        &format!("text:{}", tr(m::DestinationCatalog_SearchPlaceholder)),
+        "Amazon S3",
+    )
+    .unwrap();
     app.wait_for("Amazon S3").unwrap();
-    app.press("role:button[Amazon S3]").unwrap();
+    app.press(&format!("role:button[{}]", tr(m::DestinationCatalog_Add)))
+        .unwrap();
     app.wait_for("Amazon S3 Standard").unwrap();
 
     let sidebar_item = app
         .screen()
-        .layout("role:button[Amazon S3]")
+        .layout("role:button[/^Amazon S3/] >> nth=0")
         .unwrap()
-        .expect("Amazon S3 sidebar button has layout")
+        .expect("Amazon S3 instance list button has layout")
         .bounds;
     let sidebar_right = sidebar_item.origin.x.0 + sidebar_item.size.width.0;
 
