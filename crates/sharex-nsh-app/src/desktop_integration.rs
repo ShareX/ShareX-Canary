@@ -2,9 +2,12 @@
 
 use nsh_core::{
     desktop::Shortcut,
-    element::desktop::{
-        MenuItem, main_window, register_global_shortcut, set_tray, tray,
-        unregister_all_global_shortcuts,
+    element::{
+        ImageSrc,
+        desktop::{
+            MenuItem, main_window, register_global_shortcut, set_tray, tray,
+            unregister_all_global_shortcuts,
+        },
     },
     prelude::*,
 };
@@ -21,18 +24,37 @@ use sharex_l10n::{main as m, tr};
 use crate::shell::{static_name, tool_categories};
 use crate::store::{AppStore, MainView};
 
+/// Decodes and caches the embedded ShareX Rust × NSH app icon as an [`ImageSrc`].
+pub(crate) fn app_icon_src() -> Option<ImageSrc> {
+    static ICON: std::sync::OnceLock<Option<ImageSrc>> = std::sync::OnceLock::new();
+    ICON.get_or_init(|| {
+        let decoded = image::load_from_memory_with_format(
+            crate::debug_menu::LOGO_PNG,
+            image::ImageFormat::Png,
+        )
+        .ok()?
+        .to_rgba8();
+        let (w, h) = decoded.dimensions();
+        Some(ImageSrc::rgba(w, h, decoded.into_raw()))
+    })
+    .clone()
+}
+
 /// Registers the reactive ShareX Canary system tray menu and config-driven global shortcuts.
 pub(crate) fn install(store: AppStore) {
     crate::cli_dispatch::install(store);
     crate::watch_folders_service::install(store);
+    let tray_icon = app_icon_src();
     effect(move || {
         let menu = build_tray_menu(store);
-        set_tray(Some(
-            tray()
-                .tooltip("ShareX Canary")
-                .menu(menu)
-                .on_click(move |_| show_main_window()),
-        ));
+        let mut t = tray()
+            .tooltip("ShareX Canary")
+            .menu(menu)
+            .on_click(move |_| show_main_window());
+        if let Some(icon) = tray_icon.clone() {
+            t = t.icon(icon);
+        }
+        set_tray(Some(t));
     });
 
     effect(move || {
@@ -779,5 +801,12 @@ mod tests {
         assert!(!restricted_dump.contains(&format!("Submenu {{ label: {:?}", tr(m::MainMenuBuilder_AfterUploadTasks))));
         assert!(!restricted_dump.contains(&format!("Submenu {{ label: {:?}", tr(m::MainMenuBuilder_Destinations))));
         assert!(restricted_dump.contains(tr(m::MainMenuBuilder_EnableHotkeys)));
+    }
+
+    #[test]
+    fn app_icon_decodes_for_tray() {
+        let icon = app_icon_src().expect("embedded ShareX logo PNG should decode");
+        assert!(!icon.is_empty());
+        assert_eq!(icon, app_icon_src().unwrap());
     }
 }

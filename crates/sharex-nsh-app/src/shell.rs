@@ -1553,6 +1553,10 @@ pub(crate) fn about_dialog(store: AppStore) -> impl IntoElement {
                         .bg(move || t.bg_panel())
                         .border_r_1()
                         .border_color(move || t.border())
+                        .children(
+                            crate::desktop_integration::app_icon_src()
+                                .map(|src| nsh_core::element::image(src).w(px(72.0)).h(px(72.0))),
+                        )
                         .child(
                             text("ShareX")
                                 .text_size(px(38.0))
