@@ -53,6 +53,11 @@ mod shell;
 mod store;
 mod store_settings;
 pub use store_settings::set_headless_for_tests;
+
+/// Refusal message when uploads are disabled by `SystemOptions.DisableUpload` policy or user setting (policy wins).
+pub fn disabled_upload_message_for(system_disabled: bool, setting_disabled: bool) -> Option<&'static str> {
+    debug_menu::upload_refusal_message(system_disabled, setting_disabled)
+}
 mod tool_background_remover;
 mod tool_clipboard_viewer;
 mod tool_color_picker;

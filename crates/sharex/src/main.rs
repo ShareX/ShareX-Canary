@@ -189,6 +189,7 @@ fn main() -> impl std::process::Termination {
     if let Some(pid) = restart_after {
         sys::wait_for_exit(pid, std::time::Duration::from_secs(10));
     }
+    attach_parent_console();
     if let Some(code) = check_early_exit(&raw_args) {
         std::process::exit(code);
     }
@@ -259,7 +260,7 @@ fn main() -> impl std::process::Termination {
     platform::run_app(
         platform::AppSource::Rust(platform::Root::of::<sharex_nsh_app::App>()),
         platform::AppOptions {
-            title: "ShareX Canary (NSH)".to_owned(),
+            title: "ShareX".to_owned(),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             app_id: "com.getsharex.ShareX.Canary".to_owned(),
             size: (960, 620),
@@ -267,6 +268,20 @@ fn main() -> impl std::process::Termination {
         },
     )
 }
+
+#[cfg(target_os = "windows")]
+fn attach_parent_console() {
+    unsafe extern "system" {
+        fn AttachConsole(process_id: u32) -> i32;
+    }
+    const ATTACH_PARENT_PROCESS: u32 = u32::MAX;
+    unsafe {
+        AttachConsole(ATTACH_PARENT_PROCESS);
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn attach_parent_console() {}
 
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
 compile_error!("Run sharex on macOS, Windows or Linux.");

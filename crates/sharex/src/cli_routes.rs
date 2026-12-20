@@ -498,8 +498,13 @@ fn run_upload(args: &[String], paths: &AppPaths, app_config: &ApplicationConfig,
         return explain_file(&file_str, as_file, explicit.as_ref(), app_config, uploaders, store);
     }
 
-    if app_config.disable_upload {
-        eprintln!("Upload is disabled in settings.");
+    // This command uploads on its own, without a task, so it checks both `SystemOptions.DisableUpload` and
+    // `ApplicationConfig.DisableUpload` before reading the file.
+    if let Some(message) = sharex_nsh_app::disabled_upload_message_for(
+        sharex_core::sys::disable_upload_policy(),
+        app_config.disable_upload,
+    ) {
+        eprintln!("{message}");
         return 1;
     }
 
@@ -642,5 +647,21 @@ fn print_route_usage() {
     eprintln!("Usage:");
     for line in ROUTE_USAGE_LINES {
         eprintln!("{line}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn cli_upload_refusal_checks_policy_before_setting() {
+        assert_eq!(sharex_nsh_app::disabled_upload_message_for(false, false), None);
+        let policy = sharex_nsh_app::disabled_upload_message_for(true, false)
+            .expect("system policy should disable CLI uploads");
+        let both = sharex_nsh_app::disabled_upload_message_for(true, true)
+            .expect("system policy + setting should disable CLI uploads");
+        let setting = sharex_nsh_app::disabled_upload_message_for(false, true)
+            .expect("app setting should disable CLI uploads");
+        assert_eq!(policy, both, "system policy message should take precedence over user setting");
+        assert_ne!(policy, setting, "system policy and user setting should produce distinct refusal messages");
     }
 }

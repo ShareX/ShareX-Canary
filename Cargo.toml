@@ -143,6 +143,9 @@ opt-level = 0
 [profile.ci.package.sharex-capture]
 opt-level = 0
 
+[profile.ci.package.sharex-nsh-history]
+opt-level = 0
+
 # Fast optimized build without cross-crate LTO, for day-to-day local deploys and perf testing. The release workflow
 # builds 0.x and pre-release tags, and runs started by hand, with it.
 [profile.release-fast]
