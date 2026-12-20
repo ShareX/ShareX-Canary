@@ -20,7 +20,7 @@ use nsh_core::{
 };
 use sharex_icons::photo_editor as icons;
 use sharex_l10n::{helpers as hl, photo_editor as s, tr};
-use sharex_nsh_ui::{ActionVariant, ShareXTheme, action_button, icon, setting_slider, setting_switch_row};
+use sharex_nsh_ui::{ActionVariant, ShareXTheme, action_button, card, section_heading, setting_slider, setting_switch_row, styled_tooltip};
 use sharex_photo_editor::tools::{OptionValue, OverlayItem, ToolId, ToolOption};
 use std::cell::RefCell;
 
@@ -44,7 +44,8 @@ impl Handle {
         self.event(true, f)
     }
     fn event(self, refresh: bool, f: impl FnOnce(&mut PhotoEditor)) {
-        let (req, close, changed) = self.edit(|e| {
+        let (req, close, changed, dialog_changed) = self.edit(|e| {
+            let dialog_count = e.dialogs.len();
             f(e);
             e.poll_capture();
             let changed = e.update_active();
@@ -53,10 +54,10 @@ impl Handle {
                 e.finish_task();
                 e.closing_confirmed = false;
             }
-            (e.take_file_request(), close, changed)
+            (e.take_file_request(), close, changed, e.dialogs.len() != dialog_count)
         });
         self.paint.set(self.paint.get_untracked().wrapping_add(1));
-        if refresh || changed && !self.edit(|e| e.tools.pointer_down || e.is_text_editing()) {
+        if refresh || dialog_changed || changed && !self.edit(|e| e.tools.pointer_down || e.is_text_editing()) {
             self.rev.set(self.rev.get_untracked().wrapping_add(1))
         }
         if close {
@@ -107,6 +108,12 @@ impl Handle {
     }
     fn button(self, label: impl Into<String>, f: impl Fn(&mut PhotoEditor) + 'static) -> impl IntoElement {
         action_button(self.t, label.into(), ActionVariant::Ghost, move || self.run(&f))
+    }
+    fn secondary_button(self, label: impl Into<String>, f: impl Fn(&mut PhotoEditor) + 'static) -> impl IntoElement {
+        action_button(self.t, label.into(), ActionVariant::Secondary, move || self.run(&f))
+    }
+    fn icon(self, key: &'static str, size: f32) -> impl IntoElement {
+        svg(move || themed_icon_source(key, self.t.palette().text)).size(px(size))
     }
     fn label(self, s: impl Into<String>) -> impl IntoElement {
         text(s.into()).text_color(move || self.t.text())
@@ -204,6 +211,30 @@ impl Handle {
         })
     }
 }
+fn themed_icon_source(key: &str, color: sharex_theme::Rgba8) -> ImageSrc {
+    let markup = sharex_icons::svg_source(key, sharex_icons::IconPack::Modern, false)
+        .and_then(|source| std::str::from_utf8(source).ok())
+        .unwrap_or("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'></svg>");
+    // Bind the artwork to the theme explicitly even when a native button sets its own foreground.
+    let foreground = format!("#{:02x}{:02x}{:02x}", color.r, color.g, color.b);
+    ImageSrc::svg_markup(&markup.replace("currentColor", &foreground))
+}
+
+fn inspector_slider(
+    h: Handle,
+    label: &'static str,
+    max: f64,
+    value: f64,
+    suffix: &'static str,
+    on_change: impl Fn(f64) + 'static,
+) -> View {
+    view().flex_col().px_2().child(
+        view().flex_row().justify_between()
+            .child(h.label(label))
+            .child(h.label(format!("{value:.0}{suffix}"))),
+    ).child(setting_slider(h.t, label, 0., max, 1., move || value, on_change))
+}
+
 fn field(value: String, set: impl Fn(&str) + 'static) -> impl IntoElement {
     let s = signal(value);
     nsh_base::input()
@@ -280,106 +311,111 @@ pub fn photo_editor_window_with_services(
                 }
             })
         })
-        .content(move || {
-            view()
-                .flex_col()
-                .flex_1()
-                .bg(move || t.control_bg())
-                .on_file_drop(move |ev: &FileDropEvent| {
-                    h.run(|e| {
-                        if e.dialog_open() || e.tools.busy {
-                            return;
-                        }
-                        for uri in &ev.uris {
-                            if let Some(path) = local_drop(uri)
-                                && path.is_file()
-                            {
-                                e.open_file(&path)
-                            }
-                        }
-                    })
-                })
-                .on_key_down(move |ev: &KeyEvent| {
-                    let k = crate::util::key_name(ev);
-                    let m = ev.modifiers;
-                    if h.edit(|e| e.dialog_open() || e.is_text_editing()) {
-                        if k == "escape" {
-                            h.run(|e| {
-                                if e.dialog_open() {
-                                    e.dialog_escape()
-                                } else {
-                                    e.finish_text_editing(false)
-                                }
-                            })
-                        }
-                        return;
+        .content(move || workspace(h, on_export))
+}
+
+fn workspace(h: Handle, on_export: impl Fn(RgbaImage) + Copy + 'static) -> View {
+    let t = h.t;
+    view()
+        .flex_col()
+        .flex_1()
+        .relative()
+        .bg(move || t.control_bg())
+        .on_file_drop(move |ev: &FileDropEvent| {
+            h.run(|e| {
+                if e.dialog_open() || e.tools.busy {
+                    return;
+                }
+                for uri in &ev.uris {
+                    if let Some(path) = local_drop(uri)
+                        && path.is_file()
+                    {
+                        e.open_file(&path)
                     }
-                    h.run(|e| {
-                        let mods = host::modifiers(m.ctrl, m.shift, m.alt, m.cmd);
-                        if k == "space" {
-                            e.space_held = true;
-                            return;
-                        }
-                        if e.tool_key_down(host::tool_key(&k), mods) {
-                            return;
-                        }
-                        if let Some(c) = commands::find(&k, m.ctrl, m.shift, m.alt, m.cmd, &e.settings.shortcuts) {
-                            e.execute(&c.id)
-                        } else if e.active.is_some() {
-                            e.tool_shortcut(host::tool_key(&k), mods);
-                        }
-                    })
-                })
-                .on_key_up(move |ev: &KeyEvent| {
-                    let k = crate::util::key_name(ev);
-                    let m = ev.modifiers;
-                    h.event(false, |e| {
-                        if k == "space" {
-                            e.space_held = false
-                        }
-                        e.tool_key_up(host::tool_key(&k), host::modifiers(m.ctrl, m.shift, m.alt, m.cmd))
-                    })
-                })
-                .child(h.region(move |h, e| {
-                    let mut row = view().flex_row();
-                    if !visible(e).title_bar || e.dialog_open() {
-                        return row;
-                    }
-                    for n in commands::main_menu() {
-                        if let MenuNode::Submenu { header, children, dynamic } = n {
-                            row = row.child(action_button(t, header, ActionVariant::Ghost, move || {
-                                let items = h.edit(|e| h.menu(e, &children, dynamic));
-                                let _ = popup_menu(items);
-                            }));
-                        }
-                    }
-                    if e.active.is_some() {
-                        row = row
-                            .child(h.button(tr(hl::HotkeyType_PixelEditor), PhotoEditor::pixel_mode))
-                            .child(h.button(tr(s::EditorCommands_QuickExportAsPng), move |e| {
-                                if let Some(img) = e.flattened() {
-                                    on_export(img)
-                                }
-                            }))
-                    }
-                    row
-                }))
-                .child(h.region(options))
-                .child(h.region(tabs))
-                .child(
-                    view()
-                        .flex_1()
-                        .flex_row()
-                        .child(h.region(toolbar))
-                        .child(surface(h))
-                        .child(h.region(dock))
-                        .child(h.region(dialog)),
-                )
-                .child(dynamic(move || {
-                    h.paint.get();
-                    h.label(h.edit(|e| format!("{}    {}", e.status_line(), e.cursor_info)))
-                }))
+                }
+            })
         })
+        .on_key_down(move |ev: &KeyEvent| {
+            let k = crate::util::key_name(ev);
+            let m = ev.modifiers;
+            if h.edit(|e| e.dialog_open() || e.is_text_editing()) {
+                if k == "escape" {
+                    h.run(|e| {
+                        if e.dialog_open() {
+                            e.dialog_escape()
+                        } else {
+                            e.finish_text_editing(false)
+                        }
+                    })
+                }
+                return;
+            }
+            h.run(|e| {
+                let mods = host::modifiers(m.ctrl, m.shift, m.alt, m.cmd);
+                if k == "space" {
+                    e.space_held = true;
+                    return;
+                }
+                if e.tool_key_down(host::tool_key(&k), mods) {
+                    return;
+                }
+                if let Some(c) = commands::find(&k, m.ctrl, m.shift, m.alt, m.cmd, &e.settings.shortcuts) {
+                    e.execute(&c.id)
+                } else if e.active.is_some() {
+                    e.tool_shortcut(host::tool_key(&k), mods);
+                }
+            })
+        })
+        .on_key_up(move |ev: &KeyEvent| {
+            let k = crate::util::key_name(ev);
+            let m = ev.modifiers;
+            h.event(false, |e| {
+                if k == "space" {
+                    e.space_held = false
+                }
+                e.tool_key_up(host::tool_key(&k), host::modifiers(m.ctrl, m.shift, m.alt, m.cmd))
+            })
+        })
+        .child(h.region(move |h, e| {
+            let mut row = view().test_id("photo-editor-menu").flex_row();
+            if !visible(e).title_bar || inline_dialog_open(e) {
+                return row;
+            }
+            for n in commands::main_menu() {
+                if let MenuNode::Submenu { header, children, dynamic } = n {
+                    row = row.child(action_button(t, header, ActionVariant::Ghost, move || {
+                        let items = h.edit(|e| h.menu(e, &children, dynamic));
+                        let _ = popup_menu(items);
+                    }));
+                }
+            }
+            if e.active.is_some() {
+                row = row
+                    .child(h.button(tr(hl::HotkeyType_PixelEditor), PhotoEditor::pixel_mode))
+                    .child(h.button(tr(s::EditorCommands_QuickExportAsPng), move |e| {
+                        if let Some(img) = e.flattened() {
+                            on_export(img)
+                        }
+                    }))
+            }
+            row
+        }))
+        .child(h.region(options))
+        .child(h.region(tabs))
+        .child(
+            view()
+                .flex_1()
+                .flex_row()
+                .child(h.region(toolbar))
+                .child(surface(h))
+                .child(h.region(dock))
+                .child(h.region(dialog)),
+        )
+        .child(dynamic(move || {
+            h.paint.get();
+            h.label(h.edit(|e| format!("{}    {}", e.status_line(), e.cursor_info)))
+        }))
+        .child(h.region(notice_overlay))
 }
 
 /// `IconMap.ForTool`.
@@ -475,9 +511,13 @@ pub(crate) fn section_of(first: ToolId) -> u8 {
     }
 }
 use nsh_core::element::View;
+fn inline_dialog_open(e: &PhotoEditor) -> bool {
+    e.dialog_open() && !matches!(e.dialogs.last(), Some(Dialog::Message { .. }))
+}
+
 fn tabs(h: Handle, e: &mut PhotoEditor) -> View {
     let mut row = view().flex_row();
-    if e.dialog_open() {
+    if inline_dialog_open(e) {
         return row;
     }
     if e.docs.is_empty() {
@@ -514,23 +554,23 @@ fn command(h: Handle, e: &PhotoEditor, id: &'static str) -> View {
         }))
 }
 fn toolbar(h: Handle, e: &mut PhotoEditor) -> View {
-    if !visible(e).toolbar || e.active.is_none() || e.dialog_open() {
+    if !visible(e).toolbar || e.active.is_none() || inline_dialog_open(e) {
         return view();
     }
     let (groups, active) = e.tool_groups();
     let two = e.settings.toolbar_two_columns;
-    let mut col = view().flex_col().child(
+    let mut col = view().test_id("photo-editor-tools").flex_col().child(
         nsh_base::button()
             .accessibility_label(tr(if two {
                 s::ToolbarControl_CollapseTip
             } else {
                 s::ToolbarControl_ExpandTip
             }))
-            .tooltip(nsh_base::tooltip().child(h.label(tr(if two {
+            .tooltip(styled_tooltip(h.t, tr(if two {
                 s::ToolbarControl_CollapseTip
             } else {
                 s::ToolbarControl_ExpandTip
-            }))))
+            })))
             .on_press(move || {
                 h.run(|e| {
                     if !e.tools.busy {
@@ -538,7 +578,7 @@ fn toolbar(h: Handle, e: &mut PhotoEditor) -> View {
                     }
                 })
             })
-            .child(icon(if two { icons::TOOLBAR_COLLAPSE } else { icons::TOOLBAR_EXPAND }, 12.)),
+            .child(h.icon(if two { icons::TOOLBAR_COLLAPSE } else { icons::TOOLBAR_EXPAND }, 12.)),
     );
     let mut section = 0;
     let mut pending = None;
@@ -554,10 +594,10 @@ fn toolbar(h: Handle, e: &mut PhotoEditor) -> View {
         }
         let mut row = view().flex_row().child(
             nsh_base::button()
-                .accessibility_label(g.hint.clone())
-                .tooltip(nsh_base::tooltip().child(h.label(g.hint)))
+                .accessibility_label(g.hint)
+                .tooltip(styled_tooltip(h.t, g.hint))
                 .on_press(move || h.run(|e| e.select_tool(id)))
-                .child(icon(tool_icon(id), if active == id { 24. } else { 18. })),
+                .child(h.icon(tool_icon(id), if active == id { 24. } else { 18. })),
         );
         if g.tools.len() > 1 {
             row = row.child(
@@ -596,7 +636,7 @@ fn toolbar(h: Handle, e: &mut PhotoEditor) -> View {
         view().child(
             nsh_base::button()
                 .accessibility_label(tr(tip))
-                .tooltip(nsh_base::tooltip().child(h.label(tr(tip))))
+                .tooltip(styled_tooltip(h.t, tr(tip)))
                 .on_press(move || {
                     h.run(|e| {
                         e.pick_color(c, tr(title), Box::new(move |e, new| if background { e.set_background(new) } else { e.set_foreground(new) }))
@@ -608,7 +648,7 @@ fn toolbar(h: Handle, e: &mut PhotoEditor) -> View {
     let command_button = |tip: sharex_l10n::Key, glyph: &'static str, id: &'static str| {
         nsh_base::button()
             .accessibility_label(tr(tip))
-            .tooltip(nsh_base::tooltip().child(h.label(tr(tip))))
+            .tooltip(styled_tooltip(h.t, tr(tip)))
             .on_press(move || {
                 h.run(|e| {
                     if e.can_execute(id) {
@@ -625,9 +665,9 @@ fn toolbar(h: Handle, e: &mut PhotoEditor) -> View {
                 .child(
                     nsh_base::button()
                         .accessibility_label(tr(s::ToolbarControl_EditToolbarEllipsis))
-                        .tooltip(nsh_base::tooltip().child(h.label(tr(s::ToolbarControl_EditToolbarEllipsis))))
+                        .tooltip(styled_tooltip(h.t, tr(s::ToolbarControl_EditToolbarEllipsis)))
                         .on_press(move || h.run(|e| e.customize_toolbar()))
-                        .child(icon(icons::EDIT_TOOLBAR, 20.)),
+                        .child(h.icon(icons::EDIT_TOOLBAR, 20.)),
                 )
                 // `BuildColorWidget`: the foreground over the background, the switch arrow and the default colours.
                 .child(
@@ -642,24 +682,24 @@ fn toolbar(h: Handle, e: &mut PhotoEditor) -> View {
                     view().opacity(if quick_mask { 1. } else { 0.7 }).child(
                         nsh_base::button()
                             .accessibility_label(tr(s::ToolbarControl_QuickMaskTip))
-                            .tooltip(nsh_base::tooltip().child(h.label(tr(s::ToolbarControl_QuickMaskTip))))
+                            .tooltip(styled_tooltip(h.t, tr(s::ToolbarControl_QuickMaskTip)))
                             .on_press(move || h.run(|e| e.execute("select.quickMask")))
-                            .child(icon(icons::QUICK_MASK, 20.)),
+                            .child(h.icon(icons::QUICK_MASK, 20.)),
                     ),
                 )
                 .child(
                     nsh_base::button()
                         .accessibility_label(tr(s::ToolbarControl_ScreenModeTip))
-                        .tooltip(nsh_base::tooltip().child(h.label(tr(s::ToolbarControl_ScreenModeTip))))
+                        .tooltip(styled_tooltip(h.t, tr(s::ToolbarControl_ScreenModeTip)))
                         .on_press(move || h.run(|e| e.execute("view.screenMode")))
-                        .child(icon(icons::SCREEN_MODE, 20.)),
+                        .child(h.icon(icons::SCREEN_MODE, 20.)),
                 ),
         ),
     )
 }
 fn options(h: Handle, e: &mut PhotoEditor) -> View {
-    let mut row = view().flex_row();
-    if e.active.is_none() || e.dialog_open() {
+    let mut row = view().test_id("photo-editor-options").flex_row().items_center().gap_1();
+    if e.active.is_none() || inline_dialog_open(e) {
         return row;
     }
     if let Some(ed) = e.text_editing_take() {
@@ -681,7 +721,7 @@ fn options(h: Handle, e: &mut PhotoEditor) -> View {
         return row;
     }
     let opts = e.tool_options();
-    row = row.child(h.label(opts.name));
+    row = row.child(view().mr_2().child(h.label(opts.name)));
     use OptionValue as V;
     use ToolOption as T;
     for o in opts.options {
@@ -741,9 +781,9 @@ fn options(h: Handle, e: &mut PhotoEditor) -> View {
             } => row.child(
                 nsh_base::button()
                     .accessibility_label(tooltip.clone())
-                    .tooltip(nsh_base::tooltip().child(h.label(tooltip)))
+                    .tooltip(styled_tooltip(h.t, tooltip))
                     .on_press(move || h.run(|e| e.set_tool_option(id, V::Click)))
-                    .child(icon(key, if active { 22. } else { 16. })),
+                    .child(h.icon(key, if active { 22. } else { 16. })),
             ),
             T::ColorButton {
                 id,
@@ -769,7 +809,7 @@ fn options(h: Handle, e: &mut PhotoEditor) -> View {
                 let hardness = (preset.hardness * 100.0).round() as f64;
                 let names: Vec<String> = list.iter().map(|b| b.name.clone()).collect();
                 let title = format!("{} {} ▾", preset.name, crate::util::format_number(size as f64, "0"));
-                let mut r = row.child(view().child(nsh_base::button().accessibility_label(tip).tooltip(nsh_base::tooltip().child(h.label(tip))).on_press(move || {
+                let mut r = row.child(view().child(nsh_base::button().accessibility_label(tip).tooltip(styled_tooltip(h.t, tip)).on_press(move || {
                     let menu = names
                         .iter()
                         .enumerate()
@@ -815,6 +855,7 @@ fn options(h: Handle, e: &mut PhotoEditor) -> View {
 }
 fn surface(h: Handle) -> impl IntoElement {
     view()
+        .test_id("photo-editor-canvas")
         .flex_1()
         .flex_col()
         .focusable(true)
@@ -849,7 +890,11 @@ fn surface(h: Handle) -> impl IntoElement {
                         ev.position.y.0,
                         host::modifiers(m.ctrl, m.shift, m.alt, m.cmd),
                         ev.clicks as usize,
-                    )
+                    );
+                    if matches!(e.dialogs.last(), Some(Dialog::Message { .. })) {
+                        // The modal takes the pointer before the canvas can receive its release.
+                        e.tool_capture_lost();
+                    }
                 }
             })
         })
@@ -1163,9 +1208,9 @@ fn replace_preview(h: Handle, p: crate::replace_color::ReplacePreview) -> View {
         tools = tools.child(
             nsh_base::button().accessibility_label(tr(tip)).selected(p.mode == mode)
                 .p_1().rounded(px(3.)).bg(move || if p.mode == mode { h.t.accent() } else { h.t.control_bg() })
-                .tooltip(nsh_base::tooltip().child(h.label(tr(tip))))
+                .tooltip(styled_tooltip(h.t, tr(tip)))
                 .on_press(move || h.run(|e| e.form_edit(replace::ROW, |v| replace::edit(v, |p| p.mode = mode))))
-                .child(view().flex_row().child(icon(icons::EYEDROPPER, 16.)).child(h.label(suffix))),
+                .child(view().flex_row().child(h.icon(icons::EYEDROPPER, 16.)).child(h.label(suffix))),
         );
     }
     let picture = p.picture();
@@ -1180,11 +1225,49 @@ fn replace_preview(h: Handle, p: crate::replace_color::ReplacePreview) -> View {
     }
     view().flex_col().gap_1().items_center().child(tools)
         .child(view().test_id("replace-preview").cursor(nsh_core::Cursor::Crosshair).w(px(w as f32)).h(px(ht as f32)).child(image(im.src).w(px(w as f32)).h(px(ht as f32)))
-            .tooltip(nsh_base::tooltip().child(h.label(tr(s::ReplaceColorEditor_ClickToSample))))
+            .tooltip(styled_tooltip(h.t, tr(s::ReplaceColorEditor_ClickToSample)))
             .on_press(move |ev: &PressEvent| h.run(|e| e.form_edit(replace::ROW, |v| replace::edit(v, |p| {
                 p.sample(ev.position.x.0, ev.position.y.0, ev.modifiers.shift, ev.modifiers.alt);
             })))))
         .child(radios)
+}
+
+fn notice_overlay(h: Handle, e: &mut PhotoEditor) -> View {
+    let Some(Dialog::Message { title, text, .. }) = e.dialogs.last() else {
+        return view();
+    };
+    let card = card(h.t)
+        .test_id("photo-editor-notice")
+        .flex_col()
+        .w_full()
+        .max_w(px(400.))
+        .rounded(px(8.))
+        .bg(move || h.t.bg_popup())
+        .child(section_heading(h.t, title.clone()))
+        .child(h.label(text.clone()))
+        .child(view().flex_row().justify_end().child(action_button(
+            h.t,
+            tr(s::DialogBuilder_OK),
+            ActionVariant::Primary,
+            move || h.run(PhotoEditor::message_ok),
+        )));
+    view().child(
+        nsh_base::dialog()
+            .role(AccessibilityRole::AlertDialog)
+            .label(title.clone())
+            .close_on_backdrop_press(false)
+            .on_cancel(move || h.run(PhotoEditor::message_ok))
+            .child(
+                view()
+                    .flex_1()
+                    .w_full()
+                    .bg(Hsla { h: 0., s: 0., l: 0., a: 0.45 })
+                    .items_center()
+                    .justify_center()
+                    .p_4()
+                    .child(card),
+            ),
+    )
 }
 
 fn dialog(h: Handle, e: &mut PhotoEditor) -> View {
@@ -1193,10 +1276,7 @@ fn dialog(h: Handle, e: &mut PhotoEditor) -> View {
     let mut buttons = view().flex_row();
     let mut width = 390.;
     match d {
-        Dialog::Message { text, .. } => {
-            body = body.child(h.label(text.clone()));
-            buttons = buttons.child(h.button(tr(s::DialogBuilder_OK), PhotoEditor::message_ok))
-        }
+        Dialog::Message { .. } => return view(),
         Dialog::Confirm { text, yes, no, cancel, .. } => {
             body = body.child(h.label(text.clone()));
             buttons = buttons
@@ -1298,7 +1378,7 @@ fn dialog(h: Handle, e: &mut PhotoEditor) -> View {
                             e.pick_color(value, &title, Box::new(move |e, c| e.form_edit(id, |x| x.set_color(id, c))))
                         });
                         line = match r.tip.clone() {
-                            Some(tip) => line.child(view().tooltip(nsh_base::tooltip().child(h.label(tip))).child(button)),
+                            Some(tip) => line.child(view().tooltip(styled_tooltip(h.t, tip)).child(button)),
                             None => line.child(button),
                         };
                         line
@@ -1328,7 +1408,7 @@ fn dialog(h: Handle, e: &mut PhotoEditor) -> View {
                         let swatch = view()
                             .test_id(id)
                             .label(a11y)
-                            .tooltip(nsh_base::tooltip().child(h.label(hex)))
+                            .tooltip(styled_tooltip(h.t, hex))
                             .w(px(40.))
                             .h(px(18.))
                             .border_1()
@@ -1364,16 +1444,16 @@ let mut col=view().flex_col()
 .child(view().w(px(48.)).h(px(24.)).bg(rgba(u32::from_be_bytes([c.r,c.g,c.b,c.a]))))
 // The Current swatch: a press restores the colour the dialog opened with.
 .child(nsh_base::button().accessibility_label(tr(s::ColorPickerDialog_RestoreCurrentTip))
-.tooltip(nsh_base::tooltip().child(h.label(tr(s::ColorPickerDialog_RestoreCurrentTip))))
+.tooltip(styled_tooltip(h.t, tr(s::ColorPickerDialog_RestoreCurrentTip)))
 .on_press(move||h.run(|e|e.form_edit(id,|v|crate::color_picker::update(v,|p|p.set_color(initial)))))
 .child(view().w(px(48.)).h(px(24.)).bg(rgba(u32::from_be_bytes([initial.r,initial.g,initial.b,initial.a])))));
 // Not a web colour: the swatch beside the warning uses the nearest one.
 let web=crate::color_picker::nearest_web_color(c);
 if web!=c{
 col=col.child(nsh_base::button().accessibility_label(tr(s::ColorPickerDialog_NotWebColorTip))
-.tooltip(nsh_base::tooltip().child(h.label(tr(s::ColorPickerDialog_NotWebColorTip))))
+.tooltip(styled_tooltip(h.t, tr(s::ColorPickerDialog_NotWebColorTip)))
 .on_press(move||h.run(|e|e.form_edit(id,|v|crate::color_picker::update(v,|p|p.set_color(web)))))
-.child(view().flex_row().child(icon(icons::WEB_COLOR,16.)).child(view().w(px(14.)).h(px(14.)).bg(rgba(u32::from_be_bytes([web.r,web.g,web.b,web.a]))))))
+.child(view().flex_row().child(h.icon(icons::WEB_COLOR,16.)).child(view().w(px(14.)).h(px(14.)).bg(rgba(u32::from_be_bytes([web.r,web.g,web.b,web.a]))))))
 }
 line.child(field).child(col)
 }
@@ -1421,7 +1501,8 @@ Control::Picture { width, height, rgba } => {
             }
             for b in &f.extra {
                 let id = b.id;
-                body = body.child(h.button(b.text.clone(), move |e| e.form_button(id)))
+                let variant = if id.starts_with("reset") { ActionVariant::Secondary } else { ActionVariant::Ghost };
+                body = body.child(action_button(h.t, b.text.clone(), variant, move || h.run(|e| e.form_button(id))))
             }
             buttons = buttons.child(h.button(f.ok.as_deref().unwrap_or(tr(s::DialogBuilder_OK)), |e| e.form_close(true)));
             if f.cancel.as_deref() != Some("") {
@@ -1486,10 +1567,10 @@ fn dock_menu(h: Handle, layout: Vec<crate::settings::PanelGroupLayout>, group: u
     menu
 }
 fn dock(h: Handle, e: &mut PhotoEditor) -> View {
-    if !visible(e).dock || e.dialog_open() || e.active.is_none() {
+    if !visible(e).dock || inline_dialog_open(e) || e.active.is_none() {
         return view();
     }
-    let mut col = view().flex_col().w(px(crate::settings::dock_width(&e.settings).max(300.)));
+    let mut col = view().test_id("photo-editor-inspector").flex_col().w(px(crate::settings::dock_width(&e.settings).max(300.)));
     for (i, g) in e.dock.layout.clone().into_iter().enumerate() {
         let mut row = view().flex_row();
         for name in &g.panels {

@@ -58,7 +58,7 @@ pub(super) fn render(h: Handle, e: &mut PhotoEditor, _id: &str) -> View {
                 .child(
                     nsh_base::button()
                         .accessibility_label(tr(tip))
-                        .tooltip(nsh_base::tooltip().child(h.label(tr(tip))))
+                        .tooltip(styled_tooltip(h.t, tr(tip)))
                         .child(view().w(px(26.)).h(px(26.)).bg(rgba(opaque(c))).child(h.label(if active { "▸" } else { "" }))),
                 ),
         )
@@ -66,14 +66,18 @@ pub(super) fn render(h: Handle, e: &mut PhotoEditor, _id: &str) -> View {
     v = v.child(swatches);
     let rgb = [color.r as f64, color.g as f64, color.b as f64];
     let hsv = [hue as f64, sat as f64 * 100., val as f64 * 100.];
-    for (i, (name, max)) in [("H", 359.), ("S", 100.), ("B", 100.)].into_iter().enumerate() {
-        v = v.child(setting_slider(
-            h.t,
-            name,
-            0.,
+    let hsv_channels = [
+        (s::AdjustmentEditor_HueColon, 359., "°"),
+        (s::AdjustmentEditor_SaturationColon, 100., "%"),
+        (s::AdjustmentEditor_BrightnessColon, 100., "%"),
+    ];
+    for (i, (name, max, suffix)) in hsv_channels.into_iter().enumerate() {
+        v = v.child(inspector_slider(
+            h,
+            tr(name).trim_end_matches(':'),
             max,
-            1.,
-            move || hsv[i],
+            hsv[i],
+            suffix,
             move |x| {
                 h.run(|e| {
                     let mut p = hsv;
@@ -85,13 +89,12 @@ pub(super) fn render(h: Handle, e: &mut PhotoEditor, _id: &str) -> View {
         ))
     }
     for (i, name) in [s::EditorCommands_Red, s::EditorCommands_Green, s::EditorCommands_Blue].into_iter().enumerate() {
-        v = v.child(setting_slider(
-            h.t,
+        v = v.child(inspector_slider(
+            h,
             tr(name),
-            0.,
             255.,
-            1.,
-            move || rgb[i],
+            rgb[i],
+            "",
             move |x| {
                 h.run(|e| {
                     let mut p = rgb;
@@ -133,7 +136,7 @@ pub(super) fn swatches(h: Handle, e: &mut PhotoEditor, _id: &str) -> View {
                 .child(
                     nsh_base::button()
                         .accessibility_label(tip.clone())
-                        .tooltip(nsh_base::tooltip().child(h.label(tip)))
+                        .tooltip(styled_tooltip(h.t, tip))
                         .child(view().w(px(18.)).h(px(18.)).m(px(1.)).bg(rgba(u32::from_be_bytes([c.r, c.g, c.b, c.a])))),
                 ),
         )
@@ -151,7 +154,7 @@ pub(super) fn adjustments(h: Handle, _e: &mut PhotoEditor, _id: &str) -> View {
         for k in *group {
             let key = format!("layer.adjust.{}", commands::kind_id(*k));
             let tip = tr(s::AdjustmentsPanel_CreateAdjustmentLayerTip).replacen("{0}", &tr(k.name_key()), 1);
-            row = row.child(view().child(nsh_base::button().accessibility_label(tip.clone()).tooltip(nsh_base::tooltip().child(h.label(tip))).on_press(move || h.run(|e| e.execute(&key))).child(h.label(tr(k.name_key())))))
+            row = row.child(view().child(nsh_base::button().accessibility_label(tip.clone()).tooltip(styled_tooltip(h.t, tip)).on_press(move || h.run(|e| e.execute(&key))).child(h.label(tr(k.name_key())))))
         }
         v = v.child(row)
     }

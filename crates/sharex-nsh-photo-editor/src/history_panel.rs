@@ -4,7 +4,7 @@ fn source_button(h: Handle, is_source: bool, id: sharex_photo_editor::history::E
     view().child(
         nsh_base::button()
             .accessibility_label(tr(s::HistoryPanel_HistoryBrushSourceTip))
-            .tooltip(nsh_base::tooltip().child(h.label(tr(s::HistoryPanel_HistoryBrushSourceTip))))
+            .tooltip(styled_tooltip(h.t, tr(s::HistoryPanel_HistoryBrushSourceTip)))
             .on_press(move || {
                 h.run(|e| {
                     if let Some(d) = e.active_doc_mut() {
@@ -12,9 +12,21 @@ fn source_button(h: Handle, is_source: bool, id: sharex_photo_editor::history::E
                     }
                 })
             })
-            .child(view().w(px(16.)).h(px(16.)).child(is_source.then(|| icon(icons::HISTORY_BRUSH, 16.)))),
+            .child(view().w(px(16.)).h(px(16.)).child(is_source.then(|| h.icon(icons::HISTORY_BRUSH, 16.)))),
     )
 }
+fn history_entry(h: Handle, title: String, on_press: impl Fn(&mut PhotoEditor) + 'static) -> impl IntoElement {
+    nsh_base::button()
+        .flex_1()
+        .min_w_0()
+        .overflow_hidden()
+        .px_1()
+        .accessibility_label(title.clone())
+        .tooltip(styled_tooltip(h.t, title.clone()))
+        .on_press(move || h.run(&on_press))
+        .child(text(title).w_full().truncate().text_color(move || h.t.text()))
+}
+
 pub(super) fn render(h: Handle, e: &mut PhotoEditor, _id: &str) -> View {
     let mut v = view().flex_col();
     let Some(i) = e.active else { return v };
@@ -25,8 +37,12 @@ pub(super) fn render(h: Handle, e: &mut PhotoEditor, _id: &str) -> View {
         v = v.child(
             view()
                 .flex_row()
+                .items_center()
+                .min_w_0()
+                .gap_1()
+                .pr_2()
                 .child(source_button(h, d.history().source().is_some_and(|x| x.id() == id), id))
-                .child(h.button(s.name.clone(), move |e| {
+                .child(history_entry(h, s.name.clone(), move |e| {
                     if let Some(d) = e.active_doc_mut() {
                         d.restore_snapshot(id)
                     }
@@ -43,8 +59,13 @@ pub(super) fn render(h: Handle, e: &mut PhotoEditor, _id: &str) -> View {
         v = v.child(
             view()
                 .flex_row()
+                .items_center()
+                .min_w_0()
+                .gap_1()
+                .pr_2()
                 .child(source_button(h, d.history().source().is_some_and(|x| x.id() == id), id))
-                .child(icon(history_icon(&s.name),16.)).child(h.button(
+                .child(h.icon(history_icon(&s.name),16.)).child(history_entry(
+                    h,
                     format!("{}{}", if i as i32 == d.history().index() { "▶ " } else { "" }, s.name),
                     move |e| {
                         if let Some(d) = e.active_doc_mut() {
@@ -57,9 +78,9 @@ pub(super) fn render(h: Handle, e: &mut PhotoEditor, _id: &str) -> View {
 
 
 v.child(view().flex_row()
-.child(nsh_base::button().accessibility_label(tr(s::HistoryPanel_NewDocumentTip)).tooltip(nsh_base::tooltip().child(h.label(tr(s::HistoryPanel_NewDocumentTip)))).on_press(move||h.run(|e|e.execute("image.duplicate"))).child(icon(icons::NEW_DOCUMENT,16.)))
-.child(nsh_base::button().accessibility_label(tr(s::HistoryPanel_NewSnapshotTip)).tooltip(nsh_base::tooltip().child(h.label(tr(s::HistoryPanel_NewSnapshotTip)))).on_press(move||h.run(|e|if let Some(d)=e.active_doc_mut(){d.create_snapshot(None);})).child(icon(icons::SNAPSHOT,16.)))
-.child(nsh_base::button().accessibility_label(tr(s::HistoryPanel_DeleteStatesTip)).tooltip(nsh_base::tooltip().child(h.label(tr(s::HistoryPanel_DeleteStatesTip)))).on_press(move||h.run(|e|if let Some(d)=e.active_doc_mut(){d.history_mut().discard_redo()})).child(icon(icons::TRASH,16.))))
+.child(nsh_base::button().accessibility_label(tr(s::HistoryPanel_NewDocumentTip)).tooltip(styled_tooltip(h.t, tr(s::HistoryPanel_NewDocumentTip))).on_press(move||h.run(|e|e.execute("image.duplicate"))).child(h.icon(icons::NEW_DOCUMENT,16.)))
+.child(nsh_base::button().accessibility_label(tr(s::HistoryPanel_NewSnapshotTip)).tooltip(styled_tooltip(h.t, tr(s::HistoryPanel_NewSnapshotTip))).on_press(move||h.run(|e|if let Some(d)=e.active_doc_mut(){d.create_snapshot(None);})).child(h.icon(icons::SNAPSHOT,16.)))
+.child(nsh_base::button().accessibility_label(tr(s::HistoryPanel_DeleteStatesTip)).tooltip(styled_tooltip(h.t, tr(s::HistoryPanel_DeleteStatesTip))).on_press(move||h.run(|e|if let Some(d)=e.active_doc_mut(){d.history_mut().discard_redo()})).child(h.icon(icons::TRASH,16.))))
 }
 pub fn history_icon(name: &str) -> &'static str {
     let n = name.to_lowercase();

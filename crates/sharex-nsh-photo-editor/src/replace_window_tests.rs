@@ -58,3 +58,60 @@ fn replace_color_controls_sample_switch_modes_and_fit_default_window() {
         assert!(node.bounds.origin.x.0 >= 0. && node.bounds.origin.y.0 >= 0. && node.bounds.origin.x.0 + node.bounds.size.width.0 <= 1180. && node.bounds.origin.y.0 + node.bounds.size.height.0 <= 760., "text outside default viewport: {node:?}");
     }
 }
+
+#[component]
+fn LockedLayerHost() -> impl IntoElement {
+    let mut editor = PhotoEditor::new(Default::default());
+    editor.open_image(RgbaImage::from_pixel(80, 60, image::Rgba([64, 64, 64, 255])), None);
+    editor.execute("layer.lock");
+    let h = Handle {
+        ed: stored(RefCell::new(editor)),
+        rev: signal(0),
+        paint: signal(0),
+        t: ShareXTheme::new(true),
+        close: stored(Box::new(|| {}) as Box<dyn Fn()>),
+    };
+    workspace(h, |_| {})
+}
+
+#[test]
+fn locked_layer_notice_overlays_the_workspace_and_dismisses() {
+    let mut app = start_of(nsh_testing::windowed_root::<LockedLayerHost>());
+    let chrome = ["menu", "tools", "options", "inspector"].map(|part| format!("id:photo-editor-{part}"));
+    let notice = "id:photo-editor-notice";
+    let ok = format!("role:button[{}]", tr(s::DialogBuilder_OK));
+    for dismiss in ["Escape", "Enter", "click"] {
+        app.drag("id:photo-editor-canvas", point(px(5.), px(0.)), Default::default()).unwrap();
+        app.settle();
+        assert!(app.screen().shows(tr(s::TransformTools_LayerLocked)));
+        let card = app.screen().layout(notice).unwrap().expect("notice card");
+        assert!(!card.clipped);
+        let style = app.screen().view_style(notice).unwrap().unwrap();
+        assert_eq!(style.background_color.unwrap() & 0xff, 0xff);
+        assert!(style.border_widths.iter().all(|width| width.0 > 0.));
+        assert!((card.bounds.center().x.0 - 590.).abs() < 2., "{card:?}");
+        assert!((card.bounds.center().y.0 - 380.).abs() < 2., "{card:?}");
+        for area in &chrome {
+            let layout = app.screen().layout(area).unwrap().expect(area);
+            assert!(layout.bounds.size.width.0 > 0. && layout.bounds.size.height.0 > 0., "{area}: {layout:?}");
+        }
+        if dismiss == "click" {
+            app.press(&ok).unwrap();
+        } else {
+            app.press_key(dismiss).unwrap();
+        }
+        app.settle();
+        assert!(!app.screen().shows(tr(s::TransformTools_LayerLocked)), "{dismiss}");
+    }
+}
+
+#[test]
+fn photo_chrome_icons_use_distinct_light_and_dark_foregrounds() {
+    let dark = sharex_theme::Palette::get(sharex_theme::ThemeKind::Dark);
+    let light = sharex_theme::Palette::get(sharex_theme::ThemeKind::Light);
+    assert!(dark.text.r > dark.control_background.r);
+    assert!(light.text.r < light.control_background.r);
+    for key in [icons::MOVE, icons::LOCK, icons::PANEL_MENU, icons::HISTORY_BRUSH] {
+        assert_ne!(themed_icon_source(key, dark.text), themed_icon_source(key, light.text), "{key}");
+    }
+}

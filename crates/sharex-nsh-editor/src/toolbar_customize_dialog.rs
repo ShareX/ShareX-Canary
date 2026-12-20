@@ -459,7 +459,7 @@ fn toolbar_slot_tile(
                             selected.set(SelectedSlot::Item(id_press.clone()));
                         })
                         .accessibility_label(name)
-                        .tooltip(text(name))
+                        .tooltip(sharex_nsh_ui::styled_tooltip(t, name))
                         .size(px(38.0))
                         .rounded(px(4.0))
                         .items_center()
@@ -501,7 +501,7 @@ fn toolbar_slot_tile(
                             }
                         })
                         .accessibility_label(tr(s::ToolbarCustomizationDialogView_SpacerWidth))
-                        .tooltip(text(tr(s::ToolbarCustomizationDialogView_SpacerToolTip)))
+                        .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(s::ToolbarCustomizationDialogView_SpacerToolTip)))
                         .w(px(w_px))
                         .h(px(38.0))
                         .rounded(px(4.0))
@@ -582,7 +582,7 @@ fn palette_slot_tile(
                             version.update(|v| *v += 1);
                         })
                         .accessibility_label(tip)
-                        .tooltip(text(tip))
+                        .tooltip(sharex_nsh_ui::styled_tooltip(t, tip))
                         .flex_row()
                         .items_center()
                         .gap_2()
@@ -619,7 +619,7 @@ fn palette_slot_tile(
                             version.update(|v| *v += 1);
                         })
                         .accessibility_label(name)
-                        .tooltip(text(name))
+                        .tooltip(sharex_nsh_ui::styled_tooltip(t, name))
                         .flex_row()
                         .items_center()
                         .gap_2()
