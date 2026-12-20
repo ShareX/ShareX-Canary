@@ -353,6 +353,7 @@ pub fn start_screen_modal(
                                 .child(section_heading(t, tr(s::StartScreenDialogView_Title)))
                                 .child(
                                     button()
+                                        .test_id("image-editor-start-screen-close")
                                         .on_press(move || state.update(|st| st.open = false))
                                         .size(px(28.0))
                                         .rounded(px(4.0))

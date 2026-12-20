@@ -115,3 +115,46 @@ fn photo_chrome_icons_use_distinct_light_and_dark_foregrounds() {
         assert_ne!(themed_icon_source(key, dark.text), themed_icon_source(key, light.text), "{key}");
     }
 }
+
+#[test]
+fn inspector_panels_and_full_value_sliders_fit_at_1280_by_800() {
+    let mut config = EngineConfig::new(nsh_testing::windowed_root::<LockedLayerHost>());
+    config.viewport = size(px(1280.), px(800.));
+    let mut app = Headless::start(config).unwrap();
+    app.settle();
+
+    let layout = |app: &Headless, selector: &str| {
+        app.screen().layout(selector).unwrap().unwrap_or_else(|| panic!("missing {selector}"))
+    };
+    let dock = layout(&app, "id:photo-editor-inspector").bounds;
+    let mut previous_bottom = dock.origin.y.0;
+    for panel in ["color", "properties", "layers", "history"] {
+        let region = layout(&app, &format!("id:photo-editor-inspector-{panel}"));
+        let top = region.bounds.origin.y.0;
+        assert!(!region.clipped && top >= previous_bottom + 35., "{panel}: {region:?}");
+        previous_bottom = top + region.bounds.size.height.0;
+    }
+    assert!(previous_bottom <= 800. && dock.origin.x.0 + dock.size.width.0 <= 1280.);
+
+    let layers = layout(&app, "id:photo-editor-inspector-layers").bounds;
+    let lock = layout(&app, &format!("role:button[{}]", tr(s::LayersPanel_FullyLockedTip)));
+    assert!(!lock.clipped, "{lock:?}");
+    assert!(lock.bounds.origin.x.0 + lock.bounds.size.width.0 <= layers.origin.x.0 + layers.size.width.0 - 12.);
+
+    for (panel, label) in [
+        ("color", tr(s::EditorCommands_Red)),
+        ("layers", tr(s::EditorCommands_OpacityColon)),
+        ("layers", tr(s::PropertiesPanel_FillColon)),
+    ] {
+        let panel = format!("id:photo-editor-inspector-{panel}");
+        let slider = format!("role:adjustable[{}]", label.trim_end_matches(':'));
+        if label == tr(s::EditorCommands_Red) {
+            app.scroll(&panel, px(180.)).unwrap();
+            app.settle();
+        }
+        let slider = layout(&app, &slider);
+        let panel = layout(&app, &panel).bounds;
+        assert!(!slider.clipped, "{label}: {slider:?}");
+        assert!(slider.bounds.origin.x.0 + slider.bounds.size.width.0 <= panel.origin.x.0 + panel.size.width.0 - 12., "{label}: slider={slider:?}, panel={panel:?}");
+    }
+}
