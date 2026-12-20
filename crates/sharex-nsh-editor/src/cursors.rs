@@ -1,7 +1,6 @@
 //! Cursor tool images and localized display names (`WindowsCursorBitmapRenderer` / `CursorTypeDisplayNameConverter`).
 
-#[path = "../../sharex-editor/src/drawn_cursors.rs"]
-mod drawn_cursors;
+use crate::drawn_cursors;
 
 use image::RgbaImage;
 use nsh_core::element::ImageSrc;
@@ -12,19 +11,19 @@ use std::sync::{Mutex, OnceLock};
 
 fn bundled(t: CursorType) -> Option<&'static [u8]> {
     Some(match t {
-        CursorType::HSplit => include_bytes!("../../sharex-editor/assets/cursors/hsplit.cur"),
-        CursorType::VSplit => include_bytes!("../../sharex-editor/assets/cursors/vsplit.cur"),
-        CursorType::NoMove2D => include_bytes!("../../sharex-editor/assets/cursors/nomove2d.cur"),
-        CursorType::NoMoveHoriz => include_bytes!("../../sharex-editor/assets/cursors/nomoveh.cur"),
-        CursorType::NoMoveVert => include_bytes!("../../sharex-editor/assets/cursors/nomovev.cur"),
-        CursorType::PanEast => include_bytes!("../../sharex-editor/assets/cursors/east.cur"),
-        CursorType::PanNE => include_bytes!("../../sharex-editor/assets/cursors/ne.cur"),
-        CursorType::PanNorth => include_bytes!("../../sharex-editor/assets/cursors/north.cur"),
-        CursorType::PanNW => include_bytes!("../../sharex-editor/assets/cursors/nw.cur"),
-        CursorType::PanSE => include_bytes!("../../sharex-editor/assets/cursors/se.cur"),
-        CursorType::PanSouth => include_bytes!("../../sharex-editor/assets/cursors/south.cur"),
-        CursorType::PanSW => include_bytes!("../../sharex-editor/assets/cursors/sw.cur"),
-        CursorType::PanWest => include_bytes!("../../sharex-editor/assets/cursors/west.cur"),
+        CursorType::HSplit => include_bytes!("../assets/cursors/hsplit.cur"),
+        CursorType::VSplit => include_bytes!("../assets/cursors/vsplit.cur"),
+        CursorType::NoMove2D => include_bytes!("../assets/cursors/nomove2d.cur"),
+        CursorType::NoMoveHoriz => include_bytes!("../assets/cursors/nomoveh.cur"),
+        CursorType::NoMoveVert => include_bytes!("../assets/cursors/nomovev.cur"),
+        CursorType::PanEast => include_bytes!("../assets/cursors/east.cur"),
+        CursorType::PanNE => include_bytes!("../assets/cursors/ne.cur"),
+        CursorType::PanNorth => include_bytes!("../assets/cursors/north.cur"),
+        CursorType::PanNW => include_bytes!("../assets/cursors/nw.cur"),
+        CursorType::PanSE => include_bytes!("../assets/cursors/se.cur"),
+        CursorType::PanSouth => include_bytes!("../assets/cursors/south.cur"),
+        CursorType::PanSW => include_bytes!("../assets/cursors/sw.cur"),
+        CursorType::PanWest => include_bytes!("../assets/cursors/west.cur"),
         _ => return None,
     })
 }

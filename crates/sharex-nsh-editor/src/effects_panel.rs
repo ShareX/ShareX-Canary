@@ -1,8 +1,7 @@
 //! NSH Image Effects browser (`EffectBrowserPanel`), schema-driven effect parameter panel
 //! (`SchemaDrivenEffectDialog`), Recent/Favorites persistence, and favorites right-click menu.
 
-#[path = "../../sharex-editor/src/effect_search.rs"]
-pub mod effect_search;
+pub use crate::effect_search;
 
 use image::RgbaImage;
 use nsh_base::{button, input};

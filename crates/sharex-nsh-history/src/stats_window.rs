@@ -24,7 +24,6 @@ pub(crate) mod sharex_ui {
     }
 }
 
-#[path = "../../sharex-history-ui/src/stats_window/snapshot.rs"]
 mod snapshot;
 
 const PAST_YEAR: i32 = 0;

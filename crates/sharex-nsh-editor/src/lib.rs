@@ -15,9 +15,10 @@ pub mod toolbar_customize;
 pub mod toolbar_customize_dialog;
 pub mod toolbar_items;
 
-#[path = "../../sharex-editor/src/tools.rs"]
+mod drawn_cursors;
+pub mod effect_search;
+pub mod emoji;
 pub mod tools;
-#[path = "../../sharex-editor/src/window_state.rs"]
 pub mod window_state;
 
 use canvas_size::{CanvasResizeState, canvas_size_panel};

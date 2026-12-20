@@ -1,5 +1,5 @@
-//! Embeds the ShareX icon (resource 1, which GPUI uses for its windows) and the version information in the Windows
-//! executable, and has the Windows loader take its imported DLLs from System32 only.
+//! Embeds the ShareX icon (resource 1), application manifest (Common Controls 6 and PerMonitorV2 DPI awareness), and
+//! version information in the Windows executable, and has the Windows loader take its imported DLLs from System32 only.
 
 include!("../profile_dirs.rs");
 
@@ -15,13 +15,14 @@ fn main() {
     // `winresource` is a build dependency of Windows hosts only; the resources go into Windows executables only.
     #[cfg(windows)]
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        let icon = "../sharex-app/assets/ShareX.ico";
+        let icon = "../sharex-nsh-app/assets/ShareX.ico";
+        let manifest = "assets/sharex.manifest";
         println!("cargo:rerun-if-changed={icon}");
-        // GPUI Fast (`gpui-fast-windows`, enabled by GPUI Kit 1.0) embeds the application manifest (Common Controls 6,
-        // per-monitor v2 DPI awareness, Windows 10 compatibility and the segment heap), so do not embed a second one here.
+        println!("cargo:rerun-if-changed={manifest}");
         let mut res = winresource::WindowsResource::new();
         // The same company, product and copyright as the C# ShareX (`Directory.Build.props`) and the installer.
         res.set_icon(icon)
+            .set_manifest_file(manifest)
             .set("FileDescription", "ShareX")
             .set("ProductName", "ShareX")
             .set("CompanyName", "ShareX Team")

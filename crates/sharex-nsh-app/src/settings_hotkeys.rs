@@ -4,7 +4,7 @@
 //! the list itself is `AppStore::hotkeys`, saved to `HotkeysConfig.json` after every edit.
 
 #[allow(dead_code)]
-#[path = "../../sharex-app/src/sys/hotkeys_protocol.rs"]
+#[path = "sys/hotkeys_protocol.rs"]
 mod hotkeys_protocol;
 
 use std::collections::HashSet;

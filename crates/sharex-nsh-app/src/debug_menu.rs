@@ -10,7 +10,7 @@ use sharex_l10n::{main as m, tr};
 pub const WEBSITE: &str = "https://getsharex.com";
 
 /// ShareX application logo PNG used for Debug test image and test file uploads.
-pub const LOGO_PNG: &[u8] = include_bytes!("../../sharex-app/assets/ShareX_Logo.png");
+pub const LOGO_PNG: &[u8] = include_bytes!("../assets/ShareX_Logo.png");
 
 /// Items in the Debug flyout menu, in GPUI order (`crates/sharex-app/src/menus.rs` `debug_menu`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

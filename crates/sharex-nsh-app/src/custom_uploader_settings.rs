@@ -34,7 +34,7 @@ use crate::{
     store_settings::{LocalSlot, headless, job_proxy, load_app_config, load_uploaders, save_uploaders},
 };
 
-const LOGO_PNG: &[u8] = include_bytes!("../../sharex-app/assets/ShareX_Logo.png");
+const LOGO_PNG: &[u8] = include_bytes!("../assets/ShareX_Logo.png");
 
 const METHODS: [HttpMethod; 5] = [
     HttpMethod::GET,

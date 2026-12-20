@@ -9,12 +9,12 @@ use sharex_core::settings::TaskSettings;
 use sharex_core::NotificationSound;
 use std::path::PathBuf;
 
-static CAPTURE: &[u8] = include_bytes!("../../sharex-app/assets/sounds/CaptureSound.wav");
+static CAPTURE: &[u8] = include_bytes!("../assets/sounds/CaptureSound.wav");
 static TASK_COMPLETED: &[u8] =
-    include_bytes!("../../sharex-app/assets/sounds/TaskCompletedSound.wav");
+    include_bytes!("../assets/sounds/TaskCompletedSound.wav");
 static ACTION_COMPLETED: &[u8] =
-    include_bytes!("../../sharex-app/assets/sounds/ActionCompletedSound.wav");
-static ERROR: &[u8] = include_bytes!("../../sharex-app/assets/sounds/ErrorSound.wav");
+    include_bytes!("../assets/sounds/ActionCompletedSound.wav");
+static ERROR: &[u8] = include_bytes!("../assets/sounds/ErrorSound.wav");
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Sound {

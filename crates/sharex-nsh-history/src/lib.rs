@@ -24,9 +24,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 use std::rc::Rc;
 
-#[path = "../../sharex-history-ui/src/columns.rs"]
 pub mod columns;
-#[path = "../../sharex-history-ui/src/preview.rs"]
 pub mod preview;
 
 pub mod dialogs;
