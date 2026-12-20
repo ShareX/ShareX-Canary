@@ -734,8 +734,8 @@ jobs:
       contents: write
     steps:
       # The script that writes the manifest of the release is in the repository. The checkout comes first because it
-      # cleans the workspace, and the artifacts are downloaded after it. The action is pinned to a commit, like the
-      # one of the signing workflow: a tag that moves under a job that holds a token is a way into the release.
+      # cleans the workspace, and the artifacts are downloaded after it. The action is pinned to a commit: a tag that
+      # moves under a job that holds a token is a way into the release.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
@@ -758,8 +758,7 @@ jobs:
           pattern: RPM-GPG-KEY-*
           merge-multiple: true
 
-      # The manifest of the release: the one file the updater reads before it installs anything. It is written here
-      # and signed by .github/workflows/sign-release.yml, so the signing key never comes near the build.
+      # The manifest of the release: the one file the updater reads before it installs anything.
       - name: Generate the release manifest
         env:
           GH_TOKEN: ${{ github.token }}
@@ -790,7 +789,6 @@ jobs:
             --version "$version" \
             --seq "$seq" \
             --channel "$channel" \
-            --key-id sharex-release-2026-01 \
             --min-updater-version 0.1.0 \
             --out Output/sharex-release.json
 
