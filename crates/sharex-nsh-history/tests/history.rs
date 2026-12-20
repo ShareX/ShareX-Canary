@@ -226,9 +226,18 @@ fn stats_share_is_disabled_without_history_and_enabled_with_items() {
     app.settle();
     let share = format!("role:button[{}]", tr(s::StatsWindow_Share));
     let refresh = format!("role:button[{}]", tr(s::StatsWindow_Refresh));
-    assert!(app.screen().shows(tr(s::StatsWindow_Stats)));
-    assert!(!app.screen().enabled(&share).unwrap(), "Share is disabled with no history");
-    assert!(app.screen().enabled(&refresh).unwrap(), "Refresh stays enabled");
+    assert!(
+        app.screen()
+            .shows(sharex_nsh_history::stats_window::stats_window_title())
+    );
+    assert!(
+        !app.screen().enabled(&share).unwrap(),
+        "Share is disabled with no history"
+    );
+    assert!(
+        app.screen().enabled(&refresh).unwrap(),
+        "Refresh stays enabled"
+    );
     assert_room(&app, "empty stats page");
 
     let mut app = start(nsh_testing::windowed_root::<StatsRows>());

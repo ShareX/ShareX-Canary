@@ -103,6 +103,7 @@ pub fn App() -> impl IntoElement {
         debug_menu::configure_debug_log_file(&startup.paths);
     }
     let state = store::AppStore::with_history(!headless);
+    state.start_history();
     if !headless {
         settings_app::apply_saved(state.theme);
         flow_upload_dialogs::install_upload_prompts(state);

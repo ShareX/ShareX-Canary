@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 use chrono::Local;
 use image::RgbaImage;
 use sharex_capture::{PixelRect, Screenshot};
-use sharex_history::{History, HistoryItem};
+use sharex_history::{History, HistoryItem, HistoryPage, HistoryPageQuery};
 use std::borrow::Cow;
 use std::path::PathBuf;
 
@@ -25,21 +25,32 @@ pub fn history_db_path() -> PathBuf {
     base.join("sharex-canary").join("History.db")
 }
 
-/// Loads recent history items from a specific SQLite `path` (most recent first),
-/// returning any open or read error instead of silently falling back to an empty list.
-pub fn load_history_from(path: &std::path::Path, limit: usize) -> Result<Vec<HistoryItem>, String> {
-    let store = History::open(path).map_err(|e| e.to_string())?;
-    let mut items = store.load().map_err(|e| e.to_string())?;
-    items.reverse();
-    items.truncate(limit);
-    Ok(items)
+pub fn query_history_at(
+    path: &std::path::Path,
+    query: &HistoryPageQuery,
+) -> Result<HistoryPage, String> {
+    History::open(path)
+        .and_then(|history| history.query_page(query))
+        .map_err(|error| error.to_string())
 }
 
-/// Loads recent history items from `History.db` (most recent first), returning `(path, error)`
-/// when the database cannot be opened or read.
-pub fn load_history_checked(limit: usize) -> Result<Vec<HistoryItem>, (PathBuf, String)> {
-    let path = history_db_path();
-    load_history_from(&path, limit).map_err(|e| (path, e))
+pub fn query_history_page(
+    path: PathBuf,
+    query: &HistoryPageQuery,
+) -> Result<HistoryPage, (PathBuf, String)> {
+    query_history_at(&path, query).map_err(|error| (path, error))
+}
+
+pub fn load_all_history_for_stats() -> Result<Vec<HistoryItem>> {
+    History::open(&history_db_path())?.load()
+}
+
+pub fn update_history_upload_result(item: &HistoryItem) -> Result<()> {
+    History::open(&history_db_path())?.update_upload_result(item)
+}
+
+pub fn restore_history_items(items: &[HistoryItem]) -> Result<Vec<HistoryItem>> {
+    History::open(&history_db_path())?.restore_items(items)
 }
 
 /// Captures the full virtual screen, including the cursor when `include_cursor` is true.
@@ -79,7 +90,7 @@ pub fn finalize_capture_in_dir(
     copy_clipboard: bool,
     save_file: bool,
     custom_dir: Option<&std::path::Path>,
-) -> Result<(Option<PathBuf>, String)> {
+) -> Result<(Option<PathBuf>, String, Option<HistoryItem>)> {
     let timestamp = Local::now().format("%Y%m%d_%H%M%S_%3f");
     let file_name = format!("ShareX_{label_prefix}_{timestamp}.png");
     let mut saved_path = None;
@@ -104,33 +115,40 @@ pub fn finalize_capture_in_dir(
         clipboard.set_image(data).context("failed to copy image to clipboard")?;
     }
 
-    if let Some(ref path) = saved_path {
-        let db_path = history_db_path();
-        if let Some(parent) = db_path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        if let Ok(mut store) = History::open(&db_path) {
-            let mut item = HistoryItem {
-                id: 0,
-                file_name: file_name.clone(),
-                file_path: path.to_string_lossy().into_owned(),
-                date_time: Some(sharex_history::now()),
-                kind: "Image".to_owned(),
-                ..HistoryItem::default()
-            };
-            let _ = store.append(std::slice::from_mut(&mut item));
-        }
-    }
-
-    Ok((saved_path, file_name))
+    let item = saved_path
+        .as_deref()
+        .and_then(|path| append_history_item(path, &file_name));
+    Ok((saved_path, file_name, item))
 }
 
-/// Toggles the Favorite tag on `id` in `History.db`.
-pub fn set_history_favorite(item: &HistoryItem) {
-    let db_path = history_db_path();
-    if let Ok(mut store) = History::open(&db_path) {
-        let _ = store.edit(item);
+pub fn append_history_item(path: &std::path::Path, file_name: &str) -> Option<HistoryItem> {
+    if crate::store_settings::headless() {
+        return None;
     }
+    let mut item = HistoryItem {
+        file_name: file_name.to_owned(),
+        file_path: path.to_string_lossy().into_owned(),
+        date_time: Some(sharex_history::now()),
+        kind: "Image".to_owned(),
+        ..Default::default()
+    };
+    match History::open(&history_db_path())
+        .and_then(|mut history| history.append(std::slice::from_mut(&mut item)))
+    {
+        Ok(()) => Some(item),
+        Err(error) => {
+            log::warn!("could not record capture in history: {error}");
+            None
+        }
+    }
+}
+
+pub fn toggle_history_favorite(id: i64) -> Result<bool> {
+    History::open(&history_db_path())?.toggle_favorite(id)
+}
+
+pub fn edit_history_item(item: &HistoryItem) -> Result<()> {
+    History::open(&history_db_path())?.edit(item)
 }
 
 /// Decodes an image file at `path` into RGBA pixels with guessed format.
@@ -144,37 +162,25 @@ pub fn load_rgba_image(path: &std::path::Path) -> Result<RgbaImage> {
     Ok(dyn_img.into_rgba8())
 }
 
-/// Deletes `id` from `History.db`.
-pub fn delete_history_item(id: i64) {
-    let db_path = history_db_path();
-    if let Ok(mut store) = History::open(&db_path) {
-        let _ = store.delete(&[id]);
-    }
-}
-
 /// Appends new imported items to `History.db`, returning them with assigned row IDs.
-pub fn append_history_items(items: &mut [HistoryItem]) {
-    let db_path = history_db_path();
-    if let Some(parent) = db_path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    if let Ok(mut store) = History::open(&db_path) {
-        let _ = store.append(items);
-    }
+pub fn append_history_items(items: &mut [HistoryItem]) -> Result<()> {
+    History::open(&history_db_path())?.append(items)
 }
 
 /// Deletes `ids` from `History.db` (and optionally removes their files on disk).
-pub fn delete_history_items_with_files(ids: &[i64], paths: &[String], delete_files: bool) {
+pub fn take_history_items(ids: &[i64]) -> Result<Vec<HistoryItem>> {
+    History::open(&history_db_path())?.take_items(ids)
+}
+
+pub fn delete_history_items_with_files(ids: &[i64], delete_files: bool) -> Result<()> {
+    let mut history = History::open(&history_db_path())?;
     if delete_files {
-        for p in paths {
-            if !p.trim().is_empty() {
-                let _ = std::fs::remove_file(p);
-            }
+        for id in ids {
+            history.delete_entry_and_file(*id)?;
         }
-    }
-    let db_path = history_db_path();
-    if let Ok(mut store) = History::open(&db_path) {
-        let _ = store.delete(ids);
+        Ok(())
+    } else {
+        history.delete(ids)
     }
 }
 
@@ -193,7 +199,8 @@ mod tests {
         let db = dir.join("History.db");
         std::fs::write(&db, b"not a valid sqlite database file").unwrap();
 
-        let err = load_history_from(&db, 50).expect_err("corrupted DB must return an error");
+        let err = query_history_at(&db, &HistoryPageQuery::default())
+            .expect_err("corrupted DB must return an error");
         assert!(!err.is_empty());
         let (title, body) = sharex_nsh_history::history_read_error_notice(&db, &err);
         assert!(title.contains(sharex_l10n::tr(sharex_l10n::history::HistoryManager_Error)));

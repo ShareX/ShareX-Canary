@@ -6,7 +6,10 @@ use nsh_base::{button, input, switch};
 use nsh_core::{
     color::hsla,
     desktop::WindowKind,
-    element::{DragValue, ImageSrc, Position, desktop::popup_menu_at, desktop::window as app_window, image as nsh_image},
+    element::{
+        DragValue, Position, desktop::popup_menu_at, desktop::window as app_window,
+        image as nsh_image,
+    },
     geometry::{Points, px, size},
     prelude::*,
 };
@@ -18,7 +21,11 @@ use sharex_core::{
     settings::ImageCombinerOrientation,
 };
 use sharex_icons::app as i;
-use sharex_l10n::{main as m, tr};
+use sharex_l10n::{history as h, main as m, tr};
+use sharex_nsh_history::{
+    dialogs::{self, HistoryModal, PromptAction},
+    thumbs::Thumb,
+};
 use sharex_nsh_ui::{ActionVariant, Rgba8Ext, ShareXTheme, action_button, card};
 use sharex_theme::Rgba8;
 use sharex_uploaders::DataKind;
@@ -67,7 +74,8 @@ impl TaskFilter {
     }
 }
 
-pub fn normalize_query(text: &str) -> String {
+#[cfg(test)]
+fn normalize_query(text: &str) -> String {
     text.trim().to_lowercase()
 }
 
@@ -89,7 +97,8 @@ pub fn entry_title(entry: &CaptureEntry) -> String {
     }
 }
 
-pub fn matches_task(entry: &CaptureEntry, query: &str, filter: TaskFilter) -> bool {
+#[cfg(test)]
+fn matches_task(entry: &CaptureEntry, query: &str, filter: TaskFilter) -> bool {
     filter.shows(entry)
         && (query.is_empty()
             || entry_title(entry).to_lowercase().contains(query)
@@ -320,7 +329,7 @@ pub fn task_bar(store: AppStore) -> impl IntoElement {
                         .flex_1()
                         .placeholder(tr(m::MainWindow_SearchTasks))
                         .value(move || store.task_search_query.get())
-                        .on_change(move |v: &str| store.task_search_query.set(v.to_owned()))
+                        .on_change(move |v: &str| store.search_history(v.to_owned()))
                         .text_color(move || t.text()),
                 )
                 .child(when(
@@ -328,8 +337,11 @@ pub fn task_bar(store: AppStore) -> impl IntoElement {
                     move || {
                         button()
                             .accessibility_label(tr(m::MainWindow_ClearSearch))
-                            .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(m::MainWindow_ClearSearch)))
-                            .on_press(move || store.task_search_query.set(String::new()))
+                            .tooltip(sharex_nsh_ui::styled_tooltip(
+                                t,
+                                tr(m::MainWindow_ClearSearch),
+                            ))
+                            .on_press(move || store.search_history(String::new()))
                             .w(px(20.0))
                             .h(px(20.0))
                             .items_center()
@@ -344,16 +356,17 @@ pub fn task_bar(store: AppStore) -> impl IntoElement {
                 ));
 
             let filter_chip = move |filter: TaskFilter, label: &'static str| {
-                let count = move || {
-                    let q = normalize_query(&store.task_search_query.get());
-                    store
-                        .entries
-                        .with(|list| list.iter().filter(|e| matches_task(e, &q, filter)).count())
-                };
                 let on = move || store.task_filter.get() == filter;
                 button()
                     .accessibility_label(label)
-                    .on_press(move || store.task_filter.set(filter))
+                    .on_press(move || {
+                        store.task_filter.set(filter);
+                        if filter == TaskFilter::All {
+                            store.uploaded_only.set(false);
+                            store.favorites_only.set(false);
+                        }
+                        store.refresh_history();
+                    })
                     .h(px(28.0))
                     .px_3()
                     .rounded(px(4.0))
@@ -375,33 +388,31 @@ pub fn task_bar(store: AppStore) -> impl IntoElement {
                             t.control_border()
                         }
                     })
-                    .child(
-                        text(label)
-                            .text_size(px(12.0))
-                            .text_color(move || if on() { t.accent_fg() } else { t.text_secondary() }),
-                    )
-                    .child(when(
-                        move || count() > 0,
-                        move || {
-                            text(move || count().to_string())
-                                .text_size(px(11.0))
-                                .text_color(move || {
-                                    if on() {
-                                        t.accent_fg()
-                                    } else {
-                                        t.text_secondary()
-                                    }
-                                })
-                        },
-                    ))
+                    .child(text(label).text_size(px(12.0)).text_color(move || {
+                        if on() {
+                            t.accent_fg()
+                        } else {
+                            t.text_secondary()
+                        }
+                    }))
             };
 
-            let view_btn = move |mode: TaskViewMode, label: &'static str, icon_key: &'static str| {
-                let active = move || store.view_mode.get() == mode;
+            let view_btn = move |mode: TaskViewMode,
+                                 preview: bool,
+                                 label: &'static str,
+                                 icon_key: &'static str| {
+                let active = move || {
+                    store.view_mode.get() == mode
+                        && (mode == TaskViewMode::ListView
+                            || store.grid_preview_open.get() == preview)
+                };
                 button()
                     .accessibility_label(label)
                     .tooltip(sharex_nsh_ui::styled_tooltip(t, label))
-                    .on_press(move || store.set_view_mode(mode))
+                    .on_press(move || {
+                        store.grid_preview_open.set(preview);
+                        store.set_view_mode(mode);
+                    })
                     .w(px(28.0))
                     .h(px(28.0))
                     .rounded(px(4.0))
@@ -462,11 +473,19 @@ pub fn task_bar(store: AppStore) -> impl IntoElement {
                         .gap_1()
                         .child(view_btn(
                             TaskViewMode::ThumbnailView,
+                            false,
                             tr(m::ApplicationSettingsWindow_ThumbnailView),
                             i::GRID,
                         ))
                         .child(view_btn(
+                            TaskViewMode::ThumbnailView,
+                            true,
+                            tr(m::MainWindow_GridWithPreview),
+                            i::IMAGE_HISTORY,
+                        ))
+                        .child(view_btn(
                             TaskViewMode::ListView,
+                            true,
                             tr(m::ApplicationSettingsWindow_ListView),
                             i::LIST_VIEW,
                         ))
@@ -503,19 +522,71 @@ pub fn task_bar(store: AppStore) -> impl IntoElement {
 /// Full Tasks workspace: TaskBar + HotkeyPanel (when empty) or List/Thumbnail view + Context menu + Drop overlay.
 pub fn tasks_workspace(store: AppStore) -> impl IntoElement {
     let t = store.theme;
+    let modal = signal(None);
     let filtered = computed(move || {
-        let q = normalize_query(&store.task_search_query.get());
+        let query = store.task_search_query.get();
         let filter = store.task_filter.get();
-        let searching = store.show_task_bar.get() && (!q.is_empty() || filter != TaskFilter::All);
+        let uploaded = store.uploaded_only.get();
+        let favorites = store.favorites_only.get();
+        let advanced = store.advanced_filters.get();
+        let history = store.history_items.get();
+        let by_id: std::collections::HashMap<_, _> =
+            history.iter().map(|item| (item.id, item)).collect();
+        let wildcard = sharex_history::Wildcard::new(query.trim());
         store.entries.with(|list| {
             list.iter()
-                .filter(|e| !searching || matches_task(e, &q, filter))
+                .filter(|entry| {
+                    let history_id = store.history_row_id(entry.id);
+                    let item = history_id.and_then(|id| by_id.get(&id).copied());
+                    if entry.id >= crate::store::HISTORY_ID_BIT {
+                        return true; // The SQL results already match the full query.
+                    }
+                    if history_id.is_some()
+                        && store.history_query_is_active()
+                        && !super::main_task_menu::is_working_status(entry.task_status)
+                    {
+                        return item.is_some();
+                    }
+                    let matches = query.trim().is_empty()
+                        || [
+                            entry_title(entry),
+                            entry.path.clone().unwrap_or_default(),
+                            entry_result_url(entry).unwrap_or_default().to_owned(),
+                            entry.host.clone(),
+                        ]
+                        .iter()
+                        .any(|field| wildcard.is_match(field));
+                    filter.shows(entry)
+                        && matches
+                        && (!uploaded || entry_result_url(entry).is_some())
+                        && (!favorites || item.is_some_and(|item| item.favorite()))
+                        && (advanced.kind.is_empty()
+                            || format!("{:?}", entry.data_kind)
+                                .eq_ignore_ascii_case(&advanced.kind))
+                        && (advanced.host.is_empty()
+                            || entry
+                                .host
+                                .to_lowercase()
+                                .contains(&advanced.host.to_lowercase()))
+                        && (advanced.url.is_empty()
+                            || entry_result_url(entry).is_some_and(|url| {
+                                url.to_lowercase().contains(&advanced.url.to_lowercase())
+                            }))
+                        && advanced
+                            .from_date
+                            .is_none_or(|date| entry.started.date_naive() >= date)
+                        && advanced
+                            .to_date
+                            .is_none_or(|date| entry.started.date_naive() <= date)
+                        && (!advanced.hide_missing_files || !entry_file_missing(store, entry))
+                })
                 .cloned()
                 .collect::<Vec<_>>()
         })
     });
 
     view()
+        .relative()
         .flex_1()
         .flex_col()
         .on_context_menu(move |e: &ContextMenuEvent| {
@@ -530,17 +601,39 @@ pub fn tasks_workspace(store: AppStore) -> impl IntoElement {
             store.clear_task_selection();
         })
         .child(task_bar(store))
+        .child(history_controls(store, modal, filtered))
+        .child(when(
+            move || store.history_load_error.with(Option::is_some),
+            move || {
+                text(move || {
+                    store
+                        .history_load_error
+                        .get()
+                        .map(|(title, message)| format!("{title}: {message}"))
+                        .unwrap_or_default()
+                })
+                .text_color(move || t.text_secondary())
+            },
+        ))
         .child(
             view()
                 .flex_1()
                 .p_3()
                 .gap_3()
                 .child(when(
-                    move || store.entry_count() == 0,
+                    move || {
+                        store.entry_count() == 0
+                            && !store.history_loading.get()
+                            && !store.history_query_is_active()
+                    },
                     move || empty_hotkey_panel(store),
                 ))
                 .child(when(
-                    move || store.entry_count() > 0 && filtered.with(Vec::is_empty),
+                    move || {
+                        !store.history_loading.get()
+                            && (store.entry_count() > 0 || store.history_query_is_active())
+                            && filtered.with(Vec::is_empty)
+                    },
                     move || {
                         view()
                             .flex_1()
@@ -565,7 +658,7 @@ pub fn tasks_workspace(store: AppStore) -> impl IntoElement {
                             && !filtered.with(Vec::is_empty)
                             && store.view_mode.get() == TaskViewMode::ListView
                     },
-                    move || list_with_preview(store, filtered),
+                    move || list_with_preview(store, filtered, modal),
                 ))
                 .child(when(
                     move || {
@@ -573,9 +666,635 @@ pub fn tasks_workspace(store: AppStore) -> impl IntoElement {
                             && !filtered.with(Vec::is_empty)
                             && store.view_mode.get() == TaskViewMode::ThumbnailView
                     },
-                    move || thumbnail_grid(store, filtered),
+                    move || {
+                        view()
+                            .flex_1()
+                            .flex_row()
+                            .min_w_0()
+                            .gap_3()
+                            .child(dynamic(move || {
+                                let _ = store.thumbnail_size.get();
+                                thumbnail_grid(store, filtered, modal)
+                            }))
+                            .child(when(
+                                move || store.grid_preview_open.get(),
+                                move || preview_panel(store, modal, true),
+                            ))
+                    },
                 )),
         )
+        .child(history_modals(store, modal))
+}
+
+fn history_image(store: AppStore, entry: &CaptureEntry, size: Option<(u32, u32)>) -> Thumb {
+    let _ = store.thumb_rev.get();
+    if let Some(path) = entry.path.as_deref().map(Path::new) {
+        return store.thumbs.with(|thumbs| {
+            if !is_image_file(path) {
+                return thumbs.probe(path);
+            }
+            if let Some((width, height)) = size {
+                thumbs.thumbnail(path, width, height)
+            } else {
+                thumbs.preview(path)
+            }
+        });
+    }
+    store.thumbs.with(|thumbs| {
+        if thumbs.session_image(entry.id).is_some() {
+            thumbs.get_session_thumb(entry.id, size.is_none())
+        } else if let Some((src, width, height)) = entry.image_preview.clone() {
+            Thumb::Ready { src, width, height }
+        } else {
+            Thumb::Unavailable
+        }
+    })
+}
+
+fn entry_file_missing(store: AppStore, entry: &CaptureEntry) -> bool {
+    let _ = store.thumb_rev.get();
+    entry.path.as_deref().is_some_and(|path| {
+        store
+            .thumbs
+            .with(|thumbs| matches!(thumbs.probe(Path::new(path)), Thumb::Missing))
+    })
+}
+
+fn selected_entry(store: AppStore) -> Option<CaptureEntry> {
+    let id = store.selected_task_ids.with(|ids| ids.first().copied())?;
+    store
+        .entries
+        .with(|entries| entries.iter().find(|entry| entry.id == id).cloned())
+}
+
+fn run_preview_action(store: AppStore, command: main_task_menu::Command, entry: CaptureEntry) {
+    let mut parser = sharex_core::name_parser::NameParser::new(
+        sharex_core::name_parser::NameParserType::Default,
+    );
+    main_task_menu::run_command(store, command, &[entry], &mut parser);
+}
+
+fn preview_panel(
+    store: AppStore,
+    modal: Signal<Option<HistoryModal>>,
+    side: bool,
+) -> impl IntoElement {
+    use main_task_menu::{Command, CopyItem};
+    let t = store.theme;
+    let content = card(t).p_3().gap_2().child(dynamic(move || {
+        let Some(entry) = selected_entry(store) else {
+            return text(tr(h::HistoryWindows_Select_an_item_to_preview)).into_element();
+        };
+        let image = history_image(store, &entry, None);
+        let missing = matches!(image, Thumb::Missing);
+        let body = match image {
+            Thumb::Ready { src, .. } => nsh_image(src)
+                .max_w(px(480.0))
+                .max_h(px(320.0))
+                .into_element(),
+            Thumb::Loading => text(tr(h::HistoryWindows_Loading)).into_element(),
+            Thumb::Missing => text(tr(m::MainWindow_MissingFile)).into_element(),
+            Thumb::Unavailable => text(tr(h::HistoryWindows_No_image_preview)).into_element(),
+        };
+        let actions = view().flex_row().flex_wrap().gap_1();
+        let mut panel = view().gap_2().child(text(entry_title(&entry))).child(body);
+        if let Some(url) = entry_result_url(&entry) {
+            panel = panel.child(text(url.to_owned()).text_size(px(11.0)));
+        }
+        if store.history_row_id(entry.id).is_none() {
+            panel = panel.child(text(tr(m::MainWindow_SessionOnly)).text_size(px(11.0)));
+        }
+        let mut buttons = actions;
+        if entry.path.is_some() && !missing {
+            for (label, command) in [
+                (tr(h::HistoryWindows_Open), Command::Open(OpenItem::File)),
+                (
+                    tr(h::HistoryWindows_Folder),
+                    Command::Open(OpenItem::Folder),
+                ),
+                (tr(h::HistoryWindows_Upload_file), Command::Upload),
+                (tr(h::HistoryWindow_Delete), Command::DeleteFile),
+            ] {
+                let entry = entry.clone();
+                buttons = buttons.child(action_button(
+                    t,
+                    label,
+                    ActionVariant::Secondary,
+                    move || {
+                        run_preview_action(store, command, entry.clone());
+                    },
+                ));
+            }
+            if entry
+                .path
+                .as_deref()
+                .is_some_and(|path| is_image_file(Path::new(path)))
+            {
+                for (label, command) in [
+                    (tr(h::HistoryWindows_Image), Command::Copy(CopyItem::Image)),
+                    (tr(h::HistoryWindows_Edit_image), Command::EditImage),
+                ] {
+                    let entry = entry.clone();
+                    buttons = buttons.child(action_button(
+                        t,
+                        label,
+                        ActionVariant::Secondary,
+                        move || {
+                            run_preview_action(store, command, entry.clone());
+                        },
+                    ));
+                }
+            }
+        }
+        if entry.path.is_some() || entry_result_url(&entry).is_some() {
+            let copy = entry.clone();
+            buttons = buttons.child(action_button(
+                t,
+                tr(h::HistoryWindows_Copy),
+                ActionVariant::Secondary,
+                move || {
+                    run_preview_action(store, Command::TryCopy, copy.clone());
+                },
+            ));
+        }
+        if let Some(id) = store.history_row_id(entry.id) {
+            let favorite = store.history_items.with(|items| {
+                items
+                    .iter()
+                    .find(|item| item.id == id)
+                    .is_some_and(|item| item.favorite())
+            });
+            let favorite_label = if favorite {
+                tr(h::HistoryWindow_Unfavorite)
+            } else {
+                tr(h::HistoryWindows_Favorite)
+            };
+            buttons = buttons
+                .child(action_button(
+                    t,
+                    favorite_label,
+                    ActionVariant::Secondary,
+                    move || store.toggle_history_favorite(id),
+                ))
+                .child(action_button(
+                    t,
+                    tr(h::HistoryWindows_Edit_item),
+                    ActionVariant::Secondary,
+                    move || open_history_edit(store, id, modal),
+                ));
+        }
+        let id = entry.id;
+        buttons = buttons.child(action_button(
+            t,
+            tr(h::HistoryWindows_Delete_from_history),
+            ActionVariant::Secondary,
+            move || store.remove_tasks(&[id]),
+        ));
+        panel.child(buttons).into_element()
+    }));
+    if side {
+        content
+            .w(move || px(store.image_preview_width.get().clamp(180, 600) as f32))
+            .flex_none()
+    } else {
+        content.min_h(move || px(store.image_preview_height.get().clamp(120, 460) as f32))
+    }
+}
+
+fn history_controls(
+    store: AppStore,
+    modal: Signal<Option<HistoryModal>>,
+    filtered: Memo<Vec<CaptureEntry>>,
+) -> impl IntoElement {
+    let t = store.theme;
+    let advanced = signal(false);
+    let chip = move |label, active: Signal<bool>| {
+        sharex_nsh_ui::choice_chip(
+            t,
+            label,
+            move || active.get(),
+            move || {
+                active.update(|value| *value = !*value);
+                store.refresh_history();
+            },
+        )
+    };
+    let controls = view()
+        .flex_row()
+        .flex_wrap()
+        .items_center()
+        .gap_1()
+        .px_2()
+        .child(chip(tr(m::MainWindow_FilterUploaded), store.uploaded_only))
+        .child(chip(tr(h::HistoryWindows_Favorites), store.favorites_only))
+        .child(sharex_nsh_ui::choice_chip(
+            t,
+            tr(h::HistoryWindows_Advanced),
+            move || advanced.get(),
+            move || advanced.update(|value| *value = !*value),
+        ))
+        .child(action_button(
+            t,
+            tr(h::HistoryWindows_Import),
+            ActionVariant::Secondary,
+            move || {
+                modal.set(Some(HistoryModal::Import {
+                    folder: String::new(),
+                    images_only: false,
+                    skip_duplicates: true,
+                    status: String::new(),
+                    importing: false,
+                }));
+            },
+        ))
+        .child(action_button(
+            t,
+            tr(h::HistoryWindows_Settings),
+            ActionVariant::Secondary,
+            move || {
+                let settings = if store.view_mode.get_untracked() == TaskViewMode::ListView {
+                    dialogs::settings_from_history(&store.history_settings.get_untracked())
+                } else {
+                    dialogs::settings_from_image_history(
+                        &store.image_history_settings.get_untracked(),
+                    )
+                };
+                modal.set(Some(settings));
+            },
+        ))
+        .child(action_button(
+            t,
+            tr(h::StatsWindow_Refresh),
+            ActionVariant::Secondary,
+            move || store.refresh_history(),
+        ))
+        .child(
+            text(move || {
+                if store.history_loading.get() {
+                    tr(h::HistoryWindows_Loading).to_owned()
+                } else {
+                    let shown = filtered.with(Vec::len);
+                    let loaded = store.history_items.with(Vec::len);
+                    format!(
+                        "{shown} / {}",
+                        shown + store.history_total.get().saturating_sub(loaded)
+                    )
+                }
+            })
+            .text_size(px(12.0))
+            .text_color(move || t.text_secondary()),
+        );
+    view()
+        .gap_1()
+        .child(controls)
+        .child(when(
+            move || advanced.get(),
+            move || advanced_history_controls(store),
+        ))
+        .child(when(
+            move || store.pending_undo.with(Option::is_some),
+            move || {
+                view()
+                    .test_id("history-undo-banner")
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .p_2()
+                    .bg(move || t.bg_panel())
+                    .child(text(move || {
+                        let count = store
+                            .pending_undo
+                            .with(|undo| undo.as_ref().map_or(0, |undo| undo.items.len()));
+                        sharex_nsh_history::format_count(
+                            tr(m::MainWindow_RemovedFromHistoryFormat),
+                            count,
+                        )
+                    }))
+                    .child(action_button(
+                        t,
+                        tr(m::MainWindow_Undo),
+                        ActionVariant::Secondary,
+                        move || store.undo_history_delete(),
+                    ))
+            },
+        ))
+}
+
+fn advanced_history_controls(store: AppStore) -> impl IntoElement {
+    let t = store.theme;
+    let field = move |label,
+                      get: fn(&sharex_history::AdvancedHistoryQuery) -> &String,
+                      set: fn(&mut sharex_history::AdvancedHistoryQuery, String)| {
+        input()
+            .w(px(110.0))
+            .placeholder(label)
+            .value(move || store.advanced_filters.with(|query| get(query).clone()))
+            .on_change(move |value: &str| {
+                store.set_history_advanced(|query| set(query, value.to_owned()))
+            })
+    };
+    let date = move |upper: bool| {
+        let filters = store.advanced_filters.get_untracked();
+        let initial = if upper {
+            filters.to_date
+        } else {
+            filters.from_date
+        };
+        let value = signal(initial.map(|date| date.to_string()).unwrap_or_default());
+        input()
+            .w(px(114.0))
+            .placeholder("YYYY-MM-DD")
+            .value(move || value.get())
+            .on_change(move |input: &str| {
+                value.set(input.to_owned());
+                let parsed = chrono::NaiveDate::parse_from_str(input, "%Y-%m-%d").ok();
+                store.set_history_advanced(|query| {
+                    if upper {
+                        query.to_date = parsed;
+                    } else {
+                        query.from_date = parsed;
+                    }
+                });
+            })
+    };
+    view()
+        .p_2()
+        .gap_1()
+        .child(text(tr(h::HistoryWindows_Advanced_filters)).text_size(px(12.0)))
+        .child(
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .child(field(
+                    tr(h::HistoryWindows_URL),
+                    |query| &query.url,
+                    |query, value| query.url = value,
+                ))
+                .child(field(
+                    tr(h::HistoryWindows_All_types),
+                    |query| &query.kind,
+                    |query, value| query.kind = value,
+                ))
+                .child(field(
+                    tr(h::HistoryWindows_All_hosts),
+                    |query| &query.host,
+                    |query, value| query.host = value,
+                ))
+                .child(text(tr(h::HistoryWindows_Date_range)).text_size(px(12.0)))
+                .child(date(false))
+                .child(date(true))
+                .child(sharex_nsh_ui::choice_chip(
+                    t,
+                    tr(h::HistoryWindows_Hide_missing_files),
+                    move || {
+                        store
+                            .advanced_filters
+                            .with(|query| query.hide_missing_files)
+                    },
+                    move || {
+                        store.set_history_advanced(|query| {
+                            query.hide_missing_files = !query.hide_missing_files
+                        })
+                    },
+                )),
+        )
+}
+
+fn open_history_edit(store: AppStore, id: i64, modal: Signal<Option<HistoryModal>>) {
+    let item = store
+        .history_items
+        .with_untracked(|items| items.iter().find(|item| item.id == id).cloned());
+    if let Some(item) = item {
+        modal.set(Some(HistoryModal::Edit {
+            id,
+            date: item
+                .date_time
+                .as_ref()
+                .map(sharex_history::format_date)
+                .unwrap_or_default(),
+            tags_text: dialogs::format_tags(&item.tags),
+            file_name: item.file_name,
+            file_path: item.file_path,
+            kind: item.kind,
+            host: item.host,
+            url: item.url,
+            thumbnail_url: item.thumbnail_url,
+            deletion_url: item.deletion_url,
+            shortened_url: item.shortened_url,
+        }));
+    }
+}
+
+fn append_history_menu(
+    items: &mut Vec<nsh_core::element::desktop::MenuItem>,
+    store: AppStore,
+    task_id: u64,
+    modal: Signal<Option<HistoryModal>>,
+) {
+    use nsh_core::element::desktop::MenuItem;
+    let Some(id) = store.history_row_id(task_id) else {
+        return;
+    };
+    items.push(MenuItem::separator());
+    items.push(
+        MenuItem::new(tr(h::HistoryWindows_Toggle_favorite))
+            .on_select(move || store.toggle_history_favorite(id)),
+    );
+    items.push(
+        MenuItem::new(tr(h::HistoryWindows_Edit_item))
+            .on_select(move || open_history_edit(store, id, modal)),
+    );
+    items.push(
+        MenuItem::new(tr(h::HistoryWindows_Rename_file)).on_select(move || {
+            if let Some(item) = store
+                .history_items
+                .with_untracked(|items| items.iter().find(|item| item.id == id).cloned())
+                && !item.file_path.is_empty()
+            {
+                modal.set(Some(HistoryModal::Prompt {
+                    title: tr(h::HistoryWindow_RenameFile).to_owned(),
+                    message: tr(h::HistoryWindow_EnterNewFileName).to_owned(),
+                    confirm_label: tr(h::HistoryWindow_Rename).to_owned(),
+                    value: Some(sharex_core::files::file_stem(&item.file_path)),
+                    action: PromptAction::Rename(id),
+                    error: None,
+                }));
+            }
+        }),
+    );
+}
+
+fn history_modals(store: AppStore, modal: Signal<Option<HistoryModal>>) -> impl IntoElement {
+    dynamic(move || {
+        let image_history = store.view_mode.get() == TaskViewMode::ThumbnailView;
+        dialogs::history_modal_overlay(
+            store.theme,
+            modal,
+            image_history,
+            move |folder, images_only, skip_duplicates| {
+                let headless = crate::store_settings::headless();
+                let known = if headless {
+                    store.history_items.get_untracked()
+                } else {
+                    Vec::new()
+                };
+                spawn(async move {
+                    let result = blocking(move || {
+                        let existing = if skip_duplicates && !headless {
+                            crate::capture_service::load_all_history_for_stats()
+                                .map_err(|error| error.to_string())?
+                        } else {
+                            known
+                        };
+                        dialogs::import_folder(&folder, images_only, skip_duplicates, &existing)
+                    })
+                    .await;
+                    let status = match result {
+                        Ok(Ok(items)) => {
+                            let count = items.len();
+                            store.import_history(items);
+                            sharex_nsh_history::format_count(
+                                tr(h::HistoryWindow_SuccessfullyImportedFilesFormat),
+                                count,
+                            )
+                        }
+                        Ok(Err(error)) => error,
+                        Err(error) => error.to_string(),
+                    };
+                    modal.update(|current| {
+                        if let Some(HistoryModal::Import {
+                            importing,
+                            status: message,
+                            ..
+                        }) = current
+                        {
+                            *importing = false;
+                            *message = status;
+                        }
+                    });
+                });
+            },
+            move |remember_search, remember_window, below| {
+                let mut settings = store.history_settings.get_untracked();
+                settings.remember_search_text = remember_search;
+                settings.remember_window_state = remember_window;
+                settings.preview_below_list = below;
+                store.image_preview_location.set(if below {
+                    ImagePreviewLocation::Bottom
+                } else {
+                    ImagePreviewLocation::Side
+                });
+                if let Some(save) = store.history_services().on_save_history_settings {
+                    save(settings);
+                }
+            },
+            move |settings| {
+                store.thumbnail_size.set(settings.thumbnail_size);
+                store.set_history_advanced(|filters| {
+                    filters.hide_missing_files = settings.filter_missing_files
+                });
+                if let Some(save) = store.history_services().on_save_image_settings {
+                    save(settings);
+                }
+            },
+            move |id,
+                  file_name,
+                  file_path,
+                  kind,
+                  host,
+                  url,
+                  thumbnail_url,
+                  deletion_url,
+                  shortened_url,
+                  tags| {
+                let previous = store
+                    .history_items
+                    .with_untracked(|items| items.iter().find(|item| item.id == id).cloned());
+                if let Some(previous) = previous {
+                    store.update_history_item(sharex_history::HistoryItem {
+                        id,
+                        file_name,
+                        file_path,
+                        kind,
+                        host,
+                        url,
+                        thumbnail_url,
+                        deletion_url,
+                        shortened_url,
+                        tags: dialogs::parse_tags(&tags),
+                        date_time: previous.date_time,
+                    });
+                }
+            },
+            move |action, value| match action {
+                PromptAction::Rename(id) => {
+                    let item = store
+                        .history_items
+                        .with_untracked(|items| items.iter().find(|item| item.id == id).cloned());
+                    let Some(mut item) = item else { return };
+                    let name = value.unwrap_or_default().trim().to_owned();
+                    if name.is_empty()
+                        || name.contains(['/', '\\'])
+                        || matches!(name.as_str(), "." | "..")
+                    {
+                        return;
+                    }
+                    spawn(async move {
+                        let result = blocking(move || {
+                            let old = PathBuf::from(&item.file_path);
+                            let name = old.extension().map_or(name.clone(), |extension| {
+                                format!("{name}.{}", extension.to_string_lossy())
+                            });
+                            let new = old.with_file_name(name);
+                            if old != new {
+                                sharex_core::sys::rename_no_replace(&old, &new)?;
+                            }
+                            item.file_name = new
+                                .file_name()
+                                .unwrap_or_default()
+                                .to_string_lossy()
+                                .into_owned();
+                            item.file_path = new.to_string_lossy().into_owned();
+                            Ok::<_, std::io::Error>(item)
+                        })
+                        .await;
+                        match result {
+                            Ok(Ok(item)) => {
+                                store.update_history_item(item);
+                                modal.set(None);
+                            }
+                            Ok(Err(error)) => modal.update(|current| {
+                                if let Some(HistoryModal::Prompt { error: message, .. }) = current {
+                                    *message = Some(error.to_string());
+                                }
+                            }),
+                            Err(error) => log::warn!("history rename worker failed: {error}"),
+                        }
+                    });
+                }
+                PromptAction::Delete { ids, files } => {
+                    store.delete_history_items(ids, files);
+                    modal.set(None);
+                }
+                PromptAction::OpenFile(path) => {
+                    crate::flow_diagnostics::open_existing_file(store, Path::new(&path));
+                    modal.set(None);
+                }
+                PromptAction::EditTag(id) => {
+                    let item = store
+                        .history_items
+                        .with_untracked(|items| items.iter().find(|item| item.id == id).cloned());
+                    if let Some(mut item) = item {
+                        item.set_tag(value.as_deref().unwrap_or_default());
+                        store.update_history_item(item);
+                    }
+                    modal.set(None);
+                }
+            },
+        )
+    })
 }
 
 /// GPUI `hotkey_panel` + quick capture buttons when the task list is empty.
@@ -692,51 +1411,13 @@ fn empty_hotkey_panel(store: AppStore) -> impl IntoElement {
         )
 }
 
-fn list_with_preview(store: AppStore, filtered: Memo<Vec<CaptureEntry>>) -> impl IntoElement {
+fn list_with_preview(
+    store: AppStore,
+    filtered: Memo<Vec<CaptureEntry>>,
+    modal: Signal<Option<HistoryModal>>,
+) -> impl IntoElement {
     let t = store.theme;
-    let first_selected = computed(move || {
-        let sel = store.selected_task_ids.get();
-        let first_id = sel.first().copied()?;
-        store
-            .entries
-            .with(|list| list.iter().find(|e| e.id == first_id).cloned())
-    });
-
-    let preview_src = computed(move || {
-        let vis = store.image_preview_visibility.get();
-        if vis == ImagePreviewVisibility::Hide {
-            return None;
-        }
-        let entry = first_selected.get()?;
-        if let Some(ref p) = entry.path {
-            let path = Path::new(p);
-            if is_image_file(path) && path.is_file() {
-                if let Some((cached_id, src, w, h)) = store.preview_decoded.get()
-                    && cached_id == entry.id
-                {
-                    return Some((src, w, h, p.clone()));
-                }
-                if let Ok(img) = crate::capture_service::load_rgba_image(path) {
-                    let (w, h) = (img.width(), img.height());
-                    let src = ImageSrc::rgba(w, h, img.into_raw());
-                    return Some((src, w, h, p.clone()));
-                }
-            }
-        }
-        if let Some((src, w, h)) = entry.image_preview {
-            return Some((src, w, h, entry.label));
-        }
-        None
-    });
-
-    let show_preview = move || {
-        let vis = store.image_preview_visibility.get();
-        match vis {
-            ImagePreviewVisibility::Hide => false,
-            ImagePreviewVisibility::Show => true,
-            ImagePreviewVisibility::Automatic => preview_src.with(Option::is_some),
-        }
-    };
+    let show_preview = move || store.image_preview_visibility.get() != ImagePreviewVisibility::Hide;
 
     let list_card = move || {
         card(t)
@@ -752,84 +1433,33 @@ fn list_with_preview(store: AppStore, filtered: Memo<Vec<CaptureEntry>>) -> impl
                     move || filtered.with(Vec::len),
                     move |at: Position| {
                         let entry = computed(move || filtered.with(|v| v.get(at.index()).cloned()));
-                        task_row_view(store, entry, filtered)
+                        task_row_view(store, entry, filtered, modal)
                     },
                 )
-                .keys(move || {
-                    filtered.with(|v| v.iter().map(|e| e.id).collect::<Vec<_>>())
+                .key_at(move |index| {
+                    filtered.with(|entries| entries.get(index).map(|entry| entry.id))
                 })
+                .load_more_threshold(1.5)
+                .on_load_more(move |_: &()| store.load_next_history_page())
                 .estimated_item_size(px(26.0))
                 .flex_1(),
             )
-    };
-
-    let preview_panel = move || {
-        let loc = store.image_preview_location.get();
-        let w = store.image_preview_width.get().clamp(140, 600) as f32;
-        let h = store.image_preview_height.get().clamp(120, 460) as f32;
-        let box_view = card(t)
-            .items_center()
-            .justify_center()
-            .p_2()
-            .child(when(
-                move || preview_src.with(Option::is_some),
-                move || {
-                    let (src, iw, ih, path_or_label) = preview_src.get().unwrap();
-                    view()
-                        .flex_1()
-                        .items_center()
-                        .justify_center()
-                        .gap_1()
-                        .child(
-                            nsh_image(src)
-                                .max_w(px(if loc == ImagePreviewLocation::Side {
-                                    w - 24.0
-                                } else {
-                                    520.0
-                                }))
-                                .max_h(px(if loc == ImagePreviewLocation::Side {
-                                    320.0
-                                } else {
-                                    h - 36.0
-                                })),
-                        )
-                        .child(
-                            text(format!("{iw}×{ih} · {path_or_label}"))
-                                .text_size(px(11.0))
-                                .text_color(move || t.text_secondary()),
-                        )
-                },
-            ))
-            .child(when(
-                move || preview_src.with(Option::is_none),
-                move || {
-                    text("No image preview")
-                        .text_size(px(12.0))
-                        .text_color(move || t.text_secondary())
-                },
-            ));
-        if loc == ImagePreviewLocation::Side {
-            box_view.w(px(w))
-        } else {
-            box_view.h(px(h))
-        }
     };
 
     let side = move || store.image_preview_location.get() == ImagePreviewLocation::Side;
     view()
         .flex_1()
         .gap_3()
-        .child(when(
-            side,
-            move || {
-                view()
-                    .flex_1()
-                    .flex_row()
-                    .gap_3()
-                    .child(list_card())
-                    .child(when(show_preview, preview_panel))
-            },
-        ))
+        .child(when(side, move || {
+            view()
+                .flex_1()
+                .flex_row()
+                .gap_3()
+                .child(list_card())
+                .child(when(show_preview, move || {
+                    preview_panel(store, modal, true)
+                }))
+        }))
         .child(when(
             move || !side(),
             move || {
@@ -838,7 +1468,9 @@ fn list_with_preview(store: AppStore, filtered: Memo<Vec<CaptureEntry>>) -> impl
                     .flex_col()
                     .gap_3()
                     .child(list_card())
-                    .child(when(show_preview, preview_panel))
+                    .child(when(show_preview, move || {
+                        preview_panel(store, modal, false)
+                    }))
             },
         ))
 }
@@ -889,6 +1521,7 @@ fn task_row_view(
     store: AppStore,
     entry: Memo<Option<CaptureEntry>>,
     filtered: Memo<Vec<CaptureEntry>>,
+    modal: Signal<Option<HistoryModal>>,
 ) -> impl IntoElement {
     let t = store.theme;
     let widths = move || ColumnLayout::load(&store.task_list_column_widths.get());
@@ -942,7 +1575,8 @@ fn task_row_view(
                 store.right_select_task(item.id);
                 let sel = store.selected_entries();
                 let nodes = build_nodes_for_store(store, &sel);
-                let items = nodes_to_menu_items(store, nodes, sel);
+                let mut items = nodes_to_menu_items(store, nodes, sel);
+                append_history_menu(&mut items, store, item.id, modal);
                 let _ = popup_menu_at(items, e.page_position);
             }
         })
@@ -973,7 +1607,19 @@ fn task_row_view(
         )
         .child(list_cell(
             t,
-            move || cells.get().map(|(e, _)| entry_title(&e)).unwrap_or_default(),
+            move || {
+                cells
+                    .get()
+                    .map(|(entry, _)| {
+                        let name = entry_title(&entry);
+                        if entry_file_missing(store, &entry) {
+                            format!("{name} · {}", tr(m::MainWindow_MissingFile))
+                        } else {
+                            name
+                        }
+                    })
+                    .unwrap_or_default()
+            },
             Some(move || widths().width(0)),
             selected,
             true,
@@ -1048,26 +1694,63 @@ fn list_cell(
     }
 }
 
-fn thumbnail_grid(store: AppStore, filtered: Memo<Vec<CaptureEntry>>) -> impl IntoElement {
-    let t = store.theme;
-    scroll().flex_1().child(
-        view()
-            .flex_row()
-            .flex_wrap()
-            .gap_3()
-            .child(each(
-                filtered,
-                |entry| entry.id,
-                move |item, _| thumbnail_card(store, item, filtered, t),
-            )),
-    )
+fn thumbnail_grid(
+    store: AppStore,
+    filtered: Memo<Vec<CaptureEntry>>,
+    modal: Signal<Option<HistoryModal>>,
+) -> impl IntoElement {
+    let columns = signal(1u32);
+    let size = store.thumbnail_size.get_untracked();
+    let width = (size.width.max(96) as f32).min(300.0) + 30.0;
+    let height = (size.height.max(72) as f32).min(240.0) + 45.0;
+    view()
+        .flex_1()
+        .min_w_0()
+        .on_layout(move |bounds: &nsh_core::geometry::Bounds<Points>| {
+            let count = (bounds.size.width.0 / width).floor().max(1.0) as u32;
+            if columns.get_untracked() != count {
+                columns.set(count);
+            }
+        })
+        .child(
+            list(
+                move || filtered.with(Vec::len),
+                move |at: Position| {
+                    let Some(initial) =
+                        filtered.with_untracked(|entries| entries.get(at.index()).cloned())
+                    else {
+                        return view().into_element();
+                    };
+                    let id = initial.id;
+                    let item = computed(move || {
+                        filtered.with(|entries| {
+                            entries
+                                .get(at.index())
+                                .filter(|entry| entry.id == id)
+                                .cloned()
+                                .unwrap_or_else(|| initial.clone())
+                        })
+                    });
+                    thumbnail_card(store, item, filtered, store.theme, modal).into_element()
+                },
+            )
+            .key_at(move |index| filtered.with(|entries| entries.get(index).map(|entry| entry.id)))
+            .columns(move || columns.get())
+            .row_gap(px(10.0))
+            .column_gap(px(10.0))
+            .estimated_item_size(px(height))
+            .load_more_threshold(1.5)
+            .on_load_more(move |_: &()| store.load_next_history_page())
+            .flex_1(),
+        )
 }
 
 fn thumbnail_card(
     store: AppStore,
-    item: ReadSignal<CaptureEntry>,
+    item: Memo<CaptureEntry>,
     filtered: Memo<Vec<CaptureEntry>>,
     t: ShareXTheme,
+    modal: Signal<Option<HistoryModal>>,
 ) -> impl IntoElement {
     let sz = store.thumbnail_size.get_untracked();
     let card_w = (sz.width.max(96) as f32).min(300.0);
@@ -1077,35 +1760,30 @@ fn thumbnail_card(
     let title_top = move || store.thumbnail_title_location.get() == ThumbnailTitleLocation::Top;
 
     let thumb_src = computed(move || {
-        let e = item.get();
-        if let Some((src, _, _)) = e.image_preview {
-            return Some(src);
+        let entry = item.get();
+        match history_image(store, &entry, Some((card_w as u32, card_h as u32))) {
+            Thumb::Ready { src, .. } => Some(src),
+            _ => None,
         }
-        if let Some(ref p) = e.path {
-            let path = Path::new(p);
-            if is_image_file(path) && path.is_file() {
-                if let Ok(img) = crate::capture_service::load_rgba_image(path) {
-                    let resized = image::imageops::thumbnail(&img, card_w as u32, card_h as u32);
-                    return Some(ImageSrc::rgba(
-                        resized.width(),
-                        resized.height(),
-                        resized.into_raw(),
-                    ));
-                }
-            }
-        }
-        None
     });
 
     let title_bar = move || {
-        view()
-            .w_full()
-            .px_1()
-            .child(
-                text(move || entry_title(&item.get()))
-                    .text_size(px(12.0))
-                    .text_color(move || if selected() { t.accent_fg() } else { t.text() }),
-            )
+        view().w_full().px_1().child(
+            text(move || {
+                let entry = item.get();
+                let name = entry_title(&entry);
+                if matches!(
+                    history_image(store, &entry, Some((card_w as u32, card_h as u32))),
+                    Thumb::Missing
+                ) {
+                    format!("{name} · {}", tr(m::MainWindow_MissingFile))
+                } else {
+                    name
+                }
+            })
+            .text_size(px(12.0))
+            .text_color(move || if selected() { t.accent_fg() } else { t.text() }),
+        )
     };
 
     let image_box = view()
@@ -1227,7 +1905,8 @@ fn thumbnail_card(
             store.right_select_task(id);
             let sel = store.selected_entries();
             let nodes = build_nodes_for_store(store, &sel);
-            let items = nodes_to_menu_items(store, nodes, sel);
+            let mut items = nodes_to_menu_items(store, nodes, sel);
+            append_history_menu(&mut items, store, id, modal);
             let _ = popup_menu_at(items, e.page_position);
         })
         .child(when(title_top, title_bar))

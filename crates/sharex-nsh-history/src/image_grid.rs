@@ -15,13 +15,10 @@ use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::SystemTime;
 
 use crate::preview::resize_mitchell;
+use crate::thumbs::{FileStamp, file_stamp};
 use crate::{file_exists, is_image, is_video};
-
-/// Modification time and length of a file, or `None` when it cannot be read.
-type FileStamp = Option<(SystemTime, u64)>;
 
 /// Cached decoded thumbnails keyed by `(path, w, h, file stamp)` so scrolling is zero-copy. The stamp makes a file that
 /// is replaced, deleted or restored at the same path load again instead of showing the old thumbnail.
@@ -30,14 +27,14 @@ pub struct ThumbCache {
     map: RefCell<HashMap<(PathBuf, u32, u32, FileStamp), Option<ImageSrc>>>,
 }
 
-fn file_stamp(path: &str) -> FileStamp {
-    let meta = std::fs::metadata(path).ok()?;
-    Some((meta.modified().ok()?, meta.len()))
-}
-
 impl ThumbCache {
     pub fn get_or_load(&self, path: &str, max_w: u32, max_h: u32) -> Option<ImageSrc> {
-        let key = (PathBuf::from(path), max_w, max_h, file_stamp(path));
+        let key = (
+            PathBuf::from(path),
+            max_w,
+            max_h,
+            file_stamp(Path::new(path)),
+        );
         if let Some(hit) = self.map.borrow().get(&key) {
             return hit.clone();
         }

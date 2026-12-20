@@ -32,12 +32,17 @@ use flyout_controls::{
 /// right-hand workspace (Start Screen / Task List / History / Settings) + status bar.
 pub(crate) fn shell(store: AppStore) -> impl IntoElement {
     let t = store.theme;
-    nsh_core::element::on_key("escape", move |_| {
-        if store.active_flyout.get_untracked().is_some() {
-            store.active_flyout.set(None);
-            store.capture_submenu.set(None);
-        }
-    });
+    // Let the focused editor see Escape after the shell has dismissed any flyout.
+    nsh_core::element::on_key_with(
+        "escape",
+        nsh_core::element::KeyOptions { pass_through: true, ..Default::default() },
+        move |_| {
+            if store.active_flyout.get_untracked().is_some() {
+                store.active_flyout.set(None);
+                store.capture_submenu.set(None);
+            }
+        },
+    );
     view()
         .flex_1()
         .flex_col()
@@ -362,7 +367,7 @@ fn sidebar(store: AppStore) -> impl IntoElement {
                     move || store.main_view.get() == MainView::CustomUploaderSettings,
                     move || store.open_view(MainView::CustomUploaderSettings),
                 ))
-                // Group 4: Screenshots folder, History, Image history, Stats
+                // Group 4: Screenshots folder, History, Stats
                 .child(nav_separator(t))
                 .child(nav_item(
                     t,
@@ -377,22 +382,8 @@ fn sidebar(store: AppStore) -> impl IntoElement {
                     tr(m::MainMenuBuilder_History),
                     i::HISTORY,
                     false,
-                    move || store.main_view.get() == MainView::History && !store.history_image_mode.get(),
-                    move || {
-                        store.history_image_mode.set(false);
-                        store.open_view(MainView::History);
-                    },
-                ))
-                .child(nav_item(
-                    t,
-                    tr(m::MainMenuBuilder_ImageHistory),
-                    i::IMAGE_HISTORY,
-                    false,
-                    move || store.main_view.get() == MainView::History && store.history_image_mode.get(),
-                    move || {
-                        store.history_image_mode.set(true);
-                        store.open_view(MainView::History);
-                    },
+                    move || store.main_view.get() == MainView::Tasks,
+                    move || store.open_view(MainView::Tasks),
                 ))
                 .child(nav_item(
                     t,
@@ -1442,10 +1433,6 @@ fn workspace(store: AppStore) -> impl IntoElement {
             move || crate::main_tasks_view::tasks_workspace(store),
         ))
         .child(when(
-            move || store.main_view.get() == MainView::History,
-            move || history_page(store),
-        ))
-        .child(when(
             move || store.main_view.get() == MainView::ApplicationSettings,
             move || crate::settings_app::app_settings_view(store),
         ))
@@ -1471,7 +1458,7 @@ fn workspace(store: AppStore) -> impl IntoElement {
                 let svcs = store.history_services();
                 sharex_nsh_history::stats_panel_with_services(
                     store.theme,
-                    store.history_items,
+                    store.stats_items,
                     svcs.share_stats_snapshot,
                 )
             },
@@ -1484,20 +1471,6 @@ fn workspace(store: AppStore) -> impl IntoElement {
             move || store.main_view.get() == MainView::CustomUploaderSettings,
             move || crate::uploaders_views::custom_uploader_settings_view(store),
         ))
-}
-
-fn history_page(store: AppStore) -> impl IntoElement {
-    let services = store.history_services();
-    sharex_nsh_history::history_panel_with_services(
-        store.theme,
-        store.history_items,
-        store.history_image_mode,
-        store.history_settings,
-        store.image_history_settings,
-        services,
-        move |id| store.toggle_history_favorite(id),
-        move |id| store.delete_history_item(id),
-    )
 }
 
 fn status_bar(store: AppStore) -> impl IntoElement {
