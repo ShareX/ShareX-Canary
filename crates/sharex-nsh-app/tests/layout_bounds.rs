@@ -115,3 +115,108 @@ fn about_window_preview_restart_effect_triggers_full_window_overlay() {
     app.press(&btn_sel).unwrap();
     app.wait_for("id:update-beam-overlay").unwrap();
 }
+
+#[test]
+fn destinations_flyout_keeps_long_headers_inside_bounds_without_overlap() {
+    let mut app = start_at(960.0, 620.0);
+    app.press("role:button[Destination settings...]").unwrap();
+    let add = tr(m::DestinationWorkspace_AddDestination);
+    app.wait_for(add).unwrap();
+    app.press(&format!("role:button[{add}]")).unwrap();
+    app.wait_for(tr(m::DestinationCatalog_Title)).unwrap();
+    app.type_text(
+        &format!("text:{}", tr(m::DestinationCatalog_SearchPlaceholder)),
+        "Amazon S3",
+    )
+    .unwrap();
+    app.press(&format!("role:button[{}]", tr(m::DestinationCatalog_Add)))
+        .unwrap();
+    app.wait_for(tr(m::DestinationWorkspace_AssignedFileTypes))
+        .unwrap();
+
+    // Duplicate several times so the active instance name exceeds the old 280 px flyout width
+    // and tests truncation on arbitrarily long names too.
+    let dup = format!("role:button[{}]", tr(m::DestinationRoutesWindow_Duplicate));
+    let mut long_name = String::from("Amazon S3");
+    for _ in 0..3 {
+        app.press(&dup).unwrap();
+        long_name.push_str(" (copy)");
+        app.wait_for(&long_name).unwrap();
+    }
+
+    let image_header = |name: &str| {
+        tr(m::TaskSettingsForm_UpdateUploaderMenuNames_Image_uploader___0_).replace("{0}", name)
+    };
+    let not_configured = tr(m::HotkeySettingsWindow_NotConfigured);
+
+    app.press("role:button[Destinations]").unwrap();
+    app.wait_for("id:destinations-flyout").unwrap();
+    app.press(&format!("id:destinations-flyout >> role:button[{}]", image_header(not_configured)))
+        .unwrap();
+    app.press(&format!("id:destinations-flyout >> role:button[{long_name}]"))
+        .unwrap();
+    let active_header = image_header(&long_name);
+    app.wait_for(&active_header).unwrap();
+
+    let flyout = app
+        .screen()
+        .layout("id:destinations-flyout")
+        .unwrap()
+        .expect("destinations flyout should have layout")
+        .bounds;
+    let flyout_left = flyout.origin.x.0;
+    let flyout_right = flyout_left + flyout.size.width.0;
+    assert!(
+        flyout.size.width.0 >= 340.0,
+        "destinations flyout should be widened to fit realistic instance names: {flyout:?}"
+    );
+
+    let header_sel = format!("id:destinations-flyout >> role:button[{active_header}]");
+    let header_bounds = app
+        .screen()
+        .layout(&header_sel)
+        .unwrap()
+        .expect("active image header should have layout")
+        .bounds;
+    assert!(
+        header_bounds.origin.x.0 >= flyout_left - 1.0
+            && header_bounds.origin.x.0 + header_bounds.size.width.0 <= flyout_right + 1.0,
+        "header button overflowed destinations flyout: header={header_bounds:?}, flyout={flyout:?}"
+    );
+
+    // Every section header and expanded destination row inside the flyout must stay within the flyout bounds
+    // and never overlap vertically.
+    let mut prev_bottom: Option<f32> = None;
+    for label in [
+        active_header,
+        long_name.clone(),
+        tr(m::TaskSettingsForm_UpdateUploaderMenuNames_Text_uploader___0_)
+            .replace("{0}", not_configured),
+        tr(m::TaskSettingsForm_UpdateUploaderMenuNames_File_uploader___0_)
+            .replace("{0}", not_configured),
+        tr(m::TaskSettingsForm_UpdateUploaderMenuNames_URL_shortener___0_)
+            .replace("{0}", not_configured),
+        tr(m::MainMenuBuilder_DestinationSettings).to_owned(),
+    ] {
+        let sel = format!("id:destinations-flyout >> role:button[{label}]");
+        let b = app
+            .screen()
+            .layout(&sel)
+            .unwrap()
+            .unwrap_or_else(|| panic!("missing flyout button layout for {sel}"))
+            .bounds;
+        assert!(
+            b.origin.x.0 >= flyout_left - 1.0
+                && b.origin.x.0 + b.size.width.0 <= flyout_right + 1.0,
+            "flyout item overflowed flyout bounds: {label} bounds={b:?}, flyout={flyout:?}"
+        );
+        if let Some(bottom) = prev_bottom {
+            assert!(
+                b.origin.y.0 >= bottom - 1.0,
+                "flyout item overlapped previous item: {label} top={} < prev_bottom={bottom}",
+                b.origin.y.0
+            );
+        }
+        prev_bottom = Some(b.origin.y.0 + b.size.height.0);
+    }
+}

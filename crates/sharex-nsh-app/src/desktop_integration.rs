@@ -768,6 +768,88 @@ mod tests {
     }
 
     #[test]
+    fn custom_shortener_add_remove_and_import_update_menu_and_tray_without_restart() {
+        use sharex_core::destinations::URL_SHORTENERS;
+        use sharex_core::destinations_menu::DestinationSectionKind;
+        use sharex_uploaders::{CustomUploaderDestinationType, CustomUploaderItem};
+
+        #[component]
+        fn CustomShortenerProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let show_editor = signal(true);
+            view()
+                .flex_1()
+                .child(nsh_base::button().child(text("Import custom shortener")).on_press(move || {
+                    show_editor.set(false);
+                    let mut item = CustomUploaderItem::new();
+                    item.name = "My Shortener".into();
+                    item.destination_type = CustomUploaderDestinationType::URLShortener;
+                    store.sxcu_import_pending.set(Some(crate::store::SxcuImportPending {
+                        path: std::path::PathBuf::from("short.sxcu"),
+                        item,
+                        label: "My Shortener".into(),
+                        destinations: Some("URL shortener".into()),
+                    }));
+                    store.confirm_import_custom_uploader(true);
+                }))
+                .child(text(move || {
+                    let sections = menu_sections(store);
+                    let shortener = sections
+                        .iter()
+                        .find(|s| s.kind == DestinationSectionKind::UrlShortener)
+                        .expect("URL shortener section");
+                    let tray = format!("{:?}", tray_destinations_menu(store));
+                    let custom_label = URL_SHORTENERS.describe("CustomURLShortener");
+                    let has_in_menu = shortener.items.iter().any(|item| item.value == "CustomURLShortener");
+                    let selected_in_menu = shortener
+                        .items
+                        .iter()
+                        .any(|item| item.value == "CustomURLShortener" && item.selected);
+                    let has_in_tray = tray.contains(custom_label);
+                    let active_header = tr(m::TaskSettingsForm_UpdateUploaderMenuNames_URL_shortener___0_)
+                        .replace("{0}", custom_label);
+                    let active_in_tray = tray.contains(&active_header);
+                    let dest = store.shortener_dest.get();
+                    if has_in_menu && selected_in_menu && active_in_tray && dest == "CustomURLShortener" {
+                        "custom shortener active in menu and tray"
+                    } else if has_in_menu && has_in_tray {
+                        "custom shortener listed in menu and tray"
+                    } else if !has_in_menu && !has_in_tray {
+                        "no custom shortener in menu or tray"
+                    } else {
+                        "custom shortener menu/tray mismatch"
+                    }
+                }))
+                .child(when(
+                    move || show_editor.get(),
+                    move || crate::custom_uploader_settings::custom_uploader_settings_view(store),
+                ))
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut config = nsh_engine::EngineConfig::new(nsh_engine::Root::of::<CustomShortenerProbe>());
+        config.viewport = nsh_core::geometry::Size::new(
+            nsh_core::geometry::Points(1200.0),
+            nsh_core::geometry::Points(800.0),
+        );
+        let mut app = nsh_testing::Headless::start(config).unwrap();
+        app.wait_for("no custom shortener in menu or tray").unwrap();
+
+        // Adding a custom shortener in Custom uploader settings updates menu and tray without restarting.
+        app.press(&format!("role:button[{}]", tr(m::CustomUploaderSettingsWindow_New))).unwrap();
+        app.press(&format!("role:switch[{}]", tr(m::CustomUploaderSettingsWindow_URLShortener))).unwrap();
+        app.wait_for("custom shortener listed in menu and tray").unwrap();
+
+        // Removing the last custom shortener clears it from menu and tray without restarting.
+        app.press(&format!("role:button[{}]", tr(m::CustomUploaderSettingsWindow_Remove))).unwrap();
+        app.wait_for("no custom shortener in menu or tray").unwrap();
+
+        // Importing a custom shortener with activation updates shortener_dest, menu, and tray immediately.
+        app.press("role:button[Import custom shortener]").unwrap();
+        app.wait_for("custom shortener active in menu and tray").unwrap();
+    }
+
+    #[test]
     fn tray_menu_matches_gpui_structure() {
         use std::sync::Mutex;
 

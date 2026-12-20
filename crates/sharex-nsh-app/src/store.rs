@@ -3388,7 +3388,7 @@ impl AppStore {
         let pending = self.sxcu_import_pending.get_untracked()?;
         self.sxcu_import_pending.set(None);
         let dest = pending.item.destination_type;
-        let mut uploaders = crate::store_settings::load_uploaders();
+        let mut uploaders = self.destination_uploaders();
         uploaders.custom_uploaders_list.push(pending.item);
         let index = uploaders.custom_uploaders_list.len() - 1;
         let idx = index as i32;
@@ -3396,18 +3396,23 @@ impl AppStore {
             use sharex_uploaders::custom::CustomUploaderDestinationType as D;
             if dest.contains(D::ImageUploader) {
                 uploaders.custom_image_uploader_selected = idx;
+                self.image_dest.set("CustomImageUploader".into());
             }
             if dest.contains(D::TextUploader) {
                 uploaders.custom_text_uploader_selected = idx;
+                self.text_dest.set("CustomTextUploader".into());
             }
             if dest.contains(D::FileUploader) {
                 uploaders.custom_file_uploader_selected = idx;
+                self.file_dest.set("CustomFileUploader".into());
             }
             if dest.contains(D::URLShortener) {
                 uploaders.custom_url_shortener_selected = idx;
+                self.shortener_dest.set("CustomURLShortener".into());
             }
             if dest.contains(D::URLSharingService) {
                 uploaders.custom_url_sharing_service_selected = idx;
+                self.sharing_dest.set("CustomURLSharingService".into());
             }
             crate::store_settings::update_app_config(move |cfg| {
                 if dest.contains(D::ImageUploader) {
@@ -3428,7 +3433,7 @@ impl AppStore {
                 }
             });
         }
-        crate::store_settings::save_uploaders(&uploaders);
+        self.save_destination_uploaders(uploaders);
         log::info!(
             "imported custom uploader #{index} (activate={activate}) from {}",
             pending.path.display()

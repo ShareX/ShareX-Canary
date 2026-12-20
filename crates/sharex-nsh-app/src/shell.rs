@@ -14,7 +14,7 @@ use sharex_core::{
 use sharex_icons::app as i;
 use sharex_l10n::{main as m, tr};
 use sharex_nsh_ui::{
-    ActionVariant, ShareXTheme, action_button, card, check_item, flyout_item, header_button,
+    ActionVariant, ShareXTheme, action_button, card, flyout_item, header_button,
     nav_item, nav_separator, section_heading, status_badge,
 };
 
@@ -476,7 +476,7 @@ fn flyout_drawer(store: AppStore) -> impl IntoElement {
         ))
         .child(when(
             move || store.active_flyout.get() == Some(FlyoutPanel::Destinations),
-            move || view().w(px(280.0)).flex_1().child(destinations_flyout(store)),
+            move || view().w(px(360.0)).min_w_0().flex_1().child(destinations_flyout(store)),
         ))
         .child(when(
             move || store.active_flyout.get() == Some(FlyoutPanel::Debug),
@@ -1328,21 +1328,130 @@ fn workflow_item(t: ShareXTheme, title: String, keys: Option<String>, on_press: 
     item
 }
 
+fn destination_header_item(
+    t: ShareXTheme,
+    label: String,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
+    let tooltip_label = label.clone();
+    nsh_base::button()
+        .on_press(on_press)
+        .w_full()
+        .min_w_0()
+        .h(px(30.0))
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .px_3()
+        .rounded(px(4.0))
+        .overflow_hidden()
+        .bg(Hsla::transparent_black())
+        .active(|s| s.opacity(0.78))
+        .tooltip(sharex_nsh_ui::styled_tooltip(t, tooltip_label))
+        .child(
+            view()
+                .flex_shrink_0()
+                .text_color(move || t.text_secondary())
+                .child(sharex_nsh_ui::icon(i::DESTINATIONS, 14.0)),
+        )
+        .child(
+            view()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .child(
+                    text(label)
+                        .w_full()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(13.0))
+                        .text_color(move || t.text()),
+                ),
+        )
+}
+
+fn destination_check_item(
+    t: ShareXTheme,
+    label: String,
+    checked: bool,
+    on_toggle: impl Fn() + 'static,
+) -> impl IntoElement {
+    let tooltip_label = label.clone();
+    nsh_base::button()
+        .on_press(on_toggle)
+        .w_full()
+        .min_w_0()
+        .h(px(30.0))
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .px_3()
+        .rounded(px(4.0))
+        .overflow_hidden()
+        .bg(move || {
+            if checked {
+                t.control_bg()
+            } else {
+                Hsla::transparent_black()
+            }
+        })
+        .active(|s| s.opacity(0.8))
+        .tooltip(sharex_nsh_ui::styled_tooltip(t, tooltip_label))
+        .child(
+            view()
+                .flex_shrink_0()
+                .size(px(15.0))
+                .rounded(px(3.0))
+                .border_1()
+                .border_color(move || if checked { t.accent() } else { t.control_border() })
+                .bg(move || if checked { t.accent() } else { Hsla::transparent_black() })
+                .items_center()
+                .justify_center()
+                .child(when(
+                    move || checked,
+                    move || {
+                        view()
+                            .text_color(move || t.accent_fg())
+                            .child(sharex_nsh_ui::icon(i::CHECK, 10.0))
+                    },
+                )),
+        )
+        .child(
+            view()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .child(
+                    text(label)
+                        .w_full()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(13.0))
+                        .text_color(move || t.text()),
+                ),
+        )
+}
+
 fn destinations_flyout(store: AppStore) -> impl IntoElement {
     let t = store.theme;
     view()
         .test_id("destinations-flyout")
+        .w_full()
+        .min_w_0()
         .flex_1()
         .gap_1()
         .child(section_heading(t, tr(m::MainMenuBuilder_Destinations)))
-        .child(scroll().flex_1().child(
-            view().gap_1()
+        .child(scroll().w_full().min_w_0().flex_1().child(
+            view()
+                .w_full()
+                .min_w_0()
+                .gap_1()
                 .child(dynamic(move || {
-                    let mut sections = view().gap_1();
+                    let mut sections = view().w_full().min_w_0().gap_1();
                     for section in menu_sections(store) {
                         let kind = section.kind;
                         sections = sections
-                            .child(flyout_item(t, section.header, i::DESTINATIONS, None, move || {
+                            .child(destination_header_item(t, section.header, move || {
                                 store.dest_section_open.update(|open| {
                                     *open = if *open == Some(kind) { None } else { Some(kind) };
                                 });
@@ -1350,7 +1459,7 @@ fn destinations_flyout(store: AppStore) -> impl IntoElement {
                             .child(when(
                                 move || store.dest_section_open.get() == Some(kind),
                                 move || {
-                                    let mut list = view().gap_1().pl_3();
+                                    let mut list = view().w_full().min_w_0().gap_1().pl_3();
                                     if section.items.is_empty() {
                                         return list.child(flyout_item(
                                             t,
@@ -1363,10 +1472,10 @@ fn destinations_flyout(store: AppStore) -> impl IntoElement {
                                     for item in &section.items {
                                         let value = item.value.clone();
                                         let selected = item.selected;
-                                        list = list.child(check_item(
+                                        list = list.child(destination_check_item(
                                             t,
                                             item.label.clone(),
-                                            move || selected,
+                                            selected,
                                             move || pick_menu_destination(store, kind, &value),
                                         ));
                                     }
