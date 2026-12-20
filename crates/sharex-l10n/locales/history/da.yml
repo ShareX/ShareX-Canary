@@ -44,6 +44,7 @@ history:
   HistoryWindows_Close: "Luk"
   HistoryWindows_Copy: "Kopiér"
   HistoryWindows_Date: "Dato"
+  HistoryWindows_Date_placeholder: "ÅÅÅÅ-MM-DD"
   HistoryWindows_Date_range: "Datointerval"
   HistoryWindows_Delete_file_and_history_item: "Fjern fil og historikelement..."
   HistoryWindows_Delete_from_history: "Fjern fra historikken..."

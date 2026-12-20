@@ -44,6 +44,7 @@ history:
   HistoryWindows_Close: "إغلاق"
   HistoryWindows_Copy: "نسخ"
   HistoryWindows_Date: "التاريخ"
+  HistoryWindows_Date_placeholder: "سنة-شهر-يوم"
   HistoryWindows_Date_range: "نطاق التاريخ"
   HistoryWindows_Delete_file_and_history_item: "حذف الملف وعنصر السجل..."
   HistoryWindows_Delete_from_history: "حذف من السجل..."

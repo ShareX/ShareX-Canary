@@ -17,12 +17,43 @@ pub fn screenshots_dir() -> PathBuf {
         .join(Local::now().format("%Y-%m").to_string())
 }
 
-/// Returns ShareX Canary's history SQLite path (`~/.local/share/sharex-canary/History.db`).
-pub fn history_db_path() -> PathBuf {
-    let base = dirs::data_local_dir()
+pub(crate) fn history_is_sandboxed() -> bool {
+    static SANDBOX: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *SANDBOX.get_or_init(|| {
+        let args: Vec<_> = std::env::args().skip(1).collect();
+        args_enable_sandbox(&args)
+    })
+}
+
+fn args_enable_sandbox(args: &[String]) -> bool {
+    args.iter()
+        .any(|arg| arg.trim_start_matches(['-', '/']).eq_ignore_ascii_case("sandbox"))
+        && sharex_core::paths::AppPaths::detect_startup(args)
+            .paths
+            .sandbox
+}
+
+fn history_db_path_for(args: &[String], data_local_dir: Option<PathBuf>) -> PathBuf {
+    if args_enable_sandbox(args) {
+        return std::env::temp_dir()
+            .join(format!("sharex-canary-sandbox-{}", std::process::id()))
+            .join("History.db");
+    }
+    let base = data_local_dir
         .or_else(dirs::home_dir)
         .unwrap_or_else(|| PathBuf::from("."));
     base.join("sharex-canary").join("History.db")
+}
+
+/// Uses a process-local path in sandbox so diagnostics and settings paths also stay isolated.
+/// Returns ShareX Canary's history SQLite path (`~/.local/share/sharex-canary/History.db`).
+pub fn history_db_path() -> PathBuf {
+    if history_is_sandboxed() {
+        return std::env::temp_dir()
+            .join(format!("sharex-canary-sandbox-{}", std::process::id()))
+            .join("History.db");
+    }
+    history_db_path_for(&[], dirs::data_local_dir())
 }
 
 pub fn query_history_at(
@@ -39,18 +70,6 @@ pub fn query_history_page(
     query: &HistoryPageQuery,
 ) -> Result<HistoryPage, (PathBuf, String)> {
     query_history_at(&path, query).map_err(|error| (path, error))
-}
-
-pub fn load_all_history_for_stats() -> Result<Vec<HistoryItem>> {
-    History::open(&history_db_path())?.load()
-}
-
-pub fn update_history_upload_result(item: &HistoryItem) -> Result<()> {
-    History::open(&history_db_path())?.update_upload_result(item)
-}
-
-pub fn restore_history_items(items: &[HistoryItem]) -> Result<Vec<HistoryItem>> {
-    History::open(&history_db_path())?.restore_items(items)
 }
 
 /// Captures the full virtual screen, including the cursor when `include_cursor` is true.
@@ -122,7 +141,7 @@ pub fn finalize_capture_in_dir(
 }
 
 pub fn append_history_item(path: &std::path::Path, file_name: &str) -> Option<HistoryItem> {
-    if crate::store_settings::headless() {
+    if crate::store_settings::headless() || history_is_sandboxed() {
         return None;
     }
     let mut item = HistoryItem {
@@ -143,14 +162,6 @@ pub fn append_history_item(path: &std::path::Path, file_name: &str) -> Option<Hi
     }
 }
 
-pub fn toggle_history_favorite(id: i64) -> Result<bool> {
-    History::open(&history_db_path())?.toggle_favorite(id)
-}
-
-pub fn edit_history_item(item: &HistoryItem) -> Result<()> {
-    History::open(&history_db_path())?.edit(item)
-}
-
 /// Decodes an image file at `path` into RGBA pixels with guessed format.
 pub fn load_rgba_image(path: &std::path::Path) -> Result<RgbaImage> {
     let reader = image::ImageReader::open(path)
@@ -160,28 +171,6 @@ pub fn load_rgba_image(path: &std::path::Path) -> Result<RgbaImage> {
         .decode()
         .with_context(|| format!("decoding {}", path.display()))?;
     Ok(dyn_img.into_rgba8())
-}
-
-/// Appends new imported items to `History.db`, returning them with assigned row IDs.
-pub fn append_history_items(items: &mut [HistoryItem]) -> Result<()> {
-    History::open(&history_db_path())?.append(items)
-}
-
-/// Deletes `ids` from `History.db` (and optionally removes their files on disk).
-pub fn take_history_items(ids: &[i64]) -> Result<Vec<HistoryItem>> {
-    History::open(&history_db_path())?.take_items(ids)
-}
-
-pub fn delete_history_items_with_files(ids: &[i64], delete_files: bool) -> Result<()> {
-    let mut history = History::open(&history_db_path())?;
-    if delete_files {
-        for id in ids {
-            history.delete_entry_and_file(*id)?;
-        }
-        Ok(())
-    } else {
-        history.delete(ids)
-    }
 }
 
 #[cfg(test)]
@@ -208,5 +197,22 @@ mod tests {
         assert!(body.contains(&err));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sandbox_flag_isolates_history_db_path_from_live_data_dir() {
+        let live_local = PathBuf::from("/tmp/sharex-live-data-dir-test");
+        let normal = history_db_path_for(&[], Some(live_local.clone()));
+        assert_eq!(normal, live_local.join("sharex-canary").join("History.db"));
+
+        let sandboxed = history_db_path_for(&["-sandbox".to_owned()], Some(live_local.clone()));
+        assert_ne!(sandboxed, normal);
+        assert!(sandboxed.starts_with(std::env::temp_dir()));
+        assert!(
+            sandboxed
+                .to_string_lossy()
+                .contains("sharex-canary-sandbox-")
+        );
+        assert!(sandboxed.ends_with("History.db"));
     }
 }

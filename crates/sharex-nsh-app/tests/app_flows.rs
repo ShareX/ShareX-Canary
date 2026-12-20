@@ -12,8 +12,11 @@ fn start() -> Headless {
 
 #[test]
 fn captures_fullscreen_from_start_screen_and_populates_task_list() {
+    use sharex_l10n::{helpers as hl, tr};
+
     let mut app = start();
-    app.press("role:button[Capture Fullscreen (Shift+Print)]").unwrap();
+    app.press(&format!("role:button[{}]", tr(hl::HotkeyType_PrintScreen)))
+        .unwrap();
     app.wait_for("Fullscreen Capture #1").unwrap();
 }
 
@@ -955,12 +958,16 @@ fn main_window_task_bar_columns_views_filters_and_header_controls() {
     app.wait_for(tr(m::MainWindow_Restore)).unwrap();
 
     // Capture populates task area (defaults to Thumbnail view); switch to List view to verify columns.
-    app.press("role:button[Capture Fullscreen (Shift+Print)]").unwrap();
+    app.press(&format!(
+        "role:button[{}]",
+        tr(sharex_l10n::helpers::HotkeyType_PrintScreen)
+    ))
+    .unwrap();
     app.wait_for("Fullscreen Capture #1").unwrap();
     app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_ListView))).unwrap();
     app.wait_for(tr(m::TaskListView_Filename)).unwrap();
     app.wait_for(tr(m::TaskListView_Status)).unwrap();
-    app.wait_for(tr(m::TaskListView_Progress)).unwrap();
+    app.wait_for(tr(sharex_l10n::history::HistoryWindows_Date)).unwrap();
     app.wait_for(tr(m::TaskListView_URL)).unwrap();
 
     // Filter to Videos hides the image capture and shows No matching tasks; All brings it back.
@@ -1416,7 +1423,11 @@ fn unified_history_view_modes_preserve_a_live_capture() {
     use sharex_l10n::{history as h, main as m, tr};
 
     let mut app = start_wide();
-    app.press("role:button[Capture Fullscreen (Shift+Print)]").unwrap();
+    app.press(&format!(
+        "role:button[{}]",
+        tr(sharex_l10n::helpers::HotkeyType_PrintScreen)
+    ))
+    .unwrap();
     app.wait_for("Fullscreen Capture #1").unwrap();
 
     for mode in [m::ApplicationSettingsWindow_ThumbnailView, m::MainWindow_GridWithPreview, m::ApplicationSettingsWindow_ListView] {

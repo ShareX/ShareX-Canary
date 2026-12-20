@@ -44,6 +44,7 @@ history:
   HistoryWindows_Close: "Bezárás"
   HistoryWindows_Copy: "Másolás"
   HistoryWindows_Date: "Dátum"
+  HistoryWindows_Date_placeholder: "ÉÉÉÉ-HH-NN"
   HistoryWindows_Date_range: "Dátumtartomány"
   HistoryWindows_Delete_file_and_history_item: "Fájl és előzményelem törlése..."
   HistoryWindows_Delete_from_history: "Törlés az előzményekből..."

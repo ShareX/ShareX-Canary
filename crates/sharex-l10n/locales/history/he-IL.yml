@@ -44,6 +44,7 @@ history:
   HistoryWindows_Close: "סגירה"
   HistoryWindows_Copy: "העתק"
   HistoryWindows_Date: "תאריך"
+  HistoryWindows_Date_placeholder: "שנה-חודש-יום"
   HistoryWindows_Date_range: "טווח תאריכים"
   HistoryWindows_Delete_file_and_history_item: "מחיקת הקובץ ופריט ההיסטוריה..."
   HistoryWindows_Delete_from_history: "מחיקה מההיסטוריה..."

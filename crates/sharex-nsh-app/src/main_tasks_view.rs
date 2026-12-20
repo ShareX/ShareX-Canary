@@ -519,11 +519,7 @@ pub fn task_bar(store: AppStore) -> impl IntoElement {
     )
 }
 
-/// Full Tasks workspace: TaskBar + HotkeyPanel (when empty) or List/Thumbnail view + Context menu + Drop overlay.
-pub fn tasks_workspace(store: AppStore) -> impl IntoElement {
-    let t = store.theme;
-    let modal = signal(None);
-    let filtered = computed(move || {
+pub(crate) fn visible_entries(store: AppStore) -> Vec<CaptureEntry> {
         let query = store.task_search_query.get();
         let filter = store.task_filter.get();
         let uploaded = store.uploaded_only.get();
@@ -538,14 +534,16 @@ pub fn tasks_workspace(store: AppStore) -> impl IntoElement {
                 .filter(|entry| {
                     let history_id = store.history_row_id(entry.id);
                     let item = history_id.and_then(|id| by_id.get(&id).copied());
-                    if entry.id >= crate::store::HISTORY_ID_BIT {
-                        return true; // The SQL results already match the full query.
-                    }
-                    if history_id.is_some()
-                        && store.history_query_is_active()
-                        && !super::main_task_menu::is_working_status(entry.task_status)
-                    {
-                        return item.is_some();
+                    if store.history_db_enabled() {
+                        if entry.id >= crate::store::HISTORY_ID_BIT {
+                            return store.history_results_current();
+                        }
+                        if history_id.is_some()
+                            && store.history_query_is_active()
+                            && !super::main_task_menu::is_working_status(entry.task_status)
+                        {
+                            return store.history_results_current() && item.is_some();
+                        }
                     }
                     let matches = query.trim().is_empty()
                         || [
@@ -583,7 +581,13 @@ pub fn tasks_workspace(store: AppStore) -> impl IntoElement {
                 .cloned()
                 .collect::<Vec<_>>()
         })
-    });
+}
+
+/// Full Tasks workspace: TaskBar + HotkeyPanel (when empty) or List/Thumbnail view + Context menu + Drop overlay.
+pub fn tasks_workspace(store: AppStore) -> impl IntoElement {
+    let t = store.theme;
+    let modal = signal(None);
+    let filtered = computed(move || visible_entries(store));
 
     view()
         .relative()
@@ -721,10 +725,8 @@ fn entry_file_missing(store: AppStore, entry: &CaptureEntry) -> bool {
 }
 
 fn selected_entry(store: AppStore) -> Option<CaptureEntry> {
-    let id = store.selected_task_ids.with(|ids| ids.first().copied())?;
-    store
-        .entries
-        .with(|entries| entries.iter().find(|entry| entry.id == id).cloned())
+    let ids = store.selected_task_ids.get();
+    visible_entries(store).into_iter().find(|entry| ids.contains(&entry.id))
 }
 
 fn run_preview_action(store: AppStore, command: main_task_menu::Command, entry: CaptureEntry) {
@@ -743,7 +745,16 @@ fn preview_panel(
     let t = store.theme;
     let content = card(t).p_3().gap_2().child(dynamic(move || {
         let Some(entry) = selected_entry(store) else {
-            return text(tr(h::HistoryWindows_Select_an_item_to_preview)).into_element();
+            return view()
+                .flex_1()
+                .w_full()
+                .items_center()
+                .justify_center()
+                .child(
+                    text(tr(h::HistoryWindows_Select_an_item_to_preview))
+                        .text_color(move || t.text_secondary()),
+                )
+                .into_element();
         };
         let image = history_image(store, &entry, None);
         let missing = matches!(image, Thumb::Missing);
@@ -757,9 +768,14 @@ fn preview_panel(
             Thumb::Unavailable => text(tr(h::HistoryWindows_No_image_preview)).into_element(),
         };
         let actions = view().flex_row().flex_wrap().gap_1();
-        let mut panel = view().gap_2().child(text(entry_title(&entry))).child(body);
+        let mut panel = view()
+            .w_full()
+            .min_w_0()
+            .gap_2()
+            .child(text(entry_title(&entry)).truncate())
+            .child(view().w_full().items_center().justify_center().child(body));
         if let Some(url) = entry_result_url(&entry) {
-            panel = panel.child(text(url.to_owned()).text_size(px(11.0)));
+            panel = panel.child(text(url.to_owned()).truncate().text_size(px(11.0)));
         }
         if store.history_row_id(entry.id).is_none() {
             panel = panel.child(text(tr(m::MainWindow_SessionOnly)).text_size(px(11.0)));
@@ -982,11 +998,15 @@ fn history_controls(
 
 fn advanced_history_controls(store: AppStore) -> impl IntoElement {
     let t = store.theme;
+    let chrome = move |width| {
+        input().w(px(width)).h(px(28.0)).px_2().rounded(px(4.0))
+            .bg(move || t.bg_panel()).border_1().border_color(move || t.control_border())
+            .text_color(move || t.text())
+    };
     let field = move |label,
                       get: fn(&sharex_history::AdvancedHistoryQuery) -> &String,
                       set: fn(&mut sharex_history::AdvancedHistoryQuery, String)| {
-        input()
-            .w(px(110.0))
+        chrome(110.0)
             .placeholder(label)
             .value(move || store.advanced_filters.with(|query| get(query).clone()))
             .on_change(move |value: &str| {
@@ -1001,9 +1021,8 @@ fn advanced_history_controls(store: AppStore) -> impl IntoElement {
             filters.from_date
         };
         let value = signal(initial.map(|date| date.to_string()).unwrap_or_default());
-        input()
-            .w(px(114.0))
-            .placeholder("YYYY-MM-DD")
+        chrome(114.0)
+            .placeholder(tr(h::HistoryWindows_Date_placeholder))
             .value(move || value.get())
             .on_change(move |input: &str| {
                 value.set(input.to_owned());
@@ -1134,46 +1153,30 @@ fn history_modals(store: AppStore, modal: Signal<Option<HistoryModal>>) -> impl 
             modal,
             image_history,
             move |folder, images_only, skip_duplicates| {
-                let headless = crate::store_settings::headless();
-                let known = if headless {
-                    store.history_items.get_untracked()
-                } else {
-                    Vec::new()
-                };
-                spawn(async move {
-                    let result = blocking(move || {
-                        let existing = if skip_duplicates && !headless {
-                            crate::capture_service::load_all_history_for_stats()
-                                .map_err(|error| error.to_string())?
-                        } else {
-                            known
-                        };
-                        dialogs::import_folder(&folder, images_only, skip_duplicates, &existing)
-                    })
-                    .await;
+                modal.update(|current| {
+                    if let Some(HistoryModal::Import {
+                        importing, status, ..
+                    }) = current
+                    {
+                        *importing = true;
+                        status.clear();
+                    }
+                });
+                store.import_history_folder(folder, images_only, skip_duplicates, move |result| {
                     let status = match result {
-                        Ok(Ok(items)) => {
-                            let count = items.len();
-                            store.import_history(items);
-                            sharex_nsh_history::format_count(
-                                tr(h::HistoryWindow_SuccessfullyImportedFilesFormat),
-                                count,
-                            )
-                        }
-                        Ok(Err(error)) => error,
-                        Err(error) => error.to_string(),
+                        Ok(count) => sharex_nsh_history::format_count(
+                            tr(h::HistoryWindow_SuccessfullyImportedFilesFormat), count,
+                        ),
+                        Err(error) => error,
                     };
-                    modal.update(|current| {
-                        if let Some(HistoryModal::Import {
-                            importing,
-                            status: message,
-                            ..
-                        }) = current
-                        {
-                            *importing = false;
-                            *message = status;
-                        }
-                    });
+                    if matches!(modal.try_get(), Some(Some(HistoryModal::Import { .. }))) {
+                        modal.update(|current| {
+                            if let Some(HistoryModal::Import { importing, status: message, .. }) = current {
+                                *importing = false;
+                                *message = status;
+                            }
+                        });
+                    }
                 });
             },
             move |remember_search, remember_window, below| {
@@ -1241,8 +1244,7 @@ fn history_modals(store: AppStore, modal: Signal<Option<HistoryModal>>) -> impl 
                     {
                         return;
                     }
-                    spawn(async move {
-                        let result = blocking(move || {
+                    store.edit_history(move || {
                             let old = PathBuf::from(&item.file_path);
                             let name = old.extension().map_or(name.clone(), |extension| {
                                 format!("{name}.{}", extension.to_string_lossy())
@@ -1257,20 +1259,17 @@ fn history_modals(store: AppStore, modal: Signal<Option<HistoryModal>>) -> impl 
                                 .to_string_lossy()
                                 .into_owned();
                             item.file_path = new.to_string_lossy().into_owned();
-                            Ok::<_, std::io::Error>(item)
-                        })
-                        .await;
-                        match result {
-                            Ok(Ok(item)) => {
-                                store.update_history_item(item);
-                                modal.set(None);
+                        Ok(item)
+                    }, move |result| match result {
+                        Ok(()) => { modal.try_set(None); }
+                        Err(error) => {
+                            if matches!(modal.try_get(), Some(Some(HistoryModal::Prompt { .. }))) {
+                                modal.update(|current| {
+                                    if let Some(HistoryModal::Prompt { error: message, .. }) = current {
+                                        *message = Some(error);
+                                    }
+                                });
                             }
-                            Ok(Err(error)) => modal.update(|current| {
-                                if let Some(HistoryModal::Prompt { error: message, .. }) = current {
-                                    *message = Some(error.to_string());
-                                }
-                            }),
-                            Err(error) => log::warn!("history rename worker failed: {error}"),
                         }
                     });
                 }
@@ -1398,13 +1397,13 @@ fn empty_hotkey_panel(store: AppStore) -> impl IntoElement {
                 .gap_3()
                 .child(action_button(
                     t,
-                    "Capture Region (Print)",
+                    tr(sharex_l10n::helpers::HotkeyType_RectangleRegion),
                     ActionVariant::Primary,
                     move || store.open_region_capture(),
                 ))
                 .child(action_button(
                     t,
-                    "Capture Fullscreen (Shift+Print)",
+                    tr(sharex_l10n::helpers::HotkeyType_PrintScreen),
                     ActionVariant::Secondary,
                     move || store.trigger_fullscreen_capture(),
                 )),
@@ -1419,21 +1418,23 @@ fn list_with_preview(
     let t = store.theme;
     let show_preview = move || store.image_preview_visibility.get() != ImagePreviewVisibility::Hide;
 
+    let transfers = computed(move || filtered.with(|rows| rows.iter().any(|e| is_working_status(e.task_status))));
     let list_card = move || {
         card(t)
             .flex_1()
+            .min_w_0()
             .p_0()
             .gap_0()
             .child(when(
                 move || store.show_columns.get(),
-                move || list_header(store),
+                move || list_header(store, transfers),
             ))
             .child(
                 list(
                     move || filtered.with(Vec::len),
                     move |at: Position| {
                         let entry = computed(move || filtered.with(|v| v.get(at.index()).cloned()));
-                        task_row_view(store, entry, filtered, modal)
+                        task_row_view(store, entry, filtered, modal, transfers)
                     },
                 )
                 .key_at(move |index| {
@@ -1475,46 +1476,25 @@ fn list_with_preview(
         ))
 }
 
-fn list_header(store: AppStore) -> View {
+fn list_header(store: AppStore, transfers: Memo<bool>) -> impl IntoElement {
     let t = store.theme;
-    let widths = move || ColumnLayout::load(&store.task_list_column_widths.get());
-    let titles = [
-        m::TaskListView_Filename,
-        m::TaskListView_Status,
-        m::TaskListView_Progress,
-        m::TaskListView_Speed,
-        m::TaskListView_Elapsed,
-        m::TaskListView_Remaining,
-    ];
-    let mut row = view()
-        .h(px(28.0))
-        .flex_row()
-        .items_center()
-        .bg(move || t.bg_toolbar())
-        .border_b_1()
-        .border_color(move || t.separator())
-        .child(view().w(px(STATUS_ICON_WIDTH)));
-    for (col, key) in titles.into_iter().enumerate() {
-        row = row.child(
-            view()
-                .w(move || px(widths().width(col)))
-                .px_1()
-                .child(
-                    text(tr(key))
-                        .text_size(px(12.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || t.text_secondary()),
-                ),
-        );
-    }
-    row.child(
-        view().flex_1().px_1().child(
-            text(tr(m::TaskListView_URL))
-                .text_size(px(12.0))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(move || t.text_secondary()),
-        ),
-    )
+    dynamic(move || {
+        let header = |label: &'static str| text(label).px_1().truncate()
+            .text_size(px(12.0)).font_weight(FontWeight::SEMIBOLD)
+            .text_color(move || t.text_secondary());
+        let mut row = view().h(px(28.0)).flex_row().items_center().overflow_hidden()
+            .bg(move || t.bg_toolbar()).border_b_1().border_color(move || t.separator())
+            .child(view().flex_none().w(px(STATUS_ICON_WIDTH)))
+            .child(header(tr(m::TaskListView_Filename)).flex_1().min_w_0())
+            .child(header(tr(m::TaskListView_Status)).w(px(82.0)).flex_none())
+            .child(header(tr(h::HistoryWindows_Date)).w(px(128.0)).flex_none());
+        if transfers.get() {
+            for key in [m::TaskListView_Progress, m::TaskListView_Speed, m::TaskListView_Elapsed, m::TaskListView_Remaining] {
+                row = row.child(header(tr(key)).w(px(65.0)).flex_none());
+            }
+        }
+        row.child(header(tr(m::TaskListView_URL)).flex_1().min_w_0())
+    })
 }
 
 fn task_row_view(
@@ -1522,9 +1502,9 @@ fn task_row_view(
     entry: Memo<Option<CaptureEntry>>,
     filtered: Memo<Vec<CaptureEntry>>,
     modal: Signal<Option<HistoryModal>>,
+    transfers: Memo<bool>,
 ) -> impl IntoElement {
     let t = store.theme;
-    let widths = move || ColumnLayout::load(&store.task_list_column_widths.get());
     let cells = computed(move || {
         let bin = store.binary_units.get();
         entry.get().map(|e| {
@@ -1541,6 +1521,7 @@ fn task_row_view(
     view()
         .w_full()
         .h(px(26.0))
+        .overflow_hidden()
         .flex_row()
         .items_center()
         .border_b_1()
@@ -1582,7 +1563,7 @@ fn task_row_view(
         })
         .child(
             view()
-                .w(px(STATUS_ICON_WIDTH))
+                .w(px(STATUS_ICON_WIDTH)).flex_none()
                 .items_center()
                 .justify_center()
                 .text_color(move || {
@@ -1597,13 +1578,15 @@ fn task_row_view(
                         t.text_secondary()
                     }
                 })
-                .child(sharex_nsh_ui::icon(
-                    cells
-                        .get()
-                        .map(|(_, c)| c.status_icon)
-                        .unwrap_or(i::CIRCLE_CHECK),
-                    13.0,
-                )),
+                .child(dynamic(move || {
+                    sharex_nsh_ui::icon(
+                        cells
+                            .get()
+                            .map(|(_, c)| c.status_icon)
+                            .unwrap_or(i::CIRCLE_CHECK),
+                        13.0,
+                    )
+                })),
         )
         .child(list_cell(
             t,
@@ -1620,45 +1603,30 @@ fn task_row_view(
                     })
                     .unwrap_or_default()
             },
-            Some(move || widths().width(0)),
+            None::<fn() -> f32>,
             selected,
             true,
         ))
         .child(list_cell(
             t,
             move || cells.get().map(|(_, c)| c.status).unwrap_or_default(),
-            Some(move || widths().width(1)),
+            Some(|| 82.0),
             selected,
             false,
         ))
-        .child(list_cell(
-            t,
-            move || cells.get().map(|(_, c)| c.progress).unwrap_or_default(),
-            Some(move || widths().width(2)),
-            selected,
-            false,
-        ))
-        .child(list_cell(
-            t,
-            move || cells.get().map(|(_, c)| c.speed).unwrap_or_default(),
-            Some(move || widths().width(3)),
-            selected,
-            false,
-        ))
-        .child(list_cell(
-            t,
-            move || cells.get().map(|(_, c)| c.elapsed).unwrap_or_default(),
-            Some(move || widths().width(4)),
-            selected,
-            false,
-        ))
-        .child(list_cell(
-            t,
-            move || cells.get().map(|(_, c)| c.remaining).unwrap_or_default(),
-            Some(move || widths().width(5)),
-            selected,
-            false,
-        ))
+        .child(list_cell(t, move || entry.with(|entry| entry.as_ref()
+            .map(|e| e.started.format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default()),
+            Some(|| 128.0), selected, false))
+        .child(when(move || transfers.get(), move || {
+            let value = move |pick: fn(RowCells) -> String| cells.get()
+                .filter(|(entry, _)| entry.task_status != TaskStatus::History)
+                .map(|(_, cells)| pick(cells)).unwrap_or_default();
+            view().flex_none().flex_row()
+                .child(list_cell(t, move || value(|c| c.progress), Some(|| 65.0), selected, false))
+                .child(list_cell(t, move || value(|c| c.speed), Some(|| 65.0), selected, false))
+                .child(list_cell(t, move || value(|c| c.elapsed), Some(|| 65.0), selected, false))
+                .child(list_cell(t, move || value(|c| c.remaining), Some(|| 65.0), selected, false))
+        }))
         .child(list_cell(
             t,
             move || cells.get().map(|(_, c)| c.url).unwrap_or_default(),
@@ -1675,8 +1643,8 @@ fn list_cell(
     selected: impl Fn() -> bool + Copy + 'static,
     primary: bool,
 ) -> View {
-    let base = view().px_1().child(
-        text(value)
+    let base = view().min_w_0().overflow_hidden().px_1().child(
+        text(value).w_full().min_w_0().truncate()
             .text_size(px(12.0))
             .text_color(move || {
                 if selected() {
@@ -1689,7 +1657,7 @@ fn list_cell(
             }),
     );
     match width {
-        Some(w) => base.w(move || px(w())),
+        Some(w) => base.w(move || px(w())).flex_none(),
         None => base.flex_1(),
     }
 }
@@ -1716,25 +1684,18 @@ fn thumbnail_grid(
             list(
                 move || filtered.with(Vec::len),
                 move |at: Position| {
-                    let Some(initial) =
-                        filtered.with_untracked(|entries| entries.get(at.index()).cloned())
-                    else {
-                        return view().into_element();
-                    };
-                    let id = initial.id;
-                    let item = computed(move || {
-                        filtered.with(|entries| {
-                            entries
-                                .get(at.index())
-                                .filter(|entry| entry.id == id)
-                                .cloned()
-                                .unwrap_or_else(|| initial.clone())
-                        })
-                    });
-                    thumbnail_card(store, item, filtered, store.theme, modal).into_element()
+                    let entry = computed(move || filtered.with(|entries| entries.get(at.index()).cloned()));
+                    let id = computed(move || entry.with(|entry| entry.as_ref().map(|entry| entry.id)));
+                    dynamic(move || {
+                        let Some(current) = id.get() else {
+                            return view().into_element();
+                        };
+                        let item = computed(move || entry.with(|entry| entry.as_ref()
+                            .filter(|entry| entry.id == current).cloned()));
+                        thumbnail_card(store, item, current, filtered, store.theme, modal).into_element()
+                    })
                 },
             )
-            .key_at(move |index| filtered.with(|entries| entries.get(index).map(|entry| entry.id)))
             .columns(move || columns.get())
             .row_gap(px(10.0))
             .column_gap(px(10.0))
@@ -1747,7 +1708,8 @@ fn thumbnail_grid(
 
 fn thumbnail_card(
     store: AppStore,
-    item: Memo<CaptureEntry>,
+    item: Memo<Option<CaptureEntry>>,
+    id: u64,
     filtered: Memo<Vec<CaptureEntry>>,
     t: ShareXTheme,
     modal: Signal<Option<HistoryModal>>,
@@ -1755,69 +1717,78 @@ fn thumbnail_card(
     let sz = store.thumbnail_size.get_untracked();
     let card_w = (sz.width.max(96) as f32).min(300.0);
     let card_h = (sz.height.max(72) as f32).min(240.0);
-    let id = item.with_untracked(|e| e.id);
     let selected = move || store.is_task_selected(id);
     let title_top = move || store.thumbnail_title_location.get() == ThumbnailTitleLocation::Top;
 
-    let thumb_src = computed(move || {
-        let entry = item.get();
-        match history_image(store, &entry, Some((card_w as u32, card_h as u32))) {
-            Thumb::Ready { src, .. } => Some(src),
-            _ => None,
-        }
+    let thumb = move || item.with(|entry| {
+        entry.as_ref().map_or(Thumb::Unavailable, |entry| {
+            history_image(store, entry, Some((card_w as u32, card_h as u32)))
+        })
     });
-
     let title_bar = move || {
-        view().w_full().px_1().child(
-            text(move || {
-                let entry = item.get();
-                let name = entry_title(&entry);
-                if matches!(
-                    history_image(store, &entry, Some((card_w as u32, card_h as u32))),
-                    Thumb::Missing
-                ) {
-                    format!("{name} · {}", tr(m::MainWindow_MissingFile))
-                } else {
-                    name
-                }
-            })
-            .text_size(px(12.0))
-            .text_color(move || if selected() { t.accent_fg() } else { t.text() }),
-        )
+        view()
+            .w_full()
+            .min_w_0()
+            .h(px(20.0))
+            .overflow_hidden()
+            .flex_row()
+            .items_center()
+            .gap_1()
+            .px_1()
+            .child(
+                text(move || item.with(|entry| entry.as_ref().map(entry_title).unwrap_or_default()))
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(12.0))
+                    .text_color(move || t.text()),
+            )
+            .child(when(move || matches!(thumb(), Thumb::Missing), move || {
+                view()
+                    .flex_none()
+                    .max_w(px(card_w * 0.48))
+                    .px_1()
+                    .py(px(1.0))
+                    .rounded(px(3.0))
+                    .bg(move || t.bg_toolbar())
+                    .border_1()
+                    .border_color(move || t.border())
+                    .overflow_hidden()
+                    .child(
+                        text(tr(m::MainWindow_MissingFile))
+                            .truncate()
+                            .text_size(px(10.0))
+                            .text_color(move || t.text_secondary()),
+                    )
+            }))
     };
-
     let image_box = view()
         .w(px(card_w))
         .h(px(card_h))
+        .self_center()
+        .overflow_hidden()
         .rounded(px(4.0))
         .bg(move || t.bg_main())
         .items_center()
         .justify_center()
         .relative()
-        .child(when(
-            move || thumb_src.with(Option::is_some),
-            move || {
-                let src = thumb_src.get().unwrap();
-                nsh_image(src).max_w(px(card_w)).max_h(px(card_h))
-            },
-        ))
-        .child(when(
-            move || thumb_src.with(Option::is_none),
-            move || {
-                view()
-                    .text_color(move || t.text_secondary())
-                    .child(sharex_nsh_ui::icon(placeholder_icon(&item.get()), 36.0))
-            },
-        ))
+        .child(dynamic(move || match thumb() {
+            Thumb::Ready { src, width, height } => {
+                let scale = (card_w / width.max(1) as f32).min(card_h / height.max(1) as f32).min(1.0);
+                nsh_image(src).w(px(width as f32 * scale)).h(px(height as f32 * scale)).into_element()
+            }
+            _ => view().text_color(move || t.text_secondary())
+                .child(sharex_nsh_ui::icon(item.with(|entry| entry.as_ref().map(placeholder_icon)).unwrap_or(i::HISTORY), 36.0))
+                .into_element(),
+        }))
         .child(when(
             move || {
-                let e = item.get();
-                is_working_status(e.task_status) && e.progress.is_some()
+                item.with(|entry| entry.as_ref().is_some_and(|e| is_working_status(e.task_status) && e.progress.is_some()))
             },
             move || {
                 let pct = item
                     .get()
-                    .progress
+                    .and_then(|entry| entry.progress)
                     .map(|p| (p.percentage() / 100.0).clamp(0.0, 1.0) as f32)
                     .unwrap_or(0.0);
                 view()
@@ -1836,13 +1807,16 @@ fn thumbnail_card(
         ));
 
     view()
+        .w_full()
+        .min_w_0()
+        .overflow_hidden()
         .p_2()
         .gap_1()
         .rounded(px(6.0))
         .border_1()
         .bg(move || {
             if selected() {
-                t.accent()
+                Hsla { a: 0.15, ..t.accent() }
             } else {
                 t.control_bg()
             }
@@ -1897,8 +1871,9 @@ fn thumbnail_card(
             let ctrl = e.modifiers.ctrl || e.modifiers.cmd;
             store.select_task_with_modifiers(id, &ids, ctrl, e.modifiers.shift);
             if !ctrl && !e.modifiers.shift && e.clicks >= 2 {
-                let entry = item.get();
-                run_thumbnail_click(store, entry);
+                if let Some(entry) = item.get() {
+                    run_thumbnail_click(store, entry);
+                }
             }
         })
         .on_context_menu(move |e: &ContextMenuEvent| {

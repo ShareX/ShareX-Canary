@@ -4,7 +4,7 @@
 
 use nsh_core::{
     element::desktop::MenuItem,
-    prelude::{blocking, spawn},
+    prelude::blocking,
 };
 use sharex_core::{
     TaskStatus, TaskViewMode,
@@ -1257,9 +1257,14 @@ pub fn run_command(
             store.open_editor_beautifier(path);
         }
         Command::DeleteItem => {
-            store.remove_tasks(&ids);
+            if !ids.is_empty() {
+                store.remove_tasks(&ids);
+            }
         }
         Command::DeleteFile => {
+            if ids.is_empty() {
+                return;
+            }
             let app_cfg = crate::store_settings::load_app_config();
             if app_cfg.show_file_delete_confirmation
                 && !crate::store_settings::headless()
@@ -1538,7 +1543,7 @@ pub fn execute_delete_files(store: AppStore, ids: &[u64]) {
         }
         (removed, failed)
     });
-    spawn(async move {
+    store.spawn_history(async move {
         if let Ok((removed, failed)) = job.await {
             store.forget_trashed_tasks(&removed);
             if !failed.is_empty() {

@@ -44,6 +44,7 @@ history:
   HistoryWindows_Close: "ปิด"
   HistoryWindows_Copy: "คัดลอก"
   HistoryWindows_Date: "วันที่"
+  HistoryWindows_Date_placeholder: "ปปปป-ดด-วว"
   HistoryWindows_Date_range: "วันที่ ช่วง"
   HistoryWindows_Delete_file_and_history_item: "ลบไฟล์และรายการประวัติ..."
   HistoryWindows_Delete_from_history: "ลบ จาก ประวัติ..."

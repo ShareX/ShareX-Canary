@@ -274,6 +274,9 @@ pub struct AppStore {
     pub thumbs: Stored<ThumbService>,
     history_timeline: Stored<RefCell<UnifiedTimeline>>,
     history_query_gen: Signal<u64>,
+    history_applied_query: Signal<HistoryPageQuery>,
+    history_requested_query: Signal<HistoryPageQuery>,
+    history_owner: Owner,
     history_db_enabled: bool,
     history_path: Stored<PathBuf>,
     history_links: Stored<RefCell<std::collections::HashMap<u64, i64>>>,
@@ -378,8 +381,23 @@ pub struct AppStore {
     pub screen_record_backend: Stored<RefCell<Option<Box<dyn sharex_record::RecorderBackend>>>>,
 }
 
+struct HistoryMutation(Signal<bool>);
+
+impl Drop for HistoryMutation {
+    fn drop(&mut self) {
+        self.0.try_set(false);
+    }
+}
+
+fn history_worker_result<T, E: std::fmt::Display>(
+    result: Result<Result<T, E>, impl std::fmt::Display>,
+) -> Result<T, String> {
+    result.map_err(|error| error.to_string())?.map_err(|error| error.to_string())
+}
+
 impl AppStore {
     pub fn with_history(load_db: bool) -> Self {
+        let load_db = load_db && !capture_service::history_is_sandboxed();
         let mut initial = Vec::new();
         let mut next = 1u64;
         let (app_cfg, hk_cfg) = if load_db {
@@ -437,6 +455,9 @@ impl AppStore {
             thumbs: stored(ThumbService::default()),
             history_timeline: stored(RefCell::new(UnifiedTimeline::default())),
             history_query_gen: signal(0),
+            history_applied_query: signal(HistoryPageQuery::default()),
+            history_requested_query: signal(HistoryPageQuery::default()),
+            history_owner: Owner::current(),
             history_db_enabled: load_db,
             history_path: stored(capture_service::history_db_path()),
             history_links: stored(RefCell::new(Default::default())),
@@ -1155,11 +1176,10 @@ impl AppStore {
 
     pub fn selected_entries(&self) -> Vec<CaptureEntry> {
         let sel = self.selected_task_ids.get_untracked();
-        self.entries.with_untracked(|list| {
-            sel.iter()
-                .filter_map(|id| list.iter().find(|e| e.id == *id).cloned())
-                .collect()
-        })
+        crate::main_tasks_view::visible_entries(*self)
+            .into_iter()
+            .filter(|entry| sel.contains(&entry.id))
+            .collect()
     }
 
     pub fn stop_tasks(&self, ids: &[u64]) {
@@ -3762,18 +3782,41 @@ impl AppStore {
 
     fn history_query(&self, offset: usize) -> HistoryPageQuery {
         HistoryPageQuery {
-            search: self.task_search_query.get_untracked(),
-            media: match self.task_filter.get_untracked() {
+            search: self.task_search_query.get(),
+            media: match self.task_filter.get() {
                 TaskFilter::All => MediaFilter::All,
                 TaskFilter::Images => MediaFilter::Images,
                 TaskFilter::Videos => MediaFilter::VideosAndGifs,
             },
-            uploaded_only: self.uploaded_only.get_untracked(),
-            favorites_only: self.favorites_only.get_untracked(),
-            advanced: self.advanced_filters.get_untracked(),
+            uploaded_only: self.uploaded_only.get(),
+            favorites_only: self.favorites_only.get(),
+            advanced: self.advanced_filters.get(),
             offset,
             ..Default::default()
         }
+    }
+
+    pub(crate) fn history_db_enabled(&self) -> bool {
+        self.history_db_enabled
+    }
+
+    fn history_db_file(&self) -> PathBuf {
+        self.history_path.with(|path| path.clone())
+    }
+
+    pub(crate) fn history_results_current(&self) -> bool {
+        !self.history_db_enabled || self.history_applied_query.get() == self.history_query(0)
+    }
+
+    pub(crate) fn spawn_history(&self, future: impl std::future::Future<Output = ()> + 'static) {
+        self.history_owner.run(|| spawn(future));
+    }
+
+    fn begin_history_mutation(&self) -> HistoryMutation {
+        self.history_mutating.set(true);
+        self.history_query_gen.update(|id| *id = id.wrapping_add(1));
+        self.history_loading.set(false);
+        HistoryMutation(self.history_mutating)
     }
 
     pub fn history_query_is_active(&self) -> bool {
@@ -3815,6 +3858,11 @@ impl AppStore {
     }
 
     fn schedule_history_page(&self, offset: usize, delay: Duration) {
+        let current = self.history_query(0);
+        if self.history_requested_query.get_untracked() != current {
+            self.history_requested_query.set(current.clone());
+            self.clear_task_selection();
+        }
         if !self.history_db_enabled || self.history_mutating.get_untracked() {
             return;
         }
@@ -3824,7 +3872,7 @@ impl AppStore {
         let query = self.history_query(offset);
         let path = self.history_path.with(|path| path.clone());
         let store = *self;
-        spawn(async move {
+        self.spawn_history(async move {
             if !delay.is_zero() {
                 timer(delay).await;
             }
@@ -3840,6 +3888,7 @@ impl AppStore {
                 Ok(Ok(page)) => {
                     store.history_load_error.set(None);
                     store.merge_history_page(page, offset == 0);
+                    store.history_applied_query.set(current);
                 }
                 Ok(Err((path, error))) => {
                     store.history_load_error.set(Some(
@@ -3920,7 +3969,7 @@ impl AppStore {
     fn report_history_error(&self, error: &str) {
         self.history_load_error
             .set(Some(sharex_nsh_history::history_read_error_notice(
-                &capture_service::history_db_path(),
+                &self.history_db_file(),
                 &error,
             )));
     }
@@ -3934,14 +3983,16 @@ impl AppStore {
             return;
         }
         self.stats_loading.set(true);
+        let guard = HistoryMutation(self.stats_loading);
         let store = *self;
-        spawn(async move {
-            match blocking(capture_service::load_all_history_for_stats).await {
-                Ok(Ok(items)) => store.stats_items.set(items),
-                Ok(Err(error)) => store.report_history_error(&error.to_string()),
-                Err(error) => store.report_history_error(&error.to_string()),
+        let path = self.history_db_file();
+        self.spawn_history(async move {
+            let result = blocking(move || sharex_history::History::open(&path)?.load()).await;
+            drop(guard);
+            match history_worker_result(result) {
+                Ok(items) => store.stats_items.set(items),
+                Err(error) => store.report_history_error(&error),
             }
-            store.stats_loading.set(false);
         });
     }
 
@@ -3964,18 +4015,20 @@ impl AppStore {
             ..Default::default()
         };
         let store = *self;
-        spawn(async move {
-            let result = blocking(move || {
+        let path = self.history_db_file();
+        self.spawn_history(async move {
+            let result = blocking(move || -> anyhow::Result<i64> {
+                let mut history = sharex_history::History::open(&path)?;
                 if item.id == 0 {
-                    capture_service::append_history_items(std::slice::from_mut(&mut item))?;
+                    history.append(std::slice::from_mut(&mut item))?;
                 } else {
-                    capture_service::update_history_upload_result(&item)?;
+                    history.update_upload_result(&item)?;
                 }
-                Ok::<_, anyhow::Error>(item.id)
+                Ok(item.id)
             })
             .await;
-            match result {
-                Ok(Ok(id)) => {
+            match history_worker_result(result) {
+                Ok(id) => {
                     if store
                         .entries
                         .with_untracked(|entries| entries.iter().any(|entry| entry.id == task_id))
@@ -3986,8 +4039,7 @@ impl AppStore {
                     }
                     store.refresh_history();
                 }
-                Ok(Err(error)) => store.report_history_error(&error.to_string()),
-                Err(error) => store.report_history_error(&error.to_string()),
+                Err(error) => store.report_history_error(&error),
             }
         });
     }
@@ -3996,55 +4048,91 @@ impl AppStore {
         if self.history_mutating.get_untracked() {
             return;
         }
-        let mut favorite = None;
-        self.history_items.update(|items| {
-            if let Some(item) = items.iter_mut().find(|item| item.id == id) {
-                let value = !item.favorite();
-                item.set_favorite(value);
-                favorite = Some(value);
-            }
-        });
-        if favorite.is_none() || !self.history_db_enabled {
+        if !self.history_db_enabled {
+            self.history_items.update(|items| {
+                if let Some(item) = items.iter_mut().find(|item| item.id == id) {
+                    item.set_favorite(!item.favorite());
+                }
+            });
             return;
         }
-        self.history_mutating.set(true);
-        self.history_query_gen.update(|id| *id += 1);
+        let guard = self.begin_history_mutation();
         let store = *self;
-        spawn(async move {
-            let result = blocking(move || capture_service::toggle_history_favorite(id)).await;
-            store.history_mutating.set(false);
-            store.refresh_history();
-            match result {
-                Ok(Ok(_)) => {}
-                Ok(Err(error)) => store.report_history_error(&error.to_string()),
-                Err(error) => store.report_history_error(&error.to_string()),
+        let path = self.history_db_file();
+        self.spawn_history(async move {
+            let result = blocking(move || sharex_history::History::open(&path)?.toggle_favorite(id)).await;
+            drop(guard);
+            if let Err(error) = history_worker_result(result) {
+                store.report_history_error(&error);
             }
+            store.refresh_history();
         });
     }
 
     pub fn update_history_item(&self, item: HistoryItem) {
-        if self.history_mutating.get_untracked() {
+        if !self.history_db_enabled {
+            self.apply_history_edit(item);
             return;
         }
+        let store = *self;
+        self.edit_history(move || Ok(item), move |result| {
+            if let Err(error) = result {
+                store.report_history_error(&error);
+            }
+        });
+    }
+
+    pub(crate) fn edit_history(
+        &self,
+        edit: impl FnOnce() -> anyhow::Result<HistoryItem> + Send + 'static,
+        done: impl FnOnce(Result<(), String>) + 'static,
+    ) {
+        if self.history_mutating.get_untracked() {
+            done(Err(tr(sharex_l10n::history::HistoryWindows_Loading).to_owned()));
+            return;
+        }
+        let guard = self.begin_history_mutation();
+        let store = *self;
+        let path = self.history_db_file();
+        let persist = self.history_db_enabled;
+        self.spawn_history(async move {
+            let result = blocking(move || -> anyhow::Result<HistoryItem> {
+                let item = edit()?;
+                if persist {
+                    sharex_history::History::open(&path)?.edit(&item)?;
+                }
+                Ok(item)
+            })
+            .await;
+            drop(guard);
+            let result = history_worker_result(result).map(|item| store.apply_history_edit(item));
+            store.refresh_history();
+            done(result);
+        });
+    }
+
+    fn apply_history_edit(&self, item: HistoryItem) {
         self.history_items.update(|items| {
             if let Some(current) = items.iter_mut().find(|current| current.id == item.id) {
                 *current = item.clone();
             }
         });
-        if !self.history_db_enabled {
-            return;
-        }
-        self.history_mutating.set(true);
-        self.history_query_gen.update(|id| *id += 1);
-        let store = *self;
-        spawn(async move {
-            let result = blocking(move || capture_service::edit_history_item(&item)).await;
-            store.history_mutating.set(false);
-            store.refresh_history();
-            match result {
-                Ok(Ok(())) => {}
-                Ok(Err(error)) => store.report_history_error(&error.to_string()),
-                Err(error) => store.report_history_error(&error.to_string()),
+        let edited = history_capture_entry(&item);
+        self.entries.update(|entries| {
+            for entry in entries.iter_mut().filter(|entry| self.history_row_id(entry.id) == Some(item.id)) {
+                if entry.path != edited.path {
+                    entry.image_preview = None;
+                    entry.thumbnail_file = None;
+                    self.thumbs.with(|thumbs| thumbs.forget_entry(entry.id));
+                }
+                entry.label.clone_from(&edited.label);
+                entry.path.clone_from(&edited.path);
+                entry.data_kind = edited.data_kind;
+                entry.url.clone_from(&edited.url);
+                entry.shortened_url.clone_from(&edited.shortened_url);
+                entry.thumbnail_url.clone_from(&edited.thumbnail_url);
+                entry.deletion_url.clone_from(&edited.deletion_url);
+                entry.host.clone_from(&edited.host);
             }
         });
     }
@@ -4054,16 +4142,18 @@ impl AppStore {
     }
 
     pub(crate) fn forget_trashed_tasks(&self, task_ids: &[u64]) {
-        let persisted = task_ids
+        let mut persisted: Vec<_> = task_ids
             .iter()
             .filter_map(|id| self.history_row_id(*id))
             .collect();
-        self.remove_history_rows(persisted, false, false);
+        persisted.sort_unstable();
+        persisted.dedup();
         let session: Vec<_> = task_ids
             .iter()
             .copied()
             .filter(|id| self.history_row_id(*id).is_none())
             .collect();
+        self.remove_history_rows(persisted, false, false);
         self.remove_tasks_from_view(&session);
     }
 
@@ -4078,9 +4168,10 @@ impl AppStore {
                 .cloned()
                 .collect::<Vec<_>>()
         });
-        if can_undo && !removed.is_empty() {
-            self.pending_undo.set(Some(PendingUndo { items: removed }));
+        if can_undo {
+            self.pending_undo.set(None);
         }
+        self.history_total.update(|total| *total = total.saturating_sub(removed.len()));
         self.history_items
             .update(|items| items.retain(|item| !ids.contains(&item.id)));
         let task_ids = self.entries.with_untracked(|entries| {
@@ -4095,37 +4186,37 @@ impl AppStore {
         });
         self.remove_tasks_from_view(&task_ids);
         if !self.history_db_enabled {
+            if can_undo && !removed.is_empty() {
+                self.pending_undo.set(Some(PendingUndo { items: removed }));
+            }
             return;
         }
-        self.history_mutating.set(true);
-        self.history_query_gen.update(|id| *id += 1);
+        let guard = self.begin_history_mutation();
         let store = *self;
-        spawn(async move {
-            let result = blocking(move || {
+        let path = self.history_db_file();
+        self.spawn_history(async move {
+            let result = blocking(move || -> anyhow::Result<_> {
+                let mut history = sharex_history::History::open(&path)?;
                 if can_undo {
-                    capture_service::take_history_items(&ids).map(Some)
+                    Ok(Some(history.take_items(&ids)?))
                 } else {
-                    capture_service::delete_history_items_with_files(&ids, delete_files).map(|()| None)
+                    if delete_files {
+                        for id in ids {
+                            history.delete_entry_and_file(id)?;
+                        }
+                    } else {
+                        history.delete(&ids)?;
+                    }
+                    Ok(None)
                 }
             }).await;
-            store.history_mutating.set(false);
-            store.refresh_history();
-            match result {
-                Ok(Ok(Some(items))) => store.pending_undo.set((!items.is_empty()).then_some(PendingUndo { items })),
-                Ok(Ok(None)) => {}
-                Ok(Err(error)) => {
-                    if can_undo {
-                        store.pending_undo.set(None);
-                    }
-                    store.report_history_error(&error.to_string());
-                }
-                Err(error) => {
-                    if can_undo {
-                        store.pending_undo.set(None);
-                    }
-                    store.report_history_error(&error.to_string());
-                }
+            drop(guard);
+            match history_worker_result(result) {
+                Ok(Some(items)) => store.pending_undo.set((!items.is_empty()).then_some(PendingUndo { items })),
+                Ok(None) => {}
+                Err(error) => store.report_history_error(&error),
             }
+            store.refresh_history();
         });
     }
 
@@ -4149,21 +4240,61 @@ impl AppStore {
             self.pending_undo.set(None);
             return;
         }
-        self.history_mutating.set(true);
-        self.history_query_gen.update(|id| *id += 1);
+        let guard = self.begin_history_mutation();
         let store = *self;
-        spawn(async move {
-            let result =
-                blocking(move || capture_service::restore_history_items(&undo.items)).await;
-            store.history_mutating.set(false);
-            match result {
-                Ok(Ok(_)) => {
-                    store.pending_undo.set(None);
-                    store.refresh_history();
-                }
-                Ok(Err(error)) => store.report_history_error(&error.to_string()),
-                Err(error) => store.report_history_error(&error.to_string()),
+        let path = self.history_db_file();
+        self.spawn_history(async move {
+            let result = blocking(move || sharex_history::History::open(&path)?.restore_items(&undo.items)).await;
+            drop(guard);
+            match history_worker_result(result) {
+                Ok(_) => store.pending_undo.set(None),
+                Err(error) => store.report_history_error(&error),
             }
+            store.refresh_history();
+        });
+    }
+
+    pub(crate) fn import_history_folder(
+        &self,
+        folder: String,
+        images_only: bool,
+        skip_duplicates: bool,
+        done: impl FnOnce(Result<usize, String>) + 'static,
+    ) {
+        if self.history_mutating.get_untracked() {
+            done(Err(tr(sharex_l10n::history::HistoryWindows_Loading).to_owned()));
+            return;
+        }
+        let guard = self.begin_history_mutation();
+        let store = *self;
+        let path = self.history_db_file();
+        let persist = self.history_db_enabled;
+        let known = if persist { Vec::new() } else { self.history_items.get_untracked() };
+        self.spawn_history(async move {
+            let result = blocking(move || -> anyhow::Result<_> {
+                let mut db = persist.then(|| sharex_history::History::open(&path)).transpose()?;
+                let known = match &db {
+                    Some(db) if skip_duplicates => db.load()?,
+                    _ => known,
+                };
+                let mut items = sharex_nsh_history::dialogs::import_folder(
+                    &folder, images_only, skip_duplicates, &known,
+                ).map_err(anyhow::Error::msg)?;
+                if let Some(db) = &mut db {
+                    db.append(&mut items)?;
+                }
+                Ok(items)
+            }).await;
+            drop(guard);
+            let result = history_worker_result(result).map(|items| {
+                let count = items.len();
+                if !persist {
+                    store.import_history(items);
+                }
+                count
+            });
+            store.refresh_history();
+            done(result);
         });
     }
 
@@ -4188,11 +4319,12 @@ impl AppStore {
             return;
         }
         let store = *self;
-        spawn(async move {
-            match blocking(move || capture_service::append_history_items(&mut items)).await {
-                Ok(Ok(())) => store.refresh_history(),
-                Ok(Err(error)) => store.report_history_error(&error.to_string()),
-                Err(error) => store.report_history_error(&error.to_string()),
+        let path = self.history_db_file();
+        self.spawn_history(async move {
+            let result = blocking(move || sharex_history::History::open(&path)?.append(&mut items)).await;
+            match history_worker_result(result) {
+                Ok(()) => store.refresh_history(),
+                Err(error) => store.report_history_error(&error),
             }
         });
     }
@@ -4538,6 +4670,453 @@ mod tests {
             >()))
             .unwrap();
         app.wait_for("undo-restored").unwrap();
+    }
+
+    #[test]
+    fn delete_and_shift_delete_ignore_hidden_filtered_captures() {
+        use std::sync::Mutex;
+
+        static TEMP_FILE: Mutex<Option<PathBuf>> = Mutex::new(None);
+        static DB_PATH: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+        #[component]
+        fn HiddenDeleteProbe() -> impl IntoElement {
+            let mut store = AppStore::with_history(false);
+            let db_path = DB_PATH.lock().unwrap().clone().unwrap();
+            let file_path = TEMP_FILE.lock().unwrap().clone().unwrap();
+            store.history_db_enabled = true;
+            store.history_path = stored(db_path);
+
+            let mut item = HistoryItem {
+                file_name: "session-shot.png".into(),
+                file_path: file_path.to_string_lossy().into_owned(),
+                kind: "Image".into(),
+                date_time: Some(sharex_history::now()),
+                ..Default::default()
+            };
+            sharex_history::History::open(&store.history_db_file())
+                .unwrap()
+                .append(std::slice::from_mut(&mut item))
+                .unwrap();
+
+            let mut entry = history_capture_entry(&item);
+            entry.id = 1;
+            entry.task_status = TaskStatus::Completed;
+            store.entries.set(vec![entry]);
+            store
+                .history_links
+                .with(|links| links.borrow_mut().insert(1, item.id));
+            store.history_items.set(vec![item.clone()]);
+            store.select_task_with_modifiers(1, &[1], false, false);
+            assert_eq!(store.selected_entries().len(), 1);
+
+            // Filter out the image capture with Videos filter: selection must clear.
+            store.task_filter.set(TaskFilter::Videos);
+            store.refresh_history();
+            assert!(store.selected_task_ids.get_untracked().is_empty());
+            assert!(store.selected_entries().is_empty());
+
+            // Even if a stale ID is present, Delete and Shift+Delete must not target the hidden capture.
+            store.selected_task_ids.set(vec![1]);
+            assert!(store.selected_entries().is_empty());
+
+            let mut parser = sharex_core::name_parser::NameParser::new(
+                sharex_core::name_parser::NameParserType::Default,
+            );
+            for (shift, expected_cmd) in [
+                (false, crate::main_task_menu::Command::DeleteItem),
+                (true, crate::main_task_menu::Command::DeleteFile),
+            ] {
+                let cmd = crate::main_task_menu::shortcut("Delete", false, shift, false).unwrap();
+                assert_eq!(cmd, expected_cmd);
+                let sel = store.selected_entries();
+                crate::main_task_menu::run_command(store, cmd, &sel, &mut parser);
+            }
+
+            assert_eq!(store.entries.with_untracked(Vec::len), 1);
+            assert!(!store.delete_confirm_open.get_untracked());
+            assert!(file_path.is_file());
+            let db_rows = sharex_history::History::open(&store.history_db_file())
+                .unwrap()
+                .load()
+                .unwrap();
+            assert_eq!(db_rows.len(), 1);
+            text("hidden-delete-safe")
+        }
+
+        crate::set_headless_for_tests(true);
+        let dir = std::env::temp_dir().join(format!(
+            "sharex-hidden-delete-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("session-shot.png");
+        std::fs::write(&file, b"png-bytes").unwrap();
+        let db = dir.join("History.db");
+        *TEMP_FILE.lock().unwrap() = Some(file.clone());
+        *DB_PATH.lock().unwrap() = Some(db);
+
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<HiddenDeleteProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("hidden-delete-safe").unwrap();
+        drop(app);
+        assert!(file.is_file(), "hidden capture file must remain untouched");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rename_and_edit_update_linked_session_task_preserving_progress_and_cancel() {
+        use std::sync::Mutex;
+
+        static WORK_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+        #[component]
+        fn LinkedRenameProbe() -> impl IntoElement {
+            let dir = WORK_DIR.lock().unwrap().clone().unwrap();
+            let db_path = dir.join("History.db");
+            let old_path = dir.join("before.png");
+            let new_path = dir.join("after.png");
+
+            let mut store = AppStore::with_history(false);
+            store.history_db_enabled = true;
+            store.history_path = stored(db_path.clone());
+
+            let mut item = HistoryItem {
+                file_name: "before.png".into(),
+                file_path: old_path.to_string_lossy().into_owned(),
+                kind: "Image".into(),
+                date_time: Some(sharex_history::now()),
+                ..Default::default()
+            };
+            sharex_history::History::open(&db_path)
+                .unwrap()
+                .append(std::slice::from_mut(&mut item))
+                .unwrap();
+
+            let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let progress = sharex_uploaders::Progress {
+                position: 42,
+                length: 100,
+                speed: 1024.0,
+                elapsed: Duration::from_secs(1),
+            };
+            let mut session_entry = history_capture_entry(&item);
+            session_entry.id = 1;
+            session_entry.task_status = TaskStatus::Working;
+            session_entry.progress = Some(progress);
+            session_entry.upload_cancel = Some(Arc::clone(&cancel));
+            store.entries.set(vec![session_entry]);
+            store
+                .history_links
+                .with(|links| links.borrow_mut().insert(1, item.id));
+            store.history_items.set(vec![item.clone()]);
+
+            let done_signal = signal(false);
+            let mut renamed = item.clone();
+            let old_for_worker = old_path.clone();
+            let new_for_worker = new_path.clone();
+            let cancel_check = Arc::clone(&cancel);
+            store.edit_history(
+                move || {
+                    sharex_core::sys::rename_no_replace(&old_for_worker, &new_for_worker)?;
+                    renamed.file_name = "after.png".into();
+                    renamed.file_path = new_for_worker.to_string_lossy().into_owned();
+                    renamed.url = "https://example.com/after.png".into();
+                    Ok(renamed)
+                },
+                move |res| {
+                    assert!(res.is_ok(), "rename edit failed: {res:?}");
+                    let entry = store
+                        .entries
+                        .with_untracked(|entries| entries.iter().find(|e| e.id == 1).cloned())
+                        .expect("linked session task must remain present");
+                    assert_eq!(entry.label, "after.png");
+                    assert_eq!(
+                        entry.path.as_deref(),
+                        Some(new_path.to_string_lossy().as_ref())
+                    );
+                    assert_eq!(entry.url.as_deref(), Some("https://example.com/after.png"));
+                    assert!(entry.progress.is_some(), "progress must be preserved");
+                    assert!(
+                        entry
+                            .upload_cancel
+                            .as_ref()
+                            .is_some_and(|c| Arc::ptr_eq(c, &cancel_check)),
+                        "cancellation token must be preserved"
+                    );
+                    done_signal.set(true);
+                },
+            );
+
+            text(move || {
+                if done_signal.get() {
+                    "linked-rename-ok"
+                } else {
+                    "working"
+                }
+            })
+        }
+
+        crate::set_headless_for_tests(true);
+        let dir = std::env::temp_dir().join(format!(
+            "sharex-linked-rename-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("before.png"), b"img").unwrap();
+        *WORK_DIR.lock().unwrap() = Some(dir.clone());
+
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<LinkedRenameProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("linked-rename-ok").unwrap();
+        drop(app);
+        assert!(!dir.join("before.png").exists());
+        assert!(dir.join("after.png").is_file());
+        let rows = sharex_history::History::open(&dir.join("History.db"))
+            .unwrap()
+            .load()
+            .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].file_name, "after.png");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn import_history_waits_for_sqlite_commit_and_blocks_overlapping_imports() {
+        use std::sync::Mutex;
+
+        static IMPORT_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+        #[component]
+        fn ImportCommitProbe() -> impl IntoElement {
+            let dir = IMPORT_DIR.lock().unwrap().clone().unwrap();
+            let db_path = dir.join("History.db");
+            let folder = dir.join("drop");
+
+            let mut store = AppStore::with_history(false);
+            store.history_db_enabled = true;
+            store.history_path = stored(db_path.clone());
+
+            let status = signal(String::new());
+            let overlap_rejected = signal(false);
+            let db_check = db_path.clone();
+            store.import_history_folder(
+                folder.to_string_lossy().into_owned(),
+                true,
+                true,
+                move |result| {
+                    let count = result.expect("import should commit cleanly");
+                    assert_eq!(count, 2);
+                    assert!(!store.history_mutating.get_untracked());
+                    let committed = sharex_history::History::open(&db_check)
+                        .unwrap()
+                        .load()
+                        .unwrap();
+                    assert_eq!(
+                        committed.len(),
+                        2,
+                        "SQLite rows must already be committed when import reports success"
+                    );
+                    status.set(format!("committed-{count}"));
+                },
+            );
+            assert!(
+                store.history_mutating.get_untracked(),
+                "import must hold mutation lock until SQLite append completes"
+            );
+            // A second concurrent import attempt must be rejected while busy.
+            store.import_history_folder(
+                folder.to_string_lossy().into_owned(),
+                true,
+                true,
+                move |result| {
+                    assert!(result.is_err());
+                    overlap_rejected.set(true);
+                },
+            );
+
+            text(move || {
+                if overlap_rejected.get() && status.get() == "committed-2" {
+                    "import-committed-ok"
+                } else {
+                    "importing"
+                }
+            })
+        }
+
+        crate::set_headless_for_tests(true);
+        let dir = std::env::temp_dir().join(format!(
+            "sharex-import-commit-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("drop")).unwrap();
+        std::fs::write(dir.join("drop").join("a.png"), b"a").unwrap();
+        std::fs::write(dir.join("drop").join("b.png"), b"b").unwrap();
+        std::fs::write(dir.join("drop").join("ignore.txt"), b"t").unwrap();
+        *IMPORT_DIR.lock().unwrap() = Some(dir.clone());
+
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<ImportCommitProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("import-committed-ok").unwrap();
+        drop(app);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sqlite_delete_undo_and_filter_switch_do_not_freeze_or_leak_slot_zero() {
+        use sharex_l10n::{history as h, main as m, tr};
+        use std::sync::Mutex;
+
+        static FIXTURE_DB: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+        #[component]
+        fn WorkspaceRegressionProbe() -> impl IntoElement {
+            let db_path = FIXTURE_DB.lock().unwrap().clone().unwrap();
+            let mut store = AppStore::with_history(false);
+            store.history_db_enabled = true;
+            store.history_path = stored(db_path);
+            store.grid_preview_open.set(true);
+            store.set_view_mode(TaskViewMode::ThumbnailView);
+            store.start_history();
+            view()
+                .flex_1()
+                .size_full()
+                .child(crate::main_tasks_view::tasks_workspace(store))
+        }
+
+        crate::set_headless_for_tests(true);
+        let dir = std::env::temp_dir().join(format!(
+            "sharex-delete-undo-slot0-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("History.db");
+        let mut history = sharex_history::History::open(&db).unwrap();
+        let mut seed = vec![
+            HistoryItem {
+                file_name: "clip-only.gif".into(),
+                file_path: dir.join("clip-only.gif").to_string_lossy().into_owned(),
+                kind: "Image".into(),
+                date_time: Some(sharex_history::now()),
+                ..Default::default()
+            },
+            HistoryItem {
+                file_name: "alpha-upload.png".into(),
+                file_path: dir.join("alpha-upload.png").to_string_lossy().into_owned(),
+                kind: "Image".into(),
+                url: "https://example.com/alpha.png".into(),
+                date_time: Some(sharex_history::now()),
+                ..Default::default()
+            },
+            HistoryItem {
+                file_name: "beta-upload.png".into(),
+                file_path: dir.join("beta-upload.png").to_string_lossy().into_owned(),
+                kind: "Image".into(),
+                url: "https://example.com/beta.png".into(),
+                date_time: Some(sharex_history::now()),
+                ..Default::default()
+            },
+            HistoryItem {
+                file_name: "gamma-local.png".into(),
+                file_path: dir.join("gamma-local.png").to_string_lossy().into_owned(),
+                kind: "Image".into(),
+                date_time: Some(sharex_history::now()),
+                ..Default::default()
+            },
+        ];
+        history.append(&mut seed).unwrap();
+        drop(history);
+        *FIXTURE_DB.lock().unwrap() = Some(db.clone());
+
+        let mut config =
+            nsh_engine::EngineConfig::new(nsh_engine::Root::of::<WorkspaceRegressionProbe>());
+        config.viewport = nsh_core::geometry::Size::new(
+            nsh_core::geometry::Points(1280.0),
+            nsh_core::geometry::Points(800.0),
+        );
+        let mut app = nsh_testing::Headless::start(config).unwrap();
+        app.wait_for("4 / 4").unwrap();
+
+        // Finding #5: switch Videos & GIFs (1 / 1, GIF in slot 0) -> Images (3 / 3, PNGs only).
+        app.press(&format!("role:button[{}]", tr(m::MainWindow_FilterVideos)))
+            .unwrap();
+        app.wait_for("1 / 1").unwrap();
+        app.wait_for("clip-only.gif").unwrap();
+
+        app.press(&format!("role:button[{}]", tr(m::MainWindow_FilterImages)))
+            .unwrap();
+        app.wait_for("3 / 3").unwrap();
+        app.wait_for("alpha-upload.png").unwrap();
+        assert!(
+            !app.shows("clip-only.gif"),
+            "GIF from Videos & GIFs must not leak into slot 0 under Images"
+        );
+
+        // Finding #4: filter to Uploaded (2 / 2), select an item, click Delete from history...
+        app.press(&format!("role:button[{}]", tr(m::MainWindow_FilterAll)))
+            .unwrap();
+        app.wait_for("4 / 4").unwrap();
+        app.press(&format!("role:button[{}]", tr(m::MainWindow_FilterUploaded)))
+            .unwrap();
+        app.wait_for("2 / 2").unwrap();
+        app.press("text:alpha-upload.png").unwrap();
+        app.wait_for(&format!(
+            "role:button[{}]",
+            tr(h::HistoryWindows_Delete_from_history)
+        ))
+        .unwrap();
+        app.press(&format!(
+            "role:button[{}]",
+            tr(h::HistoryWindows_Delete_from_history)
+        ))
+        .unwrap();
+        app.wait_for("1 / 1").unwrap();
+        app.wait_for(&format!("role:button[{}]", tr(m::MainWindow_Undo)))
+            .unwrap();
+        assert_eq!(
+            sharex_history::History::open(&db)
+                .unwrap()
+                .load()
+                .unwrap()
+                .len(),
+            3,
+            "SQLite must commit the delete"
+        );
+
+        // Undo restores both SQLite and UI, and subsequent filter switches & Refresh still work.
+        app.press(&format!("role:button[{}]", tr(m::MainWindow_Undo)))
+            .unwrap();
+        app.wait_for("2 / 2").unwrap();
+        app.wait_for("alpha-upload.png").unwrap();
+        assert_eq!(
+            sharex_history::History::open(&db)
+                .unwrap()
+                .load()
+                .unwrap()
+                .len(),
+            4,
+            "SQLite must restore the undone row"
+        );
+
+        app.press(&format!("role:button[{}]", tr(m::MainWindow_FilterAll)))
+            .unwrap();
+        app.wait_for("4 / 4").unwrap();
+        app.press(&format!("role:button[{}]", tr(h::StatsWindow_Refresh)))
+            .unwrap();
+        app.wait_for("4 / 4").unwrap();
+
+        drop(app);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

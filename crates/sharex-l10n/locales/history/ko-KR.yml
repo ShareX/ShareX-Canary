@@ -44,6 +44,7 @@ history:
   HistoryWindows_Close: "닫기"
   HistoryWindows_Copy: "복사"
   HistoryWindows_Date: "날짜"
+  HistoryWindows_Date_placeholder: "YYYY-MM-DD"
   HistoryWindows_Date_range: "날짜 범위"
   HistoryWindows_Delete_file_and_history_item: "파일 및 기록 항목 삭제..."
   HistoryWindows_Delete_from_history: "기록에서 삭제..."
