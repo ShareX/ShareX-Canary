@@ -352,6 +352,7 @@ fn adjustment(h: Handle, v: View, l: &Layer) -> View {
     let LayerContent::Adjustment(a) = &l.content else { return v };
     let settings = a.settings.clone();
     let kind = settings.kind;
+    let layer_id = l.id();
     // The kind's editor opens as the dialog of the Image menu does: its changes settle into one "Modify {kind}" step.
     v.child(view().child(h.label(kind.name())))
         .child(view().child(h.button(kind.name(), move |e| {
@@ -359,9 +360,10 @@ fn adjustment(h: Handle, v: View, l: &Layer) -> View {
             let mut f = crate::dialog::FormDialog::new(a.kind.name(), 420.);
             f.values = crate::adjustments::adjustment_values(a.kind, &a);
             if kind == sharex_photo_editor::adjustment::AdjustmentKind::ReplaceColor
-                && let Some(d) = e.active_doc()
+                && let Some(d) = e.active_doc_mut()
             {
-                crate::replace_color::attach(&mut f.values, std::rc::Rc::new(sharex_photo_editor::compositor::flatten(d)), &a);
+                let source = crate::replace_color::sample_source_without(d, layer_id);
+                crate::replace_color::attach(&mut f.values, std::rc::Rc::new(source), &a);
             }
             e.show_form(
                 f.on_change(move |_, v, id| {

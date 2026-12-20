@@ -58,6 +58,7 @@ pub(super) fn render(h: Handle, e: &mut PhotoEditor, _id: &str) -> View {
                 .child(
                     nsh_base::button()
                         .accessibility_label(tr(tip))
+                        .tooltip(nsh_base::tooltip().child(h.label(tr(tip))))
                         .child(view().w(px(26.)).h(px(26.)).bg(rgba(opaque(c))).child(h.label(if active { "▸" } else { "" }))),
                 ),
         )
@@ -131,7 +132,8 @@ pub(super) fn swatches(h: Handle, e: &mut PhotoEditor, _id: &str) -> View {
                 })
                 .child(
                     nsh_base::button()
-                        .accessibility_label(tip)
+                        .accessibility_label(tip.clone())
+                        .tooltip(nsh_base::tooltip().child(h.label(tip)))
                         .child(view().w(px(18.)).h(px(18.)).m(px(1.)).bg(rgba(u32::from_be_bytes([c.r, c.g, c.b, c.a])))),
                 ),
         )
@@ -149,7 +151,7 @@ pub(super) fn adjustments(h: Handle, _e: &mut PhotoEditor, _id: &str) -> View {
         for k in *group {
             let key = format!("layer.adjust.{}", commands::kind_id(*k));
             let tip = tr(s::AdjustmentsPanel_CreateAdjustmentLayerTip).replacen("{0}", &tr(k.name_key()), 1);
-            row = row.child(view().child(nsh_base::button().accessibility_label(tip).on_press(move || h.run(|e| e.execute(&key))).child(h.label(tr(k.name_key())))))
+            row = row.child(view().child(nsh_base::button().accessibility_label(tip.clone()).tooltip(nsh_base::tooltip().child(h.label(tip))).on_press(move || h.run(|e| e.execute(&key))).child(h.label(tr(k.name_key())))))
         }
         v = v.child(row)
     }

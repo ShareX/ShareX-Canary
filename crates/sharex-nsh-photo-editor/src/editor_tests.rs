@@ -293,7 +293,7 @@ fn adjustment_forms_group_rows_and_run_their_buttons() {
     // Replace Color: the Result row shows the sample shifted by the sliders.
     ed.execute("image.adjust.ReplaceColor");
     ed.form_edit("hue", |v| v.set_num("hue", 120.));
-    assert!(ed.form().unwrap().values.get("ui.result").is_some_and(|r| matches!(&r.control, crate::dialog::Control::Note(t) if t.starts_with('#'))));
+    assert!(ed.form().unwrap().values.get("ui.result").is_some_and(|r| matches!(&r.control, crate::dialog::Control::Swatch(_))));
     ed.form_close(false);
     // Match Color: the source list is None plus the open documents, and a source is needed.
     ed.open_image(image::RgbaImage::from_pixel(8, 8, image::Rgba([220, 40, 40, 255])), Some("B".into()));

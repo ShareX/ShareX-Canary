@@ -235,7 +235,7 @@ pub fn adjustment_values(kind: K, a: &AdjustmentSettings) -> Values {
             f = slider_row(f, a, "hue", s::AdjustmentEditor_HueColon, -180., 180., 0., 1., "0");
             f = slider_row(f, a, "saturation", s::AdjustmentEditor_SaturationColon, -100., 100., 0., 1., "0");
             f = slider_row(f, a, "lightness", s::AdjustmentEditor_LightnessColon, -100., 100., 0., 1., "0");
-            f = f.row("ui.result", tr(s::ReplaceColorEditor_ResultColon), Control::Note(String::new()));
+            f = f.row("ui.result", tr(s::ReplaceColorEditor_ResultColon), Control::Swatch(replace_result(a)));
         }
         K::MatchColor => {
             f = header(f, "ui.destination", s::MatchColorEditor_DestinationImage);
@@ -316,7 +316,7 @@ pub(crate) fn read(a: &mut AdjustmentSettings, v: &Values) {
                 }
             }
             Control::Gradient(g) => a.gradient = Some(*g.clone()),
-            Control::Note(_) => {}
+            Control::Note(_) | Control::Swatch(_) | Control::ReplacePreview(_) => {}
             Control::Curve { points, .. } => {
                 let index = match row.id {
                     "RGB" => Some(0),
@@ -600,7 +600,7 @@ impl PhotoEditor {
                 }
                 if k == K::ReplaceColor {
                     let result = replace_result(&settings);
-                    v.set_text("ui.result", format!("#{:02X}{:02X}{:02X}", result.r, result.g, result.b));
+                    crate::replace_color::set_result_swatch(v, result);
                 }
                 if k == K::ColorLookup {
                     match e.ext_ref::<PendingLut>().and_then(|l| l.0.clone()) {
