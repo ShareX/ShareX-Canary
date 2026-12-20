@@ -58,7 +58,7 @@
 | 4 | Region magnifier | Lets canvases composite in-memory RGBA image buffers directly so the region magnifier draws without file round-trips. | Shipped (`0def37401`) |
 | 5 | Build compatibility | Resolves the `wasm-bindgen` version conflict with `russh-sftp` in the Canary workspace. | Shipped (`0def37401`) |
 | 6 | X11 always-on-top | Implements `WindowLevel::Floating` on X11 via runtime `libX11.so.6` EWMH `_NET_WM_STATE_ABOVE` (no-op on Wayland). | Shipped (`0def37401`) |
-| 7 | Hyprland tray focus | Falls back to Hyprland IPC focus when tray menu clicks lack an XDG activation token, with guards for covers and new windows. | Merged on `ShareX/nsh` (`ad2220ab0`); Canary pin pending |
+| 7 | Hyprland tray focus | Falls back to Hyprland IPC focus when tray menu clicks lack an XDG activation token, with guards for covers and new windows. | Shipped (`ad2220ab0`) |
 
 ## Recent `ShareX-GPUI` Changes Not Yet Synced to Canary
 
