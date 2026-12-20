@@ -15,6 +15,7 @@ main:
   AboutWindow_Title: "ShareX - 정보"
   AboutWindow_UpToDate: "ShareX가 최신 버전입니다."
   AboutWindow_UpdateCheckFailed: "업데이트 확인에 실패했습니다."
+  AboutWindow_UpdateInstallFailed: "업데이트 설치에 실패했습니다."
   AboutWindow_Website: "웹사이트"
   AccessibleName_Accept: "확인"
   AccessibleName_Decrease: "감소"

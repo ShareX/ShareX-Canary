@@ -15,6 +15,7 @@ main:
   AboutWindow_Title: "ShareX - Om"
   AboutWindow_UpToDate: "ShareX är uppdaterat."
   AboutWindow_UpdateCheckFailed: "Det gick inte att söka efter uppdateringar."
+  AboutWindow_UpdateInstallFailed: "Det gick inte att installera uppdateringen."
   AboutWindow_Website: "Webbplats"
   AccessibleName_Accept: "Acceptera"
   AccessibleName_Decrease: "Minska"

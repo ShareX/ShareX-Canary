@@ -15,6 +15,7 @@ main:
   AboutWindow_Title: "ShareX - เกี่ยวกับ"
   AboutWindow_UpToDate: "ShareX เป็นเวอร์ชันล่าสุดแล้ว"
   AboutWindow_UpdateCheckFailed: "อัปเดต ตรวจสอบ ล้มเหลว."
+  AboutWindow_UpdateInstallFailed: "การติดตั้งอัปเดตล้มเหลว"
   AboutWindow_Website: "เว็บไซต์"
   AccessibleName_Accept: "ยอมรับ"
   AccessibleName_Decrease: "ลด"

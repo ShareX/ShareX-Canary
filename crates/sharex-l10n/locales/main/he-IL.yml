@@ -15,6 +15,7 @@ main:
   AboutWindow_Title: "ShareX - אודות"
   AboutWindow_UpToDate: "ShareX מעודכן."
   AboutWindow_UpdateCheckFailed: "בדיקת העדכונים נכשלה."
+  AboutWindow_UpdateInstallFailed: "התקנת העדכון נכשלה."
   AboutWindow_Website: "אתר אינטרנט"
   AccessibleName_Accept: "קבל"
   AccessibleName_Decrease: "הקטן"

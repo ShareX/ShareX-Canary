@@ -15,6 +15,7 @@ main:
   AboutWindow_Title: "ShareX - Névjegy"
   AboutWindow_UpToDate: "A ShareX naprakész."
   AboutWindow_UpdateCheckFailed: "A frissítések keresése sikertelen."
+  AboutWindow_UpdateInstallFailed: "A frissítés telepítése sikertelen."
   AboutWindow_Website: "Webhely"
   AccessibleName_Accept: "Elfogadás"
   AccessibleName_Decrease: "Csökkentés"

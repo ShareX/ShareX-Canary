@@ -15,6 +15,7 @@ main:
   AboutWindow_Title: "ShareX - Tentang"
   AboutWindow_UpToDate: "ShareX sudah terbaru."
   AboutWindow_UpdateCheckFailed: "Pemeriksaan pembaruan gagal."
+  AboutWindow_UpdateInstallFailed: "Instalasi pembaruan gagal."
   AboutWindow_Website: "Situs web"
   AccessibleName_Accept: "Terima"
   AccessibleName_Decrease: "Kurangi"

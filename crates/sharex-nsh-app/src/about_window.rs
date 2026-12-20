@@ -114,7 +114,9 @@ fn indeterminate_progress_bar(t: ShareXTheme, store: AppStore) -> impl IntoEleme
                 if !store.about_open.get_untracked()
                     || !matches!(
                         store.update_ui_state.get_untracked(),
-                        UpdateUiState::Checking | UpdateUiState::Downloading { .. }
+                        UpdateUiState::Checking
+                            | UpdateUiState::Downloading { .. }
+                            | UpdateUiState::Applying { .. }
                     )
                 {
                     break;
@@ -213,6 +215,26 @@ fn update_status_block(store: AppStore) -> impl IntoElement {
                         })
                         .into_element()
                     }
+                    UpdateUiState::Applying { is_installer, .. } => {
+                        let label = if is_installer {
+                            tr(m::UpdateMessageWindow_InstallUpdate)
+                        } else {
+                            tr(m::UpdateMessageWindow_RestartToUpdate)
+                        };
+                        view()
+                            .w_full()
+                            .flex_col()
+                            .items_center()
+                            .gap(px(6.0))
+                            .child(indeterminate_progress_bar(t, store))
+                            .child(
+                                text(label)
+                                    .text_size(px(13.0))
+                                    .font_weight(FontWeight::NORMAL)
+                                    .text_color(move || t.text_secondary()),
+                            )
+                            .into_element()
+                    }
                     UpdateUiState::AvailableNotifyOnly { .. } => view()
                         .w_full()
                         .flex_row()
@@ -232,6 +254,23 @@ fn update_status_block(store: AppStore) -> impl IntoElement {
                         .text_size(px(13.0))
                         .font_weight(FontWeight::NORMAL)
                         .text_color(move || t.text_secondary())
+                        .into_element(),
+                    UpdateUiState::ApplyFailed => view()
+                        .w_full()
+                        .flex_col()
+                        .items_center()
+                        .gap(px(6.0))
+                        .child(
+                            text(tr(m::AboutWindow_UpdateInstallFailed))
+                                .text_size(px(13.0))
+                                .font_weight(FontWeight::NORMAL)
+                                .text_color(move || t.text_secondary()),
+                        )
+                        .child(clickable_link(
+                            t,
+                            tr(sharex_l10n::ui::MessageBox_Retry),
+                            move || store.check_updates_in_background(),
+                        ))
                         .into_element(),
                 }
             }))
@@ -494,5 +533,32 @@ mod tests {
             .wait_for(tr(m::AboutWindow_NewVersionAvailable))
             .unwrap();
         assert!(!notify.shows(tr(m::AboutWindow_RestartToUpdate)));
+    }
+
+    #[test]
+    fn update_status_renders_localized_apply_failed_and_retry() {
+        #[component]
+        fn ApplyFailedProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            store.update_ui_state.set(UpdateUiState::ApplyFailed);
+            view()
+                .w(px(400.0))
+                .h(px(200.0))
+                .child(update_status_block(store))
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+
+        let mut failed = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<ApplyFailedProbe>(),
+        ))
+        .unwrap();
+        failed
+            .wait_for(tr(m::AboutWindow_UpdateInstallFailed))
+            .unwrap();
+        failed
+            .wait_for(tr(sharex_l10n::ui::MessageBox_Retry))
+            .unwrap();
+        assert!(!failed.shows(tr(m::AboutWindow_RestartToUpdate)));
     }
 }

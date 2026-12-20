@@ -15,6 +15,7 @@ main:
   AboutWindow_Title: "ShareX - Hakkında"
   AboutWindow_UpToDate: "ShareX güncel."
   AboutWindow_UpdateCheckFailed: "Güncelleme denetimi başarısız oldu."
+  AboutWindow_UpdateInstallFailed: "Güncelleme yüklemesi başarısız oldu."
   AboutWindow_Website: "Web sitesi"
   AccessibleName_Accept: "Kabul et"
   AccessibleName_Decrease: "Azalt"

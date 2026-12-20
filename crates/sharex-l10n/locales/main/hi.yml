@@ -15,6 +15,7 @@ main:
   AboutWindow_Title: "ShareX - परिचय"
   AboutWindow_UpToDate: "ShareX अद्यतन है।"
   AboutWindow_UpdateCheckFailed: "अपडेट जाँच विफल।"
+  AboutWindow_UpdateInstallFailed: "अपडेट इंस्टॉल विफल रहा।"
   AboutWindow_Website: "वेबसाइट"
   AccessibleName_Accept: "स्वीकार करें"
   AccessibleName_Decrease: "घटाएँ"

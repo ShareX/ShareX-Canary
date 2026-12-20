@@ -15,6 +15,7 @@ main:
   AboutWindow_Title: "ShareX - Despre"
   AboutWindow_UpToDate: "ShareX este actualizat."
   AboutWindow_UpdateCheckFailed: "Verificarea actualizărilor a eșuat."
+  AboutWindow_UpdateInstallFailed: "Instalarea actualizării a eșuat."
   AboutWindow_Website: "Site web"
   AccessibleName_Accept: "Acceptă"
   AccessibleName_Decrease: "Micșorează"

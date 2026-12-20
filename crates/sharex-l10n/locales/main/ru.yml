@@ -15,6 +15,7 @@ main:
   AboutWindow_Title: "ShareX - О программе"
   AboutWindow_UpToDate: "Установлена последняя версия ShareX."
   AboutWindow_UpdateCheckFailed: "Не удалось проверить обновления."
+  AboutWindow_UpdateInstallFailed: "Не удалось установить обновление."
   AboutWindow_Website: "Веб-сайт"
   AccessibleName_Accept: "Принять"
   AccessibleName_Decrease: "Уменьшить"
