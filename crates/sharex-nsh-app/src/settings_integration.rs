@@ -142,6 +142,106 @@ mod startup_impl {
     #[cfg(windows)]
     const STARTUP_SHORTCUT: &str = "ShareX.lnk";
 
+    /// Platform operations for Windows startup shortcut + legacy `Run` management,
+    /// factored behind a trait so ordering, ownership guards, and error paths are unit-tested.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(crate) trait WindowsStartupOps {
+        fn startup_shortcut_path(&self) -> Option<PathBuf>;
+        fn file_exists(&self, path: &Path) -> bool;
+        fn read_shortcut_target(&self, lnk: &Path) -> Option<String>;
+        fn is_csharp_sharex(&self, exe: &str, own: &Path) -> bool;
+        fn write_shortcut(&self, lnk: &Path, exe: &Path) -> Result<(), String>;
+        fn remove_shortcut(&self, lnk: &Path) -> Result<(), String>;
+        fn startup_folder_disabled_by_user(&self) -> bool;
+        fn read_legacy_run_entry(&self) -> Option<String>;
+        fn run_disabled_by_user(&self) -> bool;
+        fn delete_legacy_run_entry(&self) -> Result<(), String>;
+    }
+
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(crate) fn windows_startup_state_with(
+        target: &StartupTarget,
+        ops: &dyn WindowsStartupOps,
+    ) -> Result<StartupState, String> {
+        if let Some(lnk) = ops.startup_shortcut_path()
+            && let Some(exe) = ops.read_shortcut_target(&lnk)
+            && target.matches(Path::new(&exe))
+        {
+            return Ok(if ops.startup_folder_disabled_by_user() {
+                StartupState::DisabledByUser
+            } else {
+                StartupState::Enabled
+            });
+        }
+        if let Some(cmd) = ops.read_legacy_run_entry()
+            && crate::csharp_takeover::command_program(&cmd)
+                .is_some_and(|prog| target.matches(Path::new(prog)))
+        {
+            return Ok(if ops.run_disabled_by_user() {
+                StartupState::DisabledByUser
+            } else {
+                StartupState::Enabled
+            });
+        }
+        Ok(StartupState::Disabled)
+    }
+
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(crate) fn windows_startup_set_with(
+        target: &StartupTarget,
+        enable: bool,
+        ops: &dyn WindowsStartupOps,
+    ) -> Result<(), String> {
+        if !enable {
+            if let Some(lnk) = ops.startup_shortcut_path()
+                && let Some(existing) = ops.read_shortcut_target(&lnk)
+                && target.matches(Path::new(&existing))
+            {
+                ops.remove_shortcut(&lnk)?;
+            }
+            if let Some(cmd) = ops.read_legacy_run_entry()
+                && crate::csharp_takeover::command_program(&cmd)
+                    .is_some_and(|prog| target.matches(Path::new(prog)))
+            {
+                ops.delete_legacy_run_entry()?;
+            }
+            return Ok(());
+        }
+
+        let lnk = ops
+            .startup_shortcut_path()
+            .ok_or("Startup folder not found")?;
+
+        // Refuse to overwrite an existing Startup/ShareX.lnk unless it belongs to us or a
+        // confirmed C# ShareX installation.
+        if ops.file_exists(&lnk) || ops.read_shortcut_target(&lnk).is_some() {
+            let owned = ops.read_shortcut_target(&lnk).is_some_and(|existing| {
+                target.matches(Path::new(&existing))
+                    || ops.is_csharp_sharex(&existing, &target.path)
+            });
+            if !owned {
+                return Err("refusing to overwrite unrelated startup shortcut".into());
+            }
+        }
+
+        // Write and verify the replacement Startup/ShareX.lnk BEFORE retiring any legacy
+        // HKCU\...\Run\ShareX entry so a failed write never loses the user's prior login entry.
+        ops.write_shortcut(&lnk, &target.path)?;
+        match ops.read_shortcut_target(&lnk) {
+            Some(after) if target.matches(Path::new(&after)) => {}
+            _ => return Err("startup shortcut verification failed".into()),
+        }
+        if ops.startup_folder_disabled_by_user() {
+            return Err("startup shortcut is disabled in Windows Startup Apps".into());
+        }
+
+        // Retire any legacy Run\ShareX entry and surface deletion errors instead of ignoring them.
+        if ops.read_legacy_run_entry().is_some() {
+            ops.delete_legacy_run_entry()?;
+        }
+        Ok(())
+    }
+
     #[cfg(windows)]
     pub(crate) fn windows_startup_shortcut_path() -> Option<PathBuf> {
         let appdata = std::env::var_os("APPDATA")?;
@@ -176,14 +276,12 @@ mod startup_impl {
     }
 
     #[cfg(windows)]
-    fn windows_startup_disabled_by_user() -> bool {
+    fn windows_startup_approved_disabled(subkey: &str, value_name: &str) -> bool {
+        let key = format!(
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\{subkey}"
+        );
         let out = std::process::Command::new("reg")
-            .args([
-                "query",
-                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder",
-                "/v",
-                STARTUP_SHORTCUT,
-            ])
+            .args(["query", &key, "/v", value_name])
             .output();
         let Ok(out) = out else { return false };
         if !out.status.success() {
@@ -194,7 +292,7 @@ mod startup_impl {
             let hex = hex.trim();
             if hex.len() >= 2 {
                 if let Ok(first) = u8::from_str_radix(&hex[..2], 16) {
-                    return first == 0x03;
+                    return first != 0x02 && first != 0x06;
                 }
             }
         }
@@ -202,8 +300,32 @@ mod startup_impl {
     }
 
     #[cfg(windows)]
-    fn windows_remove_legacy_run_entry() {
-        let _ = std::process::Command::new("reg")
+    fn windows_read_legacy_run_entry() -> Option<String> {
+        let out = std::process::Command::new("reg")
+            .args([
+                "query",
+                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+                "/v",
+                "ShareX",
+            ])
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        stdout.lines().find_map(|line| {
+            line.split("REG_SZ")
+                .nth(1)
+                .or_else(|| line.split("REG_EXPAND_SZ").nth(1))
+                .map(|v| v.trim().to_owned())
+                .filter(|v| !v.is_empty())
+        })
+    }
+
+    #[cfg(windows)]
+    fn windows_delete_legacy_run_entry() -> Result<(), String> {
+        let out = std::process::Command::new("reg")
             .args([
                 "delete",
                 r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
@@ -211,64 +333,96 @@ mod startup_impl {
                 "ShareX",
                 "/f",
             ])
-            .output();
+            .output()
+            .map_err(|e| e.to_string())?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+            let stdout = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+            let msg = if !stderr.is_empty() { stderr } else { stdout };
+            Err(if msg.is_empty() {
+                "failed to delete legacy Run\\ShareX entry".into()
+            } else {
+                msg
+            })
+        }
+    }
+
+    #[cfg(windows)]
+    struct WindowsOsStartupOps;
+
+    #[cfg(windows)]
+    impl WindowsStartupOps for WindowsOsStartupOps {
+        fn startup_shortcut_path(&self) -> Option<PathBuf> {
+            windows_startup_shortcut_path()
+        }
+
+        fn file_exists(&self, path: &Path) -> bool {
+            path.exists()
+        }
+
+        fn read_shortcut_target(&self, lnk: &Path) -> Option<String> {
+            windows_shortcut_target(lnk)
+        }
+
+        fn is_csharp_sharex(&self, exe: &str, own: &Path) -> bool {
+            crate::csharp_takeover::sys_reads()
+                .is_some_and(|reads| crate::csharp_takeover::is_csharp_sharex(&*reads, exe, own))
+        }
+
+        fn write_shortcut(&self, lnk: &Path, exe: &Path) -> Result<(), String> {
+            if let Some(parent) = lnk.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            let lnk_esc = lnk.to_string_lossy().replace('\'', "''");
+            let exe_esc = exe.to_string_lossy().replace('\'', "''");
+            let work_esc = exe
+                .parent()
+                .map(|p| p.to_string_lossy().replace('\'', "''"))
+                .unwrap_or_default();
+            let script = format!(
+                "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk_esc}');$s.TargetPath='{exe_esc}';$s.Arguments='{SILENT_ARGUMENT}';$s.WorkingDirectory='{work_esc}';$s.Save()"
+            );
+            let out = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+                .output()
+                .map_err(|e| e.to_string())?;
+            if !out.status.success() {
+                return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
+            }
+            Ok(())
+        }
+
+        fn remove_shortcut(&self, lnk: &Path) -> Result<(), String> {
+            std::fs::remove_file(lnk).map_err(|e| e.to_string())
+        }
+
+        fn startup_folder_disabled_by_user(&self) -> bool {
+            windows_startup_approved_disabled("StartupFolder", STARTUP_SHORTCUT)
+        }
+
+        fn read_legacy_run_entry(&self) -> Option<String> {
+            windows_read_legacy_run_entry()
+        }
+
+        fn run_disabled_by_user(&self) -> bool {
+            windows_startup_approved_disabled("Run", "ShareX")
+        }
+
+        fn delete_legacy_run_entry(&self) -> Result<(), String> {
+            windows_delete_legacy_run_entry()
+        }
     }
 
     #[cfg(windows)]
     fn windows_startup_state(target: &StartupTarget) -> Result<StartupState, String> {
-        let Some(lnk) = windows_startup_shortcut_path() else {
-            return Ok(StartupState::Disabled);
-        };
-        let Some(exe) = windows_shortcut_target(&lnk) else {
-            return Ok(StartupState::Disabled);
-        };
-        if !target.matches(Path::new(&exe)) {
-            return Ok(StartupState::Disabled);
-        }
-        if windows_startup_disabled_by_user() {
-            Ok(StartupState::DisabledByUser)
-        } else {
-            Ok(StartupState::Enabled)
-        }
+        windows_startup_state_with(target, &WindowsOsStartupOps)
     }
 
     #[cfg(windows)]
     fn windows_startup_set(target: &StartupTarget, enable: bool) -> Result<(), String> {
-        // Always clear any legacy Run value so Windows login has at most one ShareX startup entry.
-        windows_remove_legacy_run_entry();
-        let lnk = windows_startup_shortcut_path().ok_or("Startup folder not found")?;
-        if !enable {
-            if let Some(existing) = windows_shortcut_target(&lnk) {
-                if target.matches(Path::new(&existing)) {
-                    std::fs::remove_file(&lnk).map_err(|e| e.to_string())?;
-                }
-            }
-            return Ok(());
-        }
-        if let Some(parent) = lnk.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        }
-        let lnk_esc = lnk.to_string_lossy().replace('\'', "''");
-        let exe_esc = target.path.to_string_lossy().replace('\'', "''");
-        let work_esc = target
-            .path
-            .parent()
-            .map(|p| p.to_string_lossy().replace('\'', "''"))
-            .unwrap_or_default();
-        let script = format!(
-            "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk_esc}');$s.TargetPath='{exe_esc}';$s.Arguments='{SILENT_ARGUMENT}';$s.WorkingDirectory='{work_esc}';$s.Save()"
-        );
-        let out = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-            .output()
-            .map_err(|e| e.to_string())?;
-        if !out.status.success() {
-            return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
-        }
-        match windows_shortcut_target(&lnk) {
-            Some(after) if target.matches(Path::new(&after)) => Ok(()),
-            _ => Err("startup shortcut verification failed".into()),
-        }
+        windows_startup_set_with(target, enable, &WindowsOsStartupOps)
     }
 }
 
@@ -936,5 +1090,210 @@ mod tests {
         assert!(manifest_points_at(&targets[0], Browser::Chrome, &host));
         write_browser_manifests(Browser::Chrome, false, &host, all, targets.clone()).unwrap();
         assert!(!targets[0].exists());
+    }
+
+    struct FakeWindowsStartup {
+        shortcut_path: PathBuf,
+        shortcut_exists: std::cell::Cell<bool>,
+        shortcut_target: std::cell::RefCell<Option<String>>,
+        csharp_exes: Vec<String>,
+        write_error: Option<String>,
+        /// Optional override target written instead of `exe`, to simulate verification mismatch.
+        write_result_target: Option<String>,
+        startup_folder_disabled: std::cell::Cell<bool>,
+        legacy_run: std::cell::RefCell<Option<String>>,
+        run_disabled: std::cell::Cell<bool>,
+        delete_run_error: Option<String>,
+        write_calls: std::cell::Cell<usize>,
+        delete_run_calls: std::cell::Cell<usize>,
+    }
+
+    impl FakeWindowsStartup {
+        fn new() -> Self {
+            Self {
+                shortcut_path: PathBuf::from(r"C:\Users\Test\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\ShareX.lnk"),
+                shortcut_exists: std::cell::Cell::new(false),
+                shortcut_target: std::cell::RefCell::new(None),
+                csharp_exes: Vec::new(),
+                write_error: None,
+                write_result_target: None,
+                startup_folder_disabled: std::cell::Cell::new(false),
+                legacy_run: std::cell::RefCell::new(None),
+                run_disabled: std::cell::Cell::new(false),
+                delete_run_error: None,
+                write_calls: std::cell::Cell::new(0),
+                delete_run_calls: std::cell::Cell::new(0),
+            }
+        }
+    }
+
+    impl startup_impl::WindowsStartupOps for FakeWindowsStartup {
+        fn startup_shortcut_path(&self) -> Option<PathBuf> {
+            Some(self.shortcut_path.clone())
+        }
+
+        fn file_exists(&self, path: &Path) -> bool {
+            path == self.shortcut_path && self.shortcut_exists.get()
+        }
+
+        fn read_shortcut_target(&self, lnk: &Path) -> Option<String> {
+            if lnk == self.shortcut_path {
+                self.shortcut_target.borrow().clone()
+            } else {
+                None
+            }
+        }
+
+        fn is_csharp_sharex(&self, exe: &str, _own: &Path) -> bool {
+            self.csharp_exes.iter().any(|c| c.eq_ignore_ascii_case(exe))
+        }
+
+        fn write_shortcut(&self, lnk: &Path, exe: &Path) -> Result<(), String> {
+            assert_eq!(lnk, self.shortcut_path);
+            self.write_calls.set(self.write_calls.get() + 1);
+            if let Some(err) = &self.write_error {
+                return Err(err.clone());
+            }
+            self.shortcut_exists.set(true);
+            let written = self
+                .write_result_target
+                .clone()
+                .unwrap_or_else(|| exe.to_string_lossy().into_owned());
+            *self.shortcut_target.borrow_mut() = Some(written);
+            Ok(())
+        }
+
+        fn remove_shortcut(&self, lnk: &Path) -> Result<(), String> {
+            assert_eq!(lnk, self.shortcut_path);
+            self.shortcut_exists.set(false);
+            *self.shortcut_target.borrow_mut() = None;
+            Ok(())
+        }
+
+        fn startup_folder_disabled_by_user(&self) -> bool {
+            self.startup_folder_disabled.get()
+        }
+
+        fn read_legacy_run_entry(&self) -> Option<String> {
+            self.legacy_run.borrow().clone()
+        }
+
+        fn run_disabled_by_user(&self) -> bool {
+            self.run_disabled.get()
+        }
+
+        fn delete_legacy_run_entry(&self) -> Result<(), String> {
+            self.delete_run_calls.set(self.delete_run_calls.get() + 1);
+            if let Some(err) = &self.delete_run_error {
+                return Err(err.clone());
+            }
+            *self.legacy_run.borrow_mut() = None;
+            Ok(())
+        }
+    }
+
+    fn windows_test_target() -> StartupTarget {
+        StartupTarget {
+            path: PathBuf::from(r"C:\Apps\ShareX-Canary\ShareX.exe"),
+            case_insensitive: true,
+        }
+    }
+
+    #[test]
+    fn windows_startup_set_refuses_unrelated_shortcut() {
+        let target = windows_test_target();
+        let ops = FakeWindowsStartup::new();
+        ops.shortcut_exists.set(true);
+        *ops.shortcut_target.borrow_mut() = Some(r"C:\OtherApp\Tool.exe".into());
+        *ops.legacy_run.borrow_mut() = Some(r#""C:\Apps\ShareX-Canary\ShareX.exe" -silent"#.into());
+
+        let err = startup_impl::windows_startup_set_with(&target, true, &ops).unwrap_err();
+        assert!(err.contains("unrelated"), "{err}");
+        assert_eq!(ops.write_calls.get(), 0);
+        assert_eq!(ops.delete_run_calls.get(), 0);
+        assert_eq!(
+            ops.shortcut_target.borrow().as_deref(),
+            Some(r"C:\OtherApp\Tool.exe")
+        );
+        assert!(ops.legacy_run.borrow().is_some());
+    }
+
+    #[test]
+    fn windows_startup_set_does_not_delete_legacy_run_when_shortcut_write_or_verify_fails() {
+        let target = windows_test_target();
+
+        // 1. Write failure preserves legacy Run\ShareX.
+        let mut ops = FakeWindowsStartup::new();
+        ops.write_error = Some("disk full".into());
+        *ops.legacy_run.borrow_mut() = Some(r#""C:\Apps\ShareX-Canary\ShareX.exe" -silent"#.into());
+        let err = startup_impl::windows_startup_set_with(&target, true, &ops).unwrap_err();
+        assert_eq!(err, "disk full");
+        assert_eq!(ops.delete_run_calls.get(), 0);
+        assert!(ops.legacy_run.borrow().is_some());
+
+        // 2. Readback verification mismatch preserves legacy Run\ShareX.
+        let mut ops = FakeWindowsStartup::new();
+        ops.write_result_target = Some(r"C:\Program Files\ShareX\ShareX.exe".into());
+        *ops.legacy_run.borrow_mut() = Some(r#""C:\Apps\ShareX-Canary\ShareX.exe" -silent"#.into());
+        let err = startup_impl::windows_startup_set_with(&target, true, &ops).unwrap_err();
+        assert!(err.contains("verification"), "{err}");
+        assert_eq!(ops.delete_run_calls.get(), 0);
+        assert!(ops.legacy_run.borrow().is_some());
+
+        // 3. StartupApproved disabled-by-user fails verification and preserves legacy Run\ShareX.
+        let ops = FakeWindowsStartup::new();
+        ops.startup_folder_disabled.set(true);
+        *ops.legacy_run.borrow_mut() = Some(r#""C:\Apps\ShareX-Canary\ShareX.exe" -silent"#.into());
+        let err = startup_impl::windows_startup_set_with(&target, true, &ops).unwrap_err();
+        assert!(err.contains("disabled"), "{err}");
+        assert_eq!(ops.delete_run_calls.get(), 0);
+        assert!(ops.legacy_run.borrow().is_some());
+    }
+
+    #[test]
+    fn windows_startup_set_propagates_legacy_run_delete_failure() {
+        let target = windows_test_target();
+        let mut ops = FakeWindowsStartup::new();
+        ops.shortcut_exists.set(true);
+        *ops.shortcut_target.borrow_mut() = Some(r"C:\Program Files\ShareX\ShareX.exe".into());
+        ops.csharp_exes.push(r"C:\Program Files\ShareX\ShareX.exe".into());
+        *ops.legacy_run.borrow_mut() = Some(r#""C:\Apps\ShareX-Canary\ShareX.exe" -silent"#.into());
+        ops.delete_run_error = Some("access denied".into());
+
+        let err = startup_impl::windows_startup_set_with(&target, true, &ops).unwrap_err();
+        assert_eq!(err, "access denied");
+        assert_eq!(ops.write_calls.get(), 1);
+        assert_eq!(ops.delete_run_calls.get(), 1);
+        assert_eq!(
+            ops.shortcut_target.borrow().as_deref(),
+            Some(r"C:\Apps\ShareX-Canary\ShareX.exe")
+        );
+    }
+
+    #[test]
+    fn windows_startup_state_recognizes_legacy_run_only_install_and_disable_cleans_it() {
+        let target = windows_test_target();
+        let ops = FakeWindowsStartup::new();
+        *ops.legacy_run.borrow_mut() = Some(r#""C:\Apps\ShareX-Canary\ShareX.exe" -silent"#.into());
+
+        assert_eq!(
+            startup_impl::windows_startup_state_with(&target, &ops),
+            Ok(S::Enabled)
+        );
+
+        ops.run_disabled.set(true);
+        assert_eq!(
+            startup_impl::windows_startup_state_with(&target, &ops),
+            Ok(S::DisabledByUser)
+        );
+        ops.run_disabled.set(false);
+
+        // Disabling cleans up the legacy Run\ShareX entry cleanly.
+        startup_impl::windows_startup_set_with(&target, false, &ops).unwrap();
+        assert!(ops.legacy_run.borrow().is_none());
+        assert_eq!(
+            startup_impl::windows_startup_state_with(&target, &ops),
+            Ok(S::Disabled)
+        );
     }
 }

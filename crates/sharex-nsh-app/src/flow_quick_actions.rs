@@ -169,6 +169,7 @@ pub struct QuickHub {
     pub pin_ids: Signal<Vec<u64>>,
     pub pin_rev: Signal<u64>,
     pub pin_sessions: LocalSlot<Vec<PinSession>>,
+    pub pin_defaults: LocalSlot<PinToScreenOptions>,
 
     pub pin_options_open: Signal<bool>,
     pub pin_options_rev: Signal<u64>,
@@ -196,6 +197,7 @@ impl QuickHub {
     pub fn new() -> Self {
         let cfg = load_app_config();
         let toolbar_startup = !headless() && cfg.actions_toolbar_run_at_startup;
+        let pin_defaults = cfg.default_task_settings.tools().pin_to_screen_options;
         Self {
             quick_menu_open: signal(false),
             quick_menu_rev: signal(0),
@@ -221,13 +223,12 @@ impl QuickHub {
             pin_ids: signal(Vec::new()),
             pin_rev: signal(0),
             pin_sessions: LocalSlot::new(Vec::new()),
+            pin_defaults: LocalSlot::new(pin_defaults.clone()),
 
             pin_options_open: signal(false),
             pin_options_rev: signal(0),
             pin_options_target: signal(None),
-            pin_options_slot: LocalSlot::new(PinOptionsDraft::from_options(
-                &cfg.default_task_settings.tools().pin_to_screen_options,
-            )),
+            pin_options_slot: LocalSlot::new(PinOptionsDraft::from_options(&pin_defaults)),
 
             print_open: signal(false),
             print_rev: signal(0),
@@ -271,12 +272,7 @@ impl QuickHub {
         let opts = self
             .pin_sessions
             .with(|list| list.iter().find(|s| s.id == pin_id).map(|s| s.options.clone()))
-            .unwrap_or_else(|| {
-                load_app_config()
-                    .default_task_settings
-                    .tools()
-                    .pin_to_screen_options
-            });
+            .unwrap_or_else(|| self.pin_defaults.get_untracked());
         self.pin_options_target.set(Some(pin_id));
         self.pin_options_slot
             .set(PinOptionsDraft::from_options(&opts));
@@ -285,21 +281,25 @@ impl QuickHub {
     }
 
     /// Save Pin Options into default config and update only the originating live pin (if still open).
+    /// If the originating pin was closed before Save, close the dialog without changing defaults or other pins.
     pub fn save_pin_options(&self) {
         let target_id = self.pin_options_target.get_untracked();
         let d = self.pin_options_slot.get_untracked();
-        let base = target_id
-            .and_then(|tid| {
-                self.pin_sessions
+        let base = match target_id {
+            Some(tid) => {
+                let Some(opts) = self
+                    .pin_sessions
                     .with(|list| list.iter().find(|s| s.id == tid).map(|s| s.options.clone()))
-            })
-            .unwrap_or_else(|| {
-                load_app_config()
-                    .default_task_settings
-                    .tools()
-                    .pin_to_screen_options
-            });
+                else {
+                    self.close_pin_options();
+                    return;
+                };
+                opts
+            }
+            None => self.pin_defaults.get_untracked(),
+        };
         let next = d.to_options(&base);
+        self.pin_defaults.set(next.clone());
         let next_for_cfg = next.clone();
         update_app_config(move |c| {
             c.default_task_settings
@@ -317,8 +317,7 @@ impl QuickHub {
                 self.pin_rev.update(|n| *n += 1);
             }
         }
-        self.pin_options_target.set(None);
-        self.pin_options_open.set(false);
+        self.close_pin_options();
     }
 
     /// Close Pin Options without applying changes.
@@ -1631,10 +1630,7 @@ pub fn pin_image(store: AppStore, img: RgbaImage) {
     let w = img.width();
     let h = img.height();
     let preview = ImageSrc::rgba(w, h, img.as_raw().clone());
-    let opts = load_app_config()
-        .default_task_settings
-        .tools()
-        .pin_to_screen_options;
+    let opts = store.quick.pin_defaults.get_untracked();
     let id = store.quick.pin_next_id.get_untracked();
     store.quick.pin_next_id.set(id + 1);
     store.quick.pin_sessions.update(|list| {
@@ -2894,7 +2890,8 @@ mod tests {
     fn pin_options_target_only_originating_pin_and_ignore_closed_target() {
         use std::sync::Mutex;
 
-        static CHECK: Mutex<Option<(i32, i32, i32, i32, bool)>> = Mutex::new(None);
+        static CHECK: Mutex<Option<(i32, i32, i32, i32, i32, i32, i32, bool, bool)>> =
+            Mutex::new(None);
 
         #[component]
         fn PinOptionsIsolationProbe() -> impl IntoElement {
@@ -2912,7 +2909,7 @@ mod tests {
                 }
             });
 
-            // 1. Open options for pin A, edit scale/opacity, Save -> only pin A changes.
+            // 1. Open options for pin A, edit scale/opacity, Save -> only pin A and pin_defaults change.
             store.quick.open_pin_options(pin_a);
             store.quick.pin_options_slot.update(|d| {
                 d.initial_scale = "150".into();
@@ -2931,7 +2928,8 @@ mod tests {
                     )
                 });
 
-            // 2. Open options for pin A, close pin A BEFORE Save, then Save -> pin B stays untouched.
+            // 2. Open options for pin A, close pin A BEFORE Save, then Save ->
+            //    dialog closes, pin B stays untouched, and pin_defaults (future pins) stay unchanged.
             store.quick.open_pin_options(pin_a);
             store.quick.pin_options_slot.update(|d| {
                 d.initial_scale = "200".into();
@@ -2942,6 +2940,9 @@ mod tests {
                 && store.quick.pin_sessions.with(|l| l.len() == 1 && l[0].id == pin_b);
             store.quick.save_pin_options();
 
+            let dialog_closed = !store.quick.pin_options_open.get_untracked()
+                && store.quick.pin_options_target.get_untracked().is_none();
+            let defaults_after_closed_save = store.quick.pin_defaults.get_untracked();
             let b_scale_after_closed_save = store.quick.pin_sessions.with(|list| {
                 list.iter()
                     .find(|s| s.id == pin_b)
@@ -2949,6 +2950,13 @@ mod tests {
                     .options
                     .initial_scale
             });
+
+            // Pinning a new image C must use the unchanged pin_defaults (150/90), not 200/40.
+            pin_image(store, RgbaImage::new(16, 16));
+            let c_scale = store
+                .quick
+                .pin_sessions
+                .with(|list| list.last().unwrap().options.initial_scale);
 
             store.quick.close_all_pins();
             let all_cleared = after_close_clean
@@ -2960,6 +2968,10 @@ mod tests {
                 b_scale_after_a,
                 b_opacity_after_a,
                 b_scale_after_closed_save,
+                defaults_after_closed_save.initial_scale,
+                defaults_after_closed_save.initial_opacity,
+                c_scale,
+                dialog_closed,
                 all_cleared,
             ));
             text("pin-options-isolation-ready")
@@ -2972,12 +2984,25 @@ mod tests {
         .unwrap();
         app.wait_for("pin-options-isolation-ready").unwrap();
         drop(app);
-        let (a_scale, b_scale_after_a, b_opacity_after_a, b_scale_after_closed_save, all_cleared) =
-            CHECK.lock().unwrap().take().unwrap();
+        let (
+            a_scale,
+            b_scale_after_a,
+            b_opacity_after_a,
+            b_scale_after_closed_save,
+            defaults_scale,
+            defaults_opacity,
+            c_scale,
+            dialog_closed,
+            all_cleared,
+        ) = CHECK.lock().unwrap().take().unwrap();
         assert_eq!(a_scale, 150);
         assert_eq!(b_scale_after_a, 85);
         assert_eq!(b_opacity_after_a, 70);
         assert_eq!(b_scale_after_closed_save, 85);
+        assert_eq!(defaults_scale, 150);
+        assert_eq!(defaults_opacity, 90);
+        assert_eq!(c_scale, 150);
+        assert!(dialog_closed);
         assert!(all_cleared);
     }
 }

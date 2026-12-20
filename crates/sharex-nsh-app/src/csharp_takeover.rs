@@ -413,6 +413,11 @@ mod sys {
     }
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn sys_reads() -> Option<Box<dyn SystemReads>> {
+    sys::reads()
+}
+
 /// Replaces a confirmed C# `Startup/ShareX.lnk` with `own` and verifies the resulting target.
 /// Unrelated shortcuts (not pointing to C# ShareX or `own`) are left untouched and return `false`.
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -441,6 +446,9 @@ pub(crate) fn move_startup_with(
 }
 
 fn move_one(registration: Registration, own: Option<&Path>) -> bool {
+    if headless() {
+        return false;
+    }
     match registration {
         Registration::Startup => {
             #[cfg(windows)]
@@ -975,6 +983,10 @@ mod tests {
         assert!(
             !app.shows(yes_label),
             "Ask Yes button must unmount when transitioning Ask -> Failed"
+        );
+        assert!(
+            !move_one(Registration::Startup, Some(Path::new(OWN))),
+            "headless move_one must fail immediately without touching OS startup settings"
         );
     }
 }
