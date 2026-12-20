@@ -576,8 +576,14 @@ fn a_hotkey_opens_its_own_task_settings_with_override_checks() {
     open_hotkey_settings(&mut app);
     app.press("role:button[Add]").unwrap();
     app.press(&format!("role:button[{}]", tr(m::HotkeySettingsWindow_EditTask))).unwrap();
-    // The page of a hotkey starts with the check that makes a section its own.
+    // Like GPUI, a hotkey's Task settings opens on the Task page with per-task overrides.
+    app.wait_for(tr(m::TaskSettingsWindow_OverrideAfterCaptureTasks)).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_OverrideDestinations)).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_OverrideScreenshotsFolder)).unwrap();
+    press_task_page(&mut app, m::TaskSettingsWindow_General);
     app.wait_for(tr(m::TaskSettingsWindow_OverrideGeneralSettings)).unwrap();
+    press_task_page(&mut app, m::TaskSettingsWindow_Upload);
+    app.wait_for(tr(m::TaskSettingsWindow_FileExtensionDestinationRoutes)).unwrap();
     press_task_page(&mut app, m::TaskSettingsWindow_RegionCapture);
     app.wait_for(tr(m::TaskSettingsWindow_MouseActions)).unwrap();
     press_task_page(&mut app, m::TaskSettingsWindow_Capture);
@@ -783,6 +789,7 @@ fn hotkey_settings_shows_status_run_and_custom_settings_indicator() {
     // Overriding a section in a hotkey's task settings marks that row as customized.
     app.press(&format!("role:button[{}]", tr(m::HotkeySettingsWindow_Add))).unwrap();
     app.press(&format!("role:button[{}]", tr(m::HotkeySettingsWindow_EditTask))).unwrap();
+    press_task_page(&mut app, m::TaskSettingsWindow_General);
     app.wait_for(tr(m::TaskSettingsWindow_OverrideGeneralSettings)).unwrap();
     app.press(&format!("role:switch[{}]", tr(m::TaskSettingsWindow_OverrideGeneralSettings))).unwrap();
     app.wait_for(tr(m::HotkeySettingsWindow_ThisTaskHasCustomSettings)).unwrap();

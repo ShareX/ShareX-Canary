@@ -13,17 +13,23 @@ use nsh_core::{
 };
 use serde_json::Value;
 use sharex_core::{
-    enums::{AfterCaptureTasks, AfterUploadTasks},
-    settings::TaskSettings,
-    text::{after_capture_task_description, after_upload_task_description, enum_description},
+    destinations_menu::{DestinationSectionKind, destinations_menu_model},
+    enums::{AfterCaptureTasks, AfterUploadTasks, HotkeyType},
+    settings::{TaskRouteOverride, TaskSettings},
+    text::{after_capture_task_description, after_upload_task_description, enum_description, hotkey_type_description},
 };
+use sharex_icons::app as i;
 use sharex_l10n::{Key, main as m, tr};
 use sharex_nsh_ui::{ActionVariant, Rgba8Ext, ShareXTheme, action_button, card, choice_chip, nav_item, section_heading, setting_toggle_row};
+use sharex_uploaders::{
+    instances::FileTypeRef,
+    routes::FileTypeRouteTable,
+};
 
 use crate::{
     settings_task_lists::Lists,
-    store::AppStore,
-    store_settings::{load_app_config, update_app_config},
+    store::{AppStore, MainView},
+    store_settings::{load_app_config, load_uploaders, open_route_store, update_app_config},
 };
 
 /// Whose settings a task settings page edits: the default task's, or one hotkey's own (`Target` in the GPUI app).
@@ -203,6 +209,8 @@ pub(crate) enum Pick {
     Program,
     /// A watch folder (`TaskSettingsWindow_ChooseWatchFolder`).
     WatchFolder,
+    /// A screenshots folder (`TaskSettingsWindow_ChooseScreenshotsFolder`).
+    ScreenshotsFolder,
 }
 
 /// What a button does.
@@ -458,10 +466,12 @@ pub(crate) const IMAGE: &[Card] = &[
             .show(Show::Is(IMAGE_FORMAT, &["PNG"])),
             combo(m::TaskSettingsWindow_PNGCompressionLevel, "ImageSettings.ImagePNGCompressionLevel", Choices::Digits)
                 .show(Show::Is(IMAGE_FORMAT, &["PNG"])),
+            hint(m::TaskSettingsWindow_PNGCompressionHint).show(Show::Is(IMAGE_FORMAT, &["PNG"])),
             combo(m::TaskSettingsWindow_PNGFilter, "ImageSettings.ImagePNGFilter", PNG_FILTERS).show(Show::Is(IMAGE_FORMAT, &["PNG"])),
             int(m::TaskSettingsWindow_JPEGQuality, "ImageSettings.ImageJPEGQuality", 0.0, 100.0).show(Show::Is(IMAGE_FORMAT, &["JPEG"])),
             combo(m::TaskSettingsWindow_JPEGSubsampling, "ImageSettings.ImageJPEGSubsampling", JPEG_SUBSAMPLING)
                 .show(Show::Is(IMAGE_FORMAT, &["JPEG"])),
+            hint(m::TaskSettingsWindow_JPEGSubsamplingHint).show(Show::Is(IMAGE_FORMAT, &["JPEG"])),
             combo(
                 m::TaskSettingsWindow_GIFQuality,
                 "ImageSettings.ImageGIFQuality",
@@ -479,6 +489,7 @@ pub(crate) const IMAGE: &[Card] = &[
                 .show(Show::Flag(WEBP_LOSSY, true)),
             int(m::TaskSettingsWindow_WebPCompressionEffort, "ImageSettings.ImageWebPCompressionEffort", 0.0, 100.0)
                 .show(Show::Flag(WEBP_LOSSLESS_FORMAT, true)),
+            hint(m::TaskSettingsWindow_WebPCompressionEffortHint).show(Show::Flag(WEBP_LOSSLESS_FORMAT, true)),
             combo(
                 m::TaskSettingsWindow_IfFileExists,
                 "ImageSettings.FileExistAction",
@@ -507,6 +518,9 @@ const IMAGE_IS_JPEG: &str = "@ImageIsJpeg";
 /// "The format is WebP and lossy" and "the format is WebP and lossless" in [`Show::Flag`].
 const WEBP_LOSSY: &str = "@WebPLossy";
 const WEBP_LOSSLESS_FORMAT: &str = "@WebPLossless";
+const CAN_HIDE_TASKBAR: &str = "@CanHideTaskbar";
+const CAN_HIDE_DESKTOP_ICONS: &str = "@CanHideDesktopIcons";
+const CAN_CORRECT_HDR: &str = "@CanCorrectHdr";
 
 pub(crate) const CAPTURE: &[Card] = &[
     Card {
@@ -519,6 +533,12 @@ pub(crate) const CAPTURE: &[Card] = &[
             check(m::TaskSettingsWindow_CaptureWindowWithShadow, "CaptureSettings.CaptureShadow").gate("CaptureSettings.CaptureTransparent"),
             int(m::TaskSettingsWindow_ShadowOffset, "CaptureSettings.CaptureShadowOffset", 0.0, 1000.0).gate("CaptureSettings.CaptureTransparent"),
             check(m::TaskSettingsWindow_CaptureClientAreaForWindowCaptures, "CaptureSettings.CaptureClientArea"),
+            check(m::TaskSettingsWindow_HideTaskbarWhenItIntersectsACapturedWindow, "CaptureSettings.CaptureAutoHideTaskbar")
+                .show(Show::Flag(CAN_HIDE_TASKBAR, true)),
+            check(m::TaskSettingsWindow_AutomaticallyHideDesktopIcons, "CaptureSettings.CaptureAutoHideDesktopIcons")
+                .show(Show::Flag(CAN_HIDE_DESKTOP_ICONS, true)),
+            check(m::TaskSettingsWindow_HDRScreenshotColorCorrector, "CaptureSettings.HDRScreenshotColorCorrection")
+                .show(Show::Flag(CAN_CORRECT_HDR, true)),
         ],
     },
     Card {
@@ -611,6 +631,9 @@ fn flag(ts: Working, path: &str) -> bool {
         IMAGE_IS_JPEG => return value_at(ts, IMAGE_FORMAT).as_str() == Some("JPEG"),
         WEBP_LOSSY => return webp() && !flag(ts, WEBP_LOSSLESS),
         WEBP_LOSSLESS_FORMAT => return webp() && flag(ts, WEBP_LOSSLESS),
+        CAN_HIDE_TASKBAR => return sharex_capture::CAN_HIDE_TASKBAR,
+        CAN_HIDE_DESKTOP_ICONS => return sharex_capture::CAN_HIDE_DESKTOP_ICONS,
+        CAN_CORRECT_HDR => return sharex_capture::CAN_CORRECT_HDR,
         _ => {}
     }
     value_at(ts, path).as_bool().unwrap_or(false)
@@ -747,6 +770,7 @@ pub(crate) fn pick_into(pick: Pick, apply: impl Fn(String) + 'static) {
             .filter(FileFilter::new("WAV", ["wav"])),
         Pick::Program => OpenDialog::files().title(tr(m::TaskSettingsWindow_ChooseProgram)),
         Pick::WatchFolder => OpenDialog::folders().title(tr(m::TaskSettingsWindow_ChooseWatchFolder)),
+        Pick::ScreenshotsFolder => OpenDialog::folders().title(tr(m::TaskSettingsWindow_ChooseScreenshotsFolder)),
     };
     let picked = pick_paths(dialog);
     spawn(async move {
@@ -1180,13 +1204,8 @@ fn override_card(t: ShareXTheme, ts: Working, s: Section) -> View {
 /// The after-capture and after-upload tasks, switched on the store like the main window's toggles.
 fn tasks_tab(store: AppStore) -> View {
     let t = store.theme;
-    let mut after_capture = card(t).child(section_heading(t, tr(m::MainMenuBuilder_AfterCaptureTasks)));
-    for flag in [
-        AfterCaptureTasks::CopyImageToClipboard,
-        AfterCaptureTasks::SaveImageToFile,
-        AfterCaptureTasks::AnnotateImage,
-        AfterCaptureTasks::UploadImageToHost,
-    ] {
+    let mut after_capture = card(t).child(section_heading(t, tr(m::TaskSettingsWindow_AfterCaptureTasks)));
+    for &(flag, _) in AfterCaptureTasks::ALL {
         after_capture = after_capture.child(setting_toggle_row(
             t,
             after_capture_task_description(flag),
@@ -1194,8 +1213,8 @@ fn tasks_tab(store: AppStore) -> View {
             move |_| store.toggle_after_capture(flag),
         ));
     }
-    let mut after_upload = card(t).child(section_heading(t, tr(m::MainMenuBuilder_AfterUploadTasks)));
-    for flag in [AfterUploadTasks::CopyURLToClipboard, AfterUploadTasks::UseURLShortener, AfterUploadTasks::OpenURL] {
+    let mut after_upload = card(t).child(section_heading(t, tr(m::TaskSettingsWindow_AfterUploadTasks)));
+    for &(flag, _) in AfterUploadTasks::ALL {
         after_upload = after_upload.child(setting_toggle_row(
             t,
             after_upload_task_description(flag),
@@ -1206,10 +1225,424 @@ fn tasks_tab(store: AppStore) -> View {
     view().gap_4().child(after_capture).child(after_upload)
 }
 
+fn index_or_first(index: i32, count: usize) -> usize {
+    if index >= 0 && (index as usize) < count {
+        index as usize
+    } else {
+        0
+    }
+}
+
+fn file_type_label(table: &FileTypeRouteTable, ft: &FileTypeRef) -> String {
+    table.file_type_name(ft)
+}
+
+/// The `FileExtensionDestinationRoutes` card on the Upload page (matching GPUI `upload_routes_card`).
+fn upload_routes_card(t: ShareXTheme, ts: Working) -> View {
+    let table = open_route_store().snapshot();
+    let summary = tr(m::TaskSettingsWindow_RoutesSummary)
+        .replace("{0}", &table.file_type_overrides.len().to_string())
+        .replace("{1}", &table.routes.len().to_string())
+        .replace("{2}", &table.instances.len().to_string());
+    let mut c = card(t)
+        .child(section_heading(t, tr(m::TaskSettingsWindow_FileExtensionDestinationRoutes)))
+        .child(hint_text(t, move || summary.clone()))
+        .child(action_button(t, tr(m::TaskSettingsWindow_EditRoutes), ActionVariant::Secondary, move || {
+            ts.store.open_view(MainView::DestinationSettings);
+        }));
+
+    if ts.target != Target::Default && !table.routes.is_empty() {
+        let hint_line = tr(m::TaskSettingsWindow_RouteOverridesHint)
+            .replace("{0}", tr(m::TaskSettingsWindow_UseDefaultRoute));
+        c = c.child(hint_text(t, move || hint_line.clone()));
+
+        for route in &table.routes {
+            let ft_key = route.file_type.to_key();
+            let ft_name = file_type_label(&table, &route.file_type);
+            let compat = table.compatible_instances_for(&route.file_type);
+            let default_label = match table.instance_by_id(&route.instance_id) {
+                Some(inst) => tr(m::TaskSettingsWindow_UseDefaultRouteOf).replace("{0}", &inst.name),
+                None => tr(m::TaskSettingsWindow_UseDefaultRoute).to_owned(),
+            };
+            let mut choices: Vec<(String, Option<String>)> = Vec::with_capacity(compat.len() + 1);
+            choices.push((default_label, None));
+            for inst in compat {
+                choices.push((format!("{} [{}]", inst.name, inst.uploader), Some(inst.id.clone())));
+            }
+            let mut group = view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end();
+            for (label, cand_id) in choices {
+                let key_get = stored(ft_key.clone());
+                let key_set = ft_key.clone();
+                let id_get = stored(cand_id.clone());
+                let id_set = cand_id;
+                group = group.child(choice_chip(
+                    t,
+                    label,
+                    move || {
+                        key_get.with(|k| {
+                            id_get.with(|want| {
+                                ts.raw.with(|raw| {
+                                    let cur = raw
+                                        .route_overrides
+                                        .iter()
+                                        .find(|o| o.file_type.eq_ignore_ascii_case(k))
+                                        .and_then(|o| o.instance_id.as_deref());
+                                    cur == want.as_deref()
+                                })
+                            })
+                        })
+                    },
+                    move || {
+                        let key = key_set.clone();
+                        let chosen = id_set.clone();
+                        ts.edit_task(move |task, _| {
+                            task.route_overrides.retain(|o| !o.file_type.eq_ignore_ascii_case(&key));
+                            if let Some(inst_id) = chosen.clone() {
+                                task.route_overrides.push(TaskRouteOverride {
+                                    file_type: key.clone(),
+                                    instance_id: Some(inst_id),
+                                });
+                            }
+                        });
+                    },
+                ));
+            }
+            c = c.child(
+                view()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .gap_4()
+                    .py_1()
+                    .child(text(ft_name).text_size(px(13.0)).text_color(move || t.text()))
+                    .child(group),
+            );
+        }
+    }
+    c
+}
+
+/// The `Task` page of a hotkey's own task settings (matching GPUI `Pages::task_page`).
+fn hotkey_task_tab(store: AppStore, ts: Working) -> View {
+    let t = store.theme;
+
+    // 1. Task card (Job + Description)
+    let job_picker_open = signal(false);
+    let current_job_label = move || hotkey_type_description(ts.raw.with(|r| r.job)).to_owned();
+    let mut job_chips = view().flex_row().flex_wrap().gap_1();
+    for job in HotkeyType::ALL {
+        let label = hotkey_type_description(*job).to_owned();
+        let job_val = *job;
+        job_chips = job_chips.child(choice_chip(
+            t,
+            label,
+            move || ts.raw.with(|r| r.job == job_val),
+            move || {
+                ts.edit_task(move |task, _| task.job = job_val);
+                job_picker_open.set(false);
+            },
+        ));
+    }
+    let desc_draft = signal(ts.raw.with_untracked(|r| r.description.clone()));
+    let task_card = card(t)
+        .child(section_heading(t, tr(m::TaskSettingsWindow_Task)))
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap_4()
+                .py_1()
+                .child(label_text(t, m::TaskSettingsWindow_TaskLabel))
+                .child(choice_chip(
+                    t,
+                    current_job_label,
+                    move || job_picker_open.get(),
+                    move || job_picker_open.update(|v| *v = !*v),
+                )),
+        )
+        .child(when(move || job_picker_open.get(), move || {
+            view().p_2().rounded(px(4.0)).border_1().border_color(move || t.control_border()).child(job_chips.clone())
+        }))
+        .child(labelled(
+            t,
+            Some(m::TaskSettingsWindow_Description),
+            text_box(t, Some(300.0), move || desc_draft.get(), move |v| {
+                desc_draft.set(v.clone());
+                ts.edit_task(move |task, _| task.description = v.clone());
+            }),
+        ));
+
+    // 2. After capture tasks card
+    let ac_overridden = move || ts.overrides("UseDefaultAfterCaptureJob");
+    let mut after_capture = card(t)
+        .child(section_heading(t, tr(m::TaskSettingsWindow_AfterCaptureTasks)))
+        .child(setting_toggle_row(
+            t,
+            tr(m::TaskSettingsWindow_OverrideAfterCaptureTasks),
+            ac_overridden,
+            move |on| {
+                ts.edit_task(move |task, defaults| {
+                    task.use_default_after_capture_job = !on;
+                    if on && task.after_capture_job.0 == 0 {
+                        task.after_capture_job = defaults.after_capture_job;
+                    }
+                });
+            },
+        ));
+    for &(flag, _) in AfterCaptureTasks::ALL {
+        after_capture = after_capture.child(
+            view()
+                .opacity(move || if ac_overridden() { 1.0_f32 } else { 0.45_f32 })
+                .child(setting_toggle_row(
+                    t,
+                    after_capture_task_description(flag),
+                    move || {
+                        if ac_overridden() {
+                            ts.raw.with(|r| r.after_capture_job.contains(flag))
+                        } else {
+                            ts.defaults.with(|d| d.after_capture_job.contains(flag))
+                        }
+                    },
+                    move |_| {
+                        if ac_overridden() {
+                            ts.edit_task(move |task, _| task.after_capture_job.toggle(flag));
+                        }
+                    },
+                )),
+        );
+    }
+
+    // 3. After upload tasks card
+    let au_overridden = move || ts.overrides("UseDefaultAfterUploadJob");
+    let mut after_upload = card(t)
+        .child(section_heading(t, tr(m::TaskSettingsWindow_AfterUploadTasks)))
+        .child(setting_toggle_row(
+            t,
+            tr(m::TaskSettingsWindow_OverrideAfterUploadTasks),
+            au_overridden,
+            move |on| {
+                ts.edit_task(move |task, defaults| {
+                    task.use_default_after_upload_job = !on;
+                    if on && task.after_upload_job.0 == 0 {
+                        task.after_upload_job = defaults.after_upload_job;
+                    }
+                });
+            },
+        ));
+    for &(flag, _) in AfterUploadTasks::ALL {
+        after_upload = after_upload.child(
+            view()
+                .opacity(move || if au_overridden() { 1.0_f32 } else { 0.45_f32 })
+                .child(setting_toggle_row(
+                    t,
+                    after_upload_task_description(flag),
+                    move || {
+                        if au_overridden() {
+                            ts.raw.with(|r| r.after_upload_job.contains(flag))
+                        } else {
+                            ts.defaults.with(|d| d.after_upload_job.contains(flag))
+                        }
+                    },
+                    move |_| {
+                        if au_overridden() {
+                            ts.edit_task(move |task, _| task.after_upload_job.toggle(flag));
+                        }
+                    },
+                )),
+        );
+    }
+
+    // 4. Destinations card
+    let dest_overridden = move || !ts.raw.with(|r| r.use_default_destinations);
+    let dest_model = destinations_menu_model(&ts.defaults.get_untracked());
+    let mut destinations_card = card(t)
+        .child(section_heading(t, tr(m::TaskSettingsWindow_Destinations)))
+        .child(setting_toggle_row(
+            t,
+            tr(m::TaskSettingsWindow_OverrideDestinations),
+            dest_overridden,
+            move |on| {
+                ts.edit_task(move |task, defaults| {
+                    task.use_default_destinations = !on;
+                    if on && task.image_destination.is_empty() {
+                        task.image_destination = defaults.image_destination.clone();
+                        task.text_destination = defaults.text_destination.clone();
+                        task.file_destination = defaults.file_destination.clone();
+                        task.url_shortener_destination = defaults.url_shortener_destination.clone();
+                        task.url_sharing_service_destination = defaults.url_sharing_service_destination.clone();
+                    }
+                });
+            },
+        ));
+    for section in dest_model.sections {
+        let kind = section.kind;
+        fn destination_value(task: &TaskSettings, kind: DestinationSectionKind) -> &str {
+            match kind {
+                DestinationSectionKind::Image => &task.image_destination,
+                DestinationSectionKind::Text => &task.text_destination,
+                DestinationSectionKind::File => &task.file_destination,
+                DestinationSectionKind::UrlShortener => &task.url_shortener_destination,
+                DestinationSectionKind::UrlSharing => &task.url_sharing_service_destination,
+            }
+        }
+        let mut group = view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end();
+        for item in section.items {
+            let wire_get = stored(item.value.clone());
+            let wire_set = item.value;
+            group = group.child(choice_chip(
+                t,
+                item.label,
+                move || {
+                    wire_get.with(|w| {
+                        if dest_overridden() {
+                            ts.raw.with(|r| destination_value(r, kind) == w.as_str())
+                        } else {
+                            ts.defaults.with(|d| destination_value(d, kind) == w.as_str())
+                        }
+                    })
+                },
+                move || {
+                    if dest_overridden() {
+                        let v = wire_set.clone();
+                        ts.edit_task(move |task, _| match kind {
+                            DestinationSectionKind::Image => task.image_destination = v.clone(),
+                            DestinationSectionKind::Text => task.text_destination = v.clone(),
+                            DestinationSectionKind::File => task.file_destination = v.clone(),
+                            DestinationSectionKind::UrlShortener => task.url_shortener_destination = v.clone(),
+                            DestinationSectionKind::UrlSharing => task.url_sharing_service_destination = v.clone(),
+                        });
+                    }
+                },
+            ));
+        }
+        destinations_card = destinations_card.child(
+            view()
+                .opacity(move || if dest_overridden() { 1.0_f32 } else { 0.45_f32 })
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap_4()
+                .py_1()
+                .child(text(section.header).text_size(px(13.0)).text_color(move || t.text()))
+                .child(group),
+        );
+    }
+
+    // 5. Uploader accounts card (FTP + Custom uploaders)
+    let uploaders_cfg = load_uploaders();
+    let mut accounts_card = card(t).child(section_heading(t, tr(m::TaskSettingsWindow_UploaderAccounts)));
+    if !uploaders_cfg.ftp_account_list.is_empty() {
+        let count = uploaders_cfg.ftp_account_list.len();
+        let ftp_on = move || ts.raw.with(|r| r.override_ftp);
+        accounts_card = accounts_card.child(setting_toggle_row(
+            t,
+            tr(m::TaskSettingsWindow_OverrideDefaultFTPAccount),
+            ftp_on,
+            move |on| ts.edit_task(move |task, _| task.override_ftp = on),
+        ));
+        let mut ftp_group = view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end();
+        for (idx, acct) in uploaders_cfg.ftp_account_list.iter().enumerate() {
+            let label = acct
+                .name
+                .as_deref()
+                .filter(|n| !n.is_empty())
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("FTP {}", idx + 1));
+            ftp_group = ftp_group.child(choice_chip(
+                t,
+                label,
+                move || index_or_first(ts.raw.with(|r| r.ftp_index), count) == idx,
+                move || {
+                    if ftp_on() {
+                        ts.edit_task(move |task, _| task.ftp_index = idx as i32);
+                    }
+                },
+            ));
+        }
+        accounts_card = accounts_card.child(
+            view()
+                .opacity(move || if ftp_on() { 1.0_f32 } else { 0.45_f32 })
+                .child(labelled(t, Some(m::TaskSettingsWindow_FTPAccount), ftp_group)),
+        );
+    }
+    if !uploaders_cfg.custom_uploaders_list.is_empty() {
+        let count = uploaders_cfg.custom_uploaders_list.len();
+        let custom_on = move || ts.raw.with(|r| r.override_custom_uploader);
+        accounts_card = accounts_card.child(setting_toggle_row(
+            t,
+            tr(m::TaskSettingsWindow_OverrideDefaultCustomUploader),
+            custom_on,
+            move |on| ts.edit_task(move |task, _| task.override_custom_uploader = on),
+        ));
+        let mut custom_group = view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end();
+        for (idx, item) in uploaders_cfg.custom_uploaders_list.iter().enumerate() {
+            let label = item.display_name();
+            custom_group = custom_group.child(choice_chip(
+                t,
+                label,
+                move || index_or_first(ts.raw.with(|r| r.custom_uploader_index), count) == idx,
+                move || {
+                    if custom_on() {
+                        ts.edit_task(move |task, _| task.custom_uploader_index = idx as i32);
+                    }
+                },
+            ));
+        }
+        accounts_card = accounts_card.child(
+            view()
+                .opacity(move || if custom_on() { 1.0_f32 } else { 0.45_f32 })
+                .child(labelled(t, Some(m::TaskSettingsWindow_CustomUploader), custom_group)),
+        );
+    }
+
+    // 6. Screenshots folder card
+    let folder_on = move || ts.raw.with(|r| r.override_screenshots_folder);
+    let folder_draft = signal(ts.raw.with_untracked(|r| r.screenshots_folder.clone()));
+    let folder_card = card(t)
+        .child(section_heading(t, tr(m::TaskSettingsWindow_ScreenshotsFolder)))
+        .child(setting_toggle_row(
+            t,
+            tr(m::TaskSettingsWindow_OverrideScreenshotsFolder),
+            folder_on,
+            move |on| ts.edit_task(move |task, _| task.override_screenshots_folder = on),
+        ))
+        .child(
+            view()
+                .opacity(move || if folder_on() { 1.0_f32 } else { 0.45_f32 })
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .child(text_box(t, Some(320.0), move || folder_draft.get(), move |v| {
+                    folder_draft.set(v.clone());
+                    if folder_on() {
+                        ts.edit_task(move |task, _| task.screenshots_folder = v.clone());
+                    }
+                }))
+                .child(action_button(t, tr(m::TaskSettingsWindow_BrowseWithEllipsis), ActionVariant::Secondary, move || {
+                    if folder_on() {
+                        pick_into(Pick::ScreenshotsFolder, move |picked| {
+                            folder_draft.set(picked.clone());
+                            ts.edit_task(move |task, _| task.screenshots_folder = picked.clone());
+                        });
+                    }
+                })),
+        );
+
+    view()
+        .gap_4()
+        .child(task_card)
+        .child(after_capture)
+        .child(after_upload)
+        .child(destinations_card)
+        .child(accounts_card)
+        .child(folder_card)
+}
+
 /// The task settings of the default task (the main window's "Task settings" view).
 pub(crate) fn task_settings_view(store: AppStore) -> impl IntoElement {
     let t = store.theme;
-    scroll().flex_1().child(view().gap_4().child(section_heading(t, tr(m::MainMenuBuilder_TaskSettings))).child(task_page(store, Target::Default)))
+    scroll().flex_1().child(view().gap_4().child(section_heading(t, tr(m::TaskSettingsWindow_ShareXTaskSettings))).child(task_page(store, Target::Default)))
 }
 
 /// The pages of a task's settings, a navigation column with their icons over the page shown (`pages()` of the GPUI
@@ -1218,17 +1651,38 @@ pub(crate) fn task_page(store: AppStore, target: Target) -> View {
     let t = store.theme;
     let ts: Working = Ctx::new(store, target);
     let pages = crate::settings_task_pages::PAGES;
+    let has_task_tab = target != Target::Default;
+    let offset = usize::from(has_task_tab);
     let current = signal(0usize);
 
     let mut nav = view().gap_1().w(px(220.0)).flex_shrink_0();
     let mut body = view().flex_1().gap_4();
+
+    if has_task_tab {
+        nav = nav.child(nav_item(
+            t,
+            tr(m::TaskSettingsWindow_Task),
+            i::KEYBOARD,
+            false,
+            move || current.get() == 0,
+            move || current.set(0),
+        ));
+        body = body.child(when(move || current.get() == 0, move || {
+            view()
+                .gap_4()
+                .child(section_heading(t, tr(m::TaskSettingsWindow_Task)))
+                .child(hotkey_task_tab(store, ts))
+        }));
+    }
+
     for (i, p) in pages.iter().enumerate() {
+        let idx = i + offset;
         let row = view()
             .flex_row()
             .child(view().w(px(if p.level > 0 { 16.0 } else { 0.0 })).flex_shrink_0())
-            .child(view().flex_1().child(nav_item(t, tr(p.title), p.icon, false, move || current.get() == i, move || current.set(i))));
+            .child(view().flex_1().child(nav_item(t, tr(p.title), p.icon, false, move || current.get() == idx, move || current.set(idx))));
         nav = nav.child(row);
-        body = body.child(when(move || current.get() == i, move || {
+        body = body.child(when(move || current.get() == idx, move || {
             let mut page = view().gap_4().child(section_heading(t, tr(p.title)));
             if i == 0 && target == Target::Default {
                 page = page.child(tasks_tab(store));
@@ -1238,6 +1692,9 @@ pub(crate) fn task_page(store: AppStore, target: Target) -> View {
                 && target != Target::Default
             {
                 page = page.child(override_card(t, ts, section));
+            }
+            if p.title == m::TaskSettingsWindow_Upload {
+                page = page.child(upload_routes_card(t, ts));
             }
             for c in p.cards {
                 let show = c.show;
