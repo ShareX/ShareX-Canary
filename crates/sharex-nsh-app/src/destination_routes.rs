@@ -1014,8 +1014,34 @@ fn instance_detail_view(t: ShareXTheme, ui: RoutesUi, id: String) -> View {
     out = out.child(view().gap_2().child(card(t).child(toggle_bar)).child(settings_block).child(form_block));
 
     // Remove card with compatible replacement
+    let inst_id_ref_label = inst.id.clone();
+    let inst_id_compat_label = inst_id_compat.clone();
     let mut rem_card = card(t).gap_2().child(section_heading(t, tr(m::DestinationRoutesWindow_Remove)));
     rem_card = rem_card
+        .child(when(
+            move || {
+                ui.table.with(|tb| {
+                    let referencing = tb.routes.iter().any(|r| r.instance_id == inst_id_ref_label)
+                        || tb
+                            .file_type_overrides
+                            .iter()
+                            .any(|o| o.target.strip_prefix("instance:") == Some(inst_id_ref_label.as_str()));
+                    referencing
+                })
+            },
+            move || {
+                let id_for_label = inst_id_compat_label.clone();
+                hint_text(t, move || {
+                    ui.table.with(|tb| {
+                        if compatible_replacements(tb, &id_for_label).is_empty() {
+                            tr(m::DestinationRoutesWindow_NoCompatibleReplacement).to_owned()
+                        } else {
+                            tr(m::DestinationRoutesWindow_ReplaceRoutesWith).to_owned()
+                        }
+                    })
+                })
+            },
+        ))
         .child(each(
             move || ui.table.with(|tb| compatible_replacements(tb, &inst_id_compat)),
             |c| format!("{}:{}", c.id, c.name),
@@ -1180,31 +1206,43 @@ fn instance_oauth_card(t: ShareXTheme, ui: RoutesUi, inst: &instances::Destinati
                                     spawn(async move {
                                         ui.oauth_listener.finish();
                                         ui.sign_in.set(None);
-                                        if let Ok(Ok(signed_res)) = h.await
-                                            && let Some(sec2) = secret_store()
-                                        {
-                                            let r = ui.update_routes(|tb| {
-                                                let Some(inst) = tb.instances.iter_mut().find(|i| i.id == id_done) else {
-                                                    return Err(tr(m::DestinationRoutesWindow_RemovedWhileSigningIn).into());
-                                                };
-                                                match &signed_res {
-                                                    CompletedSignIn::OAuth2(s) => instance_oauth::commit_sign_in(sec2.as_ref(), inst, s)?,
-                                                    CompletedSignIn::OAuth1(s) => instance_oauth::commit_oauth1_sign_in(sec2.as_ref(), inst, s)?,
-                                                }
-                                                Ok(inst.name.clone())
-                                            });
-                                            match r {
-                                                Ok(nm) => {
-                                                    ui.load_instance(Some(id_done));
-                                                    let msg = if signed_res.who().is_empty() {
-                                                        fill(m::DestinationRoutesWindow_SignedInInstance, &[&nm])
-                                                    } else {
-                                                        fill(m::DestinationRoutesWindow_SignedInInstanceAs, &[&nm, signed_res.who()])
+                                        match h.await {
+                                            Ok(Ok(signed_res)) => {
+                                                let Some(sec2) = secret_store() else { return };
+                                                let r = ui.update_routes(|tb| {
+                                                    let Some(inst) = tb.instances.iter_mut().find(|i| i.id == id_done) else {
+                                                        return Err(tr(m::DestinationRoutesWindow_RemovedWhileSigningIn).into());
                                                     };
-                                                    ui.status.set((StatusKind::Success, msg));
+                                                    match &signed_res {
+                                                        CompletedSignIn::OAuth2(s) => instance_oauth::commit_sign_in(sec2.as_ref(), inst, s)?,
+                                                        CompletedSignIn::OAuth1(s) => instance_oauth::commit_oauth1_sign_in(sec2.as_ref(), inst, s)?,
+                                                    }
+                                                    Ok(inst.name.clone())
+                                                });
+                                                match r {
+                                                    Ok(nm) => {
+                                                        ui.load_instance(Some(id_done));
+                                                        let msg = if signed_res.who().is_empty() {
+                                                            fill(m::DestinationRoutesWindow_SignedInInstance, &[&nm])
+                                                        } else {
+                                                            fill(m::DestinationRoutesWindow_SignedInInstanceAs, &[&nm, signed_res.who()])
+                                                        };
+                                                        ui.status.set((StatusKind::Success, msg));
+                                                    }
+                                                    Err(e) => ui.status.set((StatusKind::Error, e)),
                                                 }
-                                                Err(e) => ui.status.set((StatusKind::Error, e)),
                                             }
+                                            Ok(Err(e)) => {
+                                                let low = e.to_ascii_lowercase();
+                                                if low.contains("cancel") {
+                                                    ui.status.set((StatusKind::Info, tr(m::DestinationRoutesWindow_SignInCancelled).into()));
+                                                } else if low.contains("timed out") || low.contains("timeout") {
+                                                    ui.status.set((StatusKind::Error, tr(m::DestinationRoutesWindow_SignInTimedOut).into()));
+                                                } else {
+                                                    ui.status.set((StatusKind::Error, e));
+                                                }
+                                            }
+                                            Err(e) => ui.status.set((StatusKind::Error, e.to_string())),
                                         }
                                     });
                                 }
@@ -1221,6 +1259,7 @@ fn instance_oauth_card(t: ShareXTheme, ui: RoutesUi, inst: &instances::Destinati
                                     });
                                     ui.sign_in.set(None);
                                     ui.oauth_listener.finish();
+                                    ui.status.set((StatusKind::Info, tr(m::DestinationRoutesWindow_CancellingSignIn).into()));
                                 })
                             },
                         ))
@@ -1953,15 +1992,26 @@ fn migration_tab_view(t: ShareXTheme, store: AppStore, tab: Signal<usize>, ui: R
             move || {
                 hint_text(t, move || {
                     ui.migration_preview.with(|r| match r {
-                        Some(rep) => fill(
-                            m::DestinationRoutesWindow_MigrationSummary,
-                            &[
-                                &rep.created_instances.len().to_string(),
-                                &rep.created_routes.len().to_string(),
-                                &rep.hotkey_overrides.len().to_string(),
-                                &rep.unmapped.len().to_string(),
-                            ],
-                        ),
+                        Some(rep) => {
+                            let mut summary = fill(
+                                m::DestinationRoutesWindow_MigrationSummary,
+                                &[
+                                    &rep.created_instances.len().to_string(),
+                                    &rep.created_routes.len().to_string(),
+                                    &rep.hotkey_overrides.len().to_string(),
+                                    &rep.unmapped.len().to_string(),
+                                ],
+                            );
+                            if !rep.created_routes.is_empty() {
+                                summary.push('\n');
+                                summary.push_str(&fill(m::DestinationRoutesWindow_MigrationRoutes, &[&rep.created_routes.join("  •  ")]));
+                            }
+                            if !rep.unmapped.is_empty() {
+                                summary.push('\n');
+                                summary.push_str(&fill(m::DestinationRoutesWindow_MigrationUnmapped, &[&rep.unmapped.join("; ")]));
+                            }
+                            summary
+                        }
                         None => String::new(),
                     })
                 })
