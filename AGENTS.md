@@ -22,6 +22,7 @@ resolve the problem before editing. Never auto-stash, reset or force a pull.
   the right catalog's `crates/sharex-l10n/locales/<catalog>/en.yml` and use it through its generated key (for example
   `tr(m::AboutWindow_Changelog)`). Translate every new or changed string into all the other language files in that
   catalog folder in the same change.
+- Any PR that adds, changes, or graduates a Canary-exclusive feature must update `CANARY_DIFFERENCES.md` in the same PR.
 - Commit your changes automatically when a task is done; don't wait to be asked. Keep each commit to one logical
   change.
 - Before each commit, review the staged diff and make sure it contains no sensitive data, such as API keys, tokens,
