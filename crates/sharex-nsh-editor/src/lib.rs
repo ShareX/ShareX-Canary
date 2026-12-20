@@ -1,6 +1,7 @@
 //! Native Shell (NSH) Image Annotation Editor (`ShareX.ImageEditor`) backed by
 //! `sharex-annotate`, `sharex-render`, `sharex-imaging`, and `sharex-l10n`.
 
+pub mod annotation_layers;
 pub mod background_panel;
 pub mod canvas_size;
 pub mod cursors;
@@ -21,6 +22,9 @@ pub mod emoji;
 pub mod tools;
 pub mod window_state;
 
+use annotation_layers::{
+    AnnotationLayers, EffectTextures, LayerTarget, paint_handles, paint_tool_region,
+};
 use canvas_size::{CanvasResizeState, canvas_size_panel};
 use effects_panel::{
     EffectPanelSession, apply_effect_to_editor, effect_browser_overlay, effect_parameter_sidebar,
@@ -31,10 +35,10 @@ use image::RgbaImage;
 use nsh_core::{
     desktop::WindowKind,
     element::{
-        FileDropEvent, ImageSrc, KeyEvent, MouseEvent, PinchEvent, PressEvent, WheelEvent,
-        canvas,
+        FileDropEvent, ImageSrc, KeyEvent, MouseButton, MouseEvent, PinchEvent, PressEvent,
+        WheelEvent, canvas,
         desktop::{MenuItem, popup_menu, window as app_window},
-        dynamic, image as nsh_image, pick_paths, pick_save_path,
+        pick_paths, pick_save_path, set_timeout,
     },
     file_dialog::{FileFilter, OpenDialog, SaveDialog},
     geometry::{Bounds, Points, point, px, size},
@@ -59,6 +63,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 use toolbar::{
     Popup, ToolbarMetrics, ZOOM_LEVELS, bottom_toolbar, main_toolbar_with_leading, options_toolbar,
     top_toolbar_drag_handle,
@@ -136,10 +141,13 @@ enum DragMode {
 }
 
 /// Active annotation editing session holding `sharex_annotate::Editor`, `sharex_render::Renderer`,
-/// host configuration, background framing, effect preview, and resize/text state.
+/// cached layered annotation rendering state, host configuration, background framing, effect preview,
+/// and resize/text state.
 pub struct EditorSession {
     pub editor: Editor,
     pub renderer: Renderer,
+    pub layers: AnnotationLayers,
+    pub effect_textures: EffectTextures,
     pub file_path: Option<PathBuf>,
     pub saved_edits: u64,
     pub config: EditorConfig,
@@ -156,6 +164,8 @@ pub struct EditorSession {
     pub toolbar_layout: ToolbarLayout,
     pub toolbar_offset: (f32, f32),
     drag_mode: Option<DragMode>,
+    last_canvas_point: Option<AnnotPoint>,
+    canvas_page_origin: (f32, f32),
     // The Start Screen session keeps an internal seed until the first image arrives.
     has_image: bool,
 }
@@ -189,6 +199,8 @@ impl EditorSession {
         Self {
             editor,
             renderer: Renderer::new(),
+            layers: AnnotationLayers::default(),
+            effect_textures: EffectTextures::default(),
             file_path,
             saved_edits,
             config,
@@ -204,8 +216,91 @@ impl EditorSession {
             toolbar_layout,
             toolbar_offset,
             drag_mode: None,
+            last_canvas_point: None,
+            canvas_page_origin: (0.0, 0.0),
             has_image,
         }
+    }
+
+    /// True if a canvas drag (annotation, handle, crop, or canvas resize) is currently active.
+    pub fn is_dragging_canvas(&self) -> bool {
+        self.drag_mode.is_some()
+    }
+
+    /// Maps a root-view pointer coordinate into image coordinates using the last recorded canvas
+    /// origin and current zoom.
+    pub fn root_to_image(&self, page_pos: (f32, f32)) -> AnnotPoint {
+        let z = self.zoom.max(0.001);
+        AnnotPoint::new(
+            (page_pos.0 - self.canvas_page_origin.0) / z,
+            (page_pos.1 - self.canvas_page_origin.1) / z,
+        )
+    }
+
+    /// Updates cached annotation layers for the current editor state and zoom.
+    /// Returns `true` if a background effect texture job was started or became ready.
+    pub fn update_layers(&mut self) -> bool {
+        let (w, h) = (self.editor.document.width(), self.editor.document.height());
+        let target = LayerTarget::for_image(w, h, self.zoom);
+        self.layers
+            .update(&mut self.renderer, &self.editor, &mut self.effect_textures, &target)
+    }
+
+    /// Commits any active canvas drag cleanly (applying `final_pt` via `drag()` before
+    /// `release()` so fast or intermediate-move-free drags still take effect), then clears
+    /// `drag_mode`. Duplicate calls with no active drag return `Changes::NONE`.
+    pub fn finish_active_drag(
+        &mut self,
+        final_pt: Option<AnnotPoint>,
+        mods: Modifiers,
+    ) -> (Changes, bool, bool) {
+        let mode = self.drag_mode.take();
+        let fallback_pt = self.last_canvas_point.take();
+        let pt = final_pt.or(fallback_pt);
+        match mode {
+            Some(DragMode::CanvasResize(..)) => (Changes::SELECTION, false, false),
+            Some(_) => self.commit_editor_interaction(pt, mods),
+            None if self.editor.is_interacting() => self.commit_editor_interaction(pt, mods),
+            None => (Changes::NONE, false, false),
+        }
+    }
+
+    fn commit_editor_interaction(
+        &mut self,
+        pt: Option<AnnotPoint>,
+        mods: Modifiers,
+    ) -> (Changes, bool, bool) {
+        let mut crop_done = false;
+        let mut cut_out_done = false;
+        let mut ch = Changes::NONE;
+        if let Some(p) = pt {
+            let prev_dim = self.editor.document.width() + self.editor.document.height();
+            ch |= self.editor.drag(p, mods);
+            ch |= self.editor.release(p, mods);
+            if self.editor.tool == EditorTool::Crop
+                && self.editor.options.quick_crop
+                && self.editor.pending_crop.is_some()
+            {
+                ch |= self.editor.confirm_crop();
+                crop_done = ch.image;
+            }
+            if self.editor.tool == EditorTool::CutOut
+                && ch.image
+                && (self.editor.document.width() + self.editor.document.height()) != prev_dim
+            {
+                cut_out_done = true;
+            }
+        } else {
+            ch |= self.editor.cancel_interaction();
+        }
+        (ch, crop_done, cut_out_done)
+    }
+
+    /// Cancels an active canvas drag without committing it (explicit `Escape`).
+    pub fn cancel_active_drag(&mut self) -> Changes {
+        self.drag_mode = None;
+        self.last_canvas_point = None;
+        self.editor.cancel_interaction()
     }
 
     pub fn dirty(&self) -> bool {
@@ -290,6 +385,8 @@ impl EditorSession {
         ed.set_cursor_images(Box::new(cursors::cursor_image));
         ed.set_tool(tool);
         self.editor = ed;
+        self.layers.clear_all();
+        self.effect_textures.clear();
         self.has_image = true;
         self.file_path = path;
         self.saved_edits = self.editor.edit_count();
@@ -297,6 +394,7 @@ impl EditorSession {
         self.effect_panel = None;
         self.text_editing = None;
         self.drag_mode = None;
+        self.last_canvas_point = None;
     }
 
     pub fn hand_back_options(&self) {
@@ -376,9 +474,12 @@ pub fn editor_window(
     on_close: impl Fn() + Copy + 'static,
 ) -> impl IntoElement {
     let editor_ver = signal(0u64);
+    let canvas_ver = signal(0u64);
     let options_ver = signal(0u64);
     let layout_ver = signal(0u64);
     let effect_ver = signal(0u64);
+    let has_image_sig = signal(false);
+    let canvas_dims = signal((1.0f32, 1.0f32));
     let zoom = signal(1.0f32);
     let popup = signal(Option::<Popup>::None);
     let viewport = signal((1040.0f32, 680.0f32));
@@ -405,6 +506,9 @@ pub fn editor_window(
     let effect_browser_open = signal(false);
     let canvas_resize_sig = signal(Option::<CanvasResizeState>::None);
     let layout_sig = signal(ToolbarLayout::from_options(&[], &[]));
+    let text_edit_open = signal(false);
+    let text_draft = signal(String::new());
+    let effect_poll_active = signal(false);
     let effect_panel_store: Stored<RefCell<Option<EffectPanelSession>>> =
         stored(RefCell::new(None));
     let initialized_for_open = signal(false);
@@ -416,6 +520,69 @@ pub fn editor_window(
         }));
     };
 
+    let poll_effect_textures: Stored<RefCell<Option<Rc<dyn Fn()>>>> = stored(RefCell::new(None));
+    let schedule_effect_poll = move || {
+        if effect_poll_active.get_untracked() {
+            return;
+        }
+        let has_pending = session.with(|c| {
+            c.borrow()
+                .as_ref()
+                .is_some_and(|st| st.effect_textures.has_pending())
+        });
+        if !has_pending {
+            return;
+        }
+        effect_poll_active.set(true);
+        let _ = set_timeout(Duration::from_millis(16), move || {
+            effect_poll_active.set(false);
+            let (newly_ready, still_pending) = session.with(|c| {
+                let mut b = c.borrow_mut();
+                let Some(st) = b.as_mut() else {
+                    return (false, false);
+                };
+                let ready = st
+                    .effect_textures
+                    .collect(&mut st.renderer, &st.editor);
+                if ready {
+                    let _ = st.update_layers();
+                }
+                (ready, st.effect_textures.has_pending())
+            });
+            if newly_ready {
+                canvas_ver.update(|v| *v += 1);
+            }
+            if still_pending {
+                poll_effect_textures.with(|cell| {
+                    if let Some(f) = cell.borrow().as_ref() {
+                        f();
+                    }
+                });
+            }
+        });
+    };
+    poll_effect_textures.with(|cell| {
+        *cell.borrow_mut() = Some(Rc::new(schedule_effect_poll));
+    });
+
+    let repaint_canvas = move || {
+        let needs_poll = session.with(|c| {
+            let mut b = c.borrow_mut();
+            let Some(st) = b.as_mut() else {
+                return false;
+            };
+            if !st.has_image {
+                return false;
+            }
+            let ev = st.update_layers();
+            ev || st.effect_textures.has_pending()
+        });
+        canvas_ver.update(|v| *v += 1);
+        if needs_poll {
+            schedule_effect_poll();
+        }
+    };
+
     let refresh = move || {
         let mut next_tool = EditorTool::Rectangle;
         let mut next_zoom = 1.0f32;
@@ -423,27 +590,61 @@ pub fn editor_window(
         let mut next_eb = false;
         let mut next_cr = None;
         let mut next_layout = None;
-        let next_img = session.with(|cell| {
+        let mut next_has_image = false;
+        let mut next_dims = (1.0f32, 1.0f32);
+        let mut next_composite: Option<(ImageSrc, u32, u32)> = None;
+        let mut needs_poll = false;
+        let mut next_text_open = false;
+        let mut next_text_draft = None;
+        session.with(|cell| {
             let mut b = cell.borrow_mut();
-            let s_ref = b.as_mut()?;
+            let Some(s_ref) = b.as_mut() else {
+                return;
+            };
             next_tool = s_ref.editor.tool;
             next_zoom = s_ref.zoom;
             next_bg = s_ref.background_open;
             next_eb = s_ref.effect_browser_open;
             next_cr = s_ref.canvas_resize.clone();
             next_layout = Some(s_ref.toolbar_layout.clone());
-            // Mirror effect_panel into effect_panel_store
+            next_has_image = s_ref.has_image;
+            next_dims = (
+                s_ref.editor.document.width().max(1) as f32,
+                s_ref.editor.document.height().max(1) as f32,
+            );
+            next_text_open = s_ref.text_editing.is_some();
+            if let Some((_, ref draft)) = s_ref.text_editing {
+                next_text_draft = Some(draft.clone());
+            }
             effect_panel_store.with(|ec| {
                 *ec.borrow_mut() = s_ref.effect_panel.clone();
             });
-            s_ref.has_image.then(|| s_ref.render_src())
+            if s_ref.has_image {
+                if s_ref.background_open || s_ref.effect_panel.is_some() {
+                    let src = s_ref.render_src();
+                    next_dims = (src.1.max(1) as f32, src.2.max(1) as f32);
+                    next_composite = Some(src);
+                } else {
+                    needs_poll = s_ref.update_layers() || s_ref.effect_textures.has_pending();
+                }
+            }
         });
-        rendered.set(next_img);
+        if next_composite.is_some() {
+            rendered.set(next_composite);
+        }
+        has_image_sig.set(next_has_image);
+        canvas_dims.set(next_dims);
         active_tool.set(next_tool);
         zoom.set(next_zoom);
         bg_open.set(next_bg);
         effect_browser_open.set(next_eb);
         canvas_resize_sig.set(next_cr);
+        if let Some(d) = next_text_draft
+            && !text_edit_open.get_untracked()
+        {
+            text_draft.set(d);
+        }
+        text_edit_open.set(next_text_open);
         if let Some(l) = next_layout {
             layout_sig.set(l);
         }
@@ -451,6 +652,10 @@ pub fn editor_window(
         editor_ver.update(|v| *v += 1);
         options_ver.update(|v| *v += 1);
         effect_ver.update(|v| *v += 1);
+        canvas_ver.update(|v| *v += 1);
+        if needs_poll {
+            schedule_effect_poll();
+        }
     };
 
     let sync_open = move || {
@@ -483,9 +688,14 @@ pub fn editor_window(
     };
 
     let apply_changes = move |ch: Changes| {
-        let mut tool_changed = false;
-        let mut image_changed = false;
         let mut new_tool = EditorTool::Rectangle;
+        let mut opened_text_draft: Option<String> = None;
+        let mut text_open_now = false;
+        let mut next_cr = None;
+        let mut image_changed = false;
+        let mut dims_now = None;
+        let mut needs_poll = false;
+        let mut composite_now = None;
         session.with(|c| {
             let mut b = c.borrow_mut();
             let Some(st) = b.as_mut() else {
@@ -504,7 +714,9 @@ pub fn editor_window(
             {
                 st.effect_panel = None;
             }
+            next_cr = st.canvas_resize.clone();
             if let Some(edit_id) = st.editor.editing_text() {
+                text_open_now = true;
                 if st.text_editing.as_ref().map(|(id, _)| *id) != Some(edit_id) {
                     let initial = st
                         .editor
@@ -517,22 +729,52 @@ pub fn editor_window(
                             _ => None,
                         })
                         .unwrap_or_default();
-                    st.text_editing = Some((edit_id, initial));
+                    st.text_editing = Some((edit_id, initial.clone()));
+                    opened_text_draft = Some(initial);
                 }
             } else {
                 st.text_editing = None;
             }
-            tool_changed = true;
-            image_changed = ch.any();
+            image_changed = ch.image;
+            if ch.image || ch.content {
+                if st.background_open || st.effect_panel.is_some() {
+                    let src = st.render_src();
+                    dims_now = Some((src.1.max(1) as f32, src.2.max(1) as f32));
+                    composite_now = Some(src);
+                } else {
+                    dims_now = Some((
+                        st.editor.document.width().max(1) as f32,
+                        st.editor.document.height().max(1) as f32,
+                    ));
+                    needs_poll = st.update_layers() || st.effect_textures.has_pending();
+                }
+            }
         });
-        if tool_changed {
-            active_tool.set(new_tool);
+        active_tool.set(new_tool);
+        canvas_resize_sig.set(next_cr);
+        if let Some(d) = opened_text_draft {
+            text_draft.set(d);
+        }
+        text_edit_open.set(text_open_now);
+        if let Some(d) = dims_now {
+            canvas_dims.set(d);
+        }
+        if composite_now.is_some() {
+            rendered.set(composite_now);
         }
         if image_changed {
             refresh();
         } else {
-            editor_ver.update(|v| *v += 1);
-            options_ver.update(|v| *v += 1);
+            if ch.content || ch.selection {
+                canvas_ver.update(|v| *v += 1);
+            }
+            if ch.selection || ch.image {
+                editor_ver.update(|v| *v += 1);
+                options_ver.update(|v| *v += 1);
+            }
+            if needs_poll {
+                schedule_effect_poll();
+            }
         }
     };
 
@@ -570,9 +812,13 @@ pub fn editor_window(
         session.with(|c| {
             if let Some(st) = c.borrow_mut().as_mut() {
                 st.zoom = clamped;
+                if st.has_image && !st.background_open && st.effect_panel.is_none() {
+                    let _ = st.update_layers();
+                }
             }
         });
         zoom.set(clamped);
+        canvas_ver.update(|v| *v += 1);
         editor_ver.update(|v| *v += 1);
     };
 
@@ -1088,20 +1334,19 @@ pub fn editor_window(
     };
 
     let commit_text_edit = move |new_text: &str| {
-        let trimmed = new_text.to_owned();
+        let committed = new_text.to_owned();
         let ch = session.with(|c| {
             let mut b = c.borrow_mut();
             let Some(st) = b.as_mut() else {
                 return Changes::NONE;
             };
             st.text_editing = None;
-            let ch = st.editor.finish_text_edit(&trimmed, |a| {
+            st.editor.finish_text_edit(&committed, |a| {
                 a.text_style()
-                    .map_or((0.0, 0.0), |ts| EngineMeasure.measure_styled(&trimmed, ts))
-            });
-            let _ = st;
-            ch
+                    .map_or((0.0, 0.0), |ts| EngineMeasure.measure_styled(&committed, ts))
+            })
         });
+        text_edit_open.set(false);
         apply_changes(ch);
     };
 
@@ -1253,7 +1498,6 @@ pub fn editor_window(
             }
         })
         .content(move || {
-            let _ = editor_ver.get();
             let canvas_area = view()
                 .test_id("image-editor-workspace")
                 .flex_1()
@@ -1294,126 +1538,143 @@ pub fn editor_window(
                         }
                     }
                 })
-                .child(dynamic(move || {
-                    let Some((src, iw, ih)) = rendered.get() else {
-                        return vec![
-                            view()
-                                .test_id("image-editor-empty-canvas")
-                                .w(move || px((viewport.get().0 - 32.0).clamp(0.0, 320.0)))
-                                .h(move || px((viewport.get().1 - 32.0).clamp(0.0, 200.0)))
-                                .rounded(px(6.0))
-                                .border_1()
-                                .border_color(move || theme.border())
-                                .bg(move || theme.bg_panel())
-                                .flex_col()
-                                .items_center()
-                                .justify_center()
-                                .gap_2()
-                                .child(view().text_color(move || theme.text_secondary())
-                                    .child(sharex_nsh_ui::icon(sharex_icons::app::IMAGE, 24.0)))
-                                .child(text(tr(s::MainViewModel_NoImage))
-                                    .text_size(px(13.0))
-                                    .text_color(move || theme.text_secondary()))
-                                .into_element(),
-                        ];
-                    };
-                    let z = zoom.get();
-                    let dw = (iw as f32 * z).max(1.0);
-                    let dh = (ih as f32 * z).max(1.0);
-
-                    let to_img = move |pt: nsh_core::geometry::Point<Points>| {
-                        let px_x: f32 = pt.x.0;
-                        let px_y: f32 = pt.y.0;
-                        AnnotPoint::new(px_x / z, px_y / z)
-                    };
-
-                    // Read overlays (handles, crop rect, canvas resize rect) for Painter
-                    let (handles, crop_rect, resize_rect) = session.with(|c| {
-                        let b = c.borrow();
-                        let Some(st) = b.as_ref() else {
-                            return (Vec::new(), None, None);
-                        };
-                        (
-                            st.editor.handles(),
-                            st.editor.pending_crop,
-                            st.canvas_resize.as_ref().map(|r| r.rect),
-                        )
-                    });
-
-                    let overlay_paint = canvas(move || {
-                        let mut painter = Painter::new();
-                        let (sw, sh) = (dw, dh);
-
-                        // Selection handles
-                        for (_, hp) in &handles {
-                            let hx = hp.x * z - 4.0;
-                            let hy = hp.y * z - 4.0;
-                            let hb = Bounds::new(point(px(hx), px(hy)), size(px(8.0), px(8.0)));
-                            painter = painter
-                                .fill_color(Rgba8::WHITE.to_hsla())
-                                .fill_rect(hx, hy, 8.0, 8.0)
-                                .stroke_color(Rgba8::rgb(0x09AAFF).to_hsla())
-                                .line_width(1.5)
-                                .stroke_rect(hb);
-                        }
-
-                        // Pending Crop rectangle
-                        if let Some(cr) = crop_rect {
-                            let rx = cr.left * z;
-                            let ry = cr.top * z;
-                            let rw = cr.width() * z;
-                            let rh = cr.height() * z;
-                            let shade = Rgba8::argb(0x70000000).to_hsla();
-                            painter = painter.fill_color(shade);
-                            if ry > 0.0 {
-                                painter = painter.fill_rect(0.0, 0.0, sw, ry);
-                            }
-                            if ry + rh < sh {
-                                painter = painter.fill_rect(0.0, ry + rh, sw, sh - (ry + rh));
-                            }
-                            if rx > 0.0 {
-                                painter = painter.fill_rect(0.0, ry, rx, rh);
-                            }
-                            if rx + rw < sw {
-                                painter = painter.fill_rect(rx + rw, ry, sw - (rx + rw), rh);
-                            }
-                            painter = painter
-                                .stroke_color(Rgba8::WHITE.to_hsla())
-                                .line_width(2.0)
-                                .stroke_rect(Bounds::new(point(px(rx), px(ry)), size(px(rw), px(rh))));
-                        }
-
-                        // Canvas Size rectangle
-                        if let Some(rr) = resize_rect {
-                            let rx = rr.left * z;
-                            let ry = rr.top * z;
-                            let rw = rr.width() * z;
-                            let rh = rr.height() * z;
-                            painter = painter
-                                .stroke_color(Rgba8::rgb(0x09AAFF).to_hsla())
-                                .line_width(2.0)
-                                .stroke_rect(Bounds::new(point(px(rx), px(ry)), size(px(rw), px(rh))));
-                        }
-                        painter
-                    })
-                    .absolute()
-                    .inset_0();
-
-                    vec![
+                .child(when(
+                    move || !has_image_sig.get(),
+                    move || {
                         view()
-                            .w(px(dw))
-                            .h(px(dh))
+                            .test_id("image-editor-empty-canvas")
+                            .w(move || px((viewport.get().0 - 32.0).clamp(0.0, 320.0)))
+                            .h(move || px((viewport.get().1 - 32.0).clamp(0.0, 200.0)))
+                            .rounded(px(6.0))
+                            .border_1()
+                            .border_color(move || theme.border())
+                            .bg(move || theme.bg_panel())
+                            .flex_col()
+                            .items_center()
+                            .justify_center()
+                            .gap_2()
+                            .child(
+                                view()
+                                    .text_color(move || theme.text_secondary())
+                                    .child(sharex_nsh_ui::icon(sharex_icons::app::IMAGE, 24.0)),
+                            )
+                            .child(
+                                text(tr(s::MainViewModel_NoImage))
+                                    .text_size(px(13.0))
+                                    .text_color(move || theme.text_secondary()),
+                            )
+                    },
+                ))
+                .child(when(
+                    move || has_image_sig.get(),
+                    move || {
+                        let layer_paint = canvas(move || {
+                            let _ = canvas_ver.get();
+                            let z = zoom.get();
+                            let (iw, ih) = canvas_dims.get();
+                            let dw = (iw * z).max(1.0);
+                            let dh = (ih * z).max(1.0);
+                            let mut painter = Painter::new();
+
+                            let (use_composite, frame, target, handles, crop_rect, tool_region, resize_rect) =
+                                session.with(|c| {
+                                    let b = c.borrow();
+                                    let Some(st) = b.as_ref() else {
+                                        return (false, annotation_layers::LayersFrame::default(), LayerTarget::for_image(1, 1, z), Vec::new(), None, None, None);
+                                    };
+                                    let use_comp = st.background_open || st.effect_panel.is_some();
+                                    let (w, h) = (st.editor.document.width(), st.editor.document.height());
+                                    (
+                                        use_comp,
+                                        st.layers.frame(),
+                                        LayerTarget::for_image(w, h, z),
+                                        st.editor.handles(),
+                                        st.editor.pending_crop,
+                                        st.editor.region_rect(),
+                                        st.canvas_resize.as_ref().map(|r| r.rect),
+                                    )
+                                });
+
+                            if use_composite {
+                                if let Some((src, _, _)) = rendered.get() {
+                                    painter = painter.draw_image_src(
+                                        &src,
+                                        Bounds::new(point(px(0.0), px(0.0)), size(px(dw), px(dh))),
+                                    );
+                                }
+                            } else {
+                                painter = frame.paint(painter, &target);
+                            }
+
+                            // Selection handles
+                            painter = paint_handles(painter, &handles, z);
+
+                            // Pending Crop rectangle
+                            if let Some(cr) = crop_rect {
+                                let rx = cr.left * z;
+                                let ry = cr.top * z;
+                                let rw = cr.width() * z;
+                                let rh = cr.height() * z;
+                                let shade = Rgba8::argb(0x70000000).to_hsla();
+                                painter = painter.fill_color(shade);
+                                if ry > 0.0 {
+                                    painter = painter.fill_rect(0.0, 0.0, dw, ry);
+                                }
+                                if ry + rh < dh {
+                                    painter = painter.fill_rect(0.0, ry + rh, dw, dh - (ry + rh));
+                                }
+                                if rx > 0.0 {
+                                    painter = painter.fill_rect(0.0, ry, rx, rh);
+                                }
+                                if rx + rw < dw {
+                                    painter = painter.fill_rect(rx + rw, ry, dw - (rx + rw), rh);
+                                }
+                                painter = painter
+                                    .stroke_color(Rgba8::WHITE.to_hsla())
+                                    .line_width(2.0)
+                                    .stroke_rect(Bounds::new(point(px(rx), px(ry)), size(px(rw), px(rh))));
+                            }
+
+                            // Clone / Cut Out dashed drag preview
+                            if let Some((tool, rr)) = tool_region {
+                                let dest = Bounds::new(
+                                    point(px(rr.left * z), px(rr.top * z)),
+                                    size(px(rr.width() * z), px(rr.height() * z)),
+                                );
+                                painter = paint_tool_region(painter, tool, dest, 1.5);
+                            }
+
+                            // Canvas Size pending rectangle
+                            if let Some(rr) = resize_rect {
+                                let rx = rr.left * z;
+                                let ry = rr.top * z;
+                                let rw = rr.width() * z;
+                                let rh = rr.height() * z;
+                                painter = painter
+                                    .stroke_color(Rgba8::rgb(0x09AAFF).to_hsla())
+                                    .line_width(2.0)
+                                    .stroke_rect(Bounds::new(point(px(rx), px(ry)), size(px(rw), px(rh))));
+                            }
+                            painter
+                        })
+                        .absolute()
+                        .inset_0();
+
+                        view()
+                            .test_id("editor-canvas")
+                            .w(move || px((canvas_dims.get().0 * zoom.get()).max(1.0)))
+                            .h(move || px((canvas_dims.get().1 * zoom.get()).max(1.0)))
                             .relative()
-                            .child(nsh_image(src).w(px(dw)).h(px(dh)))
-                            .child(overlay_paint)
+                            .child(layer_paint)
                             .on_context_menu(move |e: &nsh_core::ContextMenuEvent| {
+                                let z = zoom.get_untracked().max(0.001);
+                                let pt = AnnotPoint::new(e.position.x.0 / z, e.position.y.0 / z);
                                 let right_del = session.with(|c| {
                                     let mut b = c.borrow_mut();
                                     let Some(st) = b.as_mut() else {
                                         return (false, Changes::NONE);
                                     };
                                     if st.editor.options.right_click_deletes_shape {
-                                        let pt = to_img(e.position);
                                         if let Some(id) = st.editor.hit_test(pt, None) {
                                             let c1 = st.editor.select(Some(id));
                                             let c2 = st.editor.delete_selected();
@@ -1491,38 +1752,51 @@ pub fn editor_window(
                                     let _ = popup_menu(items);
                                 }
                             })
-                            .test_id("editor-canvas")
                             .on_press_down(move |e: &PressEvent| {
                                 popup.set(None);
-                                let pt = to_img(e.position);
+                                let z = zoom.get_untracked().max(0.001);
+                                let pt = AnnotPoint::new(e.position.x.0 / z, e.position.y.0 / z);
+                                let origin = (
+                                    e.page_position.x.0 - e.position.x.0,
+                                    e.page_position.y.0 - e.position.y.0,
+                                );
                                 let mods = to_mods(e.modifiers);
-                                let ch = session.with(|c| {
+                                let (prev_ch, ch, crop_done, cut_out_done) = session.with(|c| {
                                     let mut b = c.borrow_mut();
                                     let Some(st) = b.as_mut() else {
-                                        return Changes::NONE;
+                                        return (Changes::NONE, Changes::NONE, false, false);
                                     };
+                                    // If a previous drag/interaction never received its release, commit it first.
+                                    let (prev_ch, prev_crop, prev_cut) = if st.drag_mode.is_some() || st.editor.is_interacting() {
+                                        st.finish_active_drag(None, mods)
+                                    } else {
+                                        (Changes::NONE, false, false)
+                                    };
+                                    st.canvas_page_origin = origin;
+                                    st.last_canvas_point = Some(pt);
+
                                     // Canvas Resize drag check
                                     if let Some(ref mut cr) = st.canvas_resize {
                                         let edges = canvas_resize::hit_test(cr.rect, pt);
                                         if !edges.is_none() {
                                             let start_rect = cr.rect;
                                             st.drag_mode = Some(DragMode::CanvasResize(edges, pt, start_rect));
-                                            return Changes::NONE;
+                                            return (prev_ch, Changes::NONE, prev_crop, prev_cut);
                                         }
                                     }
                                     // Pending Crop handles
                                     if let Some((h, _)) = st.editor.crop_handles().into_iter().find(|(_, p)| ((p.x - pt.x).powi(2) + (p.y - pt.y).powi(2)).sqrt() * z <= 14.0) {
                                         st.editor.press_crop_handle(h, pt);
                                         st.drag_mode = Some(DragMode::CropHandle);
-                                        return Changes::SELECTION;
+                                        return (prev_ch, Changes::SELECTION, prev_crop, prev_cut);
                                     }
                                     // Annotation handles
                                     if let Some((h, _)) = st.editor.handles().into_iter().find(|(_, p)| ((p.x - pt.x).powi(2) + (p.y - pt.y).powi(2)).sqrt() * z <= 10.0) {
                                         st.editor.press_handle(h, pt);
                                         st.drag_mode = Some(DragMode::Handle);
-                                        return Changes::SELECTION;
+                                        return (prev_ch, Changes::SELECTION, prev_crop, prev_cut);
                                     }
-                                    match st.editor.press(pt, mods) {
+                                    let next_ch = match st.editor.press(pt, mods) {
                                         PressResult::Drawing | PressResult::Moving | PressResult::Cropping => {
                                             st.drag_mode = Some(DragMode::Editor);
                                             if e.clicks >= 2
@@ -1531,12 +1805,12 @@ pub fn editor_window(
                                                 if matches!(sel.kind, Kind::Text { .. } | Kind::SpeechBalloon { .. }) {
                                                     let ch = st.editor.begin_text_edit(sel.id);
                                                     st.drag_mode = None;
-                                                    return ch;
+                                                    return (prev_ch, ch, prev_crop, prev_cut);
                                                 } else if matches!(sel.kind, Kind::Emoji { .. }) {
                                                     emoji_replace_id.set(Some(sel.id));
                                                     emoji_open.set(true);
                                                     st.drag_mode = None;
-                                                    return Changes::SELECTION;
+                                                    return (prev_ch, Changes::SELECTION, prev_crop, prev_cut);
                                                 }
                                             }
                                             if st.editor.editing_text().is_some() {
@@ -1553,69 +1827,37 @@ pub fn editor_window(
                                                 Changes::SELECTION
                                             }
                                         }
-                                    }
+                                    };
+                                    (prev_ch, next_ch, prev_crop, prev_cut)
                                 });
-                                apply_changes(ch);
+                                let combined = prev_ch | ch;
+                                apply_changes(combined);
+                                if crop_done {
+                                    show_toast(Some(sharex_icons::image_editor::CROP), tr(s::MainViewModel_ImageCropped).to_owned());
+                                }
+                                if cut_out_done {
+                                    show_toast(Some(sharex_icons::image_editor::CUT_OUT), tr(s::MainViewModel_ImageCutOut).to_owned());
+                                }
                             })
-                            .on_mouse_move(move |e: &MouseEvent| {
-                                let has_drag = session.with(|c| {
-                                    c.borrow().as_ref().is_some_and(|st| st.drag_mode.is_some())
+                            .on_press(move |e: &PressEvent| {
+                                // Only commits if root mouse-up has not already finished this gesture
+                                // (for example synthetic press sequences in headless tests).
+                                let has_open = session.with(|c| {
+                                    c.borrow().as_ref().is_some_and(|st| {
+                                        st.is_dragging_canvas() || st.editor.is_interacting()
+                                    })
                                 });
-                                if !has_drag {
+                                if !has_open {
                                     return;
                                 }
-                                let pt = to_img(e.position);
+                                let z = zoom.get_untracked().max(0.001);
+                                let pt = AnnotPoint::new(e.position.x.0 / z, e.position.y.0 / z);
                                 let mods = to_mods(e.modifiers);
-                                let ch = session.with(|c| {
-                                    let mut b = c.borrow_mut();
-                                    let Some(st) = b.as_mut() else {
-                                        return Changes::NONE;
-                                    };
-                                    match st.drag_mode.clone() {
-                                        Some(DragMode::CanvasResize(edges, orig_pt, orig_rect)) => {
-                                            let next = canvas_resize::resize_frame(
-                                                orig_rect,
-                                                edges,
-                                                pt.x - orig_pt.x,
-                                                pt.y - orig_pt.y,
-                                            );
-                                            if let Some(ref mut cr) = st.canvas_resize {
-                                                cr.rect = next;
-                                            }
-                                            Changes::SELECTION
-                                        }
-                                        _ => st.editor.drag(pt, mods),
-                                    }
-                                });
-                                apply_changes(ch);
-                            })
-                            .on_mouse_up(move |e: &MouseEvent| {
-                                let pt = to_img(e.position);
-                                let mods = to_mods(e.modifiers);
-                                let mut cut_out_done = false;
-                                let mut crop_done = false;
-                                let ch = session.with(|c| {
-                                    let mut b = c.borrow_mut();
-                                    let Some(st) = b.as_mut() else {
-                                        return Changes::NONE;
-                                    };
-                                    let mode = st.drag_mode.take();
-                                    match mode {
-                                        Some(DragMode::CanvasResize(..)) => Changes::SELECTION,
-                                        Some(_) => {
-                                            let prev_cut = st.editor.document.width() + st.editor.document.height();
-                                            let mut ch = st.editor.release(pt, mods);
-                                            if st.editor.tool == EditorTool::Crop && st.editor.options.quick_crop && st.editor.pending_crop.is_some() {
-                                                ch |= st.editor.confirm_crop();
-                                                crop_done = ch.image;
-                                            }
-                                            if st.editor.tool == EditorTool::CutOut && ch.image && (st.editor.document.width() + st.editor.document.height()) != prev_cut {
-                                                cut_out_done = true;
-                                            }
-                                            ch
-                                        }
-                                        None => Changes::NONE,
-                                    }
+                                let (ch, crop_done, cut_out_done) = session.with(|c| {
+                                    c.borrow_mut().as_mut().map_or(
+                                        (Changes::NONE, false, false),
+                                        |st| st.finish_active_drag(Some(pt), mods),
+                                    )
                                 });
                                 apply_changes(ch);
                                 if crop_done {
@@ -1625,9 +1867,8 @@ pub fn editor_window(
                                     show_toast(Some(sharex_icons::image_editor::CUT_OUT), tr(s::MainViewModel_ImageCutOut).to_owned());
                                 }
                             })
-                            .into_element(),
-                    ]
-                }));
+                    },
+                ));
 
             let reset_toolbar_offset = move || {
                 toolbar_drag.set(None);
@@ -1654,6 +1895,12 @@ pub fn editor_window(
                             .map_or(true, |st| st.config.show_file_menu)
                     });
                     let handle = top_toolbar_drag_handle(theme, move |ev: &PressEvent| {
+                        let canvas_dragging = session.with(|c| {
+                            c.borrow().as_ref().is_some_and(EditorSession::is_dragging_canvas)
+                        });
+                        if canvas_dragging {
+                            return;
+                        }
                         if ev.clicks >= 2 {
                             reset_toolbar_offset();
                             return;
@@ -1966,9 +2213,69 @@ pub fn editor_window(
                             toolbar_size.get_untracked(),
                         );
                         toolbar_offset.set(next);
+                        return;
+                    }
+                    let has_canvas_drag = session.with(|c| {
+                        c.borrow().as_ref().is_some_and(EditorSession::is_dragging_canvas)
+                    });
+                    if !has_canvas_drag {
+                        return;
+                    }
+                    let mods = to_mods(e.modifiers);
+                    // Button released outside window / lost release: commit cleanly at last valid point.
+                    if e.pressed_button != Some(MouseButton::Left) {
+                        let (ch, crop_done, cut_out_done) = session.with(|c| {
+                            c.borrow_mut()
+                                .as_mut()
+                                .map_or((Changes::NONE, false, false), |st| st.finish_active_drag(None, mods))
+                        });
+                        if ch.any() {
+                            apply_changes(ch);
+                        }
+                        if crop_done {
+                            show_toast(Some(sharex_icons::image_editor::CROP), tr(s::MainViewModel_ImageCropped).to_owned());
+                        }
+                        if cut_out_done {
+                            show_toast(Some(sharex_icons::image_editor::CUT_OUT), tr(s::MainViewModel_ImageCutOut).to_owned());
+                        }
+                        return;
+                    }
+                    let page_pos = (e.page_position.x.0, e.page_position.y.0);
+                    let (ch, next_cr) = session.with(|c| {
+                        let mut b = c.borrow_mut();
+                        let Some(st) = b.as_mut() else {
+                            return (Changes::NONE, None);
+                        };
+                        let pt = st.root_to_image(page_pos);
+                        st.last_canvas_point = Some(pt);
+                        match st.drag_mode.clone() {
+                            Some(DragMode::CanvasResize(edges, orig_pt, orig_rect)) => {
+                                let next = canvas_resize::resize_frame(
+                                    orig_rect,
+                                    edges,
+                                    pt.x - orig_pt.x,
+                                    pt.y - orig_pt.y,
+                                );
+                                if let Some(ref mut cr) = st.canvas_resize {
+                                    cr.rect = next;
+                                }
+                                (Changes::CONTENT, st.canvas_resize.clone())
+                            }
+                            Some(_) => {
+                                let ch = st.editor.drag(pt, mods);
+                                (ch, None)
+                            }
+                            None => (Changes::NONE, None),
+                        }
+                    });
+                    if let Some(cr) = next_cr {
+                        canvas_resize_sig.set(Some(cr));
+                        canvas_ver.update(|v| *v += 1);
+                    } else if ch.any() {
+                        repaint_canvas();
                     }
                 })
-                .on_mouse_up(move |_: &MouseEvent| {
+                .on_mouse_up(move |e: &MouseEvent| {
                     if toolbar_drag.get_untracked().is_some() {
                         toolbar_drag.set(None);
                         let (ox, oy) = toolbar_offset.get_untracked();
@@ -1979,6 +2286,58 @@ pub fn editor_window(
                                 st.editor.options.top_toolbar_offset_y = f64::from(oy);
                             }
                         });
+                        return;
+                    }
+                    if e.button.is_some() && e.button != Some(MouseButton::Left) {
+                        return;
+                    }
+                    let has_canvas_drag = session.with(|c| {
+                        c.borrow()
+                            .as_ref()
+                            .is_some_and(|st| st.is_dragging_canvas() || st.editor.is_interacting())
+                    });
+                    if !has_canvas_drag {
+                        return;
+                    }
+                    let mods = to_mods(e.modifiers);
+                    let page_pos = (e.page_position.x.0, e.page_position.y.0);
+                    let (ch, crop_done, cut_out_done) = session.with(|c| {
+                        let mut b = c.borrow_mut();
+                        let Some(st) = b.as_mut() else {
+                            return (Changes::NONE, false, false);
+                        };
+                        let pt = st.root_to_image(page_pos);
+                        st.finish_active_drag(Some(pt), mods)
+                    });
+                    apply_changes(ch);
+                    if crop_done {
+                        show_toast(Some(sharex_icons::image_editor::CROP), tr(s::MainViewModel_ImageCropped).to_owned());
+                    }
+                    if cut_out_done {
+                        show_toast(Some(sharex_icons::image_editor::CUT_OUT), tr(s::MainViewModel_ImageCutOut).to_owned());
+                    }
+                })
+                .on_mouse_leave(move |e: &MouseEvent| {
+                    let has_canvas_drag = session.with(|c| {
+                        c.borrow().as_ref().is_some_and(EditorSession::is_dragging_canvas)
+                    });
+                    if !has_canvas_drag {
+                        return;
+                    }
+                    let mods = to_mods(e.modifiers);
+                    let (ch, crop_done, cut_out_done) = session.with(|c| {
+                        c.borrow_mut()
+                            .as_mut()
+                            .map_or((Changes::NONE, false, false), |st| st.finish_active_drag(None, mods))
+                    });
+                    if ch.any() {
+                        apply_changes(ch);
+                    }
+                    if crop_done {
+                        show_toast(Some(sharex_icons::image_editor::CROP), tr(s::MainViewModel_ImageCropped).to_owned());
+                    }
+                    if cut_out_done {
+                        show_toast(Some(sharex_icons::image_editor::CUT_OUT), tr(s::MainViewModel_ImageCutOut).to_owned());
                     }
                 })
                 .on_key_down(move |e: &KeyEvent| {
@@ -2021,19 +2380,15 @@ pub fn editor_window(
                         }
                         return;
                     }
-                    let editing_text = session.with(|c| {
-                        c.borrow()
-                            .as_ref()
-                            .is_some_and(|st| st.text_editing.is_some())
-                    });
+                    let editing_text = text_edit_open.get_untracked()
+                        || session.with(|c| {
+                            c.borrow()
+                                .as_ref()
+                                .is_some_and(|st| st.text_editing.is_some())
+                        });
                     if editing_text {
                         if key == "escape" {
-                            let cur = session.with(|c| {
-                                c.borrow()
-                                    .as_ref()
-                                    .and_then(|st| st.text_editing.as_ref().map(|(_, t)| t.clone()))
-                                    .unwrap_or_default()
-                            });
+                            let cur = text_draft.get_untracked();
                             commit_text_edit(&cur);
                         }
                         return;
@@ -2172,6 +2527,9 @@ pub fn editor_window(
                                             st.effect_browser_open = false;
                                             return (true, Changes::SELECTION);
                                         }
+                                        if st.is_dragging_canvas() {
+                                            return (true, st.cancel_active_drag());
+                                        }
                                         st.editor.escape()
                                     })
                                 });
@@ -2216,6 +2574,7 @@ pub fn editor_window(
                                         .left(move || px(shown_toolbar_offset().0))
                                         .right(move || px(-shown_toolbar_offset().0))
                                         .items_center()
+                                        .pointer_events(nsh_core::PointerEvents::BoxNone)
                                         .child(view().on_layout(move |b: &Bounds<Points>| {
                                             toolbar_size.set((b.size.width.0, b.size.height.0));
                                         }).child(main_bar)),
@@ -2226,39 +2585,13 @@ pub fn editor_window(
                                         .bottom_0()
                                         .left_0()
                                         .right_0()
+                                        .pointer_events(nsh_core::PointerEvents::BoxNone)
                                         .child(bottom_bar),
                                 ),
                         )
                         .child(right_effect_sidebar),
                 )
-                .child(canvas_size_panel(
-                    theme,
-                    canvas_resize_sig,
-                    move || {
-                        session.with(|c| {
-                            c.borrow()
-                                .as_ref()
-                                .map_or(Rgba8::TRANSPARENT, |st| st.editor.options.canvas_fill_color)
-                        })
-                    },
-                    move |col| {
-                        session.with(|c| {
-                            if let Some(st) = c.borrow_mut().as_mut() {
-                                st.editor.options.canvas_fill_color = col;
-                            }
-                        });
-                        refresh();
-                    },
-                    move || run_toolbar_item(ItemKind::Builtin(ToolbarItem::CanvasSize)),
-                    move || {
-                        session.with(|c| {
-                            if let Some(st) = c.borrow_mut().as_mut() {
-                                st.canvas_resize = None;
-                            }
-                        });
-                        refresh();
-                    },
-                ))
+                .child(toast_overlay(theme, toast))
                 .child(crop_confirm_bar(
                     theme,
                     move || {
@@ -2292,14 +2625,8 @@ pub fn editor_window(
                 ))
                 .child(inline_text_editor(
                     theme,
-                    move || {
-                        let _ = editor_ver.get();
-                        session.with(|c| {
-                            c.borrow()
-                                .as_ref()
-                                .and_then(|st| st.text_editing.as_ref().map(|(_, t)| t.clone()))
-                        })
-                    },
+                    move || text_edit_open.get(),
+                    text_draft,
                     move |txt| {
                         let ch = session.with(|c| {
                             let mut b = c.borrow_mut();
@@ -2309,24 +2636,59 @@ pub fn editor_window(
                             if let Some((_, ref mut cur)) = st.text_editing {
                                 *cur = txt.to_owned();
                             }
-                            st.editor.set_editing_text(txt)
+                            let ch = st.editor.set_editing_text(txt);
+                            if let Some(edit_id) = st.editor.editing_text()
+                                && let Some(a) = st.editor.document.find(edit_id)
+                                && matches!(a.kind, Kind::Text { .. })
+                                && let Some(ts) = a.text_style()
+                            {
+                                let size = EngineMeasure.measure_styled(txt, ts);
+                                st.editor.size_editing_text(size);
+                            }
+                            ch
                         });
                         if ch.any() {
-                            refresh();
+                            repaint_canvas();
                         }
                     },
                     commit_text_edit,
                     move || {
-                        let cur = session.with(|c| {
-                            c.borrow()
-                                .as_ref()
-                                .and_then(|st| st.text_editing.as_ref().map(|(_, t)| t.clone()))
-                                .unwrap_or_default()
-                        });
+                        let cur = text_draft.get_untracked();
                         commit_text_edit(&cur);
                     },
                 ))
-                .child(toast_overlay(theme, toast))
+                .child(canvas_size_panel(
+                    theme,
+                    canvas_resize_sig,
+                    move || {
+                        session.with(|c| {
+                            c.borrow()
+                                .as_ref()
+                                .map_or(Rgba8::TRANSPARENT, |st| st.editor.options.canvas_fill_color)
+                        })
+                    },
+                    move |col| {
+                        session.with(|c| {
+                            if let Some(st) = c.borrow_mut().as_mut() {
+                                st.editor.options.canvas_fill_color = col;
+                            }
+                        });
+                        refresh();
+                    },
+                    move || run_toolbar_item(ItemKind::Builtin(ToolbarItem::CanvasSize)),
+                    move || {
+                        session.with(|c| {
+                            if let Some(st) = c.borrow_mut().as_mut() {
+                                st.canvas_resize = None;
+                                st.drag_mode = None;
+                                st.last_canvas_point = None;
+                            }
+                        });
+                        canvas_resize_sig.set(None);
+                        canvas_ver.update(|v| *v += 1);
+                        editor_ver.update(|v| *v += 1);
+                    },
+                ))
                 .child(bg_color_overlay)
                 .child(effect_browser_overlay(
                     theme,
