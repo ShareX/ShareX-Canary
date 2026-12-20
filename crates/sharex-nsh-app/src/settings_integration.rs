@@ -21,6 +21,8 @@ pub mod xdg;
 pub mod startup {
     pub use super::StartupState;
     pub use super::startup_impl::{appimage_variables, own_appimage, set, state};
+    #[cfg(windows)]
+    pub(crate) use super::startup_impl::windows_shortcut_target;
 }
 
 mod startup_impl {
@@ -138,36 +140,135 @@ mod startup_impl {
     }
 
     #[cfg(windows)]
-    fn windows_startup_state(target: &StartupTarget) -> Result<StartupState, String> {
-        let out = std::process::Command::new("reg")
-            .args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "ShareX"])
+    const STARTUP_SHORTCUT: &str = "ShareX.lnk";
+
+    #[cfg(windows)]
+    pub(crate) fn windows_startup_shortcut_path() -> Option<PathBuf> {
+        let appdata = std::env::var_os("APPDATA")?;
+        Some(
+            PathBuf::from(appdata)
+                .join("Microsoft")
+                .join("Windows")
+                .join("Start Menu")
+                .join("Programs")
+                .join("Startup")
+                .join(STARTUP_SHORTCUT),
+        )
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn windows_shortcut_target(lnk: &Path) -> Option<String> {
+        if !lnk.is_file() {
+            return None;
+        }
+        let escaped = lnk.to_string_lossy().replace('\'', "''");
+        let script =
+            format!("(New-Object -ComObject WScript.Shell).CreateShortcut('{escaped}').TargetPath");
+        let out = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
             .output()
-            .map_err(|e| e.to_string())?;
+            .ok()?;
         if !out.status.success() {
-            return Ok(StartupState::Disabled);
+            return None;
+        }
+        let target = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        (!target.is_empty()).then_some(target)
+    }
+
+    #[cfg(windows)]
+    fn windows_startup_disabled_by_user() -> bool {
+        let out = std::process::Command::new("reg")
+            .args([
+                "query",
+                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder",
+                "/v",
+                STARTUP_SHORTCUT,
+            ])
+            .output();
+        let Ok(out) = out else { return false };
+        if !out.status.success() {
+            return false;
         }
         let stdout = String::from_utf8_lossy(&out.stdout);
-        let cmd = stdout.lines().find_map(|l| l.split("REG_SZ").nth(1)).map(str::trim).unwrap_or_default();
-        let exe = cmd.trim_start_matches('"').split('"').next().unwrap_or_default();
-        if target.matches(Path::new(exe)) { Ok(StartupState::Enabled) } else { Ok(StartupState::Disabled) }
+        if let Some(hex) = stdout.lines().find_map(|l| l.split("REG_BINARY").nth(1)) {
+            let hex = hex.trim();
+            if hex.len() >= 2 {
+                if let Ok(first) = u8::from_str_radix(&hex[..2], 16) {
+                    return first == 0x03;
+                }
+            }
+        }
+        false
+    }
+
+    #[cfg(windows)]
+    fn windows_remove_legacy_run_entry() {
+        let _ = std::process::Command::new("reg")
+            .args([
+                "delete",
+                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+                "/v",
+                "ShareX",
+                "/f",
+            ])
+            .output();
+    }
+
+    #[cfg(windows)]
+    fn windows_startup_state(target: &StartupTarget) -> Result<StartupState, String> {
+        let Some(lnk) = windows_startup_shortcut_path() else {
+            return Ok(StartupState::Disabled);
+        };
+        let Some(exe) = windows_shortcut_target(&lnk) else {
+            return Ok(StartupState::Disabled);
+        };
+        if !target.matches(Path::new(&exe)) {
+            return Ok(StartupState::Disabled);
+        }
+        if windows_startup_disabled_by_user() {
+            Ok(StartupState::DisabledByUser)
+        } else {
+            Ok(StartupState::Enabled)
+        }
     }
 
     #[cfg(windows)]
     fn windows_startup_set(target: &StartupTarget, enable: bool) -> Result<(), String> {
-        let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
-        if enable {
-            let val = format!("\"{}\" {SILENT_ARGUMENT}", target.path.display());
-            let out = std::process::Command::new("reg")
-                .args(["add", key, "/v", "ShareX", "/t", "REG_SZ", "/d", &val, "/f"])
-                .output()
-                .map_err(|e| e.to_string())?;
-            if !out.status.success() {
-                return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
+        // Always clear any legacy Run value so Windows login has at most one ShareX startup entry.
+        windows_remove_legacy_run_entry();
+        let lnk = windows_startup_shortcut_path().ok_or("Startup folder not found")?;
+        if !enable {
+            if let Some(existing) = windows_shortcut_target(&lnk) {
+                if target.matches(Path::new(&existing)) {
+                    std::fs::remove_file(&lnk).map_err(|e| e.to_string())?;
+                }
             }
-        } else {
-            let _ = std::process::Command::new("reg").args(["delete", key, "/v", "ShareX", "/f"]).output();
+            return Ok(());
         }
-        Ok(())
+        if let Some(parent) = lnk.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        let lnk_esc = lnk.to_string_lossy().replace('\'', "''");
+        let exe_esc = target.path.to_string_lossy().replace('\'', "''");
+        let work_esc = target
+            .path
+            .parent()
+            .map(|p| p.to_string_lossy().replace('\'', "''"))
+            .unwrap_or_default();
+        let script = format!(
+            "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk_esc}');$s.TargetPath='{exe_esc}';$s.Arguments='{SILENT_ARGUMENT}';$s.WorkingDirectory='{work_esc}';$s.Save()"
+        );
+        let out = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Err(String::from_utf8_lossy(&out.stderr).trim().to_owned());
+        }
+        match windows_shortcut_target(&lnk) {
+            Some(after) if target.matches(Path::new(&after)) => Ok(()),
+            _ => Err("startup shortcut verification failed".into()),
+        }
     }
 }
 

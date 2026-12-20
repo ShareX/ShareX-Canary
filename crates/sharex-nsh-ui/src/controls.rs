@@ -16,9 +16,8 @@ use crate::{Rgba8Ext, ShareXTheme};
 /// padding, and high-contrast primary text in both light and dark themes.
 pub fn styled_tooltip(
     t: ShareXTheme,
-    label: impl Into<String>,
+    label: impl IntoReactive<SharedString> + 'static,
 ) -> impl nsh_core::element::IntoTooltip {
-    let label = label.into();
     tooltip()
         .px_2()
         .py_1()

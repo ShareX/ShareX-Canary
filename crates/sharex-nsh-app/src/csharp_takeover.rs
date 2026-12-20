@@ -413,15 +413,54 @@ mod sys {
     }
 }
 
+/// Replaces a confirmed C# `Startup/ShareX.lnk` with `own` and verifies the resulting target.
+/// Unrelated shortcuts (not pointing to C# ShareX or `own`) are left untouched and return `false`.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn move_startup_with(
+    reads: &dyn SystemReads,
+    own: &Path,
+    mut replace_shortcut: impl FnMut(&Path, &Path) -> Result<(), String>,
+    read_target_after: impl FnOnce(&Path) -> Option<String>,
+) -> bool {
+    let Some(folder) = reads.startup_folder() else {
+        return false;
+    };
+    let lnk = folder.join(SHORTCUT);
+    let Some(existing) = reads.shortcut_target(&lnk) else {
+        return false;
+    };
+    let is_own = eq_ordinal_ignore_case(&existing, &own.to_string_lossy());
+    if !is_own && !is_csharp_sharex(reads, &existing, own) {
+        return false;
+    }
+    if replace_shortcut(&lnk, own).is_err() {
+        return false;
+    }
+    read_target_after(&lnk)
+        .is_some_and(|after| eq_ordinal_ignore_case(&after, &own.to_string_lossy()))
+}
+
 fn move_one(registration: Registration, own: Option<&Path>) -> bool {
     match registration {
-        Registration::Startup => match settings_integration::startup::set(true) {
-            Ok(()) => {
-                settings_integration::startup::state()
+        Registration::Startup => {
+            #[cfg(windows)]
+            {
+                let Some(own_exe) = own else { return false };
+                let Some(reads) = sys::reads() else { return false };
+                move_startup_with(
+                    &*reads,
+                    own_exe,
+                    |_lnk, _own| settings_integration::startup::set(true),
+                    |lnk| settings_integration::startup::windows_shortcut_target(lnk),
+                ) && settings_integration::startup::state()
                     == Ok(settings_integration::StartupState::Enabled)
             }
-            Err(_) => false,
-        },
+            #[cfg(not(windows))]
+            {
+                let _ = own;
+                false
+            }
+        }
         Registration::ShellMenu(menu) => {
             #[cfg(windows)]
             {
@@ -463,6 +502,9 @@ fn personal_folder() -> PathBuf {
 }
 
 fn finish(answer: Answer) {
+    if headless() {
+        return;
+    }
     let folder = personal_folder();
     let _ = record(&folder, answer);
 }
@@ -499,128 +541,123 @@ pub(crate) fn takeover_dialog(store: AppStore) -> impl IntoElement {
     when(
         move || !matches!(store.csharp_takeover_modal.get(), TakeoverModal::Closed),
         move || {
-            let state = store.csharp_takeover_modal.get_untracked();
-            match state {
-                TakeoverModal::Closed => view().into_element(),
-                TakeoverModal::Ask(found) => {
-                    let body = question_text(&found);
-                    let found_yes = found.clone();
-                    view()
-                        .absolute()
-                        .inset_0()
-                        .items_center()
-                        .justify_center()
-                        .bg(hsla(0.0, 0.0, 0.0, 0.55))
-                        .on_key_down(move |e: &KeyEvent| {
-                            if e.key == "Escape" {
-                                store.csharp_takeover_modal.set(TakeoverModal::Closed);
-                            }
-                        })
-                        .child(
-                            card(t)
-                                .w(px(500.0))
-                                .gap(px(12.0))
-                                .child(
-                                    text("ShareX")
-                                        .text_size(px(16.0))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(move || t.text()),
-                                )
-                                .child(
-                                    text(body)
-                                        .text_size(px(13.0))
-                                        .text_color(move || t.text_secondary()),
-                                )
-                                .child(
-                                    view()
-                                        .flex_row()
-                                        .justify_end()
-                                        .gap(px(8.0))
-                                        .child(action_button(
-                                            t,
-                                            tr(m::TaskSettingsWindow_No),
-                                            ActionVariant::Secondary,
-                                            move || {
-                                                finish(Answer::No);
+            view()
+                .absolute()
+                .inset_0()
+                .items_center()
+                .justify_center()
+                .bg(hsla(0.0, 0.0, 0.0, 0.55))
+                .on_key_down(move |e: &KeyEvent| {
+                    if e.key == "Escape" {
+                        store.csharp_takeover_modal.set(TakeoverModal::Closed);
+                    }
+                })
+                .child(when(
+                    move || matches!(store.csharp_takeover_modal.get(), TakeoverModal::Ask(_)),
+                    move || {
+                        let found = match store.csharp_takeover_modal.get_untracked() {
+                            TakeoverModal::Ask(found) => found,
+                            _ => Vec::new(),
+                        };
+                        let body = question_text(&found);
+                        let found_yes = found.clone();
+                        card(t)
+                            .w(px(500.0))
+                            .gap(px(12.0))
+                            .child(
+                                text("ShareX")
+                                    .text_size(px(16.0))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(move || t.text()),
+                            )
+                            .child(
+                                text(body)
+                                    .text_size(px(13.0))
+                                    .text_color(move || t.text_secondary()),
+                            )
+                            .child(
+                                view()
+                                    .w_full()
+                                    .flex_row()
+                                    .justify_end()
+                                    .gap(px(8.0))
+                                    .child(action_button(
+                                        t,
+                                        tr(m::TaskSettingsWindow_No),
+                                        ActionVariant::Secondary,
+                                        move || {
+                                            finish(Answer::No);
+                                            store
+                                                .csharp_takeover_modal
+                                                .set(TakeoverModal::Closed);
+                                        },
+                                    ))
+                                    .child(action_button(
+                                        t,
+                                        tr(m::TaskSettingsWindow_Yes),
+                                        ActionVariant::Primary,
+                                        move || {
+                                            finish(Answer::Yes);
+                                            let own = std::env::current_exe().ok();
+                                            let failed: Vec<Registration> = found_yes
+                                                .iter()
+                                                .copied()
+                                                .filter(|&r| !move_one(r, own.as_deref()))
+                                                .collect();
+                                            if failed.is_empty() {
                                                 store
                                                     .csharp_takeover_modal
                                                     .set(TakeoverModal::Closed);
-                                            },
-                                        ))
-                                        .child(action_button(
-                                            t,
-                                            tr(m::TaskSettingsWindow_Yes),
-                                            ActionVariant::Primary,
-                                            move || {
-                                                finish(Answer::Yes);
-                                                let own = std::env::current_exe().ok();
-                                                let failed: Vec<Registration> = found_yes
-                                                    .iter()
-                                                    .copied()
-                                                    .filter(|&r| !move_one(r, own.as_deref()))
-                                                    .collect();
-                                                if failed.is_empty() {
-                                                    store
-                                                        .csharp_takeover_modal
-                                                        .set(TakeoverModal::Closed);
-                                                } else {
-                                                    store
-                                                        .csharp_takeover_modal
-                                                        .set(TakeoverModal::Failed(failed));
-                                                }
-                                            },
-                                        )),
-                                ),
-                        )
-                        .into_element()
-                }
-                TakeoverModal::Failed(failed) => {
-                    let body = failed_text(&failed);
-                    view()
-                        .absolute()
-                        .inset_0()
-                        .items_center()
-                        .justify_center()
-                        .bg(hsla(0.0, 0.0, 0.0, 0.55))
-                        .on_key_down(move |e: &KeyEvent| {
-                            if e.key == "Escape" {
-                                store.csharp_takeover_modal.set(TakeoverModal::Closed);
-                            }
-                        })
-                        .child(
-                            card(t)
-                                .w(px(500.0))
-                                .gap(px(12.0))
-                                .child(
-                                    text("ShareX")
-                                        .text_size(px(16.0))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(move || t.text()),
-                                )
-                                .child(
-                                    text(body)
-                                        .text_size(px(13.0))
-                                        .text_color(move || t.text_secondary()),
-                                )
-                                .child(
-                                    view()
-                                        .flex_row()
-                                        .justify_end()
-                                        .child(action_button(
-                                            t,
-                                            tr(sharex_l10n::helpers::ErrorWindow_OK),
-                                            ActionVariant::Primary,
-                                            move || {
+                                            } else {
                                                 store
                                                     .csharp_takeover_modal
-                                                    .set(TakeoverModal::Closed);
-                                            },
-                                        )),
-                                ),
-                        )
-                        .into_element()
-                }
-            }
+                                                    .set(TakeoverModal::Failed(failed));
+                                            }
+                                        },
+                                    )),
+                            )
+                    },
+                ))
+                .child(when(
+                    move || matches!(store.csharp_takeover_modal.get(), TakeoverModal::Failed(_)),
+                    move || {
+                        let failed = match store.csharp_takeover_modal.get_untracked() {
+                            TakeoverModal::Failed(failed) => failed,
+                            _ => Vec::new(),
+                        };
+                        let body = failed_text(&failed);
+                        card(t)
+                            .w(px(500.0))
+                            .gap(px(12.0))
+                            .child(
+                                text("ShareX")
+                                    .text_size(px(16.0))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(move || t.text()),
+                            )
+                            .child(
+                                text(body)
+                                    .text_size(px(13.0))
+                                    .text_color(move || t.text_secondary()),
+                            )
+                            .child(
+                                view()
+                                    .w_full()
+                                    .flex_row()
+                                    .justify_end()
+                                    .child(action_button(
+                                        t,
+                                        tr(sharex_l10n::helpers::ErrorWindow_OK),
+                                        ActionVariant::Primary,
+                                        move || {
+                                            store
+                                                .csharp_takeover_modal
+                                                .set(TakeoverModal::Closed);
+                                        },
+                                    )),
+                            )
+                    },
+                ))
         },
     )
 }
@@ -848,5 +885,96 @@ mod tests {
         let f = failed_text(&found);
         assert!(!f.contains("{0}"), "{f}");
         assert!(f.contains("• "), "{f}");
+    }
+
+    #[test]
+    fn move_startup_replaces_confirmed_csharp_shortcut_and_verifies_target() {
+        let sys = csharp_registered_everything(CSHARP);
+        let mut replaced_path: Option<PathBuf> = None;
+        let mut replaced_target: Option<PathBuf> = None;
+        let ok = move_startup_with(
+            &sys,
+            own(),
+            |lnk, target| {
+                replaced_path = Some(lnk.to_path_buf());
+                replaced_target = Some(target.to_path_buf());
+                Ok(())
+            },
+            |_| Some(OWN.to_owned()),
+        );
+        assert!(ok);
+        assert_eq!(
+            replaced_path.as_deref(),
+            Some(Path::new(STARTUP).join(SHORTCUT).as_path())
+        );
+        assert_eq!(replaced_target.as_deref(), Some(own()));
+    }
+
+    #[test]
+    fn move_startup_leaves_unrelated_shortcut_untouched() {
+        let mut sys = Memory::default();
+        let unrelated = r"C:\Tools\OtherApp.exe";
+        sys.file(unrelated, "");
+        sys.shortcut(STARTUP, unrelated);
+        let mut called = false;
+        let ok = move_startup_with(
+            &sys,
+            own(),
+            |_, _| {
+                called = true;
+                Ok(())
+            },
+            |_| Some(OWN.to_owned()),
+        );
+        assert!(!ok);
+        assert!(!called, "unrelated Startup/ShareX.lnk must never be overwritten");
+    }
+
+    #[test]
+    fn move_startup_fails_when_verification_target_still_points_to_csharp() {
+        let sys = csharp_registered_everything(CSHARP);
+        let ok = move_startup_with(
+            &sys,
+            own(),
+            |_, _| Ok(()),
+            |_| Some(CSHARP.to_owned()),
+        );
+        assert!(!ok);
+    }
+
+    #[test]
+    fn takeover_dialog_transitions_from_ask_to_failed_without_leaving_yes_visible() {
+        #[component]
+        fn TakeoverProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            store
+                .csharp_takeover_modal
+                .set(TakeoverModal::Ask(vec![Registration::Startup]));
+            view()
+                .w(px(800.0))
+                .h(px(600.0))
+                .child(takeover_dialog(store))
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<TakeoverProbe>(),
+        ))
+        .unwrap();
+        app.set_viewport(size(px(1280.0), px(800.0))).unwrap();
+        let yes_label = tr(m::TaskSettingsWindow_Yes);
+        let ok_label = tr(sharex_l10n::helpers::ErrorWindow_OK);
+        let failed_body = failed_text(&[Registration::Startup]);
+
+        app.wait_for(yes_label).unwrap();
+        assert!(!app.shows(&failed_body));
+
+        app.press(&format!("role:button[{yes_label}]")).unwrap();
+        app.wait_for(&failed_body).unwrap();
+        app.wait_for(ok_label).unwrap();
+        assert!(
+            !app.shows(yes_label),
+            "Ask Yes button must unmount when transitioning Ask -> Failed"
+        );
     }
 }

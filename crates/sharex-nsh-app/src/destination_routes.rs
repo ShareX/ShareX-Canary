@@ -1100,6 +1100,7 @@ fn instance_detail_view(t: ShareXTheme, ui: RoutesUi, id: String) -> View {
 fn instance_oauth_card(t: ShareXTheme, ui: RoutesUi, inst: &instances::DestinationInstance) -> View {
     let inst_for_oauth = inst.clone();
     let inst_id = inst.id.clone();
+    let inst_id_status = inst_id.clone();
     let inst_id_wait = inst_id.clone();
     let inst_id_run = inst_id.clone();
     let inst_id_out = inst_id.clone();
@@ -1117,9 +1118,13 @@ fn instance_oauth_card(t: ShareXTheme, ui: RoutesUi, inst: &instances::Destinati
                 .child(text(tr(m::DestinationRoutesWindow_Account)).text_size(px(13.0)).text_color(move || t.text()))
                 .child(
                     text(move || {
-                        if ui.sign_in.with(Option::is_some) {
+                        if ui.sign_in.with(|s| {
+                            s.as_ref().is_some_and(|(id, _)| id == &inst_id_status)
+                        }) {
                             tr(m::DestinationRoutesWindow_WaitingForBrowser)
-                        } else if ui.pending_code.with(Option::is_some) {
+                        } else if ui.pending_code.with(|p| {
+                            p.as_ref().is_some_and(|(id, _)| id == &inst_id_status)
+                        }) {
                             tr(m::DestinationRoutesWindow_WaitingForCode)
                         } else if ui.account_signed_in.get() {
                             tr(m::DestinationRoutesWindow_SignedIn)

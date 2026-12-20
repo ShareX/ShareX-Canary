@@ -480,20 +480,7 @@ pub fn task_bar(store: AppStore) -> impl IntoElement {
                         .child(
                             button()
                                 .accessibility_label(move || Some(SharedString::from(clear_label())))
-                                .tooltip(
-                                    nsh_base::tooltip()
-                                        .px_2()
-                                        .py_1()
-                                        .rounded(px(6.0))
-                                        .bg(move || t.bg_popup())
-                                        .border_1()
-                                        .border_color(move || t.border())
-                                        .child(
-                                            text(clear_label)
-                                                .text_size(px(12.0))
-                                                .text_color(move || t.text()),
-                                        ),
-                                )
+                                .tooltip(sharex_nsh_ui::styled_tooltip(t, clear_label))
                                 .disabled(move || store.entry_count() == 0)
                                 .on_press(move || store.clear_all_tasks())
                                 .w(px(28.0))

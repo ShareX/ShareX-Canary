@@ -25,16 +25,21 @@ pub fn history_db_path() -> PathBuf {
     base.join("sharex-canary").join("History.db")
 }
 
-/// Loads recent history items from `History.db` (most recent first).
-pub fn load_history(limit: usize) -> Vec<HistoryItem> {
-    let path = history_db_path();
-    let Ok(store) = History::open(&path) else {
-        return Vec::new();
-    };
-    let mut items = store.load().unwrap_or_default();
+/// Loads recent history items from a specific SQLite `path` (most recent first),
+/// returning any open or read error instead of silently falling back to an empty list.
+pub fn load_history_from(path: &std::path::Path, limit: usize) -> Result<Vec<HistoryItem>, String> {
+    let store = History::open(path).map_err(|e| e.to_string())?;
+    let mut items = store.load().map_err(|e| e.to_string())?;
     items.reverse();
     items.truncate(limit);
-    items
+    Ok(items)
+}
+
+/// Loads recent history items from `History.db` (most recent first), returning `(path, error)`
+/// when the database cannot be opened or read.
+pub fn load_history_checked(limit: usize) -> Result<Vec<HistoryItem>, (PathBuf, String)> {
+    let path = history_db_path();
+    load_history_from(&path, limit).map_err(|e| (path, e))
 }
 
 /// Captures the full virtual screen, including the cursor when `include_cursor` is true.
@@ -170,5 +175,31 @@ pub fn delete_history_items_with_files(ids: &[i64], paths: &[String], delete_fil
     let db_path = history_db_path();
     if let Ok(mut store) = History::open(&db_path) {
         let _ = store.delete(ids);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn load_history_from_corrupted_db_returns_error_for_notice() {
+        let dir = std::env::temp_dir().join(format!(
+            "sharex-nsh-corrupt-history-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("History.db");
+        std::fs::write(&db, b"not a valid sqlite database file").unwrap();
+
+        let err = load_history_from(&db, 50).expect_err("corrupted DB must return an error");
+        assert!(!err.is_empty());
+        let (title, body) = sharex_nsh_history::history_read_error_notice(&db, &err);
+        assert!(title.contains(sharex_l10n::tr(sharex_l10n::history::HistoryManager_Error)));
+        assert!(body.contains(&db.display().to_string()));
+        assert!(body.contains(&err));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

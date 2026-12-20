@@ -172,6 +172,7 @@ pub struct QuickHub {
 
     pub pin_options_open: Signal<bool>,
     pub pin_options_rev: Signal<u64>,
+    pub pin_options_target: Signal<Option<u64>>,
     pub pin_options_slot: LocalSlot<PinOptionsDraft>,
 
     pub print_open: Signal<bool>,
@@ -223,6 +224,7 @@ impl QuickHub {
 
             pin_options_open: signal(false),
             pin_options_rev: signal(0),
+            pin_options_target: signal(None),
             pin_options_slot: LocalSlot::new(PinOptionsDraft::from_options(
                 &cfg.default_task_settings.tools().pin_to_screen_options,
             )),
@@ -262,6 +264,67 @@ impl QuickHub {
     /// Number of currently open pinned screenshot windows.
     pub fn open_pin_count(&self) -> usize {
         self.pin_ids.with(|ids| ids.len())
+    }
+
+    /// Open Pin Options targeting a specific live pinned window, loading its own options.
+    pub fn open_pin_options(&self, pin_id: u64) {
+        let opts = self
+            .pin_sessions
+            .with(|list| list.iter().find(|s| s.id == pin_id).map(|s| s.options.clone()))
+            .unwrap_or_else(|| {
+                load_app_config()
+                    .default_task_settings
+                    .tools()
+                    .pin_to_screen_options
+            });
+        self.pin_options_target.set(Some(pin_id));
+        self.pin_options_slot
+            .set(PinOptionsDraft::from_options(&opts));
+        self.pin_options_rev.update(|n| *n += 1);
+        self.pin_options_open.set(true);
+    }
+
+    /// Save Pin Options into default config and update only the originating live pin (if still open).
+    pub fn save_pin_options(&self) {
+        let target_id = self.pin_options_target.get_untracked();
+        let d = self.pin_options_slot.get_untracked();
+        let base = target_id
+            .and_then(|tid| {
+                self.pin_sessions
+                    .with(|list| list.iter().find(|s| s.id == tid).map(|s| s.options.clone()))
+            })
+            .unwrap_or_else(|| {
+                load_app_config()
+                    .default_task_settings
+                    .tools()
+                    .pin_to_screen_options
+            });
+        let next = d.to_options(&base);
+        let next_for_cfg = next.clone();
+        update_app_config(move |c| {
+            c.default_task_settings
+                .set_pin_to_screen_options(&next_for_cfg);
+        });
+        if let Some(tid) = target_id {
+            let mut updated = false;
+            self.pin_sessions.update(|list| {
+                if let Some(s) = list.iter_mut().find(|s| s.id == tid) {
+                    s.options = next;
+                    updated = true;
+                }
+            });
+            if updated {
+                self.pin_rev.update(|n| *n += 1);
+            }
+        }
+        self.pin_options_target.set(None);
+        self.pin_options_open.set(false);
+    }
+
+    /// Close Pin Options without applying changes.
+    pub fn close_pin_options(&self) {
+        self.pin_options_target.set(None);
+        self.pin_options_open.set(false);
     }
 }
 
@@ -1846,16 +1909,7 @@ pub fn pin_to_screen_window(store: AppStore) -> impl IntoElement {
                                     q.pin_rev.update(|n| *n += 1);
                                 }),
                                 MenuItem::new(tr(t_l10n::PinToScreenWindow_Options)).on_select(
-                                    move || {
-                                        q.pin_options_slot.set(PinOptionsDraft::from_options(
-                                            &load_app_config()
-                                                .default_task_settings
-                                                .tools()
-                                                .pin_to_screen_options,
-                                        ));
-                                        q.pin_options_rev.update(|n| *n += 1);
-                                        q.pin_options_open.set(true);
-                                    },
+                                    move || q.open_pin_options(id),
                                 ),
                                 MenuItem::separator(),
                                 MenuItem::new(tr(t_l10n::PinToScreenWindow_Close))
@@ -1897,7 +1951,7 @@ pub fn pin_to_screen_options_window(store: AppStore) -> impl IntoElement {
         .default_position(WindowPosition::Center)
         .attributes(attrs)
         .open(move || q.pin_options_open.get())
-        .on_close_press(move |_| q.pin_options_open.set(false))
+        .on_close_press(move |_| q.close_pin_options())
         .content(move || {
             let _ = q.pin_options_rev.get();
             let draft = q.pin_options_slot.get_untracked();
@@ -2143,33 +2197,14 @@ pub fn pin_to_screen_options_window(store: AppStore) -> impl IntoElement {
                             tr(t_l10n::PinToScreenOptionsWindow_Cancel),
                             ActionVariant::Secondary,
                             true,
-                            move || q.pin_options_open.set(false),
+                            move || q.close_pin_options(),
                         ))
                         .child(flow_action_button(
                             t,
                             tr(t_l10n::PinToScreenOptionsWindow_Save),
                             ActionVariant::Primary,
                             true,
-                            move || {
-                                let d = q.pin_options_slot.get_untracked();
-                                let mut saved = None;
-                                update_app_config(|c| {
-                                    let current =
-                                        c.default_task_settings.tools().pin_to_screen_options;
-                                    let next = d.to_options(&current);
-                                    c.default_task_settings.set_pin_to_screen_options(&next);
-                                    saved = Some(next);
-                                });
-                                if let Some(opts) = saved {
-                                    q.pin_sessions.update(|list| {
-                                        for s in list.iter_mut() {
-                                            s.options = opts.clone();
-                                        }
-                                    });
-                                    q.pin_rev.update(|n| *n += 1);
-                                }
-                                q.pin_options_open.set(false);
-                            },
+                            move || q.save_pin_options(),
                         )),
                 )
         })
@@ -2853,5 +2888,96 @@ mod tests {
         let (c0, c3, c2, c_final, ok) = RESULT.lock().unwrap().take().unwrap();
         assert_eq!((c0, c3, c2, c_final), (0, 3, 2, 0));
         assert!(ok);
+    }
+
+    #[test]
+    fn pin_options_target_only_originating_pin_and_ignore_closed_target() {
+        use std::sync::Mutex;
+
+        static CHECK: Mutex<Option<(i32, i32, i32, i32, bool)>> = Mutex::new(None);
+
+        #[component]
+        fn PinOptionsIsolationProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            pin_image(store, RgbaImage::new(32, 24));
+            pin_image(store, RgbaImage::new(64, 48));
+            let ids = store.quick.pin_ids.get_untracked();
+            let (pin_a, pin_b) = (ids[0], ids[1]);
+
+            // Give pin B distinct options so we can verify pin A edits never clobber pin B.
+            store.quick.pin_sessions.update(|list| {
+                if let Some(b) = list.iter_mut().find(|s| s.id == pin_b) {
+                    b.options.initial_scale = 85;
+                    b.options.initial_opacity = 70;
+                }
+            });
+
+            // 1. Open options for pin A, edit scale/opacity, Save -> only pin A changes.
+            store.quick.open_pin_options(pin_a);
+            store.quick.pin_options_slot.update(|d| {
+                d.initial_scale = "150".into();
+                d.initial_opacity = "90".into();
+            });
+            store.quick.save_pin_options();
+
+            let (a_scale, b_scale_after_a, b_opacity_after_a) =
+                store.quick.pin_sessions.with(|list| {
+                    let a = list.iter().find(|s| s.id == pin_a).unwrap();
+                    let b = list.iter().find(|s| s.id == pin_b).unwrap();
+                    (
+                        a.options.initial_scale,
+                        b.options.initial_scale,
+                        b.options.initial_opacity,
+                    )
+                });
+
+            // 2. Open options for pin A, close pin A BEFORE Save, then Save -> pin B stays untouched.
+            store.quick.open_pin_options(pin_a);
+            store.quick.pin_options_slot.update(|d| {
+                d.initial_scale = "200".into();
+                d.initial_opacity = "40".into();
+            });
+            store.quick.close_pin(pin_a);
+            let after_close_clean = store.quick.pin_ids.get_untracked() == vec![pin_b]
+                && store.quick.pin_sessions.with(|l| l.len() == 1 && l[0].id == pin_b);
+            store.quick.save_pin_options();
+
+            let b_scale_after_closed_save = store.quick.pin_sessions.with(|list| {
+                list.iter()
+                    .find(|s| s.id == pin_b)
+                    .unwrap()
+                    .options
+                    .initial_scale
+            });
+
+            store.quick.close_all_pins();
+            let all_cleared = after_close_clean
+                && store.quick.pin_ids.get_untracked().is_empty()
+                && store.quick.pin_sessions.get_untracked().is_empty();
+
+            *CHECK.lock().unwrap() = Some((
+                a_scale,
+                b_scale_after_a,
+                b_opacity_after_a,
+                b_scale_after_closed_save,
+                all_cleared,
+            ));
+            text("pin-options-isolation-ready")
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<PinOptionsIsolationProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("pin-options-isolation-ready").unwrap();
+        drop(app);
+        let (a_scale, b_scale_after_a, b_opacity_after_a, b_scale_after_closed_save, all_cleared) =
+            CHECK.lock().unwrap().take().unwrap();
+        assert_eq!(a_scale, 150);
+        assert_eq!(b_scale_after_a, 85);
+        assert_eq!(b_opacity_after_a, 70);
+        assert_eq!(b_scale_after_closed_save, 85);
+        assert!(all_cleared);
     }
 }

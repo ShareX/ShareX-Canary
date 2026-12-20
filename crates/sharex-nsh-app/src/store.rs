@@ -218,6 +218,7 @@ pub struct AppStore {
     pub view_mode: Signal<TaskViewMode>,
     pub entries: Signal<Vec<CaptureEntry>>,
     pub history_items: Signal<Vec<HistoryItem>>,
+    pub history_load_error: Signal<Option<(String, String)>>,
     pub history_image_mode: Signal<bool>,
     pub history_settings: Signal<sharex_core::settings::HistorySettings>,
     pub image_history_settings: Signal<sharex_core::settings::ImageHistorySettings>,
@@ -349,8 +350,17 @@ impl AppStore {
                 next += 1;
             }
         }
+        let mut history_load_error = None;
         if load_db {
-            db_items = capture_service::load_history(200);
+            match capture_service::load_history_checked(200) {
+                Ok(items) => {
+                    db_items = items;
+                }
+                Err((path, err)) => {
+                    history_load_error =
+                        Some(sharex_nsh_history::history_read_error_notice(&path, &err));
+                }
+            }
             if initial.is_empty() {
                 let opt = |s: &str| (!s.is_empty()).then(|| s.to_owned());
                 for item in &db_items {
@@ -405,6 +415,7 @@ impl AppStore {
             view_mode: signal(app_cfg.task_view_mode),
             entries: signal(initial),
             history_items: signal(db_items),
+            history_load_error: signal(history_load_error),
             history_image_mode: signal(false),
             history_settings: signal(app_cfg.history_settings.clone()),
             image_history_settings: signal(app_cfg.image_history_settings.clone()),
@@ -3795,6 +3806,7 @@ impl AppStore {
             on_open_stats_tab: Some(std::rc::Rc::new(move || {
                 store.open_view(MainView::Stats);
             })),
+            load_error: Some(store.history_load_error),
         }
     }
 
