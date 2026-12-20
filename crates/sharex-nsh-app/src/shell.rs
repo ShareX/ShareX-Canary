@@ -141,59 +141,71 @@ fn header_bar(store: AppStore) -> impl IntoElement {
                     move || store.view_mode.get() == TaskViewMode::ThumbnailView,
                     move || store.toggle_view_mode(),
                 ))
-                .child(header_button(
-                    t,
-                    i::CAPTION_PIN,
-                    move || tr(m::MainWindow_AlwaysOnTop),
-                    move || store.always_on_top.get(),
-                    move || {
-                        let next = !store.always_on_top.get_untracked();
-                        store.always_on_top.set(next);
-                        if !crate::store_settings::headless() {
-                            let mut attrs = WindowAttributes::default();
-                            attrs.level = Some(if next {
-                                WindowLevel::Floating
-                            } else {
-                                WindowLevel::Normal
-                            });
-                            main_window().set(attrs);
-                        }
-                    },
-                ))
-                .child(header_button(
-                    t,
-                    i::CAPTION_MINIMIZE,
-                    move || tr(m::MainWindow_Minimize),
-                    move || false,
-                    move || {
-                        if !crate::store_settings::headless() {
-                            main_window().minimize();
-                        }
-                    },
-                ))
-                .child(header_button(
-                    t,
-                    i::CAPTION_MAXIMIZE,
-                    move || {
-                        if store.window_maximized.get() {
-                            tr(m::MainWindow_Restore)
-                        } else {
-                            tr(m::MainWindow_Maximize)
-                        }
-                    },
-                    move || store.window_maximized.get(),
-                    move || {
-                        let next = !store.window_maximized.get_untracked();
-                        store.window_maximized.set(next);
-                        if !crate::store_settings::headless() {
-                            main_window().set_mode(if next {
-                                WindowMode::Maximized
-                            } else {
-                                WindowMode::Normal
-                            });
-                        }
-                    },
-                ))
+                .child(
+                    view()
+                        .tooltip(nsh_base::tooltip().child(text(tr(m::MainWindow_AlwaysOnTop)).text_size(px(12.0))))
+                        .child(header_button(
+                            t,
+                            i::CAPTION_PIN,
+                            move || tr(m::MainWindow_AlwaysOnTop),
+                            move || store.always_on_top.get(),
+                            move || {
+                                let next = !store.always_on_top.get_untracked();
+                                store.always_on_top.set(next);
+                                if !crate::store_settings::headless() {
+                                    let mut attrs = WindowAttributes::default();
+                                    attrs.level = Some(if next {
+                                        WindowLevel::Floating
+                                    } else {
+                                        WindowLevel::Normal
+                                    });
+                                    main_window().set(attrs);
+                                }
+                            },
+                        )),
+                )
+                .child(
+                    view()
+                        .tooltip(nsh_base::tooltip().child(text(tr(m::MainWindow_Minimize)).text_size(px(12.0))))
+                        .child(header_button(
+                            t,
+                            i::CAPTION_MINIMIZE,
+                            move || tr(m::MainWindow_Minimize),
+                            move || false,
+                            move || {
+                                if !crate::store_settings::headless() {
+                                    main_window().minimize();
+                                }
+                            },
+                        )),
+                )
+                .child(
+                    view()
+                        .tooltip(nsh_base::tooltip().child(text(tr(m::MainWindow_MaximizeOrRestore)).text_size(px(12.0))))
+                        .child(header_button(
+                            t,
+                            i::CAPTION_MAXIMIZE,
+                            move || {
+                                if store.window_maximized.get() {
+                                    tr(m::MainWindow_Restore)
+                                } else {
+                                    tr(m::MainWindow_Maximize)
+                                }
+                            },
+                            move || store.window_maximized.get(),
+                            move || {
+                                let next = !store.window_maximized.get_untracked();
+                                store.window_maximized.set(next);
+                                if !crate::store_settings::headless() {
+                                    main_window().set_mode(if next {
+                                        WindowMode::Maximized
+                                    } else {
+                                        WindowMode::Normal
+                                    });
+                                }
+                            },
+                        )),
+                )
                 .child(header_button(
                     t,
                     i::CAPTION_MOON,
