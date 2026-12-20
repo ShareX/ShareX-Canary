@@ -15,6 +15,8 @@
 
 # ShareX - Free Screen Capture, Screenshot, File Sharing and Productivity Tool
 
+> See [CANARY_DIFFERENCES.md](CANARY_DIFFERENCES.md) for the bleeding-edge features ShareX Canary is testing compared to `ShareX-GPUI`.
+
 ShareX is a free and open source screenshot tool, screen recorder, file sharing tool and productivity application for Windows, macOS and Linux. It is designed for users who need fast screen capture, powerful screenshot editing, automated sharing, custom upload destinations and practical utilities in one lightweight desktop app.
 
 With ShareX, you can capture any area of your screen, record video or GIFs, annotate screenshots, upload files, copy shareable links, extract text with OCR, scan QR codes, pick colors and run custom workflows from hotkeys. ShareX is built for speed and control: capture a screenshot, edit it, save it, copy it, upload it or pass it through your own task chain with minimal manual work.
