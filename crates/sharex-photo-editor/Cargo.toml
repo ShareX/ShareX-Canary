@@ -36,7 +36,7 @@ kurbo.workspace = true
 # and DirectWrite feature `sharex-render` already builds. Text is drawn as Skia's DirectWrite scaler context draws it
 # (#700, #937): glyph outlines come through a geometry sink of our own (`ID2D1SimplifiedGeometrySink` in
 # `Win32_Graphics_Direct2D_Common`, its points `windows-numerics`' `Vector2`, the sink made with `windows-core`'s
-# `#[implement]`), the versions `sharex-render` and `sharex-ui` already build. HEIF and AVIF images open through WIC's
+# `#[implement]`), the version `sharex-render` already builds. HEIF and AVIF images open through WIC's
 # HEIF decoder (`src/sys/wic.rs`, #1022): `Win32_Graphics_Imaging` and `Win32_System_Com` of the same crate.
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.101", features = ["Win32_Globalization", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_DirectWrite", "Win32_Graphics_Imaging", "Win32_System_Com"] }
@@ -44,10 +44,9 @@ windows-core = "0.101"
 windows-numerics = "0.101"
 
 # The default font of C#'s `SKTypeface.Default` on Linux: fontconfig's match for no family (`src/sys/fontconfig.rs`).
-# The binding GPUI's font-kit already builds, linked as font-kit links it: its `dlopen` feature would remove the linked
-# functions font-kit calls, and the app already needs libfontconfig through GPUI.
+# Linked against the system's libfontconfig (the Linux packages already depend on libfontconfig).
 [target.'cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))'.dependencies]
 yeslogic-fontconfig-sys = "6.0"
-# Glyph masks, outlines and advances as Skia's FreeType scaler context makes them (`src/sys/freetype.rs`, #943): the
-# binding GPUI's font-kit already builds, linking the system's libfreetype as font-kit does.
+# Glyph masks, outlines and advances as Skia's FreeType scaler context makes them (`src/sys/freetype.rs`, #943),
+# linking the system's libfreetype.
 freetype-sys = "0.20"

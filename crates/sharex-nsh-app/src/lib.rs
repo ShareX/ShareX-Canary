@@ -8,7 +8,6 @@ mod capture_service;
 mod sound_service;
 mod update_fx;
 mod watch_folders_service;
-#[path = "../../sharex-ui/src/code_menu.rs"]
 mod code_menu;
 mod custom_uploader_settings;
 pub mod csharp_takeover;
@@ -23,13 +22,10 @@ mod main_start_screen;
 mod main_task_menu;
 mod main_tasks_view;
 #[allow(dead_code)]
-#[path = "../../sharex-app/src/destination_fields.rs"]
 pub(crate) mod destination_fields;
 #[allow(dead_code)]
-#[path = "../../sharex-app/src/destination_form.rs"]
 pub(crate) mod destination_form;
 #[allow(dead_code)]
-#[path = "../../sharex-app/src/destination_pages.rs"]
 pub(crate) mod destination_pages;
 mod destination_accounts;
 mod destination_ftp_view;
@@ -41,7 +37,6 @@ mod oauth_listener_window;
 mod screen_recording;
 #[cfg(test)]
 #[allow(dead_code)]
-#[path = "../../sharex-app/src/test_support.rs"]
 pub(crate) mod test_support;
 mod settings_app;
 mod settings_backup;
@@ -58,6 +53,11 @@ mod shell;
 mod store;
 mod store_settings;
 pub use store_settings::set_headless_for_tests;
+
+/// Refusal message when uploads are disabled by `SystemOptions.DisableUpload` policy or user setting (policy wins).
+pub fn disabled_upload_message_for(system_disabled: bool, setting_disabled: bool) -> Option<&'static str> {
+    debug_menu::upload_refusal_message(system_disabled, setting_disabled)
+}
 mod tool_background_remover;
 mod tool_clipboard_viewer;
 mod tool_color_picker;

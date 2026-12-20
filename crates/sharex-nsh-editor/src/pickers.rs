@@ -1,8 +1,7 @@
 //! Popups and pickers for NSH Image Editor: font family, font size, cursor type, emoji picker,
 //! and shadow options.
 
-#[path = "../../sharex-editor/src/emoji.rs"]
-pub mod emoji;
+pub use crate::emoji;
 
 use crate::cursors;
 use nsh_base::{button, input};

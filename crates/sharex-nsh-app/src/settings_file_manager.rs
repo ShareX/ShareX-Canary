@@ -2,13 +2,13 @@
 
 #![cfg_attr(not(target_os = "linux"), allow(dead_code))]
 
-#[path = "../../sharex-app/src/sys/file_manager/dolphin.rs"]
+#[path = "sys/file_manager/dolphin.rs"]
 mod dolphin;
-#[path = "../../sharex-app/src/sys/file_manager/nautilus.rs"]
+#[path = "sys/file_manager/nautilus.rs"]
 mod nautilus;
-#[path = "../../sharex-app/src/sys/file_manager/nemo.rs"]
+#[path = "sys/file_manager/nemo.rs"]
 mod nemo;
-#[path = "../../sharex-app/src/sys/file_manager/thunar.rs"]
+#[path = "sys/file_manager/thunar.rs"]
 mod thunar;
 
 use std::path::{Path, PathBuf};

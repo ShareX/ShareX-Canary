@@ -12,10 +12,10 @@ use crate::{settings_task::hint_text, store_settings::headless};
 pub use startup_impl::{StartupState, StartupTarget, SILENT_ARGUMENT};
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-#[path = "../../sharex-app/src/sys/startup/launchd.rs"]
+#[path = "sys/startup/launchd.rs"]
 pub mod launchd;
 #[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
-#[path = "../../sharex-app/src/sys/startup/xdg.rs"]
+#[path = "sys/startup/xdg.rs"]
 pub mod xdg;
 
 pub mod startup {

@@ -52,13 +52,14 @@ NESTED = {
     ("freetype-sys", "freetype2/src/tools/no-copyright"): False,  # FreeType's maintenance scripts, here and below
     ("freetype-sys", "freetype2/src/tools/update-copyright"): False,
     ("freetype-sys", "freetype2/src/tools/update-copyright-year"): False,
-    ("gpui", "examples/image/color.svg.LICENSE"): False,  # GPUI's own image example; `gpui` itself is an unused optional backend (`gpui-fast` is enabled)
     ("libsqlite3-sys", "sqlcipher/LICENSE"): False,  # the `sqlcipher` feature is off
     ("libwebp-sys", "vendor/COPYING"): True,
     ("libwebp-sys", "vendor/PATENTS"): True,
     ("markup5ever_rcdom", "html5lib-tests/LICENSE"): False,
     ("markup5ever_rcdom", "html5lib-tests/lint_lib/_vendor/funcparserlib/LICENSE"): False,
     ("markup5ever_rcdom", "xml5lib-tests/LICENSE"): False,
+    ("nsh-base", "fonts/katex.LICENSE.txt"): False,  # the `math` feature is off
+    ("nsh-base", "src/emoji_picker/emoji.LICENSE.txt"): False,  # the `emoji-picker` feature is off
     ("petgraph", "assets/images/LICENSE.md"): False,
     ("regex-syntax", "src/unicode_tables/LICENSE-UNICODE"): True,
     ("ring", "src/polyfill/once_cell/LICENSE-APACHE"): True,
@@ -90,11 +91,6 @@ OTHER = (
         "PaddleOCR models (Models/)",
         "The OCR models PP-OCRv6_small_det and PP-OCRv6_small_rec, https://github.com/PaddlePaddle/PaddleOCR",
         "packaging/licenses/PaddleOCR.txt",
-    ),
-    (
-        "Inter font",
-        "Built into ShareX, with ShareXPasswordMask, a small font made from it.",
-        "crates/sharex-ui/assets/fonts/Inter-LICENSE.txt",
     ),
     (
         "Skia",

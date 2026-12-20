@@ -36,10 +36,8 @@ GLOBAL_DIRS = (".cargo/", ".github/scripts/")
 EXTRA_TOUCHED = {
     # sharex-uploaders' api_keys test checks the script sets exactly the SHAREX_* keys the module reads.
     "scripts/api-keys-env.ps1": {"sharex-uploaders"},
-    # sharex-app and sharex-nsh-app embed the native messaging host manifests; neither depends on the host.
-    "crates/sharex-native-messaging-host/assets/": {"sharex-app", "sharex-nsh-app"},
-    # sharex-nsh-app embeds the logo from sharex-app's assets without depending on sharex-app.
-    "crates/sharex-app/assets/ShareX_Logo.png": {"sharex-nsh-app"},
+    # sharex-nsh-app embeds the native messaging host manifests without depending on the host.
+    "crates/sharex-native-messaging-host/assets/": {"sharex-nsh-app"},
 }
 
 

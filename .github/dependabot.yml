@@ -22,10 +22,6 @@ updates:
           - minor
           - patch
     ignore:
-      # Pinned by rev to the ShareX forks and patched in [patch.crates-io]: a newer registry version would leave the
-      # patch unused. They move by hand (docs/rust/DEVELOPMENT.md, "GPUI Kit source").
-      - dependency-name: "gpui*"
-      - dependency-name: accesskit_atspi_common
       # ureq 3 always tunnels through an http proxy with CONNECT, also to plain http targets, which a default squid
       # refuses, so uploads stay on ureq 2 (docs/rust/DEPENDENCIES.md, `socks`).
       - dependency-name: ureq
@@ -37,12 +33,12 @@ updates:
       # with `image`, by hand.
       - dependency-name: moxcms
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      # Kept at the version GPUI, arboard and global-hotkey build, so it adds no second copy (docs/rust/DEPENDENCIES.md,
+      # Kept at the version NSH, arboard and global-hotkey build, so it adds no second copy (docs/rust/DEPENDENCIES.md,
       # `x11rb`). It moves with them, by hand.
       - dependency-name: x11rb
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      # Kept at the version the GPUI forks build, so it adds no second copy of resvg, usvg and their font stack. It
-      # moves with the forks, by hand.
+      # Kept at the version NSH builds, so it adds no second copy of resvg, usvg and their font stack. It
+      # moves with NSH, by hand.
       - dependency-name: resvg
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
   # The workflows pin every action by commit, which only moves when something moves it: one PR a month for all of them.

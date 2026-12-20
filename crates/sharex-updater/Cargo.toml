@@ -24,7 +24,7 @@ libc = "0.2"
 [target.'cfg(windows)'.dependencies]
 # Starting the installer of a release (ShellExecuteExW) from a handle that keeps it locked in System32, reading the
 # owner and the access list of the slot root (GetNamedSecurityInfoW), and reading who signed a program
-# (WinVerifyTrust). The version is the one already in Cargo.lock through sharex-app and sharex-native-messaging-host,
+# (WinVerifyTrust). The version is the one already in Cargo.lock through sharex-nsh-app and sharex-native-messaging-host,
 # so it adds no new packages.
 windows-sys = { version = "0.101", features = [
     "Win32_Foundation",

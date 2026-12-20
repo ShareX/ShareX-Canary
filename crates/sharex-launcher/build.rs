@@ -12,7 +12,7 @@ fn main() {
     }
     #[cfg(windows)]
     {
-        let icon = "../sharex-app/assets/ShareX.ico";
+        let icon = "../sharex-nsh-app/assets/ShareX.ico";
         println!("cargo:rerun-if-changed={icon}");
         let mut res = winresource::WindowsResource::new();
         // The same values as `crates/sharex/build.rs`.
