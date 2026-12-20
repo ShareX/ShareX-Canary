@@ -19,7 +19,7 @@ use sharex_l10n::{main as m, tr, uploaders as s};
 use sharex_nsh_ui::{
     ActionVariant, Rgba8Ext, ShareXTheme, action_button, card, choice_chip, nav_item, section_heading, setting_toggle_row,
 };
-use sharex_uploaders::UploaderService;
+use sharex_uploaders::{UploaderService, UploadersConfig};
 
 use crate::{
     destination_accounts::{DestUi, account_card},
@@ -45,14 +45,31 @@ const WS_TAB_CUSTOM: usize = 2;
 pub(crate) fn destination_settings_view(store: AppStore) -> impl IntoElement {
     let t = store.theme;
     let routes_ui = RoutesUi::new();
-    let legacy_ui = DestUi::new(load_uploaders());
+    let initial_uploaders = load_uploaders();
+    let initial_shorteners = configured_shorteners(&initial_uploaders);
+    let initial_selected_shortener = if routes_ui.selected_id.get_untracked().is_none() {
+        initial_shorteners.first().copied()
+    } else {
+        None
+    };
+    let legacy_ui = DestUi::new(initial_uploaders);
 
     let active_tab = signal(WS_TAB_DESTINATIONS);
     let catalog_open = signal(false);
     let routes_open = signal(false);
     let routes_tab = signal(TAB_INSTANCES);
-    let added_shorteners: Signal<Vec<&'static str>> = signal(Vec::new());
-    let selected_shortener: Signal<Option<&'static str>> = signal(None);
+    let added_shorteners: Signal<Vec<&'static str>> = signal(initial_shorteners);
+    let selected_shortener: Signal<Option<&'static str>> = signal(initial_selected_shortener);
+
+    let was_routes_open = LocalSlot::new(false);
+    effect(move || {
+        let is_open = routes_open.get();
+        let prev = was_routes_open.get_untracked();
+        was_routes_open.set(is_open);
+        if prev && !is_open {
+            routes_ui.reload_from_store();
+        }
+    });
 
     let run_import = move || {
         if headless() {
@@ -63,7 +80,7 @@ pub(crate) fn destination_settings_view(store: AppStore) -> impl IntoElement {
             return;
         }
         if let Some(default_path) = default_sharex_uploaders_path() {
-            perform_import_from_path(routes_ui, selected_shortener, default_path);
+            perform_import_from_path(routes_ui, selected_shortener, active_tab, default_path);
             return;
         }
         let picked = pick_paths(OpenDialog::files().filter(FileFilter::new("JSON", ["json"])));
@@ -71,7 +88,7 @@ pub(crate) fn destination_settings_view(store: AppStore) -> impl IntoElement {
             if let Ok(Some(files)) = picked.await
                 && let Some(path) = files.into_iter().next()
             {
-                perform_import_from_path(routes_ui, selected_shortener, path);
+                perform_import_from_path(routes_ui, selected_shortener, active_tab, path);
             }
         });
     };
@@ -159,6 +176,11 @@ pub(crate) fn destination_settings_view(store: AppStore) -> impl IntoElement {
             }),
     );
 
+    let on_instance_added = move || {
+        selected_shortener.set(None);
+        active_tab.set(WS_TAB_DESTINATIONS);
+    };
+
     let on_add_shortener = move |page_id: &'static str, title: String| {
         added_shorteners.update(|list| {
             if !list.contains(&page_id) {
@@ -211,21 +233,28 @@ pub(crate) fn destination_settings_view(store: AppStore) -> impl IntoElement {
                     move || custom_uploaders_tab(t, store, legacy_ui),
                 )),
         )
-        .child(destination_catalog_window(t, catalog_open, routes_ui, on_add_shortener))
+        .child(destination_catalog_window(
+            t,
+            catalog_open,
+            routes_ui,
+            on_instance_added,
+            on_add_shortener,
+        ))
         .child(oauth_listener_window(t, routes_ui.oauth_listener))
         .child(oauth_listener_window(t, legacy_ui.oauth_listener))
-        .child(destination_routes_window(t, store, routes_open, routes_tab))
+        .child(destination_routes_window(t, store, routes_open, routes_tab, routes_ui))
 }
 
 fn perform_import_from_path(
     routes_ui: RoutesUi,
     selected_shortener: Signal<Option<&'static str>>,
+    active_tab: Signal<usize>,
     path: PathBuf,
 ) {
     let Some(sec) = secret_store() else {
         routes_ui
             .status
-            .set((StatusKind::Error, "Secret store unavailable.".into()));
+            .set((StatusKind::Error, tr(s::DestinationInstance_No_secure_store).to_owned()));
         return;
     };
     let display_path = path.display().to_string();
@@ -233,6 +262,7 @@ fn perform_import_from_path(
     match res {
         Ok(summary) if !summary.imported_names.is_empty() => {
             selected_shortener.set(None);
+            active_tab.set(WS_TAB_DESTINATIONS);
             routes_ui.load_instance(summary.first_instance_id);
             routes_ui.status.set((
                 StatusKind::Success,
@@ -518,6 +548,32 @@ fn shortener_page_def(page_id: &str) -> Option<&'static PageDef> {
         .find(|p| p.id == page_id)
 }
 
+/// Returns the page IDs of URL shorteners that already have non-default configuration
+/// (or an OAuth account) in `cfg`, so they stay visible in `My destinations` on reopen.
+pub(crate) fn configured_shorteners(cfg: &UploadersConfig) -> Vec<&'static str> {
+    let Some(cat) = pages::CATEGORIES.iter().find(|c| c.id == "url-shorteners") else {
+        return Vec::new();
+    };
+    let defaults = UploadersConfig::default();
+    let mut out = Vec::new();
+    for page in cat.pages {
+        let has_oauth = page.id == "bitly"
+            && cfg.bitly_oauth2_info.as_ref().is_some_and(|info| {
+                info.is_authorized() || !info.client_id.is_empty() || !info.client_secret.is_empty()
+            });
+        let has_field_diff = pages::sections(page).into_iter().any(|section| match section {
+            Section::Card { editors, .. } => editors
+                .into_iter()
+                .any(|ed| pages::get(cfg, &ed.path) != pages::get(&defaults, &ed.path)),
+            _ => false,
+        });
+        if has_oauth || has_field_diff {
+            out.push(page.id);
+        }
+    }
+    out
+}
+
 fn custom_uploaders_tab(t: ShareXTheme, store: AppStore, legacy_ui: DestUi) -> View {
     card(t)
         .gap_3()
@@ -794,4 +850,31 @@ fn render_editor_row(t: ShareXTheme, ui: DestUi, editor: Editor) -> Option<View>
         }
         Kind::Object(_) | Kind::List(_) | Kind::UserInfo | Kind::Hidden => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sharex_uploaders::oauth::OAuth2Info;
+
+    #[test]
+    fn configured_shorteners_is_empty_for_default_config() {
+        let cfg = UploadersConfig::default();
+        assert!(configured_shorteners(&cfg).is_empty());
+    }
+
+    #[test]
+    fn configured_shorteners_hydrates_configured_fields_and_bitly_oauth() {
+        let mut cfg = UploadersConfig::default();
+        cfg.yourls_api_url = "https://sho.rt/yourls-api.php".to_owned();
+        cfg.bitly_oauth2_info = Some(OAuth2Info::new("client-id", "client-secret"));
+
+        let hydrated = configured_shorteners(&cfg);
+        assert!(hydrated.contains(&"bitly"));
+        assert!(hydrated.contains(&"yourls"));
+        assert!(!hydrated.contains(&"polr"));
+        assert!(!hydrated.contains(&"firebase"));
+        assert!(!hydrated.contains(&"kutt"));
+        assert!(!hydrated.contains(&"zero-width"));
+    }
 }

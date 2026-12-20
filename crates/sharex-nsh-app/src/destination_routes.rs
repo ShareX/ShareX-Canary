@@ -38,7 +38,7 @@ use crate::{
     },
     destination_ftp_view::{self as ftp_view, FtpTestHook, TestRequest},
     destination_s3_view as s3_view,
-    oauth_listener_window::{OAuthListenerState, oauth_listener_window},
+    oauth_listener_window::OAuthListenerState,
     settings_task::hint_text,
     settings_task::text_box,
     store::{AppStore, MainView},
@@ -433,6 +433,14 @@ impl RoutesUi {
         self.table.set(snap);
     }
 
+    /// Reloads the route table from the underlying store and reconciles `selected_id`
+    /// so external edits (such as closing the `Edit routes...` modal) stay in sync.
+    pub(crate) fn reload_from_store(&self) {
+        let snap = self.route_store.with_untracked(|rs| rs.snapshot());
+        let next_id = reconcile_selected_instance(&snap, self.selected_id.get_untracked().as_deref());
+        self.load_instance(next_id);
+    }
+
     pub(crate) fn update_routes<R>(&self, f: impl FnOnce(&mut FileTypeRouteTable) -> Result<R, String>) -> Result<R, String> {
         self.route_store.with_untracked(|rs| rs.update(f))
     }
@@ -517,6 +525,13 @@ impl RoutesUi {
     }
 }
 
+fn reconcile_selected_instance(tb: &FileTypeRouteTable, current_id: Option<&str>) -> Option<String> {
+    match current_id {
+        Some(id) if tb.instance_by_id(id).is_some() => Some(id.to_owned()),
+        _ => tb.instances.first().map(|i| i.id.clone()),
+    }
+}
+
 fn compatible_replacements(tb: &FileTypeRouteTable, inst_id: &str) -> Vec<instances::DestinationInstance> {
     let referencing: Vec<FileTypeRef> = tb
         .routes
@@ -554,6 +569,7 @@ pub(crate) fn destination_routes_window(
     store: AppStore,
     open: Signal<bool>,
     tab: Signal<usize>,
+    ui: RoutesUi,
 ) -> impl IntoElement {
     app_window()
         .id("destination-routes")
@@ -565,11 +581,25 @@ pub(crate) fn destination_routes_window(
                 open.set(false);
             }
         })
-        .content(move || destination_routes_content(t, store, open, tab))
+        .content(move || destination_routes_content(t, store, open, tab, ui))
 }
 
-fn destination_routes_content(t: ShareXTheme, store: AppStore, open: Signal<bool>, tab: Signal<usize>) -> View {
-    let ui = RoutesUi::new();
+fn destination_routes_content(
+    t: ShareXTheme,
+    store: AppStore,
+    open: Signal<bool>,
+    tab: Signal<usize>,
+    ui: RoutesUi,
+) -> View {
+    let was_open = LocalSlot::new(false);
+    effect(move || {
+        let is_open = open.get();
+        let prev = was_open.get_untracked();
+        was_open.set(is_open);
+        if !prev && is_open {
+            ui.reload_from_store();
+        }
+    });
 
     nsh_core::element::on_key("escape", move |_| {
         open.set(false);
@@ -621,6 +651,7 @@ fn destination_routes_content(t: ShareXTheme, store: AppStore, open: Signal<bool
     );
 
     view()
+        .test_id("destination-routes-content")
         .flex_1()
         .bg(move || t.bg_main())
         .p_4()
@@ -636,7 +667,6 @@ fn destination_routes_content(t: ShareXTheme, store: AppStore, open: Signal<bool
                 .child(when(move || tab.get() == TAB_EXTENSION_ROUTES, move || extensions_tab_view(t, store, ui)))
                 .child(when(move || tab.get() == TAB_MIGRATION, move || migration_tab_view(t, store, tab, ui))),
         )
-        .child(oauth_listener_window(t, ui.oauth_listener))
 }
 
 fn instances_tab_view(t: ShareXTheme, ui: RoutesUi) -> View {
@@ -2270,5 +2300,36 @@ fn render_form_row(t: ShareXTheme, form: LocalSlot<Option<FormEditorState>>, idx
                     },
                 ))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn make_instance(id: &str, name: &str) -> instances::DestinationInstance {
+        instances::DestinationInstance {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            uploader: "AmazonS3".to_owned(),
+            accepts: vec![],
+            settings: json!({}),
+            secret_ref: None,
+        }
+    }
+
+    #[test]
+    fn reconcile_selected_instance_preserves_existing_and_falls_back_when_removed() {
+        let mut tb = FileTypeRouteTable::default();
+        assert_eq!(reconcile_selected_instance(&tb, None), None);
+        assert_eq!(reconcile_selected_instance(&tb, Some("missing")), None);
+
+        tb.instances.push(make_instance("a", "S3 Images"));
+        tb.instances.push(make_instance("b", "S3 Text"));
+
+        assert_eq!(reconcile_selected_instance(&tb, Some("b")).as_deref(), Some("b"));
+        assert_eq!(reconcile_selected_instance(&tb, None).as_deref(), Some("a"));
+        assert_eq!(reconcile_selected_instance(&tb, Some("deleted")).as_deref(), Some("a"));
     }
 }

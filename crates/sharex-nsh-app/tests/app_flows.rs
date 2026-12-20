@@ -826,6 +826,26 @@ fn destination_settings_navigates_pages_accounts_s3_ftp_and_shared_folders() {
     app.wait_for(tr(m::DestinationRoutesWindow_FileTypeRoutes)).unwrap();
     app.wait_for(tr(m::DestinationRoutesWindow_TestFileRouting)).unwrap();
 
+    // Adding a URL shortener from Catalog while on Routing switches back to My destinations and selects it.
+    app.press(&format!("role:button[{}]", tr(m::DestinationWorkspace_AddDestination))).unwrap();
+    app.wait_for(tr(m::DestinationCatalog_Title)).unwrap();
+    app.type_text(&format!("text:{}", tr(m::DestinationCatalog_SearchPlaceholder)), "YOURLS").unwrap();
+    app.wait_for("YOURLS").unwrap();
+    app.press(&format!("role:button[{}]", tr(m::DestinationCatalog_Add))).unwrap();
+    app.wait_for("API URL:").unwrap();
+
+    // Adding an uploader from Catalog while a URL shortener is selected (and from Routing) clears
+    // selected_shortener, switches to My destinations, and opens the newly added uploader's detail pane.
+    app.press(&format!("role:button[{}]", tr(m::DestinationWorkspace_Routing))).unwrap();
+    app.wait_for(tr(m::DestinationRoutesWindow_FileTypeRoutes)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::DestinationWorkspace_AddDestination))).unwrap();
+    app.wait_for(tr(m::DestinationCatalog_Title)).unwrap();
+    app.type_text(&format!("text:{}", tr(m::DestinationCatalog_SearchPlaceholder)), "Pastebin").unwrap();
+    app.wait_for("Pastebin").unwrap();
+    app.press(&format!("role:button[{}]", tr(m::DestinationCatalog_Add))).unwrap();
+    app.wait_for(tr(m::DestinationWorkspace_AssignedFileTypes)).unwrap();
+    assert!(!app.shows("API URL:"));
+
     // Custom uploaders tab.
     let custom_tab = tr(m::DestinationRoutesWindow_CustomUploaders)
         .trim_end_matches("...")
@@ -847,10 +867,10 @@ fn destination_routes_window_manages_instances_file_types_extensions_and_migrati
     app.type_text(&format!("text:{}", tr(m::DestinationRoutesWindow_InstanceNameWatermark)), "WorkImgur").unwrap();
     app.press(&format!("role:button[{}]", tr(m::DestinationRoutesWindow_AddInstance))).unwrap();
     app.wait_for(tr(m::DestinationRoutesWindow_EditAsJson)).unwrap();
-    app.press(&format!("role:button[{}]", tr(m::DestinationRoutesWindow_EditAsJson))).unwrap();
+    app.press(&format!("id:destination-routes-content >> role:button[{}]", tr(m::DestinationRoutesWindow_EditAsJson))).unwrap();
     app.wait_for(tr(m::DestinationRoutesWindow_EditAsForm)).unwrap();
-    app.press(&format!("role:button[{}]", tr(m::DestinationRoutesWindow_EditAsForm))).unwrap();
-    app.press(&format!("role:button[{}]", tr(m::DestinationRoutesWindow_Duplicate))).unwrap();
+    app.press(&format!("id:destination-routes-content >> role:button[{}]", tr(m::DestinationRoutesWindow_EditAsForm))).unwrap();
+    app.press(&format!("id:destination-routes-content >> role:button[{}]", tr(m::DestinationRoutesWindow_Duplicate))).unwrap();
 
     // File type routes tab.
     press_app_tab(&mut app, m::DestinationRoutesWindow_FileTypeRoutes);
@@ -869,6 +889,9 @@ fn destination_routes_window_manages_instances_file_types_extensions_and_migrati
     app.press(&format!("role:button[{}]", tr(m::DestinationRoutesWindow_PreviewMigration))).unwrap();
     app.wait_for(tr(m::DestinationRoutesWindow_ApplyMigration)).unwrap();
     app.press(&format!("role:button[{}]", tr(m::HotkeySettingsWindow_Close))).unwrap();
+
+    // Closing Edit routes... refreshes My destinations so instances created in the modal appear immediately.
+    app.wait_for("WorkImgur").unwrap();
 }
 
 #[test]

@@ -167,6 +167,7 @@ pub(crate) fn destination_catalog_window(
     t: ShareXTheme,
     open: Signal<bool>,
     ui: RoutesUi,
+    on_instance_added: impl Fn() + Copy + 'static,
     on_add_shortener: impl Fn(&'static str, String) + Copy + 'static,
 ) -> impl IntoElement {
     let mut attrs = WindowAttributes::for_kind(WindowKind::Dialog);
@@ -189,13 +190,14 @@ pub(crate) fn destination_catalog_window(
                 open.set(false);
             }
         })
-        .content(move || destination_catalog_content(t, open, ui, on_add_shortener))
+        .content(move || destination_catalog_content(t, open, ui, on_instance_added, on_add_shortener))
 }
 
 fn destination_catalog_content(
     t: ShareXTheme,
     open: Signal<bool>,
     ui: RoutesUi,
+    on_instance_added: impl Fn() + Copy + 'static,
     on_add_shortener: impl Fn(&'static str, String) + Copy + 'static,
 ) -> View {
     let query = signal(String::new());
@@ -289,10 +291,10 @@ fn destination_catalog_content(
                             ActionVariant::Primary,
                             move || match &kind {
                                 CatalogItemKind::Uploader { id } => {
-                                    add_uploader_instance(ui, open, id, &title_for_add);
+                                    add_uploader_instance(ui, open, id, &title_for_add, on_instance_added);
                                 }
                                 CatalogItemKind::CustomUploader => {
-                                    add_uploader_instance(ui, open, "CustomUploader", &title_for_add);
+                                    add_uploader_instance(ui, open, "CustomUploader", &title_for_add, on_instance_added);
                                 }
                                 CatalogItemKind::UrlShortener { page_id } => {
                                     on_add_shortener(*page_id, title_for_add.clone());
@@ -322,9 +324,15 @@ fn destination_catalog_content(
         .child(list_view)
 }
 
-fn add_uploader_instance(ui: RoutesUi, open: Signal<bool>, uploader_id: &str, base_title: &str) {
+fn add_uploader_instance(
+    ui: RoutesUi,
+    open: Signal<bool>,
+    uploader_id: &str,
+    base_title: &str,
+    on_instance_added: impl Fn(),
+) {
     let Some(sec) = secret_store() else {
-        ui.status.set((StatusKind::Error, "Secret store unavailable.".into()));
+        ui.status.set((StatusKind::Error, tr(s::DestinationInstance_No_secure_store).to_owned()));
         return;
     };
     let uploaders = ui.uploaders.get_untracked();
@@ -335,6 +343,7 @@ fn add_uploader_instance(ui: RoutesUi, open: Signal<bool>, uploader_id: &str, ba
     match res {
         Ok(inst) => {
             ui.load_instance(Some(inst.id.clone()));
+            on_instance_added();
             ui.status.set((
                 StatusKind::Success,
                 fill(m::DestinationRoutesWindow_AddedInstance, &[&inst.name, &inst.uploader]),
