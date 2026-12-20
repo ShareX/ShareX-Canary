@@ -466,7 +466,7 @@ pub fn effect_browser_overlay(
                                                         );
                                                     })
                                                     .accessibility_label(lbl.clone())
-                                                    .tooltip(text(desc))
+                                                    .tooltip(sharex_nsh_ui::styled_tooltip(t, desc))
                                                     .flex_row()
                                                     .items_center()
                                                     .gap_2()

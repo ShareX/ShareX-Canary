@@ -235,8 +235,12 @@ mod startup_impl {
             return Err("startup shortcut is disabled in Windows Startup Apps".into());
         }
 
-        // Retire any legacy Run\ShareX entry and surface deletion errors instead of ignoring them.
-        if ops.read_legacy_run_entry().is_some() {
+        // Retire the old ShareX entry only when its executable belongs to us or C# ShareX.
+        if let Some(cmd) = ops.read_legacy_run_entry()
+            && crate::csharp_takeover::command_program(&cmd).is_some_and(|prog| {
+                target.matches(Path::new(prog)) || ops.is_csharp_sharex(prog, &target.path)
+            })
+        {
             ops.delete_legacy_run_entry()?;
         }
         Ok(())
@@ -1248,6 +1252,20 @@ mod tests {
         assert!(err.contains("disabled"), "{err}");
         assert_eq!(ops.delete_run_calls.get(), 0);
         assert!(ops.legacy_run.borrow().is_some());
+    }
+
+    #[test]
+    fn windows_startup_enable_preserves_an_unrelated_run_entry() {
+        let target = windows_test_target();
+        let ops = FakeWindowsStartup::new();
+        let unrelated = r#""C:\Other App\ShareX.exe" -silent"#;
+        *ops.legacy_run.borrow_mut() = Some(unrelated.into());
+
+        startup_impl::windows_startup_set_with(&target, true, &ops).unwrap();
+
+        assert_eq!(ops.write_calls.get(), 1);
+        assert_eq!(ops.delete_run_calls.get(), 0);
+        assert_eq!(ops.legacy_run.borrow().as_deref(), Some(unrelated));
     }
 
     #[test]

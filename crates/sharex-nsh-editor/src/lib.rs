@@ -1283,9 +1283,23 @@ pub fn editor_window(
                 .child(dynamic(move || {
                     let Some((src, iw, ih)) = rendered.get() else {
                         return vec![
-                            text(tr(s::MainViewModel_NoImage))
-                                .text_size(px(13.0))
-                                .text_color(move || theme.text_secondary())
+                            view()
+                                .test_id("image-editor-empty-canvas")
+                                .w(move || px((viewport.get().0 - 32.0).clamp(0.0, 320.0)))
+                                .h(move || px((viewport.get().1 - 32.0).clamp(0.0, 200.0)))
+                                .rounded(px(6.0))
+                                .border_1()
+                                .border_color(move || theme.border())
+                                .bg(move || theme.bg_panel())
+                                .flex_col()
+                                .items_center()
+                                .justify_center()
+                                .gap_2()
+                                .child(view().text_color(move || theme.text_secondary())
+                                    .child(sharex_nsh_ui::icon(sharex_icons::app::IMAGE, 24.0)))
+                                .child(text(tr(s::MainViewModel_NoImage))
+                                    .text_size(px(13.0))
+                                    .text_color(move || theme.text_secondary()))
                                 .into_element(),
                         ];
                     };

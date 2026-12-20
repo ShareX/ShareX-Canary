@@ -92,7 +92,7 @@ pub fn canvas_size_panel(
                                             });
                                         })
                                         .accessibility_label(tr(s::EditorView_CanvasSizeFillColor))
-                                        .tooltip(text(tr(s::EditorView_CanvasSizeFillColor)))
+                                        .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(s::EditorView_CanvasSizeFillColor)))
                                         .w(px(36.0))
                                         .h(px(28.0))
                                         .rounded(px(4.0))

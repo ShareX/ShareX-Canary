@@ -245,7 +245,7 @@ pub fn background_sidebar(
                         });
                     })
                     .accessibility_label(tip)
-                    .tooltip(text(tip))
+                    .tooltip(sharex_nsh_ui::styled_tooltip(t, tip))
                     .w(px(52.0))
                     .h(px(30.0))
                     .rounded(px(4.0))

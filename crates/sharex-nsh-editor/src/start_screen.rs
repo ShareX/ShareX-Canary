@@ -292,7 +292,7 @@ pub fn start_screen_modal(
                                                 .border_color(move || t.control_border())
                                                 .items_start()
                                                 .justify_center()
-                                                .tooltip(text(path_str.clone()))
+                                                .tooltip(sharex_nsh_ui::styled_tooltip(t, path_str.clone()))
                                                 .child(
                                                     text(shown)
                                                         .text_size(px(12.0))
@@ -307,7 +307,7 @@ pub fn start_screen_modal(
                                                 .bg(move || t.control_bg())
                                                 .items_center()
                                                 .justify_center()
-                                                .tooltip(text(tr(s::EditorView_Delete)))
+                                                .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(s::EditorView_Delete)))
                                                 .child(
                                                     view()
                                                         .text_color(move || t.text_secondary())

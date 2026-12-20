@@ -152,9 +152,9 @@ fn raster(h: Handle, mut v: View, l: &Layer) -> View {
         .child(header(h, if l.is_background { s::LayerNames_Background } else { s::PropertiesPanel_PixelLayer }))
         .child(h.label(bounds_text(bounds)));
     if l.is_background {
-        v = v.child(command_button(h, s::PropertiesPanel_ConvertToLayer, "layer.fromBackground"));
+        v = v.child(h.secondary_button(tr(s::PropertiesPanel_ConvertToLayer), |e| e.execute("layer.fromBackground")));
     }
-    v = v.child(command_button(h, s::EditorCommands_ConvertToSmartObject, "layer.smart.convert"));
+    v = v.child(h.secondary_button(tr(s::EditorCommands_ConvertToSmartObject), |e| e.execute("layer.smart.convert")));
     if l.mask.is_none() {
         v = v.child(view().child(h.button(tr(s::PropertiesPanel_AddMask), |e| {
             e.run_panel(|d| Ok(d.add_mask(sharex_photo_editor::commands::MaskMode::RevealAll)))
@@ -264,7 +264,7 @@ fn smart(h: Handle, mut v: View, l: &Layer) -> View {
         }
     }
     v.child(row(vec![
-        view().child(h.button(tr(s::PropertiesPanel_ResetTransform), |e| {
+        view().child(h.secondary_button(tr(s::PropertiesPanel_ResetTransform), |e| {
             commit(e, s::PropertiesPanel_ResetTransform, |l| {
                 if let LayerContent::SmartObject(o) = &mut l.content {
                     o.transform = sharex_photo_editor::geometry::Matrix::IDENTITY
