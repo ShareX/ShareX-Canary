@@ -18,7 +18,24 @@ pub fn styled_tooltip(
     t: ShareXTheme,
     label: impl IntoReactive<SharedString> + 'static,
 ) -> impl nsh_core::element::IntoTooltip {
+    styled_tooltip_at(t, label, Placement::Top)
+}
+
+/// The shared tooltip placed below its trigger when there is room.
+pub fn styled_tooltip_bottom(
+    t: ShareXTheme,
+    label: impl IntoReactive<SharedString> + 'static,
+) -> impl nsh_core::element::IntoTooltip {
+    styled_tooltip_at(t, label, Placement::Bottom)
+}
+
+fn styled_tooltip_at(
+    t: ShareXTheme,
+    label: impl IntoReactive<SharedString> + 'static,
+    placement: Placement,
+) -> impl nsh_core::element::IntoTooltip {
     tooltip()
+        .placement(placement)
         .px_2()
         .py_1()
         .rounded(px(6.0))
@@ -322,10 +339,8 @@ fn switch_track_border(t: ShareXTheme, checked: bool) -> Hsla {
     }
 }
 
-fn switch_thumb_bg(t: ShareXTheme, checked: bool) -> Hsla {
-    if checked {
-        t.accent_fg()
-    } else if t.dark.get() {
+fn switch_thumb_bg(dark: bool, checked: bool) -> Hsla {
+    if !checked && dark {
         hsla(0.0, 0.0, 0.90, 1.0)
     } else {
         hsla(0.0, 0.0, 1.0, 1.0)
@@ -375,7 +390,7 @@ pub fn setting_switch_row(
                         .size(px(16.0))
                         .rounded(px(8.0))
                         .ml(move || if checked() { px(18.0) } else { px(0.0) })
-                        .bg(move || switch_thumb_bg(t, checked())),
+                        .bg(move || switch_thumb_bg(t.dark.get(), checked())),
                 ),
         )
 }
@@ -418,7 +433,7 @@ pub fn setting_toggle_row(
                         .size(px(16.0))
                         .rounded(px(8.0))
                         .ml(move || if checked() { px(18.0) } else { px(0.0) })
-                        .bg(move || switch_thumb_bg(t, checked())),
+                        .bg(move || switch_thumb_bg(t.dark.get(), checked())),
                 ),
         )
 }
@@ -457,7 +472,7 @@ pub fn setting_toggle_row_live(
                         .size(px(16.0))
                         .rounded(px(8.0))
                         .ml(move || if checked() { px(18.0) } else { px(0.0) })
-                        .bg(move || switch_thumb_bg(t, checked())),
+                        .bg(move || switch_thumb_bg(t.dark.get(), checked())),
                 ),
         )
 }
@@ -962,5 +977,17 @@ mod dropdown_tests {
         assert!(modern.is_some());
         assert!(legacy.is_some());
         assert_ne!(modern, legacy);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn checked_switch_has_an_opaque_white_thumb_in_both_themes() {
+        for dark in [false, true] {
+            assert_eq!(switch_thumb_bg(dark, true), hsla(0.0, 0.0, 1.0, 1.0));
+        }
     }
 }

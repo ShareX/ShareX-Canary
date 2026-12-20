@@ -129,7 +129,7 @@ pub(super) fn render(h: Handle, e: &mut PhotoEditor) -> View {
     }
     // Layer Style... under every layer's but an adjustment layer's, and not under the mask's.
     if !editing_mask && layer.is_some_and(|l| !l.is_adjustment()) {
-        v = v.child(command_button(h, s::EditorCommands_LayerStyleEllipsis, "layer.style"));
+        v = v.child(h.secondary_button(tr(s::EditorCommands_LayerStyleEllipsis), |e| e.execute("layer.style")));
     }
     v
 }
@@ -271,7 +271,7 @@ fn smart(h: Handle, mut v: View, l: &Layer) -> View {
                 }
             })
         })),
-        command_button(h, s::EditorCommands_Rasterize, "layer.rasterize"),
+        view().child(h.secondary_button(tr(s::EditorCommands_Rasterize), |e| e.execute("layer.rasterize"))),
     ]))
 }
 

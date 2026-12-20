@@ -20,7 +20,7 @@ use nsh_core::{
 };
 use sharex_icons::photo_editor as icons;
 use sharex_l10n::{helpers as hl, photo_editor as s, tr};
-use sharex_nsh_ui::{ActionVariant, ShareXTheme, action_button, card, section_heading, setting_slider, setting_switch_row, styled_tooltip};
+use sharex_nsh_ui::{ActionVariant, ShareXTheme, action_button, card, section_heading, setting_slider, setting_switch_row, setting_toggle_row, styled_tooltip};
 use sharex_photo_editor::tools::{OptionValue, OverlayItem, ToolId, ToolOption};
 use std::cell::RefCell;
 
@@ -232,7 +232,7 @@ fn inspector_slider(
         view().flex_row().justify_between()
             .child(h.label(label))
             .child(h.label(format!("{value:.0}{suffix}"))),
-    ).child(setting_slider(h.t, label, 0., max, 1., move || value, on_change))
+    ).child(view().px_2().child(setting_slider(h.t, label, 0., max, 1., move || value, on_change)))
 }
 
 fn field(value: String, set: impl Fn(&str) + 'static) -> impl IntoElement {
@@ -406,6 +406,7 @@ fn workspace(h: Handle, on_export: impl Fn(RgbaImage) + Copy + 'static) -> View 
             view()
                 .flex_1()
                 .flex_row()
+                .min_h(px(0.))
                 .child(h.region(toolbar))
                 .child(surface(h))
                 .child(h.region(dock))
@@ -765,10 +766,9 @@ fn options(h: Handle, e: &mut PhotoEditor) -> View {
             } => row.child(h.choice(label.unwrap_or_default(), items, selected, move |e, i| {
                 e.set_tool_option(id, V::Index(i))
             })),
-            T::Check { id, text, value, .. } => row.child(setting_switch_row(
+            T::Check { id, text, value, .. } => row.child(setting_toggle_row(
                 h.t,
                 text,
-                "",
                 move || value,
                 move |b| h.run(|e| e.set_tool_option(id, V::Bool(b))),
             )),
@@ -991,12 +991,12 @@ fn surface(h: Handle) -> impl IntoElement {
         .child(
             canvas(move || {
                 h.paint.get();
-                h.edit(draw)
+                h.edit(|e| draw(e, h.t))
             })
             .flex_1(),
         )
 }
-fn draw(e: &mut PhotoEditor) -> Painter {
+fn draw(e: &mut PhotoEditor, theme: ShareXTheme) -> Painter {
     let mut p = Painter::new();
     let Some(i) = e.active else { return p };
     let d = &e.docs[i];
@@ -1088,8 +1088,9 @@ fn draw(e: &mut PhotoEditor) -> Painter {
         }
         p = p.stroke()
     }
-    p = p.restore().stroke_style(rgb(0x009dff)).fill_style(rgb(0xdddddd));
+    p = p.restore().stroke_style(rgb(0x009dff));
     if visible(e).rulers {
+        p = p.fill_style(theme.text());
         for t in crate::ruler::ticks(d.view.zoom, x, e.canvas.width as f64) {
             if t.major {
                 p = p.fill_text(&crate::ruler::label(t.value), t.position as f32, 14.)
@@ -1101,6 +1102,7 @@ fn draw(e: &mut PhotoEditor) -> Painter {
             }
         }
     }
+    p = p.fill_style(rgb(0xdddddd));
     use OverlayItem::*;
     use sharex_photo_editor::tools::ScreenSegment;
     let items = crate::doc_items::build(
@@ -1600,9 +1602,10 @@ fn dock(h: Handle, e: &mut PhotoEditor) -> View {
                     )),
             )
         }
-        col = col.child(
+        let mut group = view().flex_col().min_h(px(0.)).overflow_hidden().child(
             scroll()
                 .horizontal()
+                .flex_none()
                 .h(px(36.))
                 .child(row.child({
                     // The panel menu button (`CreatePanelMenu`) of the selected panel.
@@ -1618,8 +1621,20 @@ fn dock(h: Handle, e: &mut PhotoEditor) -> View {
         if !g.collapsed
             && let Some(id) = g.selected.as_ref().or(g.panels.first())
         {
-            col = col.child(scroll().flex_1().child(panel(h, e, id)))
+            group = group
+                .flex_1()
+                .flex_grow(g.height.max(0.2) as f32)
+                .child(
+                    scroll()
+                        .test_id(&format!("photo-editor-inspector-{id}"))
+                        .flex_1()
+                        .min_h(px(0.))
+                        .child(view().pr(px(12.)).child(panel(h, e, id))),
+                );
+        } else {
+            group = group.flex_none();
         }
+        col = col.child(group);
     }
     col
 }

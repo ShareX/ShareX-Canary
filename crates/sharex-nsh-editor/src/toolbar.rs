@@ -232,7 +232,7 @@ fn toolbar_icon_btn(
                 Hsla::transparent_black()
             }
         })
-        .tooltip(sharex_nsh_ui::styled_tooltip(t, tip_s))
+        .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tip_s))
         .child(
             view()
                 .text_color(move || {
@@ -256,7 +256,7 @@ pub fn top_toolbar_drag_handle(
     let dots_svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 6 14\" width=\"6\" height=\"14\"><path fill=\"currentColor\" d=\"M0,0h2v2h-2z M4,0h2v2h-2z M0,4h2v2h-2z M4,4h2v2h-2z M0,8h2v2h-2z M4,8h2v2h-2z M0,12h2v2h-2z M4,12h2v2h-2z\"/></svg>";
     view()
         .test_id("top-toolbar-drag-handle")
-        .tooltip(sharex_nsh_ui::styled_tooltip(t, tip))
+        .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tip))
         .w(px(14.0))
         .h(px(32.0))
         .items_center()
@@ -625,7 +625,7 @@ where
                         .size(px(m.button()))
                         .items_center()
                         .justify_center()
-                        .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(item_def.name)))
+                        .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tr(item_def.name)))
                         .text_color(move || t.accent())
                         .child(icon(item_def.icon, m.icon()))
                         .into_element(),
@@ -709,7 +709,7 @@ where
                                 .flex_row()
                                 .items_center()
                                 .gap_1()
-                                .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(tip)))
+                                .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tr(tip)))
                                 .child(
                                     view()
                                         .size(px(18.0))
@@ -804,7 +804,7 @@ where
                                     .flex_row()
                                     .items_center()
                                     .gap_1()
-                                    .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(s::AnnotationToolbar_Thickness)))
+                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tr(s::AnnotationToolbar_Thickness)))
                                     .child(
                                         text(format!("{w_val} px"))
                                             .text_size(px(12.0))
@@ -845,7 +845,7 @@ where
                                                         t.control_bg()
                                                     }
                                                 })
-                                                .tooltip(sharex_nsh_ui::styled_tooltip(t, format!("{w} px")))
+                                                .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, format!("{w} px")))
                                                 .child(
                                                     view()
                                                         .size(px(w.clamp(2, 20) as f32))
@@ -899,7 +899,7 @@ where
                                     .flex_row()
                                     .items_center()
                                     .gap_2()
-                                    .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(s::AnnotationToolbar_Borderstyle)))
+                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tr(s::AnnotationToolbar_Borderstyle)))
                                     .child(
                                         text(border_style_name(cur_bs))
                                             .text_size(px(12.0))
@@ -1018,7 +1018,7 @@ where
                                     .flex_row()
                                     .items_center()
                                     .gap_1()
-                                    .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(s::AnnotationToolbar_Cornerradius)))
+                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tr(s::AnnotationToolbar_Cornerradius)))
                                     .child(
                                         svg(ImageSrc::svg_markup(&corner_svg(
                                             cur_rad,
@@ -1070,7 +1070,7 @@ where
                                                         t.control_bg()
                                                     }
                                                 })
-                                                .tooltip(sharex_nsh_ui::styled_tooltip(t, format!("{r} px")))
+                                                .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, format!("{r} px")))
                                                 .child(
                                                     svg(ImageSrc::svg_markup(&corner_svg(
                                                         r,
@@ -1122,7 +1122,7 @@ where
                                     .items_center()
                                     .justify_between()
                                     .gap_2()
-                                    .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(s::AnnotationToolbar_Fontfamily)))
+                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tr(s::AnnotationToolbar_Fontfamily)))
                                     .child(
                                         text(family_btn)
                                             .text_size(px(12.0))
@@ -1190,7 +1190,7 @@ where
                                     .flex_row()
                                     .items_center()
                                     .gap_1()
-                                    .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(s::AnnotationToolbar_Horizontalalignment)))
+                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tr(s::AnnotationToolbar_Horizontalalignment)))
                                     .child(
                                         view()
                                             .text_color(move || t.text())
@@ -1304,7 +1304,7 @@ where
                                     .flex_row()
                                     .items_center()
                                     .gap_2()
-                                    .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(s::AnnotationToolbar_Arrowstyle)))
+                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tr(s::AnnotationToolbar_Arrowstyle)))
                                     .child(
                                         text(arrow_style_name(cur_arrow))
                                             .text_size(px(12.0))
@@ -1426,7 +1426,7 @@ where
                                     .flex_row()
                                     .items_center()
                                     .gap_2()
-                                    .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(s::AnnotationToolbar_Cursortype)))
+                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tr(s::AnnotationToolbar_Cursortype)))
                                     .child(
                                         text(cursors::display_name(cur_ct))
                                             .text_size(px(12.0))
@@ -1505,7 +1505,7 @@ where
                                     .flex_row()
                                     .items_center()
                                     .gap_1()
-                                    .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(s::AnnotationToolbar_Fontsize)))
+                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tr(s::AnnotationToolbar_Fontsize)))
                                     .child(
                                         text(format!("{fsz} pt"))
                                             .text_size(px(12.0))
@@ -1624,7 +1624,7 @@ where
                                     .flex_row()
                                     .items_center()
                                     .gap_1()
-                                    .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(s::AnnotationToolbar_Steptype)))
+                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tr(s::AnnotationToolbar_Steptype)))
                                     .child(
                                         text(cur_st.preview_text())
                                             .text_size(px(12.0))
@@ -1685,7 +1685,7 @@ where
                                     .flex_row()
                                     .items_center()
                                     .gap_1()
-                                    .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(s::AnnotationToolbar_Startingnumber)))
+                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tr(s::AnnotationToolbar_Startingnumber)))
                                     .child(
                                         text(format!("{step_start}..."))
                                             .text_size(px(12.0))
@@ -2400,7 +2400,7 @@ mod tooltip_tests {
         let theme = ShareXTheme::new(true);
         view()
             .flex_col()
-            .pt(px(12.0))
+            .pt(px(40.0))
             .items_center()
             .child(toolbar_icon_btn(
                 theme,
@@ -2413,7 +2413,7 @@ mod tooltip_tests {
     }
 
     #[test]
-    fn top_toolbar_tooltip_flips_inside_the_window() {
+    fn top_toolbar_tooltip_prefers_bottom_with_room_above() {
         let mut config = nsh_engine::EngineConfig::new(nsh_testing::windowed_root::<TopToolbarTooltip>());
         config.environment.os = nsh_core::platform::Os::Linux;
         let mut app = nsh_testing::Headless::start(config).unwrap();
@@ -2421,6 +2421,7 @@ mod tooltip_tests {
         let label = "Ellipse (E, NumPad2)";
         let button = format!("role:button[{label}]");
         let button_bounds = app.screen().layout(&button).unwrap().unwrap().bounds;
+        assert!(button_bounds.origin.y.0 >= 40.0);
         app.hover(&button).unwrap();
         app.wait_for(&format!("text:{label}")).unwrap();
         let tooltip = app.screen().layout(&format!("text:{label}")).unwrap().unwrap();

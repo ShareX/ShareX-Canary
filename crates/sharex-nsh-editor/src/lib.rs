@@ -155,6 +155,8 @@ pub struct EditorSession {
     pub toolbar_layout: ToolbarLayout,
     pub toolbar_offset: (f32, f32),
     drag_mode: Option<DragMode>,
+    // The Start Screen session keeps an internal seed until the first image arrives.
+    has_image: bool,
 }
 
 impl EditorSession {
@@ -182,6 +184,7 @@ impl EditorSession {
         editor.set_cursor_images(Box::new(cursors::cursor_image));
         editor.set_tool(initial_tool);
         let saved_edits = editor.edit_count();
+        let has_image = !config.show_start_screen || file_path.is_some();
         Self {
             editor,
             renderer: Renderer::new(),
@@ -200,6 +203,7 @@ impl EditorSession {
             toolbar_layout,
             toolbar_offset,
             drag_mode: None,
+            has_image,
         }
     }
 
@@ -213,6 +217,9 @@ impl EditorSession {
 
     pub fn title(&self) -> String {
         let base = tr(s::MainViewModel_WindowTitle);
+        if !self.has_image {
+            return base.to_owned();
+        }
         let w = self.editor.document.width();
         let h = self.editor.document.height();
         let name = self
@@ -282,6 +289,7 @@ impl EditorSession {
         ed.set_cursor_images(Box::new(cursors::cursor_image));
         ed.set_tool(tool);
         self.editor = ed;
+        self.has_image = true;
         self.file_path = path;
         self.saved_edits = self.editor.edit_count();
         self.canvas_resize = None;
@@ -427,7 +435,7 @@ pub fn editor_window(
             effect_panel_store.with(|ec| {
                 *ec.borrow_mut() = s_ref.effect_panel.clone();
             });
-            Some(s_ref.render_src())
+            s_ref.has_image.then(|| s_ref.render_src())
         });
         rendered.set(next_img);
         active_tool.set(next_tool);
@@ -603,7 +611,7 @@ pub fn editor_window(
     let copy_image = move || {
         let (img, host_copy, auto_close) = session.with(|c| {
             let mut b = c.borrow_mut();
-            let Some(st) = b.as_mut() else {
+            let Some(st) = b.as_mut().filter(|st| st.has_image) else {
                 return (None, None, false);
             };
             (
@@ -637,7 +645,7 @@ pub fn editor_window(
     let save_image = move |save_as: bool| {
         let info = session.with(|c| {
             let mut b = c.borrow_mut();
-            let st = b.as_mut()?;
+            let st = b.as_mut().filter(|st| st.has_image)?;
             let img = st.flatten();
             let path = st.file_path.clone();
             let svc = if save_as {
@@ -826,6 +834,10 @@ pub fn editor_window(
             let Some(st) = b.as_mut() else {
                 return Changes::NONE;
             };
+            if !st.has_image {
+                st.load_image(img, path);
+                return Changes { image: true, ..Changes::NONE };
+            }
             let path_str = path.map(|p| p.to_string_lossy().into_owned());
             let dw = st.editor.document.width() as f32;
             let dh = st.editor.document.height() as f32;
@@ -890,7 +902,7 @@ pub fn editor_window(
                 let ask = session.with(|c| {
                     c.borrow()
                         .as_ref()
-                        .is_some_and(|st| st.editor.options.show_insert_image_dialog)
+                        .is_some_and(|st| st.has_image && st.editor.options.show_insert_image_dialog)
                 });
                 if ask {
                     pending_insert.set(Some(PendingInsertImage {
@@ -937,7 +949,7 @@ pub fn editor_window(
             let ask = session.with(|c| {
                 c.borrow()
                     .as_ref()
-                    .is_some_and(|st| st.editor.options.show_insert_image_dialog)
+                    .is_some_and(|st| st.has_image && st.editor.options.show_insert_image_dialog)
             });
             if ask {
                 pending_insert.set(Some(PendingInsertImage {
@@ -1004,7 +1016,7 @@ pub fn editor_window(
     let hand_to_host = move |action: HostAction| {
         let info = session.with(|c| {
             let mut b = c.borrow_mut();
-            let st = b.as_mut()?;
+            let st = b.as_mut().filter(|st| st.has_image)?;
             let svc = match action {
                 HostAction::Pin => st.config.services.pin.clone(),
                 HostAction::Print => st.config.services.print.clone(),
@@ -1059,7 +1071,7 @@ pub fn editor_window(
     let continue_task = move || {
         let info = session.with(|c| {
             let mut b = c.borrow_mut();
-            let st = b.as_mut()?;
+            let st = b.as_mut().filter(|st| st.has_image)?;
             let img = st.flatten();
             let run = st.config.run_tasks.clone();
             st.hand_back_options();
@@ -1242,6 +1254,7 @@ pub fn editor_window(
         .content(move || {
             let _ = editor_ver.get();
             let canvas_area = view()
+                .test_id("image-editor-workspace")
                 .flex_1()
                 .w_full()
                 .items_center()
@@ -1266,7 +1279,7 @@ pub fn editor_window(
                             let ask = session.with(|c| {
                                 c.borrow()
                                     .as_ref()
-                                    .is_some_and(|st| st.editor.options.show_insert_image_dialog)
+                                    .is_some_and(|st| st.has_image && st.editor.options.show_insert_image_dialog)
                             });
                             if ask {
                                 pending_insert.set(Some(PendingInsertImage {
@@ -2542,6 +2555,46 @@ pub fn editor_window(
 mod tests {
     use super::*;
     use image::Rgba;
+
+    #[component]
+    fn EmptyEditorHost() -> impl IntoElement {
+        let config = EditorConfig { show_start_screen: true, ..EditorConfig::default() };
+        let mut editor = EditorSession::with_options(blank_image(), None, EditorOptions::default(), config);
+        let initial = editor.render_src();
+        editor_window(
+            ShareXTheme::new(true),
+            signal(true),
+            stored(RefCell::new(Some(editor))),
+            signal(Some(initial)),
+            signal(EditorTool::Rectangle),
+            |_| {},
+            || {},
+        )
+    }
+
+    #[test]
+    fn dismissing_the_start_screen_shows_an_empty_canvas_until_an_image_is_dropped() {
+        let mut config = nsh_engine::EngineConfig::new(nsh_engine::Root::of::<EmptyEditorHost>());
+        config.environment.os = nsh_core::platform::Os::Linux;
+        config.viewport = size(px(1280.0), px(800.0));
+        let mut app = nsh_testing::Headless::start(config).unwrap();
+        app.settle();
+        app.press_at("id:image-editor-start-screen-close", point(px(14.0), px(14.0))).unwrap();
+        app.settle();
+        let empty = "id:image-editor-empty-canvas";
+        let placeholder = app.screen().layout(empty).unwrap().expect("empty canvas frame");
+        assert!(!placeholder.clipped && placeholder.bounds.size.height.0 > 0.0);
+        assert!(app.screen().layout("id:editor-canvas").unwrap().is_none());
+
+        let path = std::env::temp_dir().join(format!("sharex-editor-{}.png", uuid::Uuid::new_v4()));
+        RgbaImage::from_pixel(64, 48, Rgba([40, 80, 120, 255])).save(&path).unwrap();
+        let dropped = app.drop_files("id:image-editor-workspace", vec![format!("file://{}", path.display())]);
+        std::fs::remove_file(path).unwrap();
+        dropped.unwrap();
+        app.settle();
+        assert!(app.screen().layout(empty).unwrap().is_none());
+        assert!(app.screen().layout("id:editor-canvas").unwrap().is_some());
+    }
 
     #[test]
     fn editor_session_draws_and_flattens_annotations() {
