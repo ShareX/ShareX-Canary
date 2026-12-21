@@ -8,7 +8,7 @@
 mod cli_routes;
 
 use sharex_ipc::{self as single_instance, sys};
-use std::sync::{mpsc, Arc};
+use std::sync::Arc;
 
 #[cfg(target_os = "linux")]
 use nsh_platform_linux as platform;
@@ -222,7 +222,7 @@ fn main() -> impl std::process::Termination {
                 match single_instance::acquire(&loc, &forward_args, token.as_deref()) {
                     Ok(single_instance::Outcome::First(listener)) => {
                         _socket_cleanup = Some(listener.cleanup());
-                        let (tx, rx) = mpsc::channel::<Vec<String>>();
+                        let (tx, rx) = sharex_nsh_app::cli_dispatch::ipc_channel();
                         single_instance::serve(
                             listener,
                             Arc::new(move |req| {

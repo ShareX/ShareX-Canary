@@ -4,7 +4,7 @@ use nsh_base::button;
 use nsh_core::{
     color::hsla,
     desktop::{WindowAttributes, WindowKind, WindowLevel, WindowMode},
-    element::desktop::{main_window, window as app_window},
+    element::desktop::{current_window, window as app_window},
     geometry::{px, size},
     prelude::*,
 };
@@ -119,6 +119,9 @@ pub(crate) fn shell(store: AppStore) -> impl IntoElement {
 
 fn header_bar(store: AppStore) -> impl IntoElement {
     let t = store.theme;
+    let win_pin = current_window();
+    let win_min = win_pin.clone();
+    let win_max = win_pin.clone();
     view()
         .h(px(38.0))
         .flex_row()
@@ -177,7 +180,7 @@ fn header_bar(store: AppStore) -> impl IntoElement {
                                     } else {
                                         WindowLevel::Normal
                                     });
-                                    main_window().set(attrs);
+                                    win_pin.set(attrs);
                                 }
                             },
                         )),
@@ -192,7 +195,7 @@ fn header_bar(store: AppStore) -> impl IntoElement {
                             move || false,
                             move || {
                                 if !crate::store_settings::headless() {
-                                    main_window().minimize();
+                                    win_min.minimize();
                                 }
                             },
                         )),
@@ -215,7 +218,7 @@ fn header_bar(store: AppStore) -> impl IntoElement {
                                 let next = !store.window_maximized.get_untracked();
                                 store.window_maximized.set(next);
                                 if !crate::store_settings::headless() {
-                                    main_window().set_mode(if next {
+                                    win_max.set_mode(if next {
                                         WindowMode::Maximized
                                     } else {
                                         WindowMode::Normal

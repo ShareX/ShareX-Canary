@@ -84,7 +84,10 @@ mod tools_views;
 mod updater_service;
 mod uploaders_views;
 
-use nsh_core::{element::desktop::window as app_window, prelude::*};
+use nsh_core::{
+    element::desktop::{current_window, window as app_window},
+    prelude::*,
+};
 
 pub use debug_menu::{
     ConsoleLog, DebugForwardingLogger, configure_debug_log_file, guard_record, install_logger,
@@ -107,12 +110,22 @@ pub fn App() -> impl IntoElement {
         debug_menu::configure_debug_log_file(&startup.paths);
     }
     let state = store::AppStore::with_history(!headless);
-    state.start_history();
     if !headless {
+        nsh_core::element::desktop::set_quit_mode(nsh_core::desktop::QuitMode::Explicit);
+        let silent = cli_dispatch::peek_silent();
+        if silent {
+            state.main_window_open.set(false);
+            state.start_screen_open.set(false);
+            state.quick.icon_pack_open.set(false);
+        } else {
+            state.ensure_history_started();
+        }
         settings_app::apply_saved(state.theme);
         flow_upload_dialogs::install_upload_prompts(state);
+        cli_dispatch::install(state);
         desktop_integration::install(state);
-        csharp_takeover::offer_once(state);
+    } else {
+        state.ensure_history_started();
     }
     app_root(state)
 }
@@ -154,6 +167,7 @@ pub fn AppWithStagedUpdateForTests() -> impl IntoElement {
 
 fn app_root(state: store::AppStore) -> impl IntoElement {
     let content = move || {
+        state.set_main_window_ref(Some(current_window()));
         view()
             .flex_1()
             .bg(move || state.theme.bg_main())
@@ -171,37 +185,44 @@ fn app_root(state: store::AppStore) -> impl IntoElement {
             app_window()
                 .id("main")
                 .title("ShareX Canary (NSH)")
+                .open(move || state.main_window_open.get())
+                .on_open_change(move |change| {
+                    if !change.open {
+                        state.main_window_open.set(false);
+                        state.set_main_window_ref(None);
+                    }
+                })
                 .content(content),
         )
-        .child(shell::update_message_dialog(state))
-        .child(shell::recording_exit_confirm_dialog(state))
+        .child(tool_windows::lazy_window(move || state.update_dialog_open.get(), move || shell::update_message_dialog(state)))
+        .child(tool_windows::lazy_window(move || state.recording_exit_confirm_open.get(), move || shell::recording_exit_confirm_dialog(state)))
         .child(csharp_takeover::takeover_dialog(state))
         .child(shell::sxcu_import_dialog(state))
-        .child(main_start_screen::start_screen_window(state))
-        .child(main_tasks_view::delete_confirm_dialog(state))
-        .child(main_tasks_view::delete_remote_confirm_dialog(state))
-        .child(flow_capture_upload::after_capture_window(state))
-        .child(flow_capture_upload::before_upload_window(state))
-        .child(flow_capture_upload::after_upload_window(state))
-        .child(flow_capture_upload::file_exist_window(state))
-        .child(flow_upload_dialogs::upload_confirmation_window(state))
-        .child(flow_upload_dialogs::upload_dialogs_window(state))
-        .child(flow_upload_dialogs::prompt_box_window(state))
-        .child(flow_upload_dialogs::drag_drop_upload_window(state))
-        .child(flow_diagnostics::response_window(state))
-        .child(flow_diagnostics::error_window(state))
-        .child(flow_diagnostics::toast_notification_window(state))
+        .child(tool_windows::lazy_window(move || state.start_screen_open.get(), move || main_start_screen::start_screen_window(state)))
+        .child(tool_windows::lazy_window(move || state.delete_confirm_open.get(), move || main_tasks_view::delete_confirm_dialog(state)))
+        .child(tool_windows::lazy_window(move || state.delete_remote_confirm_open.get(), move || main_tasks_view::delete_remote_confirm_dialog(state)))
+        .child(tool_windows::lazy_window(move || state.flow.after_capture_open.get(), move || flow_capture_upload::after_capture_window(state)))
+        .child(tool_windows::lazy_window(move || state.flow.before_upload_open.get(), move || flow_capture_upload::before_upload_window(state)))
+        .child(tool_windows::lazy_window(move || state.flow.after_upload_open.get(), move || flow_capture_upload::after_upload_window(state)))
+        .child(tool_windows::lazy_window(move || state.flow.file_exist_open.get(), move || flow_capture_upload::file_exist_window(state)))
+        .child(tool_windows::lazy_window(move || state.flow.confirm_open.get(), move || flow_upload_dialogs::upload_confirmation_window(state)))
+        .child(tool_windows::lazy_window(move || state.flow.dialog_open.get(), move || flow_upload_dialogs::upload_dialogs_window(state)))
+        .child(tool_windows::lazy_window(move || state.flow.prompt_open.get(), move || flow_upload_dialogs::prompt_box_window(state)))
+        .child(tool_windows::lazy_window(move || state.flow.drag_drop_open.get(), move || flow_upload_dialogs::drag_drop_upload_window(state)))
+        .child(tool_windows::lazy_window(move || state.flow.response_open.get(), move || flow_diagnostics::response_window(state)))
+        .child(tool_windows::lazy_window(move || state.flow.error_open.get(), move || flow_diagnostics::error_window(state)))
+        .child(tool_windows::lazy_window(move || state.flow.toast_open.get(), move || flow_diagnostics::toast_notification_window(state)))
         .child(flow_diagnostics::debug_log_window(state))
-        .child(flow_quick_actions::quick_task_menu_window(state))
-        .child(flow_quick_actions::quick_task_menu_editor_window(state))
-        .child(flow_quick_actions::actions_toolbar_window(state))
-        .child(flow_quick_actions::actions_toolbar_editor_window(state))
-        .child(flow_quick_actions::pin_startup_window(state))
-        .child(flow_quick_actions::pin_to_screen_window(state))
-        .child(flow_quick_actions::pin_to_screen_options_window(state))
-        .child(flow_quick_actions::print_options_window(state))
-        .child(flow_quick_actions::migration_report_window(state))
-        .child(flow_quick_actions::icon_pack_prompt_window(state))
+        .child(tool_windows::lazy_window(move || state.quick.quick_menu_open.get(), move || flow_quick_actions::quick_task_menu_window(state)))
+        .child(tool_windows::lazy_window(move || state.quick.quick_editor_open.get(), move || flow_quick_actions::quick_task_menu_editor_window(state)))
+        .child(tool_windows::lazy_window(move || state.quick.toolbar_open.get(), move || flow_quick_actions::actions_toolbar_window(state)))
+        .child(tool_windows::lazy_window(move || state.quick.toolbar_editor_open.get(), move || flow_quick_actions::actions_toolbar_editor_window(state)))
+        .child(tool_windows::lazy_window(move || state.quick.pin_startup_open.get(), move || flow_quick_actions::pin_startup_window(state)))
+        .child(tool_windows::lazy_window(move || state.quick.pin_ids.with(|ids| !ids.is_empty()), move || flow_quick_actions::pin_to_screen_window(state)))
+        .child(tool_windows::lazy_window(move || state.quick.pin_options_open.get(), move || flow_quick_actions::pin_to_screen_options_window(state)))
+        .child(tool_windows::lazy_window(move || state.quick.print_open.get(), move || flow_quick_actions::print_options_window(state)))
+        .child(tool_windows::lazy_window(move || state.quick.migration_open.get(), move || flow_quick_actions::migration_report_window(state)))
+        .child(tool_windows::lazy_window(move || state.quick.icon_pack_open.get(), move || flow_quick_actions::icon_pack_prompt_window(state)))
         .child(tool_windows::all_tool_windows(state))
         .child(screen_recording::screen_recorder_bar_window(state))
         .child(screen_recording::screen_record_window(state))
@@ -216,25 +237,31 @@ fn app_root(state: store::AppStore) -> impl IntoElement {
                     c.borrow_mut().take();
                 });
                 state.region_open.set(false);
+                state.region_backdrop.set(None);
                 state.pending_screenshot.replace(None);
+                state.schedule_memory_reclaim();
             },
         ))
-        .child(sharex_nsh_editor::editor_window(
-            state.theme,
-            state.editor_open,
-            state.editor_session,
-            state.editor_rendered,
-            state.editor_tool,
-            move |img| state.save_edited_image(img),
-            move || state.editor_open.set(false),
-        ))
-        .child(sharex_nsh_photo_editor::photo_editor_window(
-            state.theme,
-            state.photo_open,
-            state.photo_session,
-            state.photo_rendered,
-            state.photo_layers,
-            move |img| state.save_edited_image(img),
-            move || state.photo_open.set(false),
-        ))
+        .child(tool_windows::lazy_window(move || state.editor_open.get(), move || {
+            sharex_nsh_editor::editor_window(
+                state.theme,
+                state.editor_open,
+                state.editor_session,
+                state.editor_rendered,
+                state.editor_tool,
+                move |img| state.save_edited_image(img),
+                move || state.editor_open.set(false),
+            )
+        }))
+        .child(tool_windows::lazy_window(move || state.photo_open.get(), move || {
+            sharex_nsh_photo_editor::photo_editor_window(
+                state.theme,
+                state.photo_open,
+                state.photo_session,
+                state.photo_rendered,
+                state.photo_layers,
+                move |img| state.save_edited_image(img),
+                move || state.photo_open.set(false),
+            )
+        }))
 }

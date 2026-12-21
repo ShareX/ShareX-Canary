@@ -5,8 +5,7 @@ use nsh_core::{
     element::{
         ImageSrc,
         desktop::{
-            MenuItem, main_window, register_global_shortcut, set_tray, tray,
-            unregister_all_global_shortcuts,
+            MenuItem, register_global_shortcut, set_tray, tray, unregister_all_global_shortcuts,
         },
     },
     prelude::*,
@@ -40,74 +39,88 @@ pub(crate) fn app_icon_src() -> Option<ImageSrc> {
     .clone()
 }
 
-/// Registers the reactive ShareX Canary system tray menu and config-driven global shortcuts.
+/// Registers the reactive ShareX Canary system tray menu, global shortcuts, watch folders,
+/// and one-time C# takeover offer after the first frame commits so they never delay cold
+/// window or overlay opening.
 pub(crate) fn install(store: AppStore) {
-    crate::cli_dispatch::install(store);
-    crate::watch_folders_service::install(store);
-    let tray_icon = app_icon_src();
-    effect(move || {
-        let menu = build_tray_menu(store);
-        let mut t = tray()
-            .tooltip("ShareX Canary")
-            .menu(menu)
-            .on_click(move |_| show_main_window());
-        if let Some(icon) = tray_icon.clone() {
-            t = t.icon(icon);
-        }
-        set_tray(Some(t));
-    });
-
-    effect(move || {
-        unregister_all_global_shortcuts();
-        store.registered_hotkeys.set(Vec::new());
-        store.failed_hotkeys.set(Vec::new());
-        let hotkeys = store.hotkeys.get();
-        let disabled = store.disable_hotkeys.get();
-        let mut pending = Vec::new();
-        for (index, keystroke, hk) in collect_global_shortcuts(&hotkeys, disabled) {
-            let task = hk.task_settings.clone();
-            let job = hk.task_settings.job;
-            let answer = register_global_shortcut(&keystroke, move || {
-                store.run_hotkey_job_with_settings(job, Some(task.clone()));
-            });
-            pending.push((index, keystroke, answer));
-        }
-        let all = hotkeys.clone();
-        spawn(async move {
-            let mut failed = Vec::new();
-            for (index, keystroke, answer) in pending {
-                if answer.await {
-                    store.registered_hotkeys.update(|v| {
-                        if !v.contains(&index) {
-                            v.push(index);
-                        }
-                    });
-                } else {
-                    log::warn!("global shortcut #{} failed to register: {keystroke}", index + 1);
-                    store.failed_hotkeys.update(|v| {
-                        if !v.contains(&index) {
-                            v.push(index);
-                        }
-                    });
-                    failed.push(index);
+    let icon_job = blocking(app_icon_src);
+    spawn(async move {
+        let tray_icon = icon_job.await.ok().flatten();
+        let setup = move || {
+            crate::watch_folders_service::install(store);
+            if store.main_window_open.get_untracked() {
+                crate::csharp_takeover::offer_once(store);
+            }
+            effect(move || {
+                let menu = build_tray_menu(store);
+                let mut t = tray()
+                    .tooltip("ShareX Canary")
+                    .menu(menu)
+                    .on_click(move |_| store.show_main_window());
+                if let Some(icon) = tray_icon.clone() {
+                    t = t.icon(icon);
                 }
-            }
-            // GPUI `hotkeys::show_failed`: once after the first registration and after a backup
-            // restore, not after every edit.
-            if WARN_ON_NEXT_REGISTRATION.swap(false, Ordering::Relaxed) && !failed.is_empty() {
-                let lines = failed_hotkey_lines(&all, &failed);
-                crate::flow_diagnostics::open_error_window(
-                    store,
-                    crate::flow_diagnostics::ErrorSession {
-                        title: failed_hotkeys_title(),
-                        message: failed_hotkeys_text(&lines),
-                        log_file: None,
-                        bug_report_url: None,
-                        unhandled_exception: false,
-                    },
-                );
-            }
-        });
+                set_tray(Some(t));
+            });
+
+            effect(move || {
+                unregister_all_global_shortcuts();
+                store.registered_hotkeys.set(Vec::new());
+                store.failed_hotkeys.set(Vec::new());
+                let hotkeys = store.hotkeys.get();
+                let disabled = store.disable_hotkeys.get();
+                let mut pending = Vec::new();
+                for (index, keystroke, hk) in collect_global_shortcuts(&hotkeys, disabled) {
+                    let task = hk.task_settings.clone();
+                    let job = hk.task_settings.job;
+                    let answer = register_global_shortcut(&keystroke, move || {
+                        store.run_hotkey_job_with_settings(job, Some(task.clone()));
+                    });
+                    pending.push((index, keystroke, answer));
+                }
+                let all = hotkeys.clone();
+                spawn(async move {
+                    let mut failed = Vec::new();
+                    for (index, keystroke, answer) in pending {
+                        if answer.await {
+                            store.registered_hotkeys.update(|v| {
+                                if !v.contains(&index) {
+                                    v.push(index);
+                                }
+                            });
+                        } else {
+                            log::warn!("global shortcut #{} failed to register: {keystroke}", index + 1);
+                            store.failed_hotkeys.update(|v| {
+                                if !v.contains(&index) {
+                                    v.push(index);
+                                }
+                            });
+                            failed.push(index);
+                        }
+                    }
+                    // GPUI `hotkeys::show_failed`: once after the first registration and after a backup
+                    // restore, not after every edit.
+                    if WARN_ON_NEXT_REGISTRATION.swap(false, Ordering::Relaxed) && !failed.is_empty() {
+                        let lines = failed_hotkey_lines(&all, &failed);
+                        crate::flow_diagnostics::open_error_window(
+                            store,
+                            crate::flow_diagnostics::ErrorSession {
+                                title: failed_hotkeys_title(),
+                                message: failed_hotkeys_text(&lines),
+                                log_file: None,
+                                bug_report_url: None,
+                                unhandled_exception: false,
+                            },
+                        );
+                    }
+                });
+            });
+        };
+        if let Some(owner) = store.app_owner {
+            owner.run(setup);
+        } else {
+            setup();
+        }
     });
 }
 
@@ -146,16 +159,8 @@ pub(crate) fn failed_hotkeys_text(lines: &[String]) -> String {
         .replace("{1}", &lines.join("\n"))
 }
 
-pub(crate) fn show_main_window() {
-    if !crate::store_settings::headless() {
-        let w = main_window();
-        w.show();
-        w.focus();
-    }
-}
-
 fn open_main_view(store: AppStore, view: MainView) {
-    show_main_window();
+    store.show_main_window();
     store.open_view(view);
 }
 
@@ -355,7 +360,9 @@ pub(crate) fn build_tray_menu(store: AppStore) -> Vec<MenuItem> {
     items.push(MenuItem::new(tr(m::MainMenuBuilder_ActionsToolbar)).on_select(move || {
         crate::flow_quick_actions::toggle_actions_toolbar(store);
     }));
-    items.push(MenuItem::new(tr(m::MainMenuBuilder_ShowShareX)).on_select(show_main_window));
+    items.push(MenuItem::new(tr(m::MainMenuBuilder_ShowShareX)).on_select(move || {
+        store.show_main_window();
+    }));
     items.push(MenuItem::new(tr(m::MainMenuBuilder_Exit)).on_select(move || {
         store.request_quit();
     }));
@@ -536,7 +543,7 @@ fn tray_tools_menu(store: AppStore) -> Vec<MenuItem> {
                     let mut item = MenuItem::new(entry.label).disabled(!entry.enabled);
                     if entry.enabled {
                         item = item.on_select(move || {
-                            show_main_window();
+                            store.show_main_window();
                             action(store);
                         });
                     }
