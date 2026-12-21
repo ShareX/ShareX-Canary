@@ -1765,6 +1765,7 @@ impl AppStore {
         task: &TaskSettings,
         cfg: &sharex_uploaders::UploadersConfig,
         entry_id: Option<u64>,
+        capture_preview: Option<RgbaImage>,
     ) {
         if !result.errors.is_empty() {
             let msg = result.errors.join("; ");
@@ -1782,6 +1783,15 @@ impl AppStore {
             crate::flow_diagnostics::show_task_error_toast(*self, &task.general(), &msg);
             return;
         }
+        // Keep saved capture previews in the completion UI, outside the task list.
+        let with_preview = |mut entry: CaptureEntry| {
+            if let Some(preview) = capture_preview {
+                let (width, height) = preview.dimensions();
+                entry.image_preview =
+                    Some((ImageSrc::rgba(width, height, preview.into_raw()), width, height));
+            }
+            entry
+        };
         let mut url = if !result.shortened_url.is_empty() {
             result.shortened_url.clone()
         } else {
@@ -1801,7 +1811,7 @@ impl AppStore {
             }
             self.status_line
                 .set(format!("{label} completed (no URL returned)."));
-            if let Some(entry) = recorded {
+            if let Some(entry) = recorded.map(with_preview) {
                 if task
                     .after_upload_job
                     .contains(AfterUploadTasks::ShowAfterUploadWindow)
@@ -1879,7 +1889,7 @@ impl AppStore {
                     recorded = Some(e.clone());
                 }
             });
-            if let Some(entry) = recorded {
+            if let Some(entry) = recorded.map(with_preview) {
                 self.persist_history_upload(&entry);
                 self.record_recent_task_from_entry(&entry);
                 if after_upload.contains(AfterUploadTasks::ShowAfterUploadWindow) {
@@ -2356,11 +2366,19 @@ impl AppStore {
                     .and_then(|e| e.upload_cancel.clone())
             })
             .unwrap_or_else(|| Arc::new(std::sync::atomic::AtomicBool::new(false)));
+        let needs_preview = (task
+            .after_upload_job
+            .contains(AfterUploadTasks::ShowAfterUploadWindow)
+            || task.general().show_toast_notification_after_task_completed)
+            && self.entries.with_untracked(|entries| {
+                entries.iter().any(|entry| entry.id == id && entry.path.is_some())
+            });
         let interaction = self.uploader_interaction();
         let task_for_route = task.clone();
-        let job = blocking(move || -> anyhow::Result<sharex_uploaders::UploadResult> {
+        let job = blocking(move || -> anyhow::Result<_> {
+            let image = image::DynamicImage::ImageRgba8(img);
             let mut encoded = Vec::new();
-            image::DynamicImage::ImageRgba8(img).write_to(
+            image.write_to(
                 &mut std::io::Cursor::new(&mut encoded),
                 image::ImageFormat::Png,
             )?;
@@ -2378,21 +2396,30 @@ impl AppStore {
                 &file_name,
                 &interaction,
             );
+            let preview = (needs_preview && res.errors.is_empty()).then(|| {
+                const MAX_PREVIEW_EDGE: u32 = 384;
+                if image.width() > MAX_PREVIEW_EDGE || image.height() > MAX_PREVIEW_EDGE {
+                    image.thumbnail(MAX_PREVIEW_EDGE, MAX_PREVIEW_EDGE).into_rgba8()
+                } else {
+                    image.into_rgba8()
+                }
+            });
             if let Some(p) = path_to_delete {
                 let _ = std::fs::remove_file(p);
             }
-            Ok(res)
+            Ok((res, preview))
         });
         spawn(async move {
             let cfg = crate::uploaders_views::load_uploaders_config();
             match job.await {
-                Ok(Ok(res)) => {
+                Ok(Ok((res, preview))) => {
                     store.apply_clipboard_and_after_upload(
                         "Capture upload",
                         res,
                         &task,
                         &cfg,
                         Some(id),
+                        preview,
                     );
                 }
                 Ok(Err(err)) => {
@@ -3193,6 +3220,7 @@ impl AppStore {
                         &task,
                         &cfg,
                         Some(id),
+                        None,
                     );
                 }
                 Ok(Err(err)) => store.status_line.set(format!("Could not read file: {err}")),
@@ -3307,6 +3335,7 @@ impl AppStore {
                     &task,
                     &cfg,
                     Some(id),
+                    None,
                 ),
                 Err(err) => store.status_line.set(format!("Text upload failed: {err}")),
             }
@@ -3577,6 +3606,7 @@ impl AppStore {
                     &task,
                     &cfg,
                     Some(id),
+                    None,
                 ),
                 Err(err) => {
                     store.fail_url_task_entry(id, &err.to_string());
@@ -3634,6 +3664,7 @@ impl AppStore {
                     &task,
                     &cfg,
                     Some(id),
+                    None,
                 ),
                 Err(err) => {
                     store.fail_url_task_entry(id, &err.to_string());
@@ -3749,6 +3780,7 @@ impl AppStore {
                         &task,
                         &cfg,
                         None,
+                        None,
                     ),
                     Err(err) => store.status_line.set(format!("Clipboard upload failed: {err}")),
                 }
@@ -3788,6 +3820,7 @@ impl AppStore {
                         res,
                         &task,
                         &cfg,
+                        None,
                         None,
                     ),
                     Ok(Err(err)) => store.status_line.set(format!("Clipboard image encode failed: {err}")),
@@ -3833,7 +3866,7 @@ impl AppStore {
         spawn(async move {
             let cfg = crate::uploaders_views::load_uploaders_config();
             match job.await {
-                Ok(res) => store.apply_clipboard_and_after_upload("URL shortened", res, &task, &cfg, None),
+                Ok(res) => store.apply_clipboard_and_after_upload("URL shortened", res, &task, &cfg, None, None),
                 Err(err) => store.status_line.set(format!("URL shorten failed: {err}")),
             }
         });
@@ -5555,6 +5588,58 @@ mod tests {
             nsh_engine::Root::of::<PendingCaptureProbe>(),
         )).unwrap();
         app.wait_for("pending-capture-ok").unwrap();
+    }
+
+    #[test]
+    fn saved_upload_preview_outlives_file_without_staying_in_task_list() {
+        #[component]
+        fn SavedUploadProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let task = TaskSettings {
+                after_upload_job: AfterUploadTasks::ShowAfterUploadWindow,
+                ..TaskSettings::default()
+            };
+            let dir = std::env::temp_dir().join(format!("sharex-preview-{}", std::process::id()));
+            std::fs::create_dir(&dir).unwrap();
+            let path = dir.join("capture.png");
+            let preview = RgbaImage::from_pixel(4, 2, image::Rgba([20, 40, 60, 255]));
+            preview.save(&path).unwrap();
+            for delete in [false, true] {
+                store.record_headless_capture_with_task("capture.png", "4×2".into(), &task);
+                let id = store.entries.with_untracked(|rows| rows[0].id);
+                store.entries.update(|rows| rows[0].path = Some(path.display().to_string()));
+                if delete {
+                    std::fs::remove_file(&path).unwrap();
+                }
+                store.apply_clipboard_and_after_upload(
+                    "Capture upload",
+                    sharex_uploaders::UploadResult {
+                        url: "https://example.invalid/capture.png".into(),
+                        ..Default::default()
+                    },
+                    &task,
+                    &sharex_uploaders::UploadersConfig::default(),
+                    Some(id),
+                    Some(preview.clone()),
+                );
+                let after_upload = store.flow.after_upload_slot.get_untracked().unwrap();
+                assert_eq!(after_upload.file_exists, !delete);
+                let (_, width, height) = after_upload.entry.image_preview.unwrap();
+                assert_eq!((width, height), (4, 2));
+                let toast = store.flow.toast_slot.get_untracked().unwrap();
+                let (_, width, height) = toast.preview.unwrap();
+                assert_eq!((width, height), (4, 2));
+                assert!(store.entries.with_untracked(|rows| rows[0].image_preview.is_none()));
+            }
+            std::fs::remove_dir(dir).unwrap();
+            text("saved-upload-preview-ok")
+        }
+
+        crate::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<SavedUploadProbe>(),
+        )).unwrap();
+        app.wait_for("saved-upload-preview-ok").unwrap();
     }
 
     #[test]
