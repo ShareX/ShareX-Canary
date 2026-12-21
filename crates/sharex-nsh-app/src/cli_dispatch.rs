@@ -6,17 +6,97 @@
 
 use nsh_core::prelude::*;
 use sharex_core::HotkeyType;
+use std::collections::VecDeque;
+use std::future::poll_fn;
 use std::path::PathBuf;
-use std::sync::{mpsc, Mutex};
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::task::{Poll, Waker};
 
 use crate::store::AppStore;
+
+#[derive(Default)]
+struct IpcQueue {
+    pending: VecDeque<Vec<String>>,
+    senders: usize,
+    waker: Option<Waker>,
+}
+
+/// Thread-safe sender half of the single-instance IPC wakeup queue.
+pub struct IpcSender(Arc<Mutex<IpcQueue>>);
+
+impl Clone for IpcSender {
+    fn clone(&self) -> Self {
+        if let Ok(mut q) = self.0.lock() {
+            q.senders += 1;
+        }
+        Self(Arc::clone(&self.0))
+    }
+}
+
+impl Drop for IpcSender {
+    fn drop(&mut self) {
+        let waker = self.0.lock().ok().and_then(|mut q| {
+            q.senders = q.senders.saturating_sub(1);
+            (q.senders == 0).then(|| q.waker.take()).flatten()
+        });
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+    }
+}
+
+impl IpcSender {
+    /// Queues forwarded CLI arguments and wakes the UI runtime immediately.
+    pub fn send(&self, args: Vec<String>) -> Result<(), &'static str> {
+        let waker = {
+            let mut q = self.0.lock().map_err(|_| "IPC queue lock poisoned")?;
+            q.pending.push_back(args);
+            q.waker.take()
+        };
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+        Ok(())
+    }
+}
+
+/// Async receiver half consumed inside the NSH UI runtime with zero polling delay.
+pub struct IpcReceiver(Arc<Mutex<IpcQueue>>);
+
+impl IpcReceiver {
+    pub async fn recv(&self) -> Option<Vec<String>> {
+        poll_fn(|cx| {
+            let Ok(mut q) = self.0.lock() else {
+                return Poll::Ready(None);
+            };
+            if let Some(args) = q.pending.pop_front() {
+                return Poll::Ready(Some(args));
+            }
+            if q.senders == 0 {
+                return Poll::Ready(None);
+            }
+            q.waker = Some(cx.waker().clone());
+            Poll::Pending
+        })
+        .await
+    }
+}
+
+/// Creates a waker-backed single-instance IPC channel for `sharex-ipc` -> NSH UI dispatch.
+pub fn ipc_channel() -> (IpcSender, IpcReceiver) {
+    let shared = Arc::new(Mutex::new(IpcQueue {
+        pending: VecDeque::new(),
+        senders: 1,
+        waker: None,
+    }));
+    (IpcSender(Arc::clone(&shared)), IpcReceiver(shared))
+}
 
 /// Startup CLI state handed from `sharex-nsh/src/main.rs` before the UI boots.
 pub struct CliStartup {
     pub initial_args: Vec<String>,
     pub silent: bool,
-    pub ipc_rx: Option<mpsc::Receiver<Vec<String>>>,
+    pub ipc_rx: Option<IpcReceiver>,
 }
 
 static PENDING_STARTUP: Mutex<Option<CliStartup>> = Mutex::new(None);
@@ -26,6 +106,15 @@ pub fn set_startup(startup: CliStartup) {
     if let Ok(mut slot) = PENDING_STARTUP.lock() {
         *slot = Some(startup);
     }
+}
+
+/// Returns whether the pending launch requested `-silent` without consuming startup state.
+pub(crate) fn peek_silent() -> bool {
+    PENDING_STARTUP
+        .lock()
+        .ok()
+        .and_then(|slot| slot.as_ref().map(|s| s.silent))
+        .unwrap_or(false)
 }
 
 fn take_startup() -> Option<CliStartup> {
@@ -148,59 +237,36 @@ pub(crate) fn dispatch_action(store: AppStore, action: CliAction) {
             store.upload_files_batch(vec![path], sharex_core::settings::TaskSettings::default());
         }
         CliAction::ShowMainWindow => {
-            let w = nsh_core::element::desktop::main_window();
-            w.show();
-            w.focus();
+            store.show_main_window();
         }
     }
 }
 
-/// Installs initial CLI dispatch and the `sharex-ipc` listener poller inside the NSH UI runtime.
+/// Installs initial CLI dispatch and the waker-backed `sharex-ipc` listener inside the NSH UI runtime.
 pub(crate) fn install(store: AppStore) {
     let Some(startup) = take_startup() else {
         return;
     };
 
     if startup.silent {
-        nsh_core::element::desktop::main_window().hide();
+        store.main_window_open.set(false);
     }
 
     let (initial_actions, _) = parse_args(&startup.initial_args);
-    if !initial_actions.is_empty() {
-        spawn(async move {
-            timer(Duration::from_millis(50)).await;
-            for action in initial_actions {
-                dispatch_action(store, action);
-            }
-        });
+    for action in initial_actions {
+        dispatch_action(store, action);
     }
 
     if let Some(rx) = startup.ipc_rx {
         spawn(async move {
-            loop {
-                timer(Duration::from_millis(80)).await;
-                let mut disconnected = false;
-                loop {
-                    match rx.try_recv() {
-                        Ok(args) => {
-                            let (actions, silent) = parse_args(&args);
-                            if actions.is_empty() && !silent {
-                                dispatch_action(store, CliAction::ShowMainWindow);
-                            } else {
-                                for action in actions {
-                                    dispatch_action(store, action);
-                                }
-                            }
-                        }
-                        Err(mpsc::TryRecvError::Empty) => break,
-                        Err(mpsc::TryRecvError::Disconnected) => {
-                            disconnected = true;
-                            break;
-                        }
+            while let Some(args) = rx.recv().await {
+                let (actions, silent) = parse_args(&args);
+                if actions.is_empty() && !silent {
+                    dispatch_action(store, CliAction::ShowMainWindow);
+                } else {
+                    for action in actions {
+                        dispatch_action(store, action);
                     }
-                }
-                if disconnected {
-                    break;
                 }
             }
         });
@@ -281,5 +347,69 @@ mod tests {
                 | sharex_uploaders::custom::CustomUploaderDestinationType::URLShortener,
         );
         assert_eq!(dest_text.as_deref(), Some("images/urls"));
+    }
+
+    #[test]
+    fn ipc_channel_wakes_immediately_and_closes_on_sender_drop() {
+        use std::future::Future;
+        use std::pin::pin;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::task::{Context, Wake};
+
+        struct CountingWaker(AtomicUsize);
+        impl Wake for CountingWaker {
+            fn wake(self: Arc<Self>) {
+                self.0.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+
+        let (tx, rx) = ipc_channel();
+        let wakes = Arc::new(CountingWaker(AtomicUsize::new(0)));
+        let waker = Waker::from(Arc::clone(&wakes));
+        let mut cx = Context::from_waker(&waker);
+
+        let mut fut = pin!(rx.recv());
+        assert!(matches!(fut.as_mut().poll(&mut cx), Poll::Pending));
+        assert_eq!(wakes.0.load(Ordering::SeqCst), 0);
+
+        tx.send(vec!["-RectangleRegion".to_owned()]).unwrap();
+        assert_eq!(wakes.0.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            fut.as_mut().poll(&mut cx),
+            Poll::Ready(Some(vec!["-RectangleRegion".to_owned()]))
+        );
+
+        tx.send(vec!["-PrintScreen".to_owned()]).unwrap();
+        tx.send(vec!["-ImageEditor".to_owned()]).unwrap();
+        let mut f1 = pin!(rx.recv());
+        assert_eq!(
+            f1.as_mut().poll(&mut cx),
+            Poll::Ready(Some(vec!["-PrintScreen".to_owned()]))
+        );
+        let mut f2 = pin!(rx.recv());
+        assert_eq!(
+            f2.as_mut().poll(&mut cx),
+            Poll::Ready(Some(vec!["-ImageEditor".to_owned()]))
+        );
+
+        let mut f3 = pin!(rx.recv());
+        assert!(matches!(f3.as_mut().poll(&mut cx), Poll::Pending));
+        drop(tx);
+        assert_eq!(wakes.0.load(Ordering::SeqCst), 2);
+        assert_eq!(f3.as_mut().poll(&mut cx), Poll::Ready(None));
+    }
+
+    #[test]
+    fn peek_silent_reflects_pending_startup_without_consuming_it() {
+        set_startup(CliStartup {
+            initial_args: vec!["-silent".to_owned()],
+            silent: true,
+            ipc_rx: None,
+        });
+        assert!(peek_silent());
+        assert!(peek_silent(), "peek_silent must not consume startup state");
+        let taken = take_startup().expect("startup state should remain available");
+        assert!(taken.silent);
+        assert!(!peek_silent());
     }
 }

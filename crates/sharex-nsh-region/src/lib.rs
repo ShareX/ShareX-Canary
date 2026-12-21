@@ -278,23 +278,65 @@ impl RegionBackdrop {
 
 struct AnnotState {
     editor: AnnotEditor,
+    editor_options: EditorOptions,
     renderer: Renderer,
     layers: AnnotationLayers,
     effect_textures: EffectTextures,
     active_host: Option<&'static str>,
+    backdrop_loaded: bool,
 }
 
 impl Default for AnnotState {
     fn default() -> Self {
-        let blank = RgbaImage::from_pixel(16, 16, image::Rgba([0, 0, 0, 0]));
-        let editor = AnnotEditor::new(blank, EditorOptions::default());
+        let blank = RgbaImage::from_pixel(1, 1, image::Rgba([0, 0, 0, 0]));
+        let editor_options = EditorOptions::default();
+        let editor = AnnotEditor::new(blank, editor_options.clone());
         Self {
             editor,
+            editor_options,
             renderer: Renderer::default(),
             layers: AnnotationLayers::default(),
             effect_textures: EffectTextures::default(),
             active_host: Some(RECTANGLE_REGION_ITEM_ID),
+            backdrop_loaded: false,
         }
+    }
+}
+
+impl AnnotState {
+    /// Resets annotation state for a fresh overlay open without cloning the full desktop
+    /// backdrop until an annotation tool is actually selected.
+    fn reset_for_open(&mut self, opts: EditorOptions) {
+        let blank = RgbaImage::from_pixel(1, 1, image::Rgba([0, 0, 0, 0]));
+        self.editor = AnnotEditor::new(blank, opts.clone());
+        self.editor_options = opts;
+        self.layers.clear_all();
+        self.effect_textures.clear();
+        self.active_host = Some(RECTANGLE_REGION_ITEM_ID);
+        self.backdrop_loaded = false;
+    }
+
+    /// Hydrates the full desktop backdrop into `AnnotEditor` once when an annotation tool is used.
+    fn ensure_backdrop_loaded(&mut self, backdrop: Option<&RegionBackdrop>) {
+        if self.backdrop_loaded {
+            return;
+        }
+        let tool = self.editor.tool;
+        let base = backdrop
+            .and_then(RegionBackdrop::to_rgba_image)
+            .unwrap_or_else(|| RgbaImage::from_pixel(1280, 800, image::Rgba([0, 0, 0, 0])));
+        self.editor = AnnotEditor::new(base, self.editor_options.clone());
+        self.editor.set_tool(tool);
+        self.layers.clear_all();
+        self.effect_textures.clear();
+        self.backdrop_loaded = true;
+    }
+
+    /// Drops any hydrated full-screen backdrop, cached annotation layers, and effect textures
+    /// immediately when the region overlay closes.
+    fn clear_for_close(&mut self) {
+        let opts = self.editor_options.clone();
+        self.reset_for_open(opts);
     }
 }
 
@@ -645,16 +687,10 @@ pub fn region_overlay_window_with_options(
             }) {
                 virtual_size.set((vw, vh));
             }
-            let base = backdrop
-                .with_untracked(|b| b.as_ref().and_then(RegionBackdrop::to_rgba_image))
-                .unwrap_or_else(|| RgbaImage::from_pixel(1280, 800, image::Rgba([0, 0, 0, 0])));
             annot_store.with(|cell| {
                 let mut guard = cell.borrow_mut();
                 if let Some(st) = guard.as_mut() {
-                    st.editor = AnnotEditor::new(base, opts.editor_options.clone());
-                    st.layers.clear_all();
-                    st.effect_textures.clear();
-                    st.active_host = Some(RECTANGLE_REGION_ITEM_ID);
+                    st.reset_for_open(opts.editor_options.clone());
                 }
             });
             layout_sig.set(region_toolbar_layout(
@@ -673,6 +709,11 @@ pub fn region_overlay_window_with_options(
             annot_ver.update(|v| *v += 1);
         } else if !is_open && init_flag.get_untracked() {
             init_flag.set(false);
+            annot_store.with(|cell| {
+                if let Some(st) = cell.borrow_mut().as_mut() {
+                    st.clear_for_close();
+                }
+            });
         }
     };
 
@@ -702,6 +743,11 @@ pub fn region_overlay_window_with_options(
         popup.set(None);
         regions_sig.set(Vec::new());
         freehand_pts.set(Vec::new());
+        annot_store.with(|cell| {
+            if let Some(st) = cell.borrow_mut().as_mut() {
+                st.clear_for_close();
+            }
+        });
         on_cancel();
     };
 
@@ -714,6 +760,11 @@ pub fn region_overlay_window_with_options(
         hovered_snap.set(None);
         popup.set(None);
         regions_sig.set(Vec::new());
+        annot_store.with(|cell| {
+            if let Some(st) = cell.borrow_mut().as_mut() {
+                st.clear_for_close();
+            }
+        });
         on_confirm(sel);
     };
 
@@ -891,6 +942,9 @@ pub fn region_overlay_window_with_options(
                                                             annot_store.with(|c| {
                                                                 if let Some(st) = c.borrow_mut().as_mut() {
                                                                     st.active_host = None;
+                                                                    backdrop.with_untracked(|b| {
+                                                                        st.ensure_backdrop_loaded(b.as_ref());
+                                                                    });
                                                                     st.editor.set_tool(tool);
                                                                 }
                                                             });
@@ -1264,6 +1318,9 @@ pub fn region_overlay_window_with_options(
                                     let Some(st) = guard.as_mut() else {
                                         return Changes::NONE;
                                     };
+                                    backdrop.with_untracked(|b| {
+                                        st.ensure_backdrop_loaded(b.as_ref());
+                                    });
                                     let res = st.editor.press(ap, mods);
                                     if matches!(res, PressResult::None) {
                                         Changes::SELECTION
@@ -1989,5 +2046,35 @@ mod tests {
         assert!(apply_annot_changes(&mut st, ch_esc));
         assert!(!st.layers.is_split());
         assert_eq!(st.editor.document.annotations.len(), 1);
+    }
+
+    #[test]
+    fn annot_state_hydrates_backdrop_lazily_and_releases_on_close() {
+        let pixels = std::sync::Arc::new(vec![128u8; 640 * 360 * 4]);
+        let bg = RegionBackdrop {
+            image: ImageSrc::rgba(640, 360, vec![128u8; 640 * 360 * 4]),
+            pixel_width: 640,
+            pixel_height: 360,
+            scale: 1.0,
+            snap_rects: Vec::new(),
+            monitors: Vec::new(),
+            raw_rgba: pixels,
+        };
+
+        let mut st = AnnotState::default();
+        st.reset_for_open(EditorOptions::default());
+        assert!(!st.backdrop_loaded);
+        assert_eq!(st.editor.document.image.dimensions(), (1, 1));
+
+        st.editor.set_tool(EditorTool::Arrow);
+        st.ensure_backdrop_loaded(Some(&bg));
+        assert!(st.backdrop_loaded);
+        assert_eq!(st.editor.document.image.dimensions(), (640, 360));
+        assert_eq!(st.editor.tool, EditorTool::Arrow);
+
+        st.clear_for_close();
+        assert!(!st.backdrop_loaded);
+        assert_eq!(st.editor.document.image.dimensions(), (1, 1));
+        assert_eq!(st.active_host, Some(RECTANGLE_REGION_ITEM_ID));
     }
 }

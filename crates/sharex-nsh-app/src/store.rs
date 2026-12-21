@@ -351,7 +351,10 @@ pub struct AppStore {
     pub region_backdrop: Signal<Option<RegionBackdrop>>,
     pub region_options: Signal<RegionOverlayOptions>,
     pub region_select_callback: Stored<RefCell<Option<Box<dyn FnOnce(sharex_capture::PixelRect)>>>>,
-    pub latest_preview: Signal<Option<(ImageSrc, u32, u32)>>,
+    pub main_window_open: Signal<bool>,
+    pub main_window_ref: Stored<RefCell<Option<desktop::WindowRef>>>,
+    pub history_started: Stored<std::cell::Cell<bool>>,
+    pub reclaim_gen: Stored<std::cell::Cell<u64>>,
     pub restart_fx_active: Signal<bool>,
     pub(crate) restart_fx_state: Signal<crate::update_fx::UpdateBeamState>,
     pub(crate) restart_fx_gen: Signal<u64>,
@@ -539,7 +542,10 @@ impl AppStore {
             region_backdrop: signal(None),
             region_options: signal(RegionOverlayOptions::default()),
             region_select_callback: stored(RefCell::new(None)),
-            latest_preview: signal(None),
+            main_window_open: signal(true),
+            main_window_ref: stored(RefCell::new(None)),
+            history_started: stored(std::cell::Cell::new(false)),
+            reclaim_gen: stored(std::cell::Cell::new(0)),
             restart_fx_active: signal(false),
             restart_fx_state: signal(crate::update_fx::UpdateBeamState::default()),
             restart_fx_gen: signal(0),
@@ -1055,11 +1061,7 @@ impl AppStore {
             HotkeyType::ScreenColorPicker => self.open_tool(ActiveTool::ScreenColorPicker),
             HotkeyType::DisableHotkeys => self.toggle_disable_hotkeys_with(&resolved.general()),
             HotkeyType::OpenMainWindow => {
-                if !crate::store_settings::headless() {
-                    let w = desktop::main_window();
-                    w.show();
-                    w.focus();
-                }
+                self.show_main_window();
                 self.status_line.set(tr(m::MainMenuBuilder_ShowShareX).to_owned());
             }
             HotkeyType::OpenScreenshotsFolder => self.open_screenshots_folder_for(&resolved),
@@ -2042,8 +2044,6 @@ impl AppStore {
         }
         let w = img.width();
         let h = img.height();
-        let preview = ImageSrc::rgba(w, h, img.as_raw().clone());
-        self.latest_preview.set(Some((preview.clone(), w, h)));
 
         if flags.contains(AfterCaptureTasks::PinToScreen) {
             crate::flow_quick_actions::pin_image(*self, img.clone());
@@ -2245,8 +2245,18 @@ impl AppStore {
                     upload_cancel: should_upload.then_some(cancel_flag),
                     downloading: false,
                     upload_result: None,
-                    image_preview: Some((preview, w, h)),
+                    image_preview: if path.is_none() {
+                        Some((ImageSrc::rgba(w, h, img.as_raw().clone()), w, h))
+                    } else {
+                        None
+                    },
                 };
+                if path.is_some() {
+                    // Saved captures load on-demand from disk via `ThumbService` and
+                    // `selected_or_latest_image()`, so drop the full in-RAM RGBA copy.
+                    self.latest_captured_image
+                        .with(|cell| *cell.borrow_mut() = None);
+                }
                 self.entries.update(|list| list.insert(0, entry.clone()));
                 if !should_upload {
                     self.record_recent_task_from_entry(&entry);
@@ -2859,6 +2869,9 @@ impl AppStore {
     }
 
     pub fn open_region_capture_with_task(&self, task: TaskSettings) {
+        if self.region_open.get_untracked() {
+            return;
+        }
         // `SHAREX_PROFILE_STARTUP=1 RUST_LOG=info` traces hotkey to first overlay frame.
         sharex_capture::profile::start("region capture: requested");
         self.active_flyout.set(None);
@@ -3000,6 +3013,7 @@ impl AppStore {
         let scale = self
             .region_backdrop
             .with(|b| b.as_ref().map(|bg| bg.scale).unwrap_or(1.0));
+        self.region_backdrop.set(None);
         let rect = sel.to_pixel_rect(scale);
         if let Some(cb) = self.region_select_callback.with(|c| c.borrow_mut().take()) {
             // The overlay starts at the screenshot's top left. Selection consumers
@@ -3008,6 +3022,7 @@ impl AppStore {
                 slot.as_ref().map_or(rect, |shot| rect.offset(shot.origin.0, shot.origin.1))
             });
             self.pending_screenshot.replace(None);
+            self.schedule_memory_reclaim();
             cb(desktop_rect);
             return;
         }
@@ -3023,6 +3038,7 @@ impl AppStore {
         {
             self.pending_screenshot.replace(None);
             self.record_captured_image_with_task(cropped, "Region", task, true);
+            self.schedule_memory_reclaim();
             return;
         }
         if !crate::store_settings::headless()
@@ -3035,6 +3051,7 @@ impl AppStore {
             if let Some(cropped) = capture_service::crop_screenshot(&shot, rect) {
                 self.pending_screenshot.replace(None);
                 self.record_captured_image_with_task(cropped, "Transparent", task, true);
+                self.schedule_memory_reclaim();
                 return;
             }
         }
@@ -3045,6 +3062,7 @@ impl AppStore {
             format!("{}×{} at ({}, {})", rect.width, rect.height, rect.x, rect.y),
             &task,
         );
+        self.schedule_memory_reclaim();
     }
 
     pub fn open_external_url(&self, url: &str) {
@@ -3821,6 +3839,62 @@ impl AppStore {
         });
     }
 
+    /// Starts history work once (deferred on `-silent` launch until the main window opens).
+    pub fn ensure_history_started(&self) {
+        let already = self.history_started.with(|c| c.replace(true));
+        if !already {
+            self.start_history();
+        }
+    }
+
+    /// Stores the live `WindowRef` of `"main"` while mounted.
+    pub fn set_main_window_ref(&self, win: Option<desktop::WindowRef>) {
+        self.main_window_ref.with(|cell| *cell.borrow_mut() = win);
+    }
+
+    /// Opens (if closed after `-silent` or hide-to-tray) and focuses the `"main"` window.
+    pub fn show_main_window(&self) {
+        self.ensure_history_started();
+        self.main_window_open.set(true);
+        if !crate::store_settings::headless() {
+            self.main_window_ref.with(|cell| {
+                if let Some(w) = cell.borrow().as_ref() {
+                    w.show();
+                    w.focus();
+                }
+            });
+        }
+    }
+
+    /// Reclaims unleased decoded image caches and returns freed heap pages to the OS after
+    /// transient capture overlays finish tearing down on the platform thread.
+    pub fn schedule_memory_reclaim(&self) {
+        if crate::store_settings::headless() {
+            return;
+        }
+        let generation = self.reclaim_gen.with(|c| {
+            let next = c.get().wrapping_add(1);
+            c.set(next);
+            next
+        });
+        let store = *self;
+        let run = move || {
+            spawn(async move {
+                timer(Duration::from_millis(200)).await;
+                if store.reclaim_gen.with(|c| c.get()) == generation
+                    && !store.region_open.get_untracked()
+                {
+                    nsh_core::image::budget().clear();
+                }
+            });
+        };
+        if let Some(owner) = self.app_owner {
+            owner.run(run);
+        } else {
+            run();
+        }
+    }
+
     /// Starts history work after the root is mounted. Image workers are started lazily by the first visible request.
     pub fn start_history(&self) {
         let store = *self;
@@ -3837,6 +3911,7 @@ impl AppStore {
     }
 
     pub fn show_history_workspace(&self, images: bool) {
+        self.ensure_history_started();
         self.task_filter.set(if images {
             TaskFilter::Images
         } else {
@@ -3855,9 +3930,7 @@ impl AppStore {
         self.open_view(MainView::Tasks);
         self.refresh_history();
         if self.history_db_enabled && !crate::store_settings::headless() {
-            let window = desktop::main_window();
-            window.show();
-            window.focus();
+            self.show_main_window();
         }
     }
 
@@ -4528,7 +4601,7 @@ impl AppStore {
     /// Switches the main workspace to the inline About panel and kicks off a non-blocking
     /// background update check when permitted.
     pub fn open_about(&self) {
-        crate::desktop_integration::show_main_window();
+        self.show_main_window();
         self.open_view(MainView::About);
         let disabled = if crate::store_settings::headless() {
             false
@@ -4864,7 +4937,7 @@ impl AppStore {
         crate::update_fx::dismiss_restart_sweep(*self);
         self.update_status
             .set(tr(m::AboutWindow_UpdateInstallFailed).to_owned());
-        crate::desktop_integration::show_main_window();
+        self.show_main_window();
         self.open_view(MainView::About);
         self.update_ui_state.set(UpdateUiState::ApplyFailed);
     }
