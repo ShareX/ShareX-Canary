@@ -113,13 +113,18 @@ pub fn wait_until_complete(mut size: impl FnMut() -> Option<u64>, mut sleep: imp
             Some(current) => {
                 if current > 0 && previous == Some(current) {
                     stable += 1;
+                } else {
+                    stable = 0;
                 }
                 previous = Some(current);
                 if stable >= 4 {
                     return true;
                 }
             }
-            None => previous = None,
+            None => {
+                previous = None;
+                stable = 0;
+            }
         }
         if elapsed >= Duration::from_millis(5000) {
             return false;
@@ -183,6 +188,31 @@ mod tests {
         // Empty or always locked: never.
         assert!(!wait_until_complete(|| Some(0), |_| {}));
         assert!(!wait_until_complete(|| None, |_| {}));
+    }
+
+    #[test]
+    fn a_size_change_restarts_the_stability_count() {
+        // Four readings at 10, then the file grows: only two readings at 20
+        // before it keeps changing, so it never settles.
+        let sizes = [10, 10, 10, 10, 20, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170];
+        let mut i = 0;
+        assert!(!wait_until_complete(
+            || {
+                i += 1;
+                Some(sizes[(i - 1).min(sizes.len() - 1)])
+            },
+            |_| {}
+        ));
+        // A lock in between also restarts the count.
+        let sizes = [Some(10), Some(10), Some(10), Some(10), None, Some(10), Some(10), Some(20), Some(30), Some(40), Some(50), Some(60), Some(70), Some(80), Some(90), Some(100), Some(110), Some(120), Some(130), Some(140), Some(150)];
+        let mut i = 0;
+        assert!(!wait_until_complete(
+            || {
+                i += 1;
+                sizes[(i - 1).min(sizes.len() - 1)]
+            },
+            |_| {}
+        ));
     }
 
     #[test]
