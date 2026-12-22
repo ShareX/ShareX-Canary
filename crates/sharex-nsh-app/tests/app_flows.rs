@@ -248,7 +248,13 @@ fn tools_page_uses_translated_tool_names_and_real_inputs() {
 }
 
 fn open_task_settings(app: &mut Headless) {
-    app.press("role:button[Task settings...]").unwrap();
+    use sharex_l10n::{main as m, tr};
+
+    open_app_settings(app);
+    app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_DefaultTaskSettings)))
+        .unwrap();
+    app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_Application)))
+        .unwrap();
     app.wait_for("After capture tasks").unwrap();
 }
 
@@ -1568,8 +1574,8 @@ fn region_and_select_region_flow() {
 
     let mut app = start_wide();
 
-    // Open Task settings -> Capture -> Preconfigured region -> SelectRegion button.
-    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_TaskSettings))).unwrap();
+    // Open Default task settings -> Capture -> Preconfigured region -> SelectRegion button.
+    open_task_settings(&mut app);
     app.press(&format!("role:button[{}] >> nth=1", tr(m::TaskSettingsWindow_Capture))).unwrap();
     app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_SelectRegionWithEllipsis))).unwrap();
     app.wait_for(tr(sc::RegionCaptureWindow_RectangleRegion)).unwrap();
@@ -1628,8 +1634,8 @@ fn screen_recording_and_deferred_controls_flow() {
     app.wait_for(tr(m::QuickTaskMenuEditorWindow_Add)).unwrap();
     app.press(&format!("role:button[{}]", tr(m::QuickTaskMenuEditorWindow_Close))).unwrap();
 
-    // 3. Task settings -> Screen recorder -> FFmpeg preset shows Faster_presets_hint when faster than fast.
-    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_TaskSettings))).unwrap();
+    // 3. Default task settings -> Screen recorder -> FFmpeg preset shows Faster_presets_hint when faster than fast.
+    open_task_settings(&mut app);
     app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_ScreenRecorder))).unwrap();
     let native = tr(m::TaskSettingsWindow_NativeRecorderEnabled);
     if app.shows(tr(m::TaskSettingsWindow_FFmpegRecorderOnly)) {
@@ -1653,8 +1659,8 @@ fn task_settings_customize_toolbar_modals() {
     use sharex_l10n::{image_editor as ie, main as m, tr};
     let mut app = start_wide();
 
-    // Task settings -> Region capture -> Customize toolbar... opens the toolbar customization modal.
-    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_TaskSettings))).unwrap();
+    // Default task settings -> Region capture -> Customize toolbar... opens the toolbar customization modal.
+    open_task_settings(&mut app);
     app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_RegionCapture))).unwrap();
     app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_CustomizeToolbarWithEllipsis))).unwrap();
     app.wait_for(tr(ie::ToolbarCustomizationDialogView_OK)).unwrap();
