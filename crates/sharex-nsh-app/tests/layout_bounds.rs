@@ -74,7 +74,21 @@ fn amazon_s3_storage_class_chips_stay_inside_right_pane_at_960x620() {
 #[test]
 fn task_and_app_settings_keep_widgets_inside_960x620_viewport() {
     let mut app = start_at(960.0, 620.0);
-    app.press("role:button[Task settings...]").unwrap();
+    // Task settings live inside Application settings since the settings restructure:
+    // open it, collapse Application so task-only tabs are unambiguous, then pick General.
+    app.press("role:button[Application settings...]").unwrap();
+    app.wait_for(tr(m::ApplicationSettingsWindow_Application))
+        .unwrap();
+    app.press(&format!(
+        "role:button[{}]",
+        tr(m::ApplicationSettingsWindow_Application)
+    ))
+    .unwrap();
+    app.press(&format!(
+        "role:button[{}]",
+        tr(m::TaskSettingsWindow_General)
+    ))
+    .unwrap();
     app.wait_for(tr(m::TaskSettingsWindow_Advanced)).unwrap();
 
     for node in app.screen().layout_nodes() {

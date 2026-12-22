@@ -12,7 +12,21 @@ fn start(height: f32) -> Headless {
     config.environment.os = nsh_core::platform::Os::Linux;
     let mut app = Headless::start(config).unwrap();
     app.wait_for("ShareX Canary").unwrap();
-    app.press("role:button[Task settings...]").unwrap();
+    // Task settings live inside Application settings since the settings restructure:
+    // open it, collapse Application so task-only tabs are unambiguous, then pick General.
+    app.press("role:button[Application settings...]").unwrap();
+    app.wait_for(tr(m::ApplicationSettingsWindow_Application))
+        .unwrap();
+    app.press(&format!(
+        "role:button[{}]",
+        tr(m::ApplicationSettingsWindow_Application)
+    ))
+    .unwrap();
+    app.press(&format!(
+        "role:button[{}]",
+        tr(m::TaskSettingsWindow_General)
+    ))
+    .unwrap();
     app.wait_for("After capture tasks").unwrap();
     app
 }
