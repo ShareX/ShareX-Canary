@@ -9,10 +9,10 @@
 | Area | ShareX-Canary (`ShareX/ShareX-Canary`) | ShareX-GPUI (`ShareX/ShareX-GPUI`) |
 |---|---|---|
 | **Role** | Bleeding-edge testbed for trying new architecture and UX ideas | GPUI release line |
-| **Primary Branch & Version** | `develop`, `v0.5.0` | `rust`, `v0.4.1` |
+| **Primary Branch & Version** | `develop`, `v0.5.1` | `rust`, `v0.4.1` |
 | **UI Engine** | Native Shell (`ShareX/nsh`), pure-Rust (no JS VM), GTK4/native controls + WGSL shaders | `gpui-kit` `1.0.0` + `gpui-fast` custom-drawn UI |
 | **UI Crates** | 7 `sharex-nsh-*` crates (GPUI crates removed in PR #2033; `sharex-nsh-video-editor` added) | 7 GPUI crates (`sharex-ui`, `sharex-region`, `sharex-editor`, `sharex-history-ui`, `sharex-photo-editor-ui`, `sharex-app`, `sharex-panic`) |
-| **App Identity & Icon** | Dedicated ShareX Rust NSH icon (PR #2035), `sharex-canary` data dir | Standard ShareX GPUI icon and data dir |
+| **App Identity & Icon** | Dedicated ShareX Rust NSH icon (PR #2035), `sharex-canary` data dir, and side-by-side `ShareX Canary` Windows installer (`AppId`, folder, shortcuts, and mutex) | Standard ShareX GPUI icon, data dir, and `ShareX` Windows installer |
 | **Update Experience** | Inline About panel + GPU restart FX + Chrome-style silent background A/B staging with 1-click restart (PR #2036, shipped) | Shares `sharex-updater` slots and manifests underneath while prompting Yes/No before downloading |
 | **History Workspace** | Unified workspace combining Main, History, and Image History with SQLite WAL paging (PR #2037, shipped) | Separate Main, History, and Image History windows |
 | **Destination Settings** | Catalog-first, multi-instance 3-tab workspace with built-in ShareX import (PR #2038, shipped) | Classic provider-list destination settings |
@@ -27,6 +27,9 @@
 - **Dedicated Canary App Icon** ([PR #2035](https://github.com/ShareX/ShareX-Canary/pull/2035), `1876b2200`):
   - *What changed:* Updated the system tray, bundled assets, and About dialog to use the dedicated ShareX Rust NSH icon.
   - *How it feels:* Easy to tell Canary and `ShareX-GPUI` apart at a glance when running both side by side.
+- **Side-by-Side `ShareX Canary` Windows Installer** (`packaging/windows/ShareX-setup.iss`, `crates/sharex-ipc/src/sys/windows.rs`):
+  - *What changed:* Gives the Windows Inno Setup installer its own `ShareX Canary` display name, install folder (`Program Files\ShareX Canary` / `%LOCALAPPDATA%\Programs\ShareX Canary`), shortcuts, context menu subkeys, dedicated `AppId` GUID, and Canary-only app mutex (`APP_MUTEX_NAME`), while keeping release asset filenames (`ShareX-<version>-windows-<arch>-setup.exe`), making browser extension registration opt-in, and stopping only `{app}\sharex.exe` on uninstall.
+  - *How it feels:* Installing, updating, or uninstalling ShareX Canary on Windows leaves an existing ShareX installation untouched.
 - **GPU Restart Transition FX** (`743eb9f0b`, `e5a7282ca`):
   - *What changed:* Added an animated Optical Aperture & Prism Shutter transition powered by a native GPU WGSL shader when restarting for an update, with a preview button in Settings.
   - *How it feels:* Gives update restarts a smooth, deliberate visual handoff instead of an abrupt window close and relaunch.
