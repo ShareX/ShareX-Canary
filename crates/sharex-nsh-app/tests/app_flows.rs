@@ -71,9 +71,43 @@ fn about_window_shows_restart_to_update_when_staged_and_triggers_sweep() {
     app.wait_for("id:about-panel").unwrap();
     let restart_label = tr(m::AboutWindow_RestartToUpdate);
     app.wait_for(restart_label).unwrap();
-    app.press(&format!("role:button[{restart_label}]")).unwrap();
+    app.press(&format!("id:about-panel >> role:button[{restart_label}]")).unwrap();
     app.wait_for("id:update-beam-overlay").unwrap();
     app.wait_for("id:about-panel").unwrap();
+}
+
+#[test]
+fn header_bar_shows_chrome_style_restart_to_update_pill_without_opening_about() {
+    use nsh_core::geometry::{Points, Size};
+    use sharex_l10n::{main as m, tr};
+
+    sharex_nsh_app::set_headless_for_tests(true);
+    let mut config = EngineConfig::new(
+        Root::of::<sharex_nsh_app::AppWithStagedUpdateForTests>()
+            .capabilities(sharex_nsh_app::app_capabilities()),
+    );
+    config.viewport = Size::new(Points(960.0), Points(620.0));
+    config.environment.os = nsh_core::platform::Os::Linux;
+    let mut app = Headless::start(config).unwrap();
+    app.wait_for("ShareX Canary").unwrap();
+
+    // Without opening About, the Chrome-style pill is immediately visible in the header bar
+    // and stays within the 960x620 viewport.
+    app.wait_for("id:header-update-btn").unwrap();
+    app.wait_for(tr(m::AboutWindow_RestartToUpdate)).unwrap();
+    let bounds = app
+        .screen()
+        .layout("id:header-update-btn")
+        .unwrap()
+        .expect("header update pill should have layout")
+        .bounds;
+    assert!(
+        bounds.origin.x.0 >= 0.0 && bounds.origin.x.0 + bounds.size.width.0 <= 960.0 + 1.0,
+        "header update pill overflowed viewport: {bounds:?}"
+    );
+
+    app.press("id:header-update-btn").unwrap();
+    app.wait_for("id:update-beam-overlay").unwrap();
 }
 
 #[test]
