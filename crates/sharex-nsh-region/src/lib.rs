@@ -1674,7 +1674,7 @@ pub fn region_overlay_window_with_options(
                                     && lcy <= vh
                                 {
                                     painter = painter
-                                        .fill_color(hsla(0.0, 0.0, 1.0, 0.32))
+                                        .fill_color(screen_crosshair_color(accent))
                                         .fill_rect(lcx, 0.0, 1.0, vh)
                                         .fill_rect(0.0, lcy, vw, 1.0);
                                 }
@@ -1690,6 +1690,13 @@ pub fn region_overlay_window_with_options(
             container
         },
     )
+}
+
+const SCREEN_CROSSHAIR_ALPHA: f32 = 0.85;
+
+/// Screen-wide crosshair line color derived from the active theme accent color.
+pub fn screen_crosshair_color(accent: Hsla) -> Hsla {
+    hsla(accent.h, accent.s, accent.l, (accent.a * SCREEN_CROSSHAIR_ALPHA).clamp(0.0, 1.0))
 }
 
 /// Backward-compatible Region overlay helper using default options.
@@ -2121,5 +2128,28 @@ mod tests {
         assert!(!st.backdrop_loaded);
         assert_eq!(st.editor.document.image.dimensions(), (1, 1));
         assert_eq!(st.active_host, Some(RECTANGLE_REGION_ITEM_ID));
+    }
+
+    #[test]
+    fn screen_crosshair_color_matches_theme_accent() {
+        use sharex_nsh_ui::Rgba8Ext;
+        use sharex_theme::{Palette, Rgba8, ThemeKind};
+
+        let default_accent = Palette::dark().accent.to_hsla();
+        let default_line = screen_crosshair_color(default_accent);
+        assert!((default_line.h - default_accent.h).abs() < 1e-5);
+        assert!((default_line.s - default_accent.s).abs() < 1e-5);
+        assert!((default_line.l - default_accent.l).abs() < 1e-5);
+        assert!((default_line.a - SCREEN_CROSSHAIR_ALPHA).abs() < 1e-5);
+
+        let custom_accent = Palette::with_kind_and_accent(ThemeKind::Dark, Rgba8::rgb(0x007D41))
+            .accent
+            .to_hsla();
+        let custom_line = screen_crosshair_color(custom_accent);
+        assert!((custom_line.h - custom_accent.h).abs() < 1e-5);
+        assert!((custom_line.s - custom_accent.s).abs() < 1e-5);
+        assert!((custom_line.l - custom_accent.l).abs() < 1e-5);
+        assert!((custom_line.a - SCREEN_CROSSHAIR_ALPHA).abs() < 1e-5);
+        assert!((custom_line.h - default_line.h).abs() > 0.05);
     }
 }
