@@ -128,6 +128,7 @@ main:
   ApplicationSettingsWindow_CustomUploadersConfigPath: "Aangepast pad voor uploaderconfiguratie"
   ApplicationSettingsWindow_CustomizeTheTextCopiedFromCompletedUploads: "Pas de tekst aan die van voltooide uploads wordt gekopieerd."
   ApplicationSettingsWindow_Dark: "Donker"
+  ApplicationSettingsWindow_DefaultTaskSettings: "Standaard taakinstellingen"
   ApplicationSettingsWindow_DefaultClipboardCopyImageFillBackground: "Afbeeldingsachtergrond vullen bij kopiëren"
   ApplicationSettingsWindow_DefaultPrinterOverrideLabel: "Standaardprinter overschrijven:"
   ApplicationSettingsWindow_Description: "Beschrijving"

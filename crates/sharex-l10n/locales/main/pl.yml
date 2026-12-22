@@ -128,6 +128,7 @@ main:
   ApplicationSettingsWindow_CustomUploadersConfigPath: "Niestandardowa ścieżka konfiguracji usług przesyłania"
   ApplicationSettingsWindow_CustomizeTheTextCopiedFromCompletedUploads: "Dostosuj tekst kopiowany po zakończeniu przesyłania."
   ApplicationSettingsWindow_Dark: "Ciemny"
+  ApplicationSettingsWindow_DefaultTaskSettings: "Domyślne ustawienia zadań"
   ApplicationSettingsWindow_DefaultClipboardCopyImageFillBackground: "Wypełnij tło obrazu podczas kopiowania"
   ApplicationSettingsWindow_DefaultPrinterOverrideLabel: "Zastąpienie domyślnej drukarki:"
   ApplicationSettingsWindow_Description: "Opis"

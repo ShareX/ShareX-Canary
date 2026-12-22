@@ -128,6 +128,7 @@ main:
   ApplicationSettingsWindow_CustomUploadersConfigPath: "사용자 지정 업로더 구성 경로"
   ApplicationSettingsWindow_CustomizeTheTextCopiedFromCompletedUploads: "완료된 업로드에서 복사되는 텍스트를 사용자 지정합니다."
   ApplicationSettingsWindow_Dark: "어둡게"
+  ApplicationSettingsWindow_DefaultTaskSettings: "기본 작업 설정"
   ApplicationSettingsWindow_DefaultClipboardCopyImageFillBackground: "복사할 때 이미지 배경 채우기"
   ApplicationSettingsWindow_DefaultPrinterOverrideLabel: "기본 프린터 재정의:"
   ApplicationSettingsWindow_Description: "설명"

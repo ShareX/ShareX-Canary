@@ -128,6 +128,7 @@ main:
   ApplicationSettingsWindow_CustomUploadersConfigPath: "Custom uploaders configuration path"
   ApplicationSettingsWindow_CustomizeTheTextCopiedFromCompletedUploads: "Customize the text copied from completed uploads."
   ApplicationSettingsWindow_Dark: "Dark"
+  ApplicationSettingsWindow_DefaultTaskSettings: "Default task settings"
   ApplicationSettingsWindow_DefaultClipboardCopyImageFillBackground: "Fill the image background when copying"
   ApplicationSettingsWindow_DefaultPrinterOverrideLabel: "Default printer override:"
   ApplicationSettingsWindow_Description: "Description"

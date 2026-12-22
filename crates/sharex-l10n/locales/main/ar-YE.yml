@@ -128,6 +128,7 @@ main:
   ApplicationSettingsWindow_CustomUploadersConfigPath: "مسار مخصص لإعدادات خدمات الرفع"
   ApplicationSettingsWindow_CustomizeTheTextCopiedFromCompletedUploads: "خصّص النص المنسوخ من عمليات الرفع المكتملة."
   ApplicationSettingsWindow_Dark: "داكن"
+  ApplicationSettingsWindow_DefaultTaskSettings: "إعدادات المهام الافتراضية"
   ApplicationSettingsWindow_DefaultClipboardCopyImageFillBackground: "ملء خلفية الصورة عند النسخ"
   ApplicationSettingsWindow_DefaultPrinterOverrideLabel: "تخصيص الطابعة الافتراضية:"
   ApplicationSettingsWindow_Description: "الوصف"

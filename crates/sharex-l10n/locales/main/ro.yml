@@ -128,6 +128,7 @@ main:
   ApplicationSettingsWindow_CustomUploadersConfigPath: "Cale personalizată pentru configurația serviciilor de încărcare"
   ApplicationSettingsWindow_CustomizeTheTextCopiedFromCompletedUploads: "Personalizează textul copiat din încărcările finalizate."
   ApplicationSettingsWindow_Dark: "Întunecat"
+  ApplicationSettingsWindow_DefaultTaskSettings: "Setări implicite de sarcini"
   ApplicationSettingsWindow_DefaultClipboardCopyImageFillBackground: "Umple fundalul imaginii la copiere"
   ApplicationSettingsWindow_DefaultPrinterOverrideLabel: "Suprascriere imprimantă implicită:"
   ApplicationSettingsWindow_Description: "Descriere"

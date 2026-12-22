@@ -128,6 +128,7 @@ main:
   ApplicationSettingsWindow_CustomUploadersConfigPath: "Ruta personalizada de configuración de cargadores"
   ApplicationSettingsWindow_CustomizeTheTextCopiedFromCompletedUploads: "Personaliza el texto copiado de las subidas completadas."
   ApplicationSettingsWindow_Dark: "Oscuro"
+  ApplicationSettingsWindow_DefaultTaskSettings: "Configuración de tareas predeterminada"
   ApplicationSettingsWindow_DefaultClipboardCopyImageFillBackground: "Rellenar el fondo de la imagen al copiar"
   ApplicationSettingsWindow_DefaultPrinterOverrideLabel: "Anulación de impresora predeterminada:"
   ApplicationSettingsWindow_Description: "Descripción"

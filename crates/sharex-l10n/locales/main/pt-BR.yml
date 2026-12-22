@@ -128,6 +128,7 @@ main:
   ApplicationSettingsWindow_CustomUploadersConfigPath: "Caminho personalizado da configuração dos serviços de envio"
   ApplicationSettingsWindow_CustomizeTheTextCopiedFromCompletedUploads: "Personalize o texto copiado dos envios concluídos."
   ApplicationSettingsWindow_Dark: "Escuro"
+  ApplicationSettingsWindow_DefaultTaskSettings: "Configurações padrão de tarefas"
   ApplicationSettingsWindow_DefaultClipboardCopyImageFillBackground: "Preencher o fundo da imagem ao copiar"
   ApplicationSettingsWindow_DefaultPrinterOverrideLabel: "Substituição da impressora padrão:"
   ApplicationSettingsWindow_Description: "Descrição"

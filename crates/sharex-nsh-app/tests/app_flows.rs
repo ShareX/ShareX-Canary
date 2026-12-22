@@ -484,6 +484,24 @@ fn application_settings_pages_show_localized_rows_not_two_switches() {
 }
 
 #[test]
+fn application_settings_shows_default_task_settings_and_shares_search() {
+    use sharex_l10n::{main as m, tr};
+
+    let mut app = start_wide();
+    open_app_settings(&mut app);
+
+    // Default task settings group sits in Application settings and opens its controls.
+    app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_DefaultTaskSettings)))
+        .unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_AfterCaptureTasks)).unwrap();
+
+    // Shared search box filters Default task settings pages and shows matching controls.
+    app.type_text(sharex_nsh_ui::settings_search_placeholder(), "magnifier")
+        .unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_ShowMagnifierNearCursor)).unwrap();
+}
+
+#[test]
 fn application_settings_rows_hide_and_show_with_their_switches() {
     use sharex_l10n::{main as m, tr};
 

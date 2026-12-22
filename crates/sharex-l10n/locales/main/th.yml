@@ -128,6 +128,7 @@ main:
   ApplicationSettingsWindow_CustomUploadersConfigPath: "เส้นทางการกำหนดค่าตัวอัปโหลดกำหนดเอง"
   ApplicationSettingsWindow_CustomizeTheTextCopiedFromCompletedUploads: "ปรับแต่งข้อความที่คัดลอกจากการอัปโหลดที่เสร็จสมบูรณ์"
   ApplicationSettingsWindow_Dark: "มืด"
+  ApplicationSettingsWindow_DefaultTaskSettings: "การตั้งค่างานเริ่มต้น"
   ApplicationSettingsWindow_DefaultClipboardCopyImageFillBackground: "เติมพื้นหลังรูปภาพเมื่อคัดลอก"
   ApplicationSettingsWindow_DefaultPrinterOverrideLabel: "ค่าเริ่มต้น เครื่องพิมพ์ เขียนทับ:"
   ApplicationSettingsWindow_Description: "คำอธิบาย"

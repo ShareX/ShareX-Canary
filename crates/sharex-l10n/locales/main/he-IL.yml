@@ -128,6 +128,7 @@ main:
   ApplicationSettingsWindow_CustomUploadersConfigPath: "נתיב מותאם אישית לתצורת שירותי העלאה"
   ApplicationSettingsWindow_CustomizeTheTextCopiedFromCompletedUploads: "התאמת הטקסט המועתק מהעלאות שהושלמו."
   ApplicationSettingsWindow_Dark: "כהה"
+  ApplicationSettingsWindow_DefaultTaskSettings: "הגדרות משימה ברירת מחדל"
   ApplicationSettingsWindow_DefaultClipboardCopyImageFillBackground: "מלא את רקע התמונה בעת העתקה"
   ApplicationSettingsWindow_DefaultPrinterOverrideLabel: "דריסת ברירת המחדל של מדפסת:"
   ApplicationSettingsWindow_Description: "תיאור"

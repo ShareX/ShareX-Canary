@@ -128,6 +128,7 @@ main:
   ApplicationSettingsWindow_CustomUploadersConfigPath: "Đường dẫn cấu hình dịch vụ tải lên tùy chỉnh"
   ApplicationSettingsWindow_CustomizeTheTextCopiedFromCompletedUploads: "Tùy chỉnh văn bản được sao chép từ các lượt tải lên đã hoàn tất."
   ApplicationSettingsWindow_Dark: "Tối"
+  ApplicationSettingsWindow_DefaultTaskSettings: "Cài đặt tác vụ mặc định"
   ApplicationSettingsWindow_DefaultClipboardCopyImageFillBackground: "Tô nền hình ảnh khi sao chép"
   ApplicationSettingsWindow_DefaultPrinterOverrideLabel: "Ghi đè máy in mặc định:"
   ApplicationSettingsWindow_Description: "Mô tả"

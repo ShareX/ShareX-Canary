@@ -128,6 +128,7 @@ main:
   ApplicationSettingsWindow_CustomUploadersConfigPath: "Feltöltőkonfiguráció egyéni elérési útja"
   ApplicationSettingsWindow_CustomizeTheTextCopiedFromCompletedUploads: "A befejezett feltöltésekből másolt szöveg testreszabása."
   ApplicationSettingsWindow_Dark: "Sötét"
+  ApplicationSettingsWindow_DefaultTaskSettings: "Alapértelmezett feladatbeállítások"
   ApplicationSettingsWindow_DefaultClipboardCopyImageFillBackground: "Kép hátterének kitöltése másoláskor"
   ApplicationSettingsWindow_DefaultPrinterOverrideLabel: "Alapértelmezett nyomtató felülbírálása:"
   ApplicationSettingsWindow_Description: "Leírás"
