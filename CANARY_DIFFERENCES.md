@@ -2,16 +2,16 @@
 
 `ShareX-Canary` is our friendly bleeding-edge testbed for trying out new ShareX architecture and UX ideas, starting with Native Shell (NSH). It runs alongside `ShareX-GPUI` (on the `rust` branch), which is the GPUI release line where proven changes ship to users.
 
-**Last updated:** 2026-12-20
+**Last updated:** 2026-12-22
 
 ## At a Glance
 
 | Area | ShareX-Canary (`ShareX/ShareX-Canary`) | ShareX-GPUI (`ShareX/ShareX-GPUI`) |
 |---|---|---|
 | **Role** | Bleeding-edge testbed for trying new architecture and UX ideas | GPUI release line |
-| **Primary Branch & Version** | `develop`, `v0.4.0` | `rust`, `v0.4.1` |
+| **Primary Branch & Version** | `develop`, `v0.5.0` | `rust`, `v0.4.1` |
 | **UI Engine** | Native Shell (`ShareX/nsh`), pure-Rust (no JS VM), GTK4/native controls + WGSL shaders | `gpui-kit` `1.0.0` + `gpui-fast` custom-drawn UI |
-| **UI Crates** | 6 `sharex-nsh-*` crates (GPUI crates removed in PR #2033) | 7 GPUI crates (`sharex-ui`, `sharex-region`, `sharex-editor`, `sharex-history-ui`, `sharex-photo-editor-ui`, `sharex-app`, `sharex-panic`) |
+| **UI Crates** | 7 `sharex-nsh-*` crates (GPUI crates removed in PR #2033; `sharex-nsh-video-editor` added) | 7 GPUI crates (`sharex-ui`, `sharex-region`, `sharex-editor`, `sharex-history-ui`, `sharex-photo-editor-ui`, `sharex-app`, `sharex-panic`) |
 | **App Identity & Icon** | Dedicated ShareX Rust NSH icon (PR #2035), `sharex-canary` data dir | Standard ShareX GPUI icon and data dir |
 | **Update Experience** | Inline About panel + GPU restart FX + Chrome-style silent background A/B staging with 1-click restart (PR #2036, shipped) | Shares `sharex-updater` slots and manifests underneath while prompting Yes/No before downloading |
 | **History Workspace** | Unified workspace combining Main, History, and Image History with SQLite WAL paging (PR #2037, shipped) | Separate Main, History, and Image History windows |
@@ -43,6 +43,15 @@
 - **Parity Benchmarking Harness** (`benchmarking/parity` workspace member):
   - *What changed:* Added a dedicated workspace crate for benchmarking NSH runtime and UI parity alongside GPUI.
   - *How it feels:* Keeps performance checks repeatable as new Canary features land.
+- **High-Performance GPU Image Editor (`SCIP001`)** (`crates/sharex-nsh-editor/`, `crates/sharex-imaging/`, `docs/proposals/SCIP001-high-performance-nsh-image-editor.md`):
+  - *What changed:* Replaced the zoom-scaled monolithic canvas with a viewport-locked `nsh-gpu` (`wgpu`) renderer (`camera.rs`, `gpu_state.rs`, `gpu_viewport.rs`) using 4096 px base tiling, direct premultiplied `below`/`active`/`above` layer textures, WGSL live effects and panel previews, a synchronous `overlay_ver` live vector overlay (`viewport_overlay.rs`) that fixes Freehand visibility during drag, and off-UI-thread Copy/Save/Open with fast no-filter PNG export (`sharex-imaging::save_image_fast`).
+  - *How it feels:* Smooth pan, zoom, and live Freehand strokes at high DPI without blocking the UI thread on 4K/8K exports or spiking memory at high zoom.
+- **Pure-Rust Multi-Clip Video Editor** (`crates/sharex-nsh-video-editor/`, wired into `Tools -> Video trimmer`):
+  - *What changed:* Replaced the single-range Video Trimmer dialog with a full pure-Rust timeline video editor supporting multi-clip open/drop/add, split/join/trim/reorder, frame stepping, keyboard shortcuts, undo/redo, PNG frame export, quality-selectable FFmpeg export, and full 29-language localization.
+  - *How it feels:* Quick clip cutting, joining, and frame extraction right inside Canary without leaving ShareX.
+- **Floating Overlay Screen Recording & Capture/UI Polish** (`crates/sharex-nsh-app/`, `crates/sharex-capture/`, `crates/sharex-record/`):
+  - *What changed:* Added click-through `WindowKind::Overlay` floating setup/record bars and dashed region borders, abortable FFmpeg segment concatenation, stalled `parec` audio stream cleanup, Wayland monitor output name adoption for Hyprland window capture, a Clear View confirmation dialog that preserves history and files, and capture/upload flow window polish.
+  - *How it feels:* Recording controls float cleanly near the capture region without stealing clicks from the recorded area, and clearing the current task view no longer risks wiping history.
 
 ### In Review (Open PRs)
 
