@@ -1353,7 +1353,7 @@ pub(crate) fn app_settings_view(store: AppStore) -> impl IntoElement {
     let doc = signal(serde_json::to_value(&config).unwrap_or(Value::Null));
     let current = signal(SettingsSelection::App(0));
     let app_expanded = signal(true);
-    let task_expanded = signal(false);
+    let task_expanded = signal(true);
     let search_query = signal(String::new());
     let reload = signal(0u64);
     let p = Ctx { t, store, doc, updates: !config.disable_update_check(), reload, current };

@@ -251,9 +251,10 @@ fn open_task_settings(app: &mut Headless) {
     use sharex_l10n::{main as m, tr};
 
     open_app_settings(app);
-    app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_DefaultTaskSettings)))
-        .unwrap();
+    // Collapse Application so task-only tabs like General/Upload/Advanced are unambiguous.
     app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_Application)))
+        .unwrap();
+    app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_General)))
         .unwrap();
     app.wait_for("After capture tasks").unwrap();
 }
@@ -405,11 +406,17 @@ fn open_app_settings(app: &mut Headless) {
     app.wait_for(tr(m::ApplicationSettingsWindow_Application)).unwrap();
 }
 
-/// A page's tab. Some titles are also nav buttons, which come first.
+/// A page's tab. Some titles are also main-sidebar buttons, which come first.
 fn press_app_tab(app: &mut Headless, title: sharex_l10n::Key) {
-    let title = sharex_l10n::tr(title);
-    if app.press(&format!("role:button[{title}] >> nth=1")).is_err() {
-        app.press(&format!("role:button[{title}]")).unwrap();
+    use sharex_l10n::{main as m, tr};
+    let label = tr(title);
+    let in_main_sidebar = label == tr(m::MainMenuBuilder_Capture)
+        || label == tr(m::MainMenuBuilder_Upload)
+        || label == tr(m::MainMenuBuilder_Tools);
+    if in_main_sidebar {
+        app.press(&format!("role:button[{label}] >> nth=1")).unwrap();
+    } else {
+        app.press(&format!("role:button[{label}] >> nth=0")).unwrap();
     }
 }
 
@@ -496,10 +503,9 @@ fn application_settings_shows_default_task_settings_and_shares_search() {
     let mut app = start_wide();
     open_app_settings(&mut app);
 
-    // Default task settings group sits in Application settings and opens its controls.
-    app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_DefaultTaskSettings)))
-        .unwrap();
-    app.wait_for(tr(m::TaskSettingsWindow_AfterCaptureTasks)).unwrap();
+    // Default task settings group is expanded by default right under Application.
+    app.wait_for(tr(m::ApplicationSettingsWindow_DefaultTaskSettings)).unwrap();
+    app.wait_for(tr(m::TaskSettingsWindow_RegionCapture)).unwrap();
 
     // Shared search box filters Default task settings pages and shows matching controls.
     app.type_text(sharex_nsh_ui::settings_search_placeholder(), "magnifier")
@@ -874,7 +880,7 @@ fn task_settings_screen_recorder_and_ffmpeg_options_tabs() {
     app.press(&format!("role:button[{}]", tr(sc::FFmpegOptionsWindow_Audio))).unwrap();
     app.wait_for(tr(sc::FFmpegOptionsWindow_Animated_formats_no_audio)).unwrap();
 
-    press_app_tab(&mut app, sc::FFmpegOptionsWindow_Advanced);
+    app.press(&format!("role:button[{}] >> nth=1", tr(sc::FFmpegOptionsWindow_Advanced))).unwrap();
     app.wait_for(tr(sc::FFmpegOptionsWindow_Use_custom_commands)).unwrap();
     app.wait_for(tr(sc::FFmpegOptionsWindow_FFmpeg_command)).unwrap();
     app.press(&format!("role:button[{}]", tr(m::HotkeySettingsWindow_Close))).unwrap();
