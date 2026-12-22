@@ -1370,6 +1370,10 @@ pub(crate) fn app_settings_view(store: AppStore) -> impl IntoElement {
             if !selection_matches_terms(cur, &terms, p.updates)
                 && let Some(first_match) = first_matching_selection(&terms, p.updates)
             {
+                match first_match {
+                    SettingsSelection::App(_) => app_expanded.set(true),
+                    SettingsSelection::Task(_) => task_expanded.set(true),
+                }
                 current.set(first_match);
             }
         })
@@ -1415,9 +1419,7 @@ pub(crate) fn app_settings_view(store: AppStore) -> impl IntoElement {
             move || {
                 let q = search_query.get();
                 let terms = search_terms(&q);
-                let show_group = app_expanded.get()
-                    || !terms.is_empty()
-                    || matches!(current.get(), SettingsSelection::App(_));
+                let show_group = app_expanded.get() || !terms.is_empty();
                 show_group && page_matches_terms(page, &terms, p.updates)
             },
             move || {
@@ -1490,9 +1492,7 @@ pub(crate) fn app_settings_view(store: AppStore) -> impl IntoElement {
             move || {
                 let q = search_query.get();
                 let terms = search_terms(&q);
-                let show_group = task_expanded.get()
-                    || !terms.is_empty()
-                    || matches!(current.get(), SettingsSelection::Task(_));
+                let show_group = task_expanded.get() || !terms.is_empty();
                 show_group && crate::settings_task::task_tab_matches_terms(idx, tab, &terms)
             },
             move || {

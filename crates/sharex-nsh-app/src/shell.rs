@@ -272,14 +272,6 @@ fn sidebar(store: AppStore) -> impl IntoElement {
                 ))
                 .child(nav_item(
                     t,
-                    tr(m::MainMenuBuilder_TaskSettings),
-                    i::SLIDERS,
-                    false,
-                    move || store.main_view.get() == MainView::TaskSettings,
-                    move || store.open_view(MainView::TaskSettings),
-                ))
-                .child(nav_item(
-                    t,
                     tr(m::MainMenuBuilder_HotkeySettings),
                     i::KEYBOARD,
                     false,
