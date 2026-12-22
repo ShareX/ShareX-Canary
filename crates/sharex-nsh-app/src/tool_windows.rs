@@ -795,24 +795,14 @@ pub(crate) fn copy_text_to_clipboard(text_val: String) -> Result<(), String> {
     if headless() {
         return Ok(());
     }
-    arboard::Clipboard::new()
-        .and_then(|mut cb| cb.set_text(text_val))
-        .map_err(|e| e.to_string())
+    sharex_core::clipboard::copy_text(&text_val).map_err(|e| e.to_string())
 }
 
 pub(crate) fn copy_image_to_clipboard(img: &RgbaImage) -> Result<(), String> {
     if headless() {
         return Ok(());
     }
-    arboard::Clipboard::new()
-        .and_then(|mut cb| {
-            cb.set_image(arboard::ImageData {
-                width: img.width() as usize,
-                height: img.height() as usize,
-                bytes: img.as_raw().as_slice().into(),
-            })
-        })
-        .map_err(|e| e.to_string())
+    sharex_core::clipboard::copy_image(img).map_err(|e| e.to_string())
 }
 
 pub(crate) fn read_clipboard_text() -> Option<String> {

@@ -255,10 +255,7 @@ fn qr_code_tool(t: ShareXTheme) -> impl IntoElement {
                 }))
                 .child(action_button(t, tr(tl::QRCodeWindow_Copy_image), ActionVariant::Secondary, move || {
                     let Some(img) = qr.get_untracked() else { return };
-                    let (w, h) = (img.width() as usize, img.height() as usize);
-                    let copied = arboard::Clipboard::new().and_then(|mut cb| {
-                        cb.set_image(arboard::ImageData { width: w, height: h, bytes: img.into_raw().into() })
-                    });
+                    let copied = sharex_core::clipboard::copy_image(&img);
                     status.set(match copied {
                         Ok(()) => tr(tl::OCRWindow_Copied_to_clipboard).to_owned(),
                         Err(e) => e.to_string(),
@@ -493,9 +490,7 @@ fn clipboard_viewer_tool(t: ShareXTheme) -> impl IntoElement {
                         .gap_2()
                         .child(action_button(t, tr(tl::ClipboardViewerWindow_Refresh), ActionVariant::Primary, refresh))
                         .child(action_button(t, tr(tl::ClipboardViewerWindow_Clear), ActionVariant::Secondary, move || {
-                            if let Ok(mut cb) = arboard::Clipboard::new() {
-                                let _ = cb.clear();
-                            }
+                            let _ = sharex_core::clipboard::clear();
                             refresh();
                         })),
                 ),

@@ -5,7 +5,6 @@ use chrono::Local;
 use image::RgbaImage;
 use sharex_capture::{PixelRect, Screenshot};
 use sharex_history::{History, HistoryItem, HistoryPage, HistoryPageQuery};
-use std::borrow::Cow;
 use std::path::PathBuf;
 
 /// Returns ShareX Canary's screenshots folder (`~/Pictures/ShareX-Canary/YYYY-MM`).
@@ -124,14 +123,8 @@ pub fn finalize_capture_in_dir(
         saved_path = Some(path);
     }
 
-    if copy_clipboard {
-        let mut clipboard = arboard::Clipboard::new().context("failed to open clipboard")?;
-        let data = arboard::ImageData {
-            width: image.width() as usize,
-            height: image.height() as usize,
-            bytes: Cow::Borrowed(image.as_raw()),
-        };
-        clipboard.set_image(data).context("failed to copy image to clipboard")?;
+    if copy_clipboard && !crate::store_settings::headless() {
+        sharex_core::clipboard::copy_image(image).context("failed to copy image to clipboard")?;
     }
 
     let item = saved_path

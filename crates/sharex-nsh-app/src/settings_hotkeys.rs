@@ -489,8 +489,8 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
                         text(tr(m::HotkeySettingsWindow_Copied)).text_size(px(12.0)).text_color(move || t.text_secondary())
                     }))
                     .child(action_button(t, tr(m::HotkeySettingsWindow_Copy), ActionVariant::Primary, move || {
-                        if let Ok(mut cb) = arboard::Clipboard::new() {
-                            let _ = cb.set_text(snippet_for_copy.clone());
+                        if !crate::store_settings::headless() {
+                            let _ = sharex_core::clipboard::copy_text(&snippet_for_copy);
                         }
                         snippet_copied.set(true);
                     }))

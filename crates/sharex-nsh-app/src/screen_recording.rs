@@ -1515,8 +1515,9 @@ pub fn stop_active_recording(store: AppStore) {
                 store.status_line.set(format!("{}: {}", tr(m::MainMenuBuilder_ScreenRecording), path.display()));
                 if let Some(task) = task
                     && task.after_capture_job.contains(sharex_core::enums::AfterCaptureTasks::CopyFilePathToClipboard)
+                    && !crate::store_settings::headless()
                 {
-                    let _ = arboard::Clipboard::new().and_then(|mut clipboard| clipboard.set_text(path.display().to_string()));
+                    let _ = sharex_core::clipboard::copy_text(&path.display().to_string());
                 }
                 if !crate::store_settings::headless() {
                     crate::flow_diagnostics::show_toast_session(
