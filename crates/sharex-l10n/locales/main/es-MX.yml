@@ -812,6 +812,7 @@ main:
   MainWindow_BeautifyImage: "Embellecer imagen"
   MainWindow_ClearSearch: "Borrar búsqueda"
   MainWindow_ClearTaskList: "Borrar lista"
+  MainWindow_ClearViewConfirmation: "¿Quitar las tareas terminadas visibles de esta vista? Se conservarán el historial y los archivos."
   MainWindow_ClearThumbnailView: "Limpiar vista de miniaturas"
   MainWindow_CombineImages: "Combinar imágenes"
   MainWindow_CombineImagesDialog: "Combinar imágenes..."

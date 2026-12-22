@@ -812,6 +812,7 @@ main:
   MainWindow_BeautifyImage: "Vylepšit obrázek..."
   MainWindow_ClearSearch: "Vymazat hledání"
   MainWindow_ClearTaskList: "Vymazat seznam úloh"
+  MainWindow_ClearViewConfirmation: "Vymazat z tohoto zobrazení viditelné dokončené úlohy? Historie a soubory zůstanou zachovány."
   MainWindow_ClearThumbnailView: "Vymazat zobrazení miniatur"
   MainWindow_CombineImages: "Spojit obrázky"
   MainWindow_CombineImagesDialog: "Spojit obrázky..."

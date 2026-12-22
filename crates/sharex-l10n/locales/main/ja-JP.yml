@@ -812,6 +812,7 @@ main:
   MainWindow_BeautifyImage: "画像装飾"
   MainWindow_ClearSearch: "検索をクリア"
   MainWindow_ClearTaskList: "一覧を消去"
+  MainWindow_ClearViewConfirmation: "表示中の完了したタスクをこの表示から消しますか？履歴とファイルは残ります。"
   MainWindow_ClearThumbnailView: "サムネイル表示をクリア"
   MainWindow_CombineImages: "画像を結合"
   MainWindow_CombineImagesDialog: "画像を結合..."

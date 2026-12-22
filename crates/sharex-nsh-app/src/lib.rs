@@ -94,6 +94,21 @@ pub use debug_menu::{
 };
 pub use log;
 
+/// Full desktop capabilities for ShareX-Canary, including click-through overlay windows
+/// (`WindowKind::Overlay` / `WindowPointerEvents::BoxNone`) for the floating screen-recording bar.
+pub fn app_capabilities() -> nsh_core::access::Capabilities {
+    let mut caps = nsh_core::access::Capabilities::all();
+    let mut windows = nsh_core::access::WindowsGrant::default();
+    windows.overlay = true;
+    caps.windows = Some(windows);
+    caps
+}
+
+/// Root element for [`App`] with ShareX-Canary's desktop capabilities declared.
+pub fn root() -> nsh_core::element::Root {
+    nsh_core::element::Root::of::<App>().capabilities(app_capabilities())
+}
+
 /// The app's UI set (`nsh.json` `"rust": "crates/sharex-nsh-app"`).
 #[native_module("sharex/app")]
 fn native(registry: &mut Registry) {
@@ -199,6 +214,7 @@ fn app_root(state: store::AppStore) -> impl IntoElement {
         .child(csharp_takeover::takeover_dialog(state))
         .child(shell::sxcu_import_dialog(state))
         .child(tool_windows::lazy_window(move || state.start_screen_open.get(), move || main_start_screen::start_screen_window(state)))
+        .child(tool_windows::lazy_window(move || !state.pending_clear.with(Vec::is_empty), move || main_tasks_view::clear_view_dialog(state)))
         .child(tool_windows::lazy_window(move || state.delete_confirm_open.get(), move || main_tasks_view::delete_confirm_dialog(state)))
         .child(tool_windows::lazy_window(move || state.delete_remote_confirm_open.get(), move || main_tasks_view::delete_remote_confirm_dialog(state)))
         .child(tool_windows::lazy_window(move || state.flow.after_capture_open.get(), move || flow_capture_upload::after_capture_window(state)))

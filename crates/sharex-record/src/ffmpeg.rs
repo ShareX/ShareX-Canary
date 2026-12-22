@@ -1631,12 +1631,14 @@ pub fn format_concat_list(input_files: &[PathBuf]) -> Result<String> {
     Ok(lines.join("\n"))
 }
 
-/// Concatenates recorded video segments using `ffmpeg -f concat -safe 0 -i <list> -c copy -y <output>`.
+/// Concatenates recorded video segments using `ffmpeg -f concat -safe 0 -i <list> -c copy -y <output>`. Setting
+/// `abort_flag` stops FFmpeg.
 pub fn concat_videos(
     ffmpeg_path: &Path,
     input_files: &[PathBuf],
     output_file: &Path,
     auto_delete_inputs: bool,
+    abort_flag: Option<&AtomicBool>,
 ) -> Result<()> {
     if input_files.is_empty() {
         bail!("At least one input segment is required for concatenation.");
@@ -1666,7 +1668,7 @@ pub fn concat_videos(
         &args,
         false,
         &RecorderCallbacks::default(),
-        None,
+        abort_flag,
         DEFAULT_STOP_TIMEOUT,
     );
 
@@ -2514,6 +2516,7 @@ impl RecorderBackend for FfmpegRecorder {
                 &self.completed_segments,
                 &merged,
                 true,
+                Some(&self.abort_requested),
             ) {
                 self.finished = true;
                 self.cleanup_temp_files(true);
@@ -2521,6 +2524,14 @@ impl RecorderBackend for FfmpegRecorder {
             }
             merged
         };
+
+        // An abort while the segments were joined: nothing is kept.
+        if self.abort_requested.load(Ordering::Acquire) {
+            self.finished = true;
+            let _ = std::fs::remove_file(&merged_path);
+            self.cleanup_temp_files(true);
+            bail!("Recording aborted.");
+        }
 
         if self.two_pass {
             let encode_res: Result<()> = if self.ffmpeg.video_codec == FFmpegVideoCodec::gif {

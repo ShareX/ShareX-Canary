@@ -812,6 +812,7 @@ main:
   MainWindow_BeautifyImage: "ตกแต่ง รูปภาพ..."
   MainWindow_ClearSearch: "ล้างการค้นหา"
   MainWindow_ClearTaskList: "ล้างรายการงาน"
+  MainWindow_ClearViewConfirmation: "ล้างงานที่เสร็จแล้วและมองเห็นในมุมมองนี้หรือไม่ ประวัติและไฟล์จะยังคงอยู่"
   MainWindow_ClearThumbnailView: "ล้าง ภาพขนาดย่อ มุมมอง"
   MainWindow_CombineImages: "รวม รูปภาพ"
   MainWindow_CombineImagesDialog: "รวมรูปภาพ..."

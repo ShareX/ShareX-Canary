@@ -812,6 +812,7 @@ main:
   MainWindow_BeautifyImage: "زیباسازی تصویر"
   MainWindow_ClearSearch: "پاک کردن جستجو"
   MainWindow_ClearTaskList: "پاک کردن لیست وظایف"
+  MainWindow_ClearViewConfirmation: "کارهای پایان‌یافتهٔ قابل مشاهده از این نما پاک شوند؟ تاریخچه و فایل‌ها حفظ می‌شوند."
   MainWindow_ClearThumbnailView: "پاک کردن نمای تصاویر بندانگشتی"
   MainWindow_CombineImages: "ترکیب تصاویر"
   MainWindow_CombineImagesDialog: "ترکیب تصاویر..."

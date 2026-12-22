@@ -812,6 +812,7 @@ main:
   MainWindow_BeautifyImage: "تحسين صورة"
   MainWindow_ClearSearch: "مسح البحث"
   MainWindow_ClearTaskList: "مسح قائمة المهام"
+  MainWindow_ClearViewConfirmation: "هل تريد مسح المهام المكتملة الظاهرة من هذا العرض؟ سيُحتفظ بالسجل والملفات."
   MainWindow_ClearThumbnailView: "مسح عرض الصور المصغرة"
   MainWindow_CombineImages: "دمج الصور"
   MainWindow_CombineImagesDialog: "دمج الصور..."

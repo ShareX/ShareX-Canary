@@ -3,7 +3,7 @@
 use nsh_base::button;
 use nsh_core::{
     color::hsla,
-    desktop::{WindowAttributes, WindowKind, WindowLevel, WindowMode},
+    desktop::{WindowAttributes, WindowKind, WindowLevel},
     element::desktop::{current_window, window as app_window},
     geometry::{px, size},
     prelude::*,
@@ -120,8 +120,6 @@ pub(crate) fn shell(store: AppStore) -> impl IntoElement {
 fn header_bar(store: AppStore) -> impl IntoElement {
     let t = store.theme;
     let win_pin = current_window();
-    let win_min = win_pin.clone();
-    let win_max = win_pin.clone();
     view()
         .h(px(38.0))
         .flex_row()
@@ -181,48 +179,6 @@ fn header_bar(store: AppStore) -> impl IntoElement {
                                         WindowLevel::Normal
                                     });
                                     win_pin.set(attrs);
-                                }
-                            },
-                        )),
-                )
-                .child(
-                    view()
-                        .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(m::MainWindow_Minimize)))
-                        .child(header_button(
-                            t,
-                            i::CAPTION_MINIMIZE,
-                            move || tr(m::MainWindow_Minimize),
-                            move || false,
-                            move || {
-                                if !crate::store_settings::headless() {
-                                    win_min.minimize();
-                                }
-                            },
-                        )),
-                )
-                .child(
-                    view()
-                        .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(m::MainWindow_MaximizeOrRestore)))
-                        .child(header_button(
-                            t,
-                            i::CAPTION_MAXIMIZE,
-                            move || {
-                                if store.window_maximized.get() {
-                                    tr(m::MainWindow_Restore)
-                                } else {
-                                    tr(m::MainWindow_Maximize)
-                                }
-                            },
-                            move || store.window_maximized.get(),
-                            move || {
-                                let next = !store.window_maximized.get_untracked();
-                                store.window_maximized.set(next);
-                                if !crate::store_settings::headless() {
-                                    win_max.set_mode(if next {
-                                        WindowMode::Maximized
-                                    } else {
-                                        WindowMode::Normal
-                                    });
                                 }
                             },
                         )),
@@ -386,7 +342,10 @@ fn sidebar(store: AppStore) -> impl IntoElement {
                     i::HISTORY,
                     false,
                     move || store.main_view.get() == MainView::Tasks,
-                    move || store.open_view(MainView::Tasks),
+                    move || {
+                        store.open_view(MainView::Tasks);
+                        store.restore_history_view();
+                    },
                 ))
                 .child(nav_item(
                     t,

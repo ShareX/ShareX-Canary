@@ -812,6 +812,7 @@ main:
   MainWindow_BeautifyImage: "Îmbunătățește imaginea"
   MainWindow_ClearSearch: "Șterge căutarea"
   MainWindow_ClearTaskList: "Ștergeți lista de sarcini"
+  MainWindow_ClearViewConfirmation: "Eliminați sarcinile finalizate vizibile din această vizualizare? Istoricul și fișierele vor fi păstrate."
   MainWindow_ClearThumbnailView: "Șterge vizualizarea miniaturilor"
   MainWindow_CombineImages: "Combină imaginile"
   MainWindow_CombineImagesDialog: "Combină imaginile..."

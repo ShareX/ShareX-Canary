@@ -812,6 +812,7 @@ main:
   MainWindow_BeautifyImage: "Percantik gambar"
   MainWindow_ClearSearch: "Hapus pencarian"
   MainWindow_ClearTaskList: "Bersihkan daftar"
+  MainWindow_ClearViewConfirmation: "Hapus tugas selesai yang terlihat dari tampilan ini? Riwayat dan berkas tetap tersimpan."
   MainWindow_ClearThumbnailView: "Bersihkan tampilan gambar mini"
   MainWindow_CombineImages: "Gabungkan gambar"
   MainWindow_CombineImagesDialog: "Gabungkan gambar..."

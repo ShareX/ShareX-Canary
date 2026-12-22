@@ -5,7 +5,7 @@ use nsh_testing::Headless;
 
 fn start() -> Headless {
     sharex_nsh_app::set_headless_for_tests(true);
-    let mut app = Headless::start(EngineConfig::new(Root::of::<sharex_nsh_app::App>())).unwrap();
+    let mut app = Headless::start(EngineConfig::new(sharex_nsh_app::root())).unwrap();
     app.wait_for("ShareX Canary").unwrap();
     app
 }
@@ -59,7 +59,10 @@ fn about_window_shows_restart_to_update_when_staged_and_triggers_sweep() {
     use sharex_l10n::{main as m, tr};
 
     sharex_nsh_app::set_headless_for_tests(true);
-    let mut config = EngineConfig::new(Root::of::<sharex_nsh_app::AppWithStagedUpdateForTests>());
+    let mut config = EngineConfig::new(
+        Root::of::<sharex_nsh_app::AppWithStagedUpdateForTests>()
+            .capabilities(sharex_nsh_app::app_capabilities()),
+    );
     config.viewport = Size::new(Points(1280.0), Points(820.0));
     config.environment.os = nsh_core::platform::Os::Linux;
     let mut app = Headless::start(config).unwrap();
@@ -155,7 +158,7 @@ fn workflows_list_the_hotkeys_and_link_to_hotkey_settings() {
 fn start_wide() -> Headless {
     use nsh_core::geometry::{Points, Size};
     sharex_nsh_app::set_headless_for_tests(true);
-    let mut config = EngineConfig::new(Root::of::<sharex_nsh_app::App>());
+    let mut config = EngineConfig::new(sharex_nsh_app::root());
     config.viewport = Size::new(Points(1280.0), Points(820.0));
     // The platform the app runs on here: its raw key path is what a key capture needs.
     config.environment.os = nsh_core::platform::Os::Linux;
@@ -1043,10 +1046,10 @@ fn main_window_task_bar_columns_views_filters_and_header_controls() {
     app.wait_for(tr(m::MainWindow_ShareXHotkeys)).unwrap();
     app.wait_for(tr(m::MainWindow_HotkeyHint)).unwrap();
 
-    // Header AlwaysOnTop and Maximize/Restore toggles.
+    // Header AlwaysOnTop remains available.
     app.press(&format!("role:button[{}]", tr(m::MainWindow_AlwaysOnTop))).unwrap();
-    app.press(&format!("role:button[{}]", tr(m::MainWindow_Maximize))).unwrap();
-    app.wait_for(tr(m::MainWindow_Restore)).unwrap();
+    assert!(!app.shows(&format!("role:button[{}]", tr(m::MainWindow_Maximize))));
+    assert!(!app.shows(&format!("role:button[{}]", tr(m::MainWindow_Minimize))));
 
     // Capture populates task area (defaults to Thumbnail view); switch to List view to verify columns.
     app.press(&format!(
@@ -1076,7 +1079,14 @@ fn main_window_task_bar_columns_views_filters_and_header_controls() {
     // Switch back to Thumbnail view and Clear thumbnail view.
     app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_ThumbnailView))).unwrap();
     app.wait_for("Fullscreen Capture #1").unwrap();
-    app.press(&format!("role:button[{}]", tr(m::MainWindow_ClearThumbnailView))).unwrap();
+    let clear = format!("role:button[{}]", tr(m::MainWindow_ClearThumbnailView));
+    app.press(&clear).unwrap();
+    app.wait_for(tr(m::MainWindow_ClearViewConfirmation)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_Cancel))).unwrap();
+    app.wait_for("Fullscreen Capture #1").unwrap();
+    app.press(&clear).unwrap();
+    app.wait_for(tr(m::MainWindow_ClearViewConfirmation)).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::DestinationRoutesWindow_Clear))).unwrap();
     app.wait_for(tr(m::MainWindow_ShareXHotkeys)).unwrap();
 }
 
@@ -1372,11 +1382,10 @@ fn slice3_video_and_gif_tool_windows() {
     app.wait_for(tr(tl::VideoThumbnailerWindow_Create_thumbnails)).unwrap();
     app.wait_for(tr(tl::VideoThumbnailerWindow_Combined_contact_sheet)).unwrap();
 
-    // Video trimmer
+    // Video editor (ported from omacut, wired behind VideoTrimmer entry)
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_VideoTrimmer))).unwrap();
-    app.wait_for(tr(tl::VideoTrimmer_Export)).unwrap();
-    app.wait_for(tr(tl::VideoTrimmer_CopyHint)).unwrap();
+    app.wait_for(tr(tl::VideoEditor_OpenAVideo)).unwrap();
 }
 
 #[test]
@@ -1622,12 +1631,9 @@ fn screen_recording_and_deferred_controls_flow() {
 }
 
 #[test]
-fn main_window_minimize_and_task_settings_customize_toolbar_modals() {
+fn task_settings_customize_toolbar_modals() {
     use sharex_l10n::{image_editor as ie, main as m, tr};
     let mut app = start_wide();
-
-    // Main window header exposes Minimize alongside Always on top and Maximize.
-    app.press(&format!("role:button[{}]", tr(m::MainWindow_Minimize))).unwrap();
 
     // Task settings -> Region capture -> Customize toolbar... opens the toolbar customization modal.
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_TaskSettings))).unwrap();

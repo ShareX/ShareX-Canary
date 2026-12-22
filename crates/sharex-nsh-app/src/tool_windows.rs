@@ -468,7 +468,16 @@ pub(crate) fn all_tool_windows(store: AppStore) -> impl IntoElement {
         .child(lazy_window(move || t.video_converter_open.get(), move || crate::tool_video_tools::video_converter_window(store)))
         .child(lazy_window(move || t.video_player_open.get(), move || crate::tool_video_tools::video_player_window(store)))
         .child(lazy_window(move || t.video_thumbnailer_open.get(), move || crate::tool_video_tools::video_thumbnailer_window(store)))
-        .child(lazy_window(move || t.video_trimmer_open.get(), move || crate::tool_video_tools::video_trimmer_window(store)))
+        .child(lazy_window(move || t.video_trimmer_open.get(), move || {
+            sharex_nsh_video_editor::video_editor_window(sharex_nsh_video_editor::VideoEditorProps {
+                theme: store.theme,
+                open: t.video_trimmer_open,
+                rev: t.video_trimmer_rev,
+                initial_file: t.video_trimmer_initial_file,
+                ffmpeg_path: std::sync::Arc::new(crate::tool_video_tools::resolved_ffmpeg_path),
+                headless: crate::store_settings::headless(),
+            })
+        }))
         .child(lazy_window(move || t.auto_capture_open.get() || t.auto_capture_autostart.get(), move || crate::tool_screen_tools::auto_capture_window(store)))
         .child(lazy_window(move || t.scrolling_capture_open.get(), move || crate::tool_screen_tools::scrolling_capture_window(store)))
         .child(lazy_window(move || t.ruler_open.get(), move || crate::tool_screen_tools::ruler_window(store)))

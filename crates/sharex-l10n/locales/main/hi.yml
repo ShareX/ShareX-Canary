@@ -812,6 +812,7 @@ main:
   MainWindow_BeautifyImage: "छवि सुंदर बनाएँ..."
   MainWindow_ClearSearch: "खोज साफ़ करें"
   MainWindow_ClearTaskList: "कार्य सूची साफ़ करें"
+  MainWindow_ClearViewConfirmation: "इस दृश्य से दिखाई दे रहे पूरे हुए कार्य हटाएँ? इतिहास और फ़ाइलें सुरक्षित रहेंगी।"
   MainWindow_ClearThumbnailView: "थंबनेल दृश्य साफ़ करें"
   MainWindow_CombineImages: "छवियाँ जोड़ें"
   MainWindow_CombineImagesDialog: "छवियाँ जोड़ें..."

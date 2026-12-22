@@ -812,6 +812,7 @@ main:
   MainWindow_BeautifyImage: "Försköna bild..."
   MainWindow_ClearSearch: "Rensa sökning"
   MainWindow_ClearTaskList: "Rensa uppgiftslistan"
+  MainWindow_ClearViewConfirmation: "Rensa synliga avslutade uppgifter från den här vyn? Historik och filer sparas."
   MainWindow_ClearThumbnailView: "Rensa miniatyrvyn"
   MainWindow_CombineImages: "Kombinera bilder"
   MainWindow_CombineImagesDialog: "Kombinera bilder..."

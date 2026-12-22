@@ -812,6 +812,7 @@ main:
   MainWindow_BeautifyImage: "Beautify afbeelding"
   MainWindow_ClearSearch: "Zoekopdracht wissen"
   MainWindow_ClearTaskList: "Leeg lijst"
+  MainWindow_ClearViewConfirmation: "Zichtbare voltooide taken uit deze weergave wissen? Geschiedenis en bestanden blijven behouden."
   MainWindow_ClearThumbnailView: "Miniatuurweergave wissen"
   MainWindow_CombineImages: "Afbeeldingen combineren"
   MainWindow_CombineImagesDialog: "Afbeeldingen combineren..."

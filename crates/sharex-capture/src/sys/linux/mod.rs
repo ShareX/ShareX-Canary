@@ -133,12 +133,31 @@ pub(crate) fn wayland_monitors() -> anyhow::Result<Vec<MonitorInfo>> {
     wayland::xdg_output::outputs_without_xcap()
 }
 
+/// Monitors matching Hyprland's output names: `crate::monitors()` when its names cover the windows, else the
+/// compositor's own Wayland outputs (for example when `$DISPLAY` points at a virtual X server or Xwayland names
+/// multiple monitors differently from Hyprland).
+fn hyprland_monitors(windows: &[wayland::hyprland_ipc::Window]) -> Option<Vec<MonitorInfo>> {
+    if let Ok(monitors) = crate::monitors()
+        && monitors_match_windows(&monitors, windows)
+    {
+        return Some(monitors);
+    }
+    let mut monitors = wayland_monitors().ok()?;
+    correct_monitors(&mut monitors);
+    crate::close_monitor_gaps(&mut monitors);
+    Some(monitors)
+}
+
+fn monitors_match_windows(monitors: &[MonitorInfo], windows: &[wayland::hyprland_ipc::Window]) -> bool {
+    windows.is_empty() || windows.iter().any(|w| monitors.iter().any(|m| m.name == w.monitor))
+}
+
 /// The focused window from Hyprland: `Some(None)` when there is none, `None` outside Hyprland or when it does not
 /// answer, for the caller to ask xcap.
 pub(crate) fn compositor_active_window() -> Option<Option<WindowInfo>> {
     std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE")?;
     let Some(window) = wayland::hyprland_ipc::active_window()? else { return Some(None) };
-    let monitors = crate::monitors().ok()?;
+    let monitors = hyprland_monitors(std::slice::from_ref(&window))?;
     Some(Some(window_info(window, &monitors)?))
 }
 
@@ -147,7 +166,7 @@ pub(crate) fn compositor_active_window() -> Option<Option<WindowInfo>> {
 pub(crate) fn compositor_all_windows() -> Option<Vec<WindowInfo>> {
     std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE")?;
     let windows = wayland::hyprland_ipc::all_windows()?;
-    let monitors = crate::monitors().ok()?;
+    let monitors = hyprland_monitors(&windows)?;
     let own = std::process::id();
     Some(windows.into_iter().filter(|w| w.pid != own).filter_map(|w| window_info(w, &monitors)).collect())
 }
@@ -281,5 +300,33 @@ mod tests {
             std::thread::yield_now();
         }
         assert_eq!(with_deadline(&RUNNING, Duration::from_secs(1), || 4), Deadline::Done(4));
+    }
+
+    #[test]
+    fn monitors_match_windows_detects_mismatched_x11_monitor_names() {
+        let win = wayland::hyprland_ipc::Window {
+            title: "Terminal".into(),
+            class: "foot".into(),
+            pid: 42,
+            handle: 0x10,
+            monitor: "eDP-1".into(),
+            rect: (10.0, 20.0, 400.0, 300.0),
+            monitor_size: (3072.0, 1728.0),
+        };
+        let x11_screen = [MonitorInfo {
+            id: 1,
+            name: "screen".into(),
+            primary: true,
+            bounds: PixelRect { x: 0, y: 0, width: 3840, height: 2160 },
+            scale_factor: 1.25,
+            logical: (0.0, 0.0, 3072.0, 1728.0),
+        }];
+        let wayland_screen = [MonitorInfo { name: "eDP-1".into(), ..x11_screen[0].clone() }];
+        assert!(!monitors_match_windows(&x11_screen, std::slice::from_ref(&win)));
+        assert!(monitors_match_windows(&wayland_screen, std::slice::from_ref(&win)));
+        assert!(monitors_match_windows(&x11_screen, &[]));
+        let mapped = window_info(win, &wayland_screen).expect("window should map onto matching Wayland monitor");
+        assert_eq!(mapped.title, "Terminal");
+        assert_eq!(mapped.bounds, PixelRect { x: 13, y: 25, width: 500, height: 375 });
     }
 }

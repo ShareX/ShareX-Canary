@@ -1329,7 +1329,7 @@ pub fn run_command(
                 crate::flow_diagnostics::open_entry_response(store, e);
             }
         }
-        Command::ClearTasks => store.clear_all_tasks(),
+        Command::ClearTasks => store.request_clear_view(),
         Command::SwitchView => store.toggle_view_mode(),
         Command::RunAction(index) => {
             let action = crate::store_settings::load_app_config()

@@ -812,6 +812,7 @@ main:
   MainWindow_BeautifyImage: "Làm đẹp ảnh"
   MainWindow_ClearSearch: "Xóa tìm kiếm"
   MainWindow_ClearTaskList: "Xóa danh sách"
+  MainWindow_ClearViewConfirmation: "Xóa các tác vụ đã hoàn tất đang hiển thị khỏi chế độ xem này? Lịch sử và tệp vẫn được giữ lại."
   MainWindow_ClearThumbnailView: "Xóa chế độ xem hình thu nhỏ"
   MainWindow_CombineImages: "Kết hợp hình ảnh"
   MainWindow_CombineImagesDialog: "Kết hợp hình ảnh..."

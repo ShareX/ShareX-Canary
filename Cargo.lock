@@ -5831,6 +5831,7 @@ dependencies = [
  "sharex-nsh-photo-editor",
  "sharex-nsh-region",
  "sharex-nsh-ui",
+ "sharex-nsh-video-editor",
  "sharex-ocr",
  "sharex-record",
  "sharex-session",
@@ -5852,7 +5853,9 @@ dependencies = [
  "nsh-base",
  "nsh-core",
  "nsh-engine",
+ "nsh-gpu",
  "nsh-testing",
+ "rayon",
  "serde",
  "serde_json",
  "sharex-annotate",
@@ -5938,6 +5941,27 @@ dependencies = [
  "sharex-icons",
  "sharex-l10n",
  "sharex-theme",
+]
+
+[[package]]
+name = "sharex-nsh-video-editor"
+version = "0.5.0"
+dependencies = [
+ "anyhow",
+ "image",
+ "log",
+ "nsh-base",
+ "nsh-core",
+ "nsh-engine",
+ "nsh-testing",
+ "serde",
+ "serde_json",
+ "sharex-icons",
+ "sharex-l10n",
+ "sharex-media",
+ "sharex-nsh-ui",
+ "sharex-theme",
+ "uuid",
 ]
 
 [[package]]
