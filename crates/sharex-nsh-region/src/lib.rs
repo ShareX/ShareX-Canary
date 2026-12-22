@@ -9,8 +9,8 @@ use nsh_core::{
     color::hsla,
     desktop::{Display, WindowAttributes, WindowFrameStyle, WindowLevel, WindowMode},
     element::{
-        ContextMenuEvent, ImageSrc, KeyEvent, MouseEvent, Painter, PinchEvent, PressEvent,
-        WheelEvent,
+        ContextMenuEvent, ImageSrc, KeyEvent, MouseButton, MouseEvent, Painter, PinchEvent,
+        PressEvent, WheelEvent,
         desktop::{displays, window as app_window},
         dynamic, when,
     },
@@ -132,12 +132,16 @@ impl RegionSelection {
         self.width >= 4.0 && self.height >= 4.0
     }
 
+    fn is_click_jitter(self) -> bool {
+        self.width <= 6.0 && self.height <= 6.0
+    }
+
     fn released(start: (f32, f32), end: (f32, f32), snap: Option<Self>) -> Option<Self> {
         let drag = Self::from_drag(start, end);
         if drag.large_enough() {
             Some(drag)
-        } else if drag.width < 4.0 && drag.height < 4.0 {
-            // A click can jitter slightly. Never expand a long, thin drag to a window.
+        } else if drag.is_click_jitter() {
+            // A click can jitter slightly on either axis. Never expand a long, thin drag to a window.
             snap.filter(|s| s.large_enough())
         } else {
             None
@@ -199,6 +203,8 @@ pub struct RegionOverlayOptions {
     pub select_only: bool,
     pub transparent_region: bool,
     pub enable_annotations: bool,
+    pub quick_capture: bool,
+    pub detect_windows: bool,
     pub multi_region_mode: bool,
     pub show_magnifier: bool,
     pub show_info: bool,
@@ -216,6 +222,8 @@ impl Default for RegionOverlayOptions {
             select_only: false,
             transparent_region: false,
             enable_annotations: true,
+            quick_capture: true,
+            detect_windows: true,
             multi_region_mode: false,
             show_magnifier: true,
             show_info: true,
@@ -239,6 +247,7 @@ pub struct RegionBackdrop {
     pub scale: f32,
     pub snap_rects: Vec<PixelRect>,
     pub monitors: Vec<PixelRect>,
+    pub initial_pointer: Option<(i32, i32)>,
     pub raw_rgba: std::sync::Arc<Vec<u8>>,
 }
 
@@ -702,7 +711,18 @@ pub fn region_overlay_window_with_options(
             selection.set(None);
             active_resize.set(None);
             move_drag.set(None);
-            hovered_snap.set(None);
+            let initial_hover = backdrop.with_untracked(|b| {
+                let bg = b.as_ref()?;
+                let (px, py) = bg.initial_pointer?;
+                let inv = if bg_scale > 0.0 { 1.0 / bg_scale } else { 1.0 };
+                cursor.set((px as f32 * inv, py as f32 * inv));
+                if !opts.detect_windows {
+                    return None;
+                }
+                let rect = bg.snap_at(px, py)?;
+                Some(RegionSelection::from_pixel_rect(rect, bg_scale))
+            });
+            hovered_snap.set(initial_hover);
             popup.set(None);
             regions_sig.set(Vec::new());
             freehand_pts.set(Vec::new());
@@ -1147,6 +1167,9 @@ pub fn region_overlay_window_with_options(
                                     .and_then(|st| st.editor.selected_id())
                                     .is_some()
                             });
+                            let active_target = selection
+                                .get_untracked()
+                                .or_else(|| hovered_snap.get_untracked());
                             let outcome = evaluate_region_key(
                                 e.key.as_str(),
                                 m.shift,
@@ -1155,7 +1178,7 @@ pub fn region_overlay_window_with_options(
                                 popup.get_untracked().is_some(),
                                 !is_drawing_region(),
                                 has_selected_annot,
-                                selection.get_untracked(),
+                                active_target,
                                 virtual_size.get_untracked(),
                             );
                             match outcome {
@@ -1347,8 +1370,12 @@ pub fn region_overlay_window_with_options(
                             drag_start.set(Some(pt));
                             if shape_sig.get_untracked() == RegionShape::Freehand {
                                 freehand_pts.set(vec![(pt.0 as f64, pt.1 as f64)]);
+                                hovered_snap.set(None);
+                            } else if opts.detect_windows {
+                                hovered_snap.set(snap_at(pt));
+                            } else {
+                                hovered_snap.set(None);
                             }
-                            hovered_snap.set(None);
                         })
                         .on_mouse_move(move |ev: &MouseEvent| {
                             let pt = to_virtual((ev.position.x.0, ev.position.y.0));
@@ -1398,22 +1425,29 @@ pub fn region_overlay_window_with_options(
                                         .with(|pts| CaptureRegion::freehand(pts.clone()));
                                     selection.set(Some(RegionSelection::from_rect_d(cr.bounds)));
                                 } else {
-                                    let (vw, vh) = virtual_size.get_untracked();
-                                    let rd = selection_rect(
-                                        (start.0 as f64, start.1 as f64),
-                                        (pt.0 as f64, pt.1 as f64),
-                                        (vw as f64, vh as f64),
-                                        ev.modifiers.shift,
-                                    );
-                                    selection.set(Some(RegionSelection::from_rect_d(rd)));
+                                    let drag = RegionSelection::from_drag(start, pt);
+                                    if drag.large_enough() || !drag.is_click_jitter() {
+                                        hovered_snap.set(None);
+                                        let (vw, vh) = virtual_size.get_untracked();
+                                        let rd = selection_rect(
+                                            (start.0 as f64, start.1 as f64),
+                                            (pt.0 as f64, pt.1 as f64),
+                                            (vw as f64, vh as f64),
+                                            ev.modifiers.shift,
+                                        );
+                                        selection.set(Some(RegionSelection::from_rect_d(rd)));
+                                    }
                                 }
-                            } else if let Some(snap) = snap_at(pt) {
+                            } else if opts.detect_windows && let Some(snap) = snap_at(pt) {
                                 hovered_snap.set(Some(snap));
                             } else {
                                 hovered_snap.set(None);
                             }
                         })
                         .on_mouse_up(move |ev: &MouseEvent| {
+                            if ev.button.is_some_and(|b| b != MouseButton::Left) {
+                                return;
+                            }
                             let pt = to_virtual((ev.position.x.0, ev.position.y.0));
                             if !is_drawing_region() && !opts.select_only {
                                 let scale = scale_sig.get_untracked();
@@ -1438,11 +1472,15 @@ pub fn region_overlay_window_with_options(
                             let start_opt = drag_start.get_untracked();
                             drag_start.set(None);
                             if let Some(start) = start_opt {
-                                let Some(sel) = RegionSelection::released(start, pt, snap_at(start)) else {
+                                let snap = opts
+                                    .detect_windows
+                                    .then(|| snap_at(start).or_else(|| hovered_snap.get_untracked()))
+                                    .flatten();
+                                let Some(sel) = RegionSelection::released(start, pt, snap) else {
                                     selection.set(None);
                                     return;
                                 };
-                                if opts.multi_region_mode || opts.select_only {
+                                if opts.multi_region_mode || opts.select_only || !opts.quick_capture {
                                     regions_sig.update(|rs| {
                                         rs.push(CaptureRegion::new(shape_sig.get_untracked(), sel.to_rect_d()));
                                     });
@@ -1728,6 +1766,7 @@ mod tests {
         let window = RegionSelection::from_pixel_rect(pixel_rect(0, 0, 800, 600), 1.25);
         let jitter = (100.0, 101.0);
         assert_eq!(RegionSelection::released(start, jitter, Some(window)), Some(window));
+        assert_eq!(RegionSelection::released(start, (105.0, 101.0), Some(window)), Some(window));
         assert_eq!(RegionSelection::released(start, jitter, None), None);
         assert_eq!(RegionSelection::released(start, (300.0, 101.0), Some(window)), None);
         let tiny = RegionSelection::from_rect_d(selection_rect(
@@ -1755,6 +1794,7 @@ mod tests {
                 height: 1,
             }],
             monitors: vec![pixel_rect(0, 0, 2, 1)],
+            initial_pointer: None,
             raw_rgba: std::sync::Arc::new(rgba),
         };
         assert_eq!(bg.sample_hex(0, 0).as_deref(), Some("#09AAFF"));
@@ -1874,6 +1914,7 @@ mod tests {
                 pixel_rect(0, 0, 1920, 1080),
                 pixel_rect(1920, 0, 1280, 720),
             ],
+            initial_pointer: None,
             raw_rgba: std::sync::Arc::new(rgba),
         };
         let surfaces = build_monitor_surfaces(&[d1, d2], Some(&bg));
@@ -1913,6 +1954,7 @@ mod tests {
                 pixel_rect(1920, 0, 1280, 720),
                 pixel_rect(0, 0, 1920, 1080),
             ],
+            initial_pointer: None,
             raw_rgba: std::sync::Arc::new(rgba),
         };
         let surfaces = build_monitor_surfaces(&[d1, d2], Some(&bg));
@@ -1947,6 +1989,7 @@ mod tests {
             scale: 1.0,
             snap_rects: vec![],
             monitors: vec![pixel_rect(0, 900, 1024, 768), pixel_rect(0, 0, 1600, 900)],
+            initial_pointer: None,
             raw_rgba: std::sync::Arc::new(rgba),
         };
         let surfaces = build_monitor_surfaces(&[top, bottom], Some(&bg));
@@ -1981,6 +2024,7 @@ mod tests {
                 pixel_rect(0, 0, 1920, 1080),
                 pixel_rect(1920, 0, 2560, 1440),
             ],
+            initial_pointer: None,
             raw_rgba: std::sync::Arc::new(rgba),
         };
         let surfaces = build_monitor_surfaces(&[d1, d2], Some(&bg));
@@ -2058,6 +2102,7 @@ mod tests {
             scale: 1.0,
             snap_rects: Vec::new(),
             monitors: Vec::new(),
+            initial_pointer: None,
             raw_rgba: pixels,
         };
 

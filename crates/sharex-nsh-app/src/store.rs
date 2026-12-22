@@ -2877,6 +2877,8 @@ impl AppStore {
             select_only: false,
             transparent_region: true,
             enable_annotations: false,
+            quick_capture: rc.quick_capture,
+            detect_windows: rc.detect_windows,
             multi_region_mode: rc.multi_region_mode,
             show_magnifier: rc.show_magnifier,
             show_info: rc.show_info,
@@ -2944,6 +2946,8 @@ impl AppStore {
             select_only: false,
             transparent_region: false,
             enable_annotations: true,
+            quick_capture: rc.quick_capture,
+            detect_windows: rc.detect_windows,
             multi_region_mode: rc.multi_region_mode,
             show_magnifier: rc.show_magnifier,
             show_info: rc.show_info,
@@ -2958,6 +2962,7 @@ impl AppStore {
         let store = *self;
         self.schedule_capture_with_task(task, move |task| {
             let show_cursor = task.capture().show_cursor;
+            let detect_windows = task.capture().region_capture_options.detect_windows;
             store.pending_task.with(|cell| *cell.borrow_mut() = Some(task));
             if !crate::store_settings::headless()
                 && let Ok(shot) = capture_service::capture_desktop_with_cursor(show_cursor)
@@ -2973,17 +2978,23 @@ impl AppStore {
                 let raw = Arc::new(shot.image.as_raw().clone());
                 let image = ImageSrc::rgba(w, h, SharedRgba(Arc::clone(&raw)));
                 let bounds = shot.bounds();
-                let snap_rects = shot
-                    .windows
-                    .iter()
-                    .filter(|win| win.kind.is_window())
-                    .map(|win| win.bounds.offset(-bounds.x, -bounds.y))
-                    .collect();
+                let snap_rects = if detect_windows {
+                    shot.windows
+                        .iter()
+                        .filter(|win| win.kind.is_window())
+                        .map(|win| win.bounds.offset(-bounds.x, -bounds.y))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
                 let monitors = shot
                     .monitors
                     .iter()
                     .map(|mon| mon.bounds.offset(-bounds.x, -bounds.y))
                     .collect();
+                let initial_pointer = shot
+                    .pointer()
+                    .map(|(x, y)| (x - bounds.x, y - bounds.y));
                 store.region_backdrop.set(Some(RegionBackdrop {
                     image,
                     pixel_width: w,
@@ -2991,6 +3002,7 @@ impl AppStore {
                     scale,
                     snap_rects,
                     monitors,
+                    initial_pointer,
                     raw_rgba: raw,
                 }));
                 sharex_capture::profile::mark("region capture: backdrop ready");
@@ -3013,10 +3025,13 @@ impl AppStore {
             *c.borrow_mut() = Some(Box::new(on_selected));
         });
         let rc = &self.default_task_settings().capture().region_capture_options;
+        let detect_windows = rc.detect_windows;
         self.region_options.set(RegionOverlayOptions {
             select_only: true,
             transparent_region: false,
             enable_annotations: false,
+            quick_capture: rc.quick_capture,
+            detect_windows,
             multi_region_mode: false,
             show_magnifier: rc.show_magnifier,
             show_info: rc.show_info,
@@ -3040,17 +3055,23 @@ impl AppStore {
             let raw = Arc::new(shot.image.as_raw().clone());
             let image = ImageSrc::rgba(w, h, SharedRgba(Arc::clone(&raw)));
             let bounds = shot.bounds();
-            let snap_rects = shot
-                .windows
-                .iter()
-                .filter(|win| win.kind.is_window())
-                .map(|win| win.bounds.offset(-bounds.x, -bounds.y))
-                .collect();
+            let snap_rects = if detect_windows {
+                shot.windows
+                    .iter()
+                    .filter(|win| win.kind.is_window())
+                    .map(|win| win.bounds.offset(-bounds.x, -bounds.y))
+                    .collect()
+            } else {
+                Vec::new()
+            };
             let monitors = shot
                 .monitors
                 .iter()
                 .map(|mon| mon.bounds.offset(-bounds.x, -bounds.y))
                 .collect();
+            let initial_pointer = shot
+                .pointer()
+                .map(|(x, y)| (x - bounds.x, y - bounds.y));
             self.region_backdrop.set(Some(RegionBackdrop {
                 image,
                 pixel_width: w,
@@ -3058,6 +3079,7 @@ impl AppStore {
                 scale,
                 snap_rects,
                 monitors,
+                initial_pointer,
                 raw_rgba: raw,
             }));
             self.pending_screenshot.replace(Some(shot));

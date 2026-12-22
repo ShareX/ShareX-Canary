@@ -69,7 +69,7 @@ fn parse_windows(monitors: &str, clients: &str) -> Option<Vec<Window>> {
     let clients: Value = serde_json::from_str(clients).ok()?;
     let monitors = monitors.as_array()?;
     let visible: Vec<String> = monitors.iter().flat_map(|m| [workspace_key(&m["activeWorkspace"]), workspace_key(&m["specialWorkspace"])]).flatten().collect();
-    let mut found: Vec<(i64, Window)> = clients
+    let mut found: Vec<(bool, bool, i64, Window)> = clients
         .as_array()?
         .iter()
         .filter_map(|c| {
@@ -77,14 +77,20 @@ fn parse_windows(monitors: &str, clients: &str) -> Option<Vec<Window>> {
                 return None;
             }
             let pinned = c["pinned"].as_bool() == Some(true);
+            let floating = c["floating"].as_bool() == Some(true);
             if !pinned && !workspace_key(&c["workspace"]).is_some_and(|w| visible.contains(&w)) {
                 return None;
             }
-            Some((c["focusHistoryID"].as_i64().unwrap_or(i64::MAX), on_monitor(c, monitors, true)?))
+            Some((
+                !pinned,
+                !floating,
+                c["focusHistoryID"].as_i64().unwrap_or(i64::MAX),
+                on_monitor(c, monitors, true)?,
+            ))
         })
         .collect();
-    found.sort_by_key(|(focus, _)| *focus);
-    Some(found.into_iter().map(|(_, w)| w).collect())
+    found.sort_by_key(|(not_pinned, not_floating, focus, _)| (*not_pinned, *not_floating, *focus));
+    Some(found.into_iter().map(|(_, _, _, w)| w).collect())
 }
 
 /// Every mapped window, whole, on any workspace, most recently focused first: `ParseHyprlandClients` without a
@@ -285,7 +291,19 @@ mod tests {
             client(shown, (0, 0), (10, 10), 5, r#","mapped":false"#).replace(r#""mapped":true,"#, ""),
             client(shown, (5000, 0), (10, 10), 6, ""),
         ];
-        assert_eq!(titles(MONITORS, &clients), ["t1", "t2", "t3"]);
+        assert_eq!(titles(MONITORS, &clients), ["t2", "t1", "t3"]);
+    }
+
+    #[test]
+    fn stacks_pinned_and_floating_windows_above_tiled_windows() {
+        let shown = r#"{"name":"s4:4"}"#;
+        let clients = [
+            client(shown, (0, 0), (100, 100), 0, r#","floating":false"#),
+            client(shown, (0, 0), (100, 100), 2, r#","floating":true"#),
+            client(shown, (0, 0), (100, 100), 5, r#","floating":true,"pinned":true"#),
+            client(shown, (0, 0), (100, 100), 1, r#","floating":false"#),
+        ];
+        assert_eq!(titles(MONITORS, &clients), ["t5", "t2", "t0", "t1"]);
     }
 
     #[test]

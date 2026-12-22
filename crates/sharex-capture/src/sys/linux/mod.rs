@@ -161,14 +161,13 @@ pub(crate) fn compositor_active_window() -> Option<Option<WindowInfo>> {
     Some(Some(window_info(window, &monitors)?))
 }
 
-/// Every window from Hyprland, without ShareX's own. `None` outside Hyprland or when it does not answer, for the
-/// caller to ask xcap.
+/// Every window from Hyprland, including ShareX's own (matching Windows `visible_windows`). `None` outside Hyprland
+/// or when it does not answer, for the caller to ask xcap.
 pub(crate) fn compositor_all_windows() -> Option<Vec<WindowInfo>> {
     std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE")?;
     let windows = wayland::hyprland_ipc::all_windows()?;
     let monitors = hyprland_monitors(&windows)?;
-    let own = std::process::id();
-    Some(windows.into_iter().filter(|w| w.pid != own).filter_map(|w| window_info(w, &monitors)).collect())
+    Some(windows.into_iter().filter_map(|w| window_info(w, &monitors)).collect())
 }
 
 /// Focuses a Hyprland window unless it already is. `None` outside Hyprland, else whether it already was focused.
@@ -198,23 +197,40 @@ pub(crate) fn spawn_window_list() -> Option<WindowList> {
 pub(crate) struct WindowList(std::thread::JoinHandle<Option<Vec<wayland::hyprland_ipc::Window>>>);
 
 impl WindowList {
-    /// The windows in the desktop pixels of `monitors`, without ShareX's own. `None` when Hyprland did not answer.
+    /// The windows in the desktop pixels of `monitors`, including ShareX's own (the Region Capture overlay is not open
+    /// yet when the list is captured, matching Windows `window_list` and XerahS). `None` when Hyprland did not answer.
     pub(crate) fn collect(self, monitors: &[MonitorInfo]) -> Option<Vec<WindowInfo>> {
-        let own = std::process::id();
         let windows = self.0.join().ok()??;
-        // Names that match no monitor (the two lists disagree) must not read as "no windows".
-        if !windows.is_empty() && !windows.iter().any(|w| monitors.iter().any(|m| m.name == w.monitor)) {
-            log::warn!("Hyprland's monitor names match none of the monitors; its window list is not used");
-            return None;
-        }
-        Some(
+        collect_hyprland_windows(windows, monitors)
+    }
+}
+
+fn collect_hyprland_windows(windows: Vec<wayland::hyprland_ipc::Window>, monitors: &[MonitorInfo]) -> Option<Vec<WindowInfo>> {
+    if windows.is_empty() {
+        return Some(Vec::new());
+    }
+    if monitors_match_windows(monitors, &windows) {
+        return Some(windows.into_iter().filter_map(|w| window_info(w, monitors)).collect());
+    }
+    if let Some(fallback) = hyprland_monitors(&windows)
+        && monitors_match_windows(&fallback, &windows)
+    {
+        return Some(windows.into_iter().filter_map(|w| window_info(w, &fallback)).collect());
+    }
+    // Single-monitor desktop where Xwayland named the output differently (e.g. "screen" vs "eDP-1").
+    if let [only] = monitors {
+        return Some(
             windows
                 .into_iter()
-                .filter(|w| w.pid != own)
-                .filter_map(|w| window_info(w, monitors))
+                .map(|w| {
+                    let (x, y, width, height) = wayland::hyprland_ipc::to_desktop(&w, (only.bounds.x, only.bounds.y, only.bounds.width, only.bounds.height));
+                    WindowInfo { title: w.title, app_name: w.class, pid: w.pid, bounds: PixelRect { x, y, width, height }, handle: w.handle, kind: WindowKind::Window }
+                })
                 .collect(),
-        )
+        );
     }
+    log::warn!("Hyprland's monitor names match none of the monitors; its window list is not used");
+    None
 }
 
 /// How long the direct grab may take before xcap is used instead. libwayshot waits for the compositor without a
@@ -328,5 +344,49 @@ mod tests {
         let mapped = window_info(win, &wayland_screen).expect("window should map onto matching Wayland monitor");
         assert_eq!(mapped.title, "Terminal");
         assert_eq!(mapped.bounds, PixelRect { x: 13, y: 25, width: 500, height: 375 });
+    }
+
+    #[test]
+    fn collect_hyprland_windows_keeps_own_process_windows_and_maps_single_monitor_fallback() {
+        let own_pid = std::process::id();
+        let own_win = wayland::hyprland_ipc::Window {
+            title: "ShareX Canary (NSH)".into(),
+            class: "com.getsharex.ShareX.Canary".into(),
+            pid: own_pid,
+            handle: 0x20,
+            monitor: "eDP-1".into(),
+            rect: (212.0, 38.0, 2848.0, 1678.0),
+            monitor_size: (3072.0, 1728.0),
+        };
+        let other_win = wayland::hyprland_ipc::Window {
+            title: "Terminal".into(),
+            class: "foot".into(),
+            pid: own_pid.wrapping_add(1),
+            handle: 0x21,
+            monitor: "eDP-1".into(),
+            rect: (10.0, 20.0, 400.0, 300.0),
+            monitor_size: (3072.0, 1728.0),
+        };
+        let screen = [MonitorInfo {
+            id: 1,
+            name: "eDP-1".into(),
+            primary: true,
+            bounds: PixelRect { x: 0, y: 0, width: 3840, height: 2160 },
+            scale_factor: 1.25,
+            logical: (0.0, 0.0, 3072.0, 1728.0),
+        }];
+        let collected = collect_hyprland_windows(vec![own_win.clone(), other_win], &screen)
+            .expect("should keep ShareX's own windows alongside other windows");
+        assert_eq!(collected.len(), 2);
+        assert_eq!(collected[0].pid, own_pid);
+        assert_eq!(collected[0].title, "ShareX Canary (NSH)");
+        assert_eq!(collected[0].bounds, PixelRect { x: 265, y: 48, width: 3560, height: 2097 });
+
+        // Single-monitor mismatch ("screen" vs "eDP-1") still maps instead of dropping windows.
+        let mismatched = [MonitorInfo { name: "screen".into(), ..screen[0].clone() }];
+        let mapped = collect_hyprland_windows(vec![own_win], &mismatched)
+            .expect("single-monitor mismatch should still map Hyprland windows");
+        assert_eq!(mapped.len(), 1);
+        assert_eq!(mapped[0].pid, own_pid);
     }
 }
