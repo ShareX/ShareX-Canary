@@ -161,10 +161,8 @@ pub(crate) fn clipboard_viewer_window(store: AppStore) -> impl IntoElement {
                             ActionVariant::Secondary,
                             move || !snap.with(|sn| sn.formats().is_empty()),
                             move || {
-                                if !headless()
-                                    && let Ok(mut cb) = arboard::Clipboard::new()
-                                {
-                                    let _ = cb.clear();
+                                if !headless() {
+                                    let _ = sharex_core::clipboard::clear();
                                 }
                                 snap.set(ClipboardSnap::default());
                                 selected_format.set(None);

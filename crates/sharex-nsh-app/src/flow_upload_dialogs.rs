@@ -1384,10 +1384,8 @@ pub fn prompt_box_window(store: AppStore) -> impl IntoElement {
                                     ActionVariant::Secondary,
                                     true,
                                     move || {
-                                        if !headless()
-                                            && let Ok(mut cb) = arboard::Clipboard::new()
-                                        {
-                                            let _ = cb.set_text(body_copy.clone());
+                                        if !headless() {
+                                            let _ = sharex_core::clipboard::copy_text(&body_copy);
                                         }
                                         store.status_line.set("Copied output text.".to_owned());
                                     },

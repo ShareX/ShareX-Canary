@@ -2095,10 +2095,8 @@ pub fn after_upload_window(store: AppStore) -> impl IntoElement {
                                                 if selected_text.is_empty() {
                                                     return;
                                                 }
-                                                if !headless()
-                                                    && let Ok(mut cb) = arboard::Clipboard::new()
-                                                {
-                                                    let _ = cb.set_text(selected_text.clone());
+                                                if !headless() {
+                                                    let _ = sharex_core::clipboard::copy_text(&selected_text);
                                                 }
                                                 store.status_line.set(format!(
                                                     "Copied: {}",

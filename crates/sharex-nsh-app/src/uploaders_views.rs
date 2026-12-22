@@ -114,9 +114,10 @@ fn apply_upload_result(store: AppStore, label: &str, result: UploadResult) {
         .get_untracked()
         .contains(AfterUploadTasks::CopyURLToClipboard)
         && !crate::store_settings::headless()
-        && let Ok(mut cb) = arboard::Clipboard::new()
     {
-        let _ = cb.set_text(url.clone());
+        if let Err(err) = sharex_core::clipboard::copy_text(&url) {
+            log::warn!("failed to copy upload URL to clipboard: {err}");
+        }
     }
     store.status_line.set(format!("{label}: {url}"));
 }

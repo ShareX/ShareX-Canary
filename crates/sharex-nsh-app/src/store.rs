@@ -1093,10 +1093,8 @@ impl AppStore {
         let store = *self;
         self.start_select_region(move |rect| {
             let text = sharex_nsh_region::selection::ruler_text(rect);
-            if !crate::store_settings::headless()
-                && let Ok(mut cb) = arboard::Clipboard::new()
-            {
-                let _ = cb.set_text(text.clone());
+            if !crate::store_settings::headless() {
+                let _ = sharex_core::clipboard::copy_text(&text);
             }
             crate::sound_service::play(
                 sharex_core::NotificationSound::ActionCompleted,
@@ -1591,8 +1589,8 @@ impl AppStore {
         spawn(async move {
             match job.await {
                 Ok(Ok(txt)) => {
-                    if let Ok(mut cb) = arboard::Clipboard::new() {
-                        let _ = cb.set_text(txt.clone());
+                    if !crate::store_settings::headless() {
+                        let _ = sharex_core::clipboard::copy_text(&txt);
                     }
                     store.status_line.set(format!("OCR ({} chars copied)", txt.len()));
                 }
@@ -1878,9 +1876,10 @@ impl AppStore {
         }
         if after_upload.contains(AfterUploadTasks::CopyURLToClipboard)
             && !crate::store_settings::headless()
-            && let Ok(mut cb) = arboard::Clipboard::new()
         {
-            let _ = cb.set_text(url.clone());
+            if let Err(err) = sharex_core::clipboard::copy_text(&url) {
+                log::warn!("failed to copy upload URL to clipboard: {err}");
+            }
         }
         if after_upload.contains(AfterUploadTasks::OpenURL)
             && !crate::store_settings::headless()
