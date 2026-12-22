@@ -72,9 +72,31 @@ pub fn program_files_x86() -> Option<PathBuf> {
     None
 }
 
-/// The AppImage that is running, when the program is one.
+/// The AppImage that is running, when the program itself actually runs inside that AppImage's `$APPDIR`.
+///
+/// Child processes inherit `$APPIMAGE` and `$APPDIR` from any parent AppImage (for example an IDE, terminal,
+/// or launcher packaged as an AppImage). Requiring `current_exe()` to reside inside `$APPDIR` and `$APPIMAGE`
+/// to be an existing file prevents an unrelated parent AppImage from being mistaken for ShareX and overwritten.
 pub fn appimage_path() -> Option<PathBuf> {
-    std::env::var_os("APPIMAGE").map(PathBuf::from).filter(|path| !path.as_os_str().is_empty())
+    let exe = std::env::current_exe().ok()?;
+    own_appimage(std::env::var_os("APPIMAGE"), std::env::var_os("APPDIR"), &exe)
+}
+
+fn own_appimage(
+    appimage: Option<std::ffi::OsString>,
+    appdir: Option<std::ffi::OsString>,
+    exe: &Path,
+) -> Option<PathBuf> {
+    let appimage = PathBuf::from(appimage?);
+    let appdir = PathBuf::from(appdir?);
+    if !appimage.is_absolute() || !appdir.is_absolute() {
+        return None;
+    }
+    let appdir = appdir.canonicalize().ok()?;
+    // The filesystem root holds every file, so it says nothing about where `exe` runs from.
+    appdir.parent()?;
+    let inside = exe.canonicalize().ok()?.starts_with(&appdir);
+    (inside && appimage.metadata().ok()?.is_file()).then_some(appimage)
 }
 
 /// Whether the program runs inside a Flatpak.
@@ -356,6 +378,49 @@ mod tests {
         assert!(is_world_writable(&folder).expect("0777 is world writable"));
         set_mode(&folder, 0o755).expect("the mode is restored");
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn inherited_appimage_from_another_process_is_ignored() {
+        let root = std::env::temp_dir().join(format!("sharex-updater-appimage-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let mount = root.join(".mount_ShareX");
+        let other_mount = root.join(".mount_Other");
+        std::fs::create_dir_all(mount.join("usr/bin")).expect("mount dir");
+        std::fs::create_dir_all(&other_mount).expect("other mount dir");
+        let exe_in_mount = mount.join("usr/bin/sharex");
+        let native_exe = root.join("sharex");
+        let sharex_appimage = root.join("ShareX.AppImage");
+        let other_appimage = root.join("Other.AppImage");
+        for file in [&exe_in_mount, &native_exe, &sharex_appimage, &other_appimage] {
+            std::fs::write(file, b"").expect("test file");
+        }
+
+        // Running inside own AppImage mount matches.
+        assert_eq!(
+            own_appimage(
+                Some(sharex_appimage.clone().into()),
+                Some(mount.clone().into()),
+                &exe_in_mount
+            ),
+            Some(sharex_appimage)
+        );
+        // Native binary inheriting another AppImage's env is ignored.
+        assert_eq!(
+            own_appimage(
+                Some(other_appimage.clone().into()),
+                Some(other_mount.into()),
+                &native_exe
+            ),
+            None
+        );
+        // APPIMAGE without APPDIR is ignored.
+        assert_eq!(
+            own_appimage(Some(other_appimage.into()), None, &native_exe),
+            None
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

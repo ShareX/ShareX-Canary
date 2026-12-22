@@ -4,8 +4,9 @@
 //! layer (honouring proxy settings and `UpdateChannel::Release | PreRelease`, filtering
 //! out C# tags above `MAX_RUST_MAJOR`). When self-update is permitted, reads and validates
 //! `sharex-release.json`, downloads and SHA-256 checks the platform artifact, and stages
-//! it into the inactive A/B slot, macOS bundle, or Windows installer fallback. Platform
-//! trust comes from OS code signing on Windows and macOS; Linux installs notify only.
+//! it into the inactive A/B slot (Windows & Linux), Linux AppImage, macOS `.app` bundle,
+//! or Windows installer fallback. System package manager installs (`.deb`, `.rpm`,
+//! Flatpak, Snap) remain notify-only.
 
 use chrono::{DateTime, Utc};
 use sharex_core::settings::ApplicationConfig;
@@ -14,7 +15,7 @@ use sharex_l10n::{helpers as h, tr};
 use sharex_updater::extract::{self, ArchiveFormat, Budget};
 use sharex_updater::manifest::{self, Artifact, ArtifactKind, Channel, Digest, ParsedManifest};
 use sharex_updater::mode::{detect_install_mode, InstallMode};
-use sharex_updater::slots::SlotStore;
+use sharex_updater::slots::{Slot, SlotStore};
 use sharex_updater::swap;
 pub use sharex_updater::version::Version;
 use sharex_uploaders::http::{self, Body, Job, Method, ProxySettings};
@@ -291,6 +292,47 @@ fn slot_root() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+fn active_slot_from_env() -> Option<Slot> {
+    let raw = std::env::var_os(sharex_updater::sys::ACTIVE_SLOT_ENV)?;
+    match raw.to_string_lossy().trim() {
+        "slot_a" => Some(Slot::A),
+        "slot_b" => Some(Slot::B),
+        _ => None,
+    }
+}
+
+/// Promotes the currently running pending A/B slot once startup succeeds.
+///
+/// Without this, a long-running tray instance started from a freshly updated pending slot
+/// would stay `pending` until a clean exit (risking rollback on reboot or overwriting the
+/// running slot on the next update).
+pub fn confirm_running_slot_healthy() {
+    let (Some(root), Some(slot)) = (slot_root(), active_slot_from_env()) else {
+        return;
+    };
+    confirm_slot_healthy_in(&root, slot, CURRENT_VERSION);
+}
+
+fn confirm_slot_healthy_in(root: &Path, slot: Slot, running_version: &str) {
+    let store = SlotStore::new(root.to_path_buf());
+    let Ok(mut state) = store.load() else {
+        return;
+    };
+    let matches_pending = state
+        .pending
+        .as_ref()
+        .is_some_and(|pending| pending.slot == slot && pending.version == running_version);
+    if matches_pending {
+        match store.mark_healthy(&mut state) {
+            Ok(Some(old)) => log::info!(
+                "Promoted update slot {slot:?} ({running_version}) to active; old slot {old:?} queued for cleanup"
+            ),
+            Ok(None) => {}
+            Err(err) => log::warn!("Failed to promote healthy update slot {slot:?}: {err}"),
+        }
+    }
+}
+
 fn download_file(job: &Job, tag: &str, file: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
     let url = release_file_url(RELEASE_BASE, tag, file);
     let response = http::send_with_timeout(
@@ -358,6 +400,9 @@ pub fn stage_release(
     let Some(kind) = artifact_kind(&mode) else {
         return Ok(None);
     };
+    if matches!(mode, InstallMode::AbSlot { .. }) && sharex_core::paths::launcher_path().is_none() {
+        return Ok(None);
+    }
     let job = job_for_config(config);
     let channel = match config.update_channel {
         UpdateChannel::PreRelease => Channel::Prerelease,
@@ -502,8 +547,8 @@ pub fn apply_staged(staged: &StagedUpdate) -> Result<(), String> {
             let InstallMode::MacOsBundle { bundle } = mode else {
                 return Err("not running inside a macOS .app bundle".to_string());
             };
-            let team_id = sharex_updater::sys::macos_team_id().unwrap_or_default();
-            swap::swap_macos_bundle(&bundle, staged_bundle, &team_id)
+            let team_id = sharex_updater::sys::macos_team_id();
+            swap::swap_macos_bundle(&bundle, staged_bundle, team_id.as_deref())
                 .map_err(|e| e.to_string())?;
             restart_via_launcher_or_nsh()
         }
@@ -575,9 +620,8 @@ mod tests {
         assert_eq!(notes, "HelloWorld\nNext");
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
-    fn linux_stage_release_returns_none_without_downloading() {
+    fn bare_executable_without_launcher_skips_slot_download() {
         let release = Release {
             tag_name: "v0.99.0".to_string(),
             html_url: String::new(),
@@ -586,9 +630,38 @@ mod tests {
             draft: false,
             published_at: String::new(),
         };
-        let staged = stage_release(&ApplicationConfig::default(), &release)
-            .expect("notify-only Linux installs should not error");
-        assert!(staged.is_none());
+        if sharex_core::paths::launcher_path().is_none() {
+            let staged = stage_release(&ApplicationConfig::default(), &release)
+                .expect("bare binary without launcher should skip staging cleanly");
+            assert!(staged.is_none());
+        }
+    }
+
+    #[test]
+    fn confirm_slot_healthy_promotes_matching_pending_slot() {
+        let base = std::fs::canonicalize(std::env::temp_dir()).unwrap_or_else(|_| std::env::temp_dir());
+        let root = base.join(format!("sharex-nsh-slot-healthy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let store = SlotStore::new(root.clone());
+        let mut state = store.load().unwrap();
+        store
+            .stage_complete(&mut state, Slot::B, "0.5.1", 6, Digest::of(b"exe"))
+            .unwrap();
+
+        // Wrong slot or wrong version does not promote.
+        confirm_slot_healthy_in(&root, Slot::A, "0.5.1");
+        confirm_slot_healthy_in(&root, Slot::B, "0.4.1");
+        assert!(store.load().unwrap().pending.is_some());
+
+        // Matching slot and version promotes to active.
+        confirm_slot_healthy_in(&root, Slot::B, "0.5.1");
+        let after = store.load().unwrap();
+        assert_eq!(after.active, Slot::B);
+        assert_eq!(after.active_version, "0.5.1");
+        assert_eq!(after.last_seq, 6);
+        assert!(after.pending.is_none());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -609,15 +682,25 @@ mod tests {
         let installer = InstallMode::WindowsInstallerFallback {
             installer_dir: PathBuf::from(r"C:\Program Files\ShareX"),
         };
+        let appimage = InstallMode::LinuxAppImage {
+            path: PathBuf::from("/home/user/Applications/ShareX.AppImage"),
+        };
+        let macos_bundle = InstallMode::MacOsBundle {
+            bundle: PathBuf::from("/Applications/ShareX.app"),
+        };
 
         assert!(!can_self_update_for_mode(&cfg, &notify, true));
         assert!(!can_self_update_for_mode(&cfg, &ab_slot, false));
         assert!(can_self_update_for_mode(&cfg, &ab_slot, true));
         assert!(can_self_update_for_mode(&cfg, &installer, false));
+        assert!(can_self_update_for_mode(&cfg, &appimage, false));
+        assert!(can_self_update_for_mode(&cfg, &macos_bundle, false));
 
         let disabled: ApplicationConfig =
             serde_json::from_str(r#"{"DisableSelfUpdate": true}"#).unwrap();
         assert!(!can_self_update_for_mode(&disabled, &ab_slot, true));
         assert!(!can_self_update_for_mode(&disabled, &installer, true));
+        assert!(!can_self_update_for_mode(&disabled, &appimage, true));
+        assert!(!can_self_update_for_mode(&disabled, &macos_bundle, true));
     }
 }
