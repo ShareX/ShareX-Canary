@@ -301,7 +301,8 @@ mod sys {
     impl SystemReads for WindowsReads {
         fn registry_string(&self, path: &str, name: Option<&str>) -> Option<String> {
             let key = format!(r"HKCU\{path}");
-            let mut cmd = std::process::Command::new("reg");
+            let mut cmd = sharex_core::sys::hidden_command("reg");
+            cmd.stdin(std::process::Stdio::null());
             cmd.arg("query").arg(&key);
             match name {
                 Some(v) => {
@@ -331,7 +332,8 @@ mod sys {
             let script = format!(
                 "(New-Object -ComObject WScript.Shell).CreateShortcut('{escaped}').TargetPath"
             );
-            let out = std::process::Command::new("powershell")
+            let out = sharex_core::sys::hidden_command("powershell")
+                .stdin(std::process::Stdio::null())
                 .args(["-NoProfile", "-NonInteractive", "-Command", &script])
                 .output()
                 .ok()?;
@@ -373,7 +375,8 @@ mod sys {
         }
 
         fn startup_disabled_by_user(&self) -> bool {
-            let out = std::process::Command::new("reg")
+            let out = sharex_core::sys::hidden_command("reg")
+                .stdin(std::process::Stdio::null())
                 .args([
                     "query",
                     r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder",
