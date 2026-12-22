@@ -48,10 +48,11 @@ jobs:
       profile: ${{ steps.meta.outputs.profile }}
       prerelease: ${{ steps.meta.outputs.prerelease }}
       is_tag: ${{ steps.meta.outputs.is_tag }}
-      # Whether the Windows binaries are signed in this run: only for a release tag, and only once the signing account
-      # is set up (the repository variable SIGNING_ENDPOINT; the Azure IDs are secrets of the windows-signing
-      # environment). A run started by hand never signs, whatever branch it runs on.
-      sign_windows: ${{ steps.meta.outputs.is_tag == 'true' && vars.SIGNING_ENDPOINT != '' }}
+      # Whether the Windows binaries are signed in this run: only for a release tag, and only once ShareX-Canary's own
+      # signing account is set up (the repository variable CANARY_SIGNING_ENDPOINT; the Azure IDs are secrets of the
+      # windows-signing environment). ShareX-Canary is separate from ShareX-Rust/ShareX-GPUI, so it does not read the
+      # inherited ShareX-Rust SIGNING_ENDPOINT variable. A run started by hand never signs, whatever branch it runs on.
+      sign_windows: ${{ steps.meta.outputs.is_tag == 'true' && vars.CANARY_SIGNING_ENDPOINT != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -330,9 +331,9 @@ jobs:
         uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2
         with:
           cache-dependencies: false
-          endpoint: ${{ vars.SIGNING_ENDPOINT }}
-          signing-account-name: ${{ vars.SIGNING_ACCOUNT_NAME }}
-          certificate-profile-name: ${{ vars.CERTIFICATE_PROFILE_NAME }}
+          endpoint: ${{ vars.CANARY_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.CANARY_SIGNING_ACCOUNT_NAME }}
+          certificate-profile-name: ${{ vars.CANARY_CERTIFICATE_PROFILE_NAME }}
           files-folder: ${{ env.PREBUILT }}
           files-folder-filter: sharex*.exe,ffmpeg.exe
           file-digest: SHA256
@@ -344,9 +345,9 @@ jobs:
       - name: Package portable zip and setup installer
         shell: pwsh
         env:
-          SIGNING_ENDPOINT: ${{ vars.SIGNING_ENDPOINT }}
-          SIGNING_ACCOUNT_NAME: ${{ vars.SIGNING_ACCOUNT_NAME }}
-          CERTIFICATE_PROFILE_NAME: ${{ vars.CERTIFICATE_PROFILE_NAME }}
+          SIGNING_ENDPOINT: ${{ vars.CANARY_SIGNING_ENDPOINT }}
+          SIGNING_ACCOUNT_NAME: ${{ vars.CANARY_SIGNING_ACCOUNT_NAME }}
+          CERTIFICATE_PROFILE_NAME: ${{ vars.CANARY_CERTIFICATE_PROFILE_NAME }}
         run: |
           .\packaging\windows\package-windows.ps1 `
             -Arch "${{ matrix.arch }}" `
