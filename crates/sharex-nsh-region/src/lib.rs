@@ -6,6 +6,7 @@
 
 use image::RgbaImage;
 use nsh_core::{
+    Cursor, PointerEvents,
     color::hsla,
     desktop::{Display, WindowAttributes, WindowFrameStyle, WindowLevel, WindowMode},
     element::{
@@ -516,6 +517,37 @@ fn surface_local_to_virtual(
     (origin.0 + pt.0 * k.0, origin.1 + pt.1 * k.1)
 }
 
+/// Maps a virtual-screen point into a surface's local logical space.
+fn surface_virtual_to_local(
+    origin: (f32, f32),
+    virtual_size: (f32, f32),
+    viewport: (f32, f32),
+    pt: (f32, f32),
+) -> (f32, f32) {
+    let k = surface_ratio(virtual_size, viewport);
+    ((pt.0 - origin.0) / k.0, (pt.1 - origin.1) / k.1)
+}
+
+/// Returns whether a local logical point lies inside `[0..=vw, 0..=vh]`.
+fn point_in_viewport(lcx: f32, lcy: f32, vw: f32, vh: f32) -> bool {
+    lcx >= 0.0 && lcy >= 0.0 && lcx <= vw && lcy <= vh
+}
+
+/// Top-left corner for the floating magnifier loupe so it avoids clipping past viewport edges.
+fn magnifier_origin(lcx: f32, lcy: f32, vw: f32, vh: f32, loupe: f32) -> (f32, f32) {
+    let lx = if lcx + loupe + 24.0 < vw {
+        lcx + 20.0
+    } else {
+        (lcx - loupe - 20.0).max(8.0)
+    };
+    let ly = if lcy + loupe + 24.0 < vh {
+        lcy + 20.0
+    } else {
+        (lcy - loupe - 20.0).max(8.0)
+    };
+    (lx, ly)
+}
+
 /// Maps a virtual-screen rectangle into a surface's local logical space.
 fn surface_virtual_rect_to_local(
     origin: (f32, f32),
@@ -870,9 +902,9 @@ pub fn region_overlay_window_with_options(
                     };
 
                     let snap_at = move |pt: (f32, f32)| {
-                        backdrop.with(|b| {
+                        backdrop.with_untracked(|b| {
                             let bg = b.as_ref()?;
-                            let scale = scale_sig.get_untracked();
+                            let scale = bg.scale.max(0.1);
                             let px_x = (pt.0 * scale).round() as i32;
                             let px_y = (pt.1 * scale).round() as i32;
                             let rect = bg.snap_at(px_x, px_y)?;
@@ -888,6 +920,7 @@ pub fn region_overlay_window_with_options(
                                 .absolute()
                                 .top(px(14.0 + off.1))
                                 .left(px(16.0 + off.0))
+                                .cursor(Cursor::Default)
                                 .gap_1()
                                 .child(
                                     view()
@@ -1013,6 +1046,7 @@ pub fn region_overlay_window_with_options(
                                 .absolute()
                                 .bottom(px(16.0))
                                 .left(px(16.0))
+                                .cursor(Cursor::Default)
                                 .flex_row()
                                 .flex_wrap()
                                 .items_center()
@@ -1140,11 +1174,323 @@ pub fn region_overlay_window_with_options(
                         },
                     );
 
+                    let show_crosshair = opts.show_screen_crosshair || opts.show_center_crosshair;
+
+                    let backdrop_layer = canvas(move || {
+                        let (vw, vh) = local_viewport.get();
+                        let full = bounds(point(px(0.0), px(0.0)), size(px(vw), px(vh)));
+
+                        backdrop.with(|b| {
+                            let mut painter = Painter::new();
+                            let Some(bg) = b.as_ref() else {
+                                let fallback_bg = if opts.transparent_region {
+                                    hsla(0.0, 0.0, 0.0, 0.0)
+                                } else {
+                                    hsla(0.0, 0.0, 0.08, 1.0)
+                                };
+                                return painter.fill_color(fallback_bg).fill_rect(0.0, 0.0, vw, vh);
+                            };
+                            let mon_src_bounds = bounds(
+                                point(
+                                    ScaledPixels(mon_src.x as f32),
+                                    ScaledPixels(mon_src.y as f32),
+                                ),
+                                size(
+                                    ScaledPixels(mon_src.width as f32),
+                                    ScaledPixels(mon_src.height as f32),
+                                ),
+                            );
+                            painter = painter.draw_image_part_src(
+                                &bg.image,
+                                Some(mon_src_bounds),
+                                full,
+                            );
+                            let _ = annot_ver.get();
+                            let annot_frame = annot_store.with(|cell| {
+                                cell.borrow().as_ref().map(|st| st.layers.frame())
+                            });
+                            if let Some(frame) = annot_frame
+                                && frame.has_annotations()
+                            {
+                                let mon_scale = (mon_src.width as f32 / vw.max(1.0)).max(0.001);
+                                let mon_target = LayerTarget {
+                                    width: bg.pixel_width,
+                                    height: bg.pixel_height,
+                                    view: sharex_render::View::identity(),
+                                    origin: (
+                                        -(mon_src.x as f32) / mon_scale,
+                                        -(mon_src.y as f32) / mon_scale,
+                                    ),
+                                    scale: mon_scale,
+                                };
+                                painter = frame.paint_annotations_over(
+                                    painter,
+                                    &mon_target,
+                                    &bg.image,
+                                );
+                            }
+                            painter
+                        })
+                    })
+                    .absolute()
+                    .top(px(0.0))
+                    .left(px(0.0))
+                    .w_full()
+                    .h_full()
+                    .pointer_events(PointerEvents::None);
+
+                    let selection_layer = canvas(move || {
+                        let mut painter = Painter::new();
+                        let (vw, vh) = local_viewport.get();
+                        let to_local = move |r: RectD| {
+                            surface_virtual_rect_to_local(mon_origin, mon_span, (vw, vh), r)
+                        };
+                        let accent = theme.accent();
+
+                        let local_rect = RectD::new(
+                            mon_origin.0 as f64,
+                            mon_origin.1 as f64,
+                            mon_span.0 as f64,
+                            mon_span.1 as f64,
+                        );
+                        let mut covered: Vec<RectD> =
+                            regions_sig.with(|rs| rs.iter().map(|r| r.bounds).collect());
+                        let active_sel = selection.get().or_else(|| hovered_snap.get());
+                        if let Some(sel) = active_sel {
+                            covered.push(sel.to_rect_d());
+                        }
+                        let dim_alpha = if opts.transparent_region { 0.25 } else { 0.45 };
+                        let dim = hsla(0.0, 0.0, 0.0, dim_alpha);
+                        for hole in uncovered_rects(local_rect, &covered) {
+                            let hole = to_local(hole);
+                            painter = painter.fill_color(dim).fill_rect(
+                                hole.x as f32,
+                                hole.y as f32,
+                                hole.width as f32,
+                                hole.height as f32,
+                            );
+                        }
+
+                        if let Some(sel) = active_sel {
+                            let local_sel =
+                                RegionSelection::from_rect_d(to_local(sel.to_rect_d()));
+                            let b = local_sel.to_bounds();
+                            painter = painter
+                                .stroke_color(accent)
+                                .line_width(2.0)
+                                .stroke_rect(b);
+                            let ticks = ruler_ticks(local_sel.to_rect_d());
+                            painter = painter.fill_color(accent);
+                            for tk in ticks {
+                                painter = painter.fill_rect(
+                                    tk.x as f32,
+                                    tk.y as f32,
+                                    tk.width as f32,
+                                    tk.height as f32,
+                                );
+                            }
+                            for n in ResizeNode::ALL {
+                                let p = n.position(&local_sel.to_rect_d());
+                                painter = painter.fill_color(accent).fill_rect(
+                                    p.0 as f32 - 4.0,
+                                    p.1 as f32 - 4.0,
+                                    8.0,
+                                    8.0,
+                                );
+                            }
+                        }
+                        painter
+                    })
+                    .absolute()
+                    .top(px(0.0))
+                    .left(px(0.0))
+                    .w_full()
+                    .h_full()
+                    .pointer_events(PointerEvents::None);
+
+                    let magnifier_layer = when(
+                        move || show_magnifier.get() && backdrop.with(Option::is_some),
+                        move || {
+                            view()
+                                .absolute()
+                                .top(px(0.0))
+                                .left(px(0.0))
+                                .w(move || px(mag_size.get() as f32))
+                                .h(move || px(mag_size.get() as f32))
+                                .pointer_events(PointerEvents::None)
+                                .translate_x(move || {
+                                    let (vw, vh) = local_viewport.get();
+                                    let (lcx, lcy) = surface_virtual_to_local(
+                                        mon_origin,
+                                        mon_span,
+                                        (vw, vh),
+                                        cursor.get(),
+                                    );
+                                    let loupe = mag_size.get() as f32;
+                                    let (lx, _) = magnifier_origin(lcx, lcy, vw, vh, loupe);
+                                    px(lx.clamp(0.0, (vw - loupe).max(0.0)))
+                                })
+                                .translate_y(move || {
+                                    let (vw, vh) = local_viewport.get();
+                                    let (lcx, lcy) = surface_virtual_to_local(
+                                        mon_origin,
+                                        mon_span,
+                                        (vw, vh),
+                                        cursor.get(),
+                                    );
+                                    let loupe = mag_size.get() as f32;
+                                    let (_, ly) = magnifier_origin(lcx, lcy, vw, vh, loupe);
+                                    px(ly.clamp(0.0, (vh - loupe).max(0.0)))
+                                })
+                                .opacity(move || {
+                                    let (vw, vh) = local_viewport.get();
+                                    let (lcx, lcy) = surface_virtual_to_local(
+                                        mon_origin,
+                                        mon_span,
+                                        (vw, vh),
+                                        cursor.get(),
+                                    );
+                                    if point_in_viewport(lcx, lcy, vw, vh) { 1.0_f32 } else { 0.0_f32 }
+                                })
+                                .child(
+                                    canvas(move || {
+                                        let (vw, vh) = local_viewport.get();
+                                        let (vcx, vcy) = cursor.get();
+                                        let (lcx, lcy) = surface_virtual_to_local(
+                                            mon_origin,
+                                            mon_span,
+                                            (vw, vh),
+                                            (vcx, vcy),
+                                        );
+                                        if !point_in_viewport(lcx, lcy, vw, vh) {
+                                            return Painter::new();
+                                        }
+                                        let loupe = mag_size.get() as f32;
+                                        let src_w = (mag_pixels.get() as f32).max(5.0);
+                                        let accent = theme.accent();
+                                        backdrop.with(|b| {
+                                            let painter = Painter::new();
+                                            let Some(bg) = b.as_ref() else {
+                                                return painter;
+                                            };
+                                            let px_x = vcx * bg.scale;
+                                            let px_y = vcy * bg.scale;
+                                            let src_bounds = bounds(
+                                                point(
+                                                    ScaledPixels(
+                                                        (px_x - src_w * 0.5).clamp(
+                                                            0.0,
+                                                            (bg.pixel_width as f32 - src_w).max(0.0),
+                                                        ),
+                                                    ),
+                                                    ScaledPixels(
+                                                        (px_y - src_w * 0.5).clamp(
+                                                            0.0,
+                                                            (bg.pixel_height as f32 - src_w).max(0.0),
+                                                        ),
+                                                    ),
+                                                ),
+                                                size(ScaledPixels(src_w), ScaledPixels(src_w)),
+                                            );
+                                            let loupe_dst = bounds(
+                                                point(px(0.0), px(0.0)),
+                                                size(px(loupe), px(loupe)),
+                                            );
+                                            painter
+                                                .draw_image_part_src(
+                                                    &bg.image,
+                                                    Some(src_bounds),
+                                                    loupe_dst,
+                                                )
+                                                .stroke_color(accent)
+                                                .line_width(2.0)
+                                                .stroke_rect(loupe_dst)
+                                                .fill_color(hsla(0.0, 0.0, 1.0, 0.8))
+                                                .fill_rect(loupe * 0.5, 0.0, 1.0, loupe)
+                                                .fill_rect(0.0, loupe * 0.5, loupe, 1.0)
+                                        })
+                                    })
+                                    .w_full()
+                                    .h_full()
+                                    .pointer_events(PointerEvents::None),
+                                )
+                        },
+                    );
+
+                    let crosshair_v = when(
+                        move || show_crosshair,
+                        move || {
+                            view()
+                                .absolute()
+                                .top(px(0.0))
+                                .left(px(0.0))
+                                .w(px(1.0))
+                                .h_full()
+                                .pointer_events(PointerEvents::None)
+                                .bg(move || screen_crosshair_color(theme.accent()))
+                                .translate_x(move || {
+                                    let (vw, vh) = local_viewport.get();
+                                    let (lcx, _) = surface_virtual_to_local(
+                                        mon_origin,
+                                        mon_span,
+                                        (vw, vh),
+                                        cursor.get(),
+                                    );
+                                    px(lcx.clamp(0.0, vw))
+                                })
+                                .opacity(move || {
+                                    let (vw, vh) = local_viewport.get();
+                                    let (lcx, lcy) = surface_virtual_to_local(
+                                        mon_origin,
+                                        mon_span,
+                                        (vw, vh),
+                                        cursor.get(),
+                                    );
+                                    if point_in_viewport(lcx, lcy, vw, vh) { 1.0_f32 } else { 0.0_f32 }
+                                })
+                        },
+                    );
+
+                    let crosshair_h = when(
+                        move || show_crosshair,
+                        move || {
+                            view()
+                                .absolute()
+                                .top(px(0.0))
+                                .left(px(0.0))
+                                .w_full()
+                                .h(px(1.0))
+                                .pointer_events(PointerEvents::None)
+                                .bg(move || screen_crosshair_color(theme.accent()))
+                                .translate_y(move || {
+                                    let (vw, vh) = local_viewport.get();
+                                    let (_, lcy) = surface_virtual_to_local(
+                                        mon_origin,
+                                        mon_span,
+                                        (vw, vh),
+                                        cursor.get(),
+                                    );
+                                    px(lcy.clamp(0.0, vh))
+                                })
+                                .opacity(move || {
+                                    let (vw, vh) = local_viewport.get();
+                                    let (lcx, lcy) = surface_virtual_to_local(
+                                        mon_origin,
+                                        mon_span,
+                                        (vw, vh),
+                                        cursor.get(),
+                                    );
+                                    if point_in_viewport(lcx, lcy, vw, vh) { 1.0_f32 } else { 0.0_f32 }
+                                })
+                        },
+                    );
+
                     view()
                         .flex_1()
                         .size_full()
                         .relative()
                         .focusable(true)
+                        .cursor(overlay_cursor(show_crosshair))
                         .element_ref(&overlay_ref)
                         .bg(hsla(0.0, 0.0, 0.0, 0.0))
                         .on_layout(move |b: &Bounds<Points>| {
@@ -1378,6 +1724,15 @@ pub fn region_overlay_window_with_options(
                             }
                         })
                         .on_mouse_move(move |ev: &MouseEvent| {
+                            if show_fps.get_untracked() {
+                                fps_counter.with(|c| {
+                                    let mut f = c.borrow_mut();
+                                    f.tick(Instant::now());
+                                    if let Some(val) = f.fps() {
+                                        fps_readout.set(Some(val));
+                                    }
+                                });
+                            }
                             let pt = to_virtual((ev.position.x.0, ev.position.y.0));
                             cursor.set(pt);
                             if !is_drawing_region() && !opts.select_only {
@@ -1490,198 +1845,11 @@ pub fn region_overlay_window_with_options(
                                 }
                             }
                         })
-                        .child(
-                            canvas(move || {
-                                fps_counter.with(|c| {
-                                    let mut f = c.borrow_mut();
-                                    f.tick(Instant::now());
-                                    if let Some(val) = f.fps() {
-                                        fps_readout.set(Some(val));
-                                    }
-                                });
-                                let mut painter = Painter::new();
-                                let (vw, vh) = local_viewport.get();
-                                let (vcx, vcy) = cursor.get();
-                                let k = surface_ratio(mon_span, (vw, vh));
-                                let lcx = (vcx - mon_origin.0) / k.0;
-                                let lcy = (vcy - mon_origin.1) / k.1;
-                                let to_local = move |r: RectD| {
-                                    surface_virtual_rect_to_local(mon_origin, mon_span, (vw, vh), r)
-                                };
-                                let accent = theme.accent();
-                                let full = bounds(point(px(0.0), px(0.0)), size(px(vw), px(vh)));
-
-                                if let Some(bg) = backdrop.get() {
-                                    scale_sig.set(bg.scale);
-                                    let mon_src_bounds = bounds(
-                                        point(
-                                            ScaledPixels(mon_src.x as f32),
-                                            ScaledPixels(mon_src.y as f32),
-                                        ),
-                                        size(
-                                            ScaledPixels(mon_src.width as f32),
-                                            ScaledPixels(mon_src.height as f32),
-                                        ),
-                                    );
-                                    painter = painter.draw_image_part_src(
-                                        &bg.image,
-                                        Some(mon_src_bounds),
-                                        full,
-                                    );
-                                    let _ = annot_ver.get();
-                                    let annot_frame = annot_store.with(|cell| {
-                                        cell.borrow().as_ref().map(|st| st.layers.frame())
-                                    });
-                                    if let Some(frame) = annot_frame
-                                        && frame.has_annotations()
-                                    {
-                                        let mon_scale = (mon_src.width as f32 / vw.max(1.0)).max(0.001);
-                                        let mon_target = LayerTarget {
-                                            width: bg.pixel_width,
-                                            height: bg.pixel_height,
-                                            view: sharex_render::View::identity(),
-                                            origin: (
-                                                -(mon_src.x as f32) / mon_scale,
-                                                -(mon_src.y as f32) / mon_scale,
-                                            ),
-                                            scale: mon_scale,
-                                        };
-                                        painter = frame.paint_annotations_over(
-                                            painter,
-                                            &mon_target,
-                                            &bg.image,
-                                        );
-                                    }
-                                } else {
-                                    let fallback_bg = if opts.transparent_region {
-                                        hsla(0.0, 0.0, 0.0, 0.0)
-                                    } else {
-                                        hsla(0.0, 0.0, 0.08, 1.0)
-                                    };
-                                    painter = painter.fill_color(fallback_bg).fill_rect(
-                                        0.0, 0.0, vw, vh,
-                                    );
-                                }
-
-                                let local_rect = RectD::new(
-                                    mon_origin.0 as f64,
-                                    mon_origin.1 as f64,
-                                    mon_span.0 as f64,
-                                    mon_span.1 as f64,
-                                );
-                                let mut covered: Vec<RectD> =
-                                    regions_sig.with(|rs| rs.iter().map(|r| r.bounds).collect());
-                                let active_sel = selection.get().or_else(|| hovered_snap.get());
-                                if let Some(sel) = active_sel {
-                                    covered.push(sel.to_rect_d());
-                                }
-                                let dim_alpha = if opts.transparent_region { 0.25 } else { 0.45 };
-                                let dim = hsla(0.0, 0.0, 0.0, dim_alpha);
-                                for hole in uncovered_rects(local_rect, &covered) {
-                                    let hole = to_local(hole);
-                                    painter = painter.fill_color(dim).fill_rect(
-                                        hole.x as f32,
-                                        hole.y as f32,
-                                        hole.width as f32,
-                                        hole.height as f32,
-                                    );
-                                }
-
-                                if let Some(sel) = active_sel {
-                                    let local_sel =
-                                        RegionSelection::from_rect_d(to_local(sel.to_rect_d()));
-                                    let b = local_sel.to_bounds();
-                                    painter = painter
-                                        .stroke_color(accent)
-                                        .line_width(2.0)
-                                        .stroke_rect(b);
-                                    let ticks = ruler_ticks(local_sel.to_rect_d());
-                                    painter = painter.fill_color(accent);
-                                    for tk in ticks {
-                                        painter = painter.fill_rect(
-                                            tk.x as f32,
-                                            tk.y as f32,
-                                            tk.width as f32,
-                                            tk.height as f32,
-                                        );
-                                    }
-                                    for n in ResizeNode::ALL {
-                                        let p = n.position(&local_sel.to_rect_d());
-                                        painter = painter.fill_color(accent).fill_rect(
-                                            p.0 as f32 - 4.0,
-                                            p.1 as f32 - 4.0,
-                                            8.0,
-                                            8.0,
-                                        );
-                                    }
-                                }
-
-                                if let Some(bg) = backdrop.get()
-                                    && show_magnifier.get()
-                                    && lcx >= 0.0
-                                    && lcy >= 0.0
-                                    && lcx <= vw
-                                    && lcy <= vh
-                                {
-                                    let loupe = mag_size.get() as f32;
-                                    let src_cells = mag_pixels.get() as f32;
-                                    let src_w = src_cells.max(5.0);
-                                    let px_x = vcx * bg.scale;
-                                    let px_y = vcy * bg.scale;
-                                    let src_bounds = bounds(
-                                        point(
-                                            ScaledPixels(
-                                                (px_x - src_w * 0.5).clamp(
-                                                    0.0,
-                                                    (bg.pixel_width as f32 - src_w).max(0.0),
-                                                ),
-                                            ),
-                                            ScaledPixels(
-                                                (px_y - src_w * 0.5).clamp(
-                                                    0.0,
-                                                    (bg.pixel_height as f32 - src_w).max(0.0),
-                                                ),
-                                            ),
-                                        ),
-                                        size(ScaledPixels(src_w), ScaledPixels(src_w)),
-                                    );
-                                    let lx = if lcx + loupe + 24.0 < vw {
-                                        lcx + 20.0
-                                    } else {
-                                        (lcx - loupe - 20.0).max(8.0)
-                                    };
-                                    let ly = if lcy + loupe + 24.0 < vh {
-                                        lcy + 20.0
-                                    } else {
-                                        (lcy - loupe - 20.0).max(8.0)
-                                    };
-                                    let loupe_dst =
-                                        bounds(point(px(lx), px(ly)), size(px(loupe), px(loupe)));
-                                    painter = painter
-                                        .draw_image_part_src(&bg.image, Some(src_bounds), loupe_dst)
-                                        .stroke_color(accent)
-                                        .line_width(2.0)
-                                        .stroke_rect(loupe_dst)
-                                        .fill_color(hsla(0.0, 0.0, 1.0, 0.8))
-                                        .fill_rect(lx + loupe * 0.5, ly, 1.0, loupe)
-                                        .fill_rect(lx, ly + loupe * 0.5, loupe, 1.0);
-                                }
-
-                                if (opts.show_screen_crosshair || opts.show_center_crosshair)
-                                    && lcx >= 0.0
-                                    && lcy >= 0.0
-                                    && lcx <= vw
-                                    && lcy <= vh
-                                {
-                                    painter = painter
-                                        .fill_color(screen_crosshair_color(accent))
-                                        .fill_rect(lcx, 0.0, 1.0, vh)
-                                        .fill_rect(0.0, lcy, vw, 1.0);
-                                }
-                                painter
-                            })
-                            .flex_1(),
-                        )
+                        .child(backdrop_layer)
+                        .child(selection_layer)
+                        .child(magnifier_layer)
+                        .child(crosshair_v)
+                        .child(crosshair_h)
                         .child(toolbar_block)
                         .child(hud_bar)
                 });
@@ -1697,6 +1865,16 @@ const SCREEN_CROSSHAIR_ALPHA: f32 = 0.85;
 /// Screen-wide crosshair line color derived from the active theme accent color.
 pub fn screen_crosshair_color(accent: Hsla) -> Hsla {
     hsla(accent.h, accent.s, accent.l, (accent.a * SCREEN_CROSSHAIR_ALPHA).clamp(0.0, 1.0))
+}
+
+/// Cursor shown on the region capture surface: hidden while the overlay renders its own crosshair
+/// so the OS hardware cursor cannot visibly race ahead of the crosshair intersection.
+pub fn overlay_cursor(show_crosshair: bool) -> Cursor {
+    if show_crosshair {
+        Cursor::None
+    } else {
+        Cursor::Crosshair
+    }
 }
 
 /// Backward-compatible Region overlay helper using default options.
@@ -2151,5 +2329,26 @@ mod tests {
         assert!((custom_line.l - custom_accent.l).abs() < 1e-5);
         assert!((custom_line.a - SCREEN_CROSSHAIR_ALPHA).abs() < 1e-5);
         assert!((custom_line.h - default_line.h).abs() > 0.05);
+    }
+
+    #[test]
+    fn overlay_cursor_hides_os_pointer_only_when_crosshair_is_shown() {
+        assert_eq!(overlay_cursor(true), Cursor::None);
+        assert_eq!(overlay_cursor(false), Cursor::Crosshair);
+    }
+
+    #[test]
+    fn surface_local_cursor_and_magnifier_placement_stay_in_bounds() {
+        assert_eq!(
+            surface_virtual_to_local((1920.0, 0.0), (2560.0, 1440.0), (1280.0, 720.0), (2120.0, 100.0)),
+            (100.0, 50.0)
+        );
+        assert!(point_in_viewport(100.0, 50.0, 1280.0, 720.0));
+        assert!(!point_in_viewport(-1.0, 50.0, 1280.0, 720.0));
+        assert!(!point_in_viewport(1281.0, 50.0, 1280.0, 720.0));
+
+        assert_eq!(magnifier_origin(100.0, 100.0, 1280.0, 720.0, 150.0), (120.0, 120.0));
+        assert_eq!(magnifier_origin(1200.0, 680.0, 1280.0, 720.0, 150.0), (1030.0, 510.0));
+        assert_eq!(magnifier_origin(50.0, 50.0, 100.0, 100.0, 150.0), (8.0, 8.0));
     }
 }

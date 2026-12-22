@@ -1698,7 +1698,7 @@ pub fn pin_from_file_dialog(store: AppStore) {
             .filter(pin_image_filter())
             .title(tr(t_l10n::PinToScreenStartupWindow_Select_image)),
     );
-    spawn(async move {
+    store.spawn_on_app_owner(async move {
         if let Ok(Some(paths)) = picked.await
             && let Some(p) = paths.into_iter().next()
         {
@@ -1794,7 +1794,7 @@ pub fn pin_startup_window(store: AppStore) -> impl IntoElement {
                                         .filter(pin_image_filter())
                                         .title(tr(t_l10n::PinToScreenStartupWindow_Select_image)),
                                 );
-                                spawn(async move {
+                                store.spawn_on_app_owner(async move {
                                     if let Ok(Some(paths)) = picked.await
                                         && let Some(p) = paths.into_iter().next()
                                     {

@@ -11,9 +11,9 @@ use std::sync::Arc;
 use crate::{capture_service, store::AppStore};
 
 /// Routes and executes an upload through `FileTypeRoutes.json` (`DestinationInstance`s + sealed secrets),
-/// respecting task-level route overrides and uploader filters and falling back cleanly to `Destinations`.
+/// returning both the upload result and the resolved route destination for task/history host display.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn upload_routed(
+pub(crate) fn upload_routed_with_resolution(
     job: &Job,
     cfg: &UploadersConfig,
     dests: &Destinations,
@@ -22,7 +22,7 @@ pub(crate) fn upload_routed(
     data: Arc<[u8]>,
     file_name: &str,
     interaction: &Arc<dyn sharex_uploaders::Interaction>,
-) -> UploadResult {
+) -> sharex_uploaders::routes::RoutedUpload {
     let routes = crate::store_settings::open_route_store().snapshot();
     let secrets = crate::store_settings::secret_store();
     let overrides = task.map(|t| t.route_overrides.as_slice()).unwrap_or(&[]);
@@ -44,7 +44,22 @@ pub(crate) fn upload_routed(
         file_name,
         interaction,
     )
-    .result
+}
+
+/// Routes and executes an upload through `FileTypeRoutes.json` (`DestinationInstance`s + sealed secrets),
+/// respecting task-level route overrides and uploader filters and falling back cleanly to `Destinations`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn upload_routed(
+    job: &Job,
+    cfg: &UploadersConfig,
+    dests: &Destinations,
+    task: Option<&TaskSettings>,
+    kind: DataKind,
+    data: Arc<[u8]>,
+    file_name: &str,
+    interaction: &Arc<dyn sharex_uploaders::Interaction>,
+) -> UploadResult {
+    upload_routed_with_resolution(job, cfg, dests, task, kind, data, file_name, interaction).result
 }
 
 #[cfg(test)]

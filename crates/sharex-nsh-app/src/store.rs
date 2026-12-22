@@ -1118,7 +1118,7 @@ impl AppStore {
             nsh_core::file_dialog::OpenDialog::files()
                 .title(sharex_core::text::hotkey_type_description(HotkeyType::StripMetadata)),
         );
-        spawn(async move {
+        self.spawn_on_app_owner(async move {
             if let Ok(Some(paths)) = picked.await
                 && let Some(path) = paths.into_iter().next()
             {
@@ -1586,7 +1586,7 @@ impl AppStore {
             let res = sharex_ocr::recognize(&img)?;
             Ok(res.text(false, false, "\n"))
         });
-        spawn(async move {
+        self.spawn_on_app_owner(async move {
             match job.await {
                 Ok(Ok(txt)) => {
                     if !crate::store_settings::headless() {
@@ -1778,6 +1778,21 @@ impl AppStore {
         }
     }
 
+    fn apply_routed_host(
+        &self,
+        entry_id: u64,
+        resolution: Option<&sharex_uploaders::routes::RouteResolution>,
+    ) {
+        let Some(host) = resolution.map(|r| r.target.display_name()).filter(|h| !h.is_empty()) else {
+            return;
+        };
+        self.entries.update(|list| {
+            if let Some(e) = list.iter_mut().find(|e| e.id == entry_id) {
+                e.host = host;
+            }
+        });
+    }
+
     fn apply_clipboard_and_after_upload(
         &self,
         label: &str,
@@ -1789,6 +1804,7 @@ impl AppStore {
     ) {
         if !result.errors.is_empty() {
             let msg = result.errors.join("; ");
+            log::warn!("{label} failed: {msg}");
             if let Some(id) = entry_id {
                 self.entries.update(|list| {
                     if let Some(e) = list.iter_mut().find(|e| e.id == id) {
@@ -2064,7 +2080,7 @@ impl AppStore {
                 task,
                 copy,
             };
-            spawn(async move {
+            self.spawn_on_app_owner(async move {
                 if let Ok(Some(chosen)) = picked.await {
                     store.complete_pending_capture_after_file_exist(pending_for_save, Some(chosen));
                 } else {
@@ -2092,7 +2108,7 @@ impl AppStore {
                     let res = sharex_ocr::recognize(&ocr_img)?;
                     Ok(res.text(false, false, "\n"))
                 });
-                spawn(async move {
+                self.spawn_on_app_owner(async move {
                     match job.await {
                         Ok(Ok(txt)) if !txt.trim().is_empty() => {
                             let _ = sharex_core::clipboard::copy_text(&txt);
@@ -2229,7 +2245,7 @@ impl AppStore {
                     let job = blocking(move || {
                         sharex_core::external_program::run_all(&actions_clone, &saved_clone)
                     });
-                    spawn(async move {
+                    self.spawn_on_app_owner(async move {
                         if let Ok(Err(failed)) = job.await {
                             store
                                 .status_line
@@ -2407,7 +2423,7 @@ impl AppStore {
                 cancel: cancel_flag,
                 ..Default::default()
             };
-            let res = crate::uploaders_views::upload_routed(
+            let routed = crate::uploaders_views::upload_routed_with_resolution(
                 &job,
                 &cfg,
                 &dests,
@@ -2417,7 +2433,7 @@ impl AppStore {
                 &file_name,
                 &interaction,
             );
-            let preview = (needs_preview && res.errors.is_empty()).then(|| {
+            let preview = (needs_preview && routed.result.errors.is_empty()).then(|| {
                 const MAX_PREVIEW_EDGE: u32 = 384;
                 if image.width() > MAX_PREVIEW_EDGE || image.height() > MAX_PREVIEW_EDGE {
                     image.thumbnail(MAX_PREVIEW_EDGE, MAX_PREVIEW_EDGE).into_rgba8()
@@ -2428,15 +2444,16 @@ impl AppStore {
             if let Some(p) = path_to_delete {
                 let _ = std::fs::remove_file(p);
             }
-            Ok((res, preview))
+            Ok((routed, preview))
         });
-        spawn(async move {
+        self.spawn_on_app_owner(async move {
             let cfg = crate::uploaders_views::load_uploaders_config();
             match job.await {
-                Ok(Ok((res, preview))) => {
+                Ok(Ok((routed, preview))) => {
+                    store.apply_routed_host(id, routed.resolution.as_ref());
                     store.apply_clipboard_and_after_upload(
                         "Capture upload",
-                        res,
+                        routed.result,
                         &task,
                         &cfg,
                         Some(id),
@@ -2444,9 +2461,11 @@ impl AppStore {
                     );
                 }
                 Ok(Err(err)) => {
+                    log::warn!("Capture encode failed: {err}");
                     store.status_line.set(format!("Capture encode failed: {err}"));
                 }
                 Err(err) => {
+                    log::warn!("Capture upload failed: {err}");
                     store.status_line.set(format!("Capture upload failed: {err}"));
                 }
             }
@@ -2472,7 +2491,7 @@ impl AppStore {
             return;
         }
         if let Ok(wait) = Duration::try_from_secs_f64(delay) {
-            spawn(async move {
+            self.spawn_on_app_owner(async move {
                 timer(wait).await;
                 action(task);
             });
@@ -2617,7 +2636,7 @@ impl AppStore {
             let (minimized, active) = sharex_capture::restore_and_activate_window(handle);
             let wait_ms = if minimized { 250 } else { 0 } + if !active { 100 } else { 0 };
             if wait_ms > 0 {
-                spawn(async move {
+                store.spawn_on_app_owner(async move {
                     timer(Duration::from_millis(wait_ms)).await;
                     finish(task);
                 });
@@ -3249,13 +3268,13 @@ impl AppStore {
         let dests = Self::destinations_from_task(&task);
         let interaction = self.uploader_interaction();
         let task_for_route = task.clone();
-        let job = blocking(move || -> anyhow::Result<sharex_uploaders::UploadResult> {
+        let job = blocking(move || -> anyhow::Result<sharex_uploaders::routes::RoutedUpload> {
             let bytes = std::fs::read(&path)?;
             let job = sharex_uploaders::Job {
                 cancel: cancel_flag,
                 ..Default::default()
             };
-            Ok(crate::uploaders_views::upload_routed(
+            Ok(crate::uploaders_views::upload_routed_with_resolution(
                 &job,
                 &cfg,
                 &dests,
@@ -3266,13 +3285,14 @@ impl AppStore {
                 &interaction,
             ))
         });
-        spawn(async move {
+        self.spawn_on_app_owner(async move {
             let cfg = crate::uploaders_views::load_uploaders_config();
             match job.await {
-                Ok(Ok(result)) => {
+                Ok(Ok(routed)) => {
+                    store.apply_routed_host(id, routed.resolution.as_ref());
                     store.apply_clipboard_and_after_upload(
                         "File upload",
-                        result,
+                        routed.result,
                         &task,
                         &cfg,
                         Some(id),
@@ -3371,7 +3391,7 @@ impl AppStore {
                 cancel: cancel_flag,
                 ..Default::default()
             };
-            crate::uploaders_views::upload_routed(
+            crate::uploaders_views::upload_routed_with_resolution(
                 &job,
                 &cfg,
                 &dests,
@@ -3382,17 +3402,20 @@ impl AppStore {
                 &interaction,
             )
         });
-        spawn(async move {
+        self.spawn_on_app_owner(async move {
             let cfg = crate::uploaders_views::load_uploaders_config();
             match job.await {
-                Ok(res) => store.apply_clipboard_and_after_upload(
-                    "Text upload",
-                    res,
-                    &task,
-                    &cfg,
-                    Some(id),
-                    None,
-                ),
+                Ok(routed) => {
+                    store.apply_routed_host(id, routed.resolution.as_ref());
+                    store.apply_clipboard_and_after_upload(
+                        "Text upload",
+                        routed.result,
+                        &task,
+                        &cfg,
+                        Some(id),
+                        None,
+                    );
+                }
                 Err(err) => store.status_line.set(format!("Text upload failed: {err}")),
             }
         });
@@ -3424,7 +3447,7 @@ impl AppStore {
             std::fs::write(&dest, &bytes)?;
             Ok(dest)
         });
-        spawn(async move {
+        self.spawn_on_app_owner(async move {
             match job.await {
                 Ok(Ok(dest)) => store.upload_file_path(dest, task),
                 Ok(Err(err)) => store.show_download_failed(&task, &err.to_string()),
@@ -3570,7 +3593,7 @@ impl AppStore {
             std::fs::write(&dest, &bytes)?;
             Ok(dest)
         });
-        spawn(async move {
+        self.spawn_on_app_owner(async move {
             match job.await {
                 Ok(Ok(dest)) => {
                     store.status_line.set(format!("Downloaded → {}", dest.display()));
@@ -3653,7 +3676,7 @@ impl AppStore {
             let job = sharex_uploaders::Job::default();
             sharex_uploaders::shorten_url(&job, &cfg, &dests, &url, &interaction)
         });
-        spawn(async move {
+        self.spawn_on_app_owner(async move {
             let cfg = crate::uploaders_views::load_uploaders_config();
             match job.await {
                 Ok(res) => store.apply_clipboard_and_after_upload(
@@ -3711,7 +3734,7 @@ impl AppStore {
             let job = sharex_uploaders::Job::default();
             sharex_uploaders::share_url(&job, &cfg, &service, &url, &interaction)
         });
-        spawn(async move {
+        self.spawn_on_app_owner(async move {
             let cfg = crate::uploaders_views::load_uploaders_config();
             match job.await {
                 Ok(res) => store.apply_clipboard_and_after_upload(
@@ -3745,7 +3768,7 @@ impl AppStore {
             let job = sharex_uploaders::Job::default();
             sharex_uploaders::s3::delete_object(&job, &settings, &key).is_ok()
         });
-        spawn(async move {
+        self.spawn_on_app_owner(async move {
             let ok = matches!(job.await, Ok(true));
             store.status_line.set(
                 tr(if ok {
@@ -3781,7 +3804,7 @@ impl AppStore {
                 .multiple(true)
                 .title(upload_dialog_title(tr(m::UploadManager_UploadFile_File_upload))),
         );
-        spawn(async move {
+        self.spawn_on_app_owner(async move {
             let Ok(Some(paths)) = picked.await else { return };
             store.upload_files_batch(paths, task);
         });
@@ -3827,7 +3850,7 @@ impl AppStore {
                     &interaction,
                 )
             });
-            spawn(async move {
+            self.spawn_on_app_owner(async move {
                 let cfg = crate::uploaders_views::load_uploaders_config();
                 match job.await {
                     Ok(res) => store.apply_clipboard_and_after_upload(
@@ -3868,7 +3891,7 @@ impl AppStore {
                     &interaction,
                 ))
             });
-            spawn(async move {
+            self.spawn_on_app_owner(async move {
                 let cfg = crate::uploaders_views::load_uploaders_config();
                 match job.await {
                     Ok(Ok(res)) => store.apply_clipboard_and_after_upload(
@@ -3919,7 +3942,7 @@ impl AppStore {
             let job = sharex_uploaders::Job::default();
             sharex_uploaders::shorten_url(&job, &cfg, &dests, &trimmed, &interaction)
         });
-        spawn(async move {
+        self.spawn_on_app_owner(async move {
             let cfg = crate::uploaders_views::load_uploaders_config();
             match job.await {
                 Ok(res) => store.apply_clipboard_and_after_upload("URL shortened", res, &task, &cfg, None, None),
@@ -3988,7 +4011,7 @@ impl AppStore {
     pub fn start_history(&self) {
         let store = *self;
         let thumbs = self.thumbs.with(|thumbs| thumbs.clone());
-        spawn(async move {
+        self.spawn_on_app_owner(async move {
             loop {
                 thumbs.changed().await;
                 store
@@ -6341,5 +6364,117 @@ mod tests {
         app.wait_for("Retry").unwrap();
         app.press("role:button[Retry]").unwrap();
         app.wait_for("dynamic-retry-poller-survived").unwrap();
+    }
+
+    #[test]
+    fn closing_transient_when_branch_does_not_cancel_upload_completion() {
+        #[component]
+        fn UploadCompletionProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let prompt_open = signal(true);
+            let finished = signal(false);
+
+            effect(move || {
+                let done = store.entries.with(|list| {
+                    list.iter().any(|e| {
+                        e.id == 1
+                            && e.task_status == TaskStatus::Completed
+                            && e.url.as_deref() == Some("https://cdn.example.com/ShareX/2026-12/test.png")
+                            && e.host == "Amazon S3 (example)"
+                    })
+                });
+                if done {
+                    finished.set(true);
+                }
+            });
+
+            view()
+                .child(when(
+                    move || prompt_open.get(),
+                    move || {
+                        nsh_base::button()
+                            .on_press(move || {
+                                // Mirror AfterCaptureWindow / RegionOverlay closing its own `when()`
+                                // owner immediately before spawning an upload completion task.
+                                prompt_open.set(false);
+                                store.entries.update(|list| {
+                                    list.push(CaptureEntry {
+                                        id: 1,
+                                        label: "test.png".to_owned(),
+                                        dimensions: "100×100".to_owned(),
+                                        status: tr(m::UploadTask_DoUploadJob_Uploading).to_owned(),
+                                        task_status: TaskStatus::Working,
+                                        path: None,
+                                        url: None,
+                                        shortened_url: None,
+                                        thumbnail_url: None,
+                                        deletion_url: None,
+                                        thumbnail_file: None,
+                                        error: None,
+                                        host: "Imgur".to_owned(),
+                                        data_kind: sharex_uploaders::DataKind::Image,
+                                        started: chrono::Local::now(),
+                                        progress: None,
+                                        upload_cancel: None,
+                                        downloading: false,
+                                        upload_result: None,
+                                        image_preview: None,
+                                    });
+                                });
+                                let job = blocking(|| {
+                                    std::thread::sleep(std::time::Duration::from_millis(35));
+                                    sharex_uploaders::routes::RoutedUpload {
+                                        result: sharex_uploaders::UploadResult {
+                                            url: "https://cdn.example.com/ShareX/2026-12/test.png".to_owned(),
+                                            ..Default::default()
+                                        },
+                                        resolution: Some(sharex_uploaders::routes::RouteResolution {
+                                            target: sharex_uploaders::routes::RouteTarget::Instance {
+                                                id: "inst-s3".to_owned(),
+                                                name: "Amazon S3 (example)".to_owned(),
+                                                uploader: "AmazonS3".to_owned(),
+                                            },
+                                            source: sharex_uploaders::routes::RouteSource::DestinationRoute {
+                                                file_type: "Images".to_owned(),
+                                            },
+                                            rule_description: "Images".to_owned(),
+                                            route_name: Some("Images".to_owned()),
+                                            instance_id: Some("inst-s3".to_owned()),
+                                        }),
+                                    }
+                                });
+                                let task = TaskSettings::default();
+                                let cfg = sharex_uploaders::config::UploadersConfig::default();
+                                store.spawn_on_app_owner(async move {
+                                    if let Ok(routed) = job.await {
+                                        store.apply_routed_host(1, routed.resolution.as_ref());
+                                        store.apply_clipboard_and_after_upload(
+                                            "Capture upload",
+                                            routed.result,
+                                            &task,
+                                            &cfg,
+                                            Some(1),
+                                            None,
+                                        );
+                                    }
+                                });
+                            })
+                            .child(text("Continue"))
+                    },
+                ))
+                .child(when(
+                    move || finished.get(),
+                    || text("upload-completion-survived"),
+                ))
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<UploadCompletionProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("Continue").unwrap();
+        app.press("role:button[Continue]").unwrap();
+        app.wait_for("upload-completion-survived").unwrap();
     }
 }
