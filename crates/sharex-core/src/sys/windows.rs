@@ -340,11 +340,21 @@ pub fn search_program_path(file_name: &str) -> Option<String> {
     found
 }
 
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Builds a [`std::process::Command`] that starts a console program on Windows without creating
+/// or flashing a console window (`CREATE_NO_WINDOW`).
+pub fn hidden_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    use std::os::windows::process::CommandExt;
+    let mut command = std::process::Command::new(program);
+    command.creation_flags(CREATE_NO_WINDOW);
+    command
+}
+
 /// [`super::run_program`] on Windows: the command line is `"program" arguments`, as .NET builds it, and a hidden
 /// window is `CREATE_NO_WINDOW`.
 pub fn run_program(program: &std::path::Path, arguments: &str, hidden: bool) -> std::io::Result<()> {
     use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let mut command = std::process::Command::new(program);
     if !arguments.is_empty() {
         command.raw_arg(arguments);
@@ -353,6 +363,36 @@ pub fn run_program(program: &std::path::Path, arguments: &str, hidden: bool) -> 
         command.creation_flags(CREATE_NO_WINDOW);
     }
     command.status().map(|_| ())
+}
+
+/// Plays a whole WAV buffer held in static memory until it finishes (`PlaySoundW` with
+/// `SND_MEMORY | SND_SYNC | SND_NODEFAULT`), matching `System.Media.SoundPlayer.PlaySync`
+/// without spawning a child process or console window.
+pub fn play_wav(data: &'static [u8]) -> bool {
+    use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_MEMORY, SND_NODEFAULT, SND_SYNC};
+    // SAFETY: `data` has `'static` lifetime and remains valid for the synchronous playback call.
+    unsafe {
+        PlaySoundW(
+            data.as_ptr() as *const u16,
+            std::ptr::null_mut(),
+            SND_MEMORY | SND_SYNC | SND_NODEFAULT,
+        ) != 0
+    }
+}
+
+/// Plays a WAV file on disk until it finishes (`PlaySoundW` with `SND_FILENAME | SND_SYNC | SND_NODEFAULT`).
+pub fn play_wav_file(path: &std::path::Path) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_FILENAME, SND_NODEFAULT, SND_SYNC};
+    let wide_path: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    // SAFETY: `wide_path` is NUL-terminated and outlives the synchronous `PlaySoundW` call.
+    unsafe {
+        PlaySoundW(
+            wide_path.as_ptr(),
+            std::ptr::null_mut(),
+            SND_FILENAME | SND_SYNC | SND_NODEFAULT,
+        ) != 0
+    }
 }
 
 /// `MoveFileExW(from, to, 0)`: a move that fails when `to` exists.

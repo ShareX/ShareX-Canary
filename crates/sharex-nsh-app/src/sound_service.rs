@@ -144,28 +144,14 @@ fn play_blocking(choice: &Sound) {
 
 #[cfg(target_os = "windows")]
 fn play_blocking(choice: &Sound) {
-    let temp_path;
-    let file_path = match choice {
-        Sound::File(p) => p.as_path(),
+    match choice {
         Sound::Builtin(kind) => {
-            temp_path = std::env::temp_dir().join(format!("sharex-sound-{kind:?}.wav"));
-            if !temp_path.is_file() {
-                let _ = std::fs::write(&temp_path, builtin_bytes(*kind));
-            }
-            temp_path.as_path()
+            sharex_core::sys::play_wav(builtin_bytes(*kind));
         }
-    };
-    let _ = std::process::Command::new("powershell")
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            &format!(
-                "(New-Object Media.SoundPlayer '{}').PlaySync()",
-                file_path.display()
-            ),
-        ])
-        .status();
+        Sound::File(path) => {
+            sharex_core::sys::play_wav_file(path);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -190,5 +176,20 @@ mod tests {
             choose(NotificationSound::Capture, &g),
             Some(Sound::File(PathBuf::from("/tmp/custom.wav")))
         );
+    }
+
+    #[test]
+    fn builtin_sounds_are_valid_wav_buffers() {
+        for kind in [
+            NotificationSound::Capture,
+            NotificationSound::TaskCompleted,
+            NotificationSound::ActionCompleted,
+            NotificationSound::Error,
+        ] {
+            let bytes = builtin_bytes(kind);
+            assert!(bytes.len() > 12, "{kind:?} sound too short");
+            assert_eq!(&bytes[0..4], b"RIFF", "{kind:?} missing RIFF header");
+            assert_eq!(&bytes[8..12], b"WAVE", "{kind:?} missing WAVE header");
+        }
     }
 }

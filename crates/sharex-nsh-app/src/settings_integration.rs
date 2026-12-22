@@ -268,7 +268,8 @@ mod startup_impl {
         let escaped = lnk.to_string_lossy().replace('\'', "''");
         let script =
             format!("(New-Object -ComObject WScript.Shell).CreateShortcut('{escaped}').TargetPath");
-        let out = std::process::Command::new("powershell")
+        let out = sharex_core::sys::hidden_command("powershell")
+            .stdin(std::process::Stdio::null())
             .args(["-NoProfile", "-NonInteractive", "-Command", &script])
             .output()
             .ok()?;
@@ -284,7 +285,8 @@ mod startup_impl {
         let key = format!(
             r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\{subkey}"
         );
-        let out = std::process::Command::new("reg")
+        let out = sharex_core::sys::hidden_command("reg")
+            .stdin(std::process::Stdio::null())
             .args(["query", &key, "/v", value_name])
             .output();
         let Ok(out) = out else { return false };
@@ -305,7 +307,8 @@ mod startup_impl {
 
     #[cfg(windows)]
     fn windows_read_legacy_run_entry() -> Option<String> {
-        let out = std::process::Command::new("reg")
+        let out = sharex_core::sys::hidden_command("reg")
+            .stdin(std::process::Stdio::null())
             .args([
                 "query",
                 r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
@@ -329,7 +332,8 @@ mod startup_impl {
 
     #[cfg(windows)]
     fn windows_delete_legacy_run_entry() -> Result<(), String> {
-        let out = std::process::Command::new("reg")
+        let out = sharex_core::sys::hidden_command("reg")
+            .stdin(std::process::Stdio::null())
             .args([
                 "delete",
                 r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
@@ -388,7 +392,8 @@ mod startup_impl {
             let script = format!(
                 "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk_esc}');$s.TargetPath='{exe_esc}';$s.Arguments='{SILENT_ARGUMENT}';$s.WorkingDirectory='{work_esc}';$s.Save()"
             );
-            let out = std::process::Command::new("powershell")
+            let out = sharex_core::sys::hidden_command("powershell")
+                .stdin(std::process::Stdio::null())
                 .args(["-NoProfile", "-NonInteractive", "-Command", &script])
                 .output()
                 .map_err(|e| e.to_string())?;
@@ -663,7 +668,11 @@ fn windows_browser_enabled(_: Browser) -> bool {
 #[cfg(windows)]
 fn windows_browser_enabled(browser: Browser) -> bool {
     let Some(manifest) = browser_manifest_path(browser) else { return false };
-    let Ok(out) = std::process::Command::new("reg").args(["query", browser_reg_key(browser), "/ve"]).output() else {
+    let Ok(out) = sharex_core::sys::hidden_command("reg")
+        .stdin(std::process::Stdio::null())
+        .args(["query", browser_reg_key(browser), "/ve"])
+        .output()
+    else {
         return false;
     };
     out.status.success() && String::from_utf8_lossy(&out.stdout).contains(&*manifest.to_string_lossy()) && manifest.is_file()
@@ -677,9 +686,13 @@ fn windows_set_browser(_: Browser, _: bool) -> Result<(), String> {
 #[cfg(windows)]
 fn windows_set_browser(browser: Browser, on: bool) -> Result<(), String> {
     let key = browser_reg_key(browser);
-    let _ = std::process::Command::new("reg").args(["delete", key, "/f"]).output();
+    let _ = sharex_core::sys::hidden_command("reg")
+        .stdin(std::process::Stdio::null())
+        .args(["delete", key, "/f"])
+        .output();
     if on && let Some(manifest) = browser_manifest_path(browser) {
-        let out = std::process::Command::new("reg")
+        let out = sharex_core::sys::hidden_command("reg")
+            .stdin(std::process::Stdio::null())
             .args(["add", key, "/ve", "/t", "REG_SZ", "/d", &manifest.to_string_lossy(), "/f"])
             .output()
             .map_err(|e| e.to_string())?;
@@ -763,9 +776,13 @@ pub(crate) fn windows_shell_enabled(menu: usize) -> bool {
     }
     windows_shell_keys(menu).iter().all(|(key, _, cmd)| {
         let cmd_key = format!(r"{key}\command");
-        std::process::Command::new("reg").args(["query", &cmd_key, "/ve"]).output().is_ok_and(|o| {
-            o.status.success() && String::from_utf8_lossy(&o.stdout).contains(cmd.as_str())
-        })
+        sharex_core::sys::hidden_command("reg")
+            .stdin(std::process::Stdio::null())
+            .args(["query", &cmd_key, "/ve"])
+            .output()
+            .is_ok_and(|o| {
+                o.status.success() && String::from_utf8_lossy(&o.stdout).contains(cmd.as_str())
+            })
     })
 }
 
@@ -775,11 +792,20 @@ pub(crate) fn windows_shell_set(menu: usize, on: bool) {
         return;
     }
     for (key, desc, cmd) in windows_shell_keys(menu) {
-        let _ = std::process::Command::new("reg").args(["delete", key, "/f"]).output();
+        let _ = sharex_core::sys::hidden_command("reg")
+            .stdin(std::process::Stdio::null())
+            .args(["delete", key, "/f"])
+            .output();
         if on {
-            let _ = std::process::Command::new("reg").args(["add", key, "/ve", "/t", "REG_SZ", "/d", desc, "/f"]).output();
+            let _ = sharex_core::sys::hidden_command("reg")
+                .stdin(std::process::Stdio::null())
+                .args(["add", key, "/ve", "/t", "REG_SZ", "/d", desc, "/f"])
+                .output();
             let cmd_key = format!(r"{key}\command");
-            let _ = std::process::Command::new("reg").args(["add", &cmd_key, "/ve", "/t", "REG_SZ", "/d", &cmd, "/f"]).output();
+            let _ = sharex_core::sys::hidden_command("reg")
+                .stdin(std::process::Stdio::null())
+                .args(["add", &cmd_key, "/ve", "/t", "REG_SZ", "/d", &cmd, "/f"])
+                .output();
         }
     }
 }
@@ -812,7 +838,8 @@ pub(crate) fn windows_send_to_enabled() -> bool {
     };
     let escaped = lnk.to_string_lossy().replace('\'', "''");
     let script = format!("(New-Object -ComObject WScript.Shell).CreateShortcut('{escaped}').TargetPath");
-    let Ok(out) = std::process::Command::new("powershell")
+    let Ok(out) = sharex_core::sys::hidden_command("powershell")
+        .stdin(std::process::Stdio::null())
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .output()
     else {
@@ -850,7 +877,8 @@ pub(crate) fn windows_set_send_to(on: bool) -> Result<(), String> {
     let script = format!(
         "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk_esc}');$s.TargetPath='{exe_esc}';$s.WorkingDirectory='{work_esc}';$s.Save()"
     );
-    let out = std::process::Command::new("powershell")
+    let out = sharex_core::sys::hidden_command("powershell")
+        .stdin(std::process::Stdio::null())
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .output()
         .map_err(|e| e.to_string())?;
