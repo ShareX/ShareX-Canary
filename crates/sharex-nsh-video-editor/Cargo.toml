@@ -1,0 +1,24 @@
+[package]
+name = "sharex-nsh-video-editor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+image.workspace = true
+log.workspace = true
+nsh-base.workspace = true
+nsh-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sharex-icons.workspace = true
+sharex-l10n.workspace = true
+sharex-media.workspace = true
+sharex-nsh-ui.workspace = true
+sharex-theme.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+nsh-engine.workspace = true
+nsh-testing.workspace = true
