@@ -1,4 +1,5 @@
-#define MyAppName "ShareX"
+#define MyAppName "ShareX Canary"
+#define MyPackagePrefix "ShareX"
 #ifndef Platform
   #define Platform "x64"
 #endif
@@ -23,14 +24,14 @@
 #define MyAppFilePath MyAppReleaseDirectory + "\" + MyAppFileName
 #define MyAppPublisher "ShareX Team"
 #define MyAppURL "https://getsharex.com"
-#define MyAppId "82E6AC09-0FEF-4390-AD9F-0DD3F5561EFC"
-; The Rust app's mutex (sharex-ipc `APP_MUTEX_NAME`). MyAppId is also the C# app's mutex, so setup and uninstall find either.
-#define MyAppMutex "7BCB0962-F856-4D12-9CBA-C6844B669DD2"
+#define MyAppId "496DEB47-1E8B-4F09-ABB9-11018836D983"
+; ShareX Canary's mutex (sharex-ipc `APP_MUTEX_NAME`), kept distinct from C# ShareX and ShareX-GPUI so side-by-side installs do not interfere.
+#define MyAppMutex "2CBB5DBA-BB1B-4701-B592-0B00E412F9BC"
 
 [Setup]
 AppCopyright=Copyright (c) 2007-2026 ShareX Team
 AppId={#MyAppId}
-AppMutex={#MyAppMutex},{#MyAppId}
+AppMutex={#MyAppMutex}
 AppName={#MyAppName}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
@@ -43,7 +44,7 @@ DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 LicenseFile={#MyAppRootDirectory}\LICENSE.txt
 MinVersion=10.0.14393
-OutputBaseFilename={#MyAppName}-{#MyAppVersion}-windows-{#Platform}-setup
+OutputBaseFilename={#MyPackagePrefix}-{#MyAppVersion}-windows-{#Platform}-setup
 OutputDir={#MyAppOutputDirectory}
 PrivilegesRequired=none
 SolidCompression=yes
@@ -61,10 +62,10 @@ SignedUninstaller=yes
 
 [Tasks]
 Name: "CreateDesktopIcon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Check: not IsUpdating and not DesktopIconExists
-Name: "CreateContextMenuButton"; Description: "Show ""Upload with ShareX"" button in Windows Explorer context menu"; GroupDescription: "Additional shortcuts:"; Check: not IsUpdating
+Name: "CreateContextMenuButton"; Description: "Show ""Upload with {#MyAppName}"" button in Windows Explorer context menu"; GroupDescription: "Additional shortcuts:"; Check: not IsUpdating
 Name: "CreateSendToIcon"; Description: "Create a send to shortcut"; GroupDescription: "Additional shortcuts:"; Check: not IsUpdating
-Name: "CreateStartupIcon"; Description: "Run ShareX when Windows starts"; GroupDescription: "Other tasks:"; Check: not IsUpdating
-Name: "EnableBrowserExtensionSupport"; Description: "Enable browser extension support"; GroupDescription: "Other tasks:"; Check: not IsUpdating
+Name: "CreateStartupIcon"; Description: "Run {#MyAppName} when Windows starts"; GroupDescription: "Other tasks:"; Check: not IsUpdating
+Name: "EnableBrowserExtensionSupport"; Description: "Enable browser extension support"; GroupDescription: "Other tasks:"; Flags: unchecked; Check: not IsUpdating
 Name: "DisablePrintScreenKeyForSnippingTool"; Description: "Disable Print Screen key for Snipping Tool"; GroupDescription: "Other tasks:"; Check: not IsUpdating
 
 [Files]
@@ -99,12 +100,6 @@ Root: "HKCU"; Subkey: "Software\Classes\Directory\shell\{#MyAppName}"; ValueType
 Root: "HKCU"; Subkey: "Software\Classes\Directory\shell\{#MyAppName}\command"; ValueType: string; ValueData: """{app}\{#MyAppFileName}"" ""%1"""; Tasks: CreateContextMenuButton
 Root: "HKCU"; Subkey: "Software\Classes\*\shell\{#MyAppName}"; Flags: dontcreatekey uninsdeletekey
 Root: "HKCU"; Subkey: "Software\Classes\Directory\shell\{#MyAppName}"; Flags: dontcreatekey uninsdeletekey
-Root: "HKCU"; Subkey: "Software\Classes\.sxcu"; Flags: dontcreatekey uninsdeletekey
-Root: "HKCU"; Subkey: "Software\Classes\ShareX.sxcu"; Flags: dontcreatekey uninsdeletekey
-Root: "HKCU"; Subkey: "Software\Classes\.sxie"; Flags: dontcreatekey uninsdeletekey
-Root: "HKCU"; Subkey: "Software\Classes\ShareX.sxie"; Flags: dontcreatekey uninsdeletekey
-Root: "HKCU"; Subkey: "Software\Classes\SystemFileAssociations\image\shell\ShareXImageEditor"; Flags: dontcreatekey uninsdeletekey
-Root: "HKCU"; Subkey: "Software\Classes\SystemFileAssociations\image\shell\ShareXPhotoEditor"; Flags: dontcreatekey uninsdeletekey
 Root: "HKCU"; Subkey: "SOFTWARE\Google\Chrome\NativeMessagingHosts\com.getsharex.sharex"; ValueType: string; ValueData: "{app}\host-manifest-chrome.json"; Flags: uninsdeletekey; Tasks: EnableBrowserExtensionSupport
 Root: "HKCU"; Subkey: "SOFTWARE\Mozilla\NativeMessagingHosts\ShareX"; ValueType: string; ValueData: "{app}\host-manifest-firefox.json"; Flags: uninsdeletekey; Tasks: EnableBrowserExtensionSupport
 Root: "HKCU"; Subkey: "Control Panel\Keyboard"; ValueType: dword; ValueName: "PrintScreenKeyForSnippingEnabled"; ValueData: "0"; Flags: uninsdeletevalue; Tasks: DisablePrintScreenKeyForSnippingTool
@@ -121,12 +116,22 @@ end;
 function InitializeUninstall(): Boolean;
 var
   ErrorCode: Integer;
+  AppExe: string;
 begin
-  if CheckForMutexes('{#MyAppMutex},{#MyAppId}') then
+  if CheckForMutexes('{#MyAppMutex}') then
   begin
     if MsgBox('Uninstall has detected that {#MyAppName} is currently running.' + #13#10#13#10 + 'Would you like to close it?', mbError, MB_YESNO) = IDYES then
     begin
-      Exec('taskkill.exe', '/f /im {#MyAppFileName}', '', SW_HIDE, ewWaitUntilTerminated, ErrorCode);
+      AppExe := ExpandConstant('{app}\{#MyAppFileName}');
+      StringChangeEx(AppExe, '''', '''''', True);
+      Exec(
+        ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+        '-NoProfile -NonInteractive -Command "Get-Process sharex -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq ''' + AppExe + ''' } | Stop-Process -Force"',
+        '',
+        SW_HIDE,
+        ewWaitUntilTerminated,
+        ErrorCode
+      );
     end
     else
     begin

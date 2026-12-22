@@ -318,10 +318,10 @@ pub fn wait_for_exit(pid: u32, timeout: Duration) {
     }
 }
 
-/// The Rust app's mutex, the installer's `MyAppMutex`. It differs from the C# app's (`ApplicationInfo.MutexName`): the C#
-/// app takes its own mutex to decide whether it is the first C# instance, so sharing it would make a C# ShareX started next
-/// to the Rust one forward its arguments to a pipe that the Rust app does not listen on.
-pub const APP_MUTEX_NAME: &str = "7BCB0962-F856-4D12-9CBA-C6844B669DD2";
+/// ShareX Canary's app mutex, matching the installer's `MyAppMutex`. Kept distinct from both C# ShareX
+/// (`ApplicationInfo.MutexName`) and ShareX-GPUI so installing, updating, or uninstalling ShareX Canary
+/// side-by-side never detects or closes a regular ShareX instance.
+pub const APP_MUTEX_NAME: &str = "2CBB5DBA-BB1B-4701-B592-0B00E412F9BC";
 
 /// Creates the app mutex and keeps it until the process exits, so the installer's `AppMutex` and `CheckForMutexes`
 /// find a running Rust ShareX. Single instance itself is the named pipe; this mutex only tells others that ShareX runs.
