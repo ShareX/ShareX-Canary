@@ -114,6 +114,7 @@ main:
   ApplicationSettingsWindow_BottomLeft: "שמאל למטה"
   ApplicationSettingsWindow_BottomRight: "ימין למטה"
   ApplicationSettingsWindow_Browse: "בחר..."
+  ApplicationSettingsWindow_BackupAndReset: "גיבוי ואיפוס"
   ApplicationSettingsWindow_BrowserPath: "נתיב הדפדפן"
   ApplicationSettingsWindow_BufferSizeLabel: "גודל באפר:"
   ApplicationSettingsWindow_Cancel: "ביטול"

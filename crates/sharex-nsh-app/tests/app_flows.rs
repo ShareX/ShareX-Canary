@@ -827,7 +827,7 @@ fn application_settings_integration_spacing_backup_and_clipboard_formats() {
     assert!(!app.shows("[%pn]($url)"));
 
     // Settings page shows Export and import card and asks before resetting.
-    press_app_tab(&mut app, m::ApplicationSettingsWindow_Settings);
+    press_app_tab(&mut app, m::ApplicationSettingsWindow_BackupAndReset);
     app.wait_for(tr(m::ApplicationSettingsWindow_ExportAndImport)).unwrap();
     app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_ResetSettings))).unwrap();
     app.wait_for(&format!(

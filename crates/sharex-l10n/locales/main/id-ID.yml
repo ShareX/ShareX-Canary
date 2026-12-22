@@ -114,6 +114,7 @@ main:
   ApplicationSettingsWindow_BottomLeft: "Kiri bawah"
   ApplicationSettingsWindow_BottomRight: "Kanan bawah"
   ApplicationSettingsWindow_Browse: "Jelajahi..."
+  ApplicationSettingsWindow_BackupAndReset: "Cadangan & atur ulang"
   ApplicationSettingsWindow_BrowserPath: "Jalur peramban"
   ApplicationSettingsWindow_BufferSizeLabel: "Ukuran buffer:"
   ApplicationSettingsWindow_Cancel: "Batal"

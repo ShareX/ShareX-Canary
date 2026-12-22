@@ -114,6 +114,7 @@ main:
   ApplicationSettingsWindow_BottomLeft: "नीचे बायाँ"
   ApplicationSettingsWindow_BottomRight: "नीचे दायाँ"
   ApplicationSettingsWindow_Browse: "ब्राउज़ करें..."
+  ApplicationSettingsWindow_BackupAndReset: "बैकअप और रीसेट"
   ApplicationSettingsWindow_BrowserPath: "ब्राउज़र पथ"
   ApplicationSettingsWindow_BufferSizeLabel: "बफ़र आकार:"
   ApplicationSettingsWindow_Cancel: "रद्द करें"

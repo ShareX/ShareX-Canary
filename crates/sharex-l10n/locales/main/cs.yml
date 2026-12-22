@@ -114,6 +114,7 @@ main:
   ApplicationSettingsWindow_BottomLeft: "Vlevo dole"
   ApplicationSettingsWindow_BottomRight: "Vpravo dole"
   ApplicationSettingsWindow_Browse: "Procházet..."
+  ApplicationSettingsWindow_BackupAndReset: "Záloha a obnovení"
   ApplicationSettingsWindow_BrowserPath: "Cesta k prohlížeči"
   ApplicationSettingsWindow_BufferSizeLabel: "Velikost vyrovnávací paměti:"
   ApplicationSettingsWindow_Cancel: "Zrušit"

@@ -114,6 +114,7 @@ main:
   ApplicationSettingsWindow_BottomLeft: "پایین چپ"
   ApplicationSettingsWindow_BottomRight: "پایین راست"
   ApplicationSettingsWindow_Browse: "انتخاب ..."
+  ApplicationSettingsWindow_BackupAndReset: "پشتیبان‌گیری و بازنشانی"
   ApplicationSettingsWindow_BrowserPath: "مسیر مرورگر"
   ApplicationSettingsWindow_BufferSizeLabel: "سایز بافر:"
   ApplicationSettingsWindow_Cancel: "لغو"

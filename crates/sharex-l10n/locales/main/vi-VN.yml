@@ -114,6 +114,7 @@ main:
   ApplicationSettingsWindow_BottomLeft: "Dưới trái"
   ApplicationSettingsWindow_BottomRight: "Dưới phải"
   ApplicationSettingsWindow_Browse: "Duyệt..."
+  ApplicationSettingsWindow_BackupAndReset: "Sao lưu & đặt lại"
   ApplicationSettingsWindow_BrowserPath: "Đường dẫn trình duyệt"
   ApplicationSettingsWindow_BufferSizeLabel: "Kích thước buffer:"
   ApplicationSettingsWindow_Cancel: "Hủy"

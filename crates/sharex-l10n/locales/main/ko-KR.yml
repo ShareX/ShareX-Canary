@@ -114,6 +114,7 @@ main:
   ApplicationSettingsWindow_BottomLeft: "왼쪽 아래"
   ApplicationSettingsWindow_BottomRight: "오른쪽 아래"
   ApplicationSettingsWindow_Browse: "탐색..."
+  ApplicationSettingsWindow_BackupAndReset: "백업 및 초기화"
   ApplicationSettingsWindow_BrowserPath: "브라우저 경로"
   ApplicationSettingsWindow_BufferSizeLabel: "버퍼 크기:"
   ApplicationSettingsWindow_Cancel: "취소"

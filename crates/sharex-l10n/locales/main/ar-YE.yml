@@ -114,6 +114,7 @@ main:
   ApplicationSettingsWindow_BottomLeft: "أسفل اليسار"
   ApplicationSettingsWindow_BottomRight: "أسفل اليمين"
   ApplicationSettingsWindow_Browse: "استعراض..."
+  ApplicationSettingsWindow_BackupAndReset: "النسخ الاحتياطي وإعادة التعيين"
   ApplicationSettingsWindow_BrowserPath: "مسار المتصفح"
   ApplicationSettingsWindow_BufferSizeLabel: "حجم المخزن المؤقت:"
   ApplicationSettingsWindow_Cancel: "إلغاء"

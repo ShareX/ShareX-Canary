@@ -114,6 +114,7 @@ main:
   ApplicationSettingsWindow_BottomLeft: "Stânga jos"
   ApplicationSettingsWindow_BottomRight: "Dreapta jos"
   ApplicationSettingsWindow_Browse: "Răsfoiți..."
+  ApplicationSettingsWindow_BackupAndReset: "Backup și resetare"
   ApplicationSettingsWindow_BrowserPath: "Calea browserului"
   ApplicationSettingsWindow_BufferSizeLabel: "Dimensiunea bufferului:"
   ApplicationSettingsWindow_Cancel: "Anulare"
