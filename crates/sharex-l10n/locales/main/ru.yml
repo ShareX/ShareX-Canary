@@ -128,6 +128,7 @@ main:
   ApplicationSettingsWindow_CustomUploadersConfigPath: "Пользовательский путь к конфигурации сервисов загрузки"
   ApplicationSettingsWindow_CustomizeTheTextCopiedFromCompletedUploads: "Настройте текст, копируемый после завершения загрузки."
   ApplicationSettingsWindow_Dark: "Тёмная"
+  ApplicationSettingsWindow_DefaultTaskSettings: "Настройки задач по умолчанию"
   ApplicationSettingsWindow_DefaultClipboardCopyImageFillBackground: "Заполнять фон изображения при копировании"
   ApplicationSettingsWindow_DefaultPrinterOverrideLabel: "Переназначить принтер по умолчанию:"
   ApplicationSettingsWindow_Description: "Описание"

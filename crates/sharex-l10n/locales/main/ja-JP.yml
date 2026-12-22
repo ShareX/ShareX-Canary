@@ -128,6 +128,7 @@ main:
   ApplicationSettingsWindow_CustomUploadersConfigPath: "アップローダー設定のカスタムパス"
   ApplicationSettingsWindow_CustomizeTheTextCopiedFromCompletedUploads: "完了したアップロードからコピーするテキストをカスタマイズします。"
   ApplicationSettingsWindow_Dark: "ダーク"
+  ApplicationSettingsWindow_DefaultTaskSettings: "デフォルトのタスク設定"
   ApplicationSettingsWindow_DefaultClipboardCopyImageFillBackground: "コピー時に画像の背景を塗りつぶす"
   ApplicationSettingsWindow_DefaultPrinterOverrideLabel: "既定のプリンターを上書き:"
   ApplicationSettingsWindow_Description: "説明"

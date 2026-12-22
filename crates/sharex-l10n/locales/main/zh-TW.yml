@@ -128,6 +128,7 @@ main:
   ApplicationSettingsWindow_CustomUploadersConfigPath: "自訂上傳器設定路徑"
   ApplicationSettingsWindow_CustomizeTheTextCopiedFromCompletedUploads: "自訂上傳完成後複製的文字。"
   ApplicationSettingsWindow_Dark: "深色"
+  ApplicationSettingsWindow_DefaultTaskSettings: "預設工作設定"
   ApplicationSettingsWindow_DefaultClipboardCopyImageFillBackground: "複製時填滿影像背景"
   ApplicationSettingsWindow_DefaultPrinterOverrideLabel: "預設印表機覆寫："
   ApplicationSettingsWindow_Description: "描述"

@@ -626,6 +626,14 @@ pub(crate) fn apply_saved(t: ShareXTheme) {
     apply_theme(t, &doc);
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum SettingsSelection {
+    App(usize),
+    Task(usize),
+}
+
+const SETTINGS_PAGE_INDEX: usize = 4;
+
 #[derive(Clone, Copy)]
 struct Ctx {
     t: ShareXTheme,
@@ -634,7 +642,7 @@ struct Ctx {
     /// The update check is not disabled by the system's options.
     updates: bool,
     reload: Signal<u64>,
-    current: Signal<usize>,
+    current: Signal<SettingsSelection>,
 }
 
 impl Ctx {
@@ -1031,7 +1039,7 @@ fn row_view(p: Ctx, row: Row) -> View {
         Kind::Backup => crate::settings_backup::backup_card(t, p.store, move || {
             let next = serde_json::to_value(load_app_config()).unwrap_or(Value::Null);
             p.doc.set(next);
-            p.current.set(0);
+            p.current.set(SettingsSelection::App(0));
             p.reload.update(|n| *n += 1);
         }),
         Kind::PrintSettings => view().flex_row().py_1().child(action_button(
@@ -1305,15 +1313,54 @@ fn card_view(p: Ctx, page_title: &'static str, c: &'static Card, terms: &[String
     body
 }
 
-/// Application settings page: the pages of the GPUI window, a navigation column with search box over the page shown.
+fn any_task_tab_matches_terms(terms: &[String]) -> bool {
+    crate::settings_task_pages::PAGES
+        .iter()
+        .enumerate()
+        .any(|(idx, tab)| crate::settings_task::task_tab_matches_terms(idx, tab, terms))
+}
+
+fn selection_matches_terms(sel: SettingsSelection, terms: &[String], updates: bool) -> bool {
+    match sel {
+        SettingsSelection::App(i) => PAGES.get(i).is_some_and(|pg| page_matches_terms(pg, terms, updates)),
+        SettingsSelection::Task(i) => crate::settings_task_pages::PAGES
+            .get(i)
+            .is_some_and(|tab| crate::settings_task::task_tab_matches_terms(i, tab, terms)),
+    }
+}
+
+fn first_matching_selection(terms: &[String], updates: bool) -> Option<SettingsSelection> {
+    for (i, pg) in PAGES.iter().enumerate().take(SETTINGS_PAGE_INDEX) {
+        if page_matches_terms(pg, terms, updates) {
+            return Some(SettingsSelection::App(i));
+        }
+    }
+    for (i, tab) in crate::settings_task_pages::PAGES.iter().enumerate() {
+        if crate::settings_task::task_tab_matches_terms(i, tab, terms) {
+            return Some(SettingsSelection::Task(i));
+        }
+    }
+    for (i, pg) in PAGES.iter().enumerate().skip(SETTINGS_PAGE_INDEX) {
+        if page_matches_terms(pg, terms, updates) {
+            return Some(SettingsSelection::App(i));
+        }
+    }
+    None
+}
+
+/// Application settings page: the pages of the GPUI window plus Default task settings above "Settings",
+/// sharing one navigation column and search box over the page shown.
 pub(crate) fn app_settings_view(store: AppStore) -> impl IntoElement {
     let t = store.theme;
     let config = load_app_config();
     let doc = signal(serde_json::to_value(&config).unwrap_or(Value::Null));
-    let current = signal(0usize);
+    let current = signal(SettingsSelection::App(0));
+    let task_expanded = signal(false);
     let search_query = signal(String::new());
     let reload = signal(0u64);
     let p = Ctx { t, store, doc, updates: !config.disable_update_check(), reload, current };
+    let ts = crate::settings_task::default_task_ctx(store);
+    let task_pages = crate::settings_task_pages::PAGES;
 
     let search_box = input()
         .value(move || search_query.get())
@@ -1322,10 +1369,8 @@ pub(crate) fn app_settings_view(store: AppStore) -> impl IntoElement {
             search_query.set(owned.clone());
             let terms = search_terms(&owned);
             let cur = current.get_untracked();
-            if !page_matches_terms(&PAGES[cur], &terms, p.updates)
-                && let Some(first_match) = PAGES
-                    .iter()
-                    .position(|pg| page_matches_terms(pg, &terms, p.updates))
+            if !selection_matches_terms(cur, &terms, p.updates)
+                && let Some(first_match) = first_matching_selection(&terms, p.updates)
             {
                 current.set(first_match);
             }
@@ -1342,15 +1387,25 @@ pub(crate) fn app_settings_view(store: AppStore) -> impl IntoElement {
 
     let mut nav_list = view().gap_1();
     let mut body = view().flex_1().gap_4();
-    for (n, page) in PAGES.iter().enumerate() {
-        nav_list = nav_list.child(when(
+
+    let push_app_page = |nav_list: View, body: View, n: usize, page: &'static Page| -> (View, View) {
+        let nav_list = nav_list.child(when(
             move || {
                 let q = search_query.get();
                 page_matches_terms(page, &search_terms(&q), p.updates)
             },
-            move || nav_item(t, tr(page.title), page.icon, false, move || current.get() == n, move || current.set(n)),
+            move || {
+                nav_item(
+                    t,
+                    tr(page.title),
+                    page.icon,
+                    false,
+                    move || current.get() == SettingsSelection::App(n),
+                    move || current.set(SettingsSelection::App(n)),
+                )
+            },
         ));
-        body = body.child(when(move || current.get() == n, move || {
+        let body = body.child(when(move || current.get() == SettingsSelection::App(n), move || {
             let _ = reload.get();
             let q = search_query.get();
             let terms = search_terms(&q);
@@ -1372,16 +1427,91 @@ pub(crate) fn app_settings_view(store: AppStore) -> impl IntoElement {
                 PageBody::ClipboardFormats => crate::settings_clipboard_formats::clipboard_formats_page(t),
             }
         }));
+        (nav_list, body)
+    };
+
+    for (n, page) in PAGES.iter().enumerate().take(SETTINGS_PAGE_INDEX) {
+        (nav_list, body) = push_app_page(nav_list, body, n, page);
+    }
+
+    // Collapsible "Default task settings" group placed right above "Settings", sharing the same search.
+    nav_list = nav_list.child(when(
+        move || {
+            let q = search_query.get();
+            let terms = search_terms(&q);
+            terms.is_empty() || any_task_tab_matches_terms(&terms)
+        },
+        move || {
+            nav_item(
+                t,
+                tr(m::ApplicationSettingsWindow_DefaultTaskSettings),
+                i::SLIDERS,
+                true,
+                move || matches!(current.get(), SettingsSelection::Task(_)),
+                move || {
+                    let next = !task_expanded.get_untracked();
+                    task_expanded.set(next);
+                    if next && !matches!(current.get_untracked(), SettingsSelection::Task(_)) {
+                        current.set(SettingsSelection::Task(0));
+                    }
+                },
+            )
+        },
+    ));
+    for (idx, tab) in task_pages.iter().enumerate() {
+        nav_list = nav_list.child(when(
+            move || {
+                let q = search_query.get();
+                let terms = search_terms(&q);
+                let show_group = task_expanded.get()
+                    || !terms.is_empty()
+                    || matches!(current.get(), SettingsSelection::Task(_));
+                show_group && crate::settings_task::task_tab_matches_terms(idx, tab, &terms)
+            },
+            move || {
+                let indent = if tab.level > 0 { 24.0 } else { 12.0 };
+                view()
+                    .flex_row()
+                    .child(view().w(px(indent)).flex_shrink_0())
+                    .child(view().flex_1().child(nav_item(
+                        t,
+                        tr(tab.title),
+                        tab.icon,
+                        false,
+                        move || current.get() == SettingsSelection::Task(idx),
+                        move || {
+                            task_expanded.set(true);
+                            current.set(SettingsSelection::Task(idx));
+                        },
+                    )))
+            },
+        ));
+        body = body.child(when(move || current.get() == SettingsSelection::Task(idx), move || {
+            let _ = reload.get();
+            let q = search_query.get();
+            let terms = search_terms(&q);
+            crate::settings_task::render_default_task_tab(store, ts, idx, tab, &terms)
+        }));
+    }
+
+    for (n, page) in PAGES.iter().enumerate().skip(SETTINGS_PAGE_INDEX) {
+        (nav_list, body) = push_app_page(nav_list, body, n, page);
     }
 
     let nav = view().gap_2().w(px(220.0)).flex_shrink_0().child(search_box).child(nav_list);
 
-    scroll().flex_1().child(
-        view()
-            .gap_4()
-            .child(section_heading(t, tr(m::MainMenuBuilder_ApplicationSettings).trim_end_matches("...").trim_end_matches('…').to_owned()))
-            .child(view().flex_row().gap_4().child(nav).child(body)),
-    )
+    view()
+        .flex_1()
+        .relative()
+        .child(
+            scroll().flex_1().child(
+                view()
+                    .gap_4()
+                    .child(section_heading(t, tr(m::MainMenuBuilder_ApplicationSettings).trim_end_matches("...").trim_end_matches('…').to_owned()))
+                    .child(view().flex_row().gap_4().items_start().child(nav).child(body)),
+            ),
+        )
+        .child(crate::settings_task::toolbar_customize_overlay(t, ts))
 }
 
 #[cfg(test)]
@@ -1447,8 +1577,21 @@ mod tests {
         let terms = search_terms("proxy port");
         assert!(page_matches_terms(&PAGES[10], &terms, true));
         assert!(!page_matches_terms(&PAGES[0], &terms, true));
+        assert_eq!(first_matching_selection(&terms, true), Some(SettingsSelection::App(10)));
 
         let lang_terms = search_terms("language");
         assert!(page_matches_terms(&PAGES[0], &lang_terms, true));
+        assert_eq!(first_matching_selection(&lang_terms, true), Some(SettingsSelection::App(0)));
+
+        // Shared search also matches Default task settings tabs and their controls.
+        let mag_terms = search_terms("magnifier");
+        assert!(any_task_tab_matches_terms(&mag_terms));
+        assert_eq!(first_matching_selection(&mag_terms, true), Some(SettingsSelection::Task(6)));
+
+        let jpeg_terms = search_terms("jpeg quality");
+        assert_eq!(first_matching_selection(&jpeg_terms, true), Some(SettingsSelection::Task(2)));
+
+        let after_cap_terms = search_terms("after capture");
+        assert_eq!(first_matching_selection(&after_cap_terms, true), Some(SettingsSelection::Task(0)));
     }
 }

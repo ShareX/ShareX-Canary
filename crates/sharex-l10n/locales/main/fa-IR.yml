@@ -128,6 +128,7 @@ main:
   ApplicationSettingsWindow_CustomUploadersConfigPath: "مسیر سفارشی پیکربندی سرویس‌های بارگذاری"
   ApplicationSettingsWindow_CustomizeTheTextCopiedFromCompletedUploads: "متن کپی‌شده از بارگذاری‌های تکمیل‌شده را سفارشی کنید."
   ApplicationSettingsWindow_Dark: "تیره"
+  ApplicationSettingsWindow_DefaultTaskSettings: "تنظیمات پیش‌فرض وظایف"
   ApplicationSettingsWindow_DefaultClipboardCopyImageFillBackground: "پر کردن پس‌زمینه تصویر هنگام کپی"
   ApplicationSettingsWindow_DefaultPrinterOverrideLabel: "جایگزینی چاپگر پیش‌فرض:"
   ApplicationSettingsWindow_Description: "شرح"

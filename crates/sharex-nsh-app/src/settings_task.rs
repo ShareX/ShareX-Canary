@@ -1218,13 +1218,99 @@ fn toast_monitor_view(t: ShareXTheme, ts: Working, ok: impl Fn() -> bool + Copy 
     view().child(labelled(t, Some(m::TaskSettingsWindow_Monitor), group))
 }
 
+fn text_matches_terms(haystack: &str, terms: &[String]) -> bool {
+    if terms.is_empty() {
+        return true;
+    }
+    let lower = haystack.to_lowercase();
+    terms.iter().all(|term| lower.contains(term))
+}
+
+fn task_row_matches_terms(page_title: &str, card_title: &str, row: &Row, terms: &[String]) -> bool {
+    let combined = match row.label {
+        Some(label) => format!("{page_title} {card_title} {}", tr(label)),
+        None => format!("{page_title} {card_title}"),
+    };
+    text_matches_terms(&combined, terms)
+}
+
+fn task_card_matches_terms(page_title: &str, c: &Card, terms: &[String]) -> bool {
+    if terms.is_empty() {
+        return true;
+    }
+    let ct = tr(c.title);
+    if text_matches_terms(&format!("{page_title} {ct}"), terms) {
+        return true;
+    }
+    c.rows.iter().any(|r| task_row_matches_terms(page_title, ct, r, terms))
+}
+
+/// Whether a default-task settings tab (or any of its cards/rows) matches all search `terms`.
+pub(crate) fn task_tab_matches_terms(tab_index: usize, tab: &Tab, terms: &[String]) -> bool {
+    if terms.is_empty() {
+        return true;
+    }
+    let page_title = tr(tab.title);
+    let group_title = tr(m::ApplicationSettingsWindow_DefaultTaskSettings);
+    if text_matches_terms(&format!("{group_title} {page_title}"), terms) {
+        return true;
+    }
+    if tab_index == 0 {
+        let cap_heading = tr(m::TaskSettingsWindow_AfterCaptureTasks);
+        if text_matches_terms(&format!("{page_title} {cap_heading}"), terms)
+            || AfterCaptureTasks::ALL.iter().any(|&(flag, _)| {
+                text_matches_terms(
+                    &format!("{page_title} {cap_heading} {}", after_capture_task_description(flag)),
+                    terms,
+                )
+            })
+        {
+            return true;
+        }
+        let up_heading = tr(m::TaskSettingsWindow_AfterUploadTasks);
+        if text_matches_terms(&format!("{page_title} {up_heading}"), terms)
+            || AfterUploadTasks::ALL.iter().any(|&(flag, _)| {
+                text_matches_terms(
+                    &format!("{page_title} {up_heading} {}", after_upload_task_description(flag)),
+                    terms,
+                )
+            })
+        {
+            return true;
+        }
+    }
+    if tab.title == m::TaskSettingsWindow_Upload {
+        let routes_heading = tr(m::DestinationRoutesWindow_FileTypeRoutes);
+        if text_matches_terms(&format!("{page_title} {routes_heading}"), terms) {
+            return true;
+        }
+    }
+    tab.cards.iter().any(|c| task_card_matches_terms(page_title, c, terms))
+}
+
 fn card_view(t: ShareXTheme, ts: Working, c: &'static Card, section: Option<Section>) -> View {
+    card_view_filtered(t, ts, "", c, section, &[])
+}
+
+fn card_view_filtered(
+    t: ShareXTheme,
+    ts: Working,
+    page_title: &'static str,
+    c: &'static Card,
+    section: Option<Section>,
+    terms: &[String],
+) -> View {
     if c.rows.len() == 1 && matches!(c.rows[0].kind, Kind::ScreenRecorder) {
         return row_view(t, ts, c.rows[0], section);
     }
-    let mut body = card(t).child(section_heading(t, tr(c.title)));
+    let ct = tr(c.title);
+    let mut body = card(t).child(section_heading(t, ct));
+    let header_matches = !terms.is_empty() && text_matches_terms(&format!("{page_title} {ct}"), terms);
     for row in c.rows {
         let row = *row;
+        if !terms.is_empty() && !header_matches && !task_row_matches_terms(page_title, ct, &row, terms) {
+            continue;
+        }
         let show = row.show;
         body = body.child(when(move || shown(ts, show), move || row_view(t, ts, row, section)));
     }
@@ -1238,26 +1324,61 @@ fn override_card(t: ShareXTheme, ts: Working, s: Section) -> View {
 
 /// The after-capture and after-upload tasks, switched on the store like the main window's toggles.
 fn tasks_tab(store: AppStore) -> View {
+    tasks_tab_filtered(store, "", &[])
+}
+
+fn tasks_tab_filtered(store: AppStore, page_title: &str, terms: &[String]) -> View {
     let t = store.theme;
-    let mut after_capture = card(t).child(section_heading(t, tr(m::TaskSettingsWindow_AfterCaptureTasks)));
+    let cap_heading = tr(m::TaskSettingsWindow_AfterCaptureTasks);
+    let cap_header_hit = !terms.is_empty() && text_matches_terms(&format!("{page_title} {cap_heading}"), terms);
+    let mut after_capture = card(t).child(section_heading(t, cap_heading));
+    let mut cap_rows = 0usize;
     for &(flag, _) in AfterCaptureTasks::ALL {
+        let desc = after_capture_task_description(flag);
+        if !terms.is_empty()
+            && !cap_header_hit
+            && !text_matches_terms(&format!("{page_title} {cap_heading} {desc}"), terms)
+        {
+            continue;
+        }
+        cap_rows += 1;
         after_capture = after_capture.child(setting_toggle_row(
             t,
-            after_capture_task_description(flag),
+            desc,
             move || store.after_capture.get().contains(flag),
             move |_| store.toggle_after_capture(flag),
         ));
     }
-    let mut after_upload = card(t).child(section_heading(t, tr(m::TaskSettingsWindow_AfterUploadTasks)));
+
+    let up_heading = tr(m::TaskSettingsWindow_AfterUploadTasks);
+    let up_header_hit = !terms.is_empty() && text_matches_terms(&format!("{page_title} {up_heading}"), terms);
+    let mut after_upload = card(t).child(section_heading(t, up_heading));
+    let mut up_rows = 0usize;
     for &(flag, _) in AfterUploadTasks::ALL {
+        let desc = after_upload_task_description(flag);
+        if !terms.is_empty()
+            && !up_header_hit
+            && !text_matches_terms(&format!("{page_title} {up_heading} {desc}"), terms)
+        {
+            continue;
+        }
+        up_rows += 1;
         after_upload = after_upload.child(setting_toggle_row(
             t,
-            after_upload_task_description(flag),
+            desc,
             move || store.after_upload.get().contains(flag),
             move |_| store.toggle_after_upload(flag),
         ));
     }
-    view().gap_4().child(after_capture).child(after_upload)
+
+    let mut out = view().gap_4();
+    if terms.is_empty() || cap_rows > 0 {
+        out = out.child(after_capture);
+    }
+    if terms.is_empty() || up_rows > 0 {
+        out = out.child(after_upload);
+    }
+    out
 }
 
 fn index_or_first(index: i32, count: usize) -> usize {
@@ -1674,6 +1795,85 @@ fn hotkey_task_tab(store: AppStore, ts: Working) -> View {
         .child(folder_card)
 }
 
+/// Creates a reactive context for editing the default task's settings.
+pub(crate) fn default_task_ctx(store: AppStore) -> Working {
+    Ctx::new(store, Target::Default)
+}
+
+/// Renders one default-task settings page, filtering cards and rows by `terms`.
+pub(crate) fn render_default_task_tab(
+    store: AppStore,
+    ts: Working,
+    tab_index: usize,
+    tab: &'static Tab,
+    terms: &[String],
+) -> View {
+    let t = store.theme;
+    let page_title = tr(tab.title);
+    let group_title = tr(m::ApplicationSettingsWindow_DefaultTaskSettings);
+    let page_title_hit = !terms.is_empty() && text_matches_terms(&format!("{group_title} {page_title}"), terms);
+    let effective_terms: &[String] = if page_title_hit { &[] } else { terms };
+
+    let mut page = view().gap_4().child(section_heading(t, page_title));
+    if tab_index == 0 {
+        page = page.child(tasks_tab_filtered(store, page_title, effective_terms));
+    }
+    if tab.title == m::TaskSettingsWindow_Upload {
+        let routes_heading = tr(m::DestinationRoutesWindow_FileTypeRoutes);
+        if effective_terms.is_empty()
+            || text_matches_terms(&format!("{page_title} {routes_heading}"), effective_terms)
+        {
+            page = page.child(upload_routes_card(t, ts));
+        }
+    }
+    for c in tab.cards {
+        if !effective_terms.is_empty() && !task_card_matches_terms(page_title, c, effective_terms) {
+            continue;
+        }
+        let show = c.show;
+        let owned_terms = effective_terms.to_vec();
+        page = page.child(when(move || shown(ts, show), move || {
+            card_view_filtered(t, ts, page_title, c, tab.section, &owned_terms)
+        }));
+    }
+    page
+}
+
+/// Modal overlay for customizing region-capture or image-editor toolbars.
+pub(crate) fn toolbar_customize_overlay(t: ShareXTheme, ts: Working) -> impl IntoElement {
+    dynamic(move || {
+        let is_region = ts.toolbar_customize_is_region.get();
+        let defaults = if is_region {
+            sharex_nsh_region::region_toolbar_layout(&[], true)
+        } else {
+            sharex_nsh_editor::toolbar_items::ToolbarLayout::editor(&[])
+        };
+        sharex_nsh_editor::toolbar_customize_dialog::toolbar_customize_modal(
+            t,
+            ts.toolbar_customize_open,
+            ts.toolbar_customize_layout,
+            defaults,
+            move |items| {
+                if is_region {
+                    if let Ok(value) = serde_json::to_value(&items) {
+                        ts.write("CaptureSettings.RegionCaptureOptions.ToolbarItems", value);
+                    }
+                } else {
+                    let items = items.clone();
+                    ts.edit_task(move |task, defaults| {
+                        task.ensure_section("ToolsSettings", defaults);
+                        let mut o = task.image_editor_options();
+                        o.toolbar_items = items.clone();
+                        task.set_image_editor_options(&o);
+                    });
+                }
+                ts.toolbar_customize_open.set(false);
+            },
+            move || ts.toolbar_customize_open.set(false),
+        )
+    })
+}
+
 /// The task settings of the default task (the main window's "Task settings" view).
 pub(crate) fn task_settings_view(store: AppStore) -> impl IntoElement {
     let t = store.theme;
@@ -1742,37 +1942,7 @@ pub(crate) fn task_page(store: AppStore, target: Target) -> View {
         .flex_1()
         .relative()
         .child(view().flex_row().gap_4().items_start().child(nav).child(body))
-        .child(dynamic(move || {
-            let is_region = ts.toolbar_customize_is_region.get();
-            let defaults = if is_region {
-                sharex_nsh_region::region_toolbar_layout(&[], true)
-            } else {
-                sharex_nsh_editor::toolbar_items::ToolbarLayout::editor(&[])
-            };
-            sharex_nsh_editor::toolbar_customize_dialog::toolbar_customize_modal(
-                t,
-                ts.toolbar_customize_open,
-                ts.toolbar_customize_layout,
-                defaults,
-                move |items| {
-                    if is_region {
-                        if let Ok(value) = serde_json::to_value(&items) {
-                            ts.write("CaptureSettings.RegionCaptureOptions.ToolbarItems", value);
-                        }
-                    } else {
-                        let items = items.clone();
-                        ts.edit_task(move |task, defaults| {
-                            task.ensure_section("ToolsSettings", defaults);
-                            let mut o = task.image_editor_options();
-                            o.toolbar_items = items.clone();
-                            task.set_image_editor_options(&o);
-                        });
-                    }
-                    ts.toolbar_customize_open.set(false);
-                },
-                move || ts.toolbar_customize_open.set(false),
-            )
-        }))
+        .child(toolbar_customize_overlay(t, ts))
 }
 
 #[cfg(test)]

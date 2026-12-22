@@ -128,6 +128,7 @@ main:
   ApplicationSettingsWindow_CustomUploadersConfigPath: "Anpassad sökväg till uppladdarkonfiguration"
   ApplicationSettingsWindow_CustomizeTheTextCopiedFromCompletedUploads: "Anpassa texten som kopieras från slutförda uppladdningar."
   ApplicationSettingsWindow_Dark: "Mörkt"
+  ApplicationSettingsWindow_DefaultTaskSettings: "Standarduppgiftsinställningar"
   ApplicationSettingsWindow_DefaultClipboardCopyImageFillBackground: "Fyll bildens bakgrund vid kopiering"
   ApplicationSettingsWindow_DefaultPrinterOverrideLabel: "Åsidosätt standardskrivare:"
   ApplicationSettingsWindow_Description: "Beskrivning"

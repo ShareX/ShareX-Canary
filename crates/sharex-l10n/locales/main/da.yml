@@ -128,6 +128,7 @@ main:
   ApplicationSettingsWindow_CustomUploadersConfigPath: "Brugerdefineret sti til uploaderkonfiguration"
   ApplicationSettingsWindow_CustomizeTheTextCopiedFromCompletedUploads: "Tilpas den tekst, der kopieres fra fuldførte uploads."
   ApplicationSettingsWindow_Dark: "Mørkt"
+  ApplicationSettingsWindow_DefaultTaskSettings: "Standardopgaveindstillinger"
   ApplicationSettingsWindow_DefaultClipboardCopyImageFillBackground: "Udfyld billedets baggrund ved kopiering"
   ApplicationSettingsWindow_DefaultPrinterOverrideLabel: "Tilsidesæt standardprinter:"
   ApplicationSettingsWindow_Description: "Beskrivelse"

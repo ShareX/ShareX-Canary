@@ -128,6 +128,7 @@ main:
   ApplicationSettingsWindow_CustomUploadersConfigPath: "अनुकूलित अपलोडर कॉन्फ़िगरेशन पथ"
   ApplicationSettingsWindow_CustomizeTheTextCopiedFromCompletedUploads: "पूर्ण अपलोड से कॉपी होने वाले पाठ को अनुकूलित करें।"
   ApplicationSettingsWindow_Dark: "गहरा"
+  ApplicationSettingsWindow_DefaultTaskSettings: "डिफ़ॉल्ट कार्य सेटिंग्स"
   ApplicationSettingsWindow_DefaultClipboardCopyImageFillBackground: "कॉपी करते समय छवि की पृष्ठभूमि भरें"
   ApplicationSettingsWindow_DefaultPrinterOverrideLabel: "डिफ़ॉल्ट प्रिंटर ओवरराइड:"
   ApplicationSettingsWindow_Description: "विवरण"

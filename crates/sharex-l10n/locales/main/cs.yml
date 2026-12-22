@@ -128,6 +128,7 @@ main:
   ApplicationSettingsWindow_CustomUploadersConfigPath: "Vlastní cesta ke konfiguraci nahrávání"
   ApplicationSettingsWindow_CustomizeTheTextCopiedFromCompletedUploads: "Přizpůsobte text kopírovaný z dokončených nahrávání."
   ApplicationSettingsWindow_Dark: "Tmavý"
+  ApplicationSettingsWindow_DefaultTaskSettings: "Výchozí nastavení úloh"
   ApplicationSettingsWindow_DefaultClipboardCopyImageFillBackground: "Při kopírování vyplnit pozadí obrázku"
   ApplicationSettingsWindow_DefaultPrinterOverrideLabel: "Vynucená výchozí tiskárna:"
   ApplicationSettingsWindow_Description: "Popis"
