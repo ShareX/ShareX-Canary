@@ -114,6 +114,7 @@ main:
   ApplicationSettingsWindow_BottomLeft: "En bas à gauche"
   ApplicationSettingsWindow_BottomRight: "En bas à droite"
   ApplicationSettingsWindow_Browse: "Parcourir..."
+  ApplicationSettingsWindow_BackupAndReset: "Sauvegarde et réinitialisation"
   ApplicationSettingsWindow_BrowserPath: "Chemin du navigateur"
   ApplicationSettingsWindow_BufferSizeLabel: "Taille de la mémoire tampon :"
   ApplicationSettingsWindow_Cancel: "Annuler"

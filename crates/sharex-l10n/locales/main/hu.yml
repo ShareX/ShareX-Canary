@@ -114,6 +114,7 @@ main:
   ApplicationSettingsWindow_BottomLeft: "Bal alsó"
   ApplicationSettingsWindow_BottomRight: "Jobb alsó"
   ApplicationSettingsWindow_Browse: "Tallózás..."
+  ApplicationSettingsWindow_BackupAndReset: "Biztonsági mentés és visszaállítás"
   ApplicationSettingsWindow_BrowserPath: "Böngésző elérési útja"
   ApplicationSettingsWindow_BufferSizeLabel: "Puffer méret:"
   ApplicationSettingsWindow_Cancel: "Mégse"

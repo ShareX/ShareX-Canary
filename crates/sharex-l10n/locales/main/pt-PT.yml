@@ -114,6 +114,7 @@ main:
   ApplicationSettingsWindow_BottomLeft: "Inferior esquerdo"
   ApplicationSettingsWindow_BottomRight: "Inferior direito"
   ApplicationSettingsWindow_Browse: "Procurar..."
+  ApplicationSettingsWindow_BackupAndReset: "Cópia de segurança e reposição"
   ApplicationSettingsWindow_BrowserPath: "Caminho do navegador"
   ApplicationSettingsWindow_BufferSizeLabel: "Tamanho da buffer"
   ApplicationSettingsWindow_Cancel: "Cancelar"

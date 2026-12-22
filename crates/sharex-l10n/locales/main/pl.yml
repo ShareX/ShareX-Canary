@@ -114,6 +114,7 @@ main:
   ApplicationSettingsWindow_BottomLeft: "Lewy dolny"
   ApplicationSettingsWindow_BottomRight: "Prawy dolny"
   ApplicationSettingsWindow_Browse: "Przeglądaj..."
+  ApplicationSettingsWindow_BackupAndReset: "Kopia zapasowa i reset"
   ApplicationSettingsWindow_BrowserPath: "Ścieżka przeglądarki"
   ApplicationSettingsWindow_BufferSizeLabel: "Rozmiar bufora:"
   ApplicationSettingsWindow_Cancel: "Anuluj"

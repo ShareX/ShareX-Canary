@@ -114,6 +114,7 @@ main:
   ApplicationSettingsWindow_BottomLeft: "Sol alt"
   ApplicationSettingsWindow_BottomRight: "Sağ alt"
   ApplicationSettingsWindow_Browse: "Gözat..."
+  ApplicationSettingsWindow_BackupAndReset: "Yedekleme ve sıfırlama"
   ApplicationSettingsWindow_BrowserPath: "Tarayıcı yolu"
   ApplicationSettingsWindow_BufferSizeLabel: "Arabellek boyutu:"
   ApplicationSettingsWindow_Cancel: "İptal"

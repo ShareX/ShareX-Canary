@@ -114,6 +114,7 @@ main:
   ApplicationSettingsWindow_BottomLeft: "Linksonder"
   ApplicationSettingsWindow_BottomRight: "Rechtsonder"
   ApplicationSettingsWindow_Browse: "Bladeren..."
+  ApplicationSettingsWindow_BackupAndReset: "Back-up en herstel"
   ApplicationSettingsWindow_BrowserPath: "Browserpad"
   ApplicationSettingsWindow_BufferSizeLabel: "Buffergrootte:"
   ApplicationSettingsWindow_Cancel: "Annuleren"

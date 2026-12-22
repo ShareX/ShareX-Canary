@@ -114,6 +114,7 @@ main:
   ApplicationSettingsWindow_BottomLeft: "左下"
   ApplicationSettingsWindow_BottomRight: "右下"
   ApplicationSettingsWindow_Browse: "瀏覽..."
+  ApplicationSettingsWindow_BackupAndReset: "備份與重設"
   ApplicationSettingsWindow_BrowserPath: "瀏覽器路徑"
   ApplicationSettingsWindow_BufferSizeLabel: "緩衝區大小："
   ApplicationSettingsWindow_Cancel: "取消"

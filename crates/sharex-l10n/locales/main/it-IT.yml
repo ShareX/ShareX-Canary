@@ -114,6 +114,7 @@ main:
   ApplicationSettingsWindow_BottomLeft: "In basso a sinistra"
   ApplicationSettingsWindow_BottomRight: "In basso a destra"
   ApplicationSettingsWindow_Browse: "Sfoglia..."
+  ApplicationSettingsWindow_BackupAndReset: "Backup e ripristino"
   ApplicationSettingsWindow_BrowserPath: "Percorso del browser"
   ApplicationSettingsWindow_BufferSizeLabel: "Dimensione buffer:"
   ApplicationSettingsWindow_Cancel: "Annulla"

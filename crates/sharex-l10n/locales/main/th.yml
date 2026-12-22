@@ -114,6 +114,7 @@ main:
   ApplicationSettingsWindow_BottomLeft: "ล่างซ้าย"
   ApplicationSettingsWindow_BottomRight: "ล่างขวา"
   ApplicationSettingsWindow_Browse: "เรียกดู..."
+  ApplicationSettingsWindow_BackupAndReset: "สำรองข้อมูลและรีเซ็ต"
   ApplicationSettingsWindow_BrowserPath: "เบราว์เซอร์ เส้นทาง"
   ApplicationSettingsWindow_BufferSizeLabel: "ขนาดบัฟเฟอร์:"
   ApplicationSettingsWindow_Cancel: "ยกเลิก"

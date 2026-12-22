@@ -114,6 +114,7 @@ main:
   ApplicationSettingsWindow_BottomLeft: "Nederst til venstre"
   ApplicationSettingsWindow_BottomRight: "Nederst til højre"
   ApplicationSettingsWindow_Browse: "Gennemse..."
+  ApplicationSettingsWindow_BackupAndReset: "Sikkerhedskopi og nulstilling"
   ApplicationSettingsWindow_BrowserPath: "Browsersti"
   ApplicationSettingsWindow_BufferSizeLabel: "Bufferstørrelse:"
   ApplicationSettingsWindow_Cancel: "Annuller"

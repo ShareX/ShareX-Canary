@@ -114,6 +114,7 @@ main:
   ApplicationSettingsWindow_BottomLeft: "Nederst till vänster"
   ApplicationSettingsWindow_BottomRight: "Nederst till höger"
   ApplicationSettingsWindow_Browse: "Bläddra..."
+  ApplicationSettingsWindow_BackupAndReset: "Säkerhetskopiering och återställning"
   ApplicationSettingsWindow_BrowserPath: "Webbläsarsökväg"
   ApplicationSettingsWindow_BufferSizeLabel: "Buffertstorlek:"
   ApplicationSettingsWindow_Cancel: "Avbryt"

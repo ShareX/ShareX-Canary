@@ -114,6 +114,7 @@ main:
   ApplicationSettingsWindow_BottomLeft: "Снизу слева"
   ApplicationSettingsWindow_BottomRight: "Снизу справа"
   ApplicationSettingsWindow_Browse: "Обзор..."
+  ApplicationSettingsWindow_BackupAndReset: "Резервное копирование и сброс"
   ApplicationSettingsWindow_BrowserPath: "Путь к браузеру"
   ApplicationSettingsWindow_BufferSizeLabel: "Размер буфера:"
   ApplicationSettingsWindow_Cancel: "Отмена"

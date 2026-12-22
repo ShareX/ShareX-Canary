@@ -114,6 +114,7 @@ main:
   ApplicationSettingsWindow_BottomLeft: "Unten links"
   ApplicationSettingsWindow_BottomRight: "Unten rechts"
   ApplicationSettingsWindow_Browse: "Durchsuchen..."
+  ApplicationSettingsWindow_BackupAndReset: "Sicherung & Zurücksetzen"
   ApplicationSettingsWindow_BrowserPath: "Browserpfad"
   ApplicationSettingsWindow_BufferSizeLabel: "Puffergröße:"
   ApplicationSettingsWindow_Cancel: "Abbrechen"

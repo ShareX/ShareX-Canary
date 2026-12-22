@@ -114,6 +114,7 @@ main:
   ApplicationSettingsWindow_BottomLeft: "Inferior izquierda"
   ApplicationSettingsWindow_BottomRight: "Inferior derecha"
   ApplicationSettingsWindow_Browse: "Examinar..."
+  ApplicationSettingsWindow_BackupAndReset: "Copia de seguridad y restablecer"
   ApplicationSettingsWindow_BrowserPath: "Ruta del navegador"
   ApplicationSettingsWindow_BufferSizeLabel: "Tamaño del búfer:"
   ApplicationSettingsWindow_Cancel: "Cancelar"
