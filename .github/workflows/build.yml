@@ -362,8 +362,8 @@ jobs:
         with:
           name: ShareX-${{ needs.prepare.outputs.version }}-windows-${{ matrix.arch }}
           path: |
-            ${{ runner.temp }}\package\ShareX-${{ needs.prepare.outputs.version }}-setup-${{ matrix.arch }}.exe
-            ${{ runner.temp }}\package\ShareX-${{ needs.prepare.outputs.version }}-portable-${{ matrix.arch }}.zip
+            ${{ runner.temp }}\package\ShareX-${{ needs.prepare.outputs.version }}-windows-${{ matrix.arch }}-setup.exe
+            ${{ runner.temp }}\package\ShareX-${{ needs.prepare.outputs.version }}-windows-${{ matrix.arch }}-portable.zip
           if-no-files-found: error
 
   macos:
