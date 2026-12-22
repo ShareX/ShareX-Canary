@@ -107,6 +107,79 @@ pub fn format_for(path: &Path) -> ImageFormat {
         .unwrap_or(ImageFormat::Png)
 }
 
+/// Encodes `image` as a fast, lossless PNG (`CompressionType::Fast`, `FilterType::NoFilter`).
+///
+/// Matches SCIP001 / `omasnap` interactive screenshot export: skips per-row adaptive filtering
+/// and uses fast deflate for low-latency Copy/Save on large captures while remaining bit-exact.
+pub fn encode_fast_png(image: &RgbaImage) -> Result<Vec<u8>> {
+    use image::ImageEncoder;
+    let mut out = Vec::new();
+    image::codecs::png::PngEncoder::new_with_quality(
+        &mut out,
+        image::codecs::png::CompressionType::Fast,
+        image::codecs::png::FilterType::NoFilter,
+    )
+    .write_image(
+        image.as_raw(),
+        image.width(),
+        image.height(),
+        image::ExtendedColorType::Rgba8,
+    )?;
+    Ok(out)
+}
+
+/// Saves `image` atomically via a sibling temp file and rename.
+///
+/// For PNG paths, streams directly through `CompressionType::Fast` + `FilterType::NoFilter`
+/// (avoiding full-file buffering and slow adaptive filtering). For other extensions (JPEG, BMP,
+/// WebP, etc.), falls back to [`save_image`] (preserving JPEG/BMP white-flattening).
+pub fn save_image_fast(image: &RgbaImage, path: &Path) -> Result<()> {
+    static TEMP_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+    if format_for(path) != ImageFormat::Png {
+        return save_image(image, path);
+    }
+
+    use image::ImageEncoder;
+    use std::io::Write;
+
+    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+    let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("image.png");
+    let pid = std::process::id();
+    let seq = TEMP_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp_path = parent.join(format!(".{file_name}.sharex-tmp-{pid}-{seq}"));
+
+    let result = (|| -> Result<()> {
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp_path)
+            .with_context(|| format!("creating temp file {}", tmp_path.display()))?;
+        let mut writer = std::io::BufWriter::with_capacity(64 * 1024, file);
+        image::codecs::png::PngEncoder::new_with_quality(
+            &mut writer,
+            image::codecs::png::CompressionType::Fast,
+            image::codecs::png::FilterType::NoFilter,
+        )
+        .write_image(
+            image.as_raw(),
+            image.width(),
+            image.height(),
+            image::ExtendedColorType::Rgba8,
+        )?;
+        writer.flush().with_context(|| format!("flushing {}", tmp_path.display()))?;
+        drop(writer);
+        std::fs::rename(&tmp_path, path)
+            .with_context(|| format!("renaming {} to {}", tmp_path.display(), path.display()))?;
+        Ok(())
+    })();
+
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp_path);
+    }
+    result
+}
+
 /// Saves an image in the format of its extension. Formats without alpha (JPEG, BMP) get the image flattened
 /// onto white, as ShareX does.
 pub fn save_image(image: &RgbaImage, path: &Path) -> Result<()> {
@@ -197,6 +270,59 @@ mod tests {
         img.put_pixel(1, 1, image::Rgba([10, 20, 30, 40]));
         save_image(&img, &path).unwrap();
         assert_eq!(load_image(&path).unwrap(), img);
+    }
+
+    #[test]
+    fn fast_png_round_trips_losslessly() {
+        let dir = std::env::temp_dir().join("sharex-imaging-fast-png-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let img = RgbaImage::from_fn(37, 29, |x, y| {
+            image::Rgba([
+                ((x * 7 + y) % 256) as u8,
+                ((y * 11 + x * 3) % 256) as u8,
+                ((x ^ y) % 256) as u8,
+                if (x + y) % 5 == 0 { 128 } else { 255 },
+            ])
+        });
+
+        let encoded = encode_fast_png(&img).unwrap();
+        let decoded = decode_bytes(&encoded);
+        assert_eq!(decoded, img);
+
+        let path = dir.join("fast.png");
+        save_image_fast(&img, &path).unwrap();
+        assert_eq!(load_image(&path).unwrap(), img);
+
+        // No leftover sibling temp files.
+        let entries: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(entries, vec!["fast.png".to_string()]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn save_image_fast_falls_back_for_non_png_with_white_flatten() {
+        let dir = std::env::temp_dir().join("sharex-imaging-fast-fallback-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let img = RgbaImage::from_pixel(4, 4, image::Rgba([20, 40, 60, 0]));
+        let bmp_path = dir.join("flat.bmp");
+        save_image_fast(&img, &bmp_path).unwrap();
+        let loaded_bmp = load_image(&bmp_path).unwrap();
+        assert_eq!(loaded_bmp.get_pixel(2, 2).0, [255, 255, 255, 255]);
+
+        let jpg_path = dir.join("flat.jpg");
+        save_image_fast(&img, &jpg_path).unwrap();
+        let loaded_jpg = load_image(&jpg_path).unwrap();
+        let px = loaded_jpg.get_pixel(2, 2).0;
+        assert!(px[0] >= 250 && px[1] >= 250 && px[2] >= 250 && px[3] == 255);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
