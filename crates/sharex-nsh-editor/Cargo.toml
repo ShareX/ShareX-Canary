@@ -18,6 +18,7 @@ serde.workspace = true
 serde_json.workspace = true
 sharex-annotate.workspace = true
 sharex-capture.workspace = true
+sharex-core.workspace = true
 sharex-icons.workspace = true
 sharex-imaging.workspace = true
 sharex-l10n.workspace = true
