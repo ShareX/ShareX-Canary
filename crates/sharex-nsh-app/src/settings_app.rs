@@ -670,6 +670,9 @@ impl Ctx {
                 .disable_upload
                 .set(value.as_bool().unwrap_or(false));
         }
+        if matches!(path, "AutoCheckUpdate" | "UpdateChannel") {
+            self.store.on_update_settings_changed(path);
+        }
     }
 }
 

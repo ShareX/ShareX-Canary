@@ -146,6 +146,7 @@ fn header_bar(store: AppStore) -> impl IntoElement {
                 .flex_row()
                 .items_center()
                 .gap_2()
+                .child(header_update_pill(store))
                 .child(header_button(
                     t,
                     i::IMAGE,
@@ -174,6 +175,107 @@ fn header_bar(store: AppStore) -> impl IntoElement {
                     move || t.toggle(),
                 )),
         )
+}
+
+/// Chrome-style top-right update pill in the main window header: stays hidden while idle,
+/// checking, or downloading, and surfaces a one-click "Restart to update" pill as soon as a
+/// background update is staged and ready.
+fn header_update_pill(store: AppStore) -> impl IntoElement {
+    let t = store.theme;
+    dynamic(move || {
+        let _ = t.language.get();
+        match store.update_ui_state.get() {
+            crate::store::UpdateUiState::ReadyToRestart { is_installer, .. } => {
+                let label = if is_installer {
+                    tr(m::UpdateMessageWindow_InstallUpdate)
+                } else {
+                    tr(m::AboutWindow_RestartToUpdate)
+                };
+                button()
+                    .test_id("header-update-btn")
+                    .on_press(move || store.install_and_restart_update())
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .h(px(26.0))
+                    .px_3()
+                    .rounded(px(13.0))
+                    .bg(move || t.accent())
+                    .border_1()
+                    .border_color(move || t.accent_border())
+                    .active(|s| s.opacity(0.78))
+                    .child(
+                        view()
+                            .text_color(move || t.accent_fg())
+                            .child(sharex_nsh_ui::icon(i::REFRESH, 13.0)),
+                    )
+                    .child(
+                        text(label)
+                            .text_size(px(12.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(move || t.accent_fg()),
+                    )
+                    .into_element()
+            }
+            crate::store::UpdateUiState::Applying { is_installer, .. } => {
+                let label = if is_installer {
+                    tr(m::UpdateMessageWindow_InstallUpdate)
+                } else {
+                    tr(m::AboutWindow_RestartToUpdate)
+                };
+                view()
+                    .test_id("header-update-btn")
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .h(px(26.0))
+                    .px_3()
+                    .rounded(px(13.0))
+                    .bg(move || t.accent())
+                    .border_1()
+                    .border_color(move || t.accent_border())
+                    .opacity(0.65)
+                    .child(
+                        view()
+                            .text_color(move || t.accent_fg())
+                            .child(sharex_nsh_ui::icon(i::REFRESH, 13.0)),
+                    )
+                    .child(
+                        text(label)
+                            .text_size(px(12.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(move || t.accent_fg()),
+                    )
+                    .into_element()
+            }
+            crate::store::UpdateUiState::AvailableNotifyOnly { .. } => button()
+                .test_id("header-update-btn")
+                .on_press(move || store.update_dialog_open.set(true))
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .h(px(26.0))
+                .px_3()
+                .rounded(px(13.0))
+                .bg(move || t.control_bg())
+                .border_1()
+                .border_color(move || t.control_border())
+                .active(|s| s.opacity(0.78))
+                .child(
+                    view()
+                        .text_color(move || t.text())
+                        .child(sharex_nsh_ui::icon(i::DOWNLOAD, 13.0)),
+                )
+                .child(
+                    text(tr(m::AboutWindow_NewVersionAvailable))
+                        .text_size(px(12.0))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(move || t.text()),
+                )
+                .into_element(),
+            _ => view().into_element(),
+        }
+    })
 }
 
 fn sidebar(store: AppStore) -> impl IntoElement {

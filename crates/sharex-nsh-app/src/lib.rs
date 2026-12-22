@@ -140,6 +140,7 @@ pub fn App() -> impl IntoElement {
         flow_upload_dialogs::install_upload_prompts(state);
         cli_dispatch::install(state);
         desktop_integration::install(state);
+        state.install_auto_update_scheduler();
     } else {
         state.ensure_history_started();
     }

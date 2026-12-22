@@ -29,6 +29,12 @@ pub const RELEASE_BASE: &str = "https://github.com/ShareX/ShareX-Canary";
 pub const MANIFEST_FILE: &str = "sharex-release.json";
 const TIMEOUT: Duration = Duration::from_secs(15);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
+/// Delay after startup before the first silent background update check so cold window and
+/// hotkey initialization are never slowed down (Chrome-style background updater).
+pub const AUTO_CHECK_STARTUP_DELAY: Duration = Duration::from_secs(15);
+/// Periodic background update check interval while ShareX stays running (5 hours, matching
+/// Google Chrome's background updater cadence).
+pub const AUTO_CHECK_INTERVAL: Duration = Duration::from_secs(5 * 60 * 60);
 const MAX_ARTIFACT_BYTES: usize = 1024 * 1024 * 1024;
 const MAX_MANIFEST_BYTES: usize = 4 * 1024 * 1024;
 /// Only Rust-line releases (0.x..7.x) are ever offered; C# tags (8.x..22.x) are skipped.

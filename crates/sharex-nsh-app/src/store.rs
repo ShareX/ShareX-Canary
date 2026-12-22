@@ -410,6 +410,7 @@ pub struct AppStore {
     pub available_update: Stored<RefCell<Option<updater_service::Release>>>,
     pub staged_update: Stored<RefCell<Option<updater_service::StagedUpdate>>>,
     pub update_ready_version: Signal<Option<String>>,
+    pub(crate) update_schedule_generation: Stored<std::cell::Cell<u64>>,
     pub flow: crate::flow_capture_upload::FlowHub,
     pub quick: crate::flow_quick_actions::QuickHub,
     pub tools: crate::tool_windows::ToolHub,
@@ -610,6 +611,7 @@ impl AppStore {
             available_update: stored(RefCell::new(None)),
             staged_update: stored(RefCell::new(None)),
             update_ready_version: signal(None),
+            update_schedule_generation: stored(std::cell::Cell::new(0)),
             flow: crate::flow_capture_upload::FlowHub::new(),
             quick,
             tools: crate::tool_windows::ToolHub::new(),
@@ -4731,6 +4733,107 @@ impl AppStore {
         self.check_updates_in_background();
     }
 
+    /// Starts the Chrome-style automatic background updater: waits briefly after startup so cold
+    /// launch is never delayed, then silently checks, downloads, verifies, and stages updates on
+    /// [`updater_service::AUTO_CHECK_INTERVAL`] (5 hours) whenever `AutoCheckUpdate` is enabled.
+    pub fn install_auto_update_scheduler(&self) {
+        self.configure_auto_update_scheduler(
+            updater_service::AUTO_CHECK_STARTUP_DELAY,
+            updater_service::AUTO_CHECK_INTERVAL,
+        );
+    }
+
+    /// Stops any active periodic update timer by advancing its generation counter.
+    pub fn stop_auto_update_scheduler(&self) {
+        self.update_schedule_generation
+            .with(|g| g.set(g.get().wrapping_add(1)));
+    }
+
+    /// Reconfigures the background update timer from current app settings.
+    pub fn configure_auto_update_scheduler(
+        &self,
+        initial_delay: std::time::Duration,
+        interval: std::time::Duration,
+    ) {
+        let policy_enabled = updater_service::should_auto_check(&self.load_app_config());
+        let headless = crate::store_settings::headless();
+        self.about_update_disabled.set(!headless && !policy_enabled);
+        if headless || !policy_enabled {
+            self.stop_auto_update_scheduler();
+            return;
+        }
+        let store = *self;
+        self.start_auto_update_scheduler_with(initial_delay, interval, move || {
+            let still_allowed = !crate::store_settings::headless()
+                && updater_service::should_auto_check(&store.load_app_config());
+            store.about_update_disabled.set(!still_allowed);
+            if !still_allowed {
+                return false;
+            }
+            store.check_updates_in_background();
+            true
+        });
+    }
+
+    /// Reacts immediately when the user toggles `AutoCheckUpdate` or switches `UpdateChannel` in
+    /// Application settings so changes take effect without waiting for the next 5-hour tick.
+    pub fn on_update_settings_changed(&self, path: &str) {
+        match path {
+            "AutoCheckUpdate" => {
+                self.configure_auto_update_scheduler(
+                    std::time::Duration::ZERO,
+                    updater_service::AUTO_CHECK_INTERVAL,
+                );
+            }
+            "UpdateChannel" => {
+                let policy_enabled = updater_service::should_auto_check(&self.load_app_config());
+                let headless = crate::store_settings::headless();
+                self.about_update_disabled.set(!headless && !policy_enabled);
+                if !headless && policy_enabled {
+                    self.check_updates_in_background();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Runs a cancellable background schedule under the root `AppStore` owner. Returns the active
+    /// generation token; any later call or [`Self::stop_auto_update_scheduler`] cancels prior loops.
+    pub(crate) fn start_auto_update_scheduler_with<F>(
+        &self,
+        initial_delay: std::time::Duration,
+        interval: std::time::Duration,
+        mut on_tick: F,
+    ) -> u64
+    where
+        F: FnMut() -> bool + 'static,
+    {
+        let generation = self.update_schedule_generation.with(|g| {
+            let next = g.get().wrapping_add(1);
+            g.set(next);
+            next
+        });
+        let store = *self;
+        self.spawn_on_app_owner(async move {
+            if !initial_delay.is_zero() {
+                timer(initial_delay).await;
+            }
+            loop {
+                if store.update_schedule_generation.with(|g| g.get()) != generation {
+                    break;
+                }
+                if !on_tick() {
+                    break;
+                }
+                if interval.is_zero() {
+                    break;
+                }
+                timer(interval).await;
+            }
+        });
+        generation
+    }
+
     /// Non-blocking update check + silent A/B background staging (never blocks the UI thread).
     pub fn check_updates_in_background(&self) {
         if matches!(
@@ -6476,5 +6579,55 @@ mod tests {
         app.wait_for("Continue").unwrap();
         app.press("role:button[Continue]").unwrap();
         app.wait_for("upload-completion-survived").unwrap();
+    }
+
+    #[test]
+    fn auto_update_scheduler_fires_on_startup_repeats_and_stops_when_cancelled() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        static TICKS: AtomicUsize = AtomicUsize::new(0);
+        static AFTER_STOP_TICKS: AtomicUsize = AtomicUsize::new(0);
+
+        TICKS.store(0, Ordering::SeqCst);
+        AFTER_STOP_TICKS.store(0, Ordering::SeqCst);
+
+        #[component]
+        fn SchedulerProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let done = signal(false);
+
+            store.start_auto_update_scheduler_with(
+                std::time::Duration::from_millis(15),
+                std::time::Duration::from_millis(20),
+                move || {
+                    let count = TICKS.fetch_add(1, Ordering::SeqCst) + 1;
+                    if count == 2 {
+                        store.stop_auto_update_scheduler();
+                        store.spawn_on_app_owner(async move {
+                            timer(std::time::Duration::from_millis(60)).await;
+                            AFTER_STOP_TICKS.store(TICKS.load(Ordering::SeqCst), Ordering::SeqCst);
+                            done.set(true);
+                        });
+                    }
+                    true
+                },
+            );
+
+            view().child(when(
+                move || done.get(),
+                || text("scheduler-verified"),
+            ))
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<SchedulerProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("scheduler-verified").unwrap();
+        drop(app);
+
+        assert_eq!(TICKS.load(Ordering::SeqCst), 2);
+        assert_eq!(AFTER_STOP_TICKS.load(Ordering::SeqCst), 2);
     }
 }

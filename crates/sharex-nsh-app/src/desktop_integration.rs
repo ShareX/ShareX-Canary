@@ -245,15 +245,42 @@ pub(crate) fn collect_global_shortcuts(
         .collect()
 }
 
-/// Builds the tray menu matching the GPUI `menus.rs::tray_menu` structure.
+/// Builds the tray menu matching the GPUI `menus.rs::tray_menu` structure, prepending a
+/// Chrome-style update item whenever a background update is staged or available.
 pub(crate) fn build_tray_menu(store: AppStore) -> Vec<MenuItem> {
     let uploads = !store.disable_upload.get();
     let hotkeys_disabled = store.disable_hotkeys.get();
+    let mut items = Vec::new();
 
-    let mut items = vec![MenuItem::submenu(
+    match store.update_ui_state.get() {
+        crate::store::UpdateUiState::ReadyToRestart { is_installer, .. } => {
+            let label = if is_installer {
+                tr(m::UpdateMessageWindow_InstallUpdate)
+            } else {
+                tr(m::AboutWindow_RestartToUpdate)
+            };
+            items.push(MenuItem::new(label).on_select(move || {
+                store.show_main_window();
+                store.install_and_restart_update();
+            }));
+            items.push(MenuItem::separator());
+        }
+        crate::store::UpdateUiState::AvailableNotifyOnly { .. } => {
+            items.push(
+                MenuItem::new(tr(m::AboutWindow_NewVersionAvailable)).on_select(move || {
+                    store.show_main_window();
+                    store.update_dialog_open.set(true);
+                }),
+            );
+            items.push(MenuItem::separator());
+        }
+        _ => {}
+    }
+
+    items.push(MenuItem::submenu(
         tr(m::MainMenuBuilder_Capture),
         tray_capture_menu(store),
-    )];
+    ));
     if uploads {
         items.push(MenuItem::submenu(
             tr(m::MainMenuBuilder_Upload),
@@ -938,5 +965,63 @@ mod tests {
         let icon = app_icon_src().expect("embedded ShareX logo PNG should decode");
         assert!(!icon.is_empty());
         assert_eq!(icon, app_icon_src().unwrap());
+    }
+
+    #[test]
+    fn tray_menu_shows_update_action_when_staged_or_notify_only() {
+        use std::sync::Mutex;
+
+        static DUMPS: Mutex<Vec<(&'static str, String)>> = Mutex::new(Vec::new());
+
+        #[component]
+        fn TrayUpdateProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let idle = format!("{:?}", build_tray_menu(store));
+            store.update_ui_state.set(crate::store::UpdateUiState::ReadyToRestart {
+                version: "v0.5.2".into(),
+                is_installer: false,
+            });
+            let ready = format!("{:?}", build_tray_menu(store));
+            store.update_ui_state.set(crate::store::UpdateUiState::ReadyToRestart {
+                version: "v0.5.2".into(),
+                is_installer: true,
+            });
+            let installer = format!("{:?}", build_tray_menu(store));
+            store
+                .update_ui_state
+                .set(crate::store::UpdateUiState::AvailableNotifyOnly {
+                    version: "v0.5.2".into(),
+                });
+            let notify = format!("{:?}", build_tray_menu(store));
+            *DUMPS.lock().unwrap() = vec![
+                ("idle", idle),
+                ("ready", ready),
+                ("installer", installer),
+                ("notify", notify),
+            ];
+            text("tray-update-probe-ready")
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<TrayUpdateProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("tray-update-probe-ready").unwrap();
+        drop(app);
+
+        let dumps = DUMPS.lock().unwrap().clone();
+        let get = |k: &str| dumps.iter().find(|(name, _)| *name == k).unwrap().1.as_str();
+        let restart = tr(m::AboutWindow_RestartToUpdate);
+        let install = tr(m::UpdateMessageWindow_InstallUpdate);
+        let available = tr(m::AboutWindow_NewVersionAvailable);
+
+        assert!(!get("idle").contains(restart));
+        assert!(!get("idle").contains(install));
+        assert!(!get("idle").contains(available));
+
+        assert!(get("ready").contains(restart));
+        assert!(get("installer").contains(install));
+        assert!(get("notify").contains(available));
     }
 }
