@@ -62,10 +62,14 @@ Per `docs/rust/DEVELOPMENT.md`, a packaged Rust release folder ships:
 
 ## GitHub Release Body Format
 
-Matching `ShareX/ShareX` `build.yml`:
+Built by `scripts/build-release-body.py` from the matching version section in root `CHANGELOG.md` (falling back to GitHub's generated release notes if a tag has no `CHANGELOG.md` entry yet), matching the `v0.4.1` release format. Never link to the C# ShareX changelog on `getsharex.com/changelog`.
 
 ```markdown
-**Changelog:** https://getsharex.com/changelog#vX.Y.Z
+### Highlights
+
+- **Feature or fix:** Plain-language summary of what changed in this release.
+
+### Checksums (SHA-256)
 
 | File | SHA256 |
 | --- | --- |
@@ -87,11 +91,11 @@ if ($LASTEXITCODE -eq 0) { throw "Tag vX.Y.Z already exists locally." }
 git ls-remote --exit-code --tags origin "refs/tags/vX.Y.Z" | Out-Null
 if ($LASTEXITCODE -eq 0) { throw "Tag vX.Y.Z already exists on origin." }
 
-# 3. After updating ../sharex.github.io/changelog.md and Cargo.toml + Cargo.lock:
+# 3. After updating CHANGELOG.md and Cargo.toml + Cargo.lock:
 cargo test --workspace --lib --tests --bins --locked --profile ci
-cargo check --release -p sharex -p sharex-trigger -p sharex-native-messaging-host --locked
+cargo check --release -p sharex -p sharex-launcher -p sharex-trigger -p sharex-native-messaging-host --locked
 python3 scripts/third-party-notices.py --check
-git add Cargo.toml Cargo.lock
+git add CHANGELOG.md Cargo.toml Cargo.lock
 git commit -m "chore(release): vX.Y.Z"
 git push origin HEAD
 git tag -a "vX.Y.Z" -m "Release vX.Y.Z"
