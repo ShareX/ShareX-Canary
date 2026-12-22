@@ -327,14 +327,17 @@ fn task_settings_numbers_and_text_are_typed_and_kept() {
     open_task_settings(&mut app);
     app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_FileNaming))).unwrap();
     app.wait_for(tr(m::TaskSettingsWindow_NamePatterns)).unwrap();
-    app.type_text("text:%ra{10}", "-x").unwrap();
+    app.type_text("text:%y%mo%dT%h%mi_%ra{10}", "-x").unwrap();
     // Another tab and back: the edit is in the working copy, not lost with the view.
     // The nav has a "Capture" button too: the tab comes after it.
     app.press(&format!("role:button[{}] >> nth=1", tr(m::TaskSettingsWindow_Capture))).unwrap();
     app.wait_for(tr(m::TaskSettingsWindow_PreconfiguredRegion)).unwrap();
     app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_FileNaming))).unwrap();
     app.wait_for(tr(m::TaskSettingsWindow_NamePatterns)).unwrap();
-    assert_eq!(app.screen().input_text("text:%ra{10}-x").unwrap(), Some("%ra{10}-x"));
+    assert_eq!(
+        app.screen().input_text("text:%y%mo%dT%h%mi_%ra{10}-x").unwrap(),
+        Some("%y%mo%dT%h%mi_%ra{10}-x")
+    );
 }
 
 #[test]
@@ -675,7 +678,10 @@ fn file_naming_previews_the_pattern_and_a_code_menu_adds_variables() {
     // That pattern leaves out the variables of file names only (`%n`, `%t`, `%pn`).
     assert!(!app.shows(&format!("%pn - {}", tr(h::ReplCodeMenuEntry_pn_Process_name_of_active_window))));
     app.press(&format!("role:button[{year}]")).unwrap();
-    assert_eq!(app.screen().input_text("text:%ra{10}%y").unwrap(), Some("%ra{10}%y"));
+    assert_eq!(
+        app.screen().input_text("text:%y%mo%dT%h%mi_%ra{10}%y").unwrap(),
+        Some("%y%mo%dT%h%mi_%ra{10}%y")
+    );
 }
 
 #[test]
