@@ -1,6 +1,6 @@
 # ShareX Release Artifact Naming & Payload Reference
 
-Release assets follow the naming conventions of `ShareX/ShareX` (`.github/workflows/build.yml` and `.github/workflows/platform.yml`) so downstream scripts, package managers, and update checks see identical file names.
+Release assets use a consistent `ShareX-<version>-<os>-<arch>` prefix across Windows, macOS, and Linux (`windows-`, `macos-`, `linux-`).
 
 - **Tag:** `vX.Y.Z`
 - **GitHub Release Title:** `ShareX X.Y.Z`
@@ -11,10 +11,10 @@ Release assets follow the naming conventions of `ShareX/ShareX` (`.github/workfl
 
 | Artifact | Purpose |
 | --- | --- |
-| `ShareX-X.Y.Z-setup-x64.exe` | Windows x64 installer |
-| `ShareX-X.Y.Z-portable-x64.zip` | Windows x64 portable archive |
-| `ShareX-X.Y.Z-setup-arm64.exe` | Windows ARM64 installer |
-| `ShareX-X.Y.Z-portable-arm64.zip` | Windows ARM64 portable archive |
+| `ShareX-X.Y.Z-windows-x64-setup.exe` | Windows x64 installer |
+| `ShareX-X.Y.Z-windows-x64-portable.zip` | Windows x64 portable archive |
+| `ShareX-X.Y.Z-windows-arm64-setup.exe` | Windows ARM64 installer |
+| `ShareX-X.Y.Z-windows-arm64-portable.zip` | Windows ARM64 portable archive |
 
 Optional store/dev channel assets (matching `ShareX/ShareX` `build.yml`):
 - `ShareX-X.Y.Z-debug-x64.zip`, `ShareX-X.Y.Z-debug-arm64.zip`
@@ -58,7 +58,7 @@ Per `docs/rust/DEVELOPMENT.md`, a packaged Rust release folder ships:
 - `ShareX_File_Icon.ico` (copied by `sharex/build.rs` on Windows)
 - `Models/` (`PP-OCRv6_small_det` and `PP-OCRv6_small_rec`, copied by `sharex-ocr/build.rs`)
 - `DirectML.dll` on Windows (copied by `ort` for the Background remover's GPU device)
-- `Portable` (empty marker file at the root of `ShareX-X.Y.Z-portable-<arch>.zip` so ShareX stores settings in `ShareX/` beside the executable)
+- `Portable` (empty marker file at the root of `ShareX-X.Y.Z-windows-<arch>-portable.zip` so ShareX stores settings in `ShareX/` beside the executable)
 
 ## GitHub Release Body Format
 
@@ -70,7 +70,7 @@ Matching `ShareX/ShareX` `build.yml`:
 | File | SHA256 |
 | --- | --- |
 | ShareX-X.Y.Z-linux-arm64.AppImage | `<sha256>` |
-| ShareX-X.Y.Z-portable-x64.zip | `<sha256>` |
+| ShareX-X.Y.Z-windows-x64-portable.zip | `<sha256>` |
 ...
 ```
 
