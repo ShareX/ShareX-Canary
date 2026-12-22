@@ -3,8 +3,8 @@
 use nsh_base::button;
 use nsh_core::{
     color::hsla,
-    desktop::{WindowAttributes, WindowKind, WindowLevel},
-    element::desktop::{current_window, window as app_window},
+    desktop::WindowKind,
+    element::desktop::window as app_window,
     geometry::{px, size},
     prelude::*,
 };
@@ -119,7 +119,6 @@ pub(crate) fn shell(store: AppStore) -> impl IntoElement {
 
 fn header_bar(store: AppStore) -> impl IntoElement {
     let t = store.theme;
-    let win_pin = current_window();
     view()
         .h(px(38.0))
         .flex_row()
@@ -160,29 +159,6 @@ fn header_bar(store: AppStore) -> impl IntoElement {
                     move || store.view_mode.get() == TaskViewMode::ThumbnailView,
                     move || store.toggle_view_mode(),
                 ))
-                .child(
-                    view()
-                        .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(m::MainWindow_AlwaysOnTop)))
-                        .child(header_button(
-                            t,
-                            i::CAPTION_PIN,
-                            move || tr(m::MainWindow_AlwaysOnTop),
-                            move || store.always_on_top.get(),
-                            move || {
-                                let next = !store.always_on_top.get_untracked();
-                                store.always_on_top.set(next);
-                                if !crate::store_settings::headless() {
-                                    let mut attrs = WindowAttributes::default();
-                                    attrs.level = Some(if next {
-                                        WindowLevel::Floating
-                                    } else {
-                                        WindowLevel::Normal
-                                    });
-                                    win_pin.set(attrs);
-                                }
-                            },
-                        )),
-                )
                 .child(header_button(
                     t,
                     i::CAPTION_MOON,

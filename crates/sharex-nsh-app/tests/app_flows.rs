@@ -1046,8 +1046,8 @@ fn main_window_task_bar_columns_views_filters_and_header_controls() {
     app.wait_for(tr(m::MainWindow_ShareXHotkeys)).unwrap();
     app.wait_for(tr(m::MainWindow_HotkeyHint)).unwrap();
 
-    // Header AlwaysOnTop remains available.
-    app.press(&format!("role:button[{}]", tr(m::MainWindow_AlwaysOnTop))).unwrap();
+    // Header omits window-manager controls (AlwaysOnTop, Maximize, Minimize).
+    assert!(!app.shows(&format!("role:button[{}]", tr(m::MainWindow_AlwaysOnTop))));
     assert!(!app.shows(&format!("role:button[{}]", tr(m::MainWindow_Maximize))));
     assert!(!app.shows(&format!("role:button[{}]", tr(m::MainWindow_Minimize))));
 
