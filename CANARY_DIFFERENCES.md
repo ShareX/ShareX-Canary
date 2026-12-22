@@ -52,6 +52,9 @@
 - **Floating Overlay Screen Recording & Capture/UI Polish** (`crates/sharex-nsh-app/`, `crates/sharex-capture/`, `crates/sharex-record/`):
   - *What changed:* Added click-through `WindowKind::Overlay` floating setup/record bars and dashed region borders, abortable FFmpeg segment concatenation, stalled `parec` audio stream cleanup, Wayland monitor output name adoption for Hyprland window capture, a Clear View confirmation dialog that preserves history and files, and capture/upload flow window polish.
   - *How it feels:* Recording controls float cleanly near the capture region without stealing clicks from the recorded area, and clearing the current task view no longer risks wiping history.
+- **Region Capture Crosshair Reticle & XerahS Default File Naming** (`crates/sharex-nsh-region/`, `crates/sharex-core/`):
+  - *What changed:* Hid the OS pointer over the capture canvas while moving the theme-accent screen-wide crosshair lines, a 21x21 high-contrast intersection reticle, and the magnifier off the full-screen CPU canvas onto GPU-translated views; updated default file naming patterns (`NameFormatPattern` / `NameFormatPatternActiveWindow`) to `%y%mo%dT%h%mi_%ra{10}` and `%y%mo%dT%h%mi_%pn_%ra{10}` to match XerahS.
+  - *How it feels:* Fast mouse movement during region capture shows a crisp target reticle at the crosshair intersection with no visible cursor lag, and saved captures sort chronologically by timestamp out of the box.
 
 ### In Review (Open PRs)
 

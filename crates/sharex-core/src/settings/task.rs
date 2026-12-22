@@ -1014,8 +1014,8 @@ impl Default for TaskSettingsUpload {
         Self {
             use_custom_time_zone: false,
             custom_time_zone: TimeZone::utc(),
-            name_format_pattern: "%ra{10}".into(),
-            name_format_pattern_active_window: "%pn_%ra{10}".into(),
+            name_format_pattern: "%y%mo%dT%h%mi_%ra{10}".into(),
+            name_format_pattern_active_window: "%y%mo%dT%h%mi_%pn_%ra{10}".into(),
             file_upload_use_name_pattern: false,
             file_upload_replace_problematic_characters: false,
             url_regex_replace: false,
@@ -2336,5 +2336,25 @@ mod image_capture_tools_tests {
         for secret in ["sk-openai-secret", "AIza-gemini-secret", "sk-or-secret"] {
             assert!(!dbg.contains(secret), "leaked {secret} in {dbg}");
         }
+    }
+
+    #[test]
+    fn default_name_format_patterns_match_xerahs() {
+        let upload = TaskSettingsUpload::default();
+        assert_eq!(upload.name_format_pattern, "%y%mo%dT%h%mi_%ra{10}");
+        assert_eq!(upload.name_format_pattern_active_window, "%y%mo%dT%h%mi_%pn_%ra{10}");
+
+        let now = chrono::TimeZone::with_ymd_and_hms(&chrono::Local, 2026, 12, 22, 12, 5, 30)
+            .single()
+            .unwrap();
+        let mut p = crate::name_parser::NameParser::new(crate::name_parser::NameParserType::FileName);
+        p.process_name = Some("firefox".into());
+        let plain = p.parse_at(&upload.name_format_pattern, now);
+        assert!(plain.starts_with("20261222T1205_"), "got {plain}");
+        assert_eq!(plain.len(), "20261222T1205_".len() + 10);
+
+        let win = p.parse_at(&upload.name_format_pattern_active_window, now);
+        assert!(win.starts_with("20261222T1205_firefox_"), "got {win}");
+        assert_eq!(win.len(), "20261222T1205_firefox_".len() + 10);
     }
 }

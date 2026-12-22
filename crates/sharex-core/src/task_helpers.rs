@@ -192,14 +192,18 @@ mod tests {
         let mut config = ApplicationConfig::default();
         let task = TaskSettings::default();
         let name = get_file_name(&mut config, &task, Some("png"), &TaskMetadata::default());
-        assert_eq!(name.len(), 14);
+        assert_eq!(name.len(), 28, "{name}");
+        assert_eq!(&name[8..9], "T", "{name}");
+        assert_eq!(&name[13..14], "_", "{name}");
         assert!(name.ends_with(".png"));
         let meta = TaskMetadata {
             window_title: Some("Title".into()),
             process_name: Some("notepad".into()),
             ..Default::default()
         };
-        assert!(get_file_name(&mut config, &task, None, &meta).starts_with("notepad_"));
+        let win_name = get_file_name(&mut config, &task, None, &meta);
+        assert_eq!(&win_name[8..9], "T", "{win_name}");
+        assert!(win_name[13..].starts_with("_notepad_"), "{win_name}");
     }
 
     #[test]
@@ -229,17 +233,25 @@ mod tests {
         let meta = TaskMetadata { window_title: Some("Title".into()), ..Default::default() };
         let name = get_file_name(&mut config, &task, Some("png"), &meta);
         assert!(!name.contains('%'), "{name}");
-        assert_eq!(name.len(), 14, "{name}");
+        assert_eq!(name.len(), 28, "{name}");
+        assert_eq!(&name[8..9], "T", "{name}");
+        assert_eq!(&name[13..14], "_", "{name}");
         // Neither known.
         let name = get_file_name(&mut config, &task, Some("png"), &TaskMetadata::default());
         assert!(!name.contains('%'), "{name}");
         // An empty process name counts as unknown.
         let meta = TaskMetadata { window_title: Some("Title".into()), process_name: Some(String::new()), ..Default::default() };
         assert!(!get_file_name(&mut config, &task, None, &meta).contains('%'));
-        // Both known: named after the app, then the random part.
+        // Both known: timestamp prefix, named after the app, then the random part.
         let meta = TaskMetadata { window_title: Some("Mozilla".into()), process_name: Some("firefox".into()), ..Default::default() };
         let name = get_file_name(&mut config, &task, Some("png"), &meta);
-        assert!(name.starts_with("firefox_") && name.ends_with(".png") && !name.contains('%'), "{name}");
+        assert!(
+            &name[8..9] == "T"
+                && name[13..].starts_with("_firefox_")
+                && name.ends_with(".png")
+                && !name.contains('%'),
+            "{name}"
+        );
     }
 
     #[test]
