@@ -3,8 +3,9 @@
 //! The manifest is one JSON file (`sharex-release.json`) for one product and one repository, for one system (`os`
 //! and `arch`), and for one channel. It carries a `seq` that only ever grows, so an old manifest cannot be played
 //! again, and a `version` that has to be newer than the one that is running, so an old release cannot be installed
-//! over a newer one. Platform trust comes from OS code signing (Authenticode on Windows, Developer ID +
-//! notarization on macOS) and package managers on Linux.
+//! over a newer one. Every artifact and extracted file is verified against its SHA-256 digest in the manifest, with
+//! OS code-signing continuity enforced on signed Windows (Authenticode) and macOS (Developer ID + notarization)
+//! builds.
 //!
 //! Everything here is a pure function of its arguments: the clock is passed in, so every rule is tested.
 

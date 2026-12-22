@@ -123,6 +123,7 @@ pub fn App() -> impl IntoElement {
         let args: Vec<String> = std::env::args().skip(1).collect();
         let startup = sharex_core::paths::AppPaths::detect_startup(&args);
         debug_menu::configure_debug_log_file(&startup.paths);
+        updater_service::confirm_running_slot_healthy();
     }
     let state = store::AppStore::with_history(!headless);
     if !headless {
