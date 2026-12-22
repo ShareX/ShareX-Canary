@@ -501,7 +501,7 @@ pub fn task_bar(store: AppStore) -> impl IntoElement {
                                 .accessibility_label(move || Some(SharedString::from(clear_label())))
                                 .tooltip(sharex_nsh_ui::styled_tooltip(t, clear_label))
                                 .disabled(move || store.entry_count() == 0)
-                                .on_press(move || store.clear_all_tasks())
+                                .on_press(move || store.request_clear_view())
                                 .w(px(28.0))
                                 .h(px(28.0))
                                 .rounded(px(4.0))
@@ -975,7 +975,7 @@ fn history_controls(
             t,
             tr(h::StatsWindow_Refresh),
             ActionVariant::Secondary,
-            move || store.refresh_history(),
+            move || store.restore_history_view(),
         ))
         .child(
             text(move || {
@@ -986,7 +986,7 @@ fn history_controls(
                     let loaded = store.history_items.with(Vec::len);
                     format!(
                         "{shown} / {}",
-                        shown + store.history_total.get().saturating_sub(loaded)
+                        shown.max(loaded) + store.history_total.get().saturating_sub(loaded)
                     )
                 }
             })
@@ -2162,6 +2162,41 @@ pub fn delete_confirm_dialog(store: AppStore) -> impl IntoElement {
                                 }
                             },
                         )),
+                )
+        })
+}
+
+pub fn clear_view_dialog(store: AppStore) -> impl IntoElement {
+    let t = store.theme;
+    let cancel = move || store.pending_clear.set(Vec::new());
+    app_window()
+        .id("clear-view-confirm")
+        .kind(WindowKind::Dialog)
+        .parent("main")
+        .default_size(size(px(480.0), px(190.0)))
+        .title(move || tr(m::Confirmation))
+        .open(move || !store.pending_clear.with(Vec::is_empty))
+        .on_open_change(move |c| {
+            if !c.open {
+                cancel();
+            }
+        })
+        .content(move || {
+            view()
+                .flex_1()
+                .p_5()
+                .gap_4()
+                .bg(move || t.bg_main())
+                .child(text(tr(m::MainWindow_ClearViewConfirmation)).text_color(move || t.text()))
+                .child(view().flex_1())
+                .child(
+                    view()
+                        .flex_row()
+                        .justify_end()
+                        .gap_2()
+                        .child(action_button(t, tr(m::ApplicationSettingsWindow_Cancel), ActionVariant::Secondary, cancel))
+                        .child(action_button(t, tr(m::DestinationRoutesWindow_Clear), ActionVariant::Primary,
+                            move || store.confirm_clear_view())),
                 )
         })
 }

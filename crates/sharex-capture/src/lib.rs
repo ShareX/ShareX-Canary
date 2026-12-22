@@ -234,7 +234,7 @@ fn should_adopt_captured_size(os: &str, bounds: (u32, u32), captured: (u32, u32)
 /// is `logical * scale` rounded and each adopted width the captured one, so at a fractional scale a neighbour can
 /// start a pixel or two inside or past the edge before it, which leaves a gap or an overlap in the composed screen.
 /// Only an offset that small is closed; monitors that don't touch are left where they are.
-fn close_monitor_gaps(infos: &mut [MonitorInfo]) {
+pub(crate) fn close_monitor_gaps(infos: &mut [MonitorInfo]) {
     const SLACK: i32 = 2;
     let touches = |a: f32, b: f32| (a - b).abs() < 0.5;
     let overlaps = |a0: f32, a1: f32, b0: f32, b1: f32| a0 < b1 && b0 < a1;

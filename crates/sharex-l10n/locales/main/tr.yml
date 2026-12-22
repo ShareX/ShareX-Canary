@@ -812,6 +812,7 @@ main:
   MainWindow_BeautifyImage: "Resmi güzelleştir..."
   MainWindow_ClearSearch: "Aramayı temizle"
   MainWindow_ClearTaskList: "Listeyi temizle"
+  MainWindow_ClearViewConfirmation: "Görünen tamamlanmış görevler bu görünümden kaldırılsın mı? Geçmiş ve dosyalar korunacak."
   MainWindow_ClearThumbnailView: "Küçük resim görünümünü temizle"
   MainWindow_CombineImages: "Görüntüleri birleştir"
   MainWindow_CombineImagesDialog: "Resimleri birleştir..."

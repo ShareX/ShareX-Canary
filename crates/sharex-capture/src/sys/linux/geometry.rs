@@ -99,6 +99,9 @@ pub(crate) fn apply_wayland(infos: &mut [MonitorInfo], outputs: &[Output]) {
         let (x, y, w, h) = o.logical;
         // An output at the grid's scale has its own pixel count, which the rounded logical size can miss by one.
         let (width, height) = if (o.scale() - max).abs() < 0.01 { o.pixels } else { (grid(w as f64) as u32, grid(h as f64) as u32) };
+        if !o.name.is_empty() {
+            info.name = o.name.clone();
+        }
         info.bounds = PixelRect { x: grid(x as f64) as i32, y: grid(y as f64) as i32, width, height };
         info.logical = (x as f32, y as f32, w as f32, h as f32);
         info.scale_factor = max as f32;
@@ -175,9 +178,11 @@ mod tests {
 
     #[test]
     fn wayland_keeps_the_pixels_of_a_fractional_output_and_leaves_unmatched_lists_alone() {
-        // 2560 x 1440 at 1.5: logical 1707 x 960. One monitor and one output match whatever their names.
+        // 2560 x 1440 at 1.5: logical 1707 x 960. One monitor and one output match whatever their names,
+        // and the monitor adopts the Wayland output's name so compositor window lists match it.
         let mut one = [info(1, "XWAYLAND0", rect(0, 0, 1, 1))];
         apply_wayland(&mut one, &[output("DP-1", (0, 0, 1707, 960), (2560, 1440))]);
+        assert_eq!(one[0].name, "DP-1");
         assert_eq!(one[0].bounds, rect(0, 0, 2560, 1440));
         let mut two = [info(1, "A", rect(0, 0, 10, 10)), info(2, "B", rect(10, 0, 10, 10))];
         apply_wayland(&mut two, &[output("A", (0, 0, 100, 100), (100, 100)), output("C", (100, 0, 100, 100), (100, 100))]);

@@ -333,7 +333,8 @@ pub struct AppStore {
     pub combine_drag_target: Signal<Option<u64>>,
     pub combine_drag_zone: Signal<Option<ImageCombinerOrientation>>,
     pub always_on_top: Signal<bool>,
-    pub window_maximized: Signal<bool>,
+    pub pending_clear: Signal<Vec<u64>>,
+    hidden_history: Stored<RefCell<std::collections::HashSet<i64>>>,
     pub start_screen_open: Signal<bool>,
     pub delete_confirm_open: Signal<bool>,
     pub delete_confirm_ids: Signal<Vec<u64>>,
@@ -524,7 +525,8 @@ impl AppStore {
             combine_drag_target: signal(None),
             combine_drag_zone: signal(None),
             always_on_top: signal(false),
-            window_maximized: signal(false),
+            pending_clear: signal(Vec::new()),
+            hidden_history: stored(RefCell::new(Default::default())),
             start_screen_open: signal(load_db && app_cfg.show_start_screen),
             delete_confirm_open: signal(false),
             delete_confirm_ids: signal(Vec::new()),
@@ -1343,22 +1345,42 @@ impl AppStore {
         }
     }
 
-    pub fn clear_all_tasks(&self) {
-        let session_ids = self.entries.with_untracked(|entries| {
-            entries
-                .iter()
-                .filter(|entry| self.history_row_id(entry.id).is_none())
-                .map(|entry| entry.id)
-                .collect::<Vec<_>>()
-        });
-        self.remove_tasks_from_view(&session_ids);
-        self.selected_task_ids.set(Vec::new());
-        self.selection_anchor.set(None);
-        self.recent_tasks.set(Vec::new());
-        crate::store_settings::update_app_config(|cfg| {
-            cfg.other.insert("RecentTasks".into(), serde_json::Value::Null);
-        });
-        self.status_line.set(tr(m::MainWindow_ClearTaskList).to_owned());
+    fn clearable_ids(&self) -> Vec<u64> {
+        crate::main_tasks_view::visible_entries(*self)
+            .into_iter()
+            .filter(|entry| !crate::main_task_menu::is_working_status(entry.task_status))
+            .map(|entry| entry.id)
+            .collect()
+    }
+
+    pub fn request_clear_view(&self) {
+        self.pending_clear.set(self.clearable_ids());
+    }
+
+    pub fn confirm_clear_view(&self) {
+        // Only clear rows visible both when prompted and when confirmed.
+        let mut ids: std::collections::HashSet<_> =
+            self.pending_clear.get_untracked().into_iter().collect();
+        self.pending_clear.set(Vec::new());
+        let visible: std::collections::HashSet<_> = self.clearable_ids().into_iter().collect();
+        ids.retain(|id| visible.contains(id));
+        for &id in &ids {
+            if let Some(row) = self.history_row_id(id) {
+                self.hidden_history.with(|hidden| hidden.borrow_mut().insert(row));
+            }
+            self.history_links.with(|links| links.borrow_mut().remove(&id));
+            self.thumbs.with(|thumbs| thumbs.forget_entry(id));
+        }
+        self.entries.update(|rows| rows.retain(|row| !ids.contains(&row.id)));
+        self.selected_task_ids.update(|sel| sel.retain(|id| !ids.contains(id)));
+        if self.selection_anchor.get_untracked().is_some_and(|id| ids.contains(&id)) {
+            self.selection_anchor.set(None);
+        }
+    }
+
+    pub fn restore_history_view(&self) {
+        self.hidden_history.with(|hidden| hidden.borrow_mut().clear());
+        self.refresh_history();
     }
 
     fn persist_recent_tasks(&self) {
@@ -2551,9 +2573,9 @@ impl AppStore {
 
     pub fn capture_window_with_task(&self, handle: u64, task: TaskSettings) {
         self.active_flyout.set(None);
+        self.capture_submenu.set(None);
         let store = *self;
         self.schedule_capture_with_task(task, move |task| {
-            let show_cursor = task.capture().show_cursor;
             if crate::store_settings::headless() {
                 store.record_headless_capture_with_task(
                     "Window Capture",
@@ -2562,33 +2584,46 @@ impl AppStore {
                 );
                 return;
             }
-            let Some((window, client)) = sharex_capture::window_by_handle(handle) else {
-                store
-                    .status_line
-                    .set("Selected window is no longer available.".to_owned());
-                return;
+            let finish = move |task: TaskSettings| {
+                let show_cursor = task.capture().show_cursor;
+                let Some((window, client)) = sharex_capture::window_by_handle(handle) else {
+                    store
+                        .status_line
+                        .set("Selected window is no longer available.".to_owned());
+                    return;
+                };
+                let rect = if task.capture().capture_client_area {
+                    client
+                } else {
+                    window.bounds
+                };
+                match capture_service::capture_desktop_with_cursor(show_cursor) {
+                    Ok(mut shot) => {
+                        if show_cursor {
+                            capture_service::draw_cursor(&mut shot);
+                        }
+                        if let Some(cropped) = shot.crop(rect) {
+                            store.record_captured_image_with_task(cropped, "Window", task, true);
+                        } else {
+                            store
+                                .status_line
+                                .set("Window is outside the captured screen.".to_owned());
+                        }
+                    }
+                    Err(err) => {
+                        store.status_line.set(format!("Window capture failed: {err}"));
+                    }
+                }
             };
-            let rect = if task.capture().capture_client_area {
-                client
+            let (minimized, active) = sharex_capture::restore_and_activate_window(handle);
+            let wait_ms = if minimized { 250 } else { 0 } + if !active { 100 } else { 0 };
+            if wait_ms > 0 {
+                spawn(async move {
+                    timer(Duration::from_millis(wait_ms)).await;
+                    finish(task);
+                });
             } else {
-                window.bounds
-            };
-            match capture_service::capture_desktop_with_cursor(show_cursor) {
-                Ok(mut shot) => {
-                    if show_cursor {
-                        capture_service::draw_cursor(&mut shot);
-                    }
-                    if let Some(cropped) = shot.crop(rect) {
-                        store.record_captured_image_with_task(cropped, "Window", task, true);
-                    } else {
-                        store
-                            .status_line
-                            .set("Window is outside the captured screen.".to_owned());
-                    }
-                }
-                Err(err) => {
-                    store.status_line.set(format!("Window capture failed: {err}"));
-                }
+                finish(task);
             }
         });
     }
@@ -3961,7 +3996,7 @@ impl AppStore {
             TaskViewMode::ListView
         });
         self.open_view(MainView::Tasks);
-        self.refresh_history();
+        self.restore_history_view();
         if self.history_db_enabled && !crate::store_settings::headless() {
             self.show_main_window();
         }
@@ -4115,7 +4150,8 @@ impl AppStore {
             .collect();
         let bootstrap = self.recent_bootstrap.get_untracked();
         self.entries.update(|entries| {
-            let mut linked = std::collections::HashSet::new();
+            // Automatic refreshes must not bring cleared rows back on the next capture.
+            let mut linked = self.hidden_history.with(|hidden| hidden.borrow().clone());
             entries.retain(|entry| {
                 if entry.id >= HISTORY_ID_BIT {
                     return false;
@@ -5078,6 +5114,23 @@ mod tests {
                 },
                 true,
             );
+            assert_eq!(store.entry_ids(), [HISTORY_ID_BIT | 7]);
+            // A view clear survives automatic refresh, but History restores the saved row.
+            store.request_clear_view();
+            assert_eq!(store.pending_clear.get_untracked(), [HISTORY_ID_BIT | 7]);
+            let mut active = history_capture_entry(&item);
+            active.id = 3;
+            active.task_status = TaskStatus::Working;
+            store.entries.update(|entries| entries.push(active));
+            store.confirm_clear_view();
+            assert_eq!(store.entry_ids(), [3]);
+            assert_eq!(store.history_items.get_untracked(), [item.clone()]);
+            let page = || HistoryPage { items: vec![item.clone()], total: 1 };
+            store.merge_history_page(page(), true);
+            assert_eq!(store.entry_ids(), [3]);
+            store.entries.set(Vec::new());
+            store.restore_history_view();
+            store.merge_history_page(page(), true);
             assert_eq!(store.entry_ids(), [HISTORY_ID_BIT | 7]);
             store.remove_tasks(&[HISTORY_ID_BIT | 7]);
             assert!(store.entry_ids().is_empty());

@@ -812,6 +812,7 @@ main:
   MainWindow_BeautifyImage: "ייפוי תמונה"
   MainWindow_ClearSearch: "ניקוי החיפוש"
   MainWindow_ClearTaskList: "נקה רשימת משימות"
+  MainWindow_ClearViewConfirmation: "להסיר מתצוגה זו את המשימות הגלויות שהסתיימו? ההיסטוריה והקבצים יישמרו."
   MainWindow_ClearThumbnailView: "נקה תצוגת תמונות ממוזערות"
   MainWindow_CombineImages: "שילוב תמונות"
   MainWindow_CombineImagesDialog: "שילוב תמונות..."

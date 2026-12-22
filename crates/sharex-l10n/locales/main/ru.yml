@@ -812,6 +812,7 @@ main:
   MainWindow_BeautifyImage: "Украсить изображение"
   MainWindow_ClearSearch: "Очистить поиск"
   MainWindow_ClearTaskList: "Очистить список"
+  MainWindow_ClearViewConfirmation: "Убрать видимые завершённые задачи из этого представления? История и файлы сохранятся."
   MainWindow_ClearThumbnailView: "Очистить представление миниатюр"
   MainWindow_CombineImages: "Объединить изображения"
   MainWindow_CombineImagesDialog: "Объединить изображения..."

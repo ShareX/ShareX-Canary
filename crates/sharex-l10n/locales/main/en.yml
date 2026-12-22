@@ -829,6 +829,7 @@ main:
   MainWindow_BeautifyImage: "Beautify image..."
   MainWindow_ClearSearch: "Clear search"
   MainWindow_ClearTaskList: "Clear task list"
+  MainWindow_ClearViewConfirmation: "Clear visible finished tasks from this view? History and files will be kept."
   MainWindow_ClearThumbnailView: "Clear thumbnail view"
   MainWindow_CombineImages: "Combine images"
   MainWindow_CombineImagesDialog: "Combine images..."

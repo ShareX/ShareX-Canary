@@ -812,6 +812,7 @@ main:
   MainWindow_BeautifyImage: "美化图片"
   MainWindow_ClearSearch: "清除搜索"
   MainWindow_ClearTaskList: "清除列表"
+  MainWindow_ClearViewConfirmation: "从此视图清除可见的已完成任务？历史记录和文件将保留。"
   MainWindow_ClearThumbnailView: "清除缩略图视图"
   MainWindow_CombineImages: "合并图像"
   MainWindow_CombineImagesDialog: "合并图像..."

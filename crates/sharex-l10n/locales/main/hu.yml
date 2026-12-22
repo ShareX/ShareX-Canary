@@ -812,6 +812,7 @@ main:
   MainWindow_BeautifyImage: "Beautify kép"
   MainWindow_ClearSearch: "Keresés törlése"
   MainWindow_ClearTaskList: "Lista törlése"
+  MainWindow_ClearViewConfirmation: "Törli a látható befejezett feladatokat a nézetből? Az előzmények és a fájlok megmaradnak."
   MainWindow_ClearThumbnailView: "Miniatűrnézet törlése"
   MainWindow_CombineImages: "Képek egyesítése"
   MainWindow_CombineImagesDialog: "Képek egyesítése..."

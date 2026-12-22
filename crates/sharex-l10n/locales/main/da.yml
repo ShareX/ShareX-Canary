@@ -812,6 +812,7 @@ main:
   MainWindow_BeautifyImage: "Forskøn billede..."
   MainWindow_ClearSearch: "Ryd søgning"
   MainWindow_ClearTaskList: "Ryd opgavelisten"
+  MainWindow_ClearViewConfirmation: "Ryd synlige afsluttede opgaver fra denne visning? Historik og filer bevares."
   MainWindow_ClearThumbnailView: "Ryd miniaturevisningen"
   MainWindow_CombineImages: "Kombinér billeder"
   MainWindow_CombineImagesDialog: "Kombinér billeder..."
