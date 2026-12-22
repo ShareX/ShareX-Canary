@@ -318,11 +318,6 @@ pub(crate) fn build_tray_menu(store: AppStore) -> Vec<MenuItem> {
             store.show_history_workspace(false);
         }),
     );
-    items.push(
-        MenuItem::new(tr(m::MainMenuBuilder_ImageHistory)).on_select(move || {
-            store.show_history_workspace(true);
-        }),
-    );
     let recent = store.recent_tasks.get();
     if !recent.is_empty() {
         let mut recent_items = Vec::with_capacity(recent.len());
@@ -899,7 +894,6 @@ mod tests {
             tr(m::MainMenuBuilder_CustomUploaderSettings),
             tr(m::MainMenuBuilder_ScreenshotsFolder),
             tr(m::MainMenuBuilder_History),
-            tr(m::MainMenuBuilder_ImageHistory),
             tr(m::MainMenuBuilder_ActionsToolbar),
             tr(m::MainMenuBuilder_ShowShareX),
             tr(m::MainMenuBuilder_Exit),
@@ -909,6 +903,10 @@ mod tests {
                 "tray menu missing {expected:?}"
             );
         }
+        assert!(
+            !debug_dump.contains(tr(m::MainMenuBuilder_ImageHistory)),
+            "tray menu should not duplicate unified History with Image history"
+        );
         // All 23 after-capture flags and 6 after-upload flags are included.
         for &(flag, _) in AfterCaptureTasks::ALL {
             let desc = format!("{:?}", after_capture_task_description(flag));
