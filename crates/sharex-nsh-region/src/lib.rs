@@ -528,6 +528,19 @@ fn surface_virtual_to_local(
     ((pt.0 - origin.0) / k.0, (pt.1 - origin.1) / k.1)
 }
 
+/// Dimensions of the little high-contrast crosshair reticle centered on the screen-wide crosshair
+/// intersection: 21x21 px total with four 8 px arms and a 5 px open center around the 1x1 target pixel.
+const RETICLE_SIZE: f32 = 21.0;
+const RETICLE_HALF: f32 = 10.0;
+const RETICLE_ARM_LEN: f32 = 8.0;
+const RETICLE_ARM_FAR: f32 = RETICLE_SIZE - RETICLE_ARM_LEN;
+
+/// Top-left logical origin for the 21x21 intersection reticle centered on `(lcx, lcy)`.
+/// Intentionally unclamped so the reticle stays centered on the intersection right up to viewport edges.
+fn crosshair_reticle_origin(lcx: f32, lcy: f32) -> (f32, f32) {
+    (lcx - RETICLE_HALF, lcy - RETICLE_HALF)
+}
+
 /// Returns whether a local logical point lies inside `[0..=vw, 0..=vh]`.
 fn point_in_viewport(lcx: f32, lcy: f32, vw: f32, vh: f32) -> bool {
     lcx >= 0.0 && lcy >= 0.0 && lcx <= vw && lcy <= vh
@@ -1485,6 +1498,135 @@ pub fn region_overlay_window_with_options(
                         },
                     );
 
+                    let crosshair_reticle = when(
+                        move || show_crosshair,
+                        move || {
+                            let halo = hsla(0.0, 0.0, 0.0, 0.85);
+                            let core = hsla(0.0, 0.0, 1.0, 0.98);
+                            view()
+                                .absolute()
+                                .top(px(0.0))
+                                .left(px(0.0))
+                                .w(px(RETICLE_SIZE))
+                                .h(px(RETICLE_SIZE))
+                                .pointer_events(PointerEvents::None)
+                                .translate_x(move || {
+                                    let (vw, vh) = local_viewport.get();
+                                    let (lcx, lcy) = surface_virtual_to_local(
+                                        mon_origin,
+                                        mon_span,
+                                        (vw, vh),
+                                        cursor.get(),
+                                    );
+                                    px(crosshair_reticle_origin(lcx, lcy).0)
+                                })
+                                .translate_y(move || {
+                                    let (vw, vh) = local_viewport.get();
+                                    let (lcx, lcy) = surface_virtual_to_local(
+                                        mon_origin,
+                                        mon_span,
+                                        (vw, vh),
+                                        cursor.get(),
+                                    );
+                                    px(crosshair_reticle_origin(lcx, lcy).1)
+                                })
+                                .opacity(move || {
+                                    let (vw, vh) = local_viewport.get();
+                                    let (lcx, lcy) = surface_virtual_to_local(
+                                        mon_origin,
+                                        mon_span,
+                                        (vw, vh),
+                                        cursor.get(),
+                                    );
+                                    if point_in_viewport(lcx, lcy, vw, vh) { 1.0_f32 } else { 0.0_f32 }
+                                })
+                                // Left arm (dark halo + bright core)
+                                .child(
+                                    view()
+                                        .absolute()
+                                        .left(px(0.0))
+                                        .top(px(RETICLE_HALF - 1.0))
+                                        .w(px(RETICLE_ARM_LEN))
+                                        .h(px(3.0))
+                                        .bg(halo)
+                                        .pointer_events(PointerEvents::None),
+                                )
+                                .child(
+                                    view()
+                                        .absolute()
+                                        .left(px(1.0))
+                                        .top(px(RETICLE_HALF))
+                                        .w(px(RETICLE_ARM_LEN - 2.0))
+                                        .h(px(1.0))
+                                        .bg(core)
+                                        .pointer_events(PointerEvents::None),
+                                )
+                                // Right arm (dark halo + bright core)
+                                .child(
+                                    view()
+                                        .absolute()
+                                        .left(px(RETICLE_ARM_FAR))
+                                        .top(px(RETICLE_HALF - 1.0))
+                                        .w(px(RETICLE_ARM_LEN))
+                                        .h(px(3.0))
+                                        .bg(halo)
+                                        .pointer_events(PointerEvents::None),
+                                )
+                                .child(
+                                    view()
+                                        .absolute()
+                                        .left(px(RETICLE_ARM_FAR + 1.0))
+                                        .top(px(RETICLE_HALF))
+                                        .w(px(RETICLE_ARM_LEN - 2.0))
+                                        .h(px(1.0))
+                                        .bg(core)
+                                        .pointer_events(PointerEvents::None),
+                                )
+                                // Top arm (dark halo + bright core)
+                                .child(
+                                    view()
+                                        .absolute()
+                                        .left(px(RETICLE_HALF - 1.0))
+                                        .top(px(0.0))
+                                        .w(px(3.0))
+                                        .h(px(RETICLE_ARM_LEN))
+                                        .bg(halo)
+                                        .pointer_events(PointerEvents::None),
+                                )
+                                .child(
+                                    view()
+                                        .absolute()
+                                        .left(px(RETICLE_HALF))
+                                        .top(px(1.0))
+                                        .w(px(1.0))
+                                        .h(px(RETICLE_ARM_LEN - 2.0))
+                                        .bg(core)
+                                        .pointer_events(PointerEvents::None),
+                                )
+                                // Bottom arm (dark halo + bright core)
+                                .child(
+                                    view()
+                                        .absolute()
+                                        .left(px(RETICLE_HALF - 1.0))
+                                        .top(px(RETICLE_ARM_FAR))
+                                        .w(px(3.0))
+                                        .h(px(RETICLE_ARM_LEN))
+                                        .bg(halo)
+                                        .pointer_events(PointerEvents::None),
+                                )
+                                .child(
+                                    view()
+                                        .absolute()
+                                        .left(px(RETICLE_HALF))
+                                        .top(px(RETICLE_ARM_FAR + 1.0))
+                                        .w(px(1.0))
+                                        .h(px(RETICLE_ARM_LEN - 2.0))
+                                        .bg(core)
+                                        .pointer_events(PointerEvents::None),
+                                )
+                        },
+                    );
+
                     view()
                         .flex_1()
                         .size_full()
@@ -1850,6 +1992,7 @@ pub fn region_overlay_window_with_options(
                         .child(magnifier_layer)
                         .child(crosshair_v)
                         .child(crosshair_h)
+                        .child(crosshair_reticle)
                         .child(toolbar_block)
                         .child(hud_bar)
                 });
@@ -2350,5 +2493,14 @@ mod tests {
         assert_eq!(magnifier_origin(100.0, 100.0, 1280.0, 720.0, 150.0), (120.0, 120.0));
         assert_eq!(magnifier_origin(1200.0, 680.0, 1280.0, 720.0, 150.0), (1030.0, 510.0));
         assert_eq!(magnifier_origin(50.0, 50.0, 100.0, 100.0, 150.0), (8.0, 8.0));
+    }
+
+    #[test]
+    fn crosshair_reticle_stays_centered_on_intersection_including_edges() {
+        assert_eq!(crosshair_reticle_origin(100.0, 200.0), (90.0, 190.0));
+        assert_eq!(crosshair_reticle_origin(0.0, 0.0), (-10.0, -10.0));
+        assert_eq!(crosshair_reticle_origin(1920.0, 1080.0), (1910.0, 1070.0));
+        // Left and right arms are symmetric around the 1px intersection at RETICLE_HALF.
+        assert_eq!(RETICLE_HALF - RETICLE_ARM_LEN, RETICLE_ARM_FAR - (RETICLE_HALF + 1.0));
     }
 }
