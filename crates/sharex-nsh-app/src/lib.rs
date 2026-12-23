@@ -182,6 +182,18 @@ pub fn AppWithStagedUpdateForTests() -> impl IntoElement {
     app_root(state)
 }
 
+/// Headless test helper mounting the full `App` on About after GitHub reported its rate limit.
+#[doc(hidden)]
+#[component]
+pub fn AppWithRateLimitedUpdateCheckForTests() -> impl IntoElement {
+    let state = store::AppStore::with_history(false);
+    state.main_view.set(store::MainView::About);
+    state.update_ui_state.set(store::UpdateUiState::RateLimited {
+        until: chrono::DateTime::UNIX_EPOCH,
+    });
+    app_root(state)
+}
+
 fn app_root(state: store::AppStore) -> impl IntoElement {
     let content = move || {
         state.set_main_window_ref(Some(current_window()));

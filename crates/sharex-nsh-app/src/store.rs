@@ -266,6 +266,7 @@ pub enum UpdateUiState {
     AvailableNotifyOnly { version: String },
     UpToDate,
     Failed,
+    RateLimited { until: chrono::DateTime<chrono::Utc> },
     ApplyFailed,
 }
 
@@ -276,6 +277,7 @@ pub(crate) enum UpdateBgEvent {
     AvailableNotifyOnly(updater_service::Release),
     UpToDate,
     Failed,
+    RateLimited(chrono::DateTime<chrono::Utc>),
 }
 
 /// Single owner of ShareX-Canary's UI state.
@@ -4848,7 +4850,10 @@ impl AppStore {
         if crate::store_settings::headless() {
             if matches!(
                 self.update_ui_state.get_untracked(),
-                UpdateUiState::Idle | UpdateUiState::Failed | UpdateUiState::ApplyFailed
+                UpdateUiState::Idle
+                    | UpdateUiState::Failed
+                    | UpdateUiState::RateLimited { .. }
+                    | UpdateUiState::ApplyFailed
             ) {
                 self.update_ui_state.set(UpdateUiState::UpToDate);
                 self.update_status.set(tr(m::AboutWindow_UpToDate).to_owned());
@@ -4882,6 +4887,10 @@ impl AppStore {
             }
             updater_service::UpdateStatus::UpToDate | updater_service::UpdateStatus::Disabled => {
                 let _ = tx.send(UpdateBgEvent::UpToDate);
+            }
+            updater_service::UpdateStatus::RateLimited(until) => {
+                log::warn!("Update check skipped: GitHub rate limit reached until {until}");
+                let _ = tx.send(UpdateBgEvent::RateLimited(until));
             }
             updater_service::UpdateStatus::Failed(err) => {
                 log::warn!("Update check failed: {err}");
@@ -4982,6 +4991,15 @@ impl AppStore {
                         store
                             .update_status
                             .set(tr(m::AboutWindow_UpToDate).to_owned());
+                        break;
+                    }
+                    Ok(UpdateBgEvent::RateLimited(until)) => {
+                        store
+                            .update_ui_state
+                            .set(UpdateUiState::RateLimited { until });
+                        store
+                            .update_status
+                            .set(updater_service::rate_limit_message(until));
                         break;
                     }
                     Ok(UpdateBgEvent::Failed) => {

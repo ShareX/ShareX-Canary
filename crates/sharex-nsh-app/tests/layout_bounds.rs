@@ -131,6 +131,35 @@ fn about_window_preview_restart_effect_triggers_full_window_overlay() {
 }
 
 #[test]
+fn about_window_rate_limit_message_fits_and_retry_checks_again() {
+    sharex_nsh_app::set_headless_for_tests(true);
+    let mut config = EngineConfig::new(
+        Root::of::<sharex_nsh_app::AppWithRateLimitedUpdateCheckForTests>()
+            .capabilities(sharex_nsh_app::app_capabilities()),
+    );
+    config.viewport = Size::new(Points(960.0), Points(620.0));
+    config.environment.os = nsh_core::platform::Os::Linux;
+    let mut app = Headless::start(config).unwrap();
+    app.wait_for("id:about-panel").unwrap();
+
+    let time = chrono::DateTime::UNIX_EPOCH.with_timezone(&chrono::Local).format("%H:%M");
+    let message = tr(m::AboutWindow_UpdateCheckRateLimited).replace("{0}", &time.to_string());
+    app.wait_for(&format!("text:{message}")).unwrap();
+    let retry = format!("id:about-panel >> role:button[{}]", tr(sharex_l10n::ui::MessageBox_Retry));
+    let panel = app.screen().layout("id:about-panel").unwrap().unwrap().bounds;
+    let link = app.screen().layout(&retry).unwrap().unwrap().bounds;
+    assert!(
+        link.origin.x.0 >= panel.origin.x.0
+            && link.origin.x.0 + link.size.width.0 <= panel.origin.x.0 + 300.0
+            && link.origin.y.0 + link.size.height.0 <= 620.0,
+        "Retry should stay inside the 300px side panel: {link:?}"
+    );
+
+    app.press(&retry).unwrap();
+    app.wait_for(tr(m::AboutWindow_UpToDate)).unwrap();
+}
+
+#[test]
 fn destinations_flyout_keeps_long_headers_inside_bounds_without_overlap() {
     let mut app = start_at(960.0, 620.0);
     app.press("role:button[Destination settings...]").unwrap();

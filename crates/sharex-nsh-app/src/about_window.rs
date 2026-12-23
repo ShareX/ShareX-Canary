@@ -17,6 +17,7 @@ use sharex_l10n::{helpers as h, main as m, tr};
 use sharex_nsh_ui::{ActionVariant, ShareXTheme, action_button};
 
 use crate::store::{AppStore, MainView, UpdateUiState};
+use crate::updater_service::rate_limit_message;
 
 /// Canonical ShareX links (`HelpersLib/Links.cs`).
 pub mod links {
@@ -164,6 +165,30 @@ fn clickable_link(
         )
 }
 
+/// A failure message with a link that checks again.
+fn failed_with_retry(store: AppStore, message: impl Into<SharedString>) -> impl IntoElement {
+    let t = store.theme;
+    let message: SharedString = message.into();
+    view()
+        .w_full()
+        .flex_col()
+        .items_center()
+        .gap(px(6.0))
+        .child(
+            text(message)
+                .w_full()
+                .text_center()
+                .text_size(px(13.0))
+                .font_weight(FontWeight::NORMAL)
+                .text_color(move || t.text_secondary()),
+        )
+        .child(clickable_link(
+            t,
+            tr(sharex_l10n::ui::MessageBox_Retry),
+            move || store.check_updates_in_background(),
+        ))
+}
+
 fn update_status_block(store: AppStore) -> impl IntoElement {
     let t = store.theme;
     when(
@@ -253,32 +278,16 @@ fn update_status_block(store: AppStore) -> impl IntoElement {
                         .font_weight(FontWeight::NORMAL)
                         .text_color(move || t.text_secondary())
                         .into_element(),
-                    UpdateUiState::Failed => text(tr(m::AboutWindow_UpdateCheckFailed))
-                        .w_full()
-                        .text_center()
-                        .text_size(px(13.0))
-                        .font_weight(FontWeight::NORMAL)
-                        .text_color(move || t.text_secondary())
-                        .into_element(),
-                    UpdateUiState::ApplyFailed => view()
-                        .w_full()
-                        .flex_col()
-                        .items_center()
-                        .gap(px(6.0))
-                        .child(
-                            text(tr(m::AboutWindow_UpdateInstallFailed))
-                                .w_full()
-                                .text_center()
-                                .text_size(px(13.0))
-                                .font_weight(FontWeight::NORMAL)
-                                .text_color(move || t.text_secondary()),
-                        )
-                        .child(clickable_link(
-                            t,
-                            tr(sharex_l10n::ui::MessageBox_Retry),
-                            move || store.check_updates_in_background(),
-                        ))
-                        .into_element(),
+                    UpdateUiState::Failed => {
+                        failed_with_retry(store, tr(m::AboutWindow_UpdateCheckFailed)).into_element()
+                    }
+                    UpdateUiState::RateLimited { until } => {
+                        failed_with_retry(store, rate_limit_message(until)).into_element()
+                    }
+                    UpdateUiState::ApplyFailed => {
+                        failed_with_retry(store, tr(m::AboutWindow_UpdateInstallFailed))
+                            .into_element()
+                    }
                 }
             }))
         },

@@ -15,6 +15,7 @@ main:
   AboutWindow_Title: "ShareX - Giới thiệu"
   AboutWindow_UpToDate: "ShareX đã được cập nhật."
   AboutWindow_UpdateCheckFailed: "Kiểm tra bản cập nhật thất bại."
+  AboutWindow_UpdateCheckRateLimited: "Đã đạt giới hạn yêu cầu mỗi giờ của GitHub. Hãy thử lại sau {0}."
   AboutWindow_UpdateInstallFailed: "Cài đặt bản cập nhật thất bại."
   AboutWindow_Website: "Trang web"
   AccessibleName_Accept: "Chấp nhận"
