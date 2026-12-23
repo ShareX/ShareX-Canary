@@ -539,7 +539,23 @@ jobs:
             echo "Non-Debian host: using preinstalled system dependencies"
           fi
           echo "${{ steps.target.outputs.linker_env }}=clang" >> "$GITHUB_ENV"
-          echo "RUSTFLAGS=-C link-arg=-fuse-ld=mold" >> "$GITHUB_ENV"
+          # $ORIGIN is for the dynamic loader, not the shell: the libraries shipped next to sharex are found there.
+          echo 'RUSTFLAGS=-C link-arg=-fuse-ld=mold -C link-arg=-Wl,-rpath,$ORIGIN' >> "$GITHUB_ENV"
+
+      # The recording frame and region capture overlays need gtk4-layer-shell. Ubuntu 24.04 has no package for it, and
+      # without it the build succeeds but those windows are ordinary ones, which record as a black screen.
+      - name: Build gtk4-layer-shell
+        run: |
+          sudo apt-get install -y --no-install-recommends meson ninja-build pkg-config libwayland-dev wayland-protocols
+          src="$RUNNER_TEMP/gtk4-layer-shell"
+          rm -rf "$src"
+          git clone --quiet --depth 1 --branch v1.3.0 https://github.com/wmww/gtk4-layer-shell "$src"
+          test "$(git -C "$src" rev-parse HEAD)" = 1c963c51514581c41b9bdae08cdf69171265cdda
+          meson setup "$src/build" "$src" --prefix=/usr --buildtype=release \
+            -Dintrospection=false -Dvapi=false -Dsmoke-tests=false
+          ninja -C "$src/build"
+          sudo meson install -C "$src/build"
+          pkg-config --exists gtk4-layer-shell-0
 
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
@@ -576,6 +592,17 @@ jobs:
         #   SHAREX_DEV: ${{ needs.prepare.outputs.is_tag == 'true' && 'false' || 'true' }}
         run: |
           cargo build --profile "${{ needs.prepare.outputs.profile }}" --target "${{ steps.target.outputs.target }}" -p sharex -p sharex-launcher -p sharex-trigger -p sharex-native-messaging-host --locked
+
+      - name: Bundle gtk4-layer-shell
+        run: |
+          out="target/${{ steps.target.outputs.target }}/${{ needs.prepare.outputs.profile }}"
+          readelf -d "$out/sharex" | grep -F 'libgtk4-layer-shell.so.0' || {
+            echo "sharex was built without gtk4-layer-shell; screen recording would be black on Wayland" >&2
+            exit 1
+          }
+          mkdir -p "$out/Licenses"
+          cp -L "$(pkg-config --variable=libdir gtk4-layer-shell-0)/libgtk4-layer-shell.so.0" "$out/"
+          cp "$RUNNER_TEMP/gtk4-layer-shell/LICENSE" "$out/Licenses/gtk4-layer-shell_license.txt"
 
       - name: Install Linux packaging tools
         run: |
