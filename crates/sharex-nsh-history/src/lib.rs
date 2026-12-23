@@ -71,6 +71,7 @@ pub struct HistoryServices {
     pub edit_image: Option<FileAction>,
     pub edit_image_in_photo_editor: Option<FileAction>,
     pub edit_video: Option<FileAction>,
+    pub edit_audio: Option<FileAction>,
     pub trim_video: Option<FileAction>,
     pub trim_animated_gif: Option<FileAction>,
     pub pin_to_screen: Option<FileAction>,
@@ -150,6 +151,10 @@ pub fn is_image(path: &str) -> bool {
 
 pub fn is_video(path: &str) -> bool {
     sharex_core::files::is_video_file(Path::new(path))
+}
+
+pub fn is_audio(path: &str) -> bool {
+    sharex_core::files::is_audio_file(Path::new(path))
 }
 
 pub fn is_text(path: &str) -> bool {

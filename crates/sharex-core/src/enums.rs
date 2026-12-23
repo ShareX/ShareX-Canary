@@ -104,7 +104,7 @@ named_enum! {
         ToggleTrayMenu, ExitShareX,
         AnimatedGifTrimmer,
         // Only in the Rust app.
-        VideoEditor,
+        VideoEditor, AudioEditor,
     }
 }
 

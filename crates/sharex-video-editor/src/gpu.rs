@@ -43,7 +43,10 @@ mod exit {
 
     extern "C" fn wait() {
         let mut state = state();
-        state.1 = true;
+        // It is registered more than once, and waits only once.
+        if std::mem::replace(&mut state.1, true) {
+            return;
+        }
         // A file that hangs doesn't keep ShareX from exiting for long.
         let _ = CHANGED.wait_timeout_while(state, Duration::from_secs(5), |s| s.0 > 0);
     }

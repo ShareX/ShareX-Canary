@@ -4,6 +4,7 @@
 //! only the nodes whose signals changed.
 
 mod about_window;
+mod audio_editor;
 pub mod cli_dispatch;
 mod capture_service;
 mod sound_service;

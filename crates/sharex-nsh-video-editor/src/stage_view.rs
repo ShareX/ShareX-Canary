@@ -5,15 +5,14 @@ use nsh_core::geometry::{Bounds, Points, bounds, point, px, size};
 use nsh_core::prelude::*;
 use sharex_icons::app as i;
 use sharex_l10n::{tools as t, tr, video_editor as v};
+use sharex_nsh_media_ui::transport::{play_button, transport as media_transport};
 use sharex_nsh_ui::{Rgba8Ext, ShareXTheme};
 use sharex_theme::Rgba8;
 use sharex_theme::photo_editor::colors as c;
-use sharex_video_editor::time::format_time;
 
 use crate::editor::VideoEditor;
-use crate::panels::TRANSPORT_HEIGHT;
 use crate::stage::{HANDLE, Handles, Outline, outline};
-use crate::ui::{Handle, Tool, dragging, icon, label, slider, text_button};
+use crate::ui::{Handle, Tool, dragging, icon, text_button};
 
 const SHADE: Rgba8 = Rgba8 { r: 0, g: 0, b: 0, a: 0x80 };
 
@@ -203,45 +202,17 @@ fn notice(h: Handle, failed: Option<String>) -> View {
 /// The clock and the buttons under the stage.
 pub(crate) fn transport(h: Handle) -> View {
     let any = |e: &mut VideoEditor| !e.project().is_empty();
-    let clock = h.memo(|e| format_time(e.player.position()));
-    let length = h.memo(|e| format_time(e.project().duration()));
-    let playing = h.memo(|e| e.player.is_playing());
-    let muted = h.memo(|e| e.volume() <= 0.0);
-    let clock = view()
-        .flex_1()
-        .flex_row()
-        .items_center()
-        .gap(px(5.0))
-        .pl(px(12.0))
-        .child(text(move || SharedString::from(clock.get())).text_size(px(13.0)).font_weight(FontWeight::SEMIBOLD).text_color(c::WHITE.to_hsla()))
-        .child(label("/", c::TEXT_DIM))
-        .child(label(move || SharedString::from(length.get()), c::TEXT_DIM));
-    let buttons = view()
-        .flex_row()
-        .items_center()
-        .gap(px(2.0))
-        .child(Tool::new(i::ARROW_LEFT_TO_LINE, tr(v::GoToStart)).build(h, any, |e| e.seek(sharex_video_editor::time::Time(0))))
-        .child(Tool::new(i::STEP_BACK, tr(t::AnimatedGifTrimmer_PreviousFrame)).build(h, any, |e| e.step(-1)))
-        .child(dynamic(move || {
-            let (key, tip) = if playing.get() { (i::PAUSE, tr(t::AnimatedGifTrimmer_Pause)) } else { (i::PLAY, tr(t::AnimatedGifTrimmer_Play)) };
-            Tool::new(key, tip).size(36.0, 28.0, 20.0).build(h, any, VideoEditor::toggle_play)
-        }))
-        .child(Tool::new(i::STEP_FORWARD, tr(t::AnimatedGifTrimmer_NextFrame)).build(h, any, |e| e.step(1)))
-        .child(Tool::new(i::ARROW_RIGHT_TO_LINE, tr(v::GoToEnd)).build(h, any, |e| e.seek(e.project().duration())));
-    let volume = h.memo(|e| e.volume());
-    let sound = view()
-        .flex_1()
-        .flex_row()
-        .items_center()
-        .justify_end()
-        .gap(px(6.0))
-        .pr(px(12.0))
-        .child(dynamic(move || {
-            let (key, tip) = if muted.get() { (i::MUTE, tr(t::VideoPlayer_Unmute)) } else { (i::VOLUME, tr(t::VideoPlayer_Mute)) };
-            Tool::new(key, tip).build(h, |_| true, VideoEditor::toggle_mute)
-        }))
-        .child(view().w(px(84.0)).child(slider(h, tr(v::PreviewVolume), (0.0, 1.0), 0.01, move || f64::from(volume.get()), |e, v| e.set_volume(v as f32, false), |_| ())));
-    view().flex_row().flex_shrink_0().items_center().h(px(TRANSPORT_HEIGHT)).bg(c::CHROME.to_hsla()).child(clock).child(buttons).child(sound)
+    media_transport(
+        h,
+        |e| e.project().duration(),
+        vec![
+            Tool::new(i::ARROW_LEFT_TO_LINE, tr(v::GoToStart)).build(h, any, |e| e.seek(sharex_video_editor::time::Time(0))),
+            Tool::new(i::STEP_BACK, tr(t::AnimatedGifTrimmer_PreviousFrame)).build(h, any, |e| e.step(-1)),
+            play_button(h, any),
+            Tool::new(i::STEP_FORWARD, tr(t::AnimatedGifTrimmer_NextFrame)).build(h, any, |e| e.step(1)),
+            Tool::new(i::ARROW_RIGHT_TO_LINE, tr(v::GoToEnd)).build(h, any, |e| e.seek(e.project().duration())),
+        ],
+    )
 }
 
 #[cfg(test)]

@@ -971,6 +971,7 @@ impl AppStore {
             HotkeyType::VideoConverter => self.open_tool(ActiveTool::VideoConverter),
             HotkeyType::VideoThumbnailer => self.open_tool(ActiveTool::VideoThumbnailer),
             HotkeyType::VideoEditor => self.open_tool(ActiveTool::VideoEditor),
+            HotkeyType::AudioEditor => self.open_tool(ActiveTool::AudioEditor),
             HotkeyType::VideoTrimmer => self.open_tool(ActiveTool::VideoTrimmer),
             HotkeyType::AutoCapture => self.open_tool(ActiveTool::AutoCapture),
             HotkeyType::StartAutoCapture => {
@@ -4615,6 +4616,9 @@ impl AppStore {
             })),
             edit_video: Some(std::rc::Rc::new(move |path, _| {
                 crate::video_editor::open(store, vec![PathBuf::from(path)]);
+            })),
+            edit_audio: Some(std::rc::Rc::new(move |path, _| {
+                crate::audio_editor::open(store, PathBuf::from(path));
             })),
             trim_video: Some(std::rc::Rc::new(move |path, _| {
                 store.tools.video_trimmer_initial_file.set(Some(PathBuf::from(path)));

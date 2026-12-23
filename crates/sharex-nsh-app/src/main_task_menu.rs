@@ -10,7 +10,7 @@ use sharex_core::{
     TaskStatus, TaskViewMode,
     destinations::{FILE_DESTINATIONS, URL_SHARING_SERVICES, URL_SHORTENERS},
     external_program::{ExternalProgram, check_extension},
-    files::{IMAGE_EXTENSIONS, file_name, file_name_extension, file_stem, is_image_file, is_text_file, is_video_file},
+    files::{IMAGE_EXTENSIONS, file_name, file_name_extension, file_stem, is_audio_file, is_image_file, is_text_file, is_video_file},
     name_parser::{NameParser, NameParserType},
     settings::ImageCombinerOrientation,
 };
@@ -53,6 +53,7 @@ pub struct Status {
     pub thumbnail_file_exists: bool,
     pub image_file: bool,
     pub video_file: bool,
+    pub audio_file: bool,
     pub text_file: bool,
     pub gif_file: bool,
     pub working: bool,
@@ -105,6 +106,7 @@ impl Status {
             thumbnail_file_exists: thumbnail.is_some_and(exists),
             image_file: existing.is_some_and(is_image_file),
             video_file: existing.is_some_and(is_video_file),
+            audio_file: existing.is_some_and(is_audio_file),
             text_file: existing.is_some_and(is_text_file),
             gif_file: existing
                 .is_some_and(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("gif"))),
@@ -174,6 +176,7 @@ pub enum Command {
     PhotoEditor,
     ResizeImage,
     EditVideo,
+    EditAudio,
     TrimVideo,
     TrimGif,
     BeautifyImage,
@@ -420,6 +423,10 @@ pub fn task_menu(input: &MenuInput) -> Vec<Node> {
     add(
         idle && s.video_file,
         item(Command::TrimVideo, tr(m::MainWindow_TrimVideo), i::SCISSORS),
+    );
+    add(
+        idle && s.audio_file,
+        item(Command::EditAudio, tr(sharex_l10n::audio_editor::EditAudio), i::AUDIO),
     );
     add(
         idle && s.gif_file,
@@ -1250,6 +1257,11 @@ pub fn run_command(
             let files: Vec<_> = entries.iter().filter_map(|e| e.path.as_ref()).map(PathBuf::from).filter(|p| crate::video_editor::is_video(p)).collect();
             crate::video_editor::open(store, files);
         }
+        Command::EditAudio => {
+            if let Some(p) = entries.first().and_then(|e| e.path.as_ref()) {
+                crate::audio_editor::open(store, PathBuf::from(p));
+            }
+        }
         Command::TrimVideo => {
             if let Some(p) = entries.first().and_then(|e| e.path.as_ref()) {
                 store.tools.video_trimmer_initial_file.set(Some(PathBuf::from(p)));
@@ -1671,6 +1683,7 @@ mod tests {
             thumbnail_file_exists: true,
             image_file: true,
             video_file: true,
+            audio_file: true,
             text_file: true,
             gif_file: true,
             working: false,
@@ -1699,6 +1712,7 @@ mod tests {
             tr(m::MainWindow_EditImageInPhotoEditor),
             tr(m::MainWindow_ResizeImage),
             tr(sharex_l10n::video_editor::EditVideo),
+            tr(sharex_l10n::audio_editor::EditAudio),
             tr(m::MainWindow_TrimVideo),
             tr(m::MainWindow_TrimAnimatedGif),
             tr(m::MainWindow_BeautifyImage),

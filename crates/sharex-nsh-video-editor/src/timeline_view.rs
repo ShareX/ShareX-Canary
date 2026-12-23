@@ -1,31 +1,29 @@
 //! The timeline as it is drawn: the bar over it, the heads of the tracks, the tracks with the ruler, and the overview.
 
-use nsh_core::canvas::CanvasTextBaseline;
 use nsh_core::element::desktop::MenuItem;
 use nsh_core::element::{View, canvas, measure_text};
-use nsh_core::geometry::{Bounds, Points, bounds, point, px, size};
+use nsh_core::geometry::{Bounds, Points, px};
 use nsh_core::prelude::*;
 use sharex_icons::{app as i, video_editor as vi};
 use sharex_l10n::{helpers as hl, image_editor as im, main as mn, photo_editor as ph, tools as t, tr, video_editor as v};
+use sharex_nsh_media_ui::timeline::{Levels, RULER, font, notches, playhead, rect, ruler, write, zoom_tools};
 use sharex_nsh_ui::{Rgba8Ext, ShareXTheme};
 use sharex_theme::Rgba8;
 use sharex_theme::photo_editor::colors as c;
 use sharex_video_editor::edit::Edge;
 use sharex_video_editor::model::{Clip, Id, MediaKind, Project, Track, TrackKind};
-use sharex_video_editor::previews::LEVELS;
-use sharex_video_editor::time::{FrameRate, TICKS, Time, format_time};
+use sharex_video_editor::time::{Time, format_time};
 
 use crate::editor::{Strip, VideoEditor};
 use crate::layout::{self, HEADER_WIDTH, OVERVIEW_HEIGHT, RULER_HEIGHT};
 use crate::shelf::DraggedMedia;
 use crate::timeline::{ClipKind, SCROLL_BAR, clip_kind};
-use crate::ui::{Handle, Tool, dragging, icon, label, place, slider};
+use crate::ui::{Handle, Tool, dragging, icon, label, place};
 
 /// The bar over the tracks with what to do with the clips.
 const BAR_HEIGHT: f32 = 32.0;
-/// A track under its clips, and the ruler.
+/// A track under its clips.
 const LANE: Rgba8 = Rgba8::rgb(0x2D2D2D);
-const RULER: Rgba8 = Rgba8::rgb(0x2C2C2C);
 /// The bar at the top of a clip with its name.
 const NAME_HEIGHT: f32 = 17.0;
 /// Over what a drag cuts off a clip, and the label with how long that is.
@@ -64,26 +62,6 @@ fn split_place((left, width): (f32, f32), edge: Edge, cut: f32) -> ((f32, f32), 
     }
 }
 
-/// `frames` past the second, when the ruler is that fine.
-fn ruler_label(time: Time, frames: Option<i64>) -> String {
-    let clock = format_time(time);
-    let clock = clock.split('.').next().unwrap_or_default();
-    frames.map_or_else(|| clock.to_owned(), |n| format!("{clock}:{n:02}"))
-}
-
-fn rect(x: f32, y: f32, w: f32, h: f32) -> Bounds<Points> {
-    bounds(point(px(x), px(y)), size(px(w), px(h)))
-}
-
-fn font(size: f32, weight: u32) -> String {
-    format!("{weight} {size}px sans-serif")
-}
-
-/// A line of text in the middle of `height`.
-fn write(p: Painter, line: &str, (x, y): (f32, f32), height: f32, size: f32, weight: u32, color: Rgba8) -> Painter {
-    p.font(&font(size, weight)).text_baseline(CanvasTextBaseline::Middle).fill_color(color.to_hsla()).fill_text(line, x, y + height / 2.0)
-}
-
 /// The timeline with everything around it.
 pub(crate) fn timeline(h: Handle) -> View {
     view()
@@ -104,7 +82,6 @@ fn bar(h: Handle) -> View {
     let selected = |e: &mut VideoEditor| e.has_editable();
     let any = |e: &mut VideoEditor| !e.project().is_empty();
     let trims = |e: &mut VideoEditor| e.can_trim();
-    let zoom = h.memo(|e| e.timeline.view.zoom.log2());
     let left = group()
         .child(Tool::new(i::UNDO, tr(ph::EditorCommands_Undo)).build(h, |e| e.history.can_undo(), VideoEditor::undo))
         .child(Tool::new(i::REDO, tr(ph::EditorCommands_Redo)).build(h, |e| e.history.can_redo(), VideoEditor::redo))
@@ -124,25 +101,12 @@ fn bar(h: Handle) -> View {
         .child(Tool::new(vi::ADD_SOUND_TRACK, tr(v::AddSoundTrack)).build(h, |_| true, |e| {
             e.edit(|p| p.add_track(TrackKind::Sound));
         }));
-    let right = group()
+    let mut right = group()
         .child(Tool::new(vi::MAGNET, tr(ph::EditorCommands_Snap)).active(h, |_| true, |e| e.timeline.snapping, VideoEditor::toggle_snapping))
-        .child(separator())
-        .child(Tool::new(i::MOVE_HORIZONTAL, tr(im::ZoomPickerDropdown_ZoomtoFit)).build(h, any, VideoEditor::fit_timeline))
-        .child(Tool::new(i::MINUS, tr(ph::EditorCommands_ZoomOut)).size(28.0, 24.0, 13.0).build(h, any, |e| e.zoom_timeline(0.8)))
-        // By doublings, as the eye takes it.
-        .child(view().w(px(110.0)).child(slider(
-            h,
-            tr(v::Zoom),
-            (layout::ZOOMS.0.log2(), layout::ZOOMS.1.log2()),
-            0.05,
-            move || zoom.get(),
-            |e, value| {
-                let factor = value.exp2() / e.timeline.view.zoom;
-                e.zoom_timeline(factor);
-            },
-            |_| (),
-        )))
-        .child(Tool::new(i::PLUS, tr(ph::EditorCommands_ZoomIn)).size(28.0, 24.0, 13.0).build(h, any, |e| e.zoom_timeline(1.25)));
+        .child(separator());
+    for tool in zoom_tools(h, any, layout::ZOOMS, |e| e.timeline.view.zoom, VideoEditor::zoom_timeline, VideoEditor::fit_timeline) {
+        right = right.child(tool);
+    }
     view()
         .flex_row()
         .flex_shrink_0()
@@ -227,14 +191,11 @@ fn head(h: Handle, track: &Track, number: usize, main: bool, (top, height): (f32
     all.child(button(key, tip, locked, |t| t.locked = !t.locked))
 }
 
-/// The wheel in notches, up and left positive.
+/// The wheel over the tracks or their heads.
 fn wheel(h: Handle, e: &WheelEvent, x: f32, heads: bool) {
-    let notches = match e.delta {
-        WheelDelta::Points(p) => (f64::from(-p.x.0) / 40.0, f64::from(-p.y.0) / 40.0),
-        WheelDelta::Lines(p) => (f64::from(-p.x) / 3.0, f64::from(-p.y) / 3.0),
-    };
     let (command, shift) = (e.modifiers.ctrl || e.modifiers.cmd, e.modifiers.shift);
-    h.run(|e| e.timeline_wheel(x, heads, notches, command, shift));
+    let turned = notches(e);
+    h.run(|e| e.timeline_wheel(x, heads, turned, command, shift));
 }
 
 /// The ruler and the tracks.
@@ -306,7 +267,7 @@ fn tracks(h: Handle) -> View {
 /// What to do with the clip under the pointer, at the playhead.
 pub(crate) fn clip_menu(h: Handle) {
     let (trims, editable, detaches) = h.edit(|e| (e.can_trim(), e.has_editable(), e.can_detach()));
-    let entry = |name: &str, keys: &str, enabled: bool, act: fn(&mut VideoEditor)| crate::chrome::entry(name, keys, enabled).on_select(move || h.run(act));
+    let entry = |name: &str, keys: &str, enabled: bool, act: fn(&mut VideoEditor)| sharex_nsh_media_ui::window::entry(name, keys, enabled).on_select(move || h.run(act));
     h.popup(vec![
         entry(tr(v::Split), "s", trims, VideoEditor::split),
         entry(tr(v::TrimStart), "q", trims, |e| e.trim_to_playhead(Edge::Start)),
@@ -366,41 +327,18 @@ fn draw(e: &VideoEditor, theme: ShareXTheme) -> Painter {
     p
 }
 
-fn ruler(mut p: Painter, rate: FrameRate, view: &layout::View, width: f32) -> Painter {
-    p = p.fill_color(RULER.to_hsla()).fill_rect(0.0, 0.0, width, RULER_HEIGHT);
-    let (step, parts) = layout::ruler_step(view.zoom, rate.frame());
-    for n in view.time(0.0).0.div_euclid(step.0)..=view.time(width).0.div_euclid(step.0) {
-        let time = Time(n * step.0);
-        for part in 0..parts {
-            let x = view.x(Time(time.0 + step.0 * part / parts)).round();
-            let (tall, color) = if part == 0 { (9.0, c::TEXT_DISABLED) } else { (4.0, c::FIELD_BORDER) };
-            p = p.fill_color(color.to_hsla()).fill_rect(x, RULER_HEIGHT - tall, 1.0, tall);
-        }
-        let second = Time(time.0.div_euclid(TICKS) * TICKS);
-        let frames = (step.0 < TICKS).then(|| rate.frame_at(time) - rate.frame_at(second));
-        p = write(p, &ruler_label(time, frames), (view.x(time) + 4.0, 2.0), 14.0, 10.0, 400, c::TEXT_DIM);
-    }
-    p
-}
-
 /// What was caught on, the pointer and the playhead, over the ruler and the tracks.
 fn lines(mut p: Painter, e: &VideoEditor, theme: ShareXTheme, accent: Rgba8) -> Painter {
     let ((width, height), view) = (e.timeline.size, e.timeline.view);
-    let caught = e.timeline.caught.map(|time| (time, theme.palette().status_success, 1.0));
-    let hover = e.hover_time().map(|time| (time, accent.with_alpha(0x90), 1.0));
-    let playhead = (e.player.position(), accent, 1.5);
-    for (time, color, wide) in caught.into_iter().chain(hover).chain([playhead]) {
+    let caught = e.timeline.caught.map(|time| (time, theme.palette().status_success));
+    let hover = e.hover_time().map(|time| (time, accent.with_alpha(0x90)));
+    for (time, color) in caught.into_iter().chain(hover) {
         let x = view.x(time);
         if (-1.0..=width).contains(&x) {
-            p = p.fill_color(color.to_hsla()).fill_rect(x - wide / 2.0, 0.0, wide, RULER_HEIGHT + height);
+            p = p.fill_color(color.to_hsla()).fill_rect(x - 0.5, 0.0, 1.0, RULER_HEIGHT + height);
         }
     }
-    let x = view.x(playhead.0);
-    if !(-6.0..=width + 6.0).contains(&x) {
-        return p;
-    }
-    let top = RULER_HEIGHT - 15.0;
-    p.begin_path().move_to(x - 5.5, top).line_to(x + 5.5, top).line_to(x + 5.5, top + 8.0).line_to(x, top + 14.0).line_to(x - 5.5, top + 8.0).close_path().fill_color(accent.to_hsla()).fill()
+    playhead(p, view.x(e.player.position()), (width, RULER_HEIGHT + height), accent)
 }
 
 /// How long the part is that a drag cuts off, over the part.
@@ -448,7 +386,8 @@ impl ClipPainter<'_> {
                 // Over the pictures only the lower part.
                 let height = if visual { inner_tall * 0.45 } else { inner_tall };
                 let color = palette.text.with_alpha(if visual { 0xB0 } else { 0xD0 });
-                p = self.levels(p, levels, (inner + inner_tall, height), shown, color);
+                let bars = Levels { levels, left: place.0, zoom: e.timeline.view.zoom, shown, line: inner + inner_tall, height, above: 1.0 };
+                p = bars.paint(p, color, |time| clip.source_time(clip.start + time), |_| clip.sound.volume);
             }
         }
         // How a clip comes and goes: a wedge as long as it takes.
@@ -498,28 +437,6 @@ impl ClipPainter<'_> {
             }
         }
         p
-    }
-
-    /// The clip's sound as bars, 2 pixels wide.
-    fn levels(&self, mut p: Painter, levels: &[u8], (bottom, height): (f32, f32), shown: (f32, f32), color: Rgba8) -> Painter {
-        const BAR: f32 = 2.0;
-        let (left, clip, zoom) = (self.place.0, self.clip, self.e.timeline.view.zoom);
-        let first = ((shown.0 - left) / BAR).floor().max(0.0) as i64;
-        let last = ((shown.1 - left).max(0.0) / BAR).ceil() as i64;
-        let level_at = |bar: i64| {
-            let time = clip.start + Time::from_seconds(bar as f64 * f64::from(BAR) / zoom);
-            (clip.source_time(time).seconds() * LEVELS as f64).max(0.0) as usize
-        };
-        p = p.begin_path();
-        for bar in first..last {
-            let from = level_at(bar);
-            let to = level_at(bar + 1).max(from + 1).min(levels.len());
-            let Some(peak) = levels.get(from..to).and_then(|l| l.iter().max()) else { continue };
-            // Loudness as it is heard: quiet sound still shows.
-            let tall = ((f32::from(*peak) / 255.0).powf(0.6) * clip.sound.volume.min(1.5) as f32 * height).clamp(1.0, height.max(1.0));
-            p = p.rect(rect(left + bar as f32 * BAR, bottom - tall, BAR - 0.5, tall));
-        }
-        p.fill_color(color.to_hsla()).fill()
     }
 }
 
@@ -602,11 +519,5 @@ mod tests {
         assert_eq!(split_place((100.0, 200.0), Edge::End, 50.0), ((100.0, 150.0), (250.0, 50.0)));
         // Something of the clip always stays.
         assert_eq!(split_place((100.0, 200.0), Edge::Start, 200.0), ((298.0, 2.0), (100.0, 198.0)));
-    }
-
-    #[test]
-    fn the_ruler_counts_frames_when_it_is_fine() {
-        assert_eq!(ruler_label(Time::from_seconds(65.0), None), "01:05");
-        assert_eq!(ruler_label(Time::from_seconds(1.5), Some(15)), "00:01:15");
     }
 }

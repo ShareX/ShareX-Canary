@@ -186,6 +186,7 @@ helpers:
   HotkeyType_ActiveWindowTopMost: "Make active janela superior most"
   HotkeyType_AnalyzeImage: "Analisar imagem"
   HotkeyType_AnimatedGifTrimmer: "Ferramenta de corte de GIFs animados"
+  HotkeyType_AudioEditor: "Editor de áudio"
   HotkeyType_AutoCapture: "Capturar automáticamente"
   HotkeyType_BackgroundRemover: "Removedor de fundo"
   HotkeyType_BorderlessWindow: "Margemless janela"

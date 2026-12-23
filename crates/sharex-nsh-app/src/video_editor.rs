@@ -1,6 +1,7 @@
 //! How ShareX opens the Video editor: the Tools menu, its hotkey, and "Edit video" of the main window and History.
 
 use nsh_core::prelude::*;
+use sharex_nsh_media_ui::export::FileActions;
 use sharex_nsh_video_editor::{VideoEditorServices, video_editor_window};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -26,7 +27,6 @@ pub(crate) fn is_video(path: &Path) -> bool {
 
 fn services(store: AppStore) -> VideoEditorServices {
     let task = store.default_task_settings();
-    let sound = task.clone();
     VideoEditorServices {
         default_folder: Some(crate::screen_recording::resolve_recording_output_dir(&load_app_config(), &task)),
         import_folder: Some(Rc::new(|| {
@@ -38,8 +38,16 @@ fn services(store: AppStore) -> VideoEditorServices {
             update_app_config(|c| c.video_editor_import_directory = folder);
         })),
         pointer_folder: crate::pointer_log::folder(),
+        on_exported: Some(Rc::new(move |_| crate::sound_service::play(sharex_core::NotificationSound::ActionCompleted, &task))),
+        file_actions: file_actions(store),
+    }
+}
+
+/// What a finished export offers to do with its file.
+pub(crate) fn file_actions(store: AppStore) -> FileActions {
+    let task = store.default_task_settings();
+    FileActions {
         upload_file: Some(Rc::new(move |path| store.upload_file_path(path, task.clone()))),
-        on_exported: Some(Rc::new(move |_| crate::sound_service::play(sharex_core::NotificationSound::ActionCompleted, &sound))),
         show_file: Some(Rc::new(|path: PathBuf| {
             if !headless() {
                 sharex_core::shell::show_in_explorer(&path);

@@ -8,7 +8,7 @@ use std::path::Path;
 
 /// The file extensions the editor offers to open.
 pub const VIDEO_EXTENSIONS: [&str; 13] = ["mp4", "mkv", "webm", "mov", "avi", "m4v", "wmv", "ts", "mts", "m2ts", "mpg", "flv", "gif"];
-pub const AUDIO_EXTENSIONS: [&str; 8] = ["mp3", "wav", "m4a", "aac", "ogg", "opus", "flac", "wma"];
+pub const AUDIO_EXTENSIONS: [&str; 9] = ["mp3", "wav", "m4a", "m4r", "aac", "ogg", "opus", "flac", "wma"];
 /// Pictures the `image` crate reads. An animated GIF is a video.
 pub const IMAGE_EXTENSIONS: [&str; 8] = ["png", "jpg", "jpeg", "bmp", "webp", "tif", "tiff", "ico"];
 

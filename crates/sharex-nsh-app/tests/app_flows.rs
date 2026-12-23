@@ -1457,6 +1457,11 @@ fn slice3_video_and_gif_tool_windows() {
     app.press(&format!("text:{}", tr(m::MainMenuBuilder_VideoEditor))).unwrap();
     app.wait_for(tr(sharex_l10n::video_editor::StageEmpty)).unwrap();
 
+    // Audio editor
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("text:{}", tr(m::MainMenuBuilder_AudioEditor))).unwrap();
+    app.wait_for(tr(sharex_l10n::audio_editor::Empty)).unwrap();
+
     // Video trimmer (ported from omacut)
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_VideoTrimmer))).unwrap();

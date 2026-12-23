@@ -1078,9 +1078,12 @@ pub(crate) fn tool_categories() -> Vec<(&'static str, Vec<NshToolEntry>)> {
             {
                 let mut video_editor = tool_entry("MainMenuBuilder_VideoEditor", m::MainMenuBuilder_VideoEditor, i::FILM, true, open_active_tool(ActiveTool::VideoEditor));
                 video_editor.badge = Some(tr(m::MainMenuBuilder_NewBadge));
+                let mut audio_editor = tool_entry("MainMenuBuilder_AudioEditor", m::MainMenuBuilder_AudioEditor, i::AUDIO, true, open_active_tool(ActiveTool::AudioEditor));
+                audio_editor.badge = Some(tr(m::MainMenuBuilder_NewBadge));
                 vec![
                     tool_entry("MainMenuBuilder_AnimatedGifMaker", m::MainMenuBuilder_AnimatedGifMaker, i::ANIMATED_GIF_MAKER, true, open_active_tool(ActiveTool::AnimatedGifMaker)),
                     tool_entry("MainMenuBuilder_AnimatedGifTrimmer", m::MainMenuBuilder_AnimatedGifTrimmer, i::SCISSORS_FRAME, true, open_active_tool(ActiveTool::AnimatedGifTrimmer)),
+                    audio_editor,
                     tool_entry("MainMenuBuilder_VideoConverter", m::MainMenuBuilder_VideoConverter, i::VIDEO_CONVERTER, true, open_active_tool(ActiveTool::VideoConverter)),
                     video_editor,
                     tool_entry("MainMenuBuilder_VideoPlayer", m::MainMenuBuilder_VideoPlayer, i::CIRCLE_PLAY, true, open_active_tool(ActiveTool::VideoPlayer)),

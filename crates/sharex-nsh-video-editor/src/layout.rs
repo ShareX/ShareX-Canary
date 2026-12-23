@@ -1,11 +1,11 @@
 //! Where everything is on the timeline, in pixels: plain numbers, so the painting, the mouse and the tests agree.
 
+pub use sharex_nsh_media_ui::timeline::{RULER_HEIGHT, View, ZOOMS};
 use sharex_video_editor::edit::Edge;
 use sharex_video_editor::model::{Id, Project, TrackKind};
-use sharex_video_editor::time::{Time, TICKS};
+use sharex_video_editor::time::Time;
 
 pub const HEADER_WIDTH: f32 = 124.0;
-pub const RULER_HEIGHT: f32 = 26.0;
 pub const OVERVIEW_HEIGHT: f32 = 22.0;
 /// The space above, between and below the tracks. A clip dropped above the first or below the last gets a new track.
 pub const GAP: f32 = 4.0;
@@ -16,69 +16,10 @@ const EDGE: f32 = 7.0;
 /// How near a dragged edge must come to catch on something.
 pub const SNAP: f64 = 9.0;
 
-/// Pixels a second.
-pub const ZOOMS: (f64, f64) = (0.05, 2000.0);
-
 pub fn track_height(kind: TrackKind) -> f32 {
     match kind {
         TrackKind::Visual => VISUAL_HEIGHT,
         TrackKind::Sound => SOUND_HEIGHT,
-    }
-}
-
-/// The part of the timeline that is shown.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct View {
-    /// Pixels a second.
-    pub zoom: f64,
-    /// Pixels from the start of the timeline to the left edge.
-    pub scroll: f64,
-    /// Pixels from the top of the first track.
-    pub scroll_y: f32,
-}
-
-impl Default for View {
-    fn default() -> Self {
-        Self { zoom: 60.0, scroll: 0.0, scroll_y: 0.0 }
-    }
-}
-
-impl View {
-    pub fn x(&self, time: Time) -> f32 {
-        (time.seconds() * self.zoom - self.scroll) as f32
-    }
-
-    pub fn time(&self, x: f32) -> Time {
-        Time::from_seconds((f64::from(x) + self.scroll) / self.zoom)
-    }
-
-    /// Zooms by `factor`, keeping what is at `x` in place.
-    pub fn zoom_at(&mut self, factor: f64, x: f32) {
-        let time = (f64::from(x) + self.scroll) / self.zoom;
-        self.zoom = (self.zoom * factor).clamp(ZOOMS.0, ZOOMS.1);
-        self.scroll = (time * self.zoom - f64::from(x)).max(0.0);
-    }
-
-    /// Shows all of `duration` in `width`.
-    pub fn fit(&mut self, duration: Time, width: f32) {
-        let seconds = duration.seconds().max(1.0);
-        self.zoom = (f64::from((width - 40.0).max(50.0)) / seconds).clamp(ZOOMS.0, ZOOMS.1);
-        self.scroll = 0.0;
-    }
-
-    /// Keeps the scrolling within the content, with some room after the end.
-    pub fn clamp(&mut self, duration: Time, size: (f32, f32), content_height: f32) {
-        let end = duration.seconds() * self.zoom + f64::from(size.0) * 0.5;
-        self.scroll = self.scroll.clamp(0.0, (end - f64::from(size.0)).max(0.0));
-        self.scroll_y = self.scroll_y.clamp(0.0, (content_height - size.1).max(0.0));
-    }
-
-    /// Scrolls so `time` can be seen: by a page when it runs out on the right.
-    pub fn follow(&mut self, time: Time, width: f32) {
-        let x = self.x(time);
-        if x < 0.0 || x > width - 24.0 {
-            self.scroll = (time.seconds() * self.zoom - f64::from(width) * 0.1).max(0.0);
-        }
     }
 }
 
@@ -154,19 +95,6 @@ pub fn snap(project: &Project, view: &View, playhead: Time, except: &[Id], edges
     best
 }
 
-/// The ruler's marks: the time between two labels and how many parts it is divided into, so the labels are at least 80
-/// pixels apart.
-pub fn ruler_step(zoom: f64, frame: Time) -> (Time, i64) {
-    let f = frame.0;
-    // Frames when zoomed in far, then seconds and minutes.
-    let frames = [(1, 1), (2, 2), (5, 5), (10, 5)].map(|(n, parts)| (f * n, parts));
-    let seconds = [(1, 5), (2, 4), (5, 5), (10, 5), (30, 6), (60, 6), (120, 4), (300, 5), (600, 5), (1800, 6), (3600, 6), (7200, 4), (18000, 5), (36000, 5)].map(|(s, parts)| (s * TICKS, parts));
-    let pixels = |ticks: i64| ticks as f64 / TICKS as f64 * zoom;
-    let step = frames.into_iter().filter(|(t, _)| *t < TICKS).chain(seconds).find(|(t, _)| pixels(*t) >= 80.0);
-    let (ticks, parts) = step.unwrap_or((36000 * TICKS, 5));
-    (Time(ticks), parts)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -210,35 +138,11 @@ mod tests {
     }
 
     #[test]
-    fn zooming_keeps_the_place_under_the_pointer() {
-        let mut v = View { zoom: 50.0, scroll: 200.0, scroll_y: 0.0 };
-        let before = v.time(120.0);
-        v.zoom_at(2.0, 120.0);
-        assert!((v.time(120.0) - before).seconds().abs() < 1e-6);
-        v.zoom_at(1e9, 0.0);
-        assert_eq!(v.zoom, ZOOMS.1);
-        v.fit(s(100.0), 1040.0);
-        assert_eq!((v.zoom, v.scroll, v.x(s(100.0))), (10.0, 0.0, 1000.0));
-    }
-
-    #[test]
     fn edges_catch_on_what_is_near() {
         let (p, [a, b]) = project();
         let v = View { zoom: 100.0, scroll: 0.0, scroll_y: 0.0 };
         assert_eq!(snap(&p, &v, s(20.0), &[b], &[s(4.05)]), Some((s(-0.05), s(4.0))));
         assert_eq!(snap(&p, &v, s(20.0), &[b], &[s(4.5)]), None);
         assert_eq!(snap(&p, &v, s(6.0), &[a, b], &[s(1.0), s(5.95)]), Some((s(0.05), s(6.0))));
-    }
-
-    #[test]
-    fn ruler_labels_have_room() {
-        let frame = s(1.0 / 30.0);
-        for zoom in [0.05, 0.3, 1.0, 7.0, 60.0, 400.0, 2000.0] {
-            let (step, parts) = ruler_step(zoom, frame);
-            assert!(step.seconds() * zoom >= 80.0 || step.seconds() >= 36000.0, "{zoom}");
-            assert!(parts >= 1);
-        }
-        assert_eq!(ruler_step(100.0, frame).0, s(1.0));
-        assert_eq!(ruler_step(2000.0, frame).0, s(2.0 / 30.0));
     }
 }

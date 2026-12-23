@@ -1,0 +1,24 @@
+[package]
+name = "sharex-nsh-audio-editor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+async-channel = "2"
+log.workspace = true
+nsh-base.workspace = true
+nsh-core.workspace = true
+sharex-icons.workspace = true
+sharex-l10n.workspace = true
+sharex-nsh-media-ui.workspace = true
+sharex-nsh-ui.workspace = true
+sharex-theme.workspace = true
+sharex-video-editor.workspace = true
+
+[dev-dependencies]
+nsh-engine.workspace = true
+nsh-testing.workspace = true
+sharex-core.workspace = true
+sharex-test-support.workspace = true

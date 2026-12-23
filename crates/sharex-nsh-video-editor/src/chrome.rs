@@ -1,27 +1,23 @@
-//! What is around the panels: the menus, the status bar, the gutters and the dialogs.
+//! What is around the panels: the menus, the status bar, the gutters and the questions.
 
 use nsh_core::element::View;
 use nsh_core::element::desktop::MenuItem;
 use nsh_core::geometry::px;
 use nsh_core::prelude::*;
 use sharex_icons::app as i;
-use sharex_l10n::{helpers as hl, image_editor as im, photo_editor as ph, tr, video_editor as v};
+use sharex_l10n::{image_editor as im, photo_editor as ph, tr, video_editor as v};
+use sharex_nsh_media_ui::dialog::{self, Naming};
+use sharex_nsh_media_ui::window::{entry, title_bar};
 use sharex_nsh_ui::Rgba8Ext;
 use sharex_theme::photo_editor::{colors as c, metrics as m};
 use sharex_video_editor::edit::Edge;
 use sharex_video_editor::model::TrackKind;
 use sharex_video_editor::time::{Time, format_time};
 
-use crate::editor::{After, Dialog, VideoEditor};
+use crate::editor::{After, VideoEditor};
 use crate::inspector::rate_text;
 use crate::panels::{GUTTER, Panel};
-use crate::ui::{Handle, STRIP, Tool, heading, icon, label, place, text_button};
-
-/// A menu item with its keys, as the keymap writes them.
-pub(crate) fn entry(name: &str, keys: &str, enabled: bool) -> MenuItem {
-    let item = MenuItem::new(name).disabled(!enabled);
-    if keys.is_empty() { item } else { item.shortcut(keys) }
-}
+use crate::ui::{Handle, label, place, text_button};
 
 fn menu_names() -> [&'static str; 4] {
     [tr(ph::EditorCommands_MenuFile), tr(ph::EditorCommands_MenuEdit), tr(v::MenuClip), tr(ph::EditorCommands_MenuView)]
@@ -103,7 +99,7 @@ fn menu_items(h: Handle, menu: usize) -> Vec<MenuItem> {
 
 /// The menus on the left, the project's name in the middle and the export on the right.
 pub(crate) fn top_bar(h: Handle) -> View {
-    let mut menus = view().flex_1().flex_row().items_center().pl(px(4.0));
+    let mut menus = view();
     for (n, name) in menu_names().into_iter().enumerate() {
         menus = menus.child(
             nsh_base::button()
@@ -117,17 +113,8 @@ pub(crate) fn top_bar(h: Handle) -> View {
                 .child(label(plain(name), c::TEXT)),
         );
     }
-    let name = h.memo(|e| e.marked_name());
     let export = text_button(h, tr(ph::EditorCommands_Export), true, |e| !e.project().is_empty(), VideoEditor::open_export);
-    view()
-        .flex_row()
-        .flex_shrink_0()
-        .items_center()
-        .h(px(m::TITLE_BAR_HEIGHT))
-        .bg(c::CHROME.to_hsla())
-        .child(menus)
-        .child(view().flex_shrink(1.0).min_w(px(0.0)).px(px(12.0)).child(label(move || SharedString::from(name.get()), c::TEXT_DIM)))
-        .child(view().flex_1().flex_row().justify_end().pr(px(8.0)).child(export))
+    title_bar(h, menus, |e| e.marked_name(), export)
 }
 
 /// The picture's size and rate, the project's length, and what the mouse and the keys do.
@@ -186,65 +173,10 @@ pub(crate) fn gutter(h: Handle, panel: Panel, size: impl Fn() -> f32 + 'static) 
         .on_responder_terminate(move |_: &ResponderEvent| h.run(|e| e.panels.release()))
 }
 
-/// A dialog over the editor, which it covers. `close` is what its close button does.
-pub(crate) fn dialog(h: Handle, id: &'static str, title: &'static str, width: f32, body: View, close: fn(&mut VideoEditor)) -> View {
-    let head = view()
-        .flex_row()
-        .items_center()
-        .h(px(32.0))
-        .pl(px(14.0))
-        .pr(px(4.0))
-        .bg(STRIP.to_hsla())
-        .child(view().flex_1().child(heading(title, c::HEADER_TEXT)))
-        .child(Tool::new(i::CLOSE, tr(ph::EditorCommands_Close)).size(26.0, 24.0, 12.0).build(h, |_| true, close));
-    let frame = view()
-        .test_id(id)
-        .role(AccessibilityRole::Dialog)
-        .label(title)
-        .w(px(width))
-        .overflow_hidden()
-        .rounded(px(5.0))
-        .border_1()
-        .border_color(c::DIVIDER.to_hsla())
-        .bg(c::CHROME.to_hsla())
-        .child(head)
-        .child(body.p(px(14.0)).gap(px(8.0)));
-    view().absolute().inset_0().items_center().justify_center().bg(sharex_theme::Rgba8 { r: 0, g: 0, b: 0, a: 0x80 }.to_hsla()).on_press_down(|_: &PressEvent| {}).child(frame)
-}
-
-/// Buttons at the end of a dialog.
-pub(crate) fn dialog_buttons(buttons: Vec<View>) -> View {
-    let mut all = view().flex_row().justify_end().items_center().gap(px(8.0)).pt(px(6.0));
-    for button in buttons {
-        all = all.child(button);
-    }
-    all
-}
-
-/// A sign and what it is about.
-pub(crate) fn message(sign: &'static str, color: sharex_theme::Rgba8, text: String) -> View {
-    view().flex_row().items_center().gap(px(10.0)).child(icon(sign, 22.0, color)).child(view().flex_1().min_w(px(0.0)).child(nsh_core::prelude::text(text).text_size(px(12.0)).text_color(c::TEXT.to_hsla())))
-}
-
 /// The question or message there is over the window.
 pub(crate) fn question(h: Handle) -> View {
-    let palette = h.t.palette();
-    let button = |name, accent, answer: Option<bool>| text_button(h, name, accent, |_| true, move |e| e.answer_dialog(answer));
-    match h.edit(|e| e.dialog.clone()) {
-        None => view(),
-        Some(Dialog::Error(text)) => {
-            let body = view().child(message(i::CIRCLE_X, palette.status_error, text)).child(dialog_buttons(vec![button(tr(hl::MyMessageBox_MyMessageBox_OK), true, None)]));
-            dialog(h, "video-editor-message", tr(v::WindowTitle), 440.0, body, |e| e.answer_dialog(None))
-        }
-        Some(Dialog::SaveChanges { question, .. }) => {
-            let body = view().child(message(i::FILE_VIDEO, c::TEXT, question)).child(dialog_buttons(vec![
-                button(tr(ph::DialogBuilder_Cancel), false, None),
-                button(tr(hl::MyMessageBox_MyMessageBox_No), false, Some(false)),
-                button(tr(hl::MyMessageBox_MyMessageBox_Yes), true, Some(true)),
-            ]));
-            dialog(h, "video-editor-question", tr(v::WindowTitle), 440.0, body, |e| e.answer_dialog(None))
-        }
-    }
+    let naming = Naming { title: tr(v::WindowTitle), message: "video-editor-message", question: "video-editor-question", sign: i::FILE_VIDEO };
+    dialog::question(h, naming, h.edit(|e| e.dialog.clone()), VideoEditor::answer_dialog, |e| e.answer_dialog(None))
 }
 
 #[cfg(test)]

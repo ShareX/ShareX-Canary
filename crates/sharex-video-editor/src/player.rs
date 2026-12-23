@@ -107,6 +107,16 @@ pub struct Player {
 impl Player {
     /// `notify` runs on the player's threads whenever there is a new picture or playback stops by itself.
     pub fn new(project: Arc<Project>, notify: impl Fn() + Send + Sync + 'static) -> Self {
+        Self::start(project, draw_pictures, notify)
+    }
+
+    /// Plays only the sound, and needs no graphics device.
+    pub fn sound_only(project: Arc<Project>, notify: impl Fn() + Send + Sync + 'static) -> Self {
+        Self::start(project, watch_end, notify)
+    }
+
+    /// `pictures` lets the sound start and stops it at the end.
+    fn start(project: Arc<Project>, pictures: fn(&Shared), notify: impl Fn() + Send + Sync + 'static) -> Self {
         let state = State {
             project,
             size: (0, 0),
@@ -138,7 +148,7 @@ impl Player {
                 .inspect_err(|e| log::error!("the Video editor's {name} thread could not start: {e}"))
                 .ok()
         };
-        let pictures = start("video-editor-picture", draw_pictures);
+        let pictures = start("video-editor-picture", pictures);
         start("video-editor-sound", play_sound);
         Self { shared, pictures }
     }
@@ -435,6 +445,31 @@ fn draw_pictures(shared: &Shared) {
     }
 }
 
+/// What [`draw_pictures`] does besides drawing.
+fn watch_end(shared: &Shared) {
+    let mut state = shared.lock();
+    while !state.quit {
+        if !state.playing {
+            state = shared.wait(state, Duration::from_secs(60));
+            continue;
+        }
+        if state.ready != state.epoch {
+            state.ready = state.epoch;
+            shared.changed.notify_all();
+        }
+        let end = state.project.duration();
+        if state.now() < end {
+            state = shared.wait(state, Duration::from_millis(10));
+            continue;
+        }
+        state.position = end;
+        state.stop();
+        drop(state);
+        (shared.notify)();
+        state = shared.lock();
+    }
+}
+
 fn play_sound(shared: &Shared) {
     let mut state = shared.lock();
     loop {
@@ -492,7 +527,8 @@ fn run_sound(shared: &Shared, epoch: u64, start: Time) {
         if state.epoch != epoch {
             return;
         }
-        if state.silent.len() != mixer.broken().len() {
+        let broke = state.silent.len() != mixer.broken().len();
+        if broke {
             state.silent.clone_from(mixer.broken());
         }
         // The output reports in steps: following it slowly keeps the pictures even.
@@ -508,5 +544,9 @@ fn run_sound(shared: &Shared, epoch: u64, start: Time) {
         // Slowing down to the sound never takes the playhead back.
         state.position = state.now();
         state.clock = Some((clock, now));
+        drop(state);
+        if broke {
+            (shared.notify)();
+        }
     }
 }

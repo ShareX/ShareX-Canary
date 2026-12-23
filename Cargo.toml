@@ -21,10 +21,12 @@ nsh-platform-macos = { git = "https://github.com/ShareX/nsh", rev = "308b5bd317a
 nsh-platform-windows = { git = "https://github.com/ShareX/nsh", rev = "308b5bd317a02913a93def61913cc52e3ab79d04", default-features = false, features = ["shader", "svg"] }
 
 # Internal crates.
+sharex-nsh-audio-editor = { path = "crates/sharex-nsh-audio-editor" }
 sharex-nsh-ui = { path = "crates/sharex-nsh-ui" }
 sharex-nsh-region = { path = "crates/sharex-nsh-region" }
 sharex-nsh-editor = { path = "crates/sharex-nsh-editor" }
 sharex-nsh-history = { path = "crates/sharex-nsh-history" }
+sharex-nsh-media-ui = { path = "crates/sharex-nsh-media-ui" }
 sharex-nsh-photo-editor = { path = "crates/sharex-nsh-photo-editor" }
 sharex-nsh-video-editor = { path = "crates/sharex-nsh-video-editor" }
 sharex-nsh-video-trimmer = { path = "crates/sharex-nsh-video-trimmer" }
