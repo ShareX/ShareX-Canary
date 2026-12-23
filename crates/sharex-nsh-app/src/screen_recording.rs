@@ -1016,6 +1016,7 @@ fn create_real_backend(
         on_encoding_progress: Some(Arc::new(move |percent| progress.store(percent, Ordering::Relaxed))),
         ..Default::default()
     };
+    let noted = opts.clone();
     let res = if capture.screen_record_use_native && !is_gif {
         sharex_record::create_native_recorder(opts, callbacks)
     } else {
@@ -1023,7 +1024,7 @@ fn create_real_backend(
         let two_pass = capture.screen_record_two_pass_encoding || ffmpeg.is_animated_image();
         sharex_record::ffmpeg::create_ffmpeg_recorder_with_two_pass(opts, ffmpeg, two_pass, callbacks)
     };
-    res.map_err(|e| e.to_string())
+    res.map(|recorder| crate::pointer_log::wrap(recorder, &noted, crate::pointer_log::folder())).map_err(|e| e.to_string())
 }
 
 pub fn launch_backend_with<F>(

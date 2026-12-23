@@ -173,6 +173,7 @@ pub enum Command {
     EditImage,
     PhotoEditor,
     ResizeImage,
+    EditVideo,
     TrimVideo,
     TrimGif,
     BeautifyImage,
@@ -411,6 +412,10 @@ pub fn task_menu(input: &MenuInput) -> Vec<Node> {
             tr(m::MainWindow_ResizeImage),
             i::RESIZE,
         ),
+    );
+    add(
+        idle && s.video_file,
+        item(Command::EditVideo, tr(sharex_l10n::video_editor::EditVideo), i::FILM),
     );
     add(
         idle && s.video_file,
@@ -1240,6 +1245,11 @@ pub fn run_command(
             }
             store.open_tool(ActiveTool::AnalyzeImage);
         }
+        Command::EditVideo => {
+            // Every video that is selected goes on one timeline.
+            let files: Vec<_> = entries.iter().filter_map(|e| e.path.as_ref()).map(PathBuf::from).filter(|p| crate::video_editor::is_video(p)).collect();
+            crate::video_editor::open(store, files);
+        }
         Command::TrimVideo => {
             if let Some(p) = entries.first().and_then(|e| e.path.as_ref()) {
                 store.tools.video_trimmer_initial_file.set(Some(PathBuf::from(p)));
@@ -1688,6 +1698,7 @@ mod tests {
             tr(m::MainWindow_EditImage),
             tr(m::MainWindow_EditImageInPhotoEditor),
             tr(m::MainWindow_ResizeImage),
+            tr(sharex_l10n::video_editor::EditVideo),
             tr(m::MainWindow_TrimVideo),
             tr(m::MainWindow_TrimAnimatedGif),
             tr(m::MainWindow_BeautifyImage),

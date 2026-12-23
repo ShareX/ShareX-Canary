@@ -268,6 +268,7 @@ helpers:
   HotkeyType_UploadText: "Mettre en ligne un texte"
   HotkeyType_UploadURL: "Mise en ligne depuis l'URL"
   HotkeyType_VideoConverter: "Convertisseur vidéo"
+  HotkeyType_VideoEditor: "Éditeur vidéo"
   HotkeyType_VideoThumbnailer: "Générateur de miniatures de vidéo"
   HotkeyType_VideoTrimmer: "Découpeur vidéo"
   ImageDestination_CustomImageUploader: "Service de mise en ligne d'images personnalisé"

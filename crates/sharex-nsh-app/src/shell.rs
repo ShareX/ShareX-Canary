@@ -1075,14 +1075,19 @@ pub(crate) fn tool_categories() -> Vec<(&'static str, Vec<NshToolEntry>)> {
         ),
         (
             tr(m::MainMenuBuilder_ToolCategoryVideo),
-            vec![
-                tool_entry("MainMenuBuilder_AnimatedGifMaker", m::MainMenuBuilder_AnimatedGifMaker, i::ANIMATED_GIF_MAKER, true, open_active_tool(ActiveTool::AnimatedGifMaker)),
-                tool_entry("MainMenuBuilder_AnimatedGifTrimmer", m::MainMenuBuilder_AnimatedGifTrimmer, i::SCISSORS_FRAME, true, open_active_tool(ActiveTool::AnimatedGifTrimmer)),
-                tool_entry("MainMenuBuilder_VideoConverter", m::MainMenuBuilder_VideoConverter, i::VIDEO_CONVERTER, true, open_active_tool(ActiveTool::VideoConverter)),
-                tool_entry("MainMenuBuilder_VideoPlayer", m::MainMenuBuilder_VideoPlayer, i::CIRCLE_PLAY, true, open_active_tool(ActiveTool::VideoPlayer)),
-                tool_entry("MainMenuBuilder_VideoThumbnailer", m::MainMenuBuilder_VideoThumbnailer, i::CLAPPERBOARD, true, open_active_tool(ActiveTool::VideoThumbnailer)),
-                tool_entry("MainMenuBuilder_VideoTrimmer", m::MainMenuBuilder_VideoTrimmer, i::SCISSORS, true, open_active_tool(ActiveTool::VideoTrimmer)),
-            ],
+            {
+                let mut video_editor = tool_entry("MainMenuBuilder_VideoEditor", m::MainMenuBuilder_VideoEditor, i::FILM, true, open_active_tool(ActiveTool::VideoEditor));
+                video_editor.badge = Some(tr(m::MainMenuBuilder_NewBadge));
+                vec![
+                    tool_entry("MainMenuBuilder_AnimatedGifMaker", m::MainMenuBuilder_AnimatedGifMaker, i::ANIMATED_GIF_MAKER, true, open_active_tool(ActiveTool::AnimatedGifMaker)),
+                    tool_entry("MainMenuBuilder_AnimatedGifTrimmer", m::MainMenuBuilder_AnimatedGifTrimmer, i::SCISSORS_FRAME, true, open_active_tool(ActiveTool::AnimatedGifTrimmer)),
+                    tool_entry("MainMenuBuilder_VideoConverter", m::MainMenuBuilder_VideoConverter, i::VIDEO_CONVERTER, true, open_active_tool(ActiveTool::VideoConverter)),
+                    video_editor,
+                    tool_entry("MainMenuBuilder_VideoPlayer", m::MainMenuBuilder_VideoPlayer, i::CIRCLE_PLAY, true, open_active_tool(ActiveTool::VideoPlayer)),
+                    tool_entry("MainMenuBuilder_VideoThumbnailer", m::MainMenuBuilder_VideoThumbnailer, i::CLAPPERBOARD, true, open_active_tool(ActiveTool::VideoThumbnailer)),
+                    tool_entry("MainMenuBuilder_VideoTrimmer", m::MainMenuBuilder_VideoTrimmer, i::SCISSORS, true, open_active_tool(ActiveTool::VideoTrimmer)),
+                ]
+            },
         ),
         (
             tr(m::MainMenuBuilder_ToolCategoryData),

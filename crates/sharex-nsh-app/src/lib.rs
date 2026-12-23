@@ -22,6 +22,7 @@ mod main_recent_tasks;
 mod main_start_screen;
 mod main_task_menu;
 mod main_tasks_view;
+mod pointer_log;
 #[allow(dead_code)]
 pub(crate) mod destination_fields;
 #[allow(dead_code)]
@@ -83,6 +84,7 @@ mod tools_extra;
 mod tools_views;
 mod updater_service;
 mod uploaders_views;
+mod video_editor;
 
 use nsh_core::{
     element::desktop::{current_window, window as app_window},

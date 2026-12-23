@@ -803,6 +803,7 @@ main:
   MainMenuBuilder_UploadText: "Feltöltés szöveg"
   MainMenuBuilder_UploadUrl: "URL feltöltése..."
   MainMenuBuilder_VideoConverter: "Videókonvertáló"
+  MainMenuBuilder_VideoEditor: "Videószerkesztő..."
   MainMenuBuilder_VideoPlayer: "Videolejátszó..."
   MainMenuBuilder_VideoThumbnailer: "Videó miniatűrer"
   MainMenuBuilder_VideoTrimmer: "Videóvágó..."

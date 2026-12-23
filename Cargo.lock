@@ -5843,6 +5843,7 @@ dependencies = [
  "sharex-nsh-photo-editor",
  "sharex-nsh-region",
  "sharex-nsh-ui",
+ "sharex-nsh-video-editor",
  "sharex-nsh-video-trimmer",
  "sharex-ocr",
  "sharex-record",
@@ -5851,6 +5852,7 @@ dependencies = [
  "sharex-tools",
  "sharex-updater",
  "sharex-uploaders",
+ "sharex-video-editor",
  "ureq 3.5.2",
 ]
 

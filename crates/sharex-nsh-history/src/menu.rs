@@ -55,6 +55,7 @@ pub enum Handoff {
     UploadFile,
     EditImage,
     EditImageInPhotoEditor,
+    EditVideo,
     TrimVideo,
     TrimAnimatedGif,
     PinToScreen,
@@ -62,11 +63,12 @@ pub enum Handoff {
 }
 
 impl Handoff {
-    pub const ALL: [Handoff; 8] = [
+    pub const ALL: [Handoff; 9] = [
         Handoff::ShowImagePreview,
         Handoff::UploadFile,
         Handoff::EditImage,
         Handoff::EditImageInPhotoEditor,
+        Handoff::EditVideo,
         Handoff::TrimVideo,
         Handoff::TrimAnimatedGif,
         Handoff::PinToScreen,
@@ -79,6 +81,7 @@ impl Handoff {
             Handoff::UploadFile => s::HistoryWindows_Upload_file,
             Handoff::EditImage => s::HistoryWindows_Edit_image,
             Handoff::EditImageInPhotoEditor => s::HistoryWindows_EditImageInPhotoEditor,
+            Handoff::EditVideo => sharex_l10n::video_editor::EditVideo,
             Handoff::TrimVideo => s::HistoryWindows_TrimVideo,
             Handoff::TrimAnimatedGif => s::HistoryWindows_TrimAnimatedGif,
             Handoff::PinToScreen => s::HistoryWindows_Pin_to_screen,
@@ -92,6 +95,7 @@ impl Handoff {
             Handoff::UploadFile => i::UPLOAD,
             Handoff::EditImage => i::IMAGE_EDITOR,
             Handoff::EditImageInPhotoEditor => i::LAYERS,
+            Handoff::EditVideo => i::FILM,
             Handoff::TrimVideo | Handoff::TrimAnimatedGif => i::SCISSORS,
             Handoff::PinToScreen => i::PIN,
             Handoff::AnalyzeImage => i::INSPECT_WINDOW,
@@ -140,6 +144,7 @@ impl Handoff {
             Handoff::UploadFile => svc.upload_file.clone(),
             Handoff::EditImage => svc.edit_image.clone(),
             Handoff::EditImageInPhotoEditor => svc.edit_image_in_photo_editor.clone(),
+            Handoff::EditVideo => svc.edit_video.clone(),
             Handoff::TrimVideo => svc.trim_video.clone(),
             Handoff::TrimAnimatedGif => svc.trim_animated_gif.clone(),
             Handoff::PinToScreen => svc.pin_to_screen.clone(),
@@ -151,7 +156,7 @@ impl Handoff {
         file_exists(path)
             && match self {
                 Handoff::UploadFile => true,
-                Handoff::TrimVideo => is_video(path),
+                Handoff::EditVideo | Handoff::TrimVideo => is_video(path),
                 Handoff::TrimAnimatedGif => Path::new(path)
                     .extension()
                     .is_some_and(|e| e.eq_ignore_ascii_case("gif")),
@@ -650,6 +655,7 @@ mod tests {
             upload_file: noop(),
             edit_image: noop(),
             edit_image_in_photo_editor: noop(),
+            edit_video: noop(),
             trim_video: noop(),
             trim_animated_gif: noop(),
             pin_to_screen: noop(),
@@ -721,7 +727,7 @@ mod tests {
                 AnalyzeImage
             ]
         );
-        assert_eq!(shown("clip.mp4"), vec![UploadFile, TrimVideo]);
+        assert_eq!(shown("clip.mp4"), vec![UploadFile, EditVideo, TrimVideo]);
         assert_eq!(shown("notes.txt"), vec![UploadFile]);
         assert_eq!(shown("missing.png"), Vec::<Handoff>::new());
         assert_eq!(handoffs(Some(""), false, &svc), Vec::<Handoff>::new());
@@ -744,7 +750,7 @@ mod tests {
         );
         assert_eq!(
             handoffs(Some(&files.path("clip.mp4")), true, &svc),
-            vec![UploadFile, TrimVideo]
+            vec![UploadFile, EditVideo, TrimVideo]
         );
     }
 
@@ -782,6 +788,8 @@ mod tests {
         assert!(!UploadFile.accepts(&files.path("missing.txt")));
         assert!(!EditImage.accepts(&files.path("clip.mp4")));
         assert!(PinToScreen.accepts(&files.path("anim.GIF")));
+        assert!(EditVideo.accepts(&files.path("clip.mp4")));
+        assert!(!EditVideo.accepts(&files.path("shot.png")));
         assert!(!TrimVideo.accepts(&files.path("shot.png")));
         assert!(!TrimAnimatedGif.accepts(&files.path("shot.png")));
         assert!(TrimAnimatedGif.accepts(&files.path("anim.GIF")));
@@ -796,6 +804,7 @@ mod tests {
                 None,
                 Some("Ctrl+U"),
                 Some("Ctrl+E"),
+                None,
                 None,
                 None,
                 None,
@@ -815,6 +824,7 @@ mod tests {
                 i::UPLOAD,
                 i::IMAGE_EDITOR,
                 i::LAYERS,
+                i::FILM,
                 i::SCISSORS,
                 i::SCISSORS,
                 i::PIN,

@@ -803,6 +803,7 @@ main:
   MainMenuBuilder_UploadText: "Carica Testo"
   MainMenuBuilder_UploadUrl: "Carica URL..."
   MainMenuBuilder_VideoConverter: "Convertitore video"
+  MainMenuBuilder_VideoEditor: "Editor video..."
   MainMenuBuilder_VideoPlayer: "Lettore video..."
   MainMenuBuilder_VideoThumbnailer: "Generatore Miniature Video"
   MainMenuBuilder_VideoTrimmer: "Rifinitore video..."

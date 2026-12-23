@@ -1452,7 +1452,12 @@ fn slice3_video_and_gif_tool_windows() {
     app.wait_for(tr(tl::VideoThumbnailerWindow_Create_thumbnails)).unwrap();
     app.wait_for(tr(tl::VideoThumbnailerWindow_Combined_contact_sheet)).unwrap();
 
-    // Video editor (ported from omacut, wired behind VideoTrimmer entry)
+    // Video editor
+    app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
+    app.press(&format!("text:{}", tr(m::MainMenuBuilder_VideoEditor))).unwrap();
+    app.wait_for(tr(sharex_l10n::video_editor::StageEmpty)).unwrap();
+
+    // Video trimmer (ported from omacut)
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_Tools))).unwrap();
     app.press(&format!("role:button[{}]", tr(m::MainMenuBuilder_VideoTrimmer))).unwrap();
     app.wait_for(tr(tl::VideoEditor_OpenAVideo)).unwrap();
