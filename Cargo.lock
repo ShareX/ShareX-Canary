@@ -5856,6 +5856,7 @@ dependencies = [
  "sharex-uploaders",
  "sharex-video-editor",
  "ureq 3.5.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]

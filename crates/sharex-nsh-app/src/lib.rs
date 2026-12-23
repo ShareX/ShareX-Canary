@@ -20,6 +20,7 @@ mod flow_diagnostics;
 mod flow_quick_actions;
 mod flow_upload_dialogs;
 mod main_recent_tasks;
+mod notification;
 mod main_start_screen;
 mod main_task_menu;
 mod main_tasks_view;
@@ -232,7 +233,8 @@ fn app_root(state: store::AppStore) -> impl IntoElement {
         .child(shell::sxcu_import_dialog(state))
         .child(tool_windows::lazy_window(move || state.start_screen_open.get(), move || main_start_screen::start_screen_window(state)))
         .child(tool_windows::lazy_window(move || !state.pending_clear.with(Vec::is_empty), move || main_tasks_view::clear_view_dialog(state)))
-        .child(tool_windows::lazy_window(move || state.delete_confirm_open.get(), move || main_tasks_view::delete_confirm_dialog(state)))
+        .child(tool_windows::lazy_window(move || main_tasks_view::delete_confirm_open(state, false), move || main_tasks_view::delete_confirm_dialog(state, false)))
+        .child(tool_windows::lazy_window(move || main_tasks_view::delete_confirm_open(state, true), move || main_tasks_view::delete_confirm_dialog(state, true)))
         .child(tool_windows::lazy_window(move || state.delete_remote_confirm_open.get(), move || main_tasks_view::delete_remote_confirm_dialog(state)))
         .child(tool_windows::lazy_window(move || state.flow.after_capture_open.get(), move || flow_capture_upload::after_capture_window(state)))
         .child(tool_windows::lazy_window(move || state.flow.before_upload_open.get(), move || flow_capture_upload::before_upload_window(state)))
@@ -244,7 +246,7 @@ fn app_root(state: store::AppStore) -> impl IntoElement {
         .child(tool_windows::lazy_window(move || state.flow.drag_drop_open.get(), move || flow_upload_dialogs::drag_drop_upload_window(state)))
         .child(tool_windows::lazy_window(move || state.flow.response_open.get(), move || flow_diagnostics::response_window(state)))
         .child(tool_windows::lazy_window(move || state.flow.error_open.get(), move || flow_diagnostics::error_window(state)))
-        .child(tool_windows::lazy_window(move || state.flow.toast_open.get(), move || flow_diagnostics::toast_notification_window(state)))
+        .child(tool_windows::lazy_window(move || state.flow.toast_open.get(), move || notification::toast_notification_window(state)))
         .child(flow_diagnostics::debug_log_window(state))
         .child(tool_windows::lazy_window(move || state.quick.quick_menu_open.get(), move || flow_quick_actions::quick_task_menu_window(state)))
         .child(tool_windows::lazy_window(move || state.quick.quick_editor_open.get(), move || flow_quick_actions::quick_task_menu_editor_window(state)))

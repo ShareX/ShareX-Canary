@@ -98,20 +98,13 @@ pub(crate) fn install(store: AppStore) {
                             failed.push(index);
                         }
                     }
-                    // GPUI `hotkeys::show_failed`: once after the first registration and after a backup
-                    // restore, not after every edit.
+                    // Once after the first registration and after a backup restore, not after every edit. In
+                    // the status bar: another application holding a key is no reason for a window at start-up.
                     if WARN_ON_NEXT_REGISTRATION.swap(false, Ordering::Relaxed) && !failed.is_empty() {
                         let lines = failed_hotkey_lines(&all, &failed);
-                        crate::flow_diagnostics::open_error_window(
-                            store,
-                            crate::flow_diagnostics::ErrorSession {
-                                title: failed_hotkeys_title(),
-                                message: failed_hotkeys_text(&lines),
-                                log_file: None,
-                                bug_report_url: None,
-                                unhandled_exception: false,
-                            },
-                        );
+                        let message = failed_hotkeys_text(&lines);
+                        log::warn!("{}", message.replace('\n', " "));
+                        store.status_line.set(message);
                     }
                 });
             });
@@ -131,11 +124,6 @@ static WARN_ON_NEXT_REGISTRATION: AtomicBool = AtomicBool::new(true);
 /// `app_settings/backup.rs`).
 pub(crate) fn warn_on_next_registration() {
     WARN_ON_NEXT_REGISTRATION.store(true, Ordering::Relaxed);
-}
-
-/// Title of the warning (GPUI `hotkeys::show_failed`).
-pub(crate) fn failed_hotkeys_title() -> String {
-    format!("ShareX - {}", tr(m::HotkeyManager_ShowFailedHotkeys_Hotkey_registration_failed))
 }
 
 /// One `[keys] task` line per failed hotkey.
@@ -725,7 +713,6 @@ mod tests {
         let many = failed_hotkeys_text(&["[A] a".into(), "[B] b".into()]);
         assert!(many.starts_with("Unable to register hotkeys:"), "{many}");
         assert!(many.contains("[A] a\n[B] b"));
-        assert_eq!(failed_hotkeys_title(), "ShareX - Hotkey registration failed");
     }
 
     #[test]
