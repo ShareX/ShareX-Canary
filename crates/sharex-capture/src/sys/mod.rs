@@ -112,6 +112,27 @@ pub(crate) fn cursor_position() -> Option<(i32, i32)> {
     None
 }
 
+/// The pointer and the mouse buttons that are down (1 left, 2 right, 4 middle); `None` where there is no pointer to read.
+#[cfg(target_os = "windows")]
+pub(crate) fn pointer_state() -> Option<((i32, i32), u8)> {
+    Some((windows::cursor_position()?, windows::pressed_buttons()))
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn pointer_state() -> Option<((i32, i32), u8)> {
+    linux::x11::pointer::pointer_state()
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn pointer_state() -> Option<((i32, i32), u8)> {
+    Some((macos::pointer::cursor_position()?, macos::pointer::pressed_buttons()))
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+pub(crate) fn pointer_state() -> Option<((i32, i32), u8)> {
+    None
+}
+
 /// The last lookup, served at once on Linux and macOS, where a lookup runs the desktop's tools.
 #[cfg(any(target_os = "linux", target_os = "macos", test))]
 pub(crate) mod wallpaper_cache;
