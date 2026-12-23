@@ -1,11 +1,12 @@
 # Platforms
 
-Windows, Linux and macOS are all first-class targets. CI (`.github/workflows/rust.yml`) builds and tests on all three systems
-for every pull request and push to `rust`, and the whole workspace nightly. Status:
+Windows, Linux and macOS are all first-class targets. CI (`.github/workflows/rust.yml`) builds and tests on Linux and Windows
+for every pull request and push to `develop`, and the whole workspace on all three systems nightly and for pull requests
+labelled `ci:full` (use it for macOS changes). Status:
 
 | | Windows | Linux | macOS |
 | --- | --- | --- | --- |
-| Builds and unit tests | Local; CI on every pull request | Local; CI on every pull request | Local (macOS 27.0.1 arm64, 5 Dec 2026: `cargo test --workspace` 3809 passed, 0 failed); CI on every pull request |
+| Builds and unit tests | Local; CI on every pull request | Local; CI on every pull request | Local (macOS 27.0.1 arm64, 5 Dec 2026: `cargo test --workspace` 3809 passed, 0 failed); CI nightly and on pull requests labelled `ci:full` |
 | Image Editor checked against Avalonia ShareX | Yes (100% scaling) | In part (Hyprland, 125%) | Not yet |
 | Region Capture checked | Yes (single monitor, 100% scaling) | Not yet | Not yet |
 | Multi-monitor / mixed DPI checked | Not yet | Not yet | Not yet |
