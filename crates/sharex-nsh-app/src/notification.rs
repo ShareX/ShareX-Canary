@@ -148,7 +148,7 @@ impl ToastSession {
             left_click: general.toast_window_left_click_action,
             right_click: general.toast_window_right_click_action,
             middle_click: general.toast_window_middle_click_action,
-            buttons: general.toast_window_buttons.clone(),
+            buttons: with_copy_path(general.toast_window_buttons.clone()),
             ..Self::tip(general, title, text)
         }
     }
@@ -171,6 +171,17 @@ impl ToastSession {
     }
 }
 
+/// The task's buttons plus the toast's own "Copy file path", after "Copy image" when that is there. A list that has the
+/// button already, or an empty one (no toolbar at all), stays as it is.
+fn with_copy_path(mut buttons: Vec<NotificationActionButton>) -> Vec<NotificationActionButton> {
+    let place = |action| buttons.iter().position(|b| b.action == action);
+    if !buttons.is_empty() && place(ToastClickAction::CopyFilePath).is_none() {
+        let at = place(ToastClickAction::CopyImageToClipboard).map_or(buttons.len(), |n| n + 1);
+        buttons.insert(at, NotificationActionButton { action: ToastClickAction::CopyFilePath, ..Default::default() });
+    }
+    buttons
+}
+
 /// `CanExecute`: whether an action has something to act on.
 fn can_execute(action: ToastClickAction, session: &ToastSession) -> bool {
     let file = session.file();
@@ -181,10 +192,11 @@ fn can_execute(action: ToastClickAction, session: &ToastSession) -> bool {
         }
         ToastClickAction::Upload => in_memory || file.is_some(),
         ToastClickAction::CopyFile
-        | ToastClickAction::CopyFilePath
         | ToastClickAction::OpenFile
         | ToastClickAction::OpenFolder
         | ToastClickAction::DeleteFile => file.is_some(),
+        // A path is only worth copying while something is there.
+        ToastClickAction::CopyFilePath => file.is_some_and(Path::exists),
         ToastClickAction::CopyUrl | ToastClickAction::OpenUrl => file.is_some() || session.url().is_some(),
         ToastClickAction::CloseNotification => true,
     }
@@ -1086,6 +1098,30 @@ mod tests {
         let url = ToastSession { url: Some("https://example.com/a.png".into()), ..task() };
         assert!(can_execute(OpenUrl, &url) && !can_execute(OpenFile, &url));
         assert!(!can_execute(OpenUrl, &ToastSession { url: Some(" ".into()), ..task() }));
+    }
+
+    #[test]
+    fn copy_file_path_shows_only_while_the_file_exists() {
+        use ToastClickAction::*;
+        let path = std::env::temp_dir().join(format!("sharex-toast-copy-path-{}.png", std::process::id()));
+        std::fs::write(&path, b"x").unwrap();
+        let saved = ToastSession { file_path: Some(path.clone()), ..task() };
+        let shown = actions(&saved);
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(shown, vec![CopyImageToClipboard, CopyFilePath, AnnotateImage, PinToScreen, Upload]);
+        assert!(!actions(&saved).contains(&CopyFilePath), "the file is gone");
+    }
+
+    #[test]
+    fn copy_file_path_is_added_once_and_never_to_an_empty_toolbar() {
+        use ToastClickAction::*;
+        let add = |list: &[ToastClickAction]| -> Vec<ToastClickAction> {
+            let list = list.iter().map(|a| NotificationActionButton { action: *a, ..Default::default() }).collect();
+            with_copy_path(list).iter().map(|b| b.action).collect()
+        };
+        assert_eq!(add(&[Upload, OpenFolder]), vec![Upload, OpenFolder, CopyFilePath]);
+        assert_eq!(add(&[CopyFilePath, Upload]), vec![CopyFilePath, Upload]);
+        assert!(add(&[]).is_empty());
     }
 
     #[test]
