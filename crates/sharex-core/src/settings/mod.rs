@@ -342,6 +342,22 @@ pub fn preserve_unreadable(path: &Path, folder: &Path) -> anyhow::Result<PathBuf
     Ok(target)
 }
 
+/// The level a load of `path` is logged at: info for the first one and when it comes from another file than the last
+/// (`None`: the defaults), debug for a repeat. The app reads its settings again for every menu and window, and those
+/// lines filled the debug log.
+fn load_log_level(path: &Path, source: Option<&Path>) -> log::Level {
+    use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex};
+    static LAST: LazyLock<Mutex<HashMap<PathBuf, Option<PathBuf>>>> = LazyLock::new(Default::default);
+    let source = source.map(Path::to_path_buf);
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if last.get(path) == Some(&source) {
+        return log::Level::Debug;
+    }
+    last.insert(path.to_path_buf(), source);
+    log::Level::Info
+}
+
 fn load_candidates<T: Default>(
     path: &Path,
     backup_folder: Option<&Path>,
@@ -368,7 +384,7 @@ fn load_candidates<T: Default>(
     for (i, candidate) in candidates.into_iter().enumerate() {
         match read(&candidate, parse) {
             Ok(Some(v)) => {
-                log::info!("settings loaded: {}", candidate.display());
+                log::log!(load_log_level(path, Some(&candidate)), "settings loaded: {}", candidate.display());
                 return (v, report);
             }
             Ok(None) => {}
@@ -381,7 +397,7 @@ fn load_candidates<T: Default>(
             }
         }
     }
-    log::info!("settings not found, using defaults: {}", path.display());
+    log::log!(load_log_level(path, None), "settings not found, using defaults: {}", path.display());
     (T::default(), report)
 }
 
@@ -564,6 +580,20 @@ fn backup_weekly(path: &Path, folder: &Path, owner_only: bool) -> anyhow::Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_repeated_load_is_logged_at_info_only_when_its_source_changes() {
+        use log::Level::{Debug, Info};
+        let path = Path::new("/load-log-level-test/ApplicationConfig.json");
+        let backup = Path::new("/load-log-level-test/Backup/ApplicationConfig.json");
+        assert_eq!(load_log_level(path, None), Info);
+        assert_eq!(load_log_level(path, None), Debug);
+        assert_eq!(load_log_level(path, Some(path)), Info);
+        assert_eq!(load_log_level(path, Some(path)), Debug);
+        assert_eq!(load_log_level(path, Some(backup)), Info);
+        assert_eq!(load_log_level(path, Some(path)), Info);
+        assert_eq!(load_log_level(Path::new("/load-log-level-test/HotkeysConfig.json"), None), Info);
+    }
 
     #[test]
     fn only_dated_backups_count_as_weekly() {

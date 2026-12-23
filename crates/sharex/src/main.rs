@@ -147,6 +147,12 @@ fn try_diagnose(args: &[String]) -> bool {
     true
 }
 
+/// The log filter without a `RUST_LOG`: information and up, but only warnings and errors from the Linux desktop crates,
+/// which log every D-Bus call and every capture step at info (matching GPUI `crates/sharex/src/main.rs`). `tracing`
+/// gives a span without fields the target `tracing::span` in place of its crate. `RUST_LOG=info` shows them all again.
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+const DEFAULT_LOG_FILTER: &str = "info,zbus=warn,libwayshot_xcap=warn,tracing::span=warn";
+
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 fn init_logger() {
     struct EnvConsole(env_logger::Logger);
@@ -169,8 +175,9 @@ fn init_logger() {
         }
     }
 
-    let mut builder =
-        env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"));
+    let mut builder = env_logger::Builder::from_env(
+        env_logger::Env::default().default_filter_or(DEFAULT_LOG_FILTER),
+    );
     // suppaftp logs every control line at trace, `PASS <password>` included: its logs never go
     // below info, whatever RUST_LOG says.
     builder.filter_module("suppaftp", sharex_nsh_app::log::LevelFilter::Info);
