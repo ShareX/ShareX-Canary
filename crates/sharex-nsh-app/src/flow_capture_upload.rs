@@ -91,7 +91,7 @@ pub struct FlowHub {
 
     pub toast_open: Signal<bool>,
     pub toast_rev: Signal<u64>,
-    pub toast_slot: LocalSlot<Option<crate::flow_diagnostics::ToastSession>>,
+    pub toast_slot: LocalSlot<Option<crate::notification::ToastSession>>,
     pub toast_hovered: Signal<bool>,
     pub toast_gen: Signal<u64>,
 }

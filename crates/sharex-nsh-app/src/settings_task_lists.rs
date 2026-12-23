@@ -69,23 +69,6 @@ pub(crate) fn watch_folder_title(v: &Value) -> String {
     tr(m::TaskSettingsWindow_WatchFolderSummary).replace("{0}", &text_of(v, "FolderPath")).replace("{1}", &text_of(v, "Filter")).replace("{2}", sub)
 }
 
-/// The icon of a notification action (the toast's own default).
-fn action_icon(action: ToastClickAction) -> &'static str {
-    match action {
-        ToastClickAction::AnnotateImage => i::ANNOTATE,
-        ToastClickAction::CopyImageToClipboard => i::COPY,
-        ToastClickAction::CopyFile => i::FILES,
-        ToastClickAction::CopyFilePath => i::CLIPBOARD,
-        ToastClickAction::CopyUrl => i::LINK,
-        ToastClickAction::OpenFile | ToastClickAction::OpenUrl => i::EXTERNAL_LINK,
-        ToastClickAction::OpenFolder => i::FOLDER_OPEN,
-        ToastClickAction::Upload => i::UPLOAD,
-        ToastClickAction::PinToScreen => i::PIN,
-        ToastClickAction::DeleteFile => i::TRASH,
-        ToastClickAction::CloseNotification => i::CLOSE,
-    }
-}
-
 fn action_title(action: ToastClickAction) -> String {
     enum_description("ToastClickAction", action.name()).to_owned()
 }
@@ -97,7 +80,7 @@ fn line(which: Lists, v: &Value) -> Line {
         Lists::UploaderFilters => Line { on: None, title: format!("{} \u{2014} {}", text_of(v, "Uploader"), extensions_text(v)), detail: String::new(), icon: None },
         Lists::NotificationButtons => {
             let action = action_of(v).unwrap_or(ToastClickAction::CloseNotification);
-            Line { on: None, title: action_title(action), detail: String::new(), icon: Some(action_icon(action)) }
+            Line { on: None, title: action_title(action), detail: String::new(), icon: Some(crate::notification::default_icon(action)) }
         }
     }
 }

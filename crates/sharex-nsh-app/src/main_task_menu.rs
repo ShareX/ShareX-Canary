@@ -1292,6 +1292,7 @@ pub fn run_command(
                 && !crate::store_settings::headless()
             {
                 store.delete_confirm_ids.set(ids);
+                store.delete_confirm_file.set(None);
                 store.delete_confirm_dont_remind.set(false);
                 store.delete_confirm_open.set(true);
             } else {
@@ -1579,6 +1580,36 @@ pub fn execute_delete_files(store: AppStore, ids: &[u64]) {
     });
 }
 
+/// Deletes a file from the toast (`ConfirmFileDelete`): asked first while the setting is on.
+pub(crate) fn request_delete_file(store: AppStore, path: PathBuf) {
+    if crate::store_settings::load_app_config().show_file_delete_confirmation && !crate::store_settings::headless() {
+        store.delete_confirm_ids.set(Vec::new());
+        store.delete_confirm_file.set(Some(path));
+        store.delete_confirm_dont_remind.set(false);
+        store.delete_confirm_open.set(true);
+    } else {
+        delete_file(store, path);
+    }
+}
+
+/// Sends a file to the Recycle Bin or the trash, and its task rows with it.
+pub(crate) fn delete_file(store: AppStore, path: PathBuf) {
+    let text = path.to_string_lossy().into_owned();
+    let ids = store.entries.with_untracked(|entries| {
+        entries.iter().filter(|e| e.path.as_deref() == Some(text.as_str())).map(|e| e.id).collect::<Vec<_>>()
+    });
+    if !ids.is_empty() {
+        execute_delete_files(store, &ids);
+        return;
+    }
+    let job = blocking(move || !path.is_file() || send_to_recycle_bin(&path).inspect_err(|e| log::warn!("{} was not deleted: {e}", path.display())).is_ok());
+    store.spawn_history(async move {
+        if !matches!(job.await, Ok(true)) {
+            store.status_line.set(format!("{} {text}", tr(m::MainWindow_DeleteFilesNotTrashed)));
+        }
+    });
+}
+
 pub fn send_to_recycle_bin(path: &Path) -> std::io::Result<()> {
     let path = std::path::absolute(path)?;
     #[cfg(target_os = "macos")]
@@ -1613,9 +1644,34 @@ pub fn send_to_recycle_bin(path: &Path) -> std::io::Result<()> {
             )))
         }
     }
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(windows)]
     {
-        std::fs::remove_file(path)
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::UI::Shell::{
+            FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_SILENT, FOF_WANTNUKEWARNING, SHFILEOPSTRUCTW,
+            SHFileOperationW,
+        };
+        // A list of paths, each ended by a null, and the list by another one.
+        let mut from: Vec<u16> = path.as_os_str().encode_wide().collect();
+        from.extend([0, 0]);
+        // `FOF_WANTNUKEWARNING`: the shell asks before it deletes for good a file the bin cannot take.
+        let mut op = SHFILEOPSTRUCTW {
+            wFunc: FO_DELETE,
+            pFrom: from.as_ptr(),
+            fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_WANTNUKEWARNING) as u16,
+            ..Default::default()
+        };
+        // SAFETY: `op` is fully initialised and `from` outlives the call.
+        let result = unsafe { SHFileOperationW(&mut op) };
+        if result == 0 && op.fAnyOperationsAborted == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::other(format!("SHFileOperationW returned {result:#x}")))
+        }
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+    {
+        Err(std::io::Error::other(format!("no trash for {}", path.display())))
     }
 }
 

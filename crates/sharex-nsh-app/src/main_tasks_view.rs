@@ -2064,19 +2064,27 @@ pub fn drop_overlay(store: AppStore) -> impl IntoElement {
     )
 }
 
-/// File delete confirmation dialog (`ConfirmFileDelete` with "Don't remind me again").
-pub fn delete_confirm_dialog(store: AppStore) -> impl IntoElement {
+/// Whether the file delete confirmation is open for the task list, or for a file from the toast.
+pub(crate) fn delete_confirm_open(store: AppStore, from_toast: bool) -> bool {
+    store.delete_confirm_open.get() && store.delete_confirm_file.with(|file| file.is_some()) == from_toast
+}
+
+/// File delete confirmation dialog (`ConfirmFileDelete` with "Don't remind me again"). The toast's has no parent: the
+/// main window may be hidden in the tray while a toast shows.
+pub fn delete_confirm_dialog(store: AppStore, from_toast: bool) -> impl IntoElement {
     let t = store.theme;
-    app_window()
-        .id("delete-file-confirm")
+    let mut dialog = app_window().id(if from_toast { "delete-toast-file-confirm" } else { "delete-file-confirm" });
+    if !from_toast {
+        dialog = dialog.parent("main");
+    }
+    dialog
         .kind(WindowKind::Dialog)
-        .parent("main")
         .default_size(size(px(440.0), px(190.0)))
         .title(move || { let _ = store.theme.language.get(); format!(
             "ShareX - {}",
             tr(m::MainForm_tsmiDeleteSelectedFile_Click_File_delete_confirmation)
         ) })
-        .open(move || store.delete_confirm_open.get())
+        .open(move || delete_confirm_open(store, from_toast))
         .on_open_change(move |c| {
             if !c.open {
                 store.delete_confirm_open.set(false);
@@ -2157,8 +2165,12 @@ pub fn delete_confirm_dialog(store: AppStore) -> impl IntoElement {
                                     });
                                 }
                                 if delete {
-                                    let ids = store.delete_confirm_ids.get_untracked();
-                                    execute_delete_files(store, &ids);
+                                    if let Some(path) = store.delete_confirm_file.get_untracked() {
+                                        main_task_menu::delete_file(store, path);
+                                    } else {
+                                        let ids = store.delete_confirm_ids.get_untracked();
+                                        execute_delete_files(store, &ids);
+                                    }
                                 }
                             },
                         )),

@@ -64,6 +64,9 @@
 - **Region Capture Crosshair Reticle & XerahS Default File Naming** (`crates/sharex-nsh-region/`, `crates/sharex-core/`):
   - *What changed:* Hid the OS pointer over the capture canvas while moving the theme-accent screen-wide crosshair lines, a 21x21 high-contrast intersection reticle, and the magnifier off the full-screen CPU canvas onto GPU-translated views; updated default file naming patterns (`NameFormatPattern` / `NameFormatPatternActiveWindow`) to `%y%mo%dT%h%mi_%ra{10}` and `%y%mo%dT%h%mi_%pn_%ra{10}` to match XerahS.
   - *How it feels:* Fast mouse movement during region capture shows a crisp target reticle at the crosshair intersection with no visible cursor lag, and saved captures sort chronologically by timestamp out of the box.
+- **Toast Window & Quiet Hotkey Failures** (`crates/sharex-nsh-app/src/notification.rs`, `desktop_integration.rs`):
+  - *What changed:* Brings over ShareX-GPUI's toast window: it shows after plain screenshots as well as uploads, follows the placement, size, duration, fade and click settings, shows its buttons on hover, and never takes keyboard focus. Dragging the file out of the toast is not ported. Hotkeys that cannot be registered are named in the status bar and marked red in the start window instead of opening an error window. Deleting a file on Windows now uses the Recycle Bin.
+  - *How it feels:* Each capture is confirmed in the corner with its actions one click away, and a hotkey that another app holds no longer interrupts startup.
 
 ### In Review (Open PRs)
 

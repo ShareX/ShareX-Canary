@@ -340,6 +340,8 @@ pub struct AppStore {
     pub start_screen_open: Signal<bool>,
     pub delete_confirm_open: Signal<bool>,
     pub delete_confirm_ids: Signal<Vec<u64>>,
+    /// A file to delete that may have no task row (the toast's Delete file); the ids are ignored then.
+    pub delete_confirm_file: Signal<Option<PathBuf>>,
     pub delete_confirm_dont_remind: Signal<bool>,
     pub delete_remote_confirm_open: Signal<bool>,
     pub delete_remote_url: Signal<Option<String>>,
@@ -533,6 +535,7 @@ impl AppStore {
             start_screen_open: signal(load_db && app_cfg.show_start_screen),
             delete_confirm_open: signal(false),
             delete_confirm_ids: signal(Vec::new()),
+            delete_confirm_file: signal(None),
             delete_confirm_dont_remind: signal(false),
             delete_remote_confirm_open: signal(false),
             delete_remote_url: signal(None),
@@ -1160,7 +1163,7 @@ impl AppStore {
             tr(m::TaskHelpers_ToggleHotkeys_Hotkeys_enabled_)
         };
         self.status_line.set(msg.to_owned());
-        crate::flow_diagnostics::show_task_tip(*self, general, msg);
+        crate::notification::show_task_tip(*self, general, msg);
     }
 
     pub fn toggle_view_mode(&self) {
@@ -1823,9 +1826,13 @@ impl AppStore {
             }
             let summary = crate::uploaders_views::upload_error_summary(&result.errors);
             self.status_line.set(format!("{label} failed: {summary}"));
-            crate::flow_diagnostics::show_task_error_toast(*self, &task.general(), &summary);
+            crate::notification::show_task_error_toast(*self, &task.general(), &summary);
             return;
         }
+        // A capture that was not saved has only its picture in memory to act on.
+        let session_image = |entry: &CaptureEntry| {
+            entry.path.is_none().then(|| self.thumbs.with(|thumbs| thumbs.session_image(entry.id))).flatten()
+        };
         // Keep saved capture previews in the completion UI, outside the task list.
         let with_preview = |mut entry: CaptureEntry| {
             if let Some(preview) = capture_preview {
@@ -1861,7 +1868,7 @@ impl AppStore {
                 {
                     crate::flow_capture_upload::open_after_upload_window(*self, entry.clone(), true);
                 }
-                crate::flow_diagnostics::show_task_completed_toast(*self, &task.general(), &entry);
+                crate::notification::show_task_completed_toast(*self, &task.general(), &entry, session_image(&entry));
             }
             return;
         }
@@ -1939,7 +1946,7 @@ impl AppStore {
                 if after_upload.contains(AfterUploadTasks::ShowAfterUploadWindow) {
                     crate::flow_capture_upload::open_after_upload_window(*self, entry.clone(), true);
                 }
-                crate::flow_diagnostics::show_task_completed_toast(*self, &task.general(), &entry);
+                crate::notification::show_task_completed_toast(*self, &task.general(), &entry, session_image(&entry));
             }
         }
         self.status_line.set(format!("{label}: {url}"));
@@ -1952,9 +1959,6 @@ impl AppStore {
         task: TaskSettings,
         allow_annotate: bool,
     ) {
-        if task.general().toast_window_auto_hide {
-            self.flow.close_toast();
-        }
         let flags = task.after_capture_job;
         if flags.contains(AfterCaptureTasks::ShowQuickTaskMenu) {
             crate::flow_quick_actions::open_quick_task_menu(
@@ -2314,6 +2318,9 @@ impl AppStore {
                 self.entries.update(|list| list.insert(0, entry.clone()));
                 if !should_upload {
                     self.record_recent_task_from_entry(&entry);
+                    let general = task.general();
+                    let unsaved = path.is_none().then(|| Arc::new(img.clone()));
+                    crate::notification::show_task_completed_toast(*self, &general, &entry, unsaved);
                 }
                 if let Some(item) = history_item {
                     self.history_links
@@ -2368,8 +2375,9 @@ impl AppStore {
                 }
             }
             Err(err) => {
-                self.status_line
-                    .set(format!("Capture save/clipboard error: {err}"));
+                let message = format!("Capture save/clipboard error: {err}");
+                crate::notification::show_task_error_toast(*self, &task.general(), &message);
+                self.status_line.set(message);
             }
         }
     }
@@ -2441,7 +2449,7 @@ impl AppStore {
                 &interaction,
             );
             let preview = (needs_preview && routed.result.errors.is_empty()).then(|| {
-                const MAX_PREVIEW_EDGE: u32 = 384;
+                const MAX_PREVIEW_EDGE: u32 = 800;
                 if image.width() > MAX_PREVIEW_EDGE || image.height() > MAX_PREVIEW_EDGE {
                     image.thumbnail(MAX_PREVIEW_EDGE, MAX_PREVIEW_EDGE).into_rgba8()
                 } else {
@@ -2493,18 +2501,24 @@ impl AppStore {
             self.persist_config();
         }
         let headless = crate::store_settings::headless();
-        if headless || delay <= 0.0 {
+        let wait = Duration::try_from_secs_f64(delay).unwrap_or_default();
+        let general = task.general();
+        let closed = crate::notification::close_before_capture(*self, &general);
+        if headless || (wait.is_zero() && !closed) {
             action(task);
             return;
         }
-        if let Ok(wait) = Duration::try_from_secs_f64(delay) {
-            self.spawn_on_app_owner(async move {
+        let store = *self;
+        self.spawn_on_app_owner(async move {
+            if !wait.is_zero() {
                 timer(wait).await;
-                action(task);
-            });
-        } else {
+            }
+            // Another task may have finished during the delay.
+            if crate::notification::close_before_capture(store, &general) || (closed && wait.is_zero()) {
+                timer(crate::notification::NOTIFICATION_GONE).await;
+            }
             action(task);
-        }
+        });
     }
 
     fn record_headless_capture_with_task(
@@ -3047,6 +3061,22 @@ impl AppStore {
         on_selected: impl FnOnce(sharex_capture::PixelRect) + 'static,
     ) {
         self.active_flyout.set(None);
+        let general = self.default_task_settings().general();
+        if crate::notification::close_before_capture(*self, &general) {
+            let store = *self;
+            self.spawn_on_app_owner(async move {
+                timer(crate::notification::NOTIFICATION_GONE).await;
+                store.select_region_now(on_selected);
+            });
+        } else {
+            self.select_region_now(on_selected);
+        }
+    }
+
+    fn select_region_now(
+        &self,
+        on_selected: impl FnOnce(sharex_capture::PixelRect) + 'static,
+    ) {
         self.region_select_callback.with(|c| {
             *c.borrow_mut() = Some(Box::new(on_selected));
         });
@@ -3467,7 +3497,7 @@ impl AppStore {
     fn show_download_failed(&self, task: &TaskSettings, err: &str) {
         let msg = download_failed_text(err);
         self.status_line.set(msg.replace('\n', " "));
-        crate::flow_diagnostics::show_task_error_toast(*self, &task.general(), &msg);
+        crate::notification::show_task_error_toast(*self, &task.general(), &msg);
     }
 
     pub fn upload_dropped_paths(&self, paths: Vec<PathBuf>, links: Vec<String>) {

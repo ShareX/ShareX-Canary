@@ -1422,6 +1422,7 @@ fn begin_recording_session(
 
     let cfg = load_app_config();
     let task = task.unwrap_or_else(|| store.default_task_settings());
+    crate::notification::close_before_capture(store, &task.general());
     let out_dir = resolve_recording_output_dir(&cfg, &task);
     let out_path = next_recording_output_path(&out_dir, is_gif, &capture, None);
     let next_session_id = store
@@ -1474,6 +1475,7 @@ pub fn stop_active_recording(store: AppStore) {
     let session = rec.session_id;
     let is_gif = rec.is_gif;
     let task = rec.recording_task.clone();
+    let general = task.clone().unwrap_or_else(|| store.default_task_settings()).general();
     let temporary = rec.temporary_output.take();
     let destination = rec.output_path.clone();
     let progress = Arc::clone(&rec.encoding_run.progress);
@@ -1520,25 +1522,12 @@ pub fn stop_active_recording(store: AppStore) {
                 {
                     let _ = sharex_core::clipboard::copy_text(&path.display().to_string());
                 }
-                if !crate::store_settings::headless() {
-                    crate::flow_diagnostics::show_toast_session(
-                        store,
-                        crate::flow_diagnostics::ToastSession {
-                            title: tr(m::MainMenuBuilder_ScreenRecording).to_owned(),
-                            text: path.display().to_string(),
-                            url: None,
-                            file_path: Some(path),
-                            preview: None,
-                            image: None,
-                            is_error: false,
-                            left_click: sharex_core::enums::ToastClickAction::OpenFile,
-                            right_click: sharex_core::enums::ToastClickAction::CloseNotification,
-                            middle_click: sharex_core::enums::ToastClickAction::CloseNotification,
-                            buttons: Vec::new(),
-                            duration_secs: 5.0,
-                        },
-                    );
-                }
+                crate::notification::show_file_completed_toast(
+                    store,
+                    &general,
+                    tr(m::MainMenuBuilder_ScreenRecording),
+                    path,
+                );
             }
             (result, temporary, _) => {
                 discard_temp_output(temporary);
@@ -1673,6 +1662,21 @@ fn setup_bar_geometry(surface: &RecordingSurface, region: PixelRect, width: f32)
     }
 }
 
+/// The display of a captured monitor: by name, else the one nearest in place and size.
+pub(crate) fn display_of_monitor(monitor: &sharex_capture::MonitorInfo, displays: &[Display]) -> Option<Display> {
+    displays.iter().find(|d| !d.name.is_empty() && d.name == monitor.name)
+        .or_else(|| displays.iter().min_by(|a, b| {
+            let distance = |d: &Display| {
+                (d.bounds.origin.x.0 - monitor.logical.0).abs()
+                    + (d.bounds.origin.y.0 - monitor.logical.1).abs()
+                    + (d.bounds.size.width.0 - monitor.logical.2).abs()
+                    + (d.bounds.size.height.0 - monitor.logical.3).abs()
+            };
+            distance(a).total_cmp(&distance(b))
+        }))
+        .cloned()
+}
+
 #[derive(Clone)]
 struct RecordingSurface {
     display: Option<Display>,
@@ -1698,17 +1702,7 @@ impl RecordingSurface {
         }) else {
             return fallback;
         };
-        let display = displays.iter().find(|d| !d.name.is_empty() && d.name == monitor.name)
-            .or_else(|| displays.iter().min_by(|a, b| {
-                let distance = |d: &Display| {
-                    (d.bounds.origin.x.0 - monitor.logical.0).abs()
-                        + (d.bounds.origin.y.0 - monitor.logical.1).abs()
-                        + (d.bounds.size.width.0 - monitor.logical.2).abs()
-                        + (d.bounds.size.height.0 - monitor.logical.3).abs()
-                };
-                distance(a).total_cmp(&distance(b))
-            }))
-            .cloned();
+        let display = display_of_monitor(monitor, &displays);
         let scale = monitor.pixels_per_point();
         let work = display.as_ref().map_or(
             (0.0, 0.0, monitor.bounds.width as f32 / scale, monitor.bounds.height as f32 / scale),
