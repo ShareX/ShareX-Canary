@@ -1,996 +1,612 @@
-//! Interactive multi-clip filmstrip timeline (`EditBar.qml` ported to pure Rust + NSH).
+//! The timeline as it is drawn: the bar over it, the heads of the tracks, the tracks with the ruler, and the overview.
 
-use std::path::Path;
-use std::time::Duration;
-
-use nsh_core::{
-    Cursor, MouseEvent, PointerEvents, PressEvent,
-    canvas::LineCap,
-    geometry::{Bounds, Points, bounds, point, px, size},
-    prelude::*,
-};
-use sharex_l10n::{tools as tl, tr};
+use nsh_core::canvas::CanvasTextBaseline;
+use nsh_core::element::desktop::MenuItem;
+use nsh_core::element::{View, canvas, measure_text};
+use nsh_core::geometry::{Bounds, Points, bounds, point, px, size};
+use nsh_core::prelude::*;
+use sharex_icons::{app as i, video_editor as vi};
+use sharex_l10n::{helpers as hl, image_editor as im, main as mn, photo_editor as ph, tools as t, tr, video_editor as v};
 use sharex_nsh_ui::{Rgba8Ext, ShareXTheme};
 use sharex_theme::Rgba8;
+use sharex_theme::photo_editor::colors as c;
+use sharex_video_editor::edit::Edge;
+use sharex_video_editor::model::{Clip, Id, MediaKind, Project, Track, TrackKind};
+use sharex_video_editor::previews::LEVELS;
+use sharex_video_editor::time::{FrameRate, TICKS, Time, format_time};
 
-use crate::edit;
-use crate::thumbs::{DEFAULT_THUMB_HEIGHT, ThumbCache};
-use crate::timeline::{
-    self, FRAME_W, HANDLE_W, REMOVE_GAP, REMOVE_INSET, REMOVE_MIN_WIDTH, REMOVE_SIZE, Timeline,
-    TrackPlacement,
-};
+use crate::editor::{Strip, VideoEditor};
+use crate::layout::{self, HEADER_WIDTH, OVERVIEW_HEIGHT, RULER_HEIGHT};
+use crate::shelf::DraggedMedia;
+use crate::timeline::{ClipKind, SCROLL_BAR, clip_kind};
+use crate::ui::{Handle, Tool, dragging, icon, label, place, slider};
 
-pub const STRIP_HEIGHT: f32 = 76.0;
-const FRAME_RADIUS: f32 = 8.0;
-const HOLD_MOVE_MS: u64 = 350;
+/// The bar over the tracks with what to do with the clips.
+const BAR_HEIGHT: f32 = 32.0;
+/// A track under its clips, and the ruler.
+const LANE: Rgba8 = Rgba8::rgb(0x2D2D2D);
+const RULER: Rgba8 = Rgba8::rgb(0x2C2C2C);
+/// The bar at the top of a clip with its name.
+const NAME_HEIGHT: f32 = 17.0;
+/// Over what a drag cuts off a clip, and the label with how long that is.
+const CUT: Rgba8 = Rgba8::argb(0xD0481C20);
+const CUT_LABEL: Rgba8 = Rgba8::rgb(0xD92D2D);
+const CUT_LABEL_HEIGHT: f32 = 17.0;
+/// How dark what is hidden, muted or locked is.
+const DIM: Rgba8 = c::DEEP.with_alpha(0x90);
 
-/// Active pointer interaction mode on the filmstrip track.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum DragMode {
-    #[default]
-    Idle,
-    Trim,
-    Scrub,
-    Remove,
-    Move,
-}
-
-/// Reactive state owned by the timeline bar.
-#[derive(Clone, Copy)]
-pub struct TimelineViewState {
-    pub mode: Signal<DragMode>,
-    pub clip_index: Signal<Option<usize>>,
-    pub left_edge: Signal<bool>,
-    pub active_time: Signal<f64>,
-    pub clip_hovered: Signal<Option<usize>>,
-    pub split_hovered: Signal<Option<usize>>,
-    pub on_handle: Signal<bool>,
-    pub remove_hovered: Signal<bool>,
-    pub pointer_x: Signal<f32>,
-    pub press_x: Signal<f32>,
-    pub press_seq: Signal<u64>,
-    pub grab_offset: Signal<f64>,
-    pub drag_start_playhead: Signal<f64>,
-    pub frozen: Signal<Vec<TrackPlacement>>,
-    pub zoomed: Signal<bool>,
-    pub view_start: Signal<f64>,
-    pub view_end: Signal<f64>,
-    pub width: Signal<f32>,
-    pub cursor: Signal<Cursor>,
-    pub contains_mouse: Signal<bool>,
-}
-
-impl TimelineViewState {
-    pub fn new() -> Self {
-        Self {
-            mode: signal(DragMode::Idle),
-            clip_index: signal(None),
-            left_edge: signal(true),
-            active_time: signal(0.0),
-            clip_hovered: signal(None),
-            split_hovered: signal(None),
-            on_handle: signal(false),
-            remove_hovered: signal(false),
-            pointer_x: signal(0.0),
-            press_x: signal(0.0),
-            press_seq: signal(0),
-            grab_offset: signal(0.0),
-            drag_start_playhead: signal(0.0),
-            frozen: signal(Vec::new()),
-            zoomed: signal(false),
-            view_start: signal(0.0),
-            view_end: signal(0.0),
-            width: signal(760.0),
-            cursor: signal(Cursor::Default),
-            contains_mouse: signal(false),
-        }
-    }
-
-    pub fn interacting(&self) -> bool {
-        self.mode.get() != DragMode::Idle
-    }
-
-    pub fn trimming(&self) -> bool {
-        self.mode.get() == DragMode::Trim
-    }
-
-    pub fn edge_frame_time(&self) -> f64 {
-        let active = self.active_time.get_untracked();
-        if self.left_edge.get_untracked() {
-            active
-        } else {
-            (active - 0.001).max(0.0)
-        }
-    }
-
-    pub fn settle_view(&self, tl: &Timeline) {
-        if !self.zoomed.get_untracked() {
-            return;
-        }
-        let layout = timeline::layout_of(tl.clips(), tl.source_durations());
-        let vs = self.view_start.get_untracked();
-        let ve = self.view_end.get_untracked();
-        if !layout.iter().any(|at| at.end > vs && at.start < ve) {
-            self.zoomed.set(false);
-        }
-    }
-
-    pub fn toggle_zoom(&self, tl: &Timeline, playhead: f64) {
-        if tl.duration() <= 0.0 {
-            return;
-        }
-        let layout = timeline::layout_of(tl.clips(), tl.source_durations());
-        let Some(idx) = tl.clip_at(playhead) else {
-            return;
-        };
-        let Some(at) = layout.get(idx) else {
-            return;
-        };
-        let footage_end = timeline::footage_end(&layout, tl.source_durations());
-        let slack = (at.end - at.start) / 8.0;
-        let new_start = (at.start - slack).max(0.0);
-        let new_end = (at.end + slack).min(footage_end);
-        if self.zoomed.get_untracked()
-            && (self.view_start.get_untracked() - new_start).abs() < 1e-6
-            && (self.view_end.get_untracked() - new_end).abs() < 1e-6
-        {
-            self.zoomed.set(false);
-        } else {
-            self.view_start.set(new_start);
-            self.view_end.set(new_end);
-            self.zoomed.set(true);
-        }
-    }
-
-    pub fn reset_zoom(&self) {
-        self.zoomed.set(false);
-        self.view_start.set(0.0);
-        self.view_end.set(0.0);
-    }
-
-    pub fn unhover(&self) {
-        self.clip_hovered.set(None);
-        self.split_hovered.set(None);
-        self.remove_hovered.set(false);
-        self.on_handle.set(false);
-        self.cursor.set(Cursor::Default);
+fn clip_color(kind: ClipKind) -> Rgba8 {
+    match kind {
+        ClipKind::Media(MediaKind::Video) => Rgba8::rgb(0x2C5876),
+        ClipKind::Media(MediaKind::Image) => Rgba8::rgb(0x57477F),
+        ClipKind::Media(MediaKind::Audio) => Rgba8::rgb(0x2A6650),
+        ClipKind::Drawn => Rgba8::rgb(0x7B5C28),
+        ClipKind::Effect => Rgba8::rgb(0x7D3E57),
     }
 }
 
-/// Computes the visible `[window_start, window_end]` in track seconds.
-fn window_range(state: &TimelineViewState, tl: &Timeline) -> (f64, f64) {
-    let layout = timeline::layout_of(tl.clips(), tl.source_durations());
-    let start = if state.zoomed.get_untracked() {
-        state.view_start.get_untracked()
-    } else {
-        0.0
-    };
-    let end = if state.zoomed.get_untracked() {
-        state.view_end.get_untracked()
-    } else if state.mode.get_untracked() == DragMode::Trim {
-        let frozen = state.frozen.get_untracked();
-        frozen
-            .last()
-            .map_or_else(|| timeline::footage_end(&layout, tl.source_durations()), |p| {
-                p.video_end(tl.source_durations())
-            })
-    } else {
-        timeline::footage_end(&layout, tl.source_durations())
-    };
-    (start, end.max(start + 0.001))
+fn cut_label(length: Time) -> String {
+    let seconds = length.seconds();
+    if seconds >= 60.0 {
+        return format_time(length);
+    }
+    let number = if seconds < 1.0 { format!("{seconds:.2}") } else { format!("{seconds:.1}") };
+    tr(v::SecondsShort).replace("{0}", &number)
 }
 
-fn compute_positions(
-    state: &TimelineViewState,
-    tl: &Timeline,
-    window_start: f64,
-    window_end: f64,
-    width: f32,
-) -> Vec<Option<TrackPlacement>> {
-    let clips = tl.clips();
-    let durations = tl.source_durations();
-    let mode = state.mode.get_untracked();
-    if mode == DragMode::Trim {
-        let frozen = state.frozen.get_untracked();
-        return frozen
-            .iter()
-            .enumerate()
-            .filter_map(|(i, was)| {
-                let c = clips.get(i)?;
-                Some(Some(TrackPlacement {
-                    source: was.source,
-                    origin: was.origin,
-                    start: was.origin + c.in_sec,
-                    end: was.origin + c.out_sec,
-                }))
-            })
-            .collect();
-    }
-
-    let layout = timeline::layout_of(clips, durations);
-    if mode == DragMode::Move
-        && let Some(moving_idx) = state.clip_index.get_untracked()
-        && moving_idx < clips.len()
-    {
-        let px_per_sec = (width as f64) / (window_end - window_start).max(0.001);
-        let pointer_track = window_start + ((state.pointer_x.get_untracked() as f64) / px_per_sec).clamp(0.0, window_end - window_start);
-        let grab = state.grab_offset.get_untracked();
-        let target = timeline::move_target(clips, &layout, moving_idx, pointer_track, grab);
-
-        let mut order: Vec<edit::Clip> = clips.to_vec();
-        let moving = order.remove(moving_idx);
-        let clamped_target = target.min(order.len());
-        order.insert(clamped_target, moving);
-        let landed = timeline::layout_of(&order, durations);
-
-        let mut result = vec![None; clips.len()];
-        let mut k = 0;
-        for (j, slot) in result.iter_mut().enumerate() {
-            if j == moving_idx {
-                continue;
-            }
-            if k == clamped_target {
-                k += 1;
-            }
-            if k < landed.len() {
-                *slot = Some(landed[k]);
-                k += 1;
-            }
-        }
-        let f_end = timeline::footage_end(&layout, durations);
-        let len = moving.length();
-        let at = (pointer_track - grab).clamp(0.0, (f_end - len).max(0.0));
-        result[moving_idx] = Some(TrackPlacement {
-            source: moving.source,
-            origin: at - moving.in_sec,
-            start: at,
-            end: at + len,
-        });
-        return result;
-    }
-
-    layout.into_iter().map(Some).collect()
-}
-
-fn cover_dest(img_w: u32, img_h: u32, dest_x: f32, dest_y: f32, dest_w: f32, dest_h: f32) -> Bounds<Points> {
-    if img_w == 0 || img_h == 0 || dest_w <= 0.0 || dest_h <= 0.0 {
-        return bounds(point(px(dest_x), px(dest_y)), size(px(dest_w), px(dest_h)));
-    }
-    let ia = (img_w as f32) / (img_h as f32);
-    let da = dest_w / dest_h;
-    if ia > da {
-        let draw_w = dest_h * ia;
-        let ox = dest_x + (dest_w - draw_w) * 0.5;
-        bounds(point(px(ox), px(dest_y)), size(px(draw_w), px(dest_h)))
-    } else {
-        let draw_h = dest_w / ia;
-        let oy = dest_y + (dest_h - draw_h) * 0.5;
-        bounds(point(px(dest_x), px(oy)), size(px(dest_w), px(draw_h)))
+/// The left end and width of what stays of a clip and of what is cut off it.
+fn split_place((left, width): (f32, f32), edge: Edge, cut: f32) -> ((f32, f32), (f32, f32)) {
+    let cut = cut.min(width - 2.0).max(0.0);
+    let rest = width - cut;
+    match edge {
+        Edge::Start => ((left + cut, rest), (left, cut)),
+        Edge::End => ((left, rest), (left + rest, cut)),
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn draw_filmstrip(
-    mut p: Painter,
-    thumb_cache: &ThumbCache,
-    source_keys: &[u64],
-    ffmpeg_path: &Path,
-    source: usize,
-    origin: f64,
-    from: f64,
-    to: f64,
-    window_start: f64,
-    window_end: f64,
-    px_per_sec: f64,
-    step: f64,
-    strip_y: f32,
-    strip_h: f32,
-    headless: bool,
-) -> Painter {
-    let Some(&source_key) = source_keys.get(source) else {
-        return p;
-    };
-    let vis_from = from.max(window_start - origin).max(0.0);
-    let vis_to = to.min(window_end - origin);
-    if vis_to <= vis_from {
-        return p;
-    }
-    let first = (vis_from / step).floor() as i64;
-    let last = (vis_to / step).ceil() as i64;
-    let tile_w = (step * px_per_sec).ceil() as f32 + 1.0;
-
-    for idx in first..last {
-        let time_sec = (idx as f64) * step;
-        if time_sec < 0.0 {
-            continue;
-        }
-        let time_ms = (time_sec * 1000.0).round() as u64;
-        let tx = (((origin + time_sec) - window_start) * px_per_sec).round() as f32;
-        if !headless
-            && let Some((src, iw, ih)) =
-                thumb_cache.request(source_key, time_ms, DEFAULT_THUMB_HEIGHT, ffmpeg_path)
-        {
-            p = p
-                .save()
-                .begin_path()
-                .rect(bounds(point(px(tx), px(strip_y)), size(px(tile_w), px(strip_h))))
-                .clip();
-            let dest = cover_dest(iw, ih, tx, strip_y, tile_w, strip_h);
-            p = p.draw_image_src(&src, dest).restore();
-        }
-    }
-    p
+/// `frames` past the second, when the ruler is that fine.
+fn ruler_label(time: Time, frames: Option<i64>) -> String {
+    let clock = format_time(time);
+    let clock = clock.split('.').next().unwrap_or_default();
+    frames.map_or_else(|| clock.to_owned(), |n| format!("{clock}:{n:02}"))
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn timeline_view(
-    t: ShareXTheme,
-    state: TimelineViewState,
-    tl: Signal<Timeline>,
-    tl_ver: Signal<u64>,
-    source_keys: Signal<Vec<u64>>,
-    playhead: Signal<f64>,
-    probing: Signal<bool>,
-    thumb_cache: ThumbCache,
-    thumb_ver: Signal<u64>,
-    ffmpeg_path: std::sync::Arc<dyn Fn() -> std::path::PathBuf + Send + Sync>,
-    headless: bool,
-    on_scrub: impl Fn(f64) + Copy + 'static,
-    on_scrub_clip: impl Fn(usize, f64) + Copy + 'static,
-    on_mutated: impl Fn() + Copy + 'static,
-) -> impl IntoElement {
-    let tc_paint = thumb_cache;
-    let ff_paint = ffmpeg_path;
+fn rect(x: f32, y: f32, w: f32, h: f32) -> Bounds<Points> {
+    bounds(point(px(x), px(y)), size(px(w), px(h)))
+}
 
-    let update_hover = move |x: f32, y: f32| {
-        let w = state.width.get_untracked().max(1.0);
-        tl.with_untracked(|timeline| {
-            if timeline.duration() <= 0.0 {
-                state.unhover();
-                return;
-            }
-            let (ws, we) = window_range(&state, timeline);
-            let pps = (w as f64) / (we - ws).max(0.001);
-            let x_for = |track: f64| ((track - ws) * pps) as f32;
-            let positions: Vec<TrackPlacement> =
-                compute_positions(&state, timeline, ws, we, w)
-                    .into_iter()
-                    .flatten()
-                    .collect();
-            let hit = timeline::hit_test(timeline, &positions, x, x_for);
-            let rem = hit.clip.is_some_and(|ci| {
-                timeline::over_remove_button(timeline.clips().len(), &positions, ci, x, y, x_for)
-            });
-            state.on_handle.set(hit.handle);
-            state.clip_hovered.set(hit.clip);
-            state.split_hovered.set(hit.split);
-            state.remove_hovered.set(rem);
-            state.cursor.set(if rem {
-                Cursor::Pointer
-            } else if hit.handle {
-                Cursor::EwResize
-            } else {
-                Cursor::Default
-            });
-        });
-    };
+fn font(size: f32, weight: u32) -> String {
+    format!("{weight} {size}px sans-serif")
+}
 
+/// A line of text in the middle of `height`.
+fn write(p: Painter, line: &str, (x, y): (f32, f32), height: f32, size: f32, weight: u32, color: Rgba8) -> Painter {
+    p.font(&font(size, weight)).text_baseline(CanvasTextBaseline::Middle).fill_color(color.to_hsla()).fill_text(line, x, y + height / 2.0)
+}
+
+/// The timeline with everything around it.
+pub(crate) fn timeline(h: Handle) -> View {
     view()
-        .relative()
+        .test_id("timeline")
+        .size_full()
+        .bg(c::DEEP.to_hsla())
+        .child(bar(h))
+        .child(view().flex_row().flex_1().min_h(px(0.0)).child(heads(h)).child(tracks(h)))
+        .child(overview(h))
+}
+
+fn separator() -> View {
+    view().w(px(1.0)).h(px(16.0)).mx(px(4.0)).bg(c::DIVIDER.to_hsla())
+}
+
+fn bar(h: Handle) -> View {
+    let group = || view().flex_row().items_center().gap(px(2.0));
+    let selected = |e: &mut VideoEditor| e.has_editable();
+    let any = |e: &mut VideoEditor| !e.project().is_empty();
+    let trims = |e: &mut VideoEditor| e.can_trim();
+    let zoom = h.memo(|e| e.timeline.view.zoom.log2());
+    let left = group()
+        .child(Tool::new(i::UNDO, tr(ph::EditorCommands_Undo)).build(h, |e| e.history.can_undo(), VideoEditor::undo))
+        .child(Tool::new(i::REDO, tr(ph::EditorCommands_Redo)).build(h, |e| e.history.can_redo(), VideoEditor::redo))
+        .child(separator())
+        .child(Tool::new(i::SCISSORS, tr(v::Split)).build(h, |e| e.can_split(), VideoEditor::split))
+        .child(Tool::new(vi::TRIM_START, tr(v::TrimStart)).build(h, trims, |e| e.trim_to_playhead(Edge::Start)))
+        .child(Tool::new(vi::TRIM_END, tr(v::TrimEnd)).build(h, trims, |e| e.trim_to_playhead(Edge::End)))
+        .child(separator())
+        .child(Tool::new(i::DUPLICATE, tr(im::EditorView_Duplicate)).build(h, selected, VideoEditor::duplicate))
+        .child(Tool::new(i::AUDIO, tr(v::DetachSound)).build(h, |e| e.can_detach(), VideoEditor::detach_sound))
+        .child(Tool::new(i::TRASH, tr(ph::EditorCommands_Delete)).build(h, selected, |e| e.delete(false)))
+        .child(Tool::new(vi::CLOSE_GAP, tr(v::DeleteAndCloseGap)).build(h, selected, |e| e.delete(true)))
+        .child(separator())
+        .child(Tool::new(vi::ADD_VISUAL_TRACK, tr(v::AddVisualTrack)).build(h, |_| true, |e| {
+            e.edit(|p| p.add_track(TrackKind::Visual));
+        }))
+        .child(Tool::new(vi::ADD_SOUND_TRACK, tr(v::AddSoundTrack)).build(h, |_| true, |e| {
+            e.edit(|p| p.add_track(TrackKind::Sound));
+        }));
+    let right = group()
+        .child(Tool::new(vi::MAGNET, tr(ph::EditorCommands_Snap)).active(h, |_| true, |e| e.timeline.snapping, VideoEditor::toggle_snapping))
+        .child(separator())
+        .child(Tool::new(i::MOVE_HORIZONTAL, tr(im::ZoomPickerDropdown_ZoomtoFit)).build(h, any, VideoEditor::fit_timeline))
+        .child(Tool::new(i::MINUS, tr(ph::EditorCommands_ZoomOut)).size(28.0, 24.0, 13.0).build(h, any, |e| e.zoom_timeline(0.8)))
+        // By doublings, as the eye takes it.
+        .child(view().w(px(110.0)).child(slider(
+            h,
+            tr(v::Zoom),
+            (layout::ZOOMS.0.log2(), layout::ZOOMS.1.log2()),
+            0.05,
+            move || zoom.get(),
+            |e, value| {
+                let factor = value.exp2() / e.timeline.view.zoom;
+                e.zoom_timeline(factor);
+            },
+            |_| (),
+        )))
+        .child(Tool::new(i::PLUS, tr(ph::EditorCommands_ZoomIn)).size(28.0, 24.0, 13.0).build(h, any, |e| e.zoom_timeline(1.25)));
+    view()
+        .flex_row()
+        .flex_shrink_0()
+        .items_center()
+        .justify_between()
+        .h(px(BAR_HEIGHT))
+        .px(px(6.0))
+        .bg(c::CHROME.to_hsla())
+        .border_b_1()
+        .border_color(c::GUTTER.to_hsla())
+        .child(left)
+        .child(right)
+}
+
+/// The names and switches of the tracks, which scroll with them.
+fn heads(h: Handle) -> View {
+    let scroll = h.memo(|e| {
+        e.settle_timeline();
+        e.timeline.view.scroll_y
+    });
+    let list = h.region(move |h| {
+        let (project, rows) = h.edit(|e| (e.project().clone(), layout::rows(e.project())));
+        let main = project.tracks.iter().rposition(|t| t.kind == TrackKind::Visual).unwrap_or(0);
+        let mut all = view().absolute().left(px(0.0)).right(px(0.0)).h(px(0.0)).top(move || px(-scroll.get()));
+        for (n, (track, row)) in project.tracks.iter().zip(rows).enumerate() {
+            // Pictures count from the main track up, sound from the first down.
+            let number = if track.kind == TrackKind::Visual { main - n + 1 } else { n - project.tracks.iter().position(|t| t.kind == TrackKind::Sound).unwrap_or(n) + 1 };
+            all = all.child(head(h, track, number, n == main && track.kind == TrackKind::Visual, row));
+        }
+        all
+    });
+    view()
+        .w(px(HEADER_WIDTH))
+        .flex_shrink_0()
+        .bg(c::DEEP.to_hsla())
+        .child(view().h(px(RULER_HEIGHT)).flex_shrink_0().bg(c::CHROME.to_hsla()))
+        .child(view().flex_1().overflow_hidden().on_wheel(move |e: &WheelEvent| wheel(h, e, 0.0, true)).child(list))
+}
+
+fn head(h: Handle, track: &Track, number: usize, main: bool, (top, height): (f32, f32)) -> View {
+    let (id, visual, packed, locked) = (track.id, track.kind == TrackKind::Visual, track.packed, track.locked);
+    let button = |key, tip, on: bool, set: fn(&mut Track)| Tool::new(key, tip).size(22.0, 22.0, 13.0).active(h, |_| true, move |_| on, move |e| e.change_track(id, set));
+    let name = format!("{number}");
+    let mut all = view()
+        .test_id(&format!("track-{}", id.0))
+        .absolute()
+        .left(px(0.0))
+        .right(px(1.0))
+        .top(px(top))
+        .h(px(height))
+        .flex_row()
+        .items_center()
+        .pl(px(8.0))
+        .pr(px(4.0))
+        .bg(c::CHROME.to_hsla())
+        .on_context_menu(move |_: &ContextMenuEvent| {
+            h.popup(vec![
+                MenuItem::new(tr(v::KeepClipsTogether)).checked(packed).disabled(locked).on_select(move || h.run(|e| e.edit(|p| p.set_packed(id, !packed)))),
+                MenuItem::new(tr(mn::AccessibleName_Remove)).disabled(main || locked).on_select(move || {
+                    h.run(|e| {
+                        e.edit(|p| p.remove_track(id));
+                    })
+                }),
+            ]);
+        })
+        .child(
+            view()
+                .flex_1()
+                .flex_row()
+                .items_center()
+                .gap(px(5.0))
+                .child(icon(if visual { i::FILM } else { i::AUDIO }, 13.0, if main { c::WHITE } else { c::TEXT_DIM }))
+                .child(if main { crate::ui::heading(name, c::WHITE) } else { label(name, c::TEXT_DIM) }),
+        );
+    if visual {
+        let (key, tip) = if track.hidden { (vi::EYE_OFF, tr(ph::EditorCommands_Show)) } else { (i::EYE, tr(hl::ImagePreviewVisibility_Hide)) };
+        all = all.child(button(key, tip, track.hidden, |t| t.hidden = !t.hidden));
+    }
+    let (key, tip) = if track.muted { (i::MUTE, tr(t::VideoPlayer_Unmute)) } else { (i::VOLUME, tr(t::VideoPlayer_Mute)) };
+    all = all.child(button(key, tip, track.muted, |t| t.muted = !t.muted));
+    let (key, tip) = if locked { (i::LOCK, tr(v::UnlockTrack)) } else { (vi::LOCK_OPEN, tr(v::LockTrack)) };
+    all.child(button(key, tip, locked, |t| t.locked = !t.locked))
+}
+
+/// The wheel in notches, up and left positive.
+fn wheel(h: Handle, e: &WheelEvent, x: f32, heads: bool) {
+    let notches = match e.delta {
+        WheelDelta::Points(p) => (f64::from(-p.x.0) / 40.0, f64::from(-p.y.0) / 40.0),
+        WheelDelta::Lines(p) => (f64::from(-p.x) / 3.0, f64::from(-p.y) / 3.0),
+    };
+    let (command, shift) = (e.modifiers.ctrl || e.modifiers.cmd, e.modifiers.shift);
+    h.run(|e| e.timeline_wheel(x, heads, notches, command, shift));
+}
+
+/// The ruler and the tracks.
+fn tracks(h: Handle) -> View {
+    // From the corner of the tracks: the ruler is above it.
+    let on_tracks = |(x, y): (f32, f32)| (x, y - RULER_HEIGHT);
+    let edge = signal(false);
+    let surface = view()
+        .test_id("tracks")
         .flex_1()
-        .h(px(STRIP_HEIGHT))
-        .cursor(move || state.cursor.get())
+        .min_w(px(0.0))
+        .overflow_hidden()
+        .cursor(move || if edge.get() { Cursor::EwResize } else { Cursor::Default })
         .on_layout(move |b: &Bounds<Points>| {
-            if b.size.width.0 > 1.0 {
-                state.width.set(b.size.width.0);
+            let size = (b.size.width.0, (b.size.height.0 - RULER_HEIGHT).max(0.0));
+            if h.edit(|e| std::mem::replace(&mut e.timeline.size, size)) != size {
+                h.run(|_| ());
             }
         })
-        .on_mouse_enter(move |ev: &MouseEvent| {
-            state.contains_mouse.set(true);
-            state.pointer_x.set(ev.position.x.0);
-            if state.mode.get_untracked() == DragMode::Idle && !probing.get_untracked() {
-                update_hover(ev.position.x.0, ev.position.y.0);
+        .on_mouse_move(move |e: &MouseEvent| {
+            let at = on_tracks(place(e.position));
+            if !h.edit(|e| e.is_dragging_timeline()) {
+                edge.set(h.edit(|e| e.is_on_edge(at)));
+                h.run(|e| e.timeline_hover(at));
             }
         })
         .on_mouse_leave(move |_: &MouseEvent| {
-            state.contains_mouse.set(false);
-            if state.mode.get_untracked() == DragMode::Idle {
-                state.unhover();
+            edge.set(false);
+            h.run(VideoEditor::pointer_left_timeline);
+        })
+        .on_wheel(move |e: &WheelEvent| wheel(h, e, e.position.x.0, false))
+        .on_context_menu(move |e: &ContextMenuEvent| {
+            let at = on_tracks(place(e.position));
+            let mut on_clip = false;
+            h.run(|e| on_clip = e.select_for_menu(at));
+            if on_clip {
+                clip_menu(h);
             }
         })
-        .on_press_down(move |ev: &PressEvent| {
-            if probing.get_untracked() {
-                return;
-            }
-            let x = ev.position.x.0;
-            let y = ev.position.y.0;
-            let w = state.width.get_untracked().max(1.0);
-            state.pointer_x.set(x);
-
-            let (dur, hit, is_remove, ws, we, pps, layout_snap, start_track_ph) =
-                tl.with_untracked(|timeline| {
-                    let dur = timeline.duration();
-                    let (ws, we) = window_range(&state, timeline);
-                    let pps = (w as f64) / (we - ws).max(0.001);
-                    let x_for = |track: f64| ((track - ws) * pps) as f32;
-                    let layout = timeline::layout_of(timeline.clips(), timeline.source_durations());
-                    let hit = timeline::hit_test(timeline, &layout, x, x_for);
-                    let is_remove = hit.clip.is_some_and(|ci| {
-                        timeline::over_remove_button(
-                            timeline.clips().len(),
-                            &layout,
-                            ci,
-                            x,
-                            y,
-                            x_for,
-                        )
-                    });
-                    let start_ph = timeline::track_time_for_sequence(
-                        timeline,
-                        &layout,
-                        playhead.get_untracked(),
-                    );
-                    (dur, hit, is_remove, ws, we, pps, layout, start_ph)
-                });
-            if dur <= 0.0 {
-                return;
-            }
-
-            // Double-click joins a seam or splits inside a clip.
-            if ev.clicks >= 2
-                && !is_remove
-                && (hit.split.is_some() || (hit.clip.is_some() && !hit.handle))
-            {
-                let next_seq = state.press_seq.get_untracked().wrapping_add(1);
-                state.press_seq.set(next_seq);
-                if state.mode.get_untracked() == DragMode::Trim {
-                    tl.update(|t| t.end_gesture());
-                }
-                state.mode.set(DragMode::Idle);
-                state.clip_index.set(None);
-                let track_t = ws + ((x as f64) / pps).clamp(0.0, we - ws);
-                let mut changed = false;
-                tl.update(|timeline| {
-                    if let Some(boundary) = hit.split {
-                        timeline.join_clips(boundary);
-                        changed = true;
-                    } else {
-                        let seq_t = timeline::sequence_time_for_track(timeline, &layout_snap, track_t);
-                        timeline.split(seq_t);
-                        changed = true;
-                    }
-                });
-                if changed {
-                    tl_ver.update(|v| *v = v.wrapping_add(1));
-                    on_mutated();
-                }
-                update_hover(x, y);
-                return;
-            }
-
-            if is_remove {
-                state.mode.set(DragMode::Remove);
-                state.clip_index.set(hit.clip);
-                return;
-            }
-
-            if hit.handle
-                && let Some(ci) = hit.clip
-            {
-                let edge_t = tl.with_untracked(|timeline| {
-                    timeline.clips().get(ci).map_or(0.0, |c| {
-                        if hit.left { c.in_sec } else { c.out_sec }
-                    })
-                });
-                state.frozen.set(layout_snap);
-                state.drag_start_playhead.set(start_track_ph);
-                state.clip_index.set(Some(ci));
-                state.left_edge.set(hit.left);
-                state.active_time.set(edge_t);
-                state.mode.set(DragMode::Trim);
-                tl.update(|timeline| timeline.begin_gesture());
-                on_scrub_clip(ci, state.edge_frame_time());
-                return;
-            }
-
-            // Scrub (or hold to pick up and reorder clip).
-            let seq_id = state.press_seq.get_untracked().wrapping_add(1);
-            state.press_seq.set(seq_id);
-            state.mode.set(DragMode::Scrub);
-            state.press_x.set(x);
-            state.clip_index.set(hit.clip);
-            let track_t = ws + ((x as f64) / pps).clamp(0.0, we - ws);
-            let seq_t = tl.with_untracked(|timeline| {
-                timeline::sequence_time_for_track(timeline, &layout_snap, track_t)
-            });
-            on_scrub(seq_t);
-
-            if let Some(ci) = hit.clip
-                && tl.with_untracked(|timeline| timeline.clips().len() > 1)
-            {
-                let grab = (track_t - layout_snap[ci].start).max(0.0);
-                spawn(async move {
-                    timer(Duration::from_millis(HOLD_MOVE_MS)).await;
-                    if state.press_seq.get_untracked() == seq_id
-                        && state.mode.get_untracked() == DragMode::Scrub
-                        && state.clip_index.get_untracked() == Some(ci)
-                    {
-                        state.grab_offset.set(grab);
-                        state.mode.set(DragMode::Move);
-                        state.cursor.set(Cursor::Grabbing);
-                    }
-                });
-            }
-        })
-        .on_mouse_move(move |ev: &MouseEvent| {
-            let x = ev.position.x.0;
-            let y = ev.position.y.0;
-            state.pointer_x.set(x);
-            let mode = state.mode.get_untracked();
-            if probing.get_untracked() && mode == DragMode::Idle {
-                return;
-            }
-            let w = state.width.get_untracked().max(1.0);
-            match mode {
-                DragMode::Idle => update_hover(x, y),
-                DragMode::Scrub => {
-                    if (x - state.press_x.get_untracked()).abs() > 4.0 {
-                        let next_seq = state.press_seq.get_untracked().wrapping_add(1);
-                        state.press_seq.set(next_seq);
-                    }
-                    let seq_t = tl.with_untracked(|timeline| {
-                        let (ws, we) = window_range(&state, timeline);
-                        let pps = (w as f64) / (we - ws).max(0.001);
-                        let track_t = ws + ((x as f64) / pps).clamp(0.0, we - ws);
-                        let layout = timeline::layout_of(timeline.clips(), timeline.source_durations());
-                        timeline::sequence_time_for_track(timeline, &layout, track_t)
-                    });
-                    on_scrub(seq_t);
-                }
-                DragMode::Trim => {
-                    let Some(ci) = state.clip_index.get_untracked() else {
-                        return;
-                    };
-                    let left = state.left_edge.get_untracked();
-                    let frozen = state.frozen.get_untracked();
-                    let Some(was) = frozen.get(ci) else {
-                        return;
-                    };
-                    let drag_start_ph = state.drag_start_playhead.get_untracked();
-                    let mut active = state.active_time.get_untracked();
-                    tl.update(|timeline| {
-                        let (ws, we) = window_range(&state, timeline);
-                        let pps = (w as f64) / (we - ws).max(0.001);
-                        let x_for = |track: f64| ((track - ws) * pps) as f32;
-                        // Unclamped so outer handles can restore trimmed footage.
-                        let free = ws + (x as f64) / pps.max(0.001);
-                        let snapped = timeline::snap_track_time(free, ci, &frozen, drag_start_ph, x_for);
-                        timeline.move_edge(ci, left, snapped - was.origin);
-                        if let Some(clip) = timeline.clips().get(ci) {
-                            active = if left { clip.in_sec } else { clip.out_sec };
-                        }
-                    });
-                    state.active_time.set(active);
-                    tl_ver.update(|v| *v = v.wrapping_add(1));
-                    on_scrub_clip(ci, state.edge_frame_time());
-                }
-                DragMode::Move | DragMode::Remove => {}
-            }
-        })
-        .on_mouse_up(move |ev: &MouseEvent| {
-            let x = ev.position.x.0;
-            let y = ev.position.y.0;
-            let next_seq = state.press_seq.get_untracked().wrapping_add(1);
-            state.press_seq.set(next_seq);
-            let mode = state.mode.get_untracked();
-            let w = state.width.get_untracked().max(1.0);
-
-            match mode {
-                DragMode::Trim => {
-                    let ci = state.clip_index.get_untracked();
-                    let edge_ft = state.edge_frame_time();
-                    tl.update(|timeline| {
-                        timeline.end_gesture();
-                        state.settle_view(timeline);
-                    });
-                    if let Some(ci) = ci
-                        && let Some(seq_t) = tl.with_untracked(|timeline| timeline.source_to_sequence(ci, edge_ft))
-                    {
-                        playhead.set(seq_t);
-                    }
-                    on_mutated();
-                }
-                DragMode::Remove => {
-                    if let Some(ci) = state.clip_hovered.get_untracked() {
-                        let should_remove = tl.with_untracked(|timeline| {
-                            let (ws, we) = window_range(&state, timeline);
-                            let pps = (w as f64) / (we - ws).max(0.001);
-                            let x_for = |track: f64| ((track - ws) * pps) as f32;
-                            let layout = timeline::layout_of(timeline.clips(), timeline.source_durations());
-                            timeline::over_remove_button(
-                                timeline.clips().len(),
-                                &layout,
-                                ci,
-                                x,
-                                y,
-                                x_for,
-                            )
-                        });
-                        if should_remove {
-                            tl.update(|timeline| timeline.remove_clip(ci));
-                            tl_ver.update(|v| *v = v.wrapping_add(1));
-                            on_mutated();
-                        }
-                    }
-                }
-                DragMode::Move => {
-                    if let Some(from) = state.clip_index.get_untracked() {
-                        let (ws, we, target) = tl.with_untracked(|timeline| {
-                            let (ws, we) = window_range(&state, timeline);
-                            let pps = (w as f64) / (we - ws).max(0.001);
-                            let ptr_track = ws + ((x as f64) / pps).clamp(0.0, we - ws);
-                            let layout = timeline::layout_of(timeline.clips(), timeline.source_durations());
-                            let target = timeline::move_target(
-                                timeline.clips(),
-                                &layout,
-                                from,
-                                ptr_track,
-                                state.grab_offset.get_untracked(),
-                            );
-                            (ws, we, target)
-                        });
-                        let _ = (ws, we);
-                        state.mode.set(DragMode::Idle);
-                        state.clip_index.set(None);
-                        tl.update(|timeline| timeline.move_clip(from, target));
-                        tl_ver.update(|v| *v = v.wrapping_add(1));
-                        let new_seq = tl.with_untracked(|timeline| timeline.clip_start(target));
-                        on_scrub(new_seq);
-                        on_mutated();
-                    }
-                }
-                DragMode::Idle | DragMode::Scrub => {}
-            }
-
-            state.mode.set(DragMode::Idle);
-            state.clip_index.set(None);
-            if state.contains_mouse.get_untracked() {
-                update_hover(x, y);
-            } else {
-                state.unhover();
+        .can_drop(|value: &DragValue| value.downcast_ref::<DraggedMedia>().is_some())
+        .on_drop(move |e: &DragEvent| {
+            if let Some(&DraggedMedia(media)) = e.value.downcast_ref::<DraggedMedia>() {
+                let at = on_tracks(place(e.position));
+                h.run(|e| e.drop_media(media, at));
             }
         })
         .child(
             canvas(move || {
-                // Track reactive dependencies so canvas repaints on edits, thumbs, drag, playhead.
-                let _ = tl_ver.get();
-                let _ = thumb_ver.get();
-                let ph = playhead.get();
-                let mode = state.mode.get();
-                let _ = state.pointer_x.get();
-                let _ = state.clip_hovered.get();
-                let _ = state.remove_hovered.get();
-                let _ = state.zoomed.get();
-                let _ = state.active_time.get();
-                let width = state.width.get().max(1.0);
-                let strip_y = FRAME_W;
-                let strip_h = STRIP_HEIGHT - 2.0 * FRAME_W;
-
-                let track_bg = Rgba8 { r: 28, g: 28, b: 30, a: 255 }.to_hsla();
-                let cut_dim = Rgba8 { r: 28, g: 28, b: 30, a: 178 }.to_hsla();
-                let accent = t.accent();
-                let accent_fg = t.accent_fg();
-                let white = Rgba8 { r: 255, g: 255, b: 255, a: 255 }.to_hsla();
-                let remove_bg = Rgba8 { r: 32, g: 32, b: 35, a: 224 }.to_hsla();
-                let keys = source_keys.get();
-                let ff = ff_paint();
-
-                let mut p = Painter::new();
-                // Rounded track background.
-                p = p
-                    .fill_color(track_bg)
-                    .begin_path()
-                    .round_rect(
-                        bounds(point(px(0.0), px(strip_y)), size(px(width), px(strip_h))),
-                        px((FRAME_RADIUS - FRAME_W).max(0.0)),
-                    )
-                    .fill();
-
-                p = tl.with_untracked(|timeline| {
-                    let dur = timeline.duration();
-                    if dur <= 0.0 || timeline.clips().is_empty() {
-                        return p;
-                    }
-                    let (ws, we) = window_range(&state, timeline);
-                    let pps = (width as f64) / (we - ws).max(0.001);
-                    let x_for = |track: f64| ((track - ws) * pps) as f32;
-                    let step = timeline::frame_step(STRIP_HEIGHT, pps);
-                    let positions = compute_positions(&state, timeline, ws, we, width);
-
-                    // Clip all filmstrip & clip drawing inside the track width.
-                    p = p
-                        .save()
-                        .begin_path()
-                        .rect(bounds(point(px(0.0), px(0.0)), size(px(width), px(STRIP_HEIGHT))))
-                        .clip();
-
-                    if mode != DragMode::Move {
-                        let runs = timeline::runs_of(&positions, timeline.source_durations());
-                        for run in &runs {
-                            let rx = x_for(run.origin).round();
-                            let rw = (x_for(run.end).round() - rx).max(0.0);
-                            if rw <= 0.0 {
-                                continue;
-                            }
-                            p = p
-                                .save()
-                                .begin_path()
-                                .rect(bounds(point(px(rx), px(strip_y)), size(px(rw), px(strip_h))))
-                                .clip();
-                            p = draw_filmstrip(
-                                p,
-                                &tc_paint,
-                                &keys,
-                                &ff,
-                                run.source,
-                                run.origin,
-                                0.0,
-                                run.end - run.origin,
-                                ws,
-                                we,
-                                pps,
-                                step,
-                                strip_y,
-                                strip_h,
-                                headless,
-                            );
-                            p = p.restore();
-                        }
-
-                        // Dim cut-out footage so dragging handles back reveals it.
-                        let cuts = timeline::cuts_of(&runs);
-                        p = p.fill_color(cut_dim);
-                        for cut in cuts {
-                            let cx = x_for(cut.start).round();
-                            let cw = (x_for(cut.end).round() - cx).max(0.0);
-                            if cw > 0.0 {
-                                p = p.fill_rect(cx, strip_y, cw, strip_h);
-                            }
-                        }
-                    }
-
-                    let hovered_idx = state.clip_hovered.get_untracked();
-                    let active_idx = state.clip_index.get_untracked();
-                    let rem_hot = state.remove_hovered.get_untracked();
-                    let clips_len = timeline.clips().len();
-
-                    // Draw non-active clips first, then active clip on top.
-                    let mut draw_order: Vec<usize> = (0..positions.len()).collect();
-                    if let Some(ai) = active_idx {
-                        draw_order.sort_by_key(|&i| i == ai);
-                    }
-
-                    for i in draw_order {
-                        let Some(at) = positions[i] else {
-                            continue;
-                        };
-                        let cx = x_for(at.start).round();
-                        let cw = (x_for(at.end).round() - cx).max(4.0);
-                        let is_moving = mode == DragMode::Move && active_idx == Some(i);
-
-                        if is_moving {
-                            p = p.save().global_alpha(0.85);
-                            let inner_x = cx + FRAME_W;
-                            let inner_w = (cw - 2.0 * FRAME_W).max(0.0);
-                            p = p
-                                .save()
-                                .begin_path()
-                                .rect(bounds(
-                                    point(px(inner_x), px(strip_y)),
-                                    size(px(inner_w), px(strip_h)),
-                                ))
-                                .clip();
-                            p = draw_filmstrip(
-                                p,
-                                &tc_paint,
-                                &keys,
-                                &ff,
-                                at.source,
-                                at.origin,
-                                at.start - at.origin,
-                                at.end - at.origin,
-                                ws,
-                                we,
-                                pps,
-                                step,
-                                strip_y,
-                                strip_h,
-                                headless,
-                            );
-                            p = p.restore();
-                        }
-
-                        // Accent clip border.
-                        let half_fw = FRAME_W * 0.5;
-                        p = p
-                            .stroke_color(accent)
-                            .line_width(FRAME_W)
-                            .begin_path()
-                            .round_rect(
-                                bounds(
-                                    point(px(cx + half_fw), px(half_fw)),
-                                    size(px((cw - FRAME_W).max(1.0)), px(STRIP_HEIGHT - FRAME_W)),
-                                ),
-                                px(FRAME_RADIUS),
-                            )
-                            .stroke();
-
-                        // Left & right trim handles with grip bar.
-                        let hw = HANDLE_W.min(cw * 0.5);
-                        p = p
-                            .fill_color(accent)
-                            .begin_path()
-                            .round_rect(
-                                bounds(point(px(cx), px(0.0)), size(px(hw), px(STRIP_HEIGHT))),
-                                px(FRAME_RADIUS.min(hw * 0.5)),
-                            )
-                            .fill()
-                            .fill_rect(cx + hw * 0.5, 0.0, hw * 0.5, STRIP_HEIGHT)
-                            .begin_path()
-                            .round_rect(
-                                bounds(
-                                    point(px(cx + cw - hw), px(0.0)),
-                                    size(px(hw), px(STRIP_HEIGHT)),
-                                ),
-                                px(FRAME_RADIUS.min(hw * 0.5)),
-                            )
-                            .fill()
-                            .fill_rect(cx + cw - hw, 0.0, hw * 0.5, STRIP_HEIGHT);
-
-                        // Grip ticks.
-                        p = p.fill_color(track_bg);
-                        if hw >= 6.0 {
-                            p = p
-                                .fill_rect(cx + hw * 0.5 - 1.0, (STRIP_HEIGHT - 16.0) * 0.5, 2.0, 16.0)
-                                .fill_rect(
-                                    cx + cw - hw * 0.5 - 1.0,
-                                    (STRIP_HEIGHT - 16.0) * 0.5,
-                                    2.0,
-                                    16.0,
-                                );
-                        }
-
-                        // Hover remove (×) button.
-                        if mode == DragMode::Idle
-                            && hovered_idx == Some(i)
-                            && clips_len > 1
-                            && cw > REMOVE_MIN_WIDTH
-                        {
-                            let rx = cx + cw - HANDLE_W - REMOVE_GAP - REMOVE_SIZE;
-                            let ry = REMOVE_INSET;
-                            let r_half = REMOVE_SIZE * 0.5;
-                            p = p
-                                .fill_color(if rem_hot { accent } else { remove_bg })
-                                .begin_path()
-                                .arc(rx + r_half, ry + r_half, r_half, 0.0, std::f32::consts::TAU)
-                                .fill()
-                                .stroke_color(if rem_hot { accent_fg } else { white })
-                                .line_width(2.0)
-                                .line_cap(LineCap::Round)
-                                .begin_path()
-                                .move_to(rx + 6.5, ry + 6.5)
-                                .line_to(rx + REMOVE_SIZE - 6.5, ry + REMOVE_SIZE - 6.5)
-                                .move_to(rx + REMOVE_SIZE - 6.5, ry + 6.5)
-                                .line_to(rx + 6.5, ry + REMOVE_SIZE - 6.5)
-                                .stroke();
-                        }
-
-                        if is_moving {
-                            p = p.restore();
-                        }
-                    }
-
-                    // Playhead clamped between clip handles.
-                    if mode != DragMode::Move {
-                        let layout = timeline::layout_of(timeline.clips(), timeline.source_durations());
-                        let ph_track = timeline::track_time_for_sequence(timeline, &layout, ph);
-                        if mode == DragMode::Trim
-                            || (ph_track >= ws - 0.001 && ph_track <= we + 0.001)
-                        {
-                            let px_pos = if mode == DragMode::Trim
-                                && let Some(ci) = active_idx
-                                && let Some(Some(at)) = positions.get(ci)
-                            {
-                                let left = state.left_edge.get_untracked();
-                                let edge = x_for(if left { at.start } else { at.end }).round();
-                                if left { edge + HANDLE_W } else { edge - HANDLE_W - 2.0 }
-                            } else {
-                                let mut raw = x_for(ph_track) - 1.0;
-                                if let Some(ci) = timeline.clip_at(ph)
-                                    && let Some(at) = layout.get(ci)
-                                {
-                                    let lo = x_for(at.start).round() + HANDLE_W;
-                                    let hi = x_for(at.end).round() - HANDLE_W - 2.0;
-                                    if hi >= lo {
-                                        raw = raw.clamp(lo, hi);
-                                    }
-                                }
-                                raw
-                            };
-                            let clamped = px_pos.clamp(0.0, (width - 2.0).max(0.0));
-                            p = p.fill_color(white).fill_rect(clamped, strip_y, 2.0, strip_h);
-                        }
-                    }
-
-                    p = p.restore();
-                    p
-                });
-
-                p
+                h.see(|e| {
+                    e.settle_timeline();
+                    draw(e, h.t)
+                })
             })
-            .w_full()
-            .h(px(STRIP_HEIGHT)),
-        )
-        .child(when(
-            move || {
-                let dragging = state.mode.get() == DragMode::Trim;
-                let idle_hint = state.mode.get() == DragMode::Idle
-                    && state.contains_mouse.get()
-                    && !state.remove_hovered.get()
-                    && (state.split_hovered.get().is_some()
-                        || (state.clip_hovered.get().is_some() && !state.on_handle.get()));
-                dragging || idle_hint
-            },
-            move || {
-                let hint_text = move || {
-                    if state.mode.get() == DragMode::Trim {
-                        return edit::format_time(state.active_time.get());
-                    }
-                    if state.split_hovered.get().is_some() {
-                        tr(tl::VideoEditor_DoubleClickToJoin).to_owned()
-                    } else if tl.with_untracked(|t| t.clips().len() > 1) {
-                        tr(tl::VideoEditor_DoubleClickSplitHoldMove).to_owned()
-                    } else {
-                        tr(tl::VideoEditor_DoubleClickToSplit).to_owned()
-                    }
-                };
-                let pill_left = move || {
-                    let w = state.width.get().max(1.0);
-                    let est_w = if state.mode.get() == DragMode::Trim { 96.0 } else { 220.0 };
-                    let anchor = if state.mode.get() == DragMode::Trim {
-                        tl.with_untracked(|timeline| {
-                            let (ws, we) = window_range(&state, timeline);
-                            let pps = (w as f64) / (we - ws).max(0.001);
-                            let positions = compute_positions(&state, timeline, ws, we, w);
-                            if let Some(ci) = state.clip_index.get()
-                                && let Some(Some(at)) = positions.get(ci)
-                            {
-                                let t_edge = if state.left_edge.get() { at.start } else { at.end };
-                                return ((t_edge - ws) * pps) as f32;
-                            }
-                            state.pointer_x.get()
-                        })
-                    } else {
-                        state.pointer_x.get()
-                    };
-                    (anchor - est_w * 0.5).clamp(0.0, (w - est_w).max(0.0))
-                };
-                view()
-                    .absolute()
-                    .top(px(-34.0))
-                    .left(move || px(pill_left()))
-                    .px_2p5()
-                    .py_1()
-                    .rounded(px(6.0))
-                    .bg(move || Rgba8 { r: 44, g: 44, b: 47, a: 255 }.to_hsla())
-                    .border_1()
-                    .border_color(move || t.border())
-                    .pointer_events(PointerEvents::None)
-                    .child(
-                        text(hint_text)
-                            .text_size(move || px(if state.mode.get() == DragMode::Trim { 14.0 } else { 12.0 }))
-                            .text_color(move || Rgba8 { r: 255, g: 255, b: 255, a: 255 }.to_hsla()),
-                    )
-            },
-        ))
+            .absolute()
+            .inset(px(0.0))
+            .pointer_events(PointerEvents::None),
+        );
+    dragging(
+        surface,
+        move |at, modifiers| {
+            h.root.focus();
+            h.run(|e| e.timeline_down(on_tracks(at), modifiers.ctrl || modifiers.cmd || modifiers.shift));
+        },
+        move |at| h.run(|e| e.timeline_drag(on_tracks(at))),
+        move || h.run(VideoEditor::timeline_up),
+    )
+}
+
+/// What to do with the clip under the pointer, at the playhead.
+pub(crate) fn clip_menu(h: Handle) {
+    let (trims, editable, detaches) = h.edit(|e| (e.can_trim(), e.has_editable(), e.can_detach()));
+    let entry = |name: &str, keys: &str, enabled: bool, act: fn(&mut VideoEditor)| crate::chrome::entry(name, keys, enabled).on_select(move || h.run(act));
+    h.popup(vec![
+        entry(tr(v::Split), "s", trims, VideoEditor::split),
+        entry(tr(v::TrimStart), "q", trims, |e| e.trim_to_playhead(Edge::Start)),
+        entry(tr(v::TrimEnd), "w", trims, |e| e.trim_to_playhead(Edge::End)),
+        entry(tr(im::EditorView_Duplicate), "mod+d", editable, VideoEditor::duplicate),
+        entry(tr(v::DetachSound), "", detaches, VideoEditor::detach_sound),
+        MenuItem::separator(),
+        entry(tr(ph::EditorCommands_Delete), "delete", editable, |e| e.delete(false)),
+        entry(tr(v::DeleteAndCloseGap), "shift+delete", editable, |e| e.delete(true)),
+    ]);
+}
+
+fn draw(e: &VideoEditor, theme: ShareXTheme) -> Painter {
+    let (width, height) = e.timeline.size;
+    let project = e.project();
+    let view = e.timeline.view;
+    let accent = theme.palette().accent_icon;
+    let mut p = ruler(Painter::new(), project.canvas.rate, &view, width);
+    p = p.save().begin_path().rect(rect(0.0, RULER_HEIGHT, width, height)).clip();
+    let mut cut = None;
+    for (track, (top, tall)) in project.tracks.iter().zip(layout::rows(project)) {
+        let top = RULER_HEIGHT + top - view.scroll_y;
+        if top + tall < RULER_HEIGHT || top > RULER_HEIGHT + height {
+            continue;
+        }
+        p = p.fill_color(LANE.to_hsla()).fill_rect(0.0, top, width, tall);
+        for clip in &track.clips {
+            let (from, to) = (view.x(clip.start), view.x(clip.end()));
+            // A hairline between two clips that touch.
+            let place = (from, (to - from - 1.0).max(2.0));
+            // What a drag cuts off stays in sight until it ends.
+            let (kept, gone) = match e.cut_of(clip.id) {
+                Some((edge, length)) => {
+                    let (kept, gone) = split_place(place, edge, (length.seconds() * view.zoom) as f32);
+                    cut = Some((gone, (top, tall), length));
+                    (kept, Some(gone))
+                }
+                None => (place, None),
+            };
+            if place.0 < width && place.0 + place.1 > 0.0 {
+                p = ClipPainter { e, track, clip, top, tall, place, kept, gone, width, theme }.paint(p);
+            }
+        }
+    }
+    if let Some((gone, row, length)) = cut {
+        p = cut_pill(p, gone, row, (width, height), &cut_label(length));
+    }
+    p = p.restore();
+    p = lines(p, e, theme, accent);
+    if let Some((top, tall)) = e.scroll_bar() {
+        p = p
+            .begin_path()
+            .round_rect(rect(width - SCROLL_BAR + 2.0, RULER_HEIGHT + top + 2.0, SCROLL_BAR - 4.0, (tall - 4.0).max(4.0)), px(3.0))
+            .fill_color(theme.palette().text.with_alpha(0x50).to_hsla())
+            .fill();
+    }
+    p
+}
+
+fn ruler(mut p: Painter, rate: FrameRate, view: &layout::View, width: f32) -> Painter {
+    p = p.fill_color(RULER.to_hsla()).fill_rect(0.0, 0.0, width, RULER_HEIGHT);
+    let (step, parts) = layout::ruler_step(view.zoom, rate.frame());
+    for n in view.time(0.0).0.div_euclid(step.0)..=view.time(width).0.div_euclid(step.0) {
+        let time = Time(n * step.0);
+        for part in 0..parts {
+            let x = view.x(Time(time.0 + step.0 * part / parts)).round();
+            let (tall, color) = if part == 0 { (9.0, c::TEXT_DISABLED) } else { (4.0, c::FIELD_BORDER) };
+            p = p.fill_color(color.to_hsla()).fill_rect(x, RULER_HEIGHT - tall, 1.0, tall);
+        }
+        let second = Time(time.0.div_euclid(TICKS) * TICKS);
+        let frames = (step.0 < TICKS).then(|| rate.frame_at(time) - rate.frame_at(second));
+        p = write(p, &ruler_label(time, frames), (view.x(time) + 4.0, 2.0), 14.0, 10.0, 400, c::TEXT_DIM);
+    }
+    p
+}
+
+/// What was caught on, the pointer and the playhead, over the ruler and the tracks.
+fn lines(mut p: Painter, e: &VideoEditor, theme: ShareXTheme, accent: Rgba8) -> Painter {
+    let ((width, height), view) = (e.timeline.size, e.timeline.view);
+    let caught = e.timeline.caught.map(|time| (time, theme.palette().status_success, 1.0));
+    let hover = e.hover_time().map(|time| (time, accent.with_alpha(0x90), 1.0));
+    let playhead = (e.player.position(), accent, 1.5);
+    for (time, color, wide) in caught.into_iter().chain(hover).chain([playhead]) {
+        let x = view.x(time);
+        if (-1.0..=width).contains(&x) {
+            p = p.fill_color(color.to_hsla()).fill_rect(x - wide / 2.0, 0.0, wide, RULER_HEIGHT + height);
+        }
+    }
+    let x = view.x(playhead.0);
+    if !(-6.0..=width + 6.0).contains(&x) {
+        return p;
+    }
+    let top = RULER_HEIGHT - 15.0;
+    p.begin_path().move_to(x - 5.5, top).line_to(x + 5.5, top).line_to(x + 5.5, top + 8.0).line_to(x, top + 14.0).line_to(x - 5.5, top + 8.0).close_path().fill_color(accent.to_hsla()).fill()
+}
+
+/// How long the part is that a drag cuts off, over the part.
+fn cut_pill(p: Painter, (left, wide): (f32, f32), (top, tall): (f32, f32), (width, height): (f32, f32), line: &str) -> Painter {
+    let pill = measure_text(&font(11.0, 600), line).0 + 12.0;
+    let middle = (left.max(0.0) + (left + wide).min(width)) / 2.0;
+    let x = (middle - pill / 2.0).min(width - pill - 2.0).max(2.0);
+    let y = (top + (tall - CUT_LABEL_HEIGHT) / 2.0).min(RULER_HEIGHT + height - CUT_LABEL_HEIGHT - 2.0).max(RULER_HEIGHT + 2.0);
+    let p = p.begin_path().round_rect(rect(x, y, pill, CUT_LABEL_HEIGHT), px(5.0)).fill_color(CUT_LABEL.to_hsla()).fill();
+    write(p, line, (x + 6.0, y), CUT_LABEL_HEIGHT, 11.0, 600, c::WHITE)
+}
+
+/// A clip on its track. While a drag cuts some of it off, that is `gone` and the rest `kept`, which is all of it otherwise.
+struct ClipPainter<'a> {
+    e: &'a VideoEditor,
+    track: &'a Track,
+    clip: &'a Clip,
+    top: f32,
+    tall: f32,
+    place: (f32, f32),
+    kept: (f32, f32),
+    gone: Option<(f32, f32)>,
+    /// The width of the tracks.
+    width: f32,
+    theme: ShareXTheme,
+}
+
+impl ClipPainter<'_> {
+    fn paint(self, mut p: Painter) -> Painter {
+        let Self { e, track, clip, top, tall, place, kept, gone, width, theme } = self;
+        let palette = theme.palette();
+        let visual = track.kind == TrackKind::Visual;
+        let radius = px(3.0f32.min(place.1 / 2.0));
+        let whole = rect(place.0, top, place.1, tall);
+        p = p.begin_path().round_rect(whole, radius).fill_color(clip_color(clip_kind(e.project(), track, clip)).to_hsla()).fill();
+        // What lies outside the window costs nothing.
+        let shown = (place.0.max(0.0), (place.0 + place.1).min(width));
+        p = p.save().begin_path().rect(rect(shown.0, top, (shown.1 - shown.0).max(0.0), tall)).clip();
+        let (inner, inner_tall) = (top + NAME_HEIGHT, tall - NAME_HEIGHT - 2.0);
+        if let Some(media) = e.project().media_of(clip) {
+            if let Some(strip) = e.strips.get(&media.path).filter(|_| visual) {
+                p = self.pictures(p, strip, (inner, inner_tall), shown);
+            }
+            if let Some(levels) = e.levels.get(&media.path).filter(|_| media.has_audio && !clip.sound.muted) {
+                // Over the pictures only the lower part.
+                let height = if visual { inner_tall * 0.45 } else { inner_tall };
+                let color = palette.text.with_alpha(if visual { 0xB0 } else { 0xD0 });
+                p = self.levels(p, levels, (inner + inner_tall, height), shown, color);
+            }
+        }
+        // How a clip comes and goes: a wedge as long as it takes.
+        for (length, coming) in [(clip.entry.map(|t| t.length), true), (clip.exit.map(|t| t.length), false)] {
+            let Some(length) = length else { continue };
+            let wedge = (length.min(clip.length).seconds() * e.timeline.view.zoom) as f32;
+            let (edge, inner) = if coming { (place.0, place.0 + wedge) } else { (place.0 + place.1, place.0 + place.1 - wedge) };
+            p = p.begin_path().move_to(edge, top).line_to(inner, top).line_to(edge, top + tall).close_path().fill_color(DIM.to_hsla()).fill();
+        }
+        if let Some(gone) = gone {
+            p = p.fill_color(CUT.to_hsla()).fill_rect(gone.0, top, gone.1, tall);
+        }
+        if kept.1 > 26.0 {
+            let speed = clip.source().map(|s| s.speed).filter(|s| *s != 1.0).map(|s| format!("{s}×  ")).unwrap_or_default();
+            // The name stays in sight while its clip runs out on the left.
+            p = write(p, &format!("{speed}{}", e.clip_name(clip)), (kept.0.max(0.0) + 7.0, top), NAME_HEIGHT, 11.0, 400, Rgba8::argb(0xE8FFFFFF));
+        }
+        p = p.restore();
+        if track.hidden || track.locked || (!visual && (track.muted || clip.sound.muted)) {
+            p = p.begin_path().round_rect(whole, radius).fill_color(DIM.to_hsla()).fill();
+        }
+        if e.selection.contains(&clip.id) {
+            let accent = palette.accent_icon.to_hsla();
+            let frame = rect(kept.0 + 0.75, top + 0.75, (kept.1 - 1.5).max(0.5), tall - 1.5);
+            p = p.begin_path().round_rect(frame, radius).stroke_color(accent).line_width(px(1.5)).stroke();
+            // Grips where the clip can be trimmed.
+            if !track.locked && kept.1 > 24.0 {
+                for x in [kept.0 + 3.5, kept.0 + kept.1 - 5.5] {
+                    p = p.begin_path().round_rect(rect(x, top + tall / 2.0 - 8.0, 2.0, 16.0), px(1.0)).fill_color(accent).fill();
+                }
+            }
+        }
+        p
+    }
+
+    /// The clip's pictures side by side, each the one of the time under its middle.
+    fn pictures(&self, mut p: Painter, strip: &Strip, (top, tall): (f32, f32), shown: (f32, f32)) -> Painter {
+        let Some((_, aspect)) = strip.at(Time::ZERO) else { return p };
+        let (left, clip) = (self.place.0, self.clip);
+        let width = (tall * aspect).max(8.0);
+        let first = ((shown.0 - left) / width).floor().max(0.0) as i64;
+        let last = ((shown.1 - left) / width).ceil() as i64;
+        for n in first..last {
+            let time = clip.start + Time::from_seconds(f64::from((n as f32 + 0.5) * width) / self.e.timeline.view.zoom);
+            if let Some((picture, _)) = strip.at(clip.source_time(time.min(clip.end()))) {
+                p = p.draw_image_src(picture, rect(left + n as f32 * width, top, width, tall));
+            }
+        }
+        p
+    }
+
+    /// The clip's sound as bars, 2 pixels wide.
+    fn levels(&self, mut p: Painter, levels: &[u8], (bottom, height): (f32, f32), shown: (f32, f32), color: Rgba8) -> Painter {
+        const BAR: f32 = 2.0;
+        let (left, clip, zoom) = (self.place.0, self.clip, self.e.timeline.view.zoom);
+        let first = ((shown.0 - left) / BAR).floor().max(0.0) as i64;
+        let last = ((shown.1 - left).max(0.0) / BAR).ceil() as i64;
+        let level_at = |bar: i64| {
+            let time = clip.start + Time::from_seconds(bar as f64 * f64::from(BAR) / zoom);
+            (clip.source_time(time).seconds() * LEVELS as f64).max(0.0) as usize
+        };
+        p = p.begin_path();
+        for bar in first..last {
+            let from = level_at(bar);
+            let to = level_at(bar + 1).max(from + 1).min(levels.len());
+            let Some(peak) = levels.get(from..to).and_then(|l| l.iter().max()) else { continue };
+            // Loudness as it is heard: quiet sound still shows.
+            let tall = ((f32::from(*peak) / 255.0).powf(0.6) * clip.sound.volume.min(1.5) as f32 * height).clamp(1.0, height.max(1.0));
+            p = p.rect(rect(left + bar as f32 * BAR, bottom - tall, BAR - 0.5, tall));
+        }
+        p.fill_color(color.to_hsla()).fill()
+    }
+}
+
+/// The whole project in one line, with the part the timeline shows.
+fn overview(h: Handle) -> View {
+    let surface = view().test_id("overview").flex_1().min_w(px(0.0)).child(
+        canvas(move || {
+            h.see(|e| {
+                e.settle_timeline();
+                draw_overview(e, h.t)
+            })
+        })
+        .absolute()
+        .inset(px(0.0))
+        .pointer_events(PointerEvents::None),
+    );
+    let surface = dragging(surface, move |at, _| h.run(|e| e.overview_down(at.0)), move |at| h.run(|e| e.overview_drag(at.0)), move || h.run(VideoEditor::timeline_up));
+    view()
+        .flex_row()
+        .flex_shrink_0()
+        .h(px(OVERVIEW_HEIGHT))
+        .pl(px(HEADER_WIDTH))
+        .bg(RULER.to_hsla())
+        .border_t_1()
+        .border_color(c::GUTTER.to_hsla())
+        .child(surface)
+}
+
+fn draw_overview(e: &VideoEditor, theme: ShareXTheme) -> Painter {
+    let (project, width, height) = (e.project(), e.timeline.size.0, OVERVIEW_HEIGHT - 1.0);
+    let seconds = overview_seconds(project);
+    let x = |time: Time| (time.seconds() / seconds * f64::from(width)) as f32;
+    let line = (height - 6.0) / project.tracks.len().max(1) as f32;
+    let mut p = Painter::new();
+    for (n, track) in project.tracks.iter().enumerate() {
+        for clip in &track.clips {
+            let (from, to) = (x(clip.start), x(clip.end()));
+            p = p.fill_color(clip_color(clip_kind(project, track, clip)).to_hsla()).fill_rect(from, 3.0 + n as f32 * line, (to - from - 0.5).max(1.0), (line - 1.0).max(1.0));
+        }
+    }
+    let palette = theme.palette();
+    p = p.fill_color(palette.accent_icon.to_hsla()).fill_rect(x(e.player.position()) - 0.5, 0.0, 1.0, height);
+    let (left, wide) = e.overview_window();
+    let frame = rect(left + 0.5, 1.5, wide.max(10.0) - 1.0, height - 3.0);
+    p.begin_path().round_rect(frame, px(3.0)).fill_color(palette.text.with_alpha(0x18).to_hsla()).fill().stroke_color(palette.text.with_alpha(0x70).to_hsla()).line_width(px(1.0)).stroke()
+}
+
+/// How much time the overview shows: a little more than there is.
+pub(crate) fn overview_seconds(project: &Project) -> f64 {
+    (project.duration().seconds() * 1.05).max(1.0)
+}
+
+impl VideoEditor {
+    /// What a clip is called: its text or shape, or its file.
+    pub(crate) fn clip_name(&self, clip: &Clip) -> String {
+        crate::properties::content_label(&clip.content)
+            .map(|(name, _)| name)
+            .or_else(|| self.project().media_of(clip).map(|m| m.name()))
+            .unwrap_or_else(|| tr(mn::DestinationRoutesWindow_KindFile).to_owned())
+    }
+
+    pub(crate) fn only_selected(&self) -> Option<Id> {
+        if let [id] = self.selection[..] { Some(id) } else { None }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cut_says_how_long_it_is() {
+        let label = |seconds| cut_label(Time::from_seconds(seconds));
+        assert_eq!([label(1.0 / 30.0), label(0.5), label(1.6), label(59.0), label(65.2)], ["0.03s", "0.50s", "1.6s", "59.0s", "01:05.20"]);
+    }
+
+    #[test]
+    fn a_cut_splits_the_place_of_its_clip() {
+        assert_eq!(split_place((100.0, 200.0), Edge::Start, 50.0), ((150.0, 150.0), (100.0, 50.0)));
+        assert_eq!(split_place((100.0, 200.0), Edge::End, 50.0), ((100.0, 150.0), (250.0, 50.0)));
+        // Something of the clip always stays.
+        assert_eq!(split_place((100.0, 200.0), Edge::Start, 200.0), ((298.0, 2.0), (100.0, 198.0)));
+    }
+
+    #[test]
+    fn the_ruler_counts_frames_when_it_is_fine() {
+        assert_eq!(ruler_label(Time::from_seconds(65.0), None), "01:05");
+        assert_eq!(ruler_label(Time::from_seconds(1.5), Some(15)), "00:01:15");
+    }
 }

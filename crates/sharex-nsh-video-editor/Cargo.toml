@@ -6,19 +6,19 @@ license.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+async-channel = "2"
 image.workspace = true
 log.workspace = true
 nsh-base.workspace = true
 nsh-core.workspace = true
-serde.workspace = true
-serde_json.workspace = true
+sharex-ffmpeg.workspace = true
 sharex-icons.workspace = true
 sharex-l10n.workspace = true
-sharex-media.workspace = true
 sharex-nsh-ui.workspace = true
 sharex-theme.workspace = true
-uuid.workspace = true
+sharex-video-editor.workspace = true
 
 [dev-dependencies]
 nsh-engine.workspace = true
 nsh-testing.workspace = true
+sharex-test-support.workspace = true

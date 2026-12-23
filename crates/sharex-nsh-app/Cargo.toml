@@ -33,6 +33,7 @@ sharex-nsh-editor.workspace = true
 sharex-nsh-history.workspace = true
 sharex-nsh-photo-editor.workspace = true
 sharex-nsh-video-editor.workspace = true
+sharex-nsh-video-trimmer.workspace = true
 sharex-nsh-region.workspace = true
 sharex-nsh-ui.workspace = true
 sharex-ocr.workspace = true
@@ -41,6 +42,7 @@ sharex-session.workspace = true
 sharex-theme.workspace = true
 sharex-tools.workspace = true
 sharex-uploaders.workspace = true
+sharex-video-editor.workspace = true
 
 [dev-dependencies]
 nsh-engine.workspace = true

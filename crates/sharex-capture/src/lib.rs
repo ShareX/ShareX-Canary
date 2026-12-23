@@ -999,6 +999,11 @@ pub fn cursor_position() -> Option<(i32, i32)> {
     sys::cursor_position()
 }
 
+/// [`cursor_position`] and the mouse buttons that are down (1 left, 2 right, 4 middle), from one look.
+pub fn pointer_state() -> Option<((i32, i32), u8)> {
+    sys::pointer_state()
+}
+
 /// Moves the pointer to a desktop pixel, where the platform allows it (Region Capture's arrow keys).
 pub fn set_cursor_position(x: i32, y: i32) -> bool {
     #[cfg(target_os = "windows")]

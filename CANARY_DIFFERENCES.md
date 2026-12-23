@@ -11,7 +11,7 @@
 | **Role** | Bleeding-edge testbed for trying new architecture and UX ideas | GPUI release line |
 | **Primary Branch & Version** | `develop`, `v0.5.1` | `rust`, `v0.4.1` |
 | **UI Engine** | Native Shell (`ShareX/nsh`), pure-Rust (no JS VM), GTK4/native controls + WGSL shaders | `gpui-kit` `1.0.0` + `gpui-fast` custom-drawn UI |
-| **UI Crates** | 7 `sharex-nsh-*` crates (GPUI crates removed in PR #2033; `sharex-nsh-video-editor` added) | 7 GPUI crates (`sharex-ui`, `sharex-region`, `sharex-editor`, `sharex-history-ui`, `sharex-photo-editor-ui`, `sharex-app`, `sharex-panic`) |
+| **UI Crates** | 8 `sharex-nsh-*` crates (GPUI crates removed in PR #2033; `sharex-nsh-video-trimmer` and `sharex-nsh-video-editor` added) | 8 GPUI crates (`sharex-ui`, `sharex-region`, `sharex-editor`, `sharex-history-ui`, `sharex-photo-editor-ui`, `sharex-video-editor-ui`, `sharex-app`, `sharex-panic`) |
 | **App Identity & Icon** | Dedicated ShareX Rust NSH icon (PR #2035), `sharex-canary` data dir, and side-by-side `ShareX Canary` Windows installer (`AppId`, folder, shortcuts, and mutex) | Standard ShareX GPUI icon, data dir, and `ShareX` Windows installer |
 | **Update Experience** | Chrome-style automatic background checks (15 s after startup + every 5 hours), silent A/B staging, top-right header & tray `Restart to update` pill, inline About panel, and GPU restart FX | Shares `sharex-updater` slots and manifests underneath while prompting Yes/No before downloading |
 | **History Workspace** | Unified workspace combining Main, History, and Image History with SQLite WAL paging (PR #2037, shipped) | Separate Main, History, and Image History windows |
@@ -49,7 +49,10 @@
 - **High-Performance GPU Image Editor (`SCIP001`)** (`crates/sharex-nsh-editor/`, `crates/sharex-imaging/`, `docs/proposals/SCIP001-high-performance-nsh-image-editor.md`):
   - *What changed:* Replaced the zoom-scaled monolithic canvas with a viewport-locked `nsh-gpu` (`wgpu`) renderer (`camera.rs`, `gpu_state.rs`, `gpu_viewport.rs`) using 4096 px base tiling, direct premultiplied `below`/`active`/`above` layer textures, WGSL live effects and panel previews, a synchronous `overlay_ver` live vector overlay (`viewport_overlay.rs`) that fixes Freehand visibility during drag, and off-UI-thread Copy/Save/Open with fast no-filter PNG export (`sharex-imaging::save_image_fast`).
   - *How it feels:* Smooth pan, zoom, and live Freehand strokes at high DPI without blocking the UI thread on 4K/8K exports or spiking memory at high zoom.
-- **Pure-Rust Multi-Clip Video Editor** (`crates/sharex-nsh-video-editor/`, wired into `Tools -> Video trimmer`):
+- **Video Editor on Native Shell** (`crates/sharex-nsh-video-editor/`, `Tools -> Video editor`):
+  - *What changed:* Brings over ShareX-GPUI's Video editor. The engine crates (`sharex-video-editor`, `sharex-ffmpeg`, `sharex-media`) are shared code, and the window is rebuilt with NSH: it has the system's title bar and menus where ShareX-GPUI draws its own. The packages carry FFmpeg's libraries on Windows and Linux; on macOS the editor needs an FFmpeg of the same version on the computer. Zooms at clicks need a recording made on Windows, macOS or X11, as Wayland tells no app where the pointer is.
+  - *How it feels:* Tracks, transitions, text, zooms, sound and export work as in `ShareX-GPUI`. The simpler Video trimmer below stays for quick cuts.
+- **Multi-Clip Video Trimmer** (`crates/sharex-nsh-video-trimmer/`, wired into `Tools -> Video trimmer`):
   - *What changed:* Replaced the single-range Video Trimmer dialog with a full pure-Rust timeline video editor supporting multi-clip open/drop/add, split/join/trim/reorder, frame stepping, keyboard shortcuts, undo/redo, PNG frame export, quality-selectable FFmpeg export, and full 29-language localization.
   - *How it feels:* Quick clip cutting, joining, and frame extraction right inside Canary without leaving ShareX.
 - **Floating Overlay Screen Recording & Capture/UI Polish** (`crates/sharex-nsh-app/`, `crates/sharex-capture/`, `crates/sharex-record/`):

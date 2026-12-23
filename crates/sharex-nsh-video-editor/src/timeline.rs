@@ -1,809 +1,406 @@
-//! Multi-clip timeline state, undo/redo gesture grouping, and filmstrip track layout
-//! ported from `omacom/omacut` (`src/timeline.{h,cpp}` and `src/EditBar.qml`).
-//!
-//! Sequence times (`t`) are seconds along the edited playback order.
-//! Clip `in_sec` and `out_sec` are seconds within their source video.
-//! Track times are seconds along the laid-out filmstrip map where cut-out
-//! footage stays visible (dimmed) under its own stretch so dragging handles
-//! back restores cut footage.
+//! What the pointer does on the timeline. Places are counted from the tracks' corner under the ruler, so the ruler is
+//! above 0.
 
-use crate::edit::{self, Clip, CONTINUE_TOLERANCE, MINIMUM_CLIP};
+use crate::timeline_view::overview_seconds;
+use sharex_video_editor::edit::Edge;
+use sharex_video_editor::model::{Clip, Content, Id, MediaKind, Project, Track, TrackKind};
+use sharex_video_editor::time::Time;
 
-/// A clip with its sequence-time range attached.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PositionedClip {
-    pub source: usize,
-    pub in_sec: f64,
-    pub out_sec: f64,
-    pub start: f64,
-    pub end: f64,
+use crate::editor::{VideoEditor, place_media};
+use crate::layout::{self, Hit, View};
+
+pub(crate) type Place = (f32, f32);
+/// How wide the scroll bar's place at the tracks' right end is.
+pub(crate) const SCROLL_BAR: f32 = 10.0;
+
+#[derive(Clone, Copy, Debug)]
+enum Drag {
+    Playhead,
+    /// A clip, held this far from its start.
+    Clip { clip: Id, hold: Time, from: Place, moving: bool },
+    /// An end of a clip, to go to `to`. What that cuts off stays on its track until the drag ends, `cut` long.
+    Edge { clip: Id, edge: Edge, from: Place, moving: bool, to: Time, cut: Time },
+    /// The window on the overview, held this far from its left end.
+    Overview { hold: f32 },
+    /// The scroll bar, held this far from its top.
+    Scroll { hold: f32 },
 }
 
-/// Ordered clips with single-step gesture undo/redo and export tracking.
-#[derive(Clone, Debug, Default)]
-pub struct Timeline {
-    source_durations: Vec<f64>,
-    clips: Vec<Clip>,
-    exported: Vec<Clip>,
-    undo: Vec<Vec<Clip>>,
-    redo: Vec<Vec<Clip>>,
-    gesture: bool,
-    gesture_recorded: bool,
+/// The pointer over the tracks or the ruler, with nothing pressed.
+#[derive(Clone, Copy, Debug)]
+struct Hover {
+    /// Its distance from the tracks' left end.
+    x: f32,
+    /// Whether the stage shows the picture there: not when it moved while the project played.
+    picture: bool,
+}
+
+pub(crate) struct Timeline {
+    pub view: View,
+    pub snapping: bool,
+    /// The size of the tracks as last laid out, without the ruler.
+    pub size: (f32, f32),
+    /// Shows all of the project as soon as the width is known.
+    pub fit_next: bool,
+    drag: Option<Drag>,
+    hover: Option<Hover>,
+    /// Where the pointer was last seen: the system also reports a pointer that hasn't moved.
+    pointer: Option<Place>,
+    /// The time a dragged edge caught on.
+    pub caught: Option<Time>,
+}
+
+impl Default for Timeline {
+    fn default() -> Self {
+        Self { view: View::default(), snapping: true, size: (0.0, 0.0), fit_next: true, drag: None, hover: None, pointer: None, caught: None }
+    }
+}
+
+/// What a clip is, for its colour and icon.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ClipKind {
+    Media(MediaKind),
+    /// Text and shapes.
+    Drawn,
+    /// Regions and zooms.
+    Effect,
+}
+
+pub(crate) fn clip_kind(project: &Project, track: &Track, clip: &Clip) -> ClipKind {
+    match &clip.content {
+        // Sound taken from a video looks like sound.
+        _ if track.kind == TrackKind::Sound => ClipKind::Media(MediaKind::Audio),
+        Content::Media(_) => ClipKind::Media(project.media_of(clip).map_or(MediaKind::Video, |m| m.kind)),
+        Content::Text(_) | Content::Shape(_) => ClipKind::Drawn,
+        Content::Region(_) | Content::Zoom(_) => ClipKind::Effect,
+    }
 }
 
 impl Timeline {
-    pub fn new() -> Self {
-        Self::default()
+    /// Forgets the pointer.
+    pub fn let_go(&mut self) {
+        (self.drag, self.hover, self.pointer, self.caught) = (None, None, None, None);
     }
+}
 
-    pub fn clips(&self) -> &[Clip] {
-        &self.clips
-    }
-
-    pub fn clip_list(&self) -> Vec<PositionedClip> {
-        let mut result = Vec::with_capacity(self.clips.len());
-        let mut start = 0.0;
-        for clip in &self.clips {
-            let end = start + clip.length();
-            result.push(PositionedClip {
-                source: clip.source,
-                in_sec: clip.in_sec,
-                out_sec: clip.out_sec,
-                start,
-                end,
-            });
-            start = end;
+impl VideoEditor {
+    /// Fits the view to what there is and to its place. Call before drawing.
+    pub fn settle_timeline(&mut self) {
+        let (width, height) = self.timeline.size;
+        let duration = self.project().duration();
+        if self.timeline.fit_next && width > 0.0 && duration > Time::ZERO {
+            self.timeline.fit_next = false;
+            self.timeline.view.fit(duration, width);
         }
-        result
+        if self.player.is_playing() && self.timeline.drag.is_none() {
+            self.timeline.view.follow(self.player.position(), width);
+        }
+        let content = layout::content_height(self.project());
+        self.timeline.view.clamp(duration, (width, height), content);
     }
 
-    pub fn source_durations(&self) -> &[f64] {
-        &self.source_durations
+    /// The tracks' scroll bar, its top and height, when they don't all fit.
+    pub fn scroll_bar(&self) -> Option<(f32, f32)> {
+        let (content, height) = (layout::content_height(self.project()), self.timeline.size.1);
+        let most = content - height;
+        (most > 0.5 && height > 0.0).then(|| {
+            let bar = (height * height / content).max(24.0).min(height);
+            (self.timeline.view.scroll_y / most * (height - bar), bar)
+        })
     }
 
-    pub fn source_duration(&self, source: usize) -> f64 {
-        self.source_durations.get(source).copied().unwrap_or(0.0)
+    /// The pointer is pressed on the tracks or the ruler. `toggle` adds to the selection, or takes away.
+    pub fn timeline_down(&mut self, at: Place, toggle: bool) {
+        self.timeline.hover = None;
+        let (x, y) = at;
+        if y < 0.0 {
+            self.timeline.drag = Some(Drag::Playhead);
+            return self.timeline_drag(at);
+        }
+        if x >= self.timeline.size.0 - SCROLL_BAR
+            && let Some((top, height)) = self.scroll_bar()
+        {
+            // A press beside the bar brings its middle there.
+            let hold = if (top..top + height).contains(&y) { y - top } else { height / 2.0 };
+            self.timeline.drag = Some(Drag::Scroll { hold });
+            return self.timeline_drag(at);
+        }
+        match layout::hit(self.project(), &self.timeline.view, x, y) {
+            Hit::Clip { clip, edge } => {
+                if toggle {
+                    let mut clips = self.selection.clone();
+                    match clips.iter().position(|&c| c == clip) {
+                        Some(i) => drop(clips.remove(i)),
+                        None => clips.push(clip),
+                    }
+                    // Only the selection changes.
+                    return self.select(clips);
+                }
+                if !self.selection.contains(&clip) {
+                    self.select(vec![clip]);
+                }
+                if !self.project().is_editable(clip) {
+                    // A locked clip can't be dragged, so the press is for the playhead.
+                    self.timeline.drag = Some(Drag::Playhead);
+                    return self.timeline_drag(at);
+                }
+                let start = self.project().clip(clip).map_or(Time::ZERO, |c| c.start);
+                let hold = self.timeline.view.time(x) - start;
+                self.timeline.drag = Some(match edge {
+                    Some(edge) => Drag::Edge { clip, edge, from: at, moving: false, to: Time::ZERO, cut: Time::ZERO },
+                    None => Drag::Clip { clip, hold, from: at, moving: false },
+                });
+            }
+            _ => {
+                if !toggle {
+                    self.select(Vec::new());
+                }
+                self.timeline.drag = Some(Drag::Playhead);
+                self.timeline_drag(at);
+            }
+        }
     }
 
-    pub fn duration(&self) -> f64 {
-        edit::duration(&self.clips)
+    pub fn is_dragging_timeline(&self) -> bool {
+        self.timeline.drag.is_some()
     }
 
-    pub fn can_undo(&self) -> bool {
-        !self.undo.is_empty()
+    /// The pointer moved with the button held.
+    pub fn timeline_drag(&mut self, at: Place) {
+        let (x, y) = at;
+        let view = self.timeline.view;
+        let snapping = self.timeline.snapping;
+        let playhead = self.player.position();
+        // A press that moves a little is a click.
+        let still = |from: Place| (x - from.0).abs().max((y - from.1).abs()) < 4.0;
+        match self.timeline.drag {
+            Some(Drag::Playhead) => self.playhead_to(x),
+            Some(Drag::Edge { clip, edge, from, moving, .. }) => {
+                if !moving && still(from) {
+                    return;
+                }
+                let time = view.time(x);
+                // Every move starts over from the project before the drag, so it can go back and forth.
+                let before = self.history.before_open("trim").clone();
+                let caught = if snapping { layout::snap(&before, &view, playhead, &[clip], &[time]) } else { None };
+                self.timeline.caught = caught.map(|(_, to)| to);
+                let to = caught.map_or(time, |(_, to)| to);
+                let mut after = (*before).clone();
+                after.trim(clip, edge, to);
+                let length = |p: &Project| p.clip(clip).map_or(Time::ZERO, |c| c.length);
+                let cut = (length(&before) - length(&after)).max(Time::ZERO);
+                self.timeline.drag = Some(Drag::Edge { clip, edge, from, moving: true, to, cut });
+                // On a packed track the clips would close up under the pointer, so a cut is only shown until the drag ends.
+                self.edit_open("trim", |p| *p = if cut > Time::ZERO { (*before).clone() } else { after });
+            }
+            Some(Drag::Clip { clip, hold, from, moving }) => {
+                if !moving && still(from) {
+                    return;
+                }
+                self.timeline.drag = Some(Drag::Clip { clip, hold, from, moving: true });
+                self.move_dragged(clip, view.time(x) - hold, x, y);
+            }
+            Some(Drag::Scroll { hold }) => {
+                let height = self.timeline.size.1;
+                if let Some((_, bar)) = self.scroll_bar() {
+                    let most = layout::content_height(self.project()) - height;
+                    self.timeline.view.scroll_y = (y - hold) / (height - bar).max(1.0) * most;
+                    self.settle_timeline();
+                }
+            }
+            Some(Drag::Overview { hold }) => {
+                let part = f64::from((x - hold) / self.timeline.size.0.max(1.0));
+                self.timeline.view.scroll = part * overview_seconds(self.project()) * view.zoom;
+            }
+            None => {}
+        }
     }
 
-    pub fn can_redo(&self) -> bool {
-        !self.redo.is_empty()
+    /// The time a click at a place on the tracks is for. It catches on cuts, as cuts catch on the playhead.
+    fn time_at(&self, x: f32) -> Time {
+        let view = self.timeline.view;
+        let time = view.time(x).max(Time::ZERO);
+        let caught = if self.timeline.snapping { layout::snap(self.project(), &view, Time::ZERO, &[], &[time]) } else { None };
+        self.project().canvas.rate.snap(caught.map_or(time, |(_, to)| to))
     }
 
-    /// True when the edit has been cut, added to, or reordered, and not exported as it stands.
-    pub fn unexported(&self) -> bool {
-        let first_dur = self.source_duration(0);
-        !self.clips.is_empty()
-            && !edit::untouched(&self.clips, first_dur)
-            && edit::merged(&self.clips) != self.exported
+    fn playhead_to(&mut self, x: f32) {
+        let time = self.time_at(x);
+        self.seek(time);
     }
 
-    /// Freshly loaded video: one clip spanning all of it, no history.
-    pub fn reset(&mut self, duration: f64) {
-        let duration = duration.max(0.0);
-        self.source_durations = vec![duration];
-        self.clips = if duration > 0.0 {
-            vec![Clip::new(0, 0.0, duration)]
+    /// The pointer moved over the tracks or the ruler with nothing pressed.
+    pub fn timeline_hover(&mut self, at: Place) {
+        if self.timeline.pointer.replace(at) == Some(at) {
+            return;
+        }
+        let free = !self.is_blocked();
+        self.timeline.hover = free.then(|| Hover { x: at.0, picture: !self.player.is_playing() });
+        self.player.peek(self.peeked());
+    }
+
+    /// Shows the playhead's picture again, until the pointer moves over the timeline.
+    pub fn end_hover(&mut self) {
+        if self.timeline.hover.take().is_some() {
+            self.player.peek(None);
+        }
+    }
+
+    pub fn pointer_left_timeline(&mut self) {
+        self.timeline.pointer = None;
+        self.end_hover();
+    }
+
+    /// The time under the pointer, while there is something of the project there.
+    pub fn hover_time(&self) -> Option<Time> {
+        let time = self.time_at(self.timeline.hover?.x);
+        (!self.project().is_empty() && time <= self.project().duration()).then_some(time)
+    }
+
+    /// The time under the pointer when the stage shows its picture instead of the playhead's.
+    pub fn peeked(&self) -> Option<Time> {
+        self.timeline.hover.filter(|h| h.picture)?;
+        self.hover_time().filter(|_| !self.player.is_playing())
+    }
+
+    /// Whether the pointer is on, or drags, the end of a clip.
+    pub fn is_on_edge(&self, (x, y): Place) -> bool {
+        match self.timeline.drag {
+            Some(drag) => matches!(drag, Drag::Edge { .. }),
+            None => y >= 0.0 && matches!(layout::hit(self.project(), &self.timeline.view, x, y), Hit::Clip { edge: Some(_), .. }),
+        }
+    }
+
+    /// How much the drag going on cuts off `clip`, and at which end.
+    pub fn cut_of(&self, clip: Id) -> Option<(Edge, Time)> {
+        match self.timeline.drag {
+            Some(Drag::Edge { clip: dragged, edge, cut, .. }) if dragged == clip && cut > Time::ZERO => Some((edge, cut)),
+            _ => None,
+        }
+    }
+
+    fn move_dragged(&mut self, clip: Id, start: Time, x: f32, y: f32) {
+        let (view, snapping, playhead) = (self.timeline.view, self.timeline.snapping, self.player.position());
+        let before = self.history.before_open("move").clone();
+        let Some(moving) = before.clip(clip).cloned() else { return };
+        let kind = before.find(clip).map(|(t, _)| before.tracks[t].kind);
+        let track = match layout::hit(&before, &view, x, y) {
+            Hit::Track(t) => Some(before.tracks[t].id),
+            Hit::Clip { clip, .. } => before.find(clip).map(|(t, _)| before.tracks[t].id),
+            Hit::Above | Hit::Below => None,
+        };
+        // Among the clips of a packed track there is nothing to catch on: they make room.
+        let packed = track.and_then(|t| before.track(t)).is_some_and(|t| t.packed);
+        let caught = if snapping && !packed { layout::snap(&before, &view, playhead, &[clip], &[start, start + moving.length]) } else { None };
+        self.timeline.caught = caught.map(|(_, to)| to);
+        let start = caught.map_or(start, |(by, _)| start + by);
+        self.edit_open("move", |p| {
+            *p = (*before).clone();
+            let target = track.unwrap_or_else(|| p.add_track(kind.unwrap_or(TrackKind::Visual)));
+            p.move_clip(clip, target, start);
+        });
+        // A clip above or below the tracks makes one, whose head has to show.
+        self.rebuild |= self.project().tracks.len() != before.tracks.len();
+    }
+
+    pub fn timeline_up(&mut self) {
+        let Some(drag) = self.timeline.drag.take() else { return };
+        self.timeline.caught = None;
+        if matches!(drag, Drag::Playhead | Drag::Overview { .. } | Drag::Scroll { .. }) {
+            // The project is as it was, and so are the panels.
+            return self.history.close();
+        }
+        // A click on a clip moves the playhead there, and on one of several selected clips selects it alone.
+        if let Drag::Clip { clip, from, moving: false, .. } | Drag::Edge { clip, from, moving: false, .. } = drag {
+            self.select(vec![clip]);
+            self.playhead_to(from.0);
+        }
+        if let Drag::Edge { clip, edge, to, cut, .. } = drag
+            && cut > Time::ZERO
+        {
+            self.edit_open("trim", |p| p.trim(clip, edge, to));
+        }
+        self.finish_edit();
+    }
+
+    /// The wheel, in notches. `heads` when it is over the tracks' heads, where it goes through the tracks.
+    pub fn timeline_wheel(&mut self, x: f32, heads: bool, (dx, dy): (f64, f64), command: bool, shift: bool) {
+        let on_bar = x >= self.timeline.size.0 - SCROLL_BAR && self.scroll_bar().is_some();
+        if command {
+            self.timeline.view.zoom_at(1.25f64.powf(dy), if heads { 0.0 } else { x.max(0.0) });
+        } else if shift || heads || on_bar {
+            // Some systems turn the wheel sideways while Shift is held.
+            self.timeline.view.scroll_y -= (if dy == 0.0 { dx } else { dy }) as f32 * 60.0;
         } else {
-            Vec::new()
-        };
-        self.exported.clear();
-        self.undo.clear();
-        self.redo.clear();
-        self.gesture = false;
-        self.gesture_recorded = false;
-    }
-
-    /// Restores an edit as if just opened, with no history.
-    pub fn restore(&mut self, source_durations: Vec<f64>, clips: Vec<Clip>) {
-        self.source_durations = source_durations;
-        self.clips = clips;
-        self.exported.clear();
-        self.undo.clear();
-        self.redo.clear();
-        self.gesture = false;
-        self.gesture_recorded = false;
-    }
-
-    /// Adds a video of `duration` seconds as a clip after the clip under `t`
-    /// (at index 0 when empty) as an undoable edit. Returns its source index.
-    pub fn add_source(&mut self, duration: f64, t: f64) -> usize {
-        let dur = duration.max(0.0);
-        self.source_durations.push(dur);
-        let source = self.source_durations.len() - 1;
-        let insert_at = match self.clip_at(t) {
-            Some(i) => i + 1,
-            None => 0,
-        };
-        let mut next = self.clips.clone();
-        next.insert(insert_at, Clip::new(source, 0.0, dur));
-        self.apply(next);
-        source
-    }
-
-    /// Marks the given clips as exported (normalized via [`edit::merged`]).
-    pub fn mark_exported(&mut self, clips: &[Clip]) {
-        self.exported = edit::merged(clips);
-    }
-
-    fn apply(&mut self, next: Vec<Clip>) {
-        if next == self.clips || next.is_empty() {
-            return;
+            self.timeline.view.scroll -= (dx + dy) * 90.0;
         }
-        if !self.gesture || !self.gesture_recorded {
-            self.undo.push(self.clips.clone());
-            self.redo.clear();
-            self.gesture_recorded = self.gesture;
-        }
-        self.clips = next;
+        self.settle_timeline();
     }
 
-    /// The clip index under sequence time `t`; the end of the sequence belongs to the last clip.
-    pub fn clip_at(&self, t: f64) -> Option<usize> {
-        if self.clips.is_empty() {
-            return None;
+    /// The press that opens the clips' menu. Whether it was on a clip.
+    pub fn select_for_menu(&mut self, (x, y): Place) -> bool {
+        // What the menu does, it does at the playhead.
+        self.end_hover();
+        let Hit::Clip { clip, .. } = layout::hit(self.project(), &self.timeline.view, x, y) else { return false };
+        if !self.selection.contains(&clip) {
+            self.select(vec![clip]);
         }
-        let mut end = 0.0;
-        for (i, clip) in self.clips.iter().enumerate() {
-            end += clip.length();
-            if t < end {
-                return Some(i);
+        true
+    }
+
+    /// A media file from the shelf let go over the tracks.
+    pub fn drop_media(&mut self, media: Id, (x, y): Place) {
+        let view = self.timeline.view;
+        let time = view.time(x).max(Time::ZERO);
+        let placed = self.edit(|p| {
+            let item = p.media_item(media).cloned()?;
+            p.adopt_canvas(&item);
+            let kind = if item.is_visual() { TrackKind::Visual } else { TrackKind::Sound };
+            let track = match layout::hit(p, &view, x, y) {
+                Hit::Track(t) => Some(p.tracks[t].id),
+                Hit::Clip { clip, .. } => p.find(clip).map(|(t, _)| p.tracks[t].id),
+                Hit::Above | Hit::Below => None,
+            };
+            // On a track of the other kind, or none, it gets a new one; the first picture goes on the main track.
+            let good = |t: &Id| p.track(*t).is_some_and(|t| t.kind == kind && !t.locked);
+            let empty = |t: &Id| p.track(*t).is_some_and(|t| t.clips.is_empty());
+            let track = track.filter(good).or_else(|| p.main_track().filter(|t| empty(t) && good(t)));
+            let track = track.unwrap_or_else(|| p.add_track(kind));
+            place_media(p, media, Some((track, time)))
+        });
+        self.select(placed.into_iter().collect());
+    }
+
+    /// Changes a track, such as hiding or locking it.
+    pub fn change_track(&mut self, id: Id, set: impl FnOnce(&mut Track)) {
+        self.edit(|p| {
+            if let Some(t) = p.tracks.iter_mut().find(|t| t.id == id) {
+                set(t);
             }
-        }
-        Some(self.clips.len() - 1)
-    }
-
-    /// Sequence start time of clip `index` (or total duration if `index >= clips.len()`).
-    pub fn clip_start(&self, index: usize) -> f64 {
-        self.clips
-            .iter()
-            .take(index)
-            .map(Clip::length)
-            .sum()
-    }
-
-    /// Maps sequence time `t` to `(clip_index, source_index, source_time)`.
-    pub fn sequence_to_source(&self, t: f64) -> Option<(usize, usize, f64)> {
-        let dur = self.duration();
-        let t = t.clamp(0.0, dur);
-        let idx = self.clip_at(t)?;
-        let clip = self.clips[idx];
-        let start = self.clip_start(idx);
-        let source_time = (clip.in_sec + (t - start)).clamp(clip.in_sec, clip.out_sec);
-        Some((idx, clip.source, source_time))
-    }
-
-    /// Maps `(clip_index, source_time)` back to sequence time.
-    pub fn source_to_sequence(&self, clip_index: usize, source_time: f64) -> Option<f64> {
-        let clip = self.clips.get(clip_index)?;
-        let start = self.clip_start(clip_index);
-        let offset = (source_time - clip.in_sec).clamp(0.0, clip.length());
-        Some(start + offset)
-    }
-
-    /// Nearest clip edge before (`direction < 0`) or after (`direction > 0`) sequence time `t`.
-    pub fn edge_from(&self, t: f64, direction: i32) -> f64 {
-        let mut target = if direction > 0 { self.duration() } else { 0.0 };
-        let mut edge = 0.0;
-        for i in 0..=self.clips.len() {
-            if direction > 0 && edge > t + 0.01 {
-                return edge;
-            }
-            if direction < 0 && edge < t - 0.01 {
-                target = edge;
-            }
-            if let Some(clip) = self.clips.get(i) {
-                edge += clip.length();
-            }
-        }
-        target
-    }
-
-    /// Whether clip `index` and `index + 1` can be joined back together.
-    pub fn can_join(&self, index: usize) -> bool {
-        self.continues(index)
-    }
-
-    /// Whether playback can run seamlessly from `index` into `index + 1` without seeking.
-    pub fn continues(&self, index: usize) -> bool {
-        match (self.clips.get(index), self.clips.get(index + 1)) {
-            (Some(a), Some(b)) => edit::continues(a, b),
-            _ => false,
-        }
-    }
-
-    pub fn split(&mut self, t: f64) {
-        let Some(i) = self.clip_at(t) else {
-            return;
-        };
-        let clip = self.clips[i];
-        let at = clip.in_sec + (t - self.clip_start(i));
-        if at - clip.in_sec < MINIMUM_CLIP || clip.out_sec - at < MINIMUM_CLIP {
-            return;
-        }
-        let mut next = self.clips.clone();
-        next[i].out_sec = at;
-        next.insert(i + 1, Clip::new(clip.source, at, clip.out_sec));
-        self.apply(next);
-    }
-
-    /// Clamps `[in_sec, out_sec]` to the clip's source, keeping at least [`MINIMUM_CLIP`].
-    pub fn set_clip(&mut self, index: usize, in_sec: f64, out_sec: f64) {
-        let Some(clip) = self.clips.get(index).copied() else {
-            return;
-        };
-        let source_end = self.source_duration(clip.source);
-        let in_sec = in_sec.clamp(0.0, source_end);
-        let out_sec = out_sec.clamp(0.0, source_end);
-        if out_sec - in_sec < MINIMUM_CLIP {
-            return;
-        }
-        let mut next = self.clips.clone();
-        next[index].in_sec = in_sec;
-        next[index].out_sec = out_sec;
-        self.apply(next);
-    }
-
-    /// Moves one edge of clip `index` to `source_time`, stopping [`MINIMUM_CLIP`] short of the
-    /// other edge and at any neighbor that shares its stretch of the same source video.
-    pub fn move_edge(&mut self, index: usize, start: bool, mut source_time: f64) {
-        let Some(clip) = self.clips.get(index).copied() else {
-            return;
-        };
-        let carries_on = |a: &Clip, b: &Clip| {
-            a.source == b.source && b.in_sec > a.out_sec - CONTINUE_TOLERANCE
-        };
-        if start {
-            if index > 0 && carries_on(&self.clips[index - 1], &clip) {
-                source_time = source_time.max(self.clips[index - 1].out_sec);
-            }
-            self.set_clip(index, source_time.min(clip.out_sec - MINIMUM_CLIP), clip.out_sec);
-        } else {
-            if index + 1 < self.clips.len() && carries_on(&clip, &self.clips[index + 1]) {
-                source_time = source_time.min(self.clips[index + 1].in_sec);
-            }
-            self.set_clip(index, clip.in_sec, source_time.max(clip.in_sec + MINIMUM_CLIP));
-        }
-    }
-
-    /// Moves the start or end of the clip under sequence time `t` to `t`.
-    pub fn trim_to(&mut self, t: f64, start: bool) {
-        let Some(i) = self.clip_at(t) else {
-            return;
-        };
-        let clip = self.clips[i];
-        let at = clip.in_sec + (t - self.clip_start(i));
-        if start {
-            self.set_clip(i, at, clip.out_sec);
-        } else {
-            self.set_clip(i, clip.in_sec, at);
-        }
-    }
-
-    pub fn remove_clip(&mut self, index: usize) {
-        if index >= self.clips.len() || self.clips.len() < 2 {
-            return;
-        }
-        let mut next = self.clips.clone();
-        next.remove(index);
-        self.apply(next);
-    }
-
-    pub fn remove_at(&mut self, t: f64) {
-        if let Some(i) = self.clip_at(t) {
-            self.remove_clip(i);
-        }
-    }
-
-    /// Moves clip `from` to index `to`, shifting the clips in between.
-    pub fn move_clip(&mut self, from: usize, to: usize) {
-        if from >= self.clips.len() || to >= self.clips.len() || from == to {
-            return;
-        }
-        let mut next = self.clips.clone();
-        let item = next.remove(from);
-        next.insert(to, item);
-        self.apply(next);
-    }
-
-    pub fn join_clips(&mut self, index: usize) {
-        if !self.can_join(index) {
-            return;
-        }
-        let mut next = self.clips.clone();
-        next[index].out_sec = next[index + 1].out_sec;
-        next.remove(index + 1);
-        self.apply(next);
-    }
-
-    pub fn begin_gesture(&mut self) {
-        if self.clips.is_empty() {
-            return;
-        }
-        self.gesture = true;
-        self.gesture_recorded = false;
-    }
-
-    pub fn end_gesture(&mut self) {
-        self.gesture = false;
-    }
-
-    pub fn is_in_gesture(&self) -> bool {
-        self.gesture
-    }
-
-    pub fn undo(&mut self) -> bool {
-        if self.gesture {
-            return false;
-        }
-        if let Some(prev) = self.undo.pop() {
-            self.redo.push(std::mem::replace(&mut self.clips, prev));
-            true
-        } else {
-            false
-        }
-    }
-
-    pub fn redo(&mut self) -> bool {
-        if self.gesture {
-            return false;
-        }
-        if let Some(next) = self.redo.pop() {
-            self.undo.push(std::mem::replace(&mut self.clips, next));
-            true
-        } else {
-            false
-        }
-    }
-}
-
-// =============================================================================
-// Track layout geometry ported from `EditBar.qml`
-// =============================================================================
-
-pub const HANDLE_W: f32 = 14.0;
-pub const FRAME_W: f32 = 3.0;
-pub const REMOVE_SIZE: f32 = 20.0;
-pub const REMOVE_INSET: f32 = 7.0;
-pub const REMOVE_GAP: f32 = 4.0;
-pub const REMOVE_MIN_WIDTH: f32 = 60.0;
-pub const SNAP_DISTANCE_PX: f32 = 8.0;
-
-/// Placement of a clip along the footage track (in track seconds, not sequence seconds).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TrackPlacement {
-    pub source: usize,
-    pub origin: f64,
-    pub start: f64,
-    pub end: f64,
-}
-
-impl TrackPlacement {
-    pub fn video_end(&self, source_durations: &[f64]) -> f64 {
-        self.origin + source_durations.get(self.source).copied().unwrap_or(0.0)
-    }
-}
-
-/// A contiguous run of one source video laid out on the track.
-#[derive(Clone, Debug, PartialEq)]
-pub struct TrackRun {
-    pub source: usize,
-    pub origin: f64,
-    pub end: f64,
-    pub clips: Vec<TrackPlacement>,
-}
-
-/// A dimmed cut-out range of track seconds.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TrackCut {
-    pub start: f64,
-    pub end: f64,
-}
-
-/// Result of pointer hit-testing on the track.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TrackHit {
-    pub handle: bool,
-    pub clip: Option<usize>,
-    pub left: bool,
-    /// When hovering a joinable seam between `split` and `split + 1`.
-    pub split: Option<usize>,
-}
-
-impl TrackHit {
-    pub const NONE: Self = Self {
-        handle: false,
-        clip: None,
-        left: false,
-        split: None,
-    };
-}
-
-/// Maps clips onto track seconds: each clip that picks up later in the previous clip's
-/// source shares that video's stretch on the track; any other starts its video fresh after it.
-pub fn layout_of(clips: &[Clip], source_durations: &[f64]) -> Vec<TrackPlacement> {
-    let mut result: Vec<TrackPlacement> = Vec::with_capacity(clips.len());
-    let mut origin = 0.0;
-    for (i, clip) in clips.iter().enumerate() {
-        if i > 0 {
-            let before = clips[i - 1];
-            if !(before.source == clip.source && clip.in_sec > before.out_sec - CONTINUE_TOLERANCE) {
-                origin = result[i - 1].video_end(source_durations);
-            }
-        }
-        result.push(TrackPlacement {
-            source: clip.source,
-            origin,
-            start: origin + clip.in_sec,
-            end: origin + clip.out_sec,
         });
     }
-    result
-}
 
-/// End of the zoomed-out footage track.
-pub fn footage_end(layout: &[TrackPlacement], source_durations: &[f64]) -> f64 {
-    layout.last().map_or(0.0, |p| p.video_end(source_durations))
-}
+    /// The window on the overview, its left end and width.
+    pub fn overview_window(&self) -> (f32, f32) {
+        let (width, view) = (self.timeline.size.0, self.timeline.view);
+        let seconds = overview_seconds(self.project()) * view.zoom;
+        let part = |v: f64| (v / seconds * f64::from(width)) as f32;
+        (part(view.scroll), part(f64::from(width)).min(width))
+    }
 
-/// Groups placements sharing the same source and track origin into filmstrip runs.
-pub fn runs_of(positions: &[Option<TrackPlacement>], source_durations: &[f64]) -> Vec<TrackRun> {
-    let mut result: Vec<TrackRun> = Vec::new();
-    for p in positions.iter().flatten().copied() {
-        let same = result
-            .last()
-            .is_some_and(|r| r.source == p.source && (r.origin - p.origin).abs() < 1e-9);
-        if same {
-            let run = result.last_mut().expect("checked");
-            run.end = p.video_end(source_durations);
-            run.clips.push(p);
-        } else {
-            result.push(TrackRun {
-                source: p.source,
-                origin: p.origin,
-                end: p.video_end(source_durations),
-                clips: vec![p],
-            });
+    pub fn overview_down(&mut self, x: f32) {
+        let (left, wide) = self.overview_window();
+        // A press beside the window brings its middle there.
+        let hold = if (left..left + wide).contains(&x) { x - left } else { wide / 2.0 };
+        self.timeline.hover = None;
+        self.timeline.drag = Some(Drag::Overview { hold });
+        self.overview_drag(x);
+    }
+
+    pub fn overview_drag(&mut self, x: f32) {
+        if matches!(self.timeline.drag, Some(Drag::Overview { .. })) {
+            self.timeline_drag((x, 0.0));
+            self.settle_timeline();
         }
-    }
-    result
-}
-
-/// Computes the dimmed cut-out gaps inside each run.
-pub fn cuts_of(runs: &[TrackRun]) -> Vec<TrackCut> {
-    let mut result = Vec::new();
-    for run in runs {
-        let mut from = run.origin;
-        for c in &run.clips {
-            if c.start > from {
-                result.push(TrackCut { start: from, end: c.start });
-            }
-            from = from.max(c.end);
-        }
-        if run.end > from {
-            result.push(TrackCut { start: from, end: run.end });
-        }
-    }
-    result
-}
-
-/// Converts a sequence time `t` to its corresponding track second.
-pub fn track_time_for_sequence(timeline: &Timeline, layout: &[TrackPlacement], t: f64) -> f64 {
-    let Some(i) = timeline.clip_at(t) else {
-        return 0.0;
-    };
-    let Some(at) = layout.get(i) else {
-        return 0.0;
-    };
-    let clip = timeline.clips()[i];
-    let start = timeline.clip_start(i);
-    at.start + (t - start).clamp(0.0, clip.length())
-}
-
-/// Converts a track second back to a sequence time (skipping dimmed cuts to the next clip's start).
-pub fn sequence_time_for_track(timeline: &Timeline, layout: &[TrackPlacement], track: f64) -> f64 {
-    for (i, at) in layout.iter().enumerate() {
-        let clip_start = timeline.clip_start(i);
-        if track < at.start {
-            return clip_start;
-        }
-        if track <= at.end {
-            return clip_start + (track - at.start);
-        }
-    }
-    timeline.duration()
-}
-
-/// Filmstrip frame step in seconds chosen from a fixed ladder so frames remain cached across edits.
-pub fn frame_step(strip_height: f32, px_per_sec: f64) -> f64 {
-    let wanted = ((strip_height - 2.0 * FRAME_W).max(8.0) as f64) * 16.0 / 9.0 / px_per_sec.max(0.001);
-    const STEPS: [f64; 14] = [0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0, 1800.0];
-    for step in STEPS {
-        if step >= wanted {
-            return step;
-        }
-    }
-    3600.0
-}
-
-/// Hit-tests `x` against positioned clips (`x_for_time` converts track sec to pixels).
-pub fn hit_test(
-    timeline: &Timeline,
-    positions: &[TrackPlacement],
-    x: f32,
-    x_for_time: impl Fn(f64) -> f32,
-) -> TrackHit {
-    let mut i = 0;
-    while i < positions.len() {
-        let a = x_for_time(positions[i].start);
-        let b = x_for_time(positions[i].end);
-        let w = HANDLE_W.min((b - a) * 0.5) + 2.0;
-        let mut left = x >= a - 3.0 && x <= a + w;
-        let mut right = !left && x >= b - w && x <= b + 3.0;
-        if right
-            && i + 1 < positions.len()
-            && x > b
-            && x_for_time(positions[i + 1].start) - b < 1.0
-        {
-            i += 1;
-            left = true;
-            right = false;
-        }
-        if left || right {
-            let split = if left {
-                if i > 0 && timeline.can_join(i - 1) {
-                    Some(i - 1)
-                } else {
-                    None
-                }
-            } else if timeline.can_join(i) {
-                Some(i)
-            } else {
-                None
-            };
-            return TrackHit {
-                handle: true,
-                clip: Some(i),
-                left,
-                split,
-            };
-        }
-        if x > a && x < b {
-            return TrackHit {
-                handle: false,
-                clip: Some(i),
-                left: false,
-                split: None,
-            };
-        }
-        i += 1;
-    }
-    TrackHit::NONE
-}
-
-/// True when `(x, y)` lies inside clip `clip_idx`'s hover remove (`×`) button.
-pub fn over_remove_button(
-    clips_len: usize,
-    positions: &[TrackPlacement],
-    clip_idx: usize,
-    x: f32,
-    y: f32,
-    x_for_time: impl Fn(f64) -> f32,
-) -> bool {
-    if clips_len < 2 {
-        return false;
-    }
-    let Some(at) = positions.get(clip_idx) else {
-        return false;
-    };
-    let start_x = x_for_time(at.start);
-    let end_x = x_for_time(at.end);
-    let width = end_x - start_x;
-    let right = end_x - HANDLE_W - REMOVE_GAP;
-    width > REMOVE_MIN_WIDTH
-        && x >= right - REMOVE_SIZE
-        && x <= right
-        && (REMOVE_INSET..=REMOVE_INSET + REMOVE_SIZE).contains(&y)
-}
-
-/// Snaps a dragged handle time to neighbouring clip edges and the drag-start playhead.
-pub fn snap_track_time(
-    t: f64,
-    clip_index: usize,
-    frozen: &[TrackPlacement],
-    drag_start_playhead: f64,
-    x_for_time: impl Fn(f64) -> f32,
-) -> f64 {
-    let mut best = t;
-    let mut best_dist = SNAP_DISTANCE_PX;
-    let mut consider = |candidate: f64| {
-        let d = (x_for_time(candidate) - x_for_time(t)).abs();
-        if d < best_dist {
-            best = candidate;
-            best_dist = d;
-        }
-    };
-    for (j, p) in frozen.iter().enumerate() {
-        if j != clip_index {
-            consider(p.start);
-            consider(p.end);
-        }
-    }
-    consider(drag_start_playhead);
-    best
-}
-
-/// Computes the target drop index when reordering clip `clip_index`.
-pub fn move_target(
-    clips: &[Clip],
-    layout: &[TrackPlacement],
-    clip_index: usize,
-    track_time_at_pointer: f64,
-    grab_offset: f64,
-) -> usize {
-    let Some(moving) = clips.get(clip_index) else {
-        return clip_index;
-    };
-    let middle = track_time_at_pointer - grab_offset + moving.length() * 0.5;
-    let mut target = 0;
-    for (i, at) in layout.iter().enumerate() {
-        if i != clip_index && (at.start + at.end) * 0.5 < middle {
-            target += 1;
-        }
-    }
-    target
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn split_trim_and_neighbor_clamp() {
-        let mut tl = Timeline::new();
-        tl.reset(10.0);
-        tl.split(4.0);
-        assert_eq!(tl.clips().len(), 2);
-        assert!(tl.can_join(0));
-        assert!(tl.continues(0));
-        assert!(!tl.unexported());
-
-        // Move clip 0 end past clip 1 start -> clamped at clip 1 start (4.0).
-        tl.move_edge(0, false, 7.0);
-        assert!((tl.clips()[0].out_sec - 4.0).abs() < 1e-9);
-
-        // Trim clip 0 end back to 2.0 -> now there's a cut, no longer joinable.
-        tl.move_edge(0, false, 2.0);
-        assert!((tl.clips()[0].out_sec - 2.0).abs() < 1e-9);
-        assert!(!tl.can_join(0));
-        assert!(tl.unexported());
-
-        // Move clip 1 start back toward 0 -> clamped at clip 0 out (2.0).
-        tl.move_edge(1, true, 0.5);
-        assert!((tl.clips()[1].in_sec - 2.0).abs() < 1e-9);
-        assert!(tl.can_join(0));
-
-        // Join merges back into one untouched clip.
-        tl.join_clips(0);
-        assert_eq!(tl.clips().len(), 1);
-        assert!((tl.duration() - 10.0).abs() < 1e-9);
-        assert!(!tl.unexported());
-    }
-
-    #[test]
-    fn gesture_groups_drag_into_single_undo_step() {
-        let mut tl = Timeline::new();
-        tl.reset(10.0);
-        tl.begin_gesture();
-        tl.move_edge(0, false, 8.0);
-        tl.move_edge(0, false, 6.0);
-        tl.move_edge(0, false, 5.0);
-        tl.end_gesture();
-
-        assert!((tl.duration() - 5.0).abs() < 1e-9);
-        assert!(tl.undo());
-        assert!((tl.duration() - 10.0).abs() < 1e-9);
-        assert!(!tl.can_undo());
-        assert!(tl.redo());
-        assert!((tl.duration() - 5.0).abs() < 1e-9);
-    }
-
-    #[test]
-    fn add_source_reorder_remove_and_export_tracking() {
-        let mut tl = Timeline::new();
-        tl.reset(10.0);
-        let s1 = tl.add_source(6.0, 2.0);
-        assert_eq!(s1, 1);
-        assert_eq!(tl.clips().len(), 2);
-        assert!(tl.unexported());
-
-        let snapshot = tl.clips().to_vec();
-        tl.mark_exported(&snapshot);
-        assert!(!tl.unexported());
-
-        tl.move_clip(0, 1);
-        assert_eq!(tl.clips()[0].source, 1);
-        assert!(tl.unexported());
-
-        tl.remove_clip(0);
-        assert_eq!(tl.clips().len(), 1);
-        // Refuses removing the last remaining clip.
-        tl.remove_clip(0);
-        assert_eq!(tl.clips().len(), 1);
-    }
-
-    #[test]
-    fn track_layout_keeps_cut_footage_and_maps_times() {
-        let mut tl = Timeline::new();
-        tl.reset(10.0);
-        tl.split(5.0);
-        tl.move_edge(0, false, 3.0);
-
-        let layout = layout_of(tl.clips(), tl.source_durations());
-        assert_eq!(layout.len(), 2);
-        assert!((layout[0].start - 0.0).abs() < 1e-9);
-        assert!((layout[0].end - 3.0).abs() < 1e-9);
-        assert!((layout[1].origin - 0.0).abs() < 1e-9);
-        assert!((layout[1].start - 5.0).abs() < 1e-9);
-        assert!((layout[1].end - 10.0).abs() < 1e-9);
-
-        let pos_opts: Vec<Option<TrackPlacement>> = layout.iter().copied().map(Some).collect();
-        let runs = runs_of(&pos_opts, tl.source_durations());
-        assert_eq!(runs.len(), 1);
-        let cuts = cuts_of(&runs);
-        assert_eq!(cuts.len(), 1);
-        assert!((cuts[0].start - 3.0).abs() < 1e-9);
-        assert!((cuts[0].end - 5.0).abs() < 1e-9);
-
-        // Track second inside the cut jumps to next clip's sequence start (3.0).
-        assert!((sequence_time_for_track(&tl, &layout, 4.0) - 3.0).abs() < 1e-9);
-        assert!((track_time_for_sequence(&tl, &layout, 4.0) - 6.0).abs() < 1e-9);
-    }
-
-    #[test]
-    fn edge_from_jumps_between_clip_boundaries() {
-        let mut tl = Timeline::new();
-        tl.reset(10.0);
-        tl.split(4.0);
-        tl.split(7.0);
-        assert!((tl.edge_from(0.0, 1) - 4.0).abs() < 1e-9);
-        assert!((tl.edge_from(4.0, 1) - 7.0).abs() < 1e-9);
-        assert!((tl.edge_from(7.0, 1) - 10.0).abs() < 1e-9);
-        assert!((tl.edge_from(10.0, -1) - 7.0).abs() < 1e-9);
-        assert!((tl.edge_from(4.0, -1) - 0.0).abs() < 1e-9);
-    }
-
-    #[test]
-    fn sequence_and_source_round_trip() {
-        let mut tl = Timeline::new();
-        tl.reset(10.0);
-        tl.split(5.0);
-        tl.move_edge(0, false, 2.0);
-        let (idx, src, st) = tl.sequence_to_source(3.5).unwrap();
-        assert_eq!((idx, src), (1, 0));
-        assert!((st - 6.5).abs() < 1e-9);
-        let seq = tl.source_to_sequence(1, 6.5).unwrap();
-        assert!((seq - 3.5).abs() < 1e-9);
-    }
-
-    #[test]
-    fn trim_to_and_remove_at_operate_on_playhead_clip() {
-        let mut tl = Timeline::new();
-        tl.reset(10.0);
-        tl.trim_to(2.0, true);
-        assert!((tl.clips()[0].in_sec - 2.0).abs() < 1e-9);
-        tl.trim_to(5.0, false);
-        assert!((tl.clips()[0].out_sec - 7.0).abs() < 1e-9);
-        tl.split(2.5);
-        tl.remove_at(3.0);
-        assert_eq!(tl.clips().len(), 1);
-        assert!((tl.duration() - 2.5).abs() < 1e-9);
     }
 }

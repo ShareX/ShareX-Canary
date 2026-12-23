@@ -103,6 +103,8 @@ named_enum! {
         DisableHotkeys, OpenMainWindow, OpenScreenshotsFolder, OpenHistory, OpenImageHistory, ToggleActionsToolbar,
         ToggleTrayMenu, ExitShareX,
         AnimatedGifTrimmer,
+        // Only in the Rust app.
+        VideoEditor,
     }
 }
 

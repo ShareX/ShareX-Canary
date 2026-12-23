@@ -112,6 +112,7 @@ pub fn hotkey_icon(job: HotkeyType) -> &'static str {
         ImageWatermark => i::STAMP,
         ImageThumbnailer => i::IMAGE_THUMBNAILER,
         VideoConverter => i::VIDEO_CONVERTER,
+        VideoEditor => i::FILM,
         VideoTrimmer => i::SCISSORS,
         AnimatedGifTrimmer => i::SCISSORS_FRAME,
         VideoThumbnailer => i::CLAPPERBOARD,

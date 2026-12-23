@@ -241,6 +241,11 @@ else
   # The Independent JPEG Group's acknowledgement for the JPEG writer, written by sharex-tools' build script.
   [ -f "$build_out/Licenses/libjpeg-turbo_license.txt" ] || { echo "Missing $build_out/Licenses/libjpeg-turbo_license.txt (sharex-tools' build script writes it)" >&2; exit 1; }
   cp -a "$build_out/libonnxruntime.so" "$build_out/libonnxruntime_providers_shared.so" "$staging/app/"
+  # FFmpeg's libraries for the Video editor, put next to the executables by sharex-ffmpeg's build script.
+  for file in libavutil.so.61 libswresample.so.7 libswscale.so.10 libavcodec.so.63 libavformat.so.63 libavfilter.so.12; do
+    [ -f "$build_out/$file" ] || { echo "Missing $build_out/$file (sharex-ffmpeg's build script copies it there; see its build warnings)" >&2; exit 1; }
+    cp -a "$build_out/$file" "$staging/app/$file"
+  done
   cp -a "$build_out/Licenses" "$staging/app/Licenses"
   # Release builds ship gtk4-layer-shell, which not every distribution has; a source build uses the system's.
   if [ -f "$build_out/libgtk4-layer-shell.so.0" ]; then
@@ -267,7 +272,9 @@ else
 
   if [ -n "$out" ]; then
     # Bundle a pinned BtbN GPL build of FFmpeg 9.1 into the portable tarball (and the AppImage built from it),
-    # matching the Windows release. ShareX looks beside its executable for `ffmpeg`.
+    # matching the Windows release. ShareX looks beside its executable for `ffmpeg`. The Windows package
+    # (.github/workflows/build.yml) and the libraries (crates/sharex-ffmpeg/build.rs) pin the same autobuild; move all
+    # three together.
     case "$rid" in
       linux-x64)
         ffmpeg_dir="ffmpeg-n9.1-7-gb19b76de55-linux64-gpl-9.1"

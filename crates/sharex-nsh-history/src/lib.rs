@@ -70,6 +70,7 @@ pub struct HistoryServices {
     pub upload_file: Option<FileAction>,
     pub edit_image: Option<FileAction>,
     pub edit_image_in_photo_editor: Option<FileAction>,
+    pub edit_video: Option<FileAction>,
     pub trim_video: Option<FileAction>,
     pub trim_animated_gif: Option<FileAction>,
     pub pin_to_screen: Option<FileAction>,

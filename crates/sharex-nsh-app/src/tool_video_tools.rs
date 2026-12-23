@@ -2,7 +2,7 @@
 //! - Video Converter (`video_converter_window.rs`, 37 labels)
 //! - Video Player (`video_player_window.rs`, 15 labels)
 //! - Video Thumbnailer (`video_thumbnailer_window.rs`, 34 labels)
-//! (Video Editor now lives in the `sharex-nsh-video-editor` crate.)
+//! (Video Trimmer lives in the `sharex-nsh-video-trimmer` crate.)
 
 use std::path::PathBuf;
 use std::sync::{

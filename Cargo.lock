@@ -5711,6 +5711,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sharex-ffmpeg"
+version = "0.5.1"
+dependencies = [
+ "sha2",
+ "sharex-test-support",
+ "ureq 2.12.1",
+ "windows-sys 0.101.0",
+ "zip",
+]
+
+[[package]]
 name = "sharex-history"
 version = "0.5.1"
 dependencies = [
@@ -5786,6 +5797,7 @@ version = "0.5.1"
 dependencies = [
  "anyhow",
  "log",
+ "sharex-test-support",
  "windows 0.101.0",
  "windows-core 0.101.0",
 ]
@@ -5832,6 +5844,7 @@ dependencies = [
  "sharex-nsh-region",
  "sharex-nsh-ui",
  "sharex-nsh-video-editor",
+ "sharex-nsh-video-trimmer",
  "sharex-ocr",
  "sharex-record",
  "sharex-session",
@@ -5839,6 +5852,7 @@ dependencies = [
  "sharex-tools",
  "sharex-updater",
  "sharex-uploaders",
+ "sharex-video-editor",
  "ureq 3.5.2",
 ]
 
@@ -5946,6 +5960,27 @@ dependencies = [
 
 [[package]]
 name = "sharex-nsh-video-editor"
+version = "0.5.1"
+dependencies = [
+ "anyhow",
+ "async-channel",
+ "image",
+ "log",
+ "nsh-base",
+ "nsh-core",
+ "nsh-engine",
+ "nsh-testing",
+ "sharex-ffmpeg",
+ "sharex-icons",
+ "sharex-l10n",
+ "sharex-nsh-ui",
+ "sharex-test-support",
+ "sharex-theme",
+ "sharex-video-editor",
+]
+
+[[package]]
+name = "sharex-nsh-video-trimmer"
 version = "0.5.1"
 dependencies = [
  "anyhow",
@@ -6071,6 +6106,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "sharex-test-support"
+version = "0.5.1"
+
+[[package]]
 name = "sharex-theme"
 version = "0.5.1"
 
@@ -6152,6 +6191,27 @@ dependencies = [
  "ureq 2.12.1",
  "uuid",
  "webpki-roots 1.0.12",
+]
+
+[[package]]
+name = "sharex-video-editor"
+version = "0.5.1"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "image",
+ "log",
+ "pollster 0.4.0",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sharex-annotate",
+ "sharex-ffmpeg",
+ "sharex-media",
+ "sharex-render",
+ "sharex-test-support",
+ "tiny-skia",
+ "wgpu",
 ]
 
 [[package]]
