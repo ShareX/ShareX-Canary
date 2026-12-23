@@ -186,6 +186,7 @@ helpers:
   HotkeyType_ActiveWindowTopMost: "Make active ablak felső most"
   HotkeyType_AnalyzeImage: "Analyze kép"
   HotkeyType_AnimatedGifTrimmer: "Animált GIF-vágó"
+  HotkeyType_AudioEditor: "Hangszerkesztő"
   HotkeyType_AutoCapture: "Auto képlopás"
   HotkeyType_BackgroundRemover: "Háttér eltávolítása"
   HotkeyType_BorderlessWindow: "Borderless ablak"

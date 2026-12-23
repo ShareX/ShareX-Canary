@@ -5838,8 +5838,10 @@ dependencies = [
  "sharex-imaging",
  "sharex-l10n",
  "sharex-media",
+ "sharex-nsh-audio-editor",
  "sharex-nsh-editor",
  "sharex-nsh-history",
+ "sharex-nsh-media-ui",
  "sharex-nsh-photo-editor",
  "sharex-nsh-region",
  "sharex-nsh-ui",
@@ -5854,6 +5856,27 @@ dependencies = [
  "sharex-uploaders",
  "sharex-video-editor",
  "ureq 3.5.2",
+]
+
+[[package]]
+name = "sharex-nsh-audio-editor"
+version = "0.5.1"
+dependencies = [
+ "anyhow",
+ "async-channel",
+ "log",
+ "nsh-base",
+ "nsh-core",
+ "nsh-engine",
+ "nsh-testing",
+ "sharex-core",
+ "sharex-icons",
+ "sharex-l10n",
+ "sharex-nsh-media-ui",
+ "sharex-nsh-ui",
+ "sharex-test-support",
+ "sharex-theme",
+ "sharex-video-editor",
 ]
 
 [[package]]

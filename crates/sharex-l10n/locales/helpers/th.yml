@@ -186,6 +186,7 @@ helpers:
   HotkeyType_ActiveWindowTopMost: "Make หน้าต่างที่ใช้งานอยู่ ด้านบน ส่วนใหญ่"
   HotkeyType_AnalyzeImage: "วิเคราะห์รูปภาพ"
   HotkeyType_AnimatedGifTrimmer: "เครื่องมือตัด GIF แบบเคลื่อนไหว"
+  HotkeyType_AudioEditor: "โปรแกรมแก้ไขเสียง"
   HotkeyType_AutoCapture: "จับภาพอัตโนมัติ"
   HotkeyType_BackgroundRemover: "ตัวลบพื้นหลัง"
   HotkeyType_BorderlessWindow: "ไร้ขอบ หน้าต่าง"

@@ -186,6 +186,7 @@ helpers:
   HotkeyType_ActiveWindowTopMost: "Make active fereastră sus most"
   HotkeyType_AnalyzeImage: "Analizează imaginea"
   HotkeyType_AnimatedGifTrimmer: "Instrument de decupare GIF animat"
+  HotkeyType_AudioEditor: "Editor audio"
   HotkeyType_AutoCapture: "Captură automată"
   HotkeyType_BackgroundRemover: "Eliminare fundal"
   HotkeyType_BorderlessWindow: "Fereastră fără margini"
