@@ -55,7 +55,7 @@ pub(crate) enum Event {
     Woken,
     Preview(Preview),
     Imported { opened: u64, place: bool, read: Vec<(anyhow::Result<Media>, PathBuf)> },
-    Opened { before: Arc<Project>, path: PathBuf, read: anyhow::Result<Project> },
+    Opened { closes: u64, before: Arc<Project>, path: PathBuf, read: anyhow::Result<Project> },
     Exported { run: u64, result: Result<sharex_video_editor::export::Outcome, String> },
 }
 
@@ -120,6 +120,8 @@ pub(crate) struct VideoEditor {
     importing: usize,
     /// Goes up with every project opened: what was read for the one before is not for this one.
     opened: u64,
+    /// Goes up with every time the window closes: what was asked for before is not for the window opened next.
+    pub closes: u64,
     volume: f32,
     muted: bool,
     pub dialog: Option<Dialog>,
@@ -177,6 +179,7 @@ impl VideoEditor {
             export_runs: 0,
             importing: 0,
             opened: 0,
+            closes: 0,
             volume: 1.0,
             muted: false,
             dialog: None,
@@ -199,7 +202,9 @@ impl VideoEditor {
             }
             Event::Preview(preview) => self.take_preview(preview),
             Event::Imported { opened, place, read } => self.imported(opened, place, read),
-            Event::Opened { before, path, read } => match read {
+            // The window was closed meanwhile.
+            Event::Opened { closes, .. } if closes != self.closes => {}
+            Event::Opened { before, path, read, .. } => match read {
                 Ok(project) if Arc::ptr_eq(&before, self.project()) => self.replace_project(project, Some(path)),
                 // Something was changed meanwhile.
                 Ok(project) => self.after_saving(After::Replace(Box::new(project), path)),
@@ -347,6 +352,11 @@ impl VideoEditor {
         if !only.is_empty() && !made.is_empty() {
             self.select(made);
         }
+    }
+
+    /// Whether a selected clip can be changed: not one on a locked track.
+    pub fn has_editable(&self) -> bool {
+        self.selection.iter().any(|&id| self.project().is_editable(id))
     }
 
     pub fn delete(&mut self, close_gap: bool) {
@@ -542,7 +552,7 @@ impl VideoEditor {
             After::New => self.replace_project(Project::default(), None),
             After::Open(path) => self.read_project(path),
             After::Replace(project, path) => self.replace_project(*project, Some(path)),
-            After::Close => self.closing = true,
+            After::Close => self.shut(),
         }
     }
 
@@ -565,6 +575,17 @@ impl VideoEditor {
         }
     }
 
+    /// Lets the window go. The editor stays for the next time it opens, so nothing of this time may be left in it.
+    fn shut(&mut self) {
+        self.replace_project(Project::default(), None);
+        (self.dialog, self.export, self.picture, self.picking) = (None, None, None, None);
+        self.asks.clear();
+        self.stage.let_go();
+        self.timeline.let_go();
+        self.closes += 1;
+        self.closing = true;
+    }
+
     /// Shows another project, with nothing to undo.
     pub(crate) fn replace_project(&mut self, project: Project, path: Option<PathBuf>) {
         self.player.pause();
@@ -583,13 +604,13 @@ impl VideoEditor {
     }
 
     fn read_project(&mut self, path: PathBuf) {
-        let (before, pointers, send) = (self.project().clone(), self.services.pointer_folder.clone(), self.send.clone());
+        let (closes, before, pointers, send) = (self.closes, self.project().clone(), self.services.pointer_folder.clone(), self.send.clone());
         thread("video-editor-open", move || {
             let read = file::open(&path).map(|mut project| {
                 project.media.iter_mut().for_each(|m| attach_pointer(m, pointers.as_deref()));
                 project
             });
-            let _ = send.try_send(Event::Opened { before, path, read });
+            let _ = send.try_send(Event::Opened { closes, before, path, read });
         });
     }
 

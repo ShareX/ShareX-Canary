@@ -52,8 +52,7 @@ fn menu_items(h: Handle, menu: usize) -> Vec<MenuItem> {
     let item = |name, keys, enabled, act: fn(&mut VideoEditor)| entry(tr(name), keys, enabled).on_select(move || h.run(act));
     let line = MenuItem::separator;
     let (selected, any, undo, redo, splits, trims, detaches, snaps) = h.edit(|e| {
-        let selected = e.selection.iter().any(|&id| e.project().is_editable(id));
-        (selected, !e.project().is_empty(), e.history.can_undo(), e.history.can_redo(), e.can_split(), e.can_trim(), e.can_detach(), e.timeline.snapping)
+        (e.has_editable(), !e.project().is_empty(), e.history.can_undo(), e.history.can_redo(), e.can_split(), e.can_trim(), e.can_detach(), e.timeline.snapping)
     });
     match menu {
         0 => vec![

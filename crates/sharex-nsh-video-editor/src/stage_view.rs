@@ -43,22 +43,13 @@ pub(crate) fn stage(h: Handle) -> View {
             }
         });
     });
-    // What the player shows follows the selection and the pointer.
-    effect(move || {
-        h.see(|e| {
-            let (bypass, peeked) = (e.bypassed(), e.peeked());
-            e.player.set_bypass(bypass);
-            e.player.peek(peeked);
-        });
-    });
     let picture = move || {
-        let (at, _) = area.get();
         view()
             .absolute()
-            .left(at.origin.x)
-            .top(at.origin.y)
-            .w(at.size.width)
-            .h(at.size.height)
+            .left(move || area.get().0.origin.x)
+            .top(move || area.get().0.origin.y)
+            .w(move || area.get().0.size.width)
+            .h(move || area.get().0.size.height)
     };
     let state = h.memo(|e| (e.project().is_empty(), e.player.error()));
     view()
@@ -76,7 +67,7 @@ pub(crate) fn stage(h: Handle) -> View {
                     if empty || failed.is_some() {
                         return notice(h, failed);
                     }
-                    view().absolute().inset(px(0.0)).child(dynamic(move || surface(h, picture())))
+                    view().absolute().inset(px(0.0)).child(surface(h, picture()))
                 })),
         )
 }
@@ -103,7 +94,13 @@ fn surface(h: Handle, over: View) -> View {
             h.root.focus();
             h.run(|e| e.stage_down(at(p), e.stage.area));
         },
-        move |p| h.run(|e| e.stage_drag(at(p), e.stage.area)),
+        move |p| {
+            h.run(|e| {
+                e.stage_drag(at(p), e.stage.area);
+                // The picture of this place, to be drawn with the handles.
+                e.poll();
+            });
+        },
         move || h.run(VideoEditor::stage_up),
     )
 }

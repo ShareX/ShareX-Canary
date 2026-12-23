@@ -76,6 +76,13 @@ pub(crate) fn clip_kind(project: &Project, track: &Track, clip: &Clip) -> ClipKi
     }
 }
 
+impl Timeline {
+    /// Forgets the pointer.
+    pub fn let_go(&mut self) {
+        (self.drag, self.hover, self.pointer, self.caught) = (None, None, None, None);
+    }
+}
+
 impl VideoEditor {
     /// Fits the view to what there is and to its place. Call before drawing.
     pub fn settle_timeline(&mut self) {
@@ -299,6 +306,10 @@ impl VideoEditor {
     pub fn timeline_up(&mut self) {
         let Some(drag) = self.timeline.drag.take() else { return };
         self.timeline.caught = None;
+        if matches!(drag, Drag::Playhead | Drag::Overview { .. } | Drag::Scroll { .. }) {
+            // The project is as it was, and so are the panels.
+            return self.history.close();
+        }
         // A click on a clip moves the playhead there, and on one of several selected clips selects it alone.
         if let Drag::Clip { clip, from, moving: false, .. } | Drag::Edge { clip, from, moving: false, .. } = drag {
             self.select(vec![clip]);

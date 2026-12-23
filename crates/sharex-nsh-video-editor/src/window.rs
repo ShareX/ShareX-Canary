@@ -60,12 +60,15 @@ pub(crate) fn pick(h: Handle, ask: Ask) {
         Ask::SaveProject { folder, name, .. } => Err(save(tr(sharex_l10n::photo_editor::EditorCommands_Save), project(), folder.clone(), name.clone())),
         Ask::Export { folder, name, extension } => Err(save(tr(v::ExportVideo), FileFilter::new(tr(t::VideoTrimmer_VideoFiles), strings(&[*extension])), folder.clone(), name.clone())),
     };
+    let closes = h.edit(|e| e.closes);
     spawn(async move {
         let answer = match dialog {
             Ok(dialog) => pick_paths(dialog).await.map(Option::unwrap_or_default),
             Err(dialog) => pick_save_path(dialog).await.map(|path| path.into_iter().collect()),
         };
         h.run(|e| match answer {
+            // The window was closed meanwhile.
+            _ if e.closes != closes => {}
             Ok(paths) => e.answer(ask, paths),
             Err(message) => e.show_error(message),
         });

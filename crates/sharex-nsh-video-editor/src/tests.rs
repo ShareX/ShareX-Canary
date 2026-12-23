@@ -18,7 +18,7 @@ use sharex_video_editor::previews::Preview;
 use sharex_video_editor::time::{FrameRate, Time};
 
 use crate::VideoEditorServices;
-use crate::editor::{VideoEditor, add_media};
+use crate::editor::{Event, VideoEditor, add_media};
 use crate::layout::{self, View};
 use crate::ui::Handle;
 use crate::window::{KEYS, handle, stroke, workspace};
@@ -41,6 +41,9 @@ fn Host() -> impl IntoElement {
     });
     workspace(h)
 }
+
+/// How long a test waits for something before it fails.
+const PATIENCE: Duration = Duration::from_secs(60);
 
 struct Window {
     app: Headless,
@@ -131,9 +134,31 @@ impl Window {
                 let _ = send.send(result.into_inner());
             }))
             .unwrap();
-        let result = answer.recv_timeout(Duration::from_secs(20)).expect("the editor answers").unwrap();
+        let result = answer.recv_timeout(PATIENCE).expect("the editor answers").unwrap();
         self.app.settle();
         result
+    }
+
+    /// Waits until `f` holds: a slow computer takes its time.
+    fn until(&mut self, f: impl Fn(&mut VideoEditor) -> bool + Copy + Send + 'static) {
+        let start = Instant::now();
+        while !self.run(f) {
+            assert!(start.elapsed() < PATIENCE, "it never came");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// The menu that opens, waited for as in [`Self::until`].
+    fn menu(&mut self) -> Vec<nsh_testing::menu::Entry> {
+        let start = Instant::now();
+        loop {
+            if let Some(items) = self.app.menu() {
+                return items;
+            }
+            assert!(start.elapsed() < PATIENCE, "no menu opened");
+            self.app.settle();
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 
     fn keys(&mut self, keys: &[&str]) {
@@ -247,10 +272,17 @@ fn space_plays_after_a_click_on_a_button() {
     w.run(|e| e.seek(seconds(1.0)));
     w.press(&format!("role:button[{}]", tr(v::Split)));
     assert_eq!(w.spans()[0].len(), 3);
-    w.keys(&["space"]);
-    assert!(w.run(|e| e.player.is_playing()));
-    w.keys(&["space"]);
-    assert!(!w.run(|e| e.player.is_playing()));
+    // Long enough that a slow computer doesn't get to the end.
+    w.run(|e| {
+        e.edit(|p| {
+            add_media(p, Media { duration: seconds(600.0), ..media("long.mp4", MediaKind::Video) }, true);
+        });
+    });
+    w.app.press_keys(&["space"]).unwrap();
+    w.until(|e| e.player.is_playing());
+    w.app.press_keys(&["space"]).unwrap();
+    w.until(|e| !e.player.is_playing());
+    assert!(w.position() < seconds(600.0), "it was paused, not over");
 }
 
 #[test]
@@ -280,6 +312,7 @@ fn the_menus_open_by_mouse_and_keys() {
     let edit = tr(ph::EditorCommands_MenuEdit);
     let letter: String = edit.split('_').nth(1).and_then(|rest| rest.chars().next()).unwrap().to_lowercase().collect();
     w.keys(&[&format!("alt+{letter}")]);
+    w.menu();
     assert!(has(&w, undo), "{:?}", w.app.menu());
     w.app.close_menu().unwrap();
     assert!(!has(&w, undo));
@@ -291,7 +324,7 @@ fn the_menus_open_by_mouse_and_keys() {
     // Every menu opens: a shortcut spelled wrong would end the window.
     for name in [ph::EditorCommands_MenuFile, v::MenuClip, ph::EditorCommands_MenuView] {
         w.press(&format!("role:button[{}]", tr(name).replacen('_', "", 1)));
-        assert!(w.app.menu().is_some_and(|items| items.len() > 3));
+        assert!(w.menu().len() > 3);
         w.app.close_menu().unwrap();
     }
     w.click(0, 1.0);
@@ -303,7 +336,7 @@ fn a_list_changes_the_canvas() {
     let (mut w, _) = Window::new();
     let before = w.run(|e| e.project().canvas.clone());
     w.press(&format!("role:button[{}]", tr(im::ToolbarCustomizationItemViewModel_CanvasSize)));
-    let items = w.app.menu().expect("the sizes");
+    let items = w.menu();
     let other = items.iter().find(|i| i.checked != Some(true)).unwrap().label.clone();
     w.app.choose_menu_item(&other).unwrap();
     assert_ne!(w.run(|e| e.project().canvas.clone()), before);
@@ -535,11 +568,7 @@ fn an_import_stays_with_the_project_it_was_for() {
                 e.replace_project(Project::default(), None);
             }
         });
-        let start = Instant::now();
-        while w.run(|e| e.is_importing()) {
-            assert!(start.elapsed().as_secs() < 20);
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        w.until(|e| !e.is_importing());
         w.run(|e| e.project().media.len())
     };
     assert_eq!(import(false), 3);
@@ -552,12 +581,8 @@ fn dropped_files_are_imported() {
     let mut w = Window::empty();
     let file = sharex_test_support::temp_path("drop it.png");
     image::RgbaImage::new(4, 4).save(&file).unwrap();
-    w.app.drop_files("id:video-editor", vec![format!("file://{}", file.display()).replace(' ', "%20")]).unwrap();
-    let start = Instant::now();
-    while w.run(|e| e.project().media.is_empty()) {
-        assert!(start.elapsed().as_secs() < 20);
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    w.app.drop_files("id:video-editor", vec![format!("file:///{}", file.display().to_string().replace('\\', "/").trim_start_matches('/')).replace(' ', "%20")]).unwrap();
+    w.until(|e| !e.project().media.is_empty());
     assert_eq!(w.spans()[0].len(), 1);
     // The shelf has it now, with a button that puts it on the timeline again.
     w.press(&format!("role:button[{}]", tr(v::AddToTimeline)));
@@ -671,6 +696,42 @@ fn unsaved_changes_are_asked_about() {
     w.keys(&["mod+n"]);
     w.press(&format!("role:button[{}]", tr(hl::MyMessageBox_MyMessageBox_No)));
     assert!(w.run(|e| e.project().is_empty()));
+}
+
+#[test]
+fn a_closed_window_keeps_nothing() {
+    let (mut w, [a, _]) = Window::new();
+    let late = w.run(move |e| {
+        e.select(vec![a]);
+        e.toggle_play();
+        e.open_export();
+        hold(e, place(e, 0, 1.0), (50.0, 0.0));
+        let project = e.project().clone();
+        let late = Event::Opened { closes: e.closes, before: project.clone(), path: "late.sxve".into(), read: Ok((*project).clone()) };
+        e.close();
+        late
+    });
+    w.press(&format!("role:button[{}]", tr(hl::MyMessageBox_MyMessageBox_No)));
+    // A project that was still being read was for the window that is gone.
+    w.run(|e| e.take(late));
+    let left = w.run(|e| (e.project().is_empty(), e.history.is_saved(), e.selection.len(), e.export.is_none(), e.dialog.is_none(), e.player.is_playing(), e.is_dragging_timeline()));
+    assert_eq!(left, (true, true, 0, true, true, false, false));
+}
+
+#[test]
+fn only_what_can_be_changed_can_be_deleted() {
+    let (mut w, [a, _]) = Window::new();
+    let delete = format!("role:button[{}]", tr(ph::EditorCommands_Delete));
+    w.run(move |e| {
+        e.edit(|p| p.tracks[0].locked = true);
+        e.select(vec![a]);
+    });
+    assert!(!w.run(|e| e.has_editable()));
+    assert!(w.app.press(&delete).is_err());
+    assert_eq!(w.spans(), whole());
+    w.run(|e| e.edit(|p| p.tracks[0].locked = false));
+    w.press(&delete);
+    assert_eq!(w.spans()[0].len(), 1);
 }
 
 /// Adds a content of the tools beside the stage, at one second.

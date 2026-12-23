@@ -101,7 +101,7 @@ fn separator() -> View {
 
 fn bar(h: Handle) -> View {
     let group = || view().flex_row().items_center().gap(px(2.0));
-    let selected = |e: &mut VideoEditor| !e.selection.is_empty();
+    let selected = |e: &mut VideoEditor| e.has_editable();
     let any = |e: &mut VideoEditor| !e.project().is_empty();
     let trims = |e: &mut VideoEditor| e.can_trim();
     let zoom = h.memo(|e| e.timeline.view.zoom.log2());
@@ -305,7 +305,7 @@ fn tracks(h: Handle) -> View {
 
 /// What to do with the clip under the pointer, at the playhead.
 pub(crate) fn clip_menu(h: Handle) {
-    let (trims, editable, detaches) = h.edit(|e| (e.can_trim(), !e.selection.is_empty(), e.can_detach()));
+    let (trims, editable, detaches) = h.edit(|e| (e.can_trim(), e.has_editable(), e.can_detach()));
     let entry = |name: &str, keys: &str, enabled: bool, act: fn(&mut VideoEditor)| crate::chrome::entry(name, keys, enabled).on_select(move || h.run(act));
     let _ = popup_menu(vec![
         entry(tr(v::Split), "s", trims, VideoEditor::split),

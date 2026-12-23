@@ -138,6 +138,13 @@ fn stretched(other: (f64, f64), at: (f64, f64), tip: bool, shortest: f64) -> ((f
     ((other.0 + cos * half, other.1 + sin * half), length, rotation)
 }
 
+impl Stage {
+    /// Forgets the pointer.
+    pub fn let_go(&mut self) {
+        (self.drag, self.guides) = (None, (None, None));
+    }
+}
+
 impl VideoEditor {
     /// The time of the picture on the stage: the pointer's on the timeline, or the playhead's.
     pub(crate) fn shown_time(&self) -> Time {
