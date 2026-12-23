@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use nsh_core::desktop::{WindowAttributes, WindowKind};
 use nsh_core::element::desktop::{current_window, window as app_window};
-use nsh_core::element::{View, on_key_with};
+use nsh_core::element::{Owner, View, on_key_with};
 use nsh_core::keymap::{Keystroke, OverFocused, When};
 use nsh_core::file_dialog::{FileFilter, OpenDialog, SaveDialog};
 use nsh_core::geometry::{px, size};
@@ -61,7 +61,7 @@ pub(crate) fn pick(h: Handle, ask: Ask) {
         Ask::Export { folder, name, extension } => Err(save(tr(v::ExportVideo), FileFilter::new(tr(t::VideoTrimmer_VideoFiles), strings(&[*extension])), folder.clone(), name.clone())),
     };
     let closes = h.edit(|e| e.closes);
-    spawn(async move {
+    let ask_user = async move {
         let answer = match dialog {
             Ok(dialog) => pick_paths(dialog).await.map(Option::unwrap_or_default),
             Err(dialog) => pick_save_path(dialog).await.map(|path| path.into_iter().collect()),
@@ -72,13 +72,14 @@ pub(crate) fn pick(h: Handle, ask: Ask) {
             Ok(paths) => e.answer(ask, paths),
             Err(message) => e.show_error(message),
         });
-    });
+    };
+    h.for_window(|| spawn(ask_user));
 }
 
 /// The editor behind signals, and what drives it as long as the window is there.
 pub(crate) fn handle(t: ShareXTheme, editor: VideoEditor, close: Rc<dyn Fn()>) -> Handle {
     let events = editor.events.clone();
-    let h = Handle { ed: stored(RefCell::new(editor)), rev: signal(0), paint: signal(0), t, close: stored(close), typing: signal(false), root: element_ref() };
+    let h = Handle { ed: stored(RefCell::new(editor)), rev: signal(0), paint: signal(0), t, close: stored(close), typing: signal(false), root: element_ref(), owner: stored(Owner::current()) };
     spawn(async move {
         while let Ok(event) = events.recv().await {
             h.run(|e| e.take(event));

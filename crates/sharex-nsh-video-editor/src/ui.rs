@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use nsh_base::{ScrollbarLook, ScrollbarMode, ScrollbarTheme, SliderValue};
-use nsh_core::element::{ElementRef, ImageSrc, Memo, View, dynamic};
+use nsh_core::element::{ElementRef, ImageSrc, Memo, Owner, View, dynamic};
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::geometry::px;
 use nsh_core::keymap::Modifiers;
@@ -37,6 +37,8 @@ pub(crate) struct Handle {
     pub typing: Signal<bool>,
     /// The whole window, which hears the keys.
     pub root: ElementRef,
+    /// Lives as long as the window, unlike a panel, which can be built again at any time.
+    pub owner: Stored<Owner>,
 }
 
 impl Handle {
@@ -67,6 +69,18 @@ impl Handle {
         if closing {
             self.close.with(|close| close.clone())();
         }
+    }
+
+    /// Runs `f` for the window: what it starts outlives the panel that asked for it.
+    pub fn for_window<R>(self, f: impl FnOnce() -> R) -> R {
+        self.owner.with(|owner| owner.clone()).run(f)
+    }
+
+    /// Opens a menu at the pointer. It stays open when a preview arrives and the panel under it is built again.
+    pub fn popup(self, items: Vec<MenuItem>) {
+        self.for_window(|| {
+            let _ = popup_menu(items);
+        });
     }
 
     /// Ends a slider's step to undo. The panels stay as they are, so the slider keeps the keyboard focus.
@@ -381,7 +395,7 @@ pub(crate) fn choice(h: Handle, name: &'static str, items: Vec<String>, current:
                     let set = set.clone();
                     MenuItem::new(name.clone()).checked(current.get_untracked() == i).on_select(move || h.run(|e| set(e, i)))
                 });
-                let _ = popup_menu(items.collect());
+                h.popup(items.collect());
             })
             .flex_row()
             .items_center()

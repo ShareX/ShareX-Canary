@@ -1,7 +1,7 @@
 //! The timeline as it is drawn: the bar over it, the heads of the tracks, the tracks with the ruler, and the overview.
 
 use nsh_core::canvas::CanvasTextBaseline;
-use nsh_core::element::desktop::{MenuItem, popup_menu};
+use nsh_core::element::desktop::MenuItem;
 use nsh_core::element::{View, canvas, measure_text};
 use nsh_core::geometry::{Bounds, Points, bounds, point, px, size};
 use nsh_core::prelude::*;
@@ -199,7 +199,7 @@ fn head(h: Handle, track: &Track, number: usize, main: bool, (top, height): (f32
         .pr(px(4.0))
         .bg(c::CHROME.to_hsla())
         .on_context_menu(move |_: &ContextMenuEvent| {
-            let _ = popup_menu(vec![
+            h.popup(vec![
                 MenuItem::new(tr(v::KeepClipsTogether)).checked(packed).disabled(locked).on_select(move || h.run(|e| e.edit(|p| p.set_packed(id, !packed)))),
                 MenuItem::new(tr(mn::AccessibleName_Remove)).disabled(main || locked).on_select(move || {
                     h.run(|e| {
@@ -307,7 +307,7 @@ fn tracks(h: Handle) -> View {
 pub(crate) fn clip_menu(h: Handle) {
     let (trims, editable, detaches) = h.edit(|e| (e.can_trim(), e.has_editable(), e.can_detach()));
     let entry = |name: &str, keys: &str, enabled: bool, act: fn(&mut VideoEditor)| crate::chrome::entry(name, keys, enabled).on_select(move || h.run(act));
-    let _ = popup_menu(vec![
+    h.popup(vec![
         entry(tr(v::Split), "s", trims, VideoEditor::split),
         entry(tr(v::TrimStart), "q", trims, |e| e.trim_to_playhead(Edge::Start)),
         entry(tr(v::TrimEnd), "w", trims, |e| e.trim_to_playhead(Edge::End)),

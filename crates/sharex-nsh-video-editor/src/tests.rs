@@ -331,6 +331,20 @@ fn the_menus_open_by_mouse_and_keys() {
     w.app.right_click("id:tracks").unwrap();
 }
 
+/// A preview that arrives builds the panels again, also under an open list.
+#[test]
+fn a_list_stays_open_when_its_panel_is_built_again() {
+    let (mut w, _) = Window::new();
+    let before = w.run(|e| e.project().canvas.clone());
+    w.press(&format!("role:button[{}]", tr(im::ToolbarCustomizationItemViewModel_CanvasSize)));
+    let items = w.menu();
+    w.run(|e| e.rebuild = true);
+    assert_eq!(w.app.menu().as_ref(), Some(&items));
+    let other = items.iter().find(|i| i.checked != Some(true)).unwrap().label.clone();
+    w.app.choose_menu_item(&other).unwrap();
+    assert_ne!(w.run(|e| e.project().canvas.clone()), before);
+}
+
 #[test]
 fn a_list_changes_the_canvas() {
     let (mut w, _) = Window::new();

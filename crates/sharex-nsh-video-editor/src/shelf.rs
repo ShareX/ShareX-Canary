@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use nsh_core::element::{View, dynamic};
-use nsh_core::element::desktop::{MenuItem, popup_menu};
+use nsh_core::element::desktop::MenuItem;
 use nsh_core::geometry::px;
 use nsh_core::prelude::*;
 use sharex_icons::app as i;
@@ -138,5 +138,5 @@ fn menu(h: Handle, id: Id, path: &Path) {
     }
     items.push(MenuItem::separator());
     items.push(MenuItem::new(tr(main::AccessibleName_Remove)).on_select(move || h.run(|e| e.edit(|p| p.remove_media(id)))));
-    let _ = popup_menu(items);
+    h.popup(items);
 }

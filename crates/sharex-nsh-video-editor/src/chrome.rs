@@ -1,7 +1,7 @@
 //! What is around the panels: the menus, the status bar, the gutters and the dialogs.
 
 use nsh_core::element::View;
-use nsh_core::element::desktop::{MenuItem, popup_menu};
+use nsh_core::element::desktop::MenuItem;
 use nsh_core::geometry::px;
 use nsh_core::prelude::*;
 use sharex_icons::app as i;
@@ -45,7 +45,7 @@ pub(crate) fn access_keys() -> Vec<(usize, String)> {
 
 pub(crate) fn open_menu(h: Handle, menu: usize) {
     h.edit(VideoEditor::end_hover);
-    let _ = popup_menu(menu_items(h, menu));
+    h.popup(menu_items(h, menu));
 }
 
 fn menu_items(h: Handle, menu: usize) -> Vec<MenuItem> {
