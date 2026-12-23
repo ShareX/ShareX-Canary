@@ -1598,7 +1598,12 @@ fn workspace(store: AppStore) -> impl IntoElement {
         ))
 }
 
-fn status_bar(store: AppStore) -> impl IntoElement {
+/// The status bar is one row high whatever is put in it: a message's lines are joined into one.
+fn single_line(message: &str) -> String {
+    message.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
+pub(crate) fn status_bar(store: AppStore) -> impl IntoElement {
     let t = store.theme;
     view()
         .flex_row()
@@ -1609,13 +1614,20 @@ fn status_bar(store: AppStore) -> impl IntoElement {
         .bg(move || t.bg_toolbar())
         .border_t_1()
         .border_color(move || t.border())
+        .gap_3()
         .child(
-            text(move || store.status_line.get())
-                .text_size(px(12.0))
-                .text_color(move || t.text_secondary()),
+            view().flex_1().min_w_0().overflow_hidden().child(
+                text(move || single_line(&store.status_line.get()))
+                    .w_full()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(12.0))
+                    .text_color(move || t.text_secondary()),
+            ),
         )
         .child(
             text(format!("v{} · NSH", env!("CARGO_PKG_VERSION")))
+                .flex_shrink_0()
                 .text_size(px(12.0))
                 .text_color(move || t.text_secondary()),
         )

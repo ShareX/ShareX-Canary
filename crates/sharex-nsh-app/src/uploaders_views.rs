@@ -109,6 +109,15 @@ fn current_destinations(store: AppStore) -> Destinations {
     }
 }
 
+/// One short line for the status bar and the notification. A failed request's error is a whole report (headers, response
+/// text, stack trace), which belongs in the log and the task's Show errors window.
+pub(crate) fn upload_error_summary(errors: &[String]) -> String {
+    errors
+        .iter()
+        .find_map(|e| crate::destination_accounts::sanitize_status_text(e))
+        .unwrap_or_else(|| sharex_l10n::tr(sharex_l10n::uploaders::Common_Unknown_error).into())
+}
+
 fn apply_upload_result(store: AppStore, label: &str, result: UploadResult) {
     if !result.errors.is_empty() {
         let msg = result.errors.join("; ");
