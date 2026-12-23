@@ -267,15 +267,28 @@ mod tests {
 
     #[test]
     fn a_failed_manual_upload_shows_the_one_line_reason() {
-        let store = AppStore::with_history(false);
-        let report = format!(
-            "{}\nResponse status code does not indicate success: 429 (Too Many Requests).\n\nHeaders:\nx-header: value\n",
-            sharex_l10n::tr(sharex_l10n::uploaders::Uploader_Error_message)
-        );
-        let result = UploadResult { errors: vec![report], ..Default::default() };
-        apply_upload_result(store, "Image upload", result);
+        use std::sync::Mutex;
+
+        static SEEN: Mutex<String> = Mutex::new(String::new());
+
+        #[component]
+        fn UploadProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let report = format!(
+                "{}\nResponse status code does not indicate success: 429 (Too Many Requests).\n\nHeaders:\nx-header: value\n",
+                sharex_l10n::tr(sharex_l10n::uploaders::Uploader_Error_message)
+            );
+            let result = UploadResult { errors: vec![report], ..Default::default() };
+            apply_upload_result(store, "Image upload", result);
+            *SEEN.lock().unwrap() = store.status_line.get_untracked();
+            text("upload-probe-ready")
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<UploadProbe>())).unwrap();
+        app.wait_for("upload-probe-ready").unwrap();
         assert_eq!(
-            store.status_line.get_untracked(),
+            *SEEN.lock().unwrap(),
             "Image upload failed: Response status code does not indicate success: 429 (Too Many Requests)."
         );
     }
