@@ -17,7 +17,7 @@ use sharex_l10n::{helpers as h, main as m, tr};
 use sharex_nsh_ui::{ActionVariant, ShareXTheme, action_button};
 
 use crate::store::{AppStore, MainView, UpdateUiState};
-use crate::updater_service::rate_limit_message;
+use crate::updater_service::{forget_rate_limit, rate_limit_message};
 
 /// Canonical ShareX links (`HelpersLib/Links.cs`).
 pub mod links {
@@ -185,7 +185,10 @@ fn failed_with_retry(store: AppStore, message: impl Into<SharedString>) -> impl 
         .child(clickable_link(
             t,
             tr(sharex_l10n::ui::MessageBox_Retry),
-            move || store.check_updates_in_background(),
+            move || {
+                forget_rate_limit();
+                store.check_updates_in_background();
+            },
         ))
 }
 

@@ -4889,7 +4889,7 @@ impl AppStore {
                 let _ = tx.send(UpdateBgEvent::UpToDate);
             }
             updater_service::UpdateStatus::RateLimited(until) => {
-                log::warn!("Update check skipped: GitHub rate limit reached until {until}");
+                log::warn!("Update check not completed: GitHub rate limit reached until {until}");
                 let _ = tx.send(UpdateBgEvent::RateLimited(until));
             }
             updater_service::UpdateStatus::Failed(err) => {
@@ -6485,6 +6485,43 @@ mod tests {
         app.wait_for("Retry").unwrap();
         app.press("role:button[Retry]").unwrap();
         app.wait_for("dynamic-retry-poller-survived").unwrap();
+    }
+
+    #[test]
+    fn rate_limited_update_check_reaches_the_ui_and_allows_another_check() {
+        #[component]
+        fn RateLimitedProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            store.begin_update_check_with(|tx| {
+                let _ = tx.send(UpdateBgEvent::RateLimited(chrono::DateTime::UNIX_EPOCH));
+            });
+
+            view()
+                .child(dynamic(move || text(store.update_status.get()).into_element()))
+                .child(dynamic(move || match store.update_ui_state.get() {
+                    UpdateUiState::RateLimited { .. } => nsh_base::button()
+                        .on_press(move || {
+                            store.begin_update_check_with(|tx| {
+                                let _ = tx.send(UpdateBgEvent::UpToDate);
+                            });
+                        })
+                        .child(text("Retry"))
+                        .into_element(),
+                    UpdateUiState::UpToDate => text("checked-again").into_element(),
+                    _ => view().into_element(),
+                }))
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<RateLimitedProbe>(),
+        ))
+        .unwrap();
+        let message = updater_service::rate_limit_message(chrono::DateTime::UNIX_EPOCH);
+        app.wait_for(&format!("text:{message}")).unwrap();
+        app.wait_for("Retry").unwrap();
+        app.press("role:button[Retry]").unwrap();
+        app.wait_for("checked-again").unwrap();
     }
 
     #[test]

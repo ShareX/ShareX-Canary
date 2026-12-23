@@ -281,10 +281,16 @@ fn rate_limit_reset(response: &http::ResponseInfo, now: DateTime<Utc>) -> Option
     Some(now + wait.clamp(chrono::TimeDelta::seconds(1), MAX_RATE_LIMIT_WAIT))
 }
 
+/// Lets the next check ask GitHub again. Retry uses this, because the limit belongs to an internet
+/// address and may be gone after switching network, VPN or proxy.
+pub fn forget_rate_limit() {
+    *RATE_LIMITED_UNTIL.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
 /// The localized About message for a rate limit, with the end in local time, rounded up to the
 /// next minute so that the time shown is never too early.
 pub fn rate_limit_message(until: DateTime<Utc>) -> String {
-    let shown = (until + chrono::TimeDelta::seconds(59)).with_timezone(&chrono::Local);
+    let shown = (until + chrono::TimeDelta::milliseconds(59_999)).with_timezone(&chrono::Local);
     tr(m::AboutWindow_UpdateCheckRateLimited).replace("{0}", &shown.format("%H:%M").to_string())
 }
 
