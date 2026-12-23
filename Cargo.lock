@@ -5957,6 +5957,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "sharex-nsh-video-editor"
+version = "0.5.1"
+dependencies = [
+ "anyhow",
+ "async-channel",
+ "image",
+ "log",
+ "nsh-base",
+ "nsh-core",
+ "nsh-engine",
+ "nsh-testing",
+ "sharex-ffmpeg",
+ "sharex-icons",
+ "sharex-l10n",
+ "sharex-nsh-ui",
+ "sharex-test-support",
+ "sharex-theme",
+ "sharex-video-editor",
+]
+
+[[package]]
 name = "sharex-nsh-video-trimmer"
 version = "0.5.1"
 dependencies = [

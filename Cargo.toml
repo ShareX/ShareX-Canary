@@ -26,6 +26,7 @@ sharex-nsh-region = { path = "crates/sharex-nsh-region" }
 sharex-nsh-editor = { path = "crates/sharex-nsh-editor" }
 sharex-nsh-history = { path = "crates/sharex-nsh-history" }
 sharex-nsh-photo-editor = { path = "crates/sharex-nsh-photo-editor" }
+sharex-nsh-video-editor = { path = "crates/sharex-nsh-video-editor" }
 sharex-nsh-video-trimmer = { path = "crates/sharex-nsh-video-trimmer" }
 sharex-nsh-app = { path = "crates/sharex-nsh-app" }
 sharex-theme = { path = "crates/sharex-theme" }
