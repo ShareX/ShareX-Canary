@@ -10,6 +10,7 @@ use sharex_media::AudioOutput;
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 /// How many pictures are drawn ahead. They bridge a slow one: a cut to another file, a scene that is hard to decode.
@@ -25,7 +26,7 @@ struct State {
     project: Arc<Project>,
     /// The preview's size in pixels.
     size: (u32, u32),
-    /// Where the playhead is, while nothing plays.
+    /// Where the playhead is, while nothing plays. While something does, the least it can be.
     position: Time,
     /// Another time to show while nothing plays. The playhead stays where it is.
     peek: Option<Time>,
@@ -92,6 +93,8 @@ impl Shared {
 /// Plays one project. Every call returns at once.
 pub struct Player {
     shared: Arc<Shared>,
+    /// The thread that draws, which holds the graphics device.
+    pictures: Option<JoinHandle<()>>,
 }
 
 impl Player {
@@ -117,14 +120,19 @@ impl Player {
             quit: false,
         };
         let shared = Arc::new(Shared { state: Mutex::new(state), changed: Condvar::new(), notify: Box::new(notify) });
-        for (name, run) in [("video-editor-picture", draw_pictures as fn(&Shared)), ("video-editor-sound", play_sound)] {
+        let start = |name: &str, run: fn(&Shared)| {
             let shared = shared.clone();
             // Drawing and FFmpeg want more stack than a thread gets by default.
-            if let Err(e) = std::thread::Builder::new().name(name.into()).stack_size(8 << 20).spawn(move || run(&shared)) {
-                log::error!("the Video editor's {name} thread could not start: {e}");
-            }
-        }
-        Self { shared }
+            std::thread::Builder::new()
+                .name(name.into())
+                .stack_size(8 << 20)
+                .spawn(move || run(&shared))
+                .inspect_err(|e| log::error!("the Video editor's {name} thread could not start: {e}"))
+                .ok()
+        };
+        let pictures = start("video-editor-picture", draw_pictures);
+        start("video-editor-sound", play_sound);
+        Self { shared, pictures }
     }
 
     fn change(&self, f: impl FnOnce(&mut State)) {
@@ -277,6 +285,12 @@ impl Player {
 impl Drop for Player {
     fn drop(&mut self) {
         self.change(|s| s.quit = true);
+        // The graphics driver may be unloaded right after this, when ShareX exits, and crashes if a device is still being
+        // let go. A picture takes a few milliseconds; a file that hangs doesn't hold the window up for long.
+        let until = Instant::now() + Duration::from_millis(500);
+        while self.pictures.as_ref().is_some_and(|t| !t.is_finished()) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(1));
+        }
     }
 }
 
@@ -465,6 +479,8 @@ fn run_sound(shared: &Shared, epoch: u64, start: Time) {
             }
             None => heard,
         };
+        // Slowing down to the sound never takes the playhead back.
+        state.position = state.now();
         state.clock = Some((clock, now));
     }
 }
