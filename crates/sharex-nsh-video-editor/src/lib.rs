@@ -1812,13 +1812,18 @@ mod tests {
     use nsh_engine::{EngineConfig, Root};
     use nsh_testing::Headless;
 
+    /// An absolute local path on this system; a Windows path needs a drive.
+    fn sample_file() -> PathBuf {
+        PathBuf::from(if cfg!(windows) { "C:/tmp/sample.mp4" } else { "/tmp/sample.mp4" })
+    }
+
     #[component]
     fn TestHost() -> impl IntoElement {
         let props = VideoEditorProps {
             theme: ShareXTheme::new(true),
             open: signal(true),
             rev: signal(0),
-            initial_file: signal(Some(PathBuf::from("/tmp/sample.mp4"))),
+            initial_file: signal(Some(sample_file())),
             ffmpeg_path: Arc::new(|| PathBuf::from("ffmpeg")),
             headless: true,
         };
@@ -1845,7 +1850,7 @@ mod tests {
             theme: ShareXTheme::new(true),
             open,
             rev: signal(0),
-            initial_file: signal(Some(PathBuf::from("/tmp/sample.mp4"))),
+            initial_file: signal(Some(sample_file())),
             ffmpeg_path: Arc::new(|| PathBuf::from("ffmpeg")),
             headless: true,
         };
