@@ -249,7 +249,7 @@ pub fn slider<E: Editor>(
         .value(move || Some(SliderValue::Single(value())))
         .on_change(move |v: &SliderValue| h.run(|e| set(e, v.end())))
         .on_change_end(move |_: &SliderValue| done(h))
-        .track_class("h-6 justify-center")
+        .track_class("h-6 px-1.5 justify-center")
         .indicator_class("h-1 rounded-full")
         .indicator_style(|s| s.bg(c::FIELD_BORDER.to_hsla()))
         .range_class("rounded-full")
