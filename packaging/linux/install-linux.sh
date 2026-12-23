@@ -242,6 +242,10 @@ else
   [ -f "$build_out/Licenses/libjpeg-turbo_license.txt" ] || { echo "Missing $build_out/Licenses/libjpeg-turbo_license.txt (sharex-tools' build script writes it)" >&2; exit 1; }
   cp -a "$build_out/libonnxruntime.so" "$build_out/libonnxruntime_providers_shared.so" "$staging/app/"
   cp -a "$build_out/Licenses" "$staging/app/Licenses"
+  # Release builds ship gtk4-layer-shell, which not every distribution has; a source build uses the system's.
+  if [ -f "$build_out/libgtk4-layer-shell.so.0" ]; then
+    cp -a "$build_out/libgtk4-layer-shell.so.0" "$staging/app/"
+  fi
   # Every crate's and other third-party notice, written from Cargo.lock (#1354).
   python3 "$repo/scripts/third-party-notices.py" --output "$staging/app/Licenses/ThirdPartyNotices.txt"
   chmod 644 "$staging/app/Licenses/ThirdPartyNotices.txt"
