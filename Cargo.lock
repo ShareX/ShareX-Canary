@@ -5843,7 +5843,7 @@ dependencies = [
  "sharex-nsh-photo-editor",
  "sharex-nsh-region",
  "sharex-nsh-ui",
- "sharex-nsh-video-editor",
+ "sharex-nsh-video-trimmer",
  "sharex-ocr",
  "sharex-record",
  "sharex-session",
@@ -5957,7 +5957,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "sharex-nsh-video-editor"
+name = "sharex-nsh-video-trimmer"
 version = "0.5.1"
 dependencies = [
  "anyhow",

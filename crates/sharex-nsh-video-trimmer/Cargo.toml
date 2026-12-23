@@ -1,5 +1,5 @@
 [package]
-name = "sharex-nsh-video-editor"
+name = "sharex-nsh-video-trimmer"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

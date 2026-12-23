@@ -469,7 +469,7 @@ pub(crate) fn all_tool_windows(store: AppStore) -> impl IntoElement {
         .child(lazy_window(move || t.video_player_open.get(), move || crate::tool_video_tools::video_player_window(store)))
         .child(lazy_window(move || t.video_thumbnailer_open.get(), move || crate::tool_video_tools::video_thumbnailer_window(store)))
         .child(lazy_window(move || t.video_trimmer_open.get(), move || {
-            sharex_nsh_video_editor::video_editor_window(sharex_nsh_video_editor::VideoEditorProps {
+            sharex_nsh_video_trimmer::video_editor_window(sharex_nsh_video_trimmer::VideoEditorProps {
                 theme: store.theme,
                 open: t.video_trimmer_open,
                 rev: t.video_trimmer_rev,
