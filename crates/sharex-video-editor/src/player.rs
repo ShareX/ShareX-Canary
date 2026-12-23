@@ -527,7 +527,8 @@ fn run_sound(shared: &Shared, epoch: u64, start: Time) {
         if state.epoch != epoch {
             return;
         }
-        if state.silent.len() != mixer.broken().len() {
+        let broke = state.silent.len() != mixer.broken().len();
+        if broke {
             state.silent.clone_from(mixer.broken());
         }
         // The output reports in steps: following it slowly keeps the pictures even.
@@ -543,5 +544,9 @@ fn run_sound(shared: &Shared, epoch: u64, start: Time) {
         // Slowing down to the sound never takes the playhead back.
         state.position = state.now();
         state.clock = Some((clock, now));
+        drop(state);
+        if broke {
+            (shared.notify)();
+        }
     }
 }

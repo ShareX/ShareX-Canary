@@ -99,10 +99,11 @@ impl Tool {
 }
 
 /// A button with a name, in the accent when it is what the window is for.
-pub fn text_button<E: Editor>(h: Handle<E>, name: &'static str, accent: bool, enabled: impl Fn(&mut E) -> bool + 'static, on_press: impl Fn(&mut E) + 'static) -> View {
+pub fn text_button<E: Editor>(h: Handle<E>, name: impl Into<SharedString>, accent: bool, enabled: impl Fn(&mut E) -> bool + 'static, on_press: impl Fn(&mut E) + 'static) -> View {
+    let name: SharedString = name.into();
     let enabled = h.memo(enabled);
     let button = nsh_base::button()
-        .accessibility_label(name)
+        .accessibility_label(name.clone())
         .disabled(move || !enabled.get())
         .on_press(move || h.run(&on_press))
         .h(px(if accent { 22.0 } else { 26.0 }))

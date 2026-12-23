@@ -26,7 +26,7 @@ pub(crate) fn wave(h: Handle) -> View {
     let (open, broken) = h.edit(|e| (e.has_sound(), e.has_sound() && e.is_broken()));
     let around = view().relative().flex_1().min_h(px(0.0)).bg(c::DEEP.to_hsla());
     if !open {
-        return around.child(notice(i::AUDIO, tr(a::Empty)).child(text_button(h, tr(t::VideoEditor_Open), true, |_| true, AudioEditor::browse)));
+        return around.child(notice(i::AUDIO, tr(a::Empty)).test_id("audio-empty").child(text_button(h, tr(t::VideoEditor_Open), true, |_| true, AudioEditor::browse)));
     }
     let surface = surface(h);
     if broken { around.child(surface).child(notice(i::WARNING, tr(v::MissingFile)).pointer_events(PointerEvents::None)) } else { around.child(surface) }
@@ -56,7 +56,18 @@ fn surface(h: Handle) -> View {
         })
         .on_layout(move |b: &Bounds<Points>| {
             let size = (b.size.width.0, b.size.height.0);
-            if h.edit(|e| std::mem::replace(&mut e.wave.size, size)) != size {
+            let changed = h.edit(|e| {
+                if e.wave.size == size {
+                    return false;
+                }
+                let fitted = e.wave.size.0 > 0.0 && (e.wave.view.zoom - e.furthest()).abs() < 1e-6;
+                e.wave.size = size;
+                if fitted {
+                    e.fit();
+                }
+                true
+            });
+            if changed {
                 h.run(|_| ());
             }
         })

@@ -23,11 +23,18 @@ const WARN: Rgba8 = Rgba8::rgb(0xD9A441);
 const LONGEST_FADE: f64 = 10.0;
 
 pub(crate) fn panel(h: Handle) -> View {
-    let all = view().w(px(WIDTH)).h_full().flex_shrink_0().flex_col().bg(c::CHROME.to_hsla());
     if !h.edit(|e| e.has_sound()) {
-        return all;
+        return view();
     }
-    all.child(scrolled(view().flex_col().child(part(h)).child(sound(h)).child(saved_as(h))))
+    view()
+        .test_id("audio-panel")
+        .w(px(WIDTH))
+        .ml(px(2.0))
+        .h_full()
+        .flex_shrink_0()
+        .flex_col()
+        .bg(c::CHROME.to_hsla())
+        .child(scrolled(view().flex_col().child(part(h)).child(sound(h)).child(saved_as(h))))
 }
 
 /// A name that is written elsewhere with a colon after it.
@@ -37,13 +44,19 @@ fn plain(name: &'static str) -> &'static str {
 
 fn part(h: Handle) -> View {
     let length = h.memo(|e| format_time(e.length()));
+    let can_shorten = h.memo(|e| e.format == SoundFormat::M4r && e.length() > seconds(RINGTONE_LENGTH));
     let shorten = tr(a::ShortenTo).replace("{0}", &RINGTONE_LENGTH.to_string());
+    let shorten_row = view().child(nsh_core::element::dynamic(move || {
+        if !can_shorten.get() {
+            return view();
+        }
+        view().mt(px(4.0)).child(text_button(h, shorten.clone(), false, |_| true, AudioEditor::shorten))
+    }));
     section(h, "part", tr(a::PartToKeep), None, vec![
         row(plain(tr(t::VideoTrimmer_Start)), time_box(h, "start", plain(tr(t::VideoTrimmer_Start)), |e| e.range().0, AudioEditor::set_start)),
         row(plain(tr(t::VideoTrimmer_End)), time_box(h, "end", plain(tr(t::VideoTrimmer_End)), |e| e.range().1, AudioEditor::set_end)),
         row(tr(v::Duration), label(move || SharedString::from(length.get()), c::TEXT)),
-        // The window's strings live as long as the app; this one has a number in it.
-        view().mt(px(4.0)).child(text_button(h, shorten.leak(), false, |e| e.length() > seconds(RINGTONE_LENGTH), AudioEditor::shorten)),
+        shorten_row,
     ])
 }
 

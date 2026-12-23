@@ -22,7 +22,7 @@ use sharex_video_editor::probe::probe;
 use sharex_video_editor::time::Time;
 
 use crate::AudioEditorServices;
-use crate::editor::{Ask, AudioEditor, Dialog, Handle};
+use crate::editor::{After, Ask, AudioEditor, Dialog, Event, Handle};
 use crate::wave::{GRIP, PAD};
 use crate::window::{KEYS, workspace};
 
@@ -40,12 +40,6 @@ fn Host() -> impl IntoElement {
     spawn(async move {
         while let Some(job) = async { jobs.as_ref()?.recv().await.ok() }.await {
             job(h);
-        }
-    });
-    let events = h.edit(|e| e.events());
-    spawn(async move {
-        while let Ok(event) = events.recv().await {
-            h.run(|e| e.take(event));
         }
     });
     workspace(h)
@@ -180,12 +174,14 @@ fn the_app_and_the_engine_know_the_same_sounds() {
 #[test]
 fn nothing_is_open_at_first() {
     let mut w = Window::empty();
-    assert!(w.shows(tr(a::Empty)));
+    assert!(w.shows(tr(a::Empty)) && w.app.screen().layout("id:audio-panel").unwrap().is_none());
+    let bounds = w.app.screen().layout("id:audio-empty").unwrap().unwrap().bounds;
+    assert!((bounds.size.width.0 - 1060.0).abs() < 1.0, "empty state should span the whole window, got width={}", bounds.size.width.0);
     // None of the keys has anything to do yet.
     w.keys(&["space", "q", "w", "home", "end", "mod+s", "mod+z", "mod+0", "right"]);
     assert!(w.run(|e| e.asks.is_empty() && e.history.is_saved() && e.dialog.is_none()));
     w.run(|e| e.show(song(60.0).into()));
-    assert!(!w.shows(tr(a::Empty)) && w.shows(tr(a::PartToKeep)));
+    assert!(!w.shows(tr(a::Empty)) && w.app.screen().layout("id:audio-panel").unwrap().is_some() && w.shows(tr(a::PartToKeep)));
 }
 
 #[test]
@@ -279,14 +275,16 @@ fn the_view_zooms_and_stays_on_the_sound() {
 fn the_panel_shortens_to_a_ringtone() {
     let mut w = Window::new();
     let long = tr(a::RingtoneTooLong).replace("{0}", "30");
-    assert!(w.shows(&long) && !w.shows(tr(a::RingtoneFits)));
+    let shorten = tr(a::ShortenTo).replace("{0}", "29");
+    assert!(w.shows(&long) && !w.shows(tr(a::RingtoneFits)) && w.shows(&shorten));
     w.run(|e| e.set_start(seconds(5.0)));
-    w.press(&tr(a::ShortenTo).replace("{0}", "29"));
+    w.press(&shorten);
     assert_eq!(w.range(), (5.0, 34.0));
-    assert!(!w.shows(&long) && w.shows(tr(a::RingtoneFits)) && w.shows("00:29.00"));
+    assert!(!w.shows(&long) && w.shows(tr(a::RingtoneFits)) && w.shows("00:29.00") && !w.shows(&shorten));
     w.run(|e| e.set_range(Time::ZERO, Time::MAX));
+    assert!(w.shows(&shorten));
     w.run(|e| e.format = SoundFormat::M4a);
-    assert!(!w.shows(&long) && !w.shows(tr(a::RingtoneFits)), "an audio file may be as long as it likes");
+    assert!(!w.shows(&long) && !w.shows(tr(a::RingtoneFits)) && !w.shows(&shorten), "an audio file may be as long as it likes");
 }
 
 #[test]
@@ -404,9 +402,10 @@ fn a_file_is_opened_trimmed_and_saved() {
     w.press(tr(hl::MyMessageBox_MyMessageBox_Yes));
     let last = folder.join("last.m4r");
     let chosen = last.clone();
-    // The window has no file dialog here, so its answer comes from the test.
+    // The window has no file dialog here, so dismiss its headless error and give the answer from the test.
     w.run(move |e| {
-        let ask = Ask::Save { folder: PathBuf::new(), name: String::new(), format: SoundFormat::M4r, then: crate::editor::After::Close };
+        e.dialog = None;
+        let ask = Ask::Save { opened: e.opened(), folder: PathBuf::new(), name: String::new(), format: SoundFormat::M4r, then: After::Close };
         e.answer(ask, vec![chosen]);
     });
     w.until(|e| e.closes() == 1);
@@ -430,4 +429,79 @@ fn space_plays_the_part_from_its_start() {
     w.press(tr(t::AnimatedGifTrimmer_Pause));
     assert!(w.run(|e| !e.player.is_playing()));
     assert!(w.shows(tr(im::AnnotationToolbar_SaveasEllipsis)));
+}
+
+fn named_song(name: &str, duration: f64) -> Media {
+    Media { id: Id(0), path: name.into(), kind: MediaKind::Audio, width: 0, height: 0, duration: seconds(duration), rate: None, has_audio: true, pointer: None }
+}
+
+#[test]
+fn stale_save_and_blocked_opens_are_ignored() {
+    let folder: PathBuf = sharex_test_support::temp_dir("audio-editor-stale");
+    let mut w = Window::new();
+
+    // Switching files while a Save dialog is open drops the old Save answer.
+    let ask_folder = folder.clone();
+    let stale_save = w.run(move |e| {
+        let ask = Ask::Save { opened: e.opened(), folder: ask_folder, name: "old.m4r".into(), format: SoundFormat::M4r, then: After::Close };
+        e.show(Project::of_sound(named_song("second.m4a", 20.0)).unwrap().into());
+        ask
+    });
+    let out = folder.join("should-not-exist.m4r");
+    let chosen = out.clone();
+    w.run(move |e| e.answer(stale_save, vec![chosen]));
+    assert!(!out.exists() && w.run(|e| !e.export().is_open() && e.closes() == 0 && e.name() == "second"));
+
+    // While SaveChanges is up, external opens, Ask::Sound and late probes do not replace the sound or dialog.
+    let (opened_before_prompt, before_prompt) = w.run(|e| {
+        e.set_start(seconds(2.0));
+        let snapshot = (e.opened(), e.project().clone());
+        e.close();
+        snapshot
+    });
+    assert!(w.run(|e| matches!(e.dialog, Some(Dialog::SaveChanges { .. }))));
+    let other_path = folder.join("other.m4a");
+    w.run(move |e| {
+        e.open_files(vec![other_path.clone()]);
+        e.answer(Ask::Sound { folder: None }, vec![other_path.clone()]);
+        // Even with the current `opened`, a blocked editor ignores a late Opened event.
+        e.take(Event::Opened { opened: e.opened(), before: e.project().clone(), path: other_path.clone(), read: Ok(named_song("third.m4a", 15.0)) });
+        // And an earlier probe from before the close prompt is stale by `opened`.
+        e.take(Event::Opened { opened: opened_before_prompt, before: before_prompt.clone(), path: other_path.clone(), read: Ok(named_song("fourth.m4a", 15.0)) });
+    });
+    assert!(w.run(|e| matches!(e.dialog, Some(Dialog::SaveChanges { .. })) && e.name() == "second"));
+
+    // Cancelling the prompt still rejects the pre-prompt probe because `opened` bumped.
+    w.keys(&["escape"]);
+    let before = w.run(|e| e.project().clone());
+    w.run(move |e| {
+        e.take(Event::Opened { opened: opened_before_prompt, before, path: "late.m4a".into(), read: Ok(named_song("late.m4a", 12.0)) });
+    });
+    assert!(w.run(|e| e.dialog.is_none() && e.name() == "second"));
+}
+
+#[test]
+fn missing_file_is_reported_and_can_fail_again_after_retry() {
+    let mut w = Window::new();
+    w.keys(&["space"]);
+    let start = Instant::now();
+    while !w.run(|e| e.is_broken()) {
+        if start.elapsed() >= Duration::from_secs(2) {
+            // Headless hosts without an audio output device do not run `run_sound`.
+            w.run(|e| e.player.pause());
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(w.shows(sharex_l10n::tr(sharex_l10n::video_editor::MissingFile)));
+    w.run(|e| {
+        e.player.pause();
+        e.retry_file();
+    });
+    assert!(!w.shows(sharex_l10n::tr(sharex_l10n::video_editor::MissingFile)));
+    // Playing the still-missing file again must rebuild and show the notice a second time.
+    w.keys(&["space"]);
+    w.until(|e| e.is_broken());
+    assert!(w.shows(sharex_l10n::tr(sharex_l10n::video_editor::MissingFile)));
+    w.run(|e| e.player.pause());
 }

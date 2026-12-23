@@ -62,8 +62,14 @@ pub(crate) fn workspace(h: Handle) -> View {
             h.run(AudioEditor::retry_file);
         }
     });
+    let has_sound = h.memo(|e| e.has_sound());
     let left = view().flex_1().min_w(px(0.0)).h_full().flex_col().child(h.region(wave)).child(player_bar(h));
-    let middle = view().flex_1().min_h(px(0.0)).mt(px(2.0)).flex_row().gap(px(2.0)).child(left).child(h.region(panel));
+    let side = view()
+        .h_full()
+        .flex_shrink_0()
+        .w(move || px(if has_sound.get() { crate::panel::WIDTH + 2.0 } else { 0.0 }))
+        .child(h.region(panel));
+    let middle = view().flex_1().min_h(px(0.0)).mt(px(2.0)).flex_row().child(left).child(side);
     let editor = view().size_full().flex_col().child(top_bar(h)).child(middle).child(status_bar());
     surface(h, "audio-editor")
         .child(editor)

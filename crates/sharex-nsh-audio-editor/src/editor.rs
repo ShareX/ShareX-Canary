@@ -50,7 +50,7 @@ pub(crate) enum After {
 #[derive(Clone)]
 pub(crate) enum Ask {
     Sound { folder: Option<PathBuf> },
-    Save { folder: PathBuf, name: String, format: SoundFormat, then: After },
+    Save { opened: u64, folder: PathBuf, name: String, format: SoundFormat, then: After },
 }
 
 pub(crate) type Dialog = sharex_nsh_media_ui::dialog::Dialog<After>;
@@ -154,16 +154,22 @@ impl AudioEditor {
 
     /// Whether the file can't be read: it may have been moved since it was opened.
     pub fn is_broken(&self) -> bool {
-        !self.player.broken().is_empty()
+        self.project().media.first().is_some_and(|m| self.player.broken().contains_key(&m.path))
     }
 
     /// Tries it again: the user may have put it back.
     pub fn retry_file(&mut self) {
         if self.is_broken() {
             self.player.retry();
+            self.was_broken = false;
             self.ask_levels();
             self.rebuild = true;
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn opened(&self) -> u64 {
+        self.opened
     }
 
     /// Whether the part is too long for the ringtone it would be saved as.
@@ -298,6 +304,9 @@ impl AudioEditor {
     // Files.
 
     pub fn open_files(&mut self, files: Vec<PathBuf>) {
+        if self.is_blocked() {
+            return;
+        }
         // One sound at a time.
         if let Some(first) = files.iter().find(|f| crate::opens(f)).or(files.first()) {
             self.after_saving(After::Open(first.clone()));
@@ -314,6 +323,9 @@ impl AudioEditor {
     }
 
     fn take_file(&mut self, before: &Arc<Project>, path: &Path, read: anyhow::Result<Media>) {
+        if self.is_blocked() {
+            return;
+        }
         let project = match read {
             Ok(media) => Project::of_sound(media),
             Err(e) => return self.show_error(describe_failure(path, &e, tr(a::LibrariesMissing))),
@@ -333,10 +345,12 @@ impl AudioEditor {
     /// Shows another sound, or none, with nothing to undo.
     pub(crate) fn show(&mut self, project: Arc<Project>) {
         self.player.pause();
+        self.player.retry();
         self.opened += 1;
         self.history = History::new(Arc::unwrap_or_clone(project));
         self.levels = None;
         self.wave.reset();
+        self.was_broken = false;
         self.rebuild = true;
         self.changed();
         self.ask_levels();
@@ -350,6 +364,9 @@ impl AudioEditor {
     }
 
     pub fn browse(&mut self) {
+        if self.is_blocked() {
+            return;
+        }
         let last = self.services.import_folder.as_ref().and_then(|f| f()).filter(|f| f.is_dir());
         let folder = last.or_else(|| self.services.default_folder.clone());
         self.asks.push_back(Ask::Sound { folder });
@@ -357,13 +374,16 @@ impl AudioEditor {
 
     /// Asks where to save the part to keep; then does `then`.
     pub fn save(&mut self, then: After) {
+        if self.is_blocked() {
+            return;
+        }
         let Some(source) = self.project().media.first().map(|m| m.path.clone()) else { return };
         let beside = source.parent().filter(|f| f.is_dir()).map(Path::to_path_buf);
         let folder = beside.or_else(|| self.services.default_folder.clone()).unwrap_or_default();
         // A phone shows a ringtone by this name.
         let name = free_name(&folder.join(format!("{}.{}", self.name(), self.format.extension())));
         let name = name.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        self.asks.push_back(Ask::Save { folder, name, format: self.format, then });
+        self.asks.push_back(Ask::Save { opened: self.opened, folder, name, format: self.format, then });
     }
 
     pub fn save_as(&mut self) {
@@ -373,6 +393,9 @@ impl AudioEditor {
     /// The user chose `paths` in the dialog of `ask`.
     pub fn answer(&mut self, ask: Ask, paths: Vec<PathBuf>) {
         let Some(first) = paths.into_iter().next() else { return };
+        if self.is_blocked() {
+            return;
+        }
         match ask {
             Ask::Sound { .. } => {
                 if let (Some(save), Some(folder)) = (self.services.save_import_folder.clone(), first.parent()) {
@@ -380,7 +403,10 @@ impl AudioEditor {
                 }
                 self.after_saving(After::Open(first));
             }
-            Ask::Save { format, then, .. } => {
+            Ask::Save { opened, format, then, .. } => {
+                if opened != self.opened {
+                    return;
+                }
                 let path = with_extension(first.clone(), format.extension());
                 // The dialog asked only about the name it knew.
                 let path = if path == first { path } else { free_name(&path) };
@@ -390,8 +416,12 @@ impl AudioEditor {
     }
 
     fn write(&mut self, path: PathBuf, then: After) {
+        if self.export.is_running() {
+            return;
+        }
         self.player.pause();
         self.history.close();
+        self.opened += 1;
         let (project, quality, send) = (self.project().sound_alone(), self.quality, self.send.clone());
         self.then = then;
         self.rebuild = true;
@@ -402,7 +432,12 @@ impl AudioEditor {
 
     fn exported(&mut self, run: u64, result: Exported) {
         self.rebuild = true;
-        let Some(path) = self.export.finish(run, result) else { return };
+        let Some(path) = self.export.finish(run, result) else {
+            if !self.export.is_running() {
+                self.then = After::Nothing;
+            }
+            return;
+        };
         self.history.mark_saved();
         if let Some(tell) = self.services.on_exported.clone() {
             tell(path);
@@ -418,9 +453,13 @@ impl AudioEditor {
 
     /// Runs `then` once the changes are saved or given up; not at all when the user cancels.
     pub fn after_saving(&mut self, then: After) {
+        if self.dialog.is_some() || self.export.is_running() {
+            return;
+        }
         if self.history.is_saved() {
             return self.go_on(then);
         }
+        self.opened += 1;
         let question = tr(ph::PhotoEditorWindow_SaveChangesPrompt).replace("{0}", &self.name());
         self.show_dialog(Dialog::SaveChanges { question, then });
     }
@@ -449,6 +488,10 @@ impl AudioEditor {
     pub fn close(&mut self) {
         // A second question would hide the first, and a file being saved would be lost.
         if self.dialog.is_none() && !self.export.is_running() {
+            if self.export.is_open() {
+                self.export.close();
+                self.rebuild = true;
+            }
             self.after_saving(After::Close);
         }
     }
