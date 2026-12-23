@@ -120,8 +120,8 @@ pub(crate) fn upload_error_summary(errors: &[String]) -> String {
 
 fn apply_upload_result(store: AppStore, label: &str, result: UploadResult) {
     if !result.errors.is_empty() {
-        let msg = result.errors.join("; ");
-        store.status_line.set(format!("{label} failed: {msg}"));
+        let summary = upload_error_summary(&result.errors);
+        store.status_line.set(format!("{label} failed: {summary}"));
         return;
     }
     let url = if !result.shortened_url.is_empty() {
@@ -264,6 +264,21 @@ mod tests {
     use sharex_uploaders::CustomUploaderItem;
 
     use super::*;
+
+    #[test]
+    fn a_failed_manual_upload_shows_the_one_line_reason() {
+        let store = AppStore::with_history(false);
+        let report = format!(
+            "{}\nResponse status code does not indicate success: 429 (Too Many Requests).\n\nHeaders:\nx-header: value\n",
+            sharex_l10n::tr(sharex_l10n::uploaders::Uploader_Error_message)
+        );
+        let result = UploadResult { errors: vec![report], ..Default::default() };
+        apply_upload_result(store, "Image upload", result);
+        assert_eq!(
+            store.status_line.get_untracked(),
+            "Image upload failed: Response status code does not indicate success: 429 (Too Many Requests)."
+        );
+    }
 
     #[test]
     fn sample_sxcu_parses_cleanly() {
