@@ -1821,8 +1821,9 @@ impl AppStore {
                     }
                 });
             }
-            self.status_line.set(format!("{label} failed: {msg}"));
-            crate::flow_diagnostics::show_task_error_toast(*self, &task.general(), &msg);
+            let summary = crate::uploaders_views::upload_error_summary(&result.errors);
+            self.status_line.set(format!("{label} failed: {summary}"));
+            crate::flow_diagnostics::show_task_error_toast(*self, &task.general(), &summary);
             return;
         }
         // Keep saved capture previews in the completion UI, outside the task list.
@@ -5814,6 +5815,59 @@ mod tests {
             nsh_engine::Root::of::<PendingCaptureProbe>(),
         )).unwrap();
         app.wait_for("pending-capture-ok").unwrap();
+    }
+
+    #[test]
+    fn a_failed_upload_report_keeps_the_status_bar_one_row_high() {
+        use nsh_core::geometry::{Points, Size};
+
+        fn report() -> String {
+            let headers: String = (0..40).map(|n| format!("x-header-{n}: {}\n", "value ".repeat(60))).collect();
+            format!(
+                "{}\nResponse status code does not indicate success: 429 (Too Many Requests).\n\nHeaders:\n{headers}",
+                tr(sharex_l10n::uploaders::Uploader_Error_message)
+            )
+        }
+
+        #[component]
+        fn StatusBarProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            store.record_headless_capture_with_task("test", "1x1".into(), &TaskSettings::default());
+            let id = store.entries.with_untracked(|rows| rows[0].id);
+            let result = sharex_uploaders::UploadResult { errors: vec![report()], ..Default::default() };
+            store.apply_clipboard_and_after_upload(
+                "File upload",
+                result,
+                &TaskSettings::default(),
+                &sharex_uploaders::UploadersConfig::default(),
+                Some(id),
+                None,
+            );
+            let short = "Response status code does not indicate success: 429 (Too Many Requests).";
+            assert_eq!(store.status_line.get_untracked(), format!("File upload failed: {short}"));
+            assert_eq!(store.flow.toast_slot.get_untracked().unwrap().text, short);
+            // Show errors still has the whole report.
+            store.entries.with_untracked(|rows| {
+                assert_eq!(crate::flow_diagnostics::task_errors_text(&rows[0]), Some(report()));
+            });
+            // Whatever else reaches the bar must not grow it either.
+            store.status_line.set(report());
+            view().w_full().h_full().child(view().flex_1()).child(crate::shell::status_bar(store))
+        }
+
+        crate::set_headless_for_tests(true);
+        let mut config = nsh_engine::EngineConfig::new(nsh_engine::Root::of::<StatusBarProbe>());
+        config.viewport = Size::new(Points(960.0), Points(620.0));
+        let mut app = nsh_testing::Headless::start(config).unwrap();
+        let version = format!("v{} · NSH", env!("CARGO_PKG_VERSION"));
+        app.wait_for(&version).unwrap();
+        let bounds = |sel: &str| app.screen().layout(sel).unwrap().expect("has layout").bounds;
+        let message = bounds("text:/Too Many Requests/");
+        let version = bounds(&format!("text:{version}"));
+        assert!(message.size.height.0 <= 24.0, "status message is {message:?}");
+        assert!(message.origin.y.0 >= 590.0, "status bar grew upwards: {message:?}");
+        assert!(message.origin.x.0 + message.size.width.0 <= version.origin.x.0, "{message:?} covers {version:?}");
+        assert!(version.origin.x.0 + version.size.width.0 <= 960.0, "version pushed out: {version:?}");
     }
 
     #[test]
