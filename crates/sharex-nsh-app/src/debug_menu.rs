@@ -210,6 +210,19 @@ pub fn guard_record(target: &str, level: log::Level, message: &str) -> Option<St
     Some(message.to_string())
 }
 
+/// Whether NSH already logged this SVG warning. NSH repeats it each time it reads the same icon, several times per
+/// start; the first one says all there is.
+fn is_repeated_svg_warning(target: &str, message: &str) -> bool {
+    use std::collections::HashSet;
+    use std::sync::{LazyLock, Mutex};
+    static SEEN: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
+    if !target.starts_with("nsh_core::svg") {
+        return false;
+    }
+    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    !seen.insert(message.to_string())
+}
+
 /// Logs to the console sink and to `sharex_core::debug_log` (matching GPUI `crates/sharex/src/main.rs` `init_logger`).
 pub struct DebugForwardingLogger<L>(pub L);
 
@@ -223,6 +236,9 @@ impl<L: ConsoleLog> log::Log for DebugForwardingLogger<L> {
             return;
         }
         let message = record.args().to_string();
+        if is_repeated_svg_warning(record.target(), &message) {
+            return;
+        }
         match guard_record(record.target(), record.level(), &message) {
             None => {}
             Some(text) if text == message => {
@@ -748,6 +764,15 @@ pub fn write_diagnostics_report(path: std::path::PathBuf, text: &str) -> std::io
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_svg_warning_is_logged_once() {
+        let target = "nsh_core::svg::drawing";
+        assert!(!is_repeated_svg_warning(target, "svg: test warning"));
+        assert!(is_repeated_svg_warning(target, "svg: test warning"));
+        assert!(!is_repeated_svg_warning(target, "svg: another test warning"));
+        assert!(!is_repeated_svg_warning("sharex_nsh_app", "svg: test warning"));
+    }
 
     #[test]
     fn debug_menu_order_and_upload_visibility_match_gpui() {
