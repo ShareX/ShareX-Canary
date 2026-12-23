@@ -1226,10 +1226,13 @@ mod tests {
         );
         assert!(parse_file_uri("http://example.com/a.mp4").is_none());
         assert!(parse_file_uri("file://evil-host/share/a.mp4").is_none());
-        assert_eq!(
-            parse_file_uri("file:///tmp/my%20video.mp4"),
-            Some(PathBuf::from("/tmp/my video.mp4"))
-        );
+        // A Windows path needs a drive to be absolute.
+        let (uri, path) = if cfg!(windows) {
+            ("file:///C:/tmp/my%20video.mp4", "C:/tmp/my video.mp4")
+        } else {
+            ("file:///tmp/my%20video.mp4", "/tmp/my video.mp4")
+        };
+        assert_eq!(parse_file_uri(uri), Some(PathBuf::from(path)));
     }
 
     #[test]
