@@ -132,7 +132,7 @@ fn item(h: Handle, id: Id) -> View {
 
 fn menu(h: Handle, id: Id, path: &Path) {
     let mut items = vec![MenuItem::new(tr(v::AddToTimeline)).on_select(move || h.run(|e| e.place_media(id)))];
-    if let Some(show) = h.edit(|e| e.services.show_file.clone()) {
+    if let Some(show) = h.edit(|e| e.services.file_actions.show_file.clone()) {
         let path = path.to_path_buf();
         items.push(MenuItem::new(tr(v::ShowFile)).on_select(move || show(path.clone())));
     }

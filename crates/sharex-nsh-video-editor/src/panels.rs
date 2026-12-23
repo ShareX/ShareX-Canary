@@ -1,11 +1,10 @@
 //! The sizes of the panels around the stage.
 
+use sharex_nsh_media_ui::transport::TRANSPORT_HEIGHT;
 use sharex_theme::photo_editor::metrics as m;
 
 /// The space between the panels.
 pub const GUTTER: f32 = 4.0;
-/// The transport under the stage.
-pub const TRANSPORT_HEIGHT: f32 = 36.0;
 /// The bar with what can be added, beside the stage.
 pub const RAIL_WIDTH: f32 = 42.0;
 /// The least the stage gets.

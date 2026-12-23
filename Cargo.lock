@@ -5908,6 +5908,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "sharex-nsh-media-ui"
+version = "0.5.1"
+dependencies = [
+ "anyhow",
+ "async-channel",
+ "log",
+ "nsh-base",
+ "nsh-core",
+ "sharex-ffmpeg",
+ "sharex-icons",
+ "sharex-l10n",
+ "sharex-nsh-ui",
+ "sharex-theme",
+ "sharex-video-editor",
+]
+
+[[package]]
 name = "sharex-nsh-photo-editor"
 version = "0.5.1"
 dependencies = [
@@ -5970,9 +5987,9 @@ dependencies = [
  "nsh-core",
  "nsh-engine",
  "nsh-testing",
- "sharex-ffmpeg",
  "sharex-icons",
  "sharex-l10n",
+ "sharex-nsh-media-ui",
  "sharex-nsh-ui",
  "sharex-test-support",
  "sharex-theme",

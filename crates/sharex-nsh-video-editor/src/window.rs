@@ -1,20 +1,17 @@
 //! The window: its layout, its keys, its file dialogs and what drives it.
 
-use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::Duration;
 
-use nsh_core::desktop::{WindowAttributes, WindowKind};
-use nsh_core::element::desktop::{current_window, window as app_window};
-use nsh_core::element::{Owner, View, on_key_with};
-use nsh_core::keymap::{Keystroke, OverFocused, When};
-use nsh_core::file_dialog::{FileFilter, OpenDialog, SaveDialog};
-use nsh_core::geometry::{px, size};
+use nsh_core::element::desktop::current_window;
+use nsh_core::element::{View, on_key_with};
+use nsh_core::geometry::px;
+use nsh_core::keymap::{Keystroke, When};
 use nsh_core::prelude::*;
 use sharex_l10n::{helpers as hl, tools as t, tr, video_editor as v};
-use sharex_nsh_ui::{Rgba8Ext, ShareXTheme};
-use sharex_theme::photo_editor::colors as c;
+use sharex_nsh_media_ui::dialog::{FileDialog, filter};
+use sharex_nsh_media_ui::window::{Frame, bind_keys, editor_window, surface};
+use sharex_nsh_ui::ShareXTheme;
 use sharex_video_editor::{file, probe};
 
 use crate::VideoEditorServices;
@@ -31,73 +28,28 @@ use crate::ui::Handle;
 
 const SIZE: (f32, f32) = (1440.0, 900.0);
 const LEAST: (f32, f32) = (980.0, 620.0);
-/// How often the picture and the playhead move while something runs.
-const TICK: Duration = Duration::from_millis(16);
-
-fn strings(list: &[&str]) -> Vec<String> {
-    list.iter().map(|s| (*s).to_owned()).collect()
-}
-
 /// Shows the file dialog that the editor asks for, and gives it the answer.
 pub(crate) fn pick(h: Handle, ask: Ask) {
-    let many = matches!(ask, Ask::Media { .. });
-    let open = |title: &str, filter: FileFilter, folder: Option<PathBuf>| {
-        let dialog = OpenDialog::files().title(title).multiple(many).filter(filter);
-        folder.into_iter().fold(dialog, OpenDialog::directory)
-    };
-    let save = |title: &str, filter: FileFilter, folder: PathBuf, name: String| {
-        let dialog = SaveDialog::new().title(title).file_name(name).filter(filter);
-        if folder.as_os_str().is_empty() { dialog } else { dialog.directory(folder) }
-    };
-    let project = || FileFilter::new(tr(v::ProjectFiles), strings(&[file::EXTENSION]));
+    let project = || filter(tr(v::ProjectFiles), &[file::EXTENSION]);
     let dialog = match &ask {
         Ask::Media { folder } => {
             let all = [&probe::VIDEO_EXTENSIONS[..], &probe::AUDIO_EXTENSIONS, &probe::IMAGE_EXTENSIONS].concat();
-            Ok(open(tr(v::ImportMedia), FileFilter::new(tr(v::MediaFiles), strings(&all)), folder.clone()))
+            FileDialog::open(tr(v::ImportMedia), filter(tr(v::MediaFiles), &all), folder.clone(), true)
         }
-        Ask::Backdrop { folder } => Ok(open(tr(v::ChooseImage), FileFilter::new(tr(hl::ImageHelpers_Image_files), strings(&probe::IMAGE_EXTENSIONS)), folder.clone())),
-        Ask::Project => Ok(open(tr(v::OpenProject), project(), None)),
-        Ask::SaveProject { folder, name, .. } => Err(save(tr(sharex_l10n::photo_editor::EditorCommands_Save), project(), folder.clone(), name.clone())),
-        Ask::Export { folder, name, extension } => Err(save(tr(v::ExportVideo), FileFilter::new(tr(t::VideoTrimmer_VideoFiles), strings(&[*extension])), folder.clone(), name.clone())),
+        Ask::Backdrop { folder } => FileDialog::open(tr(v::ChooseImage), filter(tr(hl::ImageHelpers_Image_files), &probe::IMAGE_EXTENSIONS), folder.clone(), false),
+        Ask::Project => FileDialog::open(tr(v::OpenProject), project(), None, false),
+        Ask::SaveProject { folder, name, .. } => FileDialog::save(tr(sharex_l10n::photo_editor::EditorCommands_Save), project(), folder.clone(), name.clone()),
+        Ask::Export { folder, name, extension } => FileDialog::save(tr(v::ExportVideo), filter(tr(t::VideoTrimmer_VideoFiles), &[*extension]), folder.clone(), name.clone()),
     };
-    let closes = h.edit(|e| e.closes);
-    let ask_user = async move {
-        let answer = match dialog {
-            Ok(dialog) => pick_paths(dialog).await.map(Option::unwrap_or_default),
-            Err(dialog) => pick_save_path(dialog).await.map(|path| path.into_iter().collect()),
-        };
-        h.run(|e| match answer {
-            // The window was closed meanwhile.
-            _ if e.closes != closes => {}
-            Ok(paths) => e.answer(ask, paths),
-            Err(message) => e.show_error(message),
-        });
-    };
-    h.for_window(|| spawn(ask_user));
+    dialog.ask(h, |e, chosen| match chosen {
+        Ok(paths) => e.answer(ask, paths),
+        Err(message) => e.show_error(message),
+    });
 }
 
-/// The editor behind signals, and what drives it as long as the window is there.
+/// The editor behind signals.
 pub(crate) fn handle(t: ShareXTheme, editor: VideoEditor, close: Rc<dyn Fn()>) -> Handle {
-    let events = editor.events.clone();
-    let h = Handle { ed: stored(RefCell::new(editor)), rev: signal(0), paint: signal(0), t, close: stored(close), typing: signal(false), root: element_ref(), owner: stored(Owner::current()) };
-    spawn(async move {
-        while let Ok(event) = events.recv().await {
-            h.run(|e| e.take(event));
-        }
-    });
-    let played = stored(Cell::new(false));
-    set_interval(TICK, move || {
-        let runs = h.edit(|e| e.player.is_playing() || e.is_exporting());
-        // Once more after it stopped, to show where.
-        if runs || played.with(|p| p.get()) {
-            h.run(|e| {
-                if runs {
-                    e.poll();
-                }
-            });
-        }
-        played.with(|p| p.set(runs));
-    });
+    let h = Handle::new(t, editor, close);
     // What the preview needs to know of what is selected and under the pointer.
     effect(move || {
         h.see(|e| {
@@ -110,36 +62,17 @@ pub(crate) fn handle(t: ShareXTheme, editor: VideoEditor, close: Rc<dyn Fn()>) -
     h
 }
 
-/// The window. `opens` gives the files to open, each once.
+/// The window. `files` gives the files to open, each once.
 pub fn video_editor_window(t: ShareXTheme, open: Signal<bool>, files: Signal<Vec<PathBuf>>, services: VideoEditorServices, on_close: impl Fn() + 'static) -> impl IntoElement {
     let h = handle(t, VideoEditor::new(services), Rc::new(on_close));
-    effect(move || {
-        if open.get() && !files.with(Vec::is_empty) {
-            let given = files.get_untracked();
-            files.set(Vec::new());
-            untracked(|| h.run(|e| e.open_files(given)));
-        }
-    });
-    let name = h.memo(|e| e.marked_name());
-    app_window()
-        .id("sharex-nsh-video-editor")
-        .kind(WindowKind::Normal)
-        .attributes({
-            let mut a = WindowAttributes::default();
-            a.close_on_press = Some(false);
-            a.min_size = Some(Some(size(px(LEAST.0), px(LEAST.1))));
-            a
-        })
-        .default_size(size(px(SIZE.0), px(SIZE.1)))
-        .title(move || format!("{} - {}", name.get(), tr(v::WindowTitle)))
-        .open(move || open.get())
-        .on_close_press(move |_| h.run(VideoEditor::close))
-        .content(move || workspace(h))
+    let frame = Frame { id: "sharex-nsh-video-editor", size: SIZE, least: LEAST };
+    editor_window(h, frame, open, files, |e| format!("{} - {}", e.marked_name(), tr(v::WindowTitle)), workspace)
 }
 
 /// Everything in the window.
 pub(crate) fn workspace(h: Handle) -> View {
-    bind_keys(h);
+    bind_keys(h, &KEYS);
+    bind_menus(h);
     // The user may have put a missing file back meanwhile.
     current_window().on_focus_change(move |focused| {
         if focused {
@@ -151,7 +84,6 @@ pub(crate) fn workspace(h: Handle) -> View {
         let (width, height) = room.get();
         h.see(|e| e.panels.fitted(width, height))
     });
-    let covered = h.memo(|e| e.is_blocked());
     let editor = view()
         .size_full()
         .flex_col()
@@ -172,21 +104,8 @@ pub(crate) fn workspace(h: Handle) -> View {
         .child(gutter(h, Panel::Timeline, move || sizes.get_untracked().2))
         .child(view().w_full().flex_shrink_0().h(move || px(sizes.get().2)).child(timeline(h)))
         .child(status_bar(h));
-    view()
-        .test_id("video-editor")
-        .element_ref(&h.root)
-        .focusable(true)
-        .relative()
-        .flex_1()
-        .flex_col()
-        .bg(c::GUTTER.to_hsla())
+    surface(h, "video-editor")
         .on_layout(move |at: &Bounds<Points>| room.set((at.size.width.0, at.size.height.0)))
-        .on_file_drop(move |e: &FileDropEvent| {
-            let files: Vec<PathBuf> = e.uris.iter().filter_map(|uri| local_drop(uri)).filter(|path| path.is_file()).collect();
-            if !files.is_empty() && !covered.get_untracked() {
-                h.run(|e| e.open_files(files));
-            }
-        })
         .child(editor)
         .child(h.region(export_dialog))
         .child(h.region(question))
@@ -229,31 +148,8 @@ pub(crate) const KEYS: [(bool, bool, &str); 33] = [
     (false, false, "escape"),
 ];
 
-pub(crate) fn stroke(command: bool, shift: bool, key: &str) -> String {
-    format!("{}{}{key}", if command { "mod+" } else { "" }, if shift { "shift+" } else { "" })
-}
-
-/// Listens to the keys of the window, wherever its keyboard focus is. A text box keeps the keys it uses itself.
-fn bind_keys(h: Handle) {
-    for (command, shift, key) in KEYS {
-        let stroke = stroke(command, shift, key);
-        let options = KeyOptions {
-            repeat: matches!(key, "z" | "y" | "=" | "plus" | "-" | "left" | "right"),
-            // After a click on a button, Space still plays.
-            over_focused: OverFocused::Pointer,
-            when: if key == "escape" { When::Always } else { When::Auto },
-            ..KeyOptions::default()
-        };
-        on_key_with(&stroke, options, move |_| {
-            if h.typing.get_untracked() && key == "escape" {
-                h.root.focus();
-            } else {
-                h.run(|e| {
-                    e.shortcut(key, command, shift);
-                });
-            }
-        });
-    }
+/// Alt and a letter open a menu.
+fn bind_menus(h: Handle) {
     for (menu, letter) in access_keys() {
         let stroke = format!("alt+{letter}");
         if Keystroke::parse_with(&stroke, apple_keys()).is_ok() {
@@ -263,42 +159,5 @@ fn bind_keys(h: Handle) {
                 }
             });
         }
-    }
-}
-
-/// A file drop gives a native absolute path or an escaped file URI.
-fn local_drop(uri: &str) -> Option<PathBuf> {
-    let Some(path) = uri.strip_prefix("file://") else {
-        let path = PathBuf::from(uri);
-        return path.is_absolute().then_some(path);
-    };
-    if !path.starts_with('/') || path.starts_with("//") {
-        return None;
-    }
-    let mut bytes = path.bytes();
-    let mut out = Vec::new();
-    while let Some(b) = bytes.next() {
-        out.push(if b == b'%' {
-            let high = (bytes.next()? as char).to_digit(16)?;
-            let low = (bytes.next()? as char).to_digit(16)?;
-            (high * 16 + low) as u8
-        } else {
-            b
-        });
-    }
-    let path = String::from_utf8(out).ok()?;
-    #[cfg(windows)]
-    let path = if path.as_bytes().get(2) == Some(&b':') { &path[1..] } else { &path };
-    Some(PathBuf::from(path))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn drops_are_local_files_only() {
-        assert_eq!(local_drop("file:///local/a%20b.mp4"), Some(PathBuf::from("/local/a b.mp4")));
-        assert_eq!((local_drop("file://other/share"), local_drop("https://example.com/video"), local_drop("file:///bad%")), (None, None, None));
     }
 }

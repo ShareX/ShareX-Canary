@@ -21,7 +21,8 @@ mod tests;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-pub use editor::Callback;
+pub use sharex_nsh_media_ui::Callback;
+pub use sharex_nsh_media_ui::export::FileActions;
 pub use window::video_editor_window;
 
 /// What the app does for the editor.
@@ -34,13 +35,9 @@ pub struct VideoEditorServices {
     pub save_import_folder: Option<Callback<PathBuf>>,
     /// Where the recorder notes the mouse pointer of its videos.
     pub pointer_folder: Option<PathBuf>,
-    pub upload_file: Option<Callback<PathBuf>>,
     /// A video was exported.
     pub on_exported: Option<Callback<PathBuf>>,
-    /// Shows a file in its folder.
-    pub show_file: Option<Callback<PathBuf>>,
-    /// Opens a file with its app.
-    pub open_file: Option<Callback<PathBuf>>,
+    pub file_actions: FileActions,
 }
 
 /// Whether the editor opens `path` as a project or as media.

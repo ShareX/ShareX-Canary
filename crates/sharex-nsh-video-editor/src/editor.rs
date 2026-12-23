@@ -3,13 +3,14 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use nsh_core::element::ImageSrc;
 use sharex_l10n::{photo_editor as ph, tr, video_editor as v};
+use sharex_nsh_media_ui::export::{Export, Exported, Exports};
+use sharex_nsh_media_ui::transport::Loudness;
+use sharex_nsh_media_ui::{Editor, Requests, Waker, thread, with_extension};
 use sharex_video_editor::edit::Edge;
 use sharex_video_editor::export::ExportSettings;
 use sharex_video_editor::file;
@@ -20,11 +21,11 @@ use sharex_video_editor::previews::{Preview, Previews};
 use sharex_video_editor::time::Time;
 
 use crate::VideoEditorServices;
-use crate::export_dialog::ExportDialog;
 use crate::layout::{self, View};
 use crate::panels::Panels;
 use crate::stage::Stage;
 use crate::timeline::Timeline;
+use crate::ui::Handle;
 
 /// The engine's pictures are BGRA.
 pub(crate) fn picture_source(width: u32, height: u32, mut bgra: Vec<u8>) -> ImageSrc {
@@ -56,7 +57,7 @@ pub(crate) enum Event {
     Preview(Preview),
     Imported { opened: u64, place: bool, read: Vec<(anyhow::Result<Media>, PathBuf)> },
     Opened { closes: u64, before: Arc<Project>, path: PathBuf, read: anyhow::Result<Project> },
-    Exported { run: u64, result: Result<sharex_video_editor::export::Outcome, String> },
+    Exported { run: u64, result: Exported },
 }
 
 /// What to do once the changes are saved or given up.
@@ -72,13 +73,6 @@ pub(crate) enum After {
 /// How long the window waits for the picture of what is being dragged. Most take a few milliseconds.
 const DRAG_WAIT: Duration = Duration::from_millis(12);
 
-/// A question or message over the window.
-#[derive(Clone)]
-pub(crate) enum Dialog {
-    Error(String),
-    SaveChanges { question: String, then: After },
-}
-
 /// A file dialog the window has to show; the answer goes to [`VideoEditor::answer`].
 #[derive(Clone)]
 pub(crate) enum Ask {
@@ -89,6 +83,8 @@ pub(crate) enum Ask {
     Export { folder: PathBuf, name: String, extension: &'static str },
 }
 
+pub(crate) type Dialog = sharex_nsh_media_ui::dialog::Dialog<After>;
+
 pub(crate) struct VideoEditor {
     pub services: VideoEditorServices,
     pub history: History,
@@ -96,7 +92,7 @@ pub(crate) struct VideoEditor {
     previews: Previews,
     pub events: async_channel::Receiver<Event>,
     pub send: async_channel::Sender<Event>,
-    woken: Arc<AtomicBool>,
+    waker: Waker,
     pub strips: HashMap<PathBuf, Strip>,
     pub levels: HashMap<PathBuf, Arc<Vec<u8>>>,
     /// Files whose previews were asked for.
@@ -113,17 +109,15 @@ pub(crate) struct VideoEditor {
     pub folded: HashSet<&'static str>,
     /// The colour whose picker is open.
     pub picking: Option<String>,
-    pub export: Option<ExportDialog>,
+    pub export: Export,
     pub export_settings: ExportSettings,
-    pub export_runs: u64,
     /// How many files are being read.
     importing: usize,
     /// Goes up with every project opened: what was read for the one before is not for this one.
     opened: u64,
     /// Goes up with every time the window closes: what was asked for before is not for the window opened next.
     pub closes: u64,
-    volume: f32,
-    muted: bool,
+    loudness: Loudness,
     pub dialog: Option<Dialog>,
     pub asks: VecDeque<Ask>,
     /// The window may close.
@@ -132,25 +126,13 @@ pub(crate) struct VideoEditor {
     pub rebuild: bool,
 }
 
-/// Reading files and exporting need more stack than a thread gets.
-pub(crate) fn thread(name: &str, work: impl FnOnce() + Send + 'static) {
-    if let Err(e) = std::thread::Builder::new().name(name.into()).stack_size(8 << 20).spawn(work) {
-        log::error!("the thread {name} could not be started: {e}");
-    }
-}
-
 impl VideoEditor {
     pub fn new(services: VideoEditorServices) -> Self {
         let history = History::new(Project::default());
         let (send, events) = async_channel::unbounded::<Event>();
-        // The player and the previews work on threads of their own; this wakes the window, once for all that is new.
-        let woken = Arc::new(AtomicBool::new(false));
-        let (wake, is_woken) = (send.clone(), woken.clone());
-        let player = Player::new(history.project().clone(), move || {
-            if !is_woken.swap(true, Ordering::AcqRel) {
-                let _ = wake.try_send(Event::Woken);
-            }
-        });
+        // The player and the previews work on threads of their own.
+        let waker = Waker::default();
+        let player = Player::new(history.project().clone(), waker.wakes(send.clone(), || Event::Woken));
         let deliver = send.clone();
         let previews = Previews::new(move |p| {
             let _ = deliver.try_send(Event::Preview(p));
@@ -162,7 +144,7 @@ impl VideoEditor {
             previews,
             events,
             send,
-            woken,
+            waker,
             strips: HashMap::new(),
             levels: HashMap::new(),
             asked: HashSet::new(),
@@ -174,14 +156,12 @@ impl VideoEditor {
             panels: Panels::default(),
             folded: HashSet::new(),
             picking: None,
-            export: None,
+            export: Export::with_settings(),
             export_settings: ExportSettings::default(),
-            export_runs: 0,
             importing: 0,
             opened: 0,
             closes: 0,
-            volume: 1.0,
-            muted: false,
+            loudness: Loudness::default(),
             dialog: None,
             asks: VecDeque::new(),
             closing: false,
@@ -197,7 +177,7 @@ impl VideoEditor {
     pub fn take(&mut self, event: Event) {
         match event {
             Event::Woken => {
-                self.woken.store(false, Ordering::Release);
+                self.waker.taken();
                 self.poll();
             }
             Event::Preview(preview) => self.take_preview(preview),
@@ -429,22 +409,6 @@ impl VideoEditor {
         self.player.toggle();
     }
 
-    pub fn set_volume(&mut self, volume: f32, muted: bool) {
-        (self.volume, self.muted) = (volume, muted);
-        self.player.set_volume(if muted { 0.0 } else { volume });
-    }
-
-    /// Mutes the preview, or gives it the volume back that it had.
-    pub fn toggle_mute(&mut self) {
-        let on = self.volume() > 0.0;
-        let volume = if self.volume > 0.0 { self.volume } else { 1.0 };
-        self.set_volume(volume, on);
-    }
-
-    pub fn volume(&self) -> f32 {
-        if self.muted { 0.0 } else { self.volume }
-    }
-
     // Files.
 
     /// Opens a project, or adds media files to this one and to the timeline.
@@ -570,7 +534,7 @@ impl VideoEditor {
     /// The close button.
     pub fn close(&mut self) {
         // A second question would hide the first, and an export would be lost.
-        if self.dialog.is_none() && !self.is_exporting() {
+        if self.dialog.is_none() && !self.export.is_running() {
             self.after_saving(After::Close);
         }
     }
@@ -578,7 +542,8 @@ impl VideoEditor {
     /// Lets the window go. The editor stays for the next time it opens, so nothing of this time may be left in it.
     fn shut(&mut self) {
         self.replace_project(Project::default(), None);
-        (self.dialog, self.export, self.picture, self.picking) = (None, None, None, None);
+        (self.dialog, self.picture, self.picking) = (None, None, None);
+        self.export.let_go();
         self.asks.clear();
         self.stage.let_go();
         self.timeline.let_go();
@@ -687,7 +652,7 @@ impl VideoEditor {
 
     /// Whether something over the editor takes the input.
     pub fn is_blocked(&self) -> bool {
-        self.dialog.is_some() || self.export.is_some()
+        self.dialog.is_some() || self.export.is_open()
     }
 
     /// Does what a key is for in the editor. Whether it is for anything. `command` is Ctrl, and Cmd on macOS.
@@ -739,17 +704,6 @@ impl VideoEditor {
     }
 }
 
-/// The dialogs of some desktops give the name as typed.
-fn with_extension(path: PathBuf, extension: &str) -> PathBuf {
-    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case(extension)) {
-        return path;
-    }
-    let mut name = path.into_os_string();
-    name.push(".");
-    name.push(extension);
-    name.into()
-}
-
 /// Finds the mouse pointer the recorder noted for a video.
 fn attach_pointer(media: &mut Media, folder: Option<&Path>) {
     if let Some(folder) = folder.filter(|_| media.kind == MediaKind::Video) {
@@ -786,16 +740,78 @@ pub(crate) fn place_media(p: &mut Project, media: Id, at: Option<(Id, Time)>) ->
 
 /// Why a file could not be opened, for the user.
 fn describe_failure(path: &Path, e: &anyhow::Error) -> String {
-    let missing = e.chain().any(|c| c.downcast_ref::<sharex_ffmpeg::Error>().is_some_and(sharex_ffmpeg::Error::is_missing_library));
-    if missing {
-        return tr(v::LibrariesMissing).replace("{0}", &format!("{e:#}"));
-    }
-    if e.is::<file::Newer>() {
-        return tr(v::NewerProject).to_owned();
-    }
-    let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
-    tr(v::CannotOpen).replace("{0}", &name).replace("{1}", &format!("{e:#}"))
+    if e.is::<file::Newer>() { tr(v::NewerProject).to_owned() } else { sharex_nsh_media_ui::describe_failure(path, e, tr(v::LibrariesMissing)) }
 }
 
-/// A callback the app gives the editor.
-pub type Callback<T, R = ()> = Rc<dyn Fn(T) -> R>;
+impl Editor for VideoEditor {
+    type Ask = Ask;
+    type Event = Event;
+
+    fn take_requests(&mut self) -> Requests<Ask> {
+        Requests { rebuild: std::mem::take(&mut self.rebuild), closing: std::mem::take(&mut self.closing), asks: std::mem::take(&mut self.asks) }
+    }
+
+    fn pick(h: Handle, ask: Ask) {
+        crate::window::pick(h, ask);
+    }
+
+    fn events(&self) -> async_channel::Receiver<Event> {
+        self.events.clone()
+    }
+
+    fn take(&mut self, event: Event) {
+        self.take(event);
+    }
+
+    fn is_running(&self) -> bool {
+        self.player.is_playing() || self.export.is_running()
+    }
+
+    fn poll(&mut self) {
+        self.poll();
+    }
+
+    fn rebuild(&mut self) {
+        self.rebuild = true;
+    }
+
+    fn folded(&mut self) -> &mut HashSet<&'static str> {
+        &mut self.folded
+    }
+
+    fn history(&mut self) -> &mut History {
+        &mut self.history
+    }
+
+    fn player(&self) -> &Player {
+        &self.player
+    }
+
+    fn loudness(&mut self) -> &mut Loudness {
+        &mut self.loudness
+    }
+
+    fn toggle_play(&mut self) {
+        self.toggle_play();
+    }
+
+    fn closes(&self) -> u64 {
+        self.closes
+    }
+
+    fn is_blocked(&self) -> bool {
+        self.is_blocked()
+    }
+
+    fn shortcut(&mut self, key: &str, command: bool, shift: bool) -> bool {
+        self.shortcut(key, command, shift)
+    }
+
+    fn open_files(&mut self, files: Vec<PathBuf>) {
+        self.open_files(files);
+    }
+
+    fn close(&mut self) {
+        self.close();
+    }
+}

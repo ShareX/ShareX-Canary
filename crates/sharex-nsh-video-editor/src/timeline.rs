@@ -8,8 +8,8 @@ use sharex_video_editor::time::Time;
 
 use crate::editor::{VideoEditor, place_media};
 use crate::layout::{self, Hit, View};
+use crate::ui::Place;
 
-pub(crate) type Place = (f32, f32);
 /// How wide the scroll bar's place at the tracks' right end is.
 pub(crate) const SCROLL_BAR: f32 = 10.0;
 

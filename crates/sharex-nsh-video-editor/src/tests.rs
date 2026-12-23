@@ -11,6 +11,9 @@ use nsh_core::prelude::*;
 use nsh_engine::EngineConfig;
 use nsh_testing::{Headless, TouchAction, TouchPointer};
 use sharex_l10n::{helpers as hl, image_editor as im, photo_editor as ph, tr, video_editor as v};
+use sharex_nsh_media_ui::export::Exports;
+use sharex_nsh_media_ui::window::stroke;
+use sharex_nsh_media_ui::Editor;
 use sharex_nsh_ui::ShareXTheme;
 use sharex_video_editor::model::{Content, Id, Media, MediaKind, Placement, Project, Region, TrackKind, Zoom};
 use sharex_video_editor::pointer::PointerTrack;
@@ -21,7 +24,7 @@ use crate::VideoEditorServices;
 use crate::editor::{Event, VideoEditor, add_media};
 use crate::layout::{self, View};
 use crate::ui::Handle;
-use crate::window::{KEYS, handle, stroke, workspace};
+use crate::window::{KEYS, handle, workspace};
 
 /// Something a test does to the editor, on the thread that has it.
 type Job = Box<dyn FnOnce(Handle) + Send>;
@@ -680,13 +683,13 @@ fn the_stage_moves_and_scales_the_selected_clip() {
 fn the_export_opens_over_the_editor() {
     let (mut w, _) = Window::new();
     w.keys(&["mod+e"]);
-    assert!(w.run(|e| e.export.is_some()));
+    assert!(w.run(|e| e.export.is_open()));
     w.bounds("id:export-dialog");
     // The editor's keys do nothing under it.
     w.keys(&["mod+z", "s"]);
     assert_eq!(w.spans()[0].len(), 2);
     w.keys(&["escape"]);
-    assert!(w.run(|e| e.export.is_none()));
+    assert!(w.run(|e| !e.export.is_open()));
     // What was chosen for a larger canvas doesn't stay for a smaller one.
     w.run(|e| {
         let rate = FrameRate::new(25, 1);
@@ -728,7 +731,7 @@ fn a_closed_window_keeps_nothing() {
     w.press(&format!("role:button[{}]", tr(hl::MyMessageBox_MyMessageBox_No)));
     // A project that was still being read was for the window that is gone.
     w.run(|e| e.take(late));
-    let left = w.run(|e| (e.project().is_empty(), e.history.is_saved(), e.selection.len(), e.export.is_none(), e.dialog.is_none(), e.player.is_playing(), e.is_dragging_timeline()));
+    let left = w.run(|e| (e.project().is_empty(), e.history.is_saved(), e.selection.len(), !e.export.is_open(), e.dialog.is_none(), e.player.is_playing(), e.is_dragging_timeline()));
     assert_eq!(left, (true, true, 0, true, true, false, false));
 }
 
