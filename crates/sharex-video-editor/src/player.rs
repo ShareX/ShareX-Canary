@@ -311,9 +311,10 @@ impl Player {
 impl Drop for Player {
     fn drop(&mut self) {
         self.change(|s| s.quit = true);
-        // The graphics driver may be unloaded right after this, when ShareX exits, and crashes if a device is still being
-        // let go. A picture takes a few milliseconds; a file that hangs doesn't hold the window up for long.
-        let until = Instant::now() + Duration::from_millis(500);
+        // ShareX may exit right after this, and the graphics driver crashes if a thread still uses it then. A picture takes a
+        // few milliseconds, but a driver that is only starting on a busy computer takes seconds. A file that hangs doesn't
+        // hold ShareX up for longer than this.
+        let until = Instant::now() + Duration::from_secs(5);
         while self.pictures.as_ref().is_some_and(|t| !t.is_finished()) && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(1));
         }
