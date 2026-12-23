@@ -109,6 +109,9 @@ pub struct ToolHub {
     pub video_editor_open: Signal<bool>,
     /// The files to put on the Video editor's timeline, taken by its window.
     pub video_editor_files: Signal<Vec<PathBuf>>,
+    pub audio_editor_open: Signal<bool>,
+    /// The file for the Audio editor, taken by its window.
+    pub audio_editor_files: Signal<Vec<PathBuf>>,
     pub video_trimmer_open: Signal<bool>,
     pub video_trimmer_rev: Signal<u64>,
     pub video_trimmer_initial_file: Signal<Option<PathBuf>>,
@@ -210,6 +213,8 @@ impl ToolHub {
             video_thumbnailer_rev: signal(0),
             video_editor_open: signal(false),
             video_editor_files: signal(Vec::new()),
+            audio_editor_open: signal(false),
+            audio_editor_files: signal(Vec::new()),
             video_trimmer_open: signal(false),
             video_trimmer_rev: signal(0),
             video_trimmer_initial_file: signal(None),
@@ -383,6 +388,10 @@ impl ToolHub {
                 self.video_editor_open.set(true);
                 true
             }
+            ActiveTool::AudioEditor => {
+                self.audio_editor_open.set(true);
+                true
+            }
             ActiveTool::VideoTrimmer => {
                 self.video_trimmer_rev.update(|n| *n += 1);
                 self.video_trimmer_open.set(true);
@@ -478,6 +487,7 @@ pub(crate) fn all_tool_windows(store: AppStore) -> impl IntoElement {
         .child(lazy_window(move || t.video_player_open.get(), move || crate::tool_video_tools::video_player_window(store)))
         .child(lazy_window(move || t.video_thumbnailer_open.get(), move || crate::tool_video_tools::video_thumbnailer_window(store)))
         .child(lazy_window(move || t.video_editor_open.get(), move || crate::video_editor::window(store)))
+        .child(lazy_window(move || t.audio_editor_open.get(), move || crate::audio_editor::window(store)))
         .child(lazy_window(move || t.video_trimmer_open.get(), move || {
             sharex_nsh_video_trimmer::video_editor_window(sharex_nsh_video_trimmer::VideoEditorProps {
                 theme: store.theme,

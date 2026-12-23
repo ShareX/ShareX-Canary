@@ -53,6 +53,7 @@ pub enum ActiveTool {
     VideoThumbnailer,
     VideoTrimmer,
     VideoEditor,
+    AudioEditor,
     AutoCapture,
     ScrollingCapture,
     Ruler,

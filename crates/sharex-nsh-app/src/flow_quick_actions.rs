@@ -113,6 +113,7 @@ pub fn hotkey_icon(job: HotkeyType) -> &'static str {
         ImageThumbnailer => i::IMAGE_THUMBNAILER,
         VideoConverter => i::VIDEO_CONVERTER,
         VideoEditor => i::FILM,
+        AudioEditor => i::AUDIO,
         VideoTrimmer => i::SCISSORS,
         AnimatedGifTrimmer => i::SCISSORS_FRAME,
         VideoThumbnailer => i::CLAPPERBOARD,
