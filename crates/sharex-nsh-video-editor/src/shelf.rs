@@ -14,7 +14,7 @@ use sharex_video_editor::model::{Id, MediaKind};
 use sharex_video_editor::time::format_time;
 
 use crate::editor::{VideoEditor, place_media};
-use crate::ui::{Handle, STRIP, Tool, icon, label, panel_strip};
+use crate::ui::{Handle, STRIP, Tool, icon, label, panel_strip, scrolled};
 
 /// A file of the shelf that is dragged to the timeline.
 #[derive(Clone, Copy, Debug)]
@@ -36,16 +36,15 @@ impl VideoEditor {
 pub(crate) fn shelf(h: Handle) -> View {
     let import = Tool::new(i::PLUS, tr(v::ImportMedia)).size(26.0, 22.0, 14.0).build(h, |e| !e.is_importing(), VideoEditor::browse_media);
     let import = view().pr(px(4.0)).child(import);
-    view().test_id("shelf").size_full().bg(c::CHROME.to_hsla()).child(panel_strip(tr(v::Media), Some(import))).child(h.region(|h| {
-        let media = h.edit(|e| e.project().media.iter().map(|m| m.id).collect::<Vec<_>>());
-        if media.is_empty() {
+    let nothing = h.memo(|e| e.project().media.is_empty());
+    view().test_id("shelf").size_full().bg(c::CHROME.to_hsla()).child(panel_strip(tr(v::Media), Some(import))).child(dynamic(move || {
+        if nothing.get() {
             return empty(h);
         }
-        let mut rows = view().flex_col().w_full();
-        for id in media {
-            rows = rows.child(item(h, id));
-        }
-        view().flex_1().min_h(px(0.0)).child(scroll().flex_1().child(rows))
+        scrolled(h.region(|h| {
+            let media = h.edit(|e| e.project().media.iter().map(|m| m.id).collect::<Vec<_>>());
+            media.into_iter().fold(view().flex_col().w_full(), |rows, id| rows.child(item(h, id)))
+        }))
     }))
 }
 
@@ -106,6 +105,7 @@ fn item(h: Handle, id: Id) -> View {
     let row = view()
         .test_id(&format!("media-{}", id.0))
         .label(name.clone())
+        .group()
         .flex_row()
         .items_center()
         .h(px(44.0))
@@ -125,7 +125,9 @@ fn item(h: Handle, id: Id) -> View {
         .on_context_menu(move |_: &ContextMenuEvent| menu(h, id, &path))
         .child(thumbnail)
         .child(view().flex_1().min_w(px(0.0)).child(label(name, c::TEXT)).child(label(details, c::TEXT_DIM).text_size(px(11.0))));
-    row.child(Tool::new(i::PLUS, tr(v::AddToTimeline)).size(22.0, 22.0, 14.0).build(h, |_| true, move |e| e.place_media(id)))
+    // There for the pointer over the row, and for the keyboard.
+    let add = Tool::new(i::PLUS, tr(v::AddToTimeline)).size(22.0, 22.0, 14.0).build(h, |_| true, move |e| e.place_media(id));
+    row.child(add.opacity(0.0).group_hover(|s| s.opacity(1.0)).focus_within(|s| s.opacity(1.0)))
 }
 
 fn menu(h: Handle, id: Id, path: &Path) {

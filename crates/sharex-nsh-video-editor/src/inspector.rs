@@ -17,7 +17,7 @@ use sharex_video_editor::time::{FrameRate, Time, format_time};
 
 use crate::editor::{Ask, VideoEditor};
 use crate::stage::{FARTHEST, SCALES};
-use crate::ui::{Handle, Slide, Tool, check_row, choice, label, panel_strip, row, section, slide, text_button};
+use crate::ui::{Handle, Slide, Tool, check_row, choice, label, panel_strip, row, scrolled, section, slide, text_button};
 
 /// The usual shapes of a video, by its shorter side of 1080 pixels.
 const SIZES: [(u32, u32, &str); 6] = [(1920, 1080, "16:9"), (1080, 1920, "9:16"), (1080, 1080, "1:1"), (1080, 1350, "4:5"), (1440, 1080, "4:3"), (2520, 1080, "21:9")];
@@ -175,7 +175,7 @@ pub(crate) fn color_row(h: Handle, name: &'static str, key: String, alpha: bool,
 
 /// The panel at the right of the window.
 pub(crate) fn inspector(h: Handle) -> View {
-    view().test_id("inspector").size_full().bg(c::CHROME.to_hsla()).child(panel_strip(tr(ph::EditorCommands_Properties), None)).child(h.region(|h| {
+    view().test_id("inspector").size_full().bg(c::CHROME.to_hsla()).child(panel_strip(tr(ph::EditorCommands_Properties), None)).child(scrolled(h.region(|h| {
         let (selection, only) = h.edit(|e| (e.selection.len(), e.only_selected().filter(|&id| e.project().clip(id).is_some())));
         let cards = match (only, selection) {
             (Some(id), _) => clip_cards(h, id),
@@ -186,8 +186,8 @@ pub(crate) fn inspector(h: Handle) -> View {
         for card in cards {
             all = all.child(card);
         }
-        view().flex_1().min_h(px(0.0)).child(scroll().flex_1().child(all))
-    }))
+        all
+    })))
 }
 
 fn clip_cards(h: Handle, id: Id) -> Vec<View> {

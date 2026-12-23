@@ -3,7 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use nsh_base::SliderValue;
+use nsh_base::{ScrollbarLook, ScrollbarMode, ScrollbarTheme, SliderValue};
 use nsh_core::element::{ElementRef, ImageSrc, Memo, View, dynamic};
 use nsh_core::element::desktop::{MenuItem, popup_menu};
 use nsh_core::geometry::px;
@@ -200,6 +200,17 @@ pub(crate) fn panel_strip(title: &'static str, trailing: Option<View>) -> View {
         Some(trailing) => strip.child(trailing),
         None => strip,
     }
+}
+
+/// What a panel holds, with a scroll bar at its right while it is higher than the panel.
+pub(crate) fn scrolled(content: impl IntoElement) -> View {
+    let mut look = ScrollbarLook::default();
+    look.class = Some("absolute inset-y-0 right-0 w-2 p-0.5".into());
+    look.thumb_class = Some("rounded-full".into());
+    look.thumb_style = nsh_core::element::StyleRefinement::default().bg(c::TEXT_DISABLED.to_hsla()).into();
+    let mut bar = ScrollbarTheme::default();
+    (bar.mode, bar.min_thumb_length, bar.vertical) = (ScrollbarMode::Always, px(24.0), Some(look));
+    view().flex_1().min_h(px(0.0)).child(scroll().flex_1().scrollbar(bar).child(content))
 }
 
 /// A group of properties under a header that folds it. `id` keeps it folded when the panel is built again.
