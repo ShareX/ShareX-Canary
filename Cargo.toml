@@ -36,6 +36,9 @@ sharex-render = { path = "crates/sharex-render" }
 sharex-updater = { path = "crates/sharex-updater" }
 sharex-imaging = { path = "crates/sharex-imaging" }
 sharex-media = { path = "crates/sharex-media" }
+sharex-ffmpeg = { path = "crates/sharex-ffmpeg" }
+sharex-video-editor = { path = "crates/sharex-video-editor" }
+sharex-test-support = { path = "crates/sharex-test-support" }
 sharex-capture = { path = "crates/sharex-capture" }
 sharex-core = { path = "crates/sharex-core" }
 sharex-ipc = { path = "crates/sharex-ipc" }
