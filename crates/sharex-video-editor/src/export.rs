@@ -5,7 +5,7 @@ use crate::mixer::{sample_at, Mixer, RATE};
 use crate::model::{Backdrop, Canvas, Clip, Project, Track, TrackKind};
 use crate::time::{FrameRate, Time};
 use anyhow::{bail, Context, Result};
-use sharex_ffmpeg::{sys, AudioSettings, DecodeOptions, Encoder, FilterGraph, Frame, Output, VideoSettings};
+use sharex_ffmpeg::{sys, AudioSettings, DecodeOptions, Encoder, FilterGraph, Frame, Output, Resampler, VideoSettings};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -98,6 +98,28 @@ impl ExportSettings {
     }
 }
 
+/// A file with only the sound: AAC in MP4, at the 44.1 kHz of music.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum SoundFormat {
+    /// An iPhone ringtone. It is an M4A by another name: iOS takes no other file for one.
+    #[default]
+    M4r,
+    M4a,
+}
+
+impl SoundFormat {
+    pub const ALL: [SoundFormat; 2] = [SoundFormat::M4r, SoundFormat::M4a];
+
+    pub fn extension(self) -> &'static str {
+        match self {
+            SoundFormat::M4r => "m4r",
+            SoundFormat::M4a => "m4a",
+        }
+    }
+}
+
+const SOUND_RATE: u32 = 44_100;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Saved,
@@ -107,6 +129,16 @@ pub enum Outcome {
 /// Writes `project` to `path`, telling `progress` how much is done (0 to 1). The file appears when it is whole: a cancelled
 /// or failed export leaves nothing, and a file that was there stays.
 pub fn export(project: &Project, settings: &ExportSettings, path: &Path, cancel: &AtomicBool, progress: impl FnMut(f64)) -> Result<Outcome> {
+    save(project, path, |partial| write(project, settings, partial, cancel, progress))
+}
+
+/// [`export`], but only the sound.
+pub fn export_sound(project: &Project, quality: Quality, path: &Path, cancel: &AtomicBool, progress: impl FnMut(f64)) -> Result<Outcome> {
+    save(project, path, |partial| write_sound(project, quality, partial, cancel, progress))
+}
+
+/// Runs `write` for a file beside `path`, which takes its place once it is whole.
+fn save(project: &Project, path: &Path, write: impl FnOnce(&Path) -> Result<Outcome>) -> Result<Outcome> {
     if project.duration() <= Time::ZERO {
         bail!("the project is empty");
     }
@@ -117,7 +149,7 @@ pub fn export(project: &Project, settings: &ExportSettings, path: &Path, cancel:
         bail!("{} is missing", missing.display());
     }
     let partial = partial_path(path);
-    let result = write(project, settings, &partial, cancel, progress);
+    let result = write(&partial);
     if matches!(result, Ok(Outcome::Saved)) {
         std::fs::rename(&partial, path).with_context(|| format!("{} can't be written", path.display())).inspect_err(|_| {
             let _ = std::fs::remove_file(&partial);
@@ -169,7 +201,11 @@ fn write(project: &Project, settings: &ExportSettings, path: &Path, cancel: &Ato
     let mut output = Output::create(path, container)?;
     let (mut video, pixels) = open_video(settings, &output, size, rate)?;
     let video_stream = output.add(&video)?;
-    let mut sound = if settings.format.has_sound() { Some(Sound::open(settings.format, &mut output)?) } else { None };
+    let mut sound = match settings.format {
+        Format::Gif => None,
+        Format::WebM => Some(Sound::open(OPUS, RATE, 160_000, &mut output)?),
+        Format::Mp4 | Format::Hevc => Some(Sound::open(AAC, RATE, 192_000, &mut output)?),
+    };
     output.begin(if container == "mp4" { &[("movflags", "+faststart")] } else { &[] })?;
 
     // One thread draws, this one encodes: each waits for the other only when it is the slower.
@@ -241,6 +277,32 @@ fn write(project: &Project, settings: &ExportSettings, path: &Path, cancel: &Ato
         }
         Ok(outcome)
     })
+}
+
+fn write_sound(project: &Project, quality: Quality, path: &Path, cancel: &AtomicBool, mut progress: impl FnMut(f64)) -> Result<Outcome> {
+    let bit_rate = match quality {
+        Quality::Small => 128_000,
+        Quality::Balanced => 192_000,
+        Quality::High => 256_000,
+    };
+    // FFmpeg's name for the MP4 that Apple's players expect.
+    let mut output = Output::create(path, "ipod")?;
+    let mut sound = Sound::open(AAC, SOUND_RATE, bit_rate, &mut output)?;
+    output.begin(&[("movflags", "+faststart")])?;
+    let end = sample_at(project.duration());
+    let mut at = 0;
+    while at < end {
+        if cancel.load(Ordering::Relaxed) {
+            return Ok(Outcome::Cancelled);
+        }
+        // Half a second at a time.
+        at = (at + i64::from(RATE / 2)).min(end);
+        sound.write_until(project, at, &mut output)?;
+        progress(at as f64 / end as f64);
+    }
+    sound.finish(&mut output)?;
+    output.finish()?;
+    Ok(Outcome::Saved)
 }
 
 /// Each picture gets a palette of its own, and what doesn't change between two stays as it is.
@@ -345,38 +407,59 @@ fn encoder_options(name: &str, quality: Quality) -> Vec<(&'static str, String)> 
     }
 }
 
+/// The sound encoders, with the samples each takes.
+const AAC: (&str, sys::AVSampleFormat) = ("aac", sys::AV_SAMPLE_FMT_FLTP);
+const OPUS: (&str, sys::AVSampleFormat) = ("libopus", sys::AV_SAMPLE_FMT_FLT);
+
 /// The sound half of an export.
 struct Sound {
     encoder: Encoder,
     stream: usize,
     mixer: Mixer,
+    rate: u32,
+    /// Makes the file's rate from the mixer's when they differ.
+    resampler: Option<Resampler>,
     /// Whether the encoder takes each channel in a plane of its own.
     planar: bool,
     /// Samples a frame has.
     size: usize,
-    /// Mixed sound that doesn't fill a frame yet, and the number of its first sample.
+    /// Sound at the file's rate that doesn't fill a frame yet, and the number of its first sample.
     waiting: Vec<f32>,
     at: i64,
+    /// How many samples were mixed, at the mixer's rate.
     mixed: i64,
 }
 
 impl Sound {
-    fn open(format: Format, output: &mut Output) -> Result<Self> {
-        let (name, samples, bit_rate) = if format == Format::WebM { ("libopus", sys::AV_SAMPLE_FMT_FLT, 160_000) } else { ("aac", sys::AV_SAMPLE_FMT_FLTP, 192_000) };
-        let encoder = Encoder::audio(name, output, samples, AudioSettings { sample_rate: RATE, bit_rate })?;
+    fn open((name, samples): (&str, sys::AVSampleFormat), rate: u32, bit_rate: u64, output: &mut Output) -> Result<Self> {
+        let encoder = Encoder::audio(name, output, samples, AudioSettings { sample_rate: rate, bit_rate })?;
         let stream = output.add(&encoder)?;
         let size = encoder.frame_size().unwrap_or(1024);
-        Ok(Self { encoder, stream, mixer: Mixer::default(), planar: samples == sys::AV_SAMPLE_FMT_FLTP, size, waiting: Vec::new(), at: 0, mixed: 0 })
+        let resampler = (rate != RATE).then(|| Resampler::new(rate));
+        Ok(Self { encoder, stream, mixer: Mixer::default(), rate, resampler, planar: samples == sys::AV_SAMPLE_FMT_FLTP, size, waiting: Vec::new(), at: 0, mixed: 0 })
     }
 
     fn write_until(&mut self, project: &Project, sample: i64, output: &mut Output) -> Result<()> {
         if sample > self.mixed {
-            let start = self.waiting.len();
-            self.waiting.resize(start + (sample - self.mixed) as usize * 2, 0.0);
-            self.mixer.mix(project, self.mixed, &mut self.waiting[start..]);
+            let samples = (sample - self.mixed) as usize;
+            if let Some(resampler) = &mut self.resampler {
+                let mut frame = Frame::audio(sys::AV_SAMPLE_FMT_FLT, RATE, samples)?;
+                let mixed = frame.stereo_mut().context("no room for sound")?;
+                self.mixer.mix(project, self.mixed, mixed);
+                resampler.push(&frame, &mut self.waiting)?;
+            } else {
+                let start = self.waiting.len();
+                self.waiting.resize(start + samples * 2, 0.0);
+                self.mixer.mix(project, self.mixed, &mut self.waiting[start..]);
+            }
             all_read(self.mixer.broken())?;
             self.mixed = sample;
         }
+        self.write_frames(output)
+    }
+
+    /// Writes the frames that are full.
+    fn write_frames(&mut self, output: &mut Output) -> Result<()> {
         while self.waiting.len() >= self.size * 2 {
             self.write_frame(self.size, output)?;
         }
@@ -384,7 +467,7 @@ impl Sound {
     }
 
     fn write_frame(&mut self, samples: usize, output: &mut Output) -> Result<()> {
-        let mut frame = Frame::audio(if self.planar { sys::AV_SAMPLE_FMT_FLTP } else { sys::AV_SAMPLE_FMT_FLT }, RATE, samples)?;
+        let mut frame = Frame::audio(if self.planar { sys::AV_SAMPLE_FMT_FLTP } else { sys::AV_SAMPLE_FMT_FLT }, self.rate, samples)?;
         if self.planar {
             frame.fill_planar(&self.waiting[..samples * 2]);
         } else {
@@ -398,6 +481,10 @@ impl Sound {
     }
 
     fn finish(&mut self, output: &mut Output) -> Result<()> {
+        if let Some(resampler) = &mut self.resampler {
+            resampler.finish(&mut self.waiting)?;
+        }
+        self.write_frames(output)?;
         // The last frame may be shorter.
         if !self.waiting.is_empty() {
             self.write_frame(self.waiting.len() / 2, output)?;
