@@ -7,7 +7,7 @@ use sharex_icons::app as i;
 use sharex_l10n::{tools as t, tr, video_editor as v};
 use sharex_nsh_ui::Rgba8Ext;
 use sharex_theme::photo_editor::colors as c;
-use sharex_video_editor::time::{Time, format_time};
+use sharex_media::time::{Time, format_time};
 
 use crate::controls::{Tool, label, slider};
 use crate::{Editor, Handle};
@@ -29,7 +29,7 @@ impl Default for Loudness {
 
 /// The bar: the clock, `buttons` in the middle and the volume. `length` is how long it all is.
 pub fn transport<E: Editor>(h: Handle<E>, length: impl Fn(&mut E) -> Time + 'static, buttons: Vec<View>) -> View {
-    let clock = h.memo(|e| format_time(e.player().position()));
+    let clock = h.memo(|e| format_time(e.position()));
     let length = h.memo(move |e| format_time(length(e)));
     let clock = view()
         .flex_1()
@@ -49,7 +49,7 @@ pub fn transport<E: Editor>(h: Handle<E>, length: impl Fn(&mut E) -> Time + 'sta
 
 /// Plays and pauses.
 pub fn play_button<E: Editor>(h: Handle<E>, enabled: impl Fn(&mut E) -> bool + Clone + 'static) -> View {
-    let playing: Memo<bool> = h.memo(|e| e.player().is_playing());
+    let playing: Memo<bool> = h.memo(|e| e.is_playing());
     view().child(dynamic(move || {
         let (key, tip) = if playing.get() { (i::PAUSE, tr(t::AnimatedGifTrimmer_Pause)) } else { (i::PLAY, tr(t::AnimatedGifTrimmer_Play)) };
         Tool::new(key, tip).size(36.0, 28.0, 20.0).build(h, enabled.clone(), E::toggle_play)

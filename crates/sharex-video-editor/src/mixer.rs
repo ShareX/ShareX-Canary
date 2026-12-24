@@ -3,7 +3,8 @@
 use crate::model::{Clip, Id, Project, Track, TrackKind};
 use crate::time::{Time, TICKS};
 use anyhow::{Context, Result};
-use sharex_ffmpeg::{sys, DecodeOptions, Decoder, FilterGraph, Frame, Input, Kind, Packet, Rational, Resampler, Stream, NO_PTS};
+use sharex_ffmpeg::{sys, DecodeOptions, Decoder, FilterGraph, Frame, Input, Kind, Packet, Rational, Resampler, NO_PTS};
+use sharex_media::sound::{sound_origin, tempo_filters};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -15,12 +16,6 @@ const SAMPLE: i64 = TICKS / RATE as i64;
 /// The number of the sample at `time`.
 pub fn sample_at(time: Time) -> i64 {
     time.0.div_euclid(SAMPLE)
-}
-
-/// The timestamp in the sound's stream that is time zero of the file: where its pictures begin, as the two can begin at
-/// different times (a recording whose microphone opened later).
-pub(crate) fn sound_origin(input: &Input, sound: &Stream) -> i64 {
-    input.best(Kind::Video).map_or(sound.start, |video| sharex_ffmpeg::rescale(video.start, video.time_base, sound.time_base))
 }
 
 /// A media file open for its sound, giving it from one place on.
@@ -195,18 +190,15 @@ fn filters(clip: &Clip) -> String {
     chain.join(",")
 }
 
-/// FFmpeg's tempo filter works best between half and double speed: further goes in equal steps.
-fn tempo_filters(speed: f64) -> String {
-    let steps = (speed.log2().abs().ceil() as i32).max(1);
-    let step = speed.powf(1.0 / f64::from(steps));
-    vec![format!("atempo={step:.6}"); steps as usize].join(",")
-}
-
 /// The samples a clip's edge takes to come in or go, so a cut in the middle of a sound doesn't click.
 const DECLICK: i64 = RATE as i64 / 400;
 
-/// How loud a clip is at its sample `n` of `length`, with its fades.
+/// How loud a clip is at its sample `n` of `length`, with its fades. Past its end, while the next clip mixes with it, one
+/// that faded out stays silent.
 fn envelope(clip: &Clip, n: i64, length: i64, soft_start: bool, soft_end: bool) -> f32 {
+    if n >= length {
+        return if clip.sound.fade_out > Time::ZERO { 0.0 } else { 1.0 };
+    }
     let ramp = |n: i64, over: i64| if over > 0 && n < over { (n as f32 + 0.5) / over as f32 } else { 1.0 };
     let edge = |fade: Time, soft: bool| sample_at(fade).max(if soft { DECLICK } else { 0 });
     // A fade by the sine sounds even.
@@ -355,7 +347,7 @@ impl Mixer {
         let volume = clip.sound.volume.min(crate::model::MAX_VOLUME) as f32;
         for (i, (out, sample)) in out.as_chunks_mut::<2>().0.iter_mut().zip(self.scratch.as_chunks::<2>().0).enumerate() {
             let n = at + i as i64;
-            let gain = volume * if n < length { envelope(clip, n, length, soft_start, soft_end) } else { 1.0 } * crossfade(n, length, entry, tail);
+            let gain = volume * envelope(clip, n, length, soft_start, soft_end) * crossfade(n, length, entry, tail);
             out[0] += sample[0] * gain;
             out[1] += sample[1] * gain;
         }
@@ -443,11 +435,13 @@ mod tests {
     }
 
     #[test]
-    fn tempo_steps_stay_within_double() {
-        assert_eq!(tempo_filters(1.5), "atempo=1.500000");
-        assert_eq!(tempo_filters(4.0), "atempo=2.000000,atempo=2.000000");
-        assert_eq!(tempo_filters(0.25), "atempo=0.500000,atempo=0.500000");
-        assert_eq!(tempo_filters(0.1).matches("atempo").count(), 4);
+    fn what_faded_out_stays_silent_under_the_next_clip() {
+        let mut clip = Clip::new(Id(1), Time::from_seconds(1.0), crate::model::Content::Text(Default::default()));
+        let length = i64::from(RATE);
+        assert_eq!(envelope(&clip, length + 10, length, true, false), 1.0, "it goes on until the next one is in");
+        clip.sound.fade_out = Time::from_seconds(0.5);
+        assert!(envelope(&clip, length - 1, length, true, false) < 0.001);
+        assert_eq!(envelope(&clip, length + 10, length, true, false), 0.0);
     }
 
     #[test]

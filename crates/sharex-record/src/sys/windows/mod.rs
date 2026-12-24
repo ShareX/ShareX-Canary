@@ -12,8 +12,23 @@ mod recorder;
 
 pub use devices::exclude_window_from_capture;
 
-use crate::{AudioDevice, CameraDevice, RecorderBackend, RecorderCallbacks, RecordingOptions};
+use crate::sound::SoundStreams;
+use crate::{AudioDevice, AudioMixer, CameraDevice, RecorderBackend, RecorderCallbacks, RecordingOptions};
 use anyhow::Result;
+use std::sync::Arc;
+
+impl SoundStreams for audio::WasapiCapture {
+    fn failure(&self) -> Option<String> {
+        self.failure()
+    }
+}
+
+/// Records the sound `options` ask for into `mixer`.
+pub(crate) fn start_sound_streams(options: &RecordingOptions, mixer: Arc<AudioMixer>) -> Result<Box<dyn SoundStreams>> {
+    let capture = audio::WasapiCapture::new(options, mixer)?;
+    capture.start();
+    Ok(Box::new(capture))
+}
 
 pub(crate) fn create_native_recorder(
     options: RecordingOptions,

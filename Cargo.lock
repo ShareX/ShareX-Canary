@@ -5628,6 +5628,7 @@ dependencies = [
  "nsh-platform-macos",
  "nsh-platform-windows",
  "serde_json",
+ "sharex-audio-editor",
  "sharex-capture",
  "sharex-core",
  "sharex-ipc",
@@ -5646,6 +5647,22 @@ dependencies = [
  "serde_json",
  "sharex-theme",
  "uuid",
+]
+
+[[package]]
+name = "sharex-audio-editor"
+version = "0.5.1"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "log",
+ "serde",
+ "serde_json",
+ "sharex-ffmpeg",
+ "sharex-media",
+ "sharex-record",
+ "sharex-test-support",
+ "tempfile",
 ]
 
 [[package]]
@@ -5797,6 +5814,9 @@ version = "0.5.1"
 dependencies = [
  "anyhow",
  "log",
+ "serde",
+ "serde_json",
+ "sharex-ffmpeg",
  "sharex-test-support",
  "windows 0.101.0",
  "windows-core 0.101.0",
@@ -5865,19 +5885,22 @@ version = "0.5.1"
 dependencies = [
  "anyhow",
  "async-channel",
+ "chrono",
  "log",
  "nsh-base",
  "nsh-core",
  "nsh-engine",
  "nsh-testing",
+ "sharex-audio-editor",
  "sharex-core",
+ "sharex-ffmpeg",
  "sharex-icons",
  "sharex-l10n",
  "sharex-nsh-media-ui",
  "sharex-nsh-ui",
+ "sharex-record",
  "sharex-test-support",
  "sharex-theme",
- "sharex-video-editor",
 ]
 
 [[package]]
@@ -5943,9 +5966,9 @@ dependencies = [
  "sharex-ffmpeg",
  "sharex-icons",
  "sharex-l10n",
+ "sharex-media",
  "sharex-nsh-ui",
  "sharex-theme",
- "sharex-video-editor",
 ]
 
 [[package]]

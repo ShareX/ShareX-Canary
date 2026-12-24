@@ -61,7 +61,8 @@ pub fn surface<E: Editor>(h: Handle<E>, id: &'static str) -> View {
         .on_file_drop(move |e: &FileDropEvent| {
             let files: Vec<PathBuf> = e.uris.iter().filter_map(|uri| local_drop(uri)).filter(|path| path.is_file()).collect();
             if !files.is_empty() && !covered.get_untracked() {
-                h.run(|e| e.open_files(files));
+                let at = e.page_position.map(crate::controls::place);
+                h.run(|e| e.drop_files(files, at));
             }
         })
 }

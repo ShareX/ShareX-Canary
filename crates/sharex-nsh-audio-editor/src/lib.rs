@@ -1,16 +1,25 @@
-//! ShareX's audio editor on Native Shell: one sound, trimmed to the part to keep, faded and saved as an iPhone ringtone or
-//! an audio file. The engine is `sharex-video-editor`, and what its window shares with the Video editor's is
-//! `sharex-nsh-media-ui`.
+//! The Audio editor in Native Shell: tracks of sound that are cut, faded, changed with effects, recorded onto and saved.
+//!
+//! What the editor does is in `sharex-audio-editor`, which has no window. Here `editor` holds the project, the player and
+//! every command, and the other modules show it.
 
+mod chrome;
+mod deck;
 mod editor;
-mod panel;
-mod wave;
-mod wave_view;
-mod window;
+mod effects_panel;
+mod export_dialog;
+mod heads;
+mod inspector;
+mod layout;
+mod recording;
+mod ringtone;
 #[cfg(test)]
 mod tests;
+mod timeline;
+mod timeline_view;
+mod window;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 pub use sharex_nsh_media_ui::Callback;
@@ -20,18 +29,21 @@ pub use window::audio_editor_window;
 /// What the app does for the editor.
 #[derive(Clone, Default)]
 pub struct AudioEditorServices {
-    /// Where files are opened from and saved first when there is no better folder.
+    /// Where projects and sound are saved when the project has no folder of its own.
     pub default_folder: Option<PathBuf>,
-    /// The folder a file was last opened from.
+    /// Where recordings are kept.
+    pub recordings_folder: Option<PathBuf>,
+    /// The folder that sound was last added from.
     pub import_folder: Option<Rc<dyn Fn() -> Option<PathBuf>>>,
     pub save_import_folder: Option<Callback<PathBuf>>,
-    /// A sound was saved.
     pub on_exported: Option<Callback<PathBuf>>,
     pub file_actions: FileActions,
 }
 
-/// Whether the editor opens `path`: a sound, or a video for its sound.
-pub fn opens(path: &std::path::Path) -> bool {
-    let Some(extension) = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()) else { return false };
-    window::extensions().contains(&extension.as_str())
+/// Whether the editor opens files of this kind.
+pub fn opens(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|extension| {
+        let extension = extension.to_ascii_lowercase();
+        extension == sharex_audio_editor::file::EXTENSION || window::extensions().contains(&extension.as_str())
+    })
 }

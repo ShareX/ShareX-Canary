@@ -1019,6 +1019,11 @@ impl AppPaths {
         (!self.sandbox).then(|| self.personal_folder.join("SftpKnownHosts"))
     }
 
+    /// Where the Audio editor keeps what it records. None in sandbox mode, which keeps nothing.
+    pub fn audio_recordings_folder(&self) -> Option<PathBuf> {
+        (!self.sandbox).then(|| self.personal_folder.join("AudioEditor").join("Recordings"))
+    }
+
     pub fn history_file(&self) -> PathBuf {
         self.personal_folder.join("History.db")
     }
@@ -1221,6 +1226,14 @@ mod tests {
         assert_eq!(paths.sftp_known_hosts_file(), Some(PathBuf::from("/p/SftpKnownHosts")));
         paths.sandbox = true;
         assert_eq!(paths.sftp_known_hosts_file(), None);
+    }
+
+    #[test]
+    fn audio_recordings_are_in_the_personal_folder_and_not_kept_in_the_sandbox() {
+        let mut paths = AppPaths { personal_folder: PathBuf::from("/p"), portable: false, sandbox: false };
+        assert_eq!(paths.audio_recordings_folder(), Some(PathBuf::from("/p/AudioEditor/Recordings")));
+        paths.sandbox = true;
+        assert_eq!(paths.audio_recordings_folder(), None);
     }
 
     /// The fake folder table for the scanner tests: three names matched with `eq_ignore_ascii_case`,

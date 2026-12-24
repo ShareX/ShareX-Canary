@@ -6,6 +6,7 @@ use crate::mixer::{sample_at, Mixer, RATE};
 use crate::model::{Id, Project};
 use crate::time::{Time, TICKS};
 use sharex_ffmpeg::DecodeOptions;
+use sharex_media::clock::Clock;
 use sharex_media::AudioOutput;
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
@@ -37,8 +38,8 @@ struct State {
     stale: u64,
     /// The epoch whose first pictures are ready.
     ready: u64,
-    /// The time heard at an instant, once the sound of this epoch runs.
-    clock: Option<(Time, Instant)>,
+    /// The time that is heard, once the sound of this epoch runs.
+    clock: Option<Clock>,
     frames: VecDeque<(Time, Image)>,
     /// What was drawn last while paused: the epoch, the state of `stale` and the time.
     drawn: Option<(u64, u64, Time)>,
@@ -56,7 +57,7 @@ struct State {
 impl State {
     fn now(&self) -> Time {
         match self.clock.filter(|_| self.playing) {
-            Some((time, at)) => (time + Time::from_seconds(at.elapsed().as_secs_f64())).clamp(self.position, self.project.duration().max(self.position)),
+            Some(clock) => clock.now().clamp(self.position, self.project.duration().max(self.position)),
             None => self.position,
         }
     }
@@ -107,16 +108,6 @@ pub struct Player {
 impl Player {
     /// `notify` runs on the player's threads whenever there is a new picture or playback stops by itself.
     pub fn new(project: Arc<Project>, notify: impl Fn() + Send + Sync + 'static) -> Self {
-        Self::start(project, draw_pictures, notify)
-    }
-
-    /// Plays only the sound, and needs no graphics device.
-    pub fn sound_only(project: Arc<Project>, notify: impl Fn() + Send + Sync + 'static) -> Self {
-        Self::start(project, watch_end, notify)
-    }
-
-    /// `pictures` lets the sound start and stops it at the end.
-    fn start(project: Arc<Project>, pictures: fn(&Shared), notify: impl Fn() + Send + Sync + 'static) -> Self {
         let state = State {
             project,
             size: (0, 0),
@@ -148,7 +139,7 @@ impl Player {
                 .inspect_err(|e| log::error!("the Video editor's {name} thread could not start: {e}"))
                 .ok()
         };
-        let pictures = start("video-editor-picture", pictures);
+        let pictures = start("video-editor-picture", draw_pictures);
         start("video-editor-sound", play_sound);
         Self { shared, pictures }
     }
@@ -445,31 +436,6 @@ fn draw_pictures(shared: &Shared) {
     }
 }
 
-/// What [`draw_pictures`] does besides drawing.
-fn watch_end(shared: &Shared) {
-    let mut state = shared.lock();
-    while !state.quit {
-        if !state.playing {
-            state = shared.wait(state, Duration::from_secs(60));
-            continue;
-        }
-        if state.ready != state.epoch {
-            state.ready = state.epoch;
-            shared.changed.notify_all();
-        }
-        let end = state.project.duration();
-        if state.now() < end {
-            state = shared.wait(state, Duration::from_millis(10));
-            continue;
-        }
-        state.position = end;
-        state.stop();
-        drop(state);
-        (shared.notify)();
-        state = shared.lock();
-    }
-}
-
 fn play_sound(shared: &Shared) {
     let mut state = shared.lock();
     loop {
@@ -499,7 +465,7 @@ fn run_sound(shared: &Shared, epoch: u64, start: Time) {
     let mut written = 0;
     let mut block = vec![0.0; BLOCK * 2];
     if output.is_none() {
-        shared.lock().clock = Some((start, Instant::now()));
+        shared.lock().clock = Some(Clock::start(start));
         shared.changed.notify_all();
         return;
     }
@@ -531,19 +497,9 @@ fn run_sound(shared: &Shared, epoch: u64, start: Time) {
         if broke {
             state.silent.clone_from(mixer.broken());
         }
-        // The output reports in steps: following it slowly keeps the pictures even.
-        let now = Instant::now();
-        let clock = match state.clock {
-            Some((time, at)) => {
-                let running = time + Time::from_seconds(now.duration_since(at).as_secs_f64());
-                let off = heard - running;
-                if off.seconds().abs() > 0.1 { heard } else { running + off.scale(0.1) }
-            }
-            None => heard,
-        };
         // Slowing down to the sound never takes the playhead back.
         state.position = state.now();
-        state.clock = Some((clock, now));
+        state.clock = Some(Clock::follow(state.clock, heard));
         drop(state);
         if broke {
             (shared.notify)();

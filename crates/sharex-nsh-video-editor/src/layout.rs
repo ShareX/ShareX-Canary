@@ -122,7 +122,7 @@ mod tests {
     #[test]
     fn the_pointer_finds_clips_and_their_edges() {
         let (p, [a, b]) = project();
-        let v = View { zoom: 50.0, scroll: 100.0, scroll_y: 0.0 };
+        let v = View { zoom: 50.0, scroll: 100.0, ..View::default() };
         let y = rows(&p)[1].0 + 10.0;
         // The first clip is from -100 to 100, the second to 300.
         assert_eq!(hit(&p, &v, 50.0, y), Hit::Clip { clip: a, edge: None });
@@ -133,14 +133,14 @@ mod tests {
         assert_eq!(hit(&p, &v, 50.0, 0.0), Hit::Above);
         assert_eq!(hit(&p, &v, 50.0, 500.0), Hit::Below);
         // A clip a pixel wide can still be moved.
-        let far = View { zoom: 0.25, scroll: 0.0, scroll_y: 0.0 };
+        let far = View { zoom: 0.25, ..View::default() };
         assert!(matches!(hit(&p, &far, 0.5, y), Hit::Clip { edge: None, .. }));
     }
 
     #[test]
     fn edges_catch_on_what_is_near() {
         let (p, [a, b]) = project();
-        let v = View { zoom: 100.0, scroll: 0.0, scroll_y: 0.0 };
+        let v = View { zoom: 100.0, ..View::default() };
         assert_eq!(snap(&p, &v, s(20.0), &[b], &[s(4.05)]), Some((s(-0.05), s(4.0))));
         assert_eq!(snap(&p, &v, s(20.0), &[b], &[s(4.5)]), None);
         assert_eq!(snap(&p, &v, s(6.0), &[a, b], &[s(1.0), s(5.95)]), Some((s(0.05), s(6.0))));

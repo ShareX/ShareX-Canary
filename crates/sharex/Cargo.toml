@@ -13,6 +13,7 @@ path = "src/main.rs"
 env_logger.workspace = true
 nsh-core.workspace = true
 serde_json.workspace = true
+sharex-audio-editor.workspace = true
 sharex-capture.workspace = true
 sharex-core.workspace = true
 sharex-ipc.workspace = true

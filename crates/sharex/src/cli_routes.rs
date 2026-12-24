@@ -32,6 +32,14 @@ pub(crate) fn verb_index(args: &[String]) -> Option<usize> {
     args.iter().position(|a| !a.starts_with('-') && !crate::is_leading_start_option(a))
 }
 
+/// Whether a verb is the parameter of a switch instead: `sharex -task upload a.png` starts the task named `upload`.
+pub(crate) fn is_switch_value(args: &[String], verb: usize) -> bool {
+    verb > 0 && {
+        let before = args[verb - 1].trim_start_matches(['-', '/']);
+        before.eq_ignore_ascii_case("task") || before.eq_ignore_ascii_case("workflow")
+    }
+}
+
 /// Checks if the command line invokes `instance`, `route`, or `upload`; if so, runs it and returns `Some(exit_code)`.
 pub fn try_run(args: &[String]) -> Option<i32> {
     let sub_idx = verb_index(args)?;
@@ -39,12 +47,8 @@ pub fn try_run(args: &[String]) -> Option<i32> {
     if cmd != "route" && cmd != "upload" && cmd != "instance" {
         return None;
     }
-    // The parameter of a switch is not a verb: `sharex -task upload a.png` starts the task named `upload`.
-    if sub_idx > 0 {
-        let prev = args[sub_idx - 1].trim_start_matches(['-', '/']);
-        if prev.eq_ignore_ascii_case("task") || prev.eq_ignore_ascii_case("workflow") {
-            return None;
-        }
+    if is_switch_value(args, sub_idx) {
+        return None;
     }
 
     // No window here, so the startup errors the app shows in message boxes go to stderr.

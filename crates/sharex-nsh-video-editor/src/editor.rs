@@ -132,7 +132,7 @@ impl VideoEditor {
         let (send, events) = async_channel::unbounded::<Event>();
         // The player and the previews work on threads of their own.
         let waker = Waker::default();
-        let player = Player::new(history.project().clone(), waker.wakes(send.clone(), || Event::Woken));
+        let player = Player::new(history.present().clone(), waker.wakes(send.clone(), || Event::Woken));
         let deliver = send.clone();
         let previews = Previews::new(move |p| {
             let _ = deliver.try_send(Event::Preview(p));
@@ -170,7 +170,7 @@ impl VideoEditor {
     }
 
     pub fn project(&self) -> &Arc<Project> {
-        self.history.project()
+        self.history.present()
     }
 
     /// Takes in what a thread reported.
@@ -252,7 +252,7 @@ impl VideoEditor {
         }
         self.player.retry();
         // Their previews failed as well, unless they were made before.
-        for media in self.history.project().media.iter().filter(|m| broken.contains_key(&m.path)) {
+        for media in self.history.present().media.iter().filter(|m| broken.contains_key(&m.path)) {
             if !self.strips.contains_key(&media.path) && !self.levels.contains_key(&media.path) {
                 self.previews.request(media);
             }
@@ -292,7 +292,7 @@ impl VideoEditor {
 
     /// After the project changed: the player, the previews and the selection follow.
     fn changed(&mut self) {
-        let project = self.history.project().clone();
+        let project = self.history.present().clone();
         self.selection.retain(|&id| project.clip(id).is_some());
         self.sync_previews(&project);
         self.player.set_project(project);
@@ -779,12 +779,20 @@ impl Editor for VideoEditor {
         &mut self.folded
     }
 
-    fn history(&mut self) -> &mut History {
-        &mut self.history
+    fn end_step(&mut self) {
+        self.history.close();
     }
 
-    fn player(&self) -> &Player {
-        &self.player
+    fn position(&self) -> Time {
+        self.player.position()
+    }
+
+    fn is_playing(&self) -> bool {
+        self.player.is_playing()
+    }
+
+    fn apply_volume(&self, volume: f32) {
+        self.player.set_volume(volume);
     }
 
     fn loudness(&mut self) -> &mut Loudness {

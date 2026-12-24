@@ -13,8 +13,10 @@ mod linux;
 #[cfg(any(target_os = "macos", test))]
 pub mod macos;
 
-use crate::{AudioDevice, CameraDevice, RecorderBackend, RecorderCallbacks, RecordingOptions};
+use crate::sound::SoundStreams;
+use crate::{AudioDevice, AudioMixer, CameraDevice, RecorderBackend, RecorderCallbacks, RecordingOptions};
 use anyhow::Result;
+use std::sync::Arc;
 
 /// A command for FFmpeg, a console program. On Windows it opens no console window (`CreateNoWindow = true`):
 /// ShareX is a GUI program, so without the flag every launch flashes a console, redirected pipes or not.
@@ -63,6 +65,27 @@ pub(crate) fn create_native_recorder(
     {
         let _ = (options, callbacks);
         anyhow::bail!("Native screen recording is not supported on this platform.")
+    }
+}
+
+/// Records the sound `options` ask for into `mixer`, without a picture.
+pub(crate) fn start_sound_streams(options: &RecordingOptions, mixer: Arc<AudioMixer>) -> Result<Box<dyn SoundStreams>> {
+    #[cfg(target_os = "windows")]
+    {
+        windows::start_sound_streams(options, mixer)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        linux::start_sound_streams(options, mixer)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        macos::start_sound_streams(options, mixer)
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    {
+        let _ = (options, mixer);
+        anyhow::bail!("Recording sound is not supported on this platform.")
     }
 }
 

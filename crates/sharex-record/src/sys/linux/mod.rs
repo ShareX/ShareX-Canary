@@ -15,6 +15,7 @@ mod wayland_screencopy;
 mod x11_xshm;
 
 use crate::ffmpeg::RawFrameSource;
+use crate::sound::SoundStreams;
 use crate::sys::linux::audio::AudioCaptureStream;
 use crate::sys::linux::camera::V4l2CameraCapture;
 use crate::sys::linux::encoder::LinuxEncoderSink;
@@ -61,6 +62,22 @@ pub(crate) fn default_microphone() -> Result<Option<AudioDevice>> {
 
 pub(crate) fn list_cameras() -> Result<Vec<CameraDevice>> {
     camera::list_cameras()
+}
+
+impl SoundStreams for Vec<AudioCaptureStream> {}
+
+/// Records the sound `options` ask for into `mixer`.
+pub(crate) fn start_sound_streams(options: &RecordingOptions, mixer: Arc<AudioMixer>) -> Result<Box<dyn SoundStreams>> {
+    let mut streams = Vec::new();
+    for (wanted, source, device_id, gain) in [
+        (options.capture_system_audio, AudioMixer::SOURCE_SYSTEM, &options.system_audio_device_id, options.system_audio_gain),
+        (options.capture_microphone, AudioMixer::SOURCE_MICROPHONE, &options.microphone_device_id, options.microphone_gain),
+    ] {
+        if wanted {
+            streams.push(AudioCaptureStream::start(source, source == AudioMixer::SOURCE_SYSTEM, device_id.clone(), gain, Arc::clone(&mixer))?);
+        }
+    }
+    Ok(Box::new(streams))
 }
 
 /// Resolves the ordered native capture rungs to attempt for the current Linux session.

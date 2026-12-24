@@ -6,7 +6,7 @@ use nsh_core::element::View;
 use nsh_core::prelude::*;
 use sharex_l10n::{main as mn, photo_editor as ph, tools as t, tr, video_editor as v};
 use sharex_nsh_media_ui::dialog::dialog_buttons;
-use sharex_nsh_media_ui::export::{Export, Exported, Exports, FileActions, export_dialog as dialog, quality_name};
+use sharex_nsh_media_ui::export::{Export, Exported, Exports, FileActions, export_dialog as dialog};
 use sharex_video_editor::export::{ExportSettings, Format, Quality, export};
 use sharex_video_editor::time::FrameRate;
 
@@ -27,7 +27,7 @@ impl VideoEditor {
     pub(crate) fn open_export(&mut self) {
         if !self.project().is_empty() && !self.export.is_open() {
             self.player.pause();
-            self.export_settings.keep_below(&self.history.project().canvas);
+            self.export_settings.keep_below(&self.history.present().canvas);
             self.export.open_settings();
             self.rebuild = true;
         }
@@ -114,4 +114,12 @@ fn settings_rows(h: Handle) -> Vec<View> {
         rows.push(check_row(h, tr(v::UseGraphicsCard), |e| e.export_settings.hardware, |_| true, |e| e.export_settings.hardware = !e.export_settings.hardware));
     }
     rows
+}
+
+fn quality_name(q: Quality) -> &'static str {
+    tr(match q {
+        Quality::Small => v::QualitySmall,
+        Quality::Balanced => v::QualityBalanced,
+        Quality::High => v::QualityHigh,
+    })
 }

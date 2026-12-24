@@ -12,6 +12,7 @@ use sharex_theme::Rgba8;
 use sharex_theme::photo_editor::colors as c;
 use sharex_video_editor::edit::Edge;
 use sharex_video_editor::model::{Clip, Id, MediaKind, Project, Track, TrackKind};
+use sharex_video_editor::previews::LEVELS;
 use sharex_video_editor::time::{Time, format_time};
 
 use crate::editor::{Strip, VideoEditor};
@@ -386,7 +387,7 @@ impl ClipPainter<'_> {
                 // Over the pictures only the lower part.
                 let height = if visual { inner_tall * 0.45 } else { inner_tall };
                 let color = palette.text.with_alpha(if visual { 0xB0 } else { 0xD0 });
-                let bars = Levels { levels, left: place.0, zoom: e.timeline.view.zoom, shown, line: inner + inner_tall, height, above: 1.0 };
+                let bars = Levels { levels, rate: LEVELS, left: place.0, zoom: e.timeline.view.zoom, shown, line: inner + inner_tall, height, above: 1.0 };
                 p = bars.paint(p, color, |time| clip.source_time(clip.start + time), |_| clip.sound.volume);
             }
         }

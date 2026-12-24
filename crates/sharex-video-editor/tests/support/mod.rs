@@ -6,20 +6,13 @@ use std::path::{Path, PathBuf};
 
 pub const RATE: u32 = 48_000;
 
-/// Whether FFmpeg's libraries are there: a Mac has none of its own.
-pub fn libraries() -> bool {
-    match sharex_ffmpeg::init() {
-        Ok(()) => true,
-        Err(e) if e.is_missing_library() && cfg!(target_os = "macos") => false,
-        Err(e) => panic!("{e}"),
-    }
-}
-
 /// Whether FFmpeg's libraries and a graphics device are there. The build puts the libraries on Windows and Linux; CI's
 /// virtual machines may have no graphics device.
 pub fn available() -> bool {
-    if !libraries() {
-        return false;
+    match sharex_ffmpeg::init() {
+        Ok(()) => {}
+        Err(e) if e.is_missing_library() && cfg!(target_os = "macos") => return false,
+        Err(e) => panic!("{e}"),
     }
     static GPU: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *GPU.get_or_init(|| match sharex_video_editor::compositor::Compositor::new(Default::default()) {
@@ -94,7 +87,7 @@ impl Video {
         let mut video = Encoder::video(self.codec, &output, &settings).unwrap();
         let v = output.add(&video).unwrap();
         let mut audio = self.tone.map(|tone| {
-            let e = Encoder::audio("aac", &output, sys::AV_SAMPLE_FMT_FLTP, AudioSettings { sample_rate: RATE, bit_rate: 192_000 }).unwrap();
+            let e = Encoder::audio("aac", &output, sys::AV_SAMPLE_FMT_FLTP, AudioSettings { sample_rate: RATE, bit_rate: 192_000, ..Default::default() }).unwrap();
             let a = output.add(&e).unwrap();
             (e, a, tone)
         });
