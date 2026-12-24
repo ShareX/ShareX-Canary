@@ -2,7 +2,7 @@
 
 `ShareX-Canary` is our friendly bleeding-edge testbed for trying out new ShareX architecture and UX ideas, starting with Native Shell (NSH). It runs alongside `ShareX-GPUI` (on the `rust` branch), which is the GPUI release line where proven changes ship to users.
 
-**Last updated:** 2026-12-23
+**Last updated:** 2026-12-24
 
 ## At a Glance
 
@@ -52,9 +52,6 @@
 - **Video Editor on Native Shell** (`crates/sharex-nsh-video-editor/`, `Tools -> Video editor`):
   - *What changed:* Brings over ShareX-GPUI's Video editor. The engine crates (`sharex-video-editor`, `sharex-ffmpeg`, `sharex-media`) are shared code, and the window is rebuilt with NSH: it has the system's title bar and menus where ShareX-GPUI draws its own. The packages carry FFmpeg's libraries on Windows and Linux; on macOS the editor needs an FFmpeg of the same version on the computer. Zooms at clicks need a recording made on Windows, macOS or X11, as Wayland tells no app where the pointer is.
   - *How it feels:* Tracks, transitions, text, zooms, sound and export work as in `ShareX-GPUI`. The simpler Video trimmer below stays for quick cuts.
-- **Audio Editor** (`crates/sharex-nsh-audio-editor/`, `Tools -> Audio editor`, "Edit audio" in the main window and History; `ShareX-GPUI` has none):
-  - *What changed:* Opens a sound, or a video for its sound, trims it on a waveform, and saves it as an iPhone ringtone (M4R) or an audio file (M4A), with fades, volume, noise reduction and even loudness. It uses the Video editor's engine, and what both windows share (transport, ruler and waveform, panel controls, dialogs, the export dialog) is `crates/sharex-nsh-media-ui/`. Song details and cover art are not kept in what it saves.
-  - *How it feels:* One sound in a window of its own, apart from the Video editor. It says when a part is too long for a ringtone, and shortens it with one button.
 - **Multi-Clip Video Trimmer** (`crates/sharex-nsh-video-trimmer/`, wired into `Tools -> Video trimmer`):
   - *What changed:* Replaced the single-range Video Trimmer dialog with a full pure-Rust timeline video editor supporting multi-clip open/drop/add, split/join/trim/reorder, frame stepping, keyboard shortcuts, undo/redo, PNG frame export, quality-selectable FFmpeg export, and full 29-language localization.
   - *How it feels:* Quick clip cutting, joining, and frame extraction right inside Canary without leaving ShareX.
@@ -70,7 +67,9 @@
 
 ### In Review (Open PRs)
 
-None currently.
+- **Audio Editor on Native Shell, with a ringtone finder** (`crates/sharex-audio-editor/`, `crates/sharex-nsh-audio-editor/`, `Tools -> Audio editor`, "Edit audio" in the main window and History; replaces Canary's one-sound trimmer):
+  - *What changed:* Brings over ShareX-GPUI's Audio editor. The engine is shared code and the window is rebuilt with NSH; what it shares with the Video editor (transport, ruler, panel controls, dialogs) is `crates/sharex-nsh-media-ui/`. Only Canary has **Find ringtone**: it looks for the part that repeats best, puts both ends at quiet places, offers up to three parts, plays them as a loop and saves an iPhone ringtone (M4R) of at most 30 or 40 seconds. `sharex ringtone <file>` does the same without a window. Recordings need a microphone or system sound as in the screen recorder.
+  - *How it feels:* Tracks, clips, effects, recording and export work as in `ShareX-GPUI`. A song becomes a ringtone in a few clicks, and it says plainly when no clean loop was found.
 
 ## Native Shell Fork Enhancements (`ShareX/nsh`)
 
