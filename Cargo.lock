@@ -5628,6 +5628,7 @@ dependencies = [
  "nsh-platform-macos",
  "nsh-platform-windows",
  "serde_json",
+ "sharex-audio-editor",
  "sharex-capture",
  "sharex-core",
  "sharex-ipc",

@@ -5,6 +5,7 @@
 
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
+mod cli_ringtone;
 mod cli_routes;
 
 use sharex_ipc::{self as single_instance, sys};
@@ -113,7 +114,7 @@ fn check_early_exit(args: &[String]) -> Option<i32> {
         || (matches!(first, "instance" | "route" | "upload")
             && rest.get(1).is_some_and(|next| is_help_request(next)))
     {
-        println!("{HELP_HEAD}{}", cli_routes::usage_text());
+        println!("{HELP_HEAD}{}\n  {}", cli_routes::usage_text(), cli_ringtone::USAGE.lines().next().unwrap_or_default());
         return Some(0);
     }
     if is_version_request(first) {
@@ -203,7 +204,7 @@ fn main() -> impl std::process::Termination {
     if try_diagnose(&raw_args) {
         std::process::exit(0);
     }
-    if let Some(code) = cli_routes::try_run(&raw_args) {
+    if let Some(code) = cli_ringtone::try_run(&raw_args).or_else(|| cli_routes::try_run(&raw_args)) {
         std::process::exit(code);
     }
 
