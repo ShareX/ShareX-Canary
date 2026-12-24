@@ -44,6 +44,11 @@ Run the release sequence in strict order. Write the changelog section (Step 2, u
      - `ShareX/ShareX` → **Release / latest** (`--prerelease=false --latest`)
      - Override with `--set-prerelease` or `--no-prerelease`. Publishes draft releases (`--draft=false`) unless `--keep-draft` is passed, and verifies latest via `gh api repos/<owner>/<repo>/releases/latest`.
    - **External changelog repo (only if `--changelog-path` points outside this repo):** commits and pushes the external changelog file (skip with `--no-changelog-push`). For the default in-repo `CHANGELOG.md`, it was already committed and pushed in Step 3.
+8. **Step 8 — Move `main` up to the release:**
+   - `main` holds the latest stable release of `ShareX/ShareX-Canary`; `develop` holds the work after it. Never delete `main`.
+   - Once a stable release is published, the script fast-forwards `main` to the commit of the tag (not to the tip of `develop`). It skips pre-releases, `--keep-draft` and other repositories.
+   - If `main` has commits that are not in the release, the script leaves it alone and exits with an error. The release itself is already published by then: do not retry it. Merge `main` into `develop` for the next release, and never force-push.
+   - A release published by hand (a kept draft or the GitHub website) does not run this step. Run `git fetch --tags origin`, then `git push origin "vX.Y.Z^{commit}:refs/heads/main"`.
 
 ## Primary Command
 
@@ -109,7 +114,7 @@ Target a specific workflow and asset subset (e.g. Windows x64 first release):
 - Never use bare `gh repo view` without `--repo` to infer the target repository; `resolve-github-repo.sh` resolves from the `origin` remote URL first.
 - Never publish a release of `ShareX/ShareX-Canary` without `sharex-release.json` on it: the updater requires it.
 - Abort on detached HEAD, non-`X.Y.Z` versions, or existing local/remote `vX.Y.Z` tags.
-- Report the final version, commit hash, branch/tag push status, workflow run URL, release URL, verified asset count, release channel, and changelog push status.
+- Report the final version, commit hash, branch/tag push status, workflow run URL, release URL, verified asset count, release channel, changelog push status, and whether `main` moved.
 
 ## Known Foot-Guns
 
