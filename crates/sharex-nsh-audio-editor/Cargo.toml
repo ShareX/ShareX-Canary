@@ -23,4 +23,5 @@ sharex-theme.workspace = true
 nsh-engine.workspace = true
 nsh-testing.workspace = true
 sharex-core.workspace = true
+sharex-ffmpeg.workspace = true
 sharex-test-support.workspace = true

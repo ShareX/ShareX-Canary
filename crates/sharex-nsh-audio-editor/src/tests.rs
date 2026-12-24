@@ -184,7 +184,7 @@ fn editor() -> (Window, [Id; 2]) {
 
 /// Whether FFmpeg's libraries are not there, as on macOS without them.
 fn ffmpeg_is_missing() -> bool {
-    cfg!(target_os = "macos") && sharex_audio_editor::library::probe(Path::new("no such file")).is_err_and(|e| format!("{e:#}").contains("FFmpeg"))
+    cfg!(target_os = "macos") && sharex_ffmpeg::init().is_err()
 }
 
 /// A key that can't be listened to would end the app, on that system only.
@@ -575,6 +575,31 @@ fn the_buttons_open_menus() {
         assert!(!w.menu().is_empty(), "{button}");
         w.app.close_menu().unwrap();
     }
+}
+
+/// Exporting and recording go on with what is selected, whatever a search that began before finds.
+#[test]
+fn a_search_ends_when_an_export_or_a_recording_begins() {
+    let mut w = with_tune();
+    w.run(|e| {
+        let tracks = e.project().tracks.iter().map(|t| t.id).collect();
+        e.select(Selection::Range { from: s(1.0), to: s(2.0), tracks });
+        e.find_ringtone();
+        e.open_export();
+        assert!(e.export.is_open() && !e.ringtone.is_running());
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(w.run(|e| (e.selection.range(), e.project().ringtone.is_some())), (Some((s(1.0), s(2.0))), false));
+    let path = sharex_test_support::temp_dir("audio-window-search").join("Recording 1.flac");
+    w.run(|e| {
+        e.close_export();
+        e.find_ringtone();
+        assert!(e.ringtone.is_running());
+        e.begin(sharex_audio_editor::recorder::Recorder::test_tone(path, 2), s(3.0));
+        assert!(!e.ringtone.is_running() && !e.can_find_ringtone());
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(w.run(|e| e.project().ringtone.is_none()));
 }
 
 /// A tune of 8 s, three times after an intro of 3 s; between its notes there is a little quiet.

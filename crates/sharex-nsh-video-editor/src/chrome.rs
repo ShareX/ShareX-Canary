@@ -41,7 +41,7 @@ pub(crate) fn access_keys() -> Vec<(usize, String)> {
 
 pub(crate) fn open_menu(h: Handle, menu: usize) {
     h.edit(VideoEditor::end_hover);
-    h.popup(menu_items(h, menu));
+    h.popup_menu_bar(menu, menu_items(h, menu));
 }
 
 fn menu_items(h: Handle, menu: usize) -> Vec<MenuItem> {
@@ -104,6 +104,7 @@ pub(crate) fn top_bar(h: Handle) -> View {
         menus = menus.child(
             nsh_base::button()
                 .accessibility_label(plain(name))
+                .element_ref(&h.menus[n])
                 .on_press(move || open_menu(h, n))
                 .h(px(m::MENU_HEADER_HEIGHT))
                 .px(px(m::MENU_HEADER_PADDING_X))

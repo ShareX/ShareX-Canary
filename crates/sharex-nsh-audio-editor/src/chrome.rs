@@ -44,7 +44,7 @@ pub(crate) fn access_keys() -> Vec<(usize, String)> {
 }
 
 pub(crate) fn open_menu(h: Handle, menu: usize) {
-    h.popup(menu_items(h, menu));
+    h.popup_menu_bar(menu, menu_items(h, menu));
 }
 
 fn item(h: Handle, name: Key, keys: &str, enabled: bool, act: fn(&mut AudioEditor)) -> MenuItem {
@@ -202,6 +202,7 @@ pub(crate) fn top_bar(h: Handle) -> View {
         menus = menus.child(
             nsh_base::button()
                 .accessibility_label(plain(name))
+                .element_ref(&h.menus[n])
                 .on_press(move || open_menu(h, n))
                 .h(px(m::MENU_HEADER_HEIGHT))
                 .px(px(m::MENU_HEADER_PADDING_X))

@@ -5893,6 +5893,7 @@ dependencies = [
  "nsh-testing",
  "sharex-audio-editor",
  "sharex-core",
+ "sharex-ffmpeg",
  "sharex-icons",
  "sharex-l10n",
  "sharex-nsh-media-ui",

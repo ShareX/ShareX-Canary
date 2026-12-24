@@ -22,7 +22,7 @@ pub(crate) const USAGE: &str = "sharex ringtone <file> [--limit <30|40>] [--pick
 Finds the parts of a song or a video that repeat best as a ringtone, at most one second shorter than the limit.
   --limit   The longest ringtone the phone takes, in seconds: 30 (default) or 40.
   --pick    Which of the parts found is saved. The best is 1 (default).
-  --output  Saves the part as an iPhone ringtone. The source file is never changed.
+  --output  Saves the part as an iPhone ringtone, and replaces that file if it is there. The source file is never changed.
   --json    Prints what was found as JSON.";
 
 #[derive(Debug, PartialEq)]
@@ -45,7 +45,7 @@ impl Options {
                 "--pick" => pick = value()?.parse().ok().filter(|p| *p >= 1).ok_or("--pick is a number from 1")?,
                 "--output" | "-o" => output = Some(PathBuf::from(value()?)),
                 "--json" => json = true,
-                a if a.starts_with("--") => return Err(format!("unknown option {a}")),
+                a if a.starts_with('-') => return Err(format!("unknown option {a}")),
                 a if file.is_none() => file = Some(PathBuf::from(a)),
                 a => return Err(format!("only one file at a time: {a}")),
             }
@@ -108,9 +108,7 @@ fn run(options: &Options) -> Result<i32, Box<dyn std::error::Error>> {
     };
     let part = parts.get(options.pick - 1).ok_or_else(|| format!("only {} found", parts.len()))?;
     let status = if parts[0].loops { "loop" } else { "phrase" };
-    if options.json {
-        println!("{}", json!({ "status": status, "parts": parts.iter().map(describe).collect::<Vec<_>>(), "saved": options.output }));
-    } else {
+    if !options.json {
         if status == "phrase" {
             println!("No clean loop was found. This is a good part between two quiet places, with short fades.");
         }
@@ -118,14 +116,21 @@ fn run(options: &Options) -> Result<i32, Box<dyn std::error::Error>> {
             println!("{}: {:.3} s to {:.3} s, {:.3} s long (join {:.0}%, quiet cuts {:.0}%, strength {:.0}%)", n + 1, p.from.seconds(), p.to.seconds(), p.length().seconds(), p.join * 100.0, p.quiet * 100.0, p.strength * 100.0);
         }
     }
+    let mut saved = None;
     if let Some(output) = &options.output {
         let mut project = (*project).clone();
         project.use_ringtone(part);
         let range = project.ringtone.map(|r| (r.from, r.to));
         let settings = ExportSettings { format: Format::M4r, range, ..Default::default() };
-        if export(&Arc::new(project), &library, &measures, &settings, output, &never, |_| {})? == Outcome::Saved && !options.json {
-            println!("Saved part {} to {}", options.pick, output.display());
+        if export(&Arc::new(project), &library, &measures, &settings, output, &never, |_| {})? == Outcome::Saved {
+            saved = Some(output);
         }
+    }
+    // Only now is it known whether the file was saved.
+    if options.json {
+        println!("{}", json!({ "status": status, "parts": parts.iter().map(describe).collect::<Vec<_>>(), "saved": saved }));
+    } else if let Some(output) = saved {
+        println!("Saved part {} to {}", options.pick, output.display());
     }
     Ok(0)
 }
@@ -151,7 +156,7 @@ mod tests {
     fn the_options_are_read() {
         assert_eq!(read("a.mp3").unwrap(), Options { file: "a.mp3".into(), limit: 30, pick: 1, output: None, json: false });
         assert_eq!(read("--json a.mp3 --limit 40 --pick 2 -o b.m4r").unwrap(), Options { file: "a.mp3".into(), limit: 40, pick: 2, output: Some("b.m4r".into()), json: true });
-        for wrong in ["", "a.mp3 b.mp3", "a.mp3 --limit 35", "a.mp3 --pick 0", "a.mp3 -o b.mp3", "a.mp3 --limit", "a.mp3 --loud"] {
+        for wrong in ["", "a.mp3 b.mp3", "a.mp3 --limit 35", "a.mp3 --pick 0", "a.mp3 -o b.mp3", "a.mp3 --limit", "a.mp3 --loud", "-x"] {
             assert!(read(wrong).is_err(), "{wrong}");
         }
     }

@@ -50,6 +50,8 @@ impl AudioEditor {
     pub fn open_export(&mut self) {
         if !self.project().is_empty() && !self.export.is_open() && self.recording.is_none() {
             self.player.pause();
+            // What it finds would change the part that is exported.
+            self.cancel_ringtone();
             self.export.open_settings();
             self.rebuild = true;
         }

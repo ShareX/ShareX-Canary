@@ -53,6 +53,8 @@ impl AudioEditor {
     }
 
     pub fn begin(&mut self, recorder: Recorder, at: Time) {
+        // What it finds would move the playhead.
+        self.cancel_ringtone();
         // What the computer plays would be recorded again.
         let along = self.play_along && !self.record_sources.system_audio && at < self.project().duration();
         self.recording = Some(Recording { recorder, at, along, lead_in: None, started: false });

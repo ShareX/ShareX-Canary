@@ -114,9 +114,12 @@ impl AudioEditor {
         });
     }
 
+    /// Stops the search that goes on, if there is one.
     pub fn cancel_ringtone(&mut self) {
-        self.ringtone.reset();
-        self.rebuild = true;
+        if self.ringtone.is_running() {
+            self.ringtone.reset();
+            self.rebuild = true;
+        }
     }
 
     /// A search ended. One that was cancelled, or that was for another project, no longer counts.
@@ -254,7 +257,7 @@ pub(crate) fn ringtone_section(h: Handle) -> View {
     if found.len() > 1 {
         let mut parts = view().flex_row().items_center().gap(px(6.0));
         for n in 0..found.len() {
-            parts = parts.child(text_button(h, tr(a::RingtonePart).replace("{0}", &(n + 1).to_string()), n == chosen, |_| true, move |e| e.use_ringtone(n)));
+            parts = parts.child(text_button(h, tr(a::RingtonePart).replace("{0}", &(n + 1).to_string()), n == chosen, |e| e.recording.is_none(), move |e| e.use_ringtone(n)));
         }
         body.push(parts);
     }

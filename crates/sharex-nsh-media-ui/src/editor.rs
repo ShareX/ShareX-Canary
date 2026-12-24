@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use nsh_core::element::desktop::{MenuItem, popup_menu};
+use nsh_core::element::desktop::{MenuItem, popup_menu, popup_menu_at};
 use nsh_core::element::{ElementRef, Memo, Owner, View, dynamic};
 use nsh_core::prelude::*;
 use sharex_l10n::{tr, video_editor as v};
@@ -110,6 +110,8 @@ pub struct Handle<E: Editor> {
     pub typing: Signal<bool>,
     /// The whole window, which hears the keys.
     pub root: ElementRef,
+    /// The buttons of the menu bar.
+    pub menus: [ElementRef; 5],
     /// Lives as long as the window, unlike a panel, which can be built again at any time.
     owner: Stored<Owner>,
 }
@@ -126,7 +128,7 @@ impl<E: Editor> Handle<E> {
     /// The editor behind signals, and what drives it as long as the window is there.
     pub fn new(t: ShareXTheme, editor: E, close: Rc<dyn Fn()>) -> Self {
         let events = editor.events();
-        let h = Self { ed: stored(RefCell::new(editor)), rev: signal(0), paint: signal(0), t, close: stored(close), typing: signal(false), root: element_ref(), owner: stored(Owner::current()) };
+        let h = Self { ed: stored(RefCell::new(editor)), rev: signal(0), paint: signal(0), t, close: stored(close), typing: signal(false), root: element_ref(), menus: std::array::from_fn(|_| element_ref()), owner: stored(Owner::current()) };
         spawn(async move {
             while let Ok(event) = events.recv().await {
                 h.run(|e| e.take(event));
@@ -186,6 +188,23 @@ impl<E: Editor> Handle<E> {
     pub fn popup(self, items: Vec<MenuItem>) {
         self.for_window(|| {
             let _ = popup_menu(items);
+        });
+    }
+
+    /// Opens a menu under its button in the menu bar: the pointer may be anywhere when a key opens it.
+    pub fn popup_menu_bar(self, menu: usize, items: Vec<MenuItem>) {
+        self.for_window(|| {
+            spawn(async move {
+                match self.menus[menu].measure().await {
+                    Some(button) => {
+                        let under = point(button.page.x, button.page.y + button.frame.size.height);
+                        self.for_window(|| {
+                            let _ = popup_menu_at(items, under);
+                        });
+                    }
+                    None => self.popup(items),
+                }
+            });
         });
     }
 
