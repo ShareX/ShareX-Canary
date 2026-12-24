@@ -7,15 +7,17 @@ license.workspace = true
 [dependencies]
 anyhow.workspace = true
 async-channel = "2"
+chrono.workspace = true
 log.workspace = true
 nsh-base.workspace = true
 nsh-core.workspace = true
+sharex-audio-editor.workspace = true
 sharex-icons.workspace = true
 sharex-l10n.workspace = true
 sharex-nsh-media-ui.workspace = true
 sharex-nsh-ui.workspace = true
+sharex-record.workspace = true
 sharex-theme.workspace = true
-sharex-video-editor.workspace = true
 
 [dev-dependencies]
 nsh-engine.workspace = true

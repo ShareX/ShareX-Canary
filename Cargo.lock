@@ -5884,19 +5884,21 @@ version = "0.5.1"
 dependencies = [
  "anyhow",
  "async-channel",
+ "chrono",
  "log",
  "nsh-base",
  "nsh-core",
  "nsh-engine",
  "nsh-testing",
+ "sharex-audio-editor",
  "sharex-core",
  "sharex-icons",
  "sharex-l10n",
  "sharex-nsh-media-ui",
  "sharex-nsh-ui",
+ "sharex-record",
  "sharex-test-support",
  "sharex-theme",
- "sharex-video-editor",
 ]
 
 [[package]]
@@ -5962,9 +5964,9 @@ dependencies = [
  "sharex-ffmpeg",
  "sharex-icons",
  "sharex-l10n",
+ "sharex-media",
  "sharex-nsh-ui",
  "sharex-theme",
- "sharex-video-editor",
 ]
 
 [[package]]

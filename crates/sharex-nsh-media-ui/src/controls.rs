@@ -148,10 +148,11 @@ pub fn scrolled(content: impl IntoElement) -> View {
 }
 
 /// A group of properties under a header that folds it. `id` keeps it folded when the panel is built again.
-pub fn section<E: Editor>(h: Handle<E>, id: &'static str, title: &'static str, trailing: Option<View>, body: Vec<View>) -> View {
+pub fn section<E: Editor>(h: Handle<E>, id: &'static str, title: impl Into<SharedString>, trailing: Option<View>, body: Vec<View>) -> View {
+    let title: SharedString = title.into();
     let open = !h.edit(|e| e.folded().contains(id));
     let header = nsh_base::button()
-        .accessibility_label(title)
+        .accessibility_label(title.clone())
         .on_press(move || {
             h.run(|e| {
                 if !e.folded().remove(id) {

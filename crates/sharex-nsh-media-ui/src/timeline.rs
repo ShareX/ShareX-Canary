@@ -9,8 +9,7 @@ use sharex_l10n::{image_editor as im, photo_editor as ph, tr, video_editor as v}
 use sharex_nsh_ui::Rgba8Ext;
 use sharex_theme::Rgba8;
 use sharex_theme::photo_editor::colors as c;
-use sharex_video_editor::previews::LEVELS;
-use sharex_video_editor::time::{FrameRate, TICKS, Time, format_time};
+use sharex_media::time::{FrameRate, TICKS, Time, format_time};
 
 use crate::controls::{Tool, slider};
 use crate::{Editor, Handle};
@@ -18,8 +17,17 @@ use crate::{Editor, Handle};
 pub const RULER_HEIGHT: f32 = 26.0;
 pub const RULER: Rgba8 = Rgba8::rgb(0x2C2C2C);
 
-/// Pixels a second.
+/// How far a video's timeline zooms, in pixels a second.
 pub const ZOOMS: (f64, f64) = (0.05, 2000.0);
+/// The bar at the bottom that shows all of the timeline.
+pub const OVERVIEW_HEIGHT: f32 = 22.0;
+/// How near a dragged edge must come to catch on something, in pixels.
+pub const SNAP: f64 = 9.0;
+
+/// Whether the pointer is still where it was pressed: a press that moves a little is a click.
+pub fn is_click(dx: f32, dy: f32) -> bool {
+    dx.abs().max(dy.abs()) < 4.0
+}
 
 /// The part of the timeline that is shown.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -30,11 +38,13 @@ pub struct View {
     pub scroll: f64,
     /// Pixels from the top of the first track.
     pub scroll_y: f32,
+    /// The nearest it zooms in.
+    pub most: f64,
 }
 
 impl Default for View {
     fn default() -> Self {
-        Self { zoom: 60.0, scroll: 0.0, scroll_y: 0.0 }
+        Self { zoom: 60.0, scroll: 0.0, scroll_y: 0.0, most: ZOOMS.1 }
     }
 }
 
@@ -50,14 +60,14 @@ impl View {
     /// Zooms by `factor`, keeping what is at `x` in place.
     pub fn zoom_at(&mut self, factor: f64, x: f32) {
         let time = (f64::from(x) + self.scroll) / self.zoom;
-        self.zoom = (self.zoom * factor).clamp(ZOOMS.0, ZOOMS.1);
+        self.zoom = (self.zoom * factor).clamp(ZOOMS.0, self.most);
         self.scroll = (time * self.zoom - f64::from(x)).max(0.0);
     }
 
     /// Shows all of `duration` in `width`.
     pub fn fit(&mut self, duration: Time, width: f32) {
         let seconds = duration.seconds().max(1.0);
-        self.zoom = (f64::from((width - 40.0).max(50.0)) / seconds).clamp(ZOOMS.0, ZOOMS.1);
+        self.zoom = (f64::from((width - 40.0).max(50.0)) / seconds).clamp(ZOOMS.0, self.most);
         self.scroll = 0.0;
     }
 
@@ -142,8 +152,9 @@ pub fn playhead(mut p: Painter, x: f32, (width, height): (f32, f32), color: Rgba
 
 /// Where the levels of a sound are drawn.
 pub struct Levels<'a> {
-    /// [`LEVELS`] a second.
     pub levels: &'a [u8],
+    /// How many of them there are in a second.
+    pub rate: usize,
     /// Where the sound starts, and pixels a second.
     pub left: f32,
     pub zoom: f64,
@@ -163,7 +174,7 @@ impl Levels<'_> {
         let first = ((self.shown.0 - self.left) / BAR).floor().max(0.0) as i64;
         let last = ((self.shown.1 - self.left).max(0.0) / BAR).ceil() as i64;
         let time_at = |bar: i64| Time::from_seconds(bar as f64 * f64::from(BAR) / self.zoom);
-        let level_at = |bar: i64| (source(time_at(bar)).seconds() * LEVELS as f64).max(0.0) as usize;
+        let level_at = |bar: i64| (source(time_at(bar)).seconds() * self.rate as f64).max(0.0) as usize;
         p = p.begin_path();
         for bar in first..last {
             let from = level_at(bar);
@@ -219,7 +230,7 @@ mod tests {
 
     #[test]
     fn zooming_keeps_the_place_under_the_pointer() {
-        let mut v = View { zoom: 50.0, scroll: 200.0, scroll_y: 0.0 };
+        let mut v = View { zoom: 50.0, scroll: 200.0, ..View::default() };
         let before = v.time(120.0);
         v.zoom_at(2.0, 120.0);
         assert!((v.time(120.0) - before).seconds().abs() < 1e-6);

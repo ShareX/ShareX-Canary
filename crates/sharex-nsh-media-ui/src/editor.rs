@@ -13,8 +13,7 @@ use nsh_core::element::{ElementRef, Memo, Owner, View, dynamic};
 use nsh_core::prelude::*;
 use sharex_l10n::{tr, video_editor as v};
 use sharex_nsh_ui::ShareXTheme;
-use sharex_video_editor::history::History;
-use sharex_video_editor::player::Player;
+use sharex_media::time::Time;
 
 use crate::transport::Loudness;
 
@@ -54,10 +53,20 @@ pub trait Editor: Sized + 'static {
     fn rebuild(&mut self);
     /// The groups of properties that are folded.
     fn folded(&mut self) -> &mut HashSet<&'static str>;
-    fn history(&mut self) -> &mut History;
-    fn player(&self) -> &Player;
+    /// Ends the step to undo that a slider keeps open.
+    fn end_step(&mut self);
+    /// Where the playhead is.
+    fn position(&self) -> Time;
+    fn is_playing(&self) -> bool;
+    /// Gives the player how loud the preview is.
+    fn apply_volume(&self, volume: f32);
     fn loudness(&mut self) -> &mut Loudness;
     fn toggle_play(&mut self);
+
+    /// Files that were let go at `at` in the window, where the system says so.
+    fn drop_files(&mut self, files: Vec<PathBuf>, _at: Option<crate::Place>) {
+        self.open_files(files);
+    }
 
     /// Goes up with every time the window closes: what was asked for before is not for the window opened next.
     fn closes(&self) -> u64;
@@ -71,7 +80,7 @@ pub trait Editor: Sized + 'static {
 
     fn set_volume(&mut self, volume: f32, muted: bool) {
         *self.loudness() = Loudness { volume, muted };
-        self.player().set_volume(if muted { 0.0 } else { volume });
+        self.apply_volume(if muted { 0.0 } else { volume });
     }
 
     /// Mutes the preview, or gives it the volume back that it had.
@@ -182,7 +191,7 @@ impl<E: Editor> Handle<E> {
 
     /// Ends a slider's step to undo. The panels stay as they are, so the slider keeps the keyboard focus.
     pub fn commit(self) {
-        self.run(|e| e.history().close());
+        self.run(|e| e.end_step());
     }
 
     /// A panel, built again when what it is made of changes. `build` must not hold the editor while it makes elements.

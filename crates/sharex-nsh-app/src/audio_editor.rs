@@ -17,10 +17,20 @@ pub(crate) fn open(store: AppStore, file: PathBuf) {
     store.open_tool(ActiveTool::AudioEditor);
 }
 
+/// Where recordings are kept: in the personal folder. Without one, in the sandbox, next to the exported sound.
+fn recordings_folder() -> Option<PathBuf> {
+    if crate::store_settings::headless() {
+        return None;
+    }
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    sharex_core::paths::AppPaths::detect(&args).audio_recordings_folder()
+}
+
 fn services(store: AppStore) -> AudioEditorServices {
     let task = store.default_task_settings();
     AudioEditorServices {
         default_folder: Some(crate::screen_recording::resolve_recording_output_dir(&load_app_config(), &task)),
+        recordings_folder: recordings_folder(),
         import_folder: Some(Rc::new(|| {
             let folder = load_app_config().audio_editor_import_directory;
             (!folder.is_empty()).then(|| PathBuf::from(folder))

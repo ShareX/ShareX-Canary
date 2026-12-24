@@ -779,12 +779,20 @@ impl Editor for VideoEditor {
         &mut self.folded
     }
 
-    fn history(&mut self) -> &mut History {
-        &mut self.history
+    fn end_step(&mut self) {
+        self.history.close();
     }
 
-    fn player(&self) -> &Player {
-        &self.player
+    fn position(&self) -> Time {
+        self.player.position()
+    }
+
+    fn is_playing(&self) -> bool {
+        self.player.is_playing()
+    }
+
+    fn apply_volume(&self, volume: f32) {
+        self.player.set_volume(volume);
     }
 
     fn loudness(&mut self) -> &mut Loudness {

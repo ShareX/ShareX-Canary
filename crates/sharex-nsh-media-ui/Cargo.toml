@@ -13,6 +13,6 @@ nsh-core.workspace = true
 sharex-ffmpeg.workspace = true
 sharex-icons.workspace = true
 sharex-l10n.workspace = true
+sharex-media.workspace = true
 sharex-nsh-ui.workspace = true
 sharex-theme.workspace = true
-sharex-video-editor.workspace = true

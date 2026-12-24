@@ -13,8 +13,8 @@ use sharex_l10n::{main as mn, photo_editor as ph, tools as t, tr, video_editor a
 use sharex_nsh_ui::Rgba8Ext;
 use sharex_theme::Rgba8;
 use sharex_theme::photo_editor::colors as c;
-use sharex_video_editor::export::{Outcome, Quality};
-use sharex_video_editor::time::{Time, format_time};
+use sharex_media::save::Outcome;
+use sharex_media::time::{Time, format_time};
 
 use crate::controls::{label, text_button};
 use crate::dialog::{dialog, dialog_buttons, message};
@@ -166,14 +166,6 @@ pub trait Exports: Editor {
         self.export().close();
         self.rebuild();
     }
-}
-
-pub fn quality_name(q: Quality) -> &'static str {
-    tr(match q {
-        Quality::Small => v::QualitySmall,
-        Quality::Balanced => v::QualityBalanced,
-        Quality::High => v::QualityHigh,
-    })
 }
 
 /// The time left as it is shown, once there is something to judge it by.
