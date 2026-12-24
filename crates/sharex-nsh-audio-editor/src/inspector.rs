@@ -25,9 +25,11 @@ pub(crate) fn inspector(h: Handle) -> View {
     let cards = h.region(|h| {
         let (selection, in_range, track) = h.edit(|e| (e.selection.clone(), e.clip_in_range().map(|c| c.id), e.track));
         let mut all = view().flex_col();
+        let ranged = matches!(selection, Selection::Range { .. });
         match selection {
             Selection::Range { .. } => {
-                all = all.child(range_card(h));
+                // The ringtone comes before the clip, so a found part can be played and saved without scrolling.
+                all = all.child(range_card(h)).child(ringtone_section(h));
                 if let Some(clip) = in_range {
                     all = all.child(clip_card(h, clip));
                 }
@@ -39,7 +41,9 @@ pub(crate) fn inspector(h: Handle) -> View {
             }
             Selection::None => {}
         }
-        all = all.child(ringtone_section(h));
+        if !ranged {
+            all = all.child(ringtone_section(h));
+        }
         if let Some(track) = track {
             all = all.child(track_card(h, track));
         }

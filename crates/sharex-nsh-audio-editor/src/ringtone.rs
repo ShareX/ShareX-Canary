@@ -252,7 +252,7 @@ pub(crate) fn ringtone_section(h: Handle) -> View {
         body.push(text_button(h, tr(a::RingtoneFind), !has_range, |e| e.can_find_ringtone(), AudioEditor::find_ringtone));
     }
     if found.len() > 1 {
-        let mut parts = view().flex_row().gap(px(6.0));
+        let mut parts = view().flex_row().items_center().gap(px(6.0));
         for n in 0..found.len() {
             parts = parts.child(text_button(h, tr(a::RingtonePart).replace("{0}", &(n + 1).to_string()), n == chosen, |_| true, move |e| e.use_ringtone(n)));
         }
@@ -286,6 +286,7 @@ pub(crate) fn ringtone_section(h: Handle) -> View {
             view()
                 .flex_row()
                 .flex_wrap()
+                .items_center()
                 .gap(px(6.0))
                 .child(text_button(h, tr(a::RingtonePlay), false, |e| e.recording.is_none(), AudioEditor::play_ringtone))
                 .child(text_button(h, tr(a::RingtoneSave), true, |e| e.recording.is_none(), AudioEditor::save_ringtone)),
