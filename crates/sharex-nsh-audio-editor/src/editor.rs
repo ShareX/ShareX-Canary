@@ -92,7 +92,7 @@ impl AudioEditor {
         let (send, events) = async_channel::unbounded::<Event>();
         // The player and the previews work on threads of their own.
         let waker = Waker::default();
-        let player = Player::sound_only(history.project().clone(), waker.wakes(send.clone(), || Event::Woken));
+        let player = Player::sound_only(history.present().clone(), waker.wakes(send.clone(), || Event::Woken));
         let deliver = send.clone();
         let previews = Previews::new(move |p| {
             let _ = deliver.try_send(Event::Preview(p));
@@ -125,7 +125,7 @@ impl AudioEditor {
     }
 
     pub fn project(&self) -> &Arc<Project> {
-        self.history.project()
+        self.history.present()
     }
 
     /// The part to keep, unless nothing is open.
@@ -358,7 +358,7 @@ impl AudioEditor {
     }
 
     fn ask_levels(&mut self) {
-        if let Some(media) = self.history.project().media.first() {
+        if let Some(media) = self.history.present().media.first() {
             self.previews.request(media);
         }
     }

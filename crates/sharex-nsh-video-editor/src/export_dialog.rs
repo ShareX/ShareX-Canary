@@ -27,7 +27,7 @@ impl VideoEditor {
     pub(crate) fn open_export(&mut self) {
         if !self.project().is_empty() && !self.export.is_open() {
             self.player.pause();
-            self.export_settings.keep_below(&self.history.project().canvas);
+            self.export_settings.keep_below(&self.history.present().canvas);
             self.export.open_settings();
             self.rebuild = true;
         }

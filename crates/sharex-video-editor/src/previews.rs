@@ -2,12 +2,13 @@
 //! on two threads and delivered as they come.
 
 use crate::compositor::Image;
-use crate::mixer::{sample_at, sound_origin, RATE};
+use crate::mixer::RATE;
 use crate::model::{Media, MediaKind};
 use crate::source::{read_image, VideoSource};
 use crate::time::Time;
 use anyhow::{Context, Result};
-use sharex_ffmpeg::{sys, DecodeOptions, Decoder, Input, Kind, Packet, Resampler, Scaler};
+use sharex_ffmpeg::{sys, DecodeOptions, Scaler};
+use sharex_media::sound::SoundReader;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -134,30 +135,20 @@ fn turned(bgra: Vec<u8>, size: (u32, u32), turns: u32) -> Vec<u8> {
 }
 
 fn levels(media: &Media, deliver: &Deliver, stop: &AtomicBool) -> Result<()> {
-    let mut input = Input::open(&media.path)?;
-    let stream = input.best(Kind::Audio).context("no sound")?.clone();
-    // How much later than the pictures the sound begins, in samples; negative when it begins before.
-    let late = sample_at(Time::from_base(stream.start - sound_origin(&input, &stream), stream.time_base));
-    input.keep_only(&[stream.index]);
-    let mut decoder = Decoder::open(&input, stream.index, DecodeOptions { threads: 1, hardware: false })?;
-    let mut resampler = Resampler::new(RATE);
-    let mut packet = Packet::new()?;
+    let mut reader = SoundReader::open(&media.path, RATE, Some(2))?;
     let (mut samples, mut levels): (Vec<f32>, Vec<u8>) = (Vec::new(), Vec::new());
-    samples.resize(late.max(0) as usize * 2, 0.0);
-    let mut early = late.min(0).unsigned_abs() as usize * 2;
+    // The levels begin with the pictures.
+    samples.resize(reader.late().max(0) as usize * 2, 0.0);
+    let mut early = reader.late().min(0).unsigned_abs() as usize * 2;
     let block = RATE as usize / LEVELS * 2;
     let mut sent = 0;
     let send = |levels: &Vec<u8>| deliver(Preview::Levels { path: media.path.clone(), levels: Arc::new(levels.clone()) });
     let mut more = true;
-    while more && !stop.load(Ordering::Relaxed) {
-        more = input.read(&mut packet)?;
-        if more && packet.stream() != stream.index {
-            continue;
+    while more {
+        if stop.load(Ordering::Relaxed) {
+            return Ok(());
         }
-        let _ = decoder.send(more.then_some(&packet));
-        while let Some(frame) = decoder.receive()? {
-            resampler.push(&frame, &mut samples)?;
-        }
+        more = reader.read(&mut samples)?;
         let before = early.min(samples.len());
         samples.drain(..before);
         early -= before;

@@ -18,7 +18,8 @@ pub mod probe;
 pub mod scene;
 pub mod sound;
 pub mod source;
-pub mod time;
+
+pub use sharex_media::time;
 
 /// The font families of this computer that text can be written in.
 pub fn font_families() -> &'static [String] {
