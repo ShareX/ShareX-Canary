@@ -251,7 +251,7 @@ pub(crate) fn compositor_all_windows() -> Option<Vec<crate::WindowInfo>> {
 }
 
 #[cfg(target_os = "linux")]
-pub(crate) use linux::{compositor_activate, compositor_all_windows};
+pub(crate) use linux::{compositor_activate, compositor_all_windows, compositor_window_summary};
 
 /// [`linux::xcap_unsupported`]; on the other systems xcap's monitor calls cannot panic.
 #[cfg(not(target_os = "linux"))]

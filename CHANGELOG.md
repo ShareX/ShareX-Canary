@@ -9,6 +9,7 @@ All notable user-facing changes to ShareX Canary are documented here. Each relea
 - **Chrome-style background auto-updater:** ShareX Canary now checks for updates silently 15 seconds after startup and every 5 hours, stages updates in the background across Windows, macOS, and Linux, and surfaces a one-click **Restart to Update...** pill in the main window header bar and system tray menu.
 - **Windows side-by-side installation:** The Windows installer now installs ShareX Canary alongside existing ShareX installations without overwriting them, and uses consistent OS-prefixed release asset names.
 - **No console window flashes on Windows:** Startup checks, Windows integration settings, and capture/task notification sounds now run natively without flashing a PowerShell or console window.
+- **Native Wayland windows on KDE Plasma:** The Capture > Window menu, active window capture and Region Capture's window selection now see every window, not only the Xwayland ones, and the tray menu's window list stays up to date.
 - **Image Editor clipboard copy fix:** Copying an image from the Image Editor now uses the persistent clipboard handle so copied images remain available reliably.
 
 ## [ShareX 0.5.1](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.5.1) - 2026-12-22 {#v0.5.1}

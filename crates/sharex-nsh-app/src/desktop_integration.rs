@@ -16,6 +16,7 @@ use sharex_core::{
     text::{after_capture_task_description, after_upload_task_description},
 };
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use sharex_l10n::{main as m, tr};
 
@@ -39,6 +40,28 @@ pub(crate) fn app_icon_src() -> Option<ImageSrc> {
     .clone()
 }
 
+/// Sets `list` whenever the windows behind the Capture > Window menu change. The tray can't tell that its menu is being
+/// opened, so they are polled, only where asking is cheap ([`sharex_capture::window_list_summary`]).
+fn watch_window_list(list: Signal<Vec<(u64, String)>>) {
+    spawn(async move {
+        let mut listed = false;
+        loop {
+            match blocking(sharex_capture::window_list_summary).await {
+                Ok(Some(now)) => {
+                    listed = true;
+                    if list.with_untracked(|old| *old != now) {
+                        list.set(now);
+                    }
+                }
+                // There is no such list here. One that answered before is only busy, or KWin is restarting.
+                _ if !listed => break,
+                _ => {}
+            }
+            timer(Duration::from_secs(2)).await;
+        }
+    });
+}
+
 /// Registers the reactive ShareX Canary system tray menu, global shortcuts, watch folders,
 /// and one-time C# takeover offer after the first frame commits so they never delay cold
 /// window or overlay opening.
@@ -51,7 +74,13 @@ pub(crate) fn install(store: AppStore) {
             if store.main_window_open.get_untracked() {
                 crate::csharp_takeover::offer_once(store);
             }
+            let window_list = signal(Vec::new());
+            if !crate::store_settings::headless() {
+                watch_window_list(window_list);
+            }
             effect(move || {
+                // The menu holds the window list from when it was built: rebuild it when the list changes.
+                window_list.with(|_| ());
                 let menu = build_tray_menu(store);
                 let mut t = tray()
                     .tooltip("ShareX Canary")
