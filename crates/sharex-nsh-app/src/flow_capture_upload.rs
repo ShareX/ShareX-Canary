@@ -1314,10 +1314,14 @@ pub struct BeforeUploadDestinationOption {
     pub name: String,
     /// A "My destinations" instance id; the built-in host fields are unused then.
     pub instance: Option<String>,
+    preserve_route: bool,
 }
 
 impl BeforeUploadDestinationOption {
     pub fn select(&self, task: &mut TaskSettings) {
+        if self.preserve_route {
+            return;
+        }
         if let Some(id) = &self.instance {
             // Destination routes outrank the built-in destination fields, so an instance has
             // to be a task route override, as in the After capture window. "Other files"
@@ -1440,9 +1444,9 @@ fn before_label(
         .unwrap_or(fallback)
 }
 
-/// Lists "My destinations" for the data being uploaded, preselecting the one the routes
-/// would use; the built-in hosts only when no instance accepts it, as in the After capture
-/// window (#2082). URL shorteners have no instances.
+/// Lists compatible My destinations and preselects the actual normal route.
+/// Keeps an unlisted normal route as a non-overriding choice.
+/// URL shorteners have no instances.
 pub fn before_upload_options(
     data: BeforeUploadDataType,
     task: &TaskSettings,
@@ -1470,7 +1474,7 @@ pub fn before_upload_options(
                 file: task.file_destination.clone(),
                 url_shortener: task.url_shortener_destination.clone(),
             };
-            let routed = match resolve_upload_route_for_task(
+            let normal_route = resolve_upload_route_for_task(
                 config,
                 &defaults,
                 routes,
@@ -1479,14 +1483,15 @@ pub fn before_upload_options(
                 None,
                 kind,
                 file_name,
-            ) {
-                RouteOutcome::Resolved(resolution) => resolution.instance_id,
+            );
+            let routed = match &normal_route {
+                RouteOutcome::Resolved(resolution) => resolution.instance_id.as_deref(),
                 RouteOutcome::BrokenRoute { .. } => None,
             };
             let selected = instances
                 .iter()
-                .position(|i| routed.as_deref() == Some(i.id.as_str()));
-            let options = instances
+                .position(|i| routed == Some(i.id.as_str()));
+            let mut options: Vec<_> = instances
                 .into_iter()
                 .map(|instance| BeforeUploadDestinationOption {
                     label: instance.name.clone(),
@@ -1494,8 +1499,22 @@ pub fn before_upload_options(
                     list: BeforeUploadList::File,
                     name: String::new(),
                     instance: Some(instance.id.clone()),
+                    preserve_route: false,
                 })
                 .collect();
+            if selected.is_none() {
+                // Keep the actual route, even if broken; the resolver must report
+                // its normal error rather than redirect to a different instance.
+                options.insert(0, BeforeUploadDestinationOption {
+                    label: normal_route.host_name(),
+                    data,
+                    list: BeforeUploadList::File,
+                    name: String::new(),
+                    instance: None,
+                    preserve_route: true,
+                });
+                return (options, Some(0));
+            }
             return (options, selected);
         }
     }
@@ -1522,6 +1541,7 @@ pub fn before_upload_options(
                 list: *list,
                 name: name.to_owned(),
                 instance: None,
+                preserve_route: false,
             });
         }
     }
@@ -1552,7 +1572,8 @@ pub struct BeforeUploadSession {
     pub file_path: Option<PathBuf>,
     pub task: TaskSettings,
     pub options: Vec<BeforeUploadDestinationOption>,
-    pub selected: usize,
+    pub selected: Option<usize>,
+    initial_selected: Option<usize>,
     pub payload: BeforeUploadPayload,
 }
 
@@ -1577,7 +1598,6 @@ pub fn open_before_upload_for_capture(
         &routes,
         &file_name,
     );
-    let selected = selected.unwrap_or(0);
     let session = BeforeUploadSession {
         data_type: BeforeUploadDataType::Image,
         target_name: file_name.clone(),
@@ -1587,6 +1607,7 @@ pub fn open_before_upload_for_capture(
         task,
         options,
         selected,
+        initial_selected: selected,
         payload: BeforeUploadPayload::CapturedImage {
             entry_id,
             img: rgba,
@@ -1627,7 +1648,6 @@ pub fn open_before_upload_for_file(store: AppStore, path: PathBuf, task: TaskSet
     let config = load_uploaders();
     let routes = store.routes_snapshot();
     let (options, selected) = before_upload_options(data_type, &task, &config, &routes, &name);
-    let selected = selected.unwrap_or(0);
     let session = BeforeUploadSession {
         data_type,
         target_name: name,
@@ -1637,6 +1657,7 @@ pub fn open_before_upload_for_file(store: AppStore, path: PathBuf, task: TaskSet
         task,
         options,
         selected,
+        initial_selected: selected,
         payload: BeforeUploadPayload::FilePath { path },
     };
     store.flow.before_upload_slot.set(Some(session));
@@ -1647,10 +1668,27 @@ pub fn open_before_upload_for_file(store: AppStore, path: PathBuf, task: TaskSet
         .set("Before upload window open.".to_owned());
 }
 
-pub(super) fn confirm_before_upload(store: AppStore, mut session: BeforeUploadSession) {
-    if let Some(opt) = session.options.get(session.selected) {
-        opt.select(&mut session.task);
+fn apply_before_upload_selection(
+    task: &mut TaskSettings,
+    options: &[BeforeUploadDestinationOption],
+    initial: Option<usize>,
+    selected: Option<usize>,
+) {
+    // The preselected route is not an override. Only a different choice is.
+    if selected != initial
+        && let Some(opt) = selected.and_then(|idx| options.get(idx))
+    {
+        opt.select(task);
     }
+}
+
+pub(super) fn confirm_before_upload(store: AppStore, mut session: BeforeUploadSession) {
+    apply_before_upload_selection(
+        &mut session.task,
+        &session.options,
+        session.initial_selected,
+        session.selected,
+    );
     store.flow.before_upload_open.set(false);
     store.flow.before_upload_slot.set(None);
     match session.payload {
@@ -1701,7 +1739,7 @@ pub fn before_upload_window(store: AppStore) -> impl IntoElement {
                 let is_active = move || {
                     let _ = flow.before_upload_rev.get();
                     flow.before_upload_slot
-                        .with_untracked(|slot| slot.as_ref().is_some_and(|s| s.selected == idx))
+                        .with_untracked(|slot| slot.as_ref().is_some_and(|s| s.selected == Some(idx)))
                 };
                 let label = opt.label.clone();
                 radios = radios.child(
@@ -1709,7 +1747,7 @@ pub fn before_upload_window(store: AppStore) -> impl IntoElement {
                         .on_press(move || {
                             flow.before_upload_slot.update(|slot| {
                                 if let Some(s) = slot {
-                                    s.selected = idx;
+                                    s.selected = Some(idx);
                                 }
                             });
                             flow.before_upload_rev.update(|n| *n += 1);
@@ -1743,17 +1781,12 @@ pub fn before_upload_window(store: AppStore) -> impl IntoElement {
                     let Some(s) = slot.as_ref() else {
                         return tr(m::BeforeUploadWindow_ChooseDestination).to_owned();
                     };
-                    if s.options.is_empty() {
-                        tr(m::BeforeUploadWindow_ChooseDestination).to_owned()
-                    } else {
-                        let current_dest = s
-                            .options
-                            .get(s.selected)
-                            .map(|o| o.label.clone())
-                            .unwrap_or_else(|| s.task.image_destination.clone());
+                    if let Some(opt) = s.selected.and_then(|idx| s.options.get(idx)) {
                         tr(m::BeforeUploadWindow_UploadPrompt)
                             .replace("{0}", &s.target_name)
-                            .replace("{1}", &current_dest)
+                            .replace("{1}", &opt.label)
+                    } else {
+                        tr(m::BeforeUploadWindow_ChooseDestination).to_owned()
                     }
                 });
                 flow_header(
@@ -2728,12 +2761,71 @@ mod tests {
         assert_eq!(labels, ["My S3", "img.fish"]);
         assert_eq!(selected, Some(0));
 
-        options[1].select(&mut task);
+        apply_before_upload_selection(&mut task, &options, selected, selected);
+        assert!(task.route_overrides.is_empty());
+        apply_before_upload_selection(&mut task, &options, selected, Some(1));
         assert_eq!(
             before_upload_options(BeforeUploadDataType::Image, &task, &config, &table, "shot.png")
                 .1,
             Some(1)
         );
+    }
+
+    #[test]
+    fn before_upload_preserves_unlisted_builtin_and_broken_routes() {
+        let config = UploadersConfig::default();
+        let mut table = FileTypeRouteTable::default();
+        table.instances.push(sharex_uploaders::DestinationInstance {
+            id: "s3".into(),
+            name: "My S3".into(),
+            uploader: "AmazonS3".into(),
+            settings: Default::default(),
+            accepts: vec![PremadeFileType::Images],
+            secret_ref: None,
+        });
+        for (target, broken) in [("Imgur", false), ("instance:missing", true)] {
+            table.file_type_overrides = vec![sharex_uploaders::routes::FileTypeRoute {
+                extension: "png".into(),
+                target: target.into(),
+            }];
+            let original = TaskSettings::default();
+            let defaults = Destinations {
+                image: original.image_destination.clone(),
+                image_file: original.image_file_destination.clone(),
+                text: original.text_destination.clone(),
+                text_file: original.text_file_destination.clone(),
+                file: original.file_destination.clone(),
+                url_shortener: original.url_shortener_destination.clone(),
+            };
+            let resolve = |task: &TaskSettings| {
+                resolve_upload_route_for_task(
+                    &config, &defaults, &table, &task.route_overrides,
+                    &[], None, DataKind::Image, "shot.png",
+                )
+            };
+            let normal = resolve(&original);
+            assert_eq!(matches!(&normal, RouteOutcome::BrokenRoute { .. }), broken);
+            let (options, selected) = before_upload_options(
+                BeforeUploadDataType::Image, &original, &config, &table, "shot.png",
+            );
+            assert_eq!(selected, Some(0));
+            assert!(options[0].preserve_route);
+            assert_eq!(options[0].label, normal.host_name());
+            assert_eq!(options[1].instance.as_deref(), Some("s3"));
+
+            let mut untouched = original.clone();
+            apply_before_upload_selection(&mut untouched, &options, selected, selected);
+            assert_eq!(resolve(&untouched), normal);
+            assert!(untouched.route_overrides.is_empty());
+
+            let mut changed = original.clone();
+            apply_before_upload_selection(&mut changed, &options, selected, Some(1));
+            assert!(matches!(
+                resolve(&changed),
+                RouteOutcome::Resolved(r) if r.instance_id.as_deref() == Some("s3")
+            ));
+            assert!(original.route_overrides.is_empty());
+        }
     }
 
     #[test]
