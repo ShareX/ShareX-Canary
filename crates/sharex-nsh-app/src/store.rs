@@ -3375,6 +3375,27 @@ impl AppStore {
         self.upload_files_batch(vec![folder], task);
     }
 
+    /// GPUI `ProcessTextUpload`: clipboard text that is a single URL follows the task's
+    /// clipboard URL settings instead of uploading as text. Returns false when the caller
+    /// should upload the text as-is.
+    pub fn upload_clipboard_url_action(&self, text: &str, task: &TaskSettings) -> bool {
+        let url = text.trim();
+        if url.contains(char::is_whitespace) || !crate::flow_upload_dialogs::is_supported_url(url) {
+            return false;
+        }
+        let upload = task.upload();
+        if upload.clipboard_upload_url_contents {
+            self.upload_url_value(url.to_owned(), task.clone());
+        } else if upload.clipboard_upload_shorten_url {
+            self.shorten_url_value(url.to_owned(), task.clone());
+        } else if upload.clipboard_upload_share_url {
+            self.share_url_value(url.to_owned(), task.clone());
+        } else {
+            return false;
+        }
+        true
+    }
+
     pub fn upload_text_value(&self, text_value: String, task: TaskSettings) {
         self.active_flyout.set(None);
         if !self.ensure_upload_allowed() {
@@ -3870,6 +3891,9 @@ impl AppStore {
         if let Ok(txt) = cb.get_text()
             && !txt.trim().is_empty()
         {
+            if self.upload_clipboard_url_action(&txt, &task) {
+                return;
+            }
             let store = *self;
             let bytes: Arc<[u8]> = Arc::from(txt.into_bytes());
             let interaction = self.uploader_interaction();
@@ -6031,6 +6055,87 @@ mod tests {
         assert_eq!(rows.len(), 2, "{rows:?}");
         assert!(rows[0].starts_with("Share URL ("), "{rows:?}");
         assert!(rows[1].starts_with("Shorten URL ("), "{rows:?}");
+    }
+
+    #[test]
+    fn clipboard_url_text_follows_the_task_clipboard_url_settings() {
+        use std::sync::Mutex;
+
+        static OUT: Mutex<Vec<(bool, String)>> = Mutex::new(Vec::new());
+
+        #[component]
+        fn ClipboardUrlProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let url = "https://example.com/video.mp4";
+            let mut out = Vec::new();
+
+            // No clipboard URL setting on: the caller uploads the text as-is.
+            let task = TaskSettings::default();
+            out.push((store.upload_clipboard_url_action(url, &task), String::new()));
+
+            // Download and upload the URL contents wins over shorten and share.
+            let mut task = TaskSettings::default();
+            let upload = task.upload_settings.as_mut().unwrap();
+            upload.clipboard_upload_url_contents = true;
+            upload.clipboard_upload_shorten_url = true;
+            upload.clipboard_upload_share_url = true;
+            out.push((
+                store.upload_clipboard_url_action(url, &task),
+                store.status_line.get_untracked(),
+            ));
+
+            // Plain text and a URL inside a sentence stay text uploads.
+            out.push((
+                store.upload_clipboard_url_action("not a url", &task),
+                String::new(),
+            ));
+            out.push((
+                store.upload_clipboard_url_action("see https://example.com/a.mp4", &task),
+                String::new(),
+            ));
+
+            let mut task = TaskSettings::default();
+            task.upload_settings
+                .as_mut()
+                .unwrap()
+                .clipboard_upload_shorten_url = true;
+            out.push((
+                store.upload_clipboard_url_action(url, &task),
+                store.status_line.get_untracked(),
+            ));
+
+            let mut task = TaskSettings::default();
+            task.upload_settings
+                .as_mut()
+                .unwrap()
+                .clipboard_upload_share_url = true;
+            out.push((
+                store.upload_clipboard_url_action(url, &task),
+                store.status_line.get_untracked(),
+            ));
+
+            *OUT.lock().unwrap() = out;
+            text("clipboard-url-probe-ready")
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<ClipboardUrlProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("clipboard-url-probe-ready").unwrap();
+        drop(app);
+
+        let out = OUT.lock().unwrap().clone();
+        assert!(!out[0].0, "{out:?}");
+        assert!(out[1].0, "{out:?}");
+        assert_eq!(out[1].1, "Queued URL upload: https://example.com/video.mp4");
+        assert!(!out[2].0, "{out:?}");
+        assert!(!out[3].0, "{out:?}");
+        assert!(out[4].0, "{out:?}");
+        assert!(out[4].1.starts_with("Shorten URL ("), "{out:?}");
+        assert!(out[5].0, "{out:?}");
+        assert!(out[5].1.starts_with("Share URL ("), "{out:?}");
     }
 
     #[test]
