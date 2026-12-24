@@ -1,6 +1,6 @@
 //! The Video editor's core, without any window: the [`model`] of a project, its [`edit`]s and [`history`], reading media
 //! ([`probe`], [`source`]), the [`scene`] at a moment, the [`compositor`] that draws it and the [`mixer`] of its sound, the [`player`], the
-//! [`export`], one [`sound`] alone and the project [`file`].
+//! [`export`] and the project [`file`].
 
 pub mod compositor;
 mod drawing;
@@ -16,7 +16,6 @@ pub mod pointer;
 pub mod previews;
 pub mod probe;
 pub mod scene;
-pub mod sound;
 pub mod source;
 
 pub use sharex_media::time;

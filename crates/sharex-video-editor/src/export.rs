@@ -102,41 +102,9 @@ impl ExportSettings {
     }
 }
 
-/// A file with only the sound: AAC in MP4, at the 44.1 kHz of music.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum SoundFormat {
-    /// An iPhone ringtone. It is an M4A by another name: iOS takes no other file for one.
-    #[default]
-    M4r,
-    M4a,
-}
-
-impl SoundFormat {
-    pub const ALL: [SoundFormat; 2] = [SoundFormat::M4r, SoundFormat::M4a];
-
-    pub fn extension(self) -> &'static str {
-        match self {
-            SoundFormat::M4r => "m4r",
-            SoundFormat::M4a => "m4a",
-        }
-    }
-}
-
-const SOUND_RATE: u32 = 44_100;
-
 /// Writes `project` to `path`, telling `progress` how much is done (0 to 1). The file appears when it is whole: a cancelled
 /// or failed export leaves nothing, and a file that was there stays.
 pub fn export(project: &Project, settings: &ExportSettings, path: &Path, cancel: &AtomicBool, progress: impl FnMut(f64)) -> Result<Outcome> {
-    save(project, path, |partial| write(project, settings, partial, cancel, progress))
-}
-
-/// [`export`], but only the sound.
-pub fn export_sound(project: &Project, quality: Quality, path: &Path, cancel: &AtomicBool, progress: impl FnMut(f64)) -> Result<Outcome> {
-    save(project, path, |partial| write_sound(project, quality, partial, cancel, progress))
-}
-
-/// Runs `write` for a file beside `path`, which takes its place once it is whole.
-fn save(project: &Project, path: &Path, write: impl FnOnce(&Path) -> Result<Outcome>) -> Result<Outcome> {
     if project.duration() <= Time::ZERO {
         bail!("the project is empty");
     }
@@ -146,7 +114,7 @@ fn save(project: &Project, path: &Path, write: impl FnOnce(&Path) -> Result<Outc
     if let Some(missing) = used_files(project).find(|f| !f.is_file()) {
         bail!("{} is missing", missing.display());
     }
-    whole_file(path, write)
+    whole_file(path, |partial| write(project, settings, partial, cancel, progress))
 }
 
 /// The files of the clips that are seen or heard, and of the backdrop.
@@ -256,32 +224,6 @@ fn write(project: &Project, settings: &ExportSettings, path: &Path, cancel: &Ato
         }
         Ok(outcome)
     })
-}
-
-fn write_sound(project: &Project, quality: Quality, path: &Path, cancel: &AtomicBool, mut progress: impl FnMut(f64)) -> Result<Outcome> {
-    let bit_rate = match quality {
-        Quality::Small => 128_000,
-        Quality::Balanced => 192_000,
-        Quality::High => 256_000,
-    };
-    // FFmpeg's name for the MP4 that Apple's players expect.
-    let mut output = Output::create(path, "ipod")?;
-    let mut sound = Sound::open(AAC, SOUND_RATE, bit_rate, &mut output)?;
-    output.begin(&[("movflags", "+faststart")])?;
-    let end = sample_at(project.duration());
-    let mut at = 0;
-    while at < end {
-        if cancel.load(Ordering::Relaxed) {
-            return Ok(Outcome::Cancelled);
-        }
-        // Half a second at a time.
-        at = (at + i64::from(RATE / 2)).min(end);
-        sound.write_until(project, at, &mut output)?;
-        progress(at as f64 / end as f64);
-    }
-    sound.finish(&mut output)?;
-    output.finish()?;
-    Ok(Outcome::Saved)
 }
 
 /// Each picture gets a palette of its own, and what doesn't change between two stays as it is.
