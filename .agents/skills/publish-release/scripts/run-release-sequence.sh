@@ -13,6 +13,7 @@ Run the ShareX-Canary release flow in strict order:
   5) Verify ShareX-named release assets, the release manifest & inline changelog release body
   6) Apply release channel policy (`--prerelease` / `--latest`)
   7) If an external `--changelog-path` repo was given, publish its commit
+  8) After a published stable release, fast-forward `main` to the release tag
 
 Sequence options:
   --skip-maintenance             Skip Step 1 git pull/fetch prep
@@ -625,6 +626,49 @@ publish_changelog_repo() {
   echo "Published changelog commit to $changelog_dir."
 }
 
+# Moves main up to a stable release once it is published: main holds the latest release, and develop the work after
+# it. It goes to the commit of the tag, not to the tip of develop, which may already be ahead of the release. The push
+# is a fast-forward only, so a main with commits of its own is reported and left alone.
+advance_main_branch() {
+  local tag_name="$1"
+  local gh_repo="$2"
+  local as_prerelease="$3"
+  local release_commit="" main_commit=""
+
+  if [[ "$gh_repo" != "ShareX/ShareX-Canary" ]]; then
+    echo "Step 8 skipped: $gh_repo does not keep its latest release on main."
+    return 0
+  fi
+  if [[ "$as_prerelease" -eq 1 || $KEEP_DRAFT -eq 1 ]]; then
+    echo "Step 8 skipped: main only follows published stable releases."
+    return 0
+  fi
+
+  echo "Step 8: moving main up to $tag_name..."
+  if ! git fetch --quiet --no-tags "$PUSH_REMOTE" "+refs/heads/main:refs/remotes/$PUSH_REMOTE/main" ||
+    ! release_commit="$(git rev-parse --verify --quiet "refs/tags/${tag_name}^{commit}")" ||
+    ! main_commit="$(git rev-parse --verify --quiet "refs/remotes/$PUSH_REMOTE/main^{commit}")"; then
+    echo "Error: $tag_name is published, but main or the tag could not be read, so main was not moved." >&2
+    return 1
+  fi
+
+  if git merge-base --is-ancestor "$release_commit" "$main_commit"; then
+    echo "main already contains $tag_name."
+    return 0
+  fi
+  if ! git merge-base --is-ancestor "$main_commit" "$release_commit"; then
+    echo "Error: $tag_name is published, but main has commits that are not in it, so main was not moved." >&2
+    echo "Merge main into $TARGET_BRANCH, so the next release can move it. Never force-push main." >&2
+    return 1
+  fi
+  if ! git push "$PUSH_REMOTE" "${release_commit}:refs/heads/main"; then
+    echo "Error: $tag_name is published, but the push to main failed." >&2
+    echo "Retry with: git push $PUSH_REMOTE ${release_commit}:refs/heads/main" >&2
+    return 1
+  fi
+  echo "main is now at $tag_name ($release_commit)."
+}
+
 SKIP_MAINTENANCE=0
 AUTO_COMMIT=0
 ASSUME_CHANGELOG_DONE=0
@@ -793,7 +837,7 @@ echo "Step 3: bumping version, committing, and tagging..."
 bash "$BUMP_SCRIPT" "${PASSTHROUGH_ARGS[@]}"
 
 if passthrough_has_flag "--dry-run"; then
-  echo "[dry-run] Would monitor workflow '$WORKFLOW_NAME', verify '$ASSET_SET' ShareX assets and the release manifest, set channel policy, and publish $CHANGELOG_PATH."
+  echo "[dry-run] Would monitor workflow '$WORKFLOW_NAME', verify '$ASSET_SET' ShareX assets and the release manifest, set channel policy, publish $CHANGELOG_PATH, and fast-forward main after a stable release."
   exit 0
 fi
 
@@ -826,6 +870,11 @@ ensure_release_body_and_title "$tag_name" "$GH_TARGET_REPO"
 
 echo "Step 7: applying release channel policy and publishing changelog..."
 apply_release_channel "$tag_name" "$GH_TARGET_REPO" "$SET_PRERELEASE"
+# main moves before the external changelog is pushed, and a failure of it is held until after: neither one may keep the
+# other from running, since the release is already public.
+main_status=0
+advance_main_branch "$tag_name" "$GH_TARGET_REPO" "$SET_PRERELEASE" || main_status=$?
 publish_changelog_repo "$new_version"
+[[ $main_status -eq 0 ]] || exit "$main_status"
 
 echo "Release sequence completed for ShareX $new_version ($tag_name) on $GH_TARGET_REPO."

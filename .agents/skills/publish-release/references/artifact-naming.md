@@ -106,5 +106,9 @@ gh run list --repo ShareX/ShareX-Canary --limit 10 --json databaseId,workflowNam
 Start-Sleep -Seconds 120
 gh run view <run-id> --repo ShareX/ShareX-Canary --json status,conclusion,jobs,url
 gh release view "vX.Y.Z" --repo ShareX/ShareX-Canary --json url,isDraft,isPrerelease,assets,body
-gh release edit "vX.Y.Z" --repo ShareX/ShareX-Canary --draft=false --prerelease --latest=false
+# Stable tag (for a -rc, -alpha or -beta tag use: --draft=false --prerelease --latest=false)
+gh release edit "vX.Y.Z" --repo ShareX/ShareX-Canary --draft=false --prerelease=false --latest
+
+# 5. After a stable release only (not a pre-release): fast-forward main to the tag. Never force it.
+git push origin "vX.Y.Z^{commit}:refs/heads/main"
 ```
