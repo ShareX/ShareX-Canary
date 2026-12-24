@@ -26,7 +26,7 @@ use sharex_core::{
     destinations::{FILE_DESTINATIONS, IMAGE_DESTINATIONS, TEXT_DESTINATIONS, URL_SHORTENERS},
     files::{IMAGE_EXTENSIONS, file_name as path_file_name, file_name_extension, file_stem},
     name_parser::{NameParser, NameParserType},
-    settings::{ClipboardFormat, TaskSettings},
+    settings::{ClipboardFormat, TaskRouteOverride, TaskSettings},
     task_helpers,
     text::{after_capture_task_description, after_upload_task_description},
 };
@@ -35,7 +35,10 @@ use sharex_l10n::{main as m, tr, uploaders as u};
 use sharex_nsh_ui::{
     ActionVariant, Rgba8Ext, ShareXTheme, card, check_item, icon, section_heading,
 };
-use sharex_uploaders::{DataKind, UploadersConfig};
+use sharex_uploaders::{
+    DataKind, Destinations, FileTypeRef, PremadeFileType, UploadersConfig,
+    routes::{FileTypeRouteTable, RouteOutcome, resolve_upload_route_for_task},
+};
 
 use crate::{
     main_task_menu::{pattern, upload_info},
@@ -543,10 +546,21 @@ pub struct AfterCaptureDestinationOption {
     pub label: String,
     pub image: String,
     pub file: Option<String>,
+    /// A "My destinations" instance id; the built-in host fields are unused then.
+    pub instance: Option<String>,
 }
 
 impl AfterCaptureDestinationOption {
     pub fn select(&self, task: &mut TaskSettings) {
+        if let Some(id) = &self.instance {
+            // Destination routes outrank `image_destination`, so an instance has to be a task route
+            // override. "Other files" alone catches every file type, including custom ones.
+            task.route_overrides = vec![TaskRouteOverride {
+                file_type: FileTypeRef::Premade(PremadeFileType::OtherFiles).to_key(),
+                instance_id: Some(id.clone()),
+            }];
+            return;
+        }
         task.image_destination = self.image.clone();
         if let Some(file) = &self.file {
             task.image_file_destination = file.clone();
@@ -595,10 +609,61 @@ fn after_capture_custom_label(
     }
 }
 
+/// The image destinations from "My destinations", preselecting the one the routes would use.
+fn after_capture_instance_options(
+    task: &TaskSettings,
+    config: &UploadersConfig,
+    routes: &FileTypeRouteTable,
+) -> (Vec<AfterCaptureDestinationOption>, Option<usize>) {
+    let instances =
+        routes.compatible_instances_for(&FileTypeRef::Premade(PremadeFileType::Images));
+    if instances.is_empty() {
+        return (Vec::new(), None);
+    }
+    let defaults = Destinations {
+        image: task.image_destination.clone(),
+        image_file: task.image_file_destination.clone(),
+        text: task.text_destination.clone(),
+        text_file: task.text_file_destination.clone(),
+        file: task.file_destination.clone(),
+        url_shortener: task.url_shortener_destination.clone(),
+    };
+    let routed = match resolve_upload_route_for_task(
+        config,
+        &defaults,
+        routes,
+        &task.route_overrides,
+        &[],
+        None,
+        DataKind::Image,
+        "capture.png",
+    ) {
+        RouteOutcome::Resolved(resolution) => resolution.instance_id,
+        RouteOutcome::BrokenRoute { .. } => None,
+    };
+    let selected = instances.iter().position(|i| routed.as_deref() == Some(i.id.as_str()));
+    let options = instances
+        .into_iter()
+        .map(|instance| AfterCaptureDestinationOption {
+            label: instance.name.clone(),
+            image: String::new(),
+            file: None,
+            instance: Some(instance.id.clone()),
+        })
+        .collect();
+    (options, selected)
+}
+
+/// Lists "My destinations"; the built-in hosts only when none is set up for images.
 pub fn after_capture_destination_options(
     task: &TaskSettings,
     config: &UploadersConfig,
+    routes: &FileTypeRouteTable,
 ) -> (Vec<AfterCaptureDestinationOption>, Option<usize>) {
+    let (mine, selected) = after_capture_instance_options(task, config, routes);
+    if !mine.is_empty() {
+        return (mine, selected);
+    }
     let mut options = Vec::new();
     for name in IMAGE_DESTINATIONS.names() {
         if name == "FileUploader" || !destination_valid(name, config) {
@@ -613,6 +678,7 @@ pub fn after_capture_destination_options(
             label,
             image: name.to_owned(),
             file: None,
+            instance: None,
         });
     }
     for name in FILE_DESTINATIONS.names() {
@@ -628,6 +694,7 @@ pub fn after_capture_destination_options(
             label,
             image: "FileUploader".to_owned(),
             file: Some(name.to_owned()),
+            instance: None,
         });
     }
     let selected = options.iter().position(|o| o.is_selected(task));
@@ -647,11 +714,18 @@ pub struct AfterCaptureSession {
     pub upload_extras: AfterUploadTasks,
     pub destinations: Vec<AfterCaptureDestinationOption>,
     pub selected_dest: Option<usize>,
+    pub initial_dest: Option<usize>,
     pub file_name: String,
 }
 
 impl AfterCaptureSession {
-    pub fn from_image(img: RgbaImage, prefix: String, task: TaskSettings, can_upload: bool) -> Self {
+    pub fn from_image(
+        img: RgbaImage,
+        prefix: String,
+        task: TaskSettings,
+        can_upload: bool,
+        routes: &FileTypeRouteTable,
+    ) -> Self {
         let w = img.width();
         let h = img.height();
         let preview = Some((ImageSrc::rgba(w, h, img.as_raw().clone()), w, h));
@@ -659,7 +733,7 @@ impl AfterCaptureSession {
         let goals = available_goals(true, can_upload);
         let goal = infer_goal(task.after_capture_job, &goals);
         let upload_cfg = load_uploaders();
-        let (destinations, selected_dest) = after_capture_destination_options(&task, &upload_cfg);
+        let (destinations, selected_dest) = after_capture_destination_options(&task, &upload_cfg, routes);
         let mut parser = NameParser::new(NameParserType::FileName);
         let parsed = parser.parse(&task.upload().name_format_pattern);
         let file_name = if parsed.trim().is_empty() {
@@ -678,6 +752,7 @@ impl AfterCaptureSession {
             goal,
             destinations,
             selected_dest,
+            initial_dest: selected_dest,
             file_name,
             task,
         }
@@ -686,7 +761,9 @@ impl AfterCaptureSession {
 
 pub fn open_after_capture_window(store: AppStore, img: RgbaImage, prefix: &str, task: TaskSettings) {
     let can_upload = !store.disable_upload.get_untracked();
-    let session = AfterCaptureSession::from_image(img, prefix.to_owned(), task, can_upload);
+    let routes = store.routes_snapshot();
+    let session =
+        AfterCaptureSession::from_image(img, prefix.to_owned(), task, can_upload, &routes);
     store.flow.after_capture_slot.set(Some(session));
     store.flow.after_capture_rev.update(|n| *n += 1);
     store.flow.after_capture_open.set(true);
@@ -704,6 +781,8 @@ fn finish_after_capture_continue(store: AppStore, mut session: AfterCaptureSessi
     );
     if let Some(idx) = session.selected_dest
         && let Some(opt) = session.destinations.get(idx)
+        // An untouched instance keeps the normal routing, which also covers non-image files.
+        && (opt.instance.is_none() || session.selected_dest != session.initial_dest)
     {
         opt.select(&mut session.task);
     }
@@ -2499,6 +2578,36 @@ pub fn file_exist_window(store: AppStore) -> impl IntoElement {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn after_capture_lists_my_destinations_and_the_pick_is_routed_to() {
+        let config = UploadersConfig::default();
+        let mut table = FileTypeRouteTable::default();
+        for (id, name, uploader) in [("s3", "My S3", "AmazonS3"), ("fish", "img.fish", "ImgFish")] {
+            table.instances.push(sharex_uploaders::DestinationInstance {
+                id: id.into(),
+                name: name.into(),
+                uploader: uploader.into(),
+                settings: Default::default(),
+                accepts: vec![PremadeFileType::Images],
+                secret_ref: None,
+            });
+        }
+        table
+            .set_destination_route(FileTypeRef::Premade(PremadeFileType::Images), "s3")
+            .unwrap();
+        let mut task = TaskSettings::default();
+        let (options, selected) = after_capture_destination_options(&task, &config, &table);
+        let labels: Vec<_> = options.iter().map(|o| o.label.as_str()).collect();
+        assert_eq!(labels, ["My S3", "img.fish"]);
+        assert_eq!(selected, Some(0));
+
+        options[1].select(&mut task);
+        assert_eq!(
+            after_capture_destination_options(&task, &config, &table).1,
+            Some(1)
+        );
+    }
 
     #[test]
     fn after_capture_goal_inference_and_resolution_match_gpui() {
