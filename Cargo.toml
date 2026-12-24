@@ -55,6 +55,7 @@ sharex-ocr = { path = "crates/sharex-ocr" }
 sharex-onnx = { path = "crates/sharex-onnx" }
 sharex-background-remover = { path = "crates/sharex-background-remover" }
 sharex-photo-editor = { path = "crates/sharex-photo-editor" }
+sharex-audio-editor = { path = "crates/sharex-audio-editor" }
 
 # Imaging.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp", "ico", "tiff"] }
@@ -116,6 +117,9 @@ opt-level = 2
 [profile.dev.package.sharex-photo-editor]
 opt-level = 2
 
+[profile.dev.package.sharex-audio-editor]
+opt-level = 2
+
 # Selecting a History row resizes the screenshot for the preview pane: at opt-level 0 that took ~460 ms for a
 # 1776 x 2097 PNG, at opt-level 2 ~20 ms, so moving between rows lagged visibly.
 [profile.dev.package.sharex-nsh-history]
@@ -146,6 +150,9 @@ opt-level = 0
 opt-level = 0
 
 [profile.ci.package.sharex-photo-editor]
+opt-level = 0
+
+[profile.ci.package.sharex-audio-editor]
 opt-level = 0
 
 [profile.ci.package.sharex-capture]
