@@ -1311,12 +1311,24 @@ pub struct BeforeUploadDestinationOption {
     pub label: String,
     data: BeforeUploadDataType,
     list: BeforeUploadList,
-    pub name: &'static str,
+    pub name: String,
+    /// A "My destinations" instance id; the built-in host fields are unused then.
+    pub instance: Option<String>,
 }
 
 impl BeforeUploadDestinationOption {
     pub fn select(&self, task: &mut TaskSettings) {
-        let name = self.name.to_owned();
+        if let Some(id) = &self.instance {
+            // Destination routes outrank the built-in destination fields, so an instance has
+            // to be a task route override, as in the After capture window. "Other files"
+            // alone catches every file type, including custom ones.
+            task.route_overrides = vec![TaskRouteOverride {
+                file_type: FileTypeRef::Premade(PremadeFileType::OtherFiles).to_key(),
+                instance_id: Some(id.clone()),
+            }];
+            return;
+        }
+        let name = self.name.clone();
         match (self.data, self.list) {
             (BeforeUploadDataType::Image, BeforeUploadList::Image) => task.image_destination = name,
             (BeforeUploadDataType::Image, _) => {
@@ -1428,11 +1440,65 @@ fn before_label(
         .unwrap_or(fallback)
 }
 
+/// Lists "My destinations" for the data being uploaded, preselecting the one the routes
+/// would use; the built-in hosts only when no instance accepts it, as in the After capture
+/// window (#2082). URL shorteners have no instances.
 pub fn before_upload_options(
     data: BeforeUploadDataType,
     task: &TaskSettings,
     config: &UploadersConfig,
-) -> Vec<BeforeUploadDestinationOption> {
+    routes: &FileTypeRouteTable,
+    file_name: &str,
+) -> (Vec<BeforeUploadDestinationOption>, Option<usize>) {
+    let routed_kind = match data {
+        BeforeUploadDataType::Image => Some((PremadeFileType::Images, DataKind::Image)),
+        BeforeUploadDataType::Text => Some((PremadeFileType::Text, DataKind::Text)),
+        BeforeUploadDataType::File => Some((
+            PremadeFileType::from_extension(&file_name_extension(file_name)),
+            DataKind::File,
+        )),
+        BeforeUploadDataType::Url => None,
+    };
+    if let Some((premade, kind)) = routed_kind {
+        let instances = routes.compatible_instances_for(&FileTypeRef::Premade(premade));
+        if !instances.is_empty() {
+            let defaults = Destinations {
+                image: task.image_destination.clone(),
+                image_file: task.image_file_destination.clone(),
+                text: task.text_destination.clone(),
+                text_file: task.text_file_destination.clone(),
+                file: task.file_destination.clone(),
+                url_shortener: task.url_shortener_destination.clone(),
+            };
+            let routed = match resolve_upload_route_for_task(
+                config,
+                &defaults,
+                routes,
+                &task.route_overrides,
+                &[],
+                None,
+                kind,
+                file_name,
+            ) {
+                RouteOutcome::Resolved(resolution) => resolution.instance_id,
+                RouteOutcome::BrokenRoute { .. } => None,
+            };
+            let selected = instances
+                .iter()
+                .position(|i| routed.as_deref() == Some(i.id.as_str()));
+            let options = instances
+                .into_iter()
+                .map(|instance| BeforeUploadDestinationOption {
+                    label: instance.name.clone(),
+                    data,
+                    list: BeforeUploadList::File,
+                    name: String::new(),
+                    instance: Some(instance.id.clone()),
+                })
+                .collect();
+            return (options, selected);
+        }
+    }
     let lists: &[BeforeUploadList] = match data {
         BeforeUploadDataType::Image => &[BeforeUploadList::Image, BeforeUploadList::File],
         BeforeUploadDataType::Text => &[BeforeUploadList::Text, BeforeUploadList::File],
@@ -1454,11 +1520,13 @@ pub fn before_upload_options(
                 label: before_label(*list, name, task, config),
                 data,
                 list: *list,
-                name,
+                name: name.to_owned(),
+                instance: None,
             });
         }
     }
-    out
+    let selected = out.iter().position(|o| o.is_selected(task));
+    (out, selected)
 }
 
 #[derive(Clone)]
@@ -1501,11 +1569,15 @@ pub fn open_before_upload_for_capture(
     let preview = Some((ImageSrc::rgba(w, h, img.as_raw().clone()), w, h));
     let rgba = Arc::new(img);
     let config = load_uploaders();
-    let options = before_upload_options(BeforeUploadDataType::Image, &task, &config);
-    let selected = options
-        .iter()
-        .position(|o| o.is_selected(&task))
-        .unwrap_or(0);
+    let routes = store.routes_snapshot();
+    let (options, selected) = before_upload_options(
+        BeforeUploadDataType::Image,
+        &task,
+        &config,
+        &routes,
+        &file_name,
+    );
+    let selected = selected.unwrap_or(0);
     let session = BeforeUploadSession {
         data_type: BeforeUploadDataType::Image,
         target_name: file_name.clone(),
@@ -1553,11 +1625,9 @@ pub fn open_before_upload_for_file(store: AppStore, path: PathBuf, task: TaskSet
         None
     };
     let config = load_uploaders();
-    let options = before_upload_options(data_type, &task, &config);
-    let selected = options
-        .iter()
-        .position(|o| o.is_selected(&task))
-        .unwrap_or(0);
+    let routes = store.routes_snapshot();
+    let (options, selected) = before_upload_options(data_type, &task, &config, &routes, &name);
+    let selected = selected.unwrap_or(0);
     let session = BeforeUploadSession {
         data_type,
         target_name: name,
@@ -2630,13 +2700,57 @@ mod tests {
     }
 
     #[test]
+    fn before_upload_lists_my_destinations_and_the_pick_is_routed_to() {
+        let config = UploadersConfig::default();
+        let mut table = FileTypeRouteTable::default();
+        for (id, name, uploader) in [("s3", "My S3", "AmazonS3"), ("fish", "img.fish", "ImgFish")] {
+            table.instances.push(sharex_uploaders::DestinationInstance {
+                id: id.into(),
+                name: name.into(),
+                uploader: uploader.into(),
+                settings: Default::default(),
+                accepts: vec![PremadeFileType::Images],
+                secret_ref: None,
+            });
+        }
+        table
+            .set_destination_route(FileTypeRef::Premade(PremadeFileType::Images), "s3")
+            .unwrap();
+        let mut task = TaskSettings::default();
+        let (options, selected) = before_upload_options(
+            BeforeUploadDataType::Image,
+            &task,
+            &config,
+            &table,
+            "shot.png",
+        );
+        let labels: Vec<_> = options.iter().map(|o| o.label.as_str()).collect();
+        assert_eq!(labels, ["My S3", "img.fish"]);
+        assert_eq!(selected, Some(0));
+
+        options[1].select(&mut task);
+        assert_eq!(
+            before_upload_options(BeforeUploadDataType::Image, &task, &config, &table, "shot.png")
+                .1,
+            Some(1)
+        );
+    }
+
+    #[test]
     fn before_upload_options_and_after_upload_formats_work() {
         let mut task = TaskSettings::default();
         task.image_destination = "Imgur".to_owned();
         let mut cfg = UploadersConfig::default();
         cfg.imgur_account_type = sharex_uploaders::config::AccountType::Anonymous;
-        let opts = before_upload_options(BeforeUploadDataType::Image, &task, &cfg);
+        let (opts, selected) = before_upload_options(
+            BeforeUploadDataType::Image,
+            &task,
+            &cfg,
+            &FileTypeRouteTable::default(),
+            "shot.png",
+        );
         assert!(!opts.is_empty());
+        assert_eq!(opts[selected.unwrap()].name, "Imgur");
 
         let mut entry = CaptureEntry {
             id: 1,
