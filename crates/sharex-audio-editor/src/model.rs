@@ -234,13 +234,26 @@ pub struct Project {
     /// What everything together goes through before that.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<Effect>,
+    /// The part that was last found for a ringtone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ringtone: Option<Ringtone>,
     #[serde(default)]
     pub(crate) last_id: u64,
 }
 
+/// A part of the project that is meant as a ringtone.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Ringtone {
+    pub from: Time,
+    pub to: Time,
+    /// Whether the clips it cuts through got fades with it, which go again with it.
+    #[serde(default)]
+    pub faded: bool,
+}
+
 impl Default for Project {
     fn default() -> Self {
-        Self { rate: 48_000, sources: Vec::new(), tracks: Vec::new(), markers: Vec::new(), volume: 0.0, effects: Vec::new(), last_id: 0 }
+        Self { rate: 48_000, sources: Vec::new(), tracks: Vec::new(), markers: Vec::new(), volume: 0.0, effects: Vec::new(), ringtone: None, last_id: 0 }
     }
 }
 
@@ -334,6 +347,7 @@ impl Project {
             && self.markers.is_sorted_by_key(|m| m.time)
             && self.effects.iter().all(Effect::is_valid)
             && (VOLUMES.0..=VOLUMES.1).contains(&self.volume)
+            && self.ringtone.is_none_or(|r| Time::ZERO <= r.from && r.from < r.to && r.to <= Time::MAX)
     }
 
     /// The rate a project takes from its first file: that rate, or one that it goes into evenly.

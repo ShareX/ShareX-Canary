@@ -25,6 +25,8 @@ pub enum Format {
     Mp3,
     /// AAC in MP4: a little better at the same size.
     M4a,
+    /// What an iPhone takes as a ringtone: M4A by another name.
+    M4r,
     /// Loses nothing, and is large.
     Wav,
     /// Loses nothing, at about half the size.
@@ -35,12 +37,13 @@ pub enum Format {
 }
 
 impl Format {
-    pub const ALL: [Format; 6] = [Format::Mp3, Format::M4a, Format::Wav, Format::Flac, Format::Ogg, Format::Opus];
+    pub const ALL: [Format; 7] = [Format::Mp3, Format::M4a, Format::M4r, Format::Wav, Format::Flac, Format::Ogg, Format::Opus];
 
     pub fn extension(self) -> &'static str {
         match self {
             Format::Mp3 => "mp3",
             Format::M4a => "m4a",
+            Format::M4r => "m4r",
             Format::Wav => "wav",
             Format::Flac => "flac",
             Format::Ogg => "ogg",
@@ -66,7 +69,7 @@ impl Format {
     pub fn rates(self) -> &'static [u32] {
         match self {
             Format::Opus => &[48_000],
-            Format::Mp3 => &[44_100, 48_000],
+            Format::Mp3 | Format::M4r => &[44_100, 48_000],
             _ => &[44_100, 48_000, 88_200, 96_000],
         }
     }
@@ -122,7 +125,7 @@ impl ExportSettings {
     pub fn bit_rate(&self) -> u64 {
         let [small, balanced, high] = match self.format {
             Format::Mp3 => [128, 192, 320],
-            Format::M4a => [96, 160, 256],
+            Format::M4a | Format::M4r => [96, 160, 256],
             Format::Ogg => [96, 160, 256],
             Format::Opus => [64, 112, 192],
             Format::Wav | Format::Flac => return 0,
@@ -151,7 +154,7 @@ pub fn export(project: &Arc<Project>, library: &Arc<Library>, measures: &Arc<Mea
 fn write(project: &Arc<Project>, (library, measures): (&Arc<Library>, &Arc<Measures>), settings: &ExportSettings, path: &Path, cancel: &AtomicBool, mut progress: impl FnMut(f64)) -> Result<Outcome> {
     let (container, encoder, format) = match (settings.format, settings.sample_depth()) {
         (Format::Mp3, _) => ("mp3", "libmp3lame", sys::AV_SAMPLE_FMT_FLTP),
-        (Format::M4a, _) => ("ipod", "aac", sys::AV_SAMPLE_FMT_FLTP),
+        (Format::M4a | Format::M4r, _) => ("ipod", "aac", sys::AV_SAMPLE_FMT_FLTP),
         (Format::Ogg, _) => ("ogg", "libvorbis", sys::AV_SAMPLE_FMT_FLTP),
         (Format::Opus, _) => ("opus", "libopus", sys::AV_SAMPLE_FMT_FLT),
         (Format::Flac, Depth::Bits16) => ("flac", "flac", sys::AV_SAMPLE_FMT_S16),
