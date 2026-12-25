@@ -4373,7 +4373,7 @@ dependencies = [
 
 [[package]]
 name = "parity"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "image",
@@ -5899,7 +5899,7 @@ dependencies = [
 
 [[package]]
 name = "sharex"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "env_logger",
  "nsh-core",
@@ -5920,7 +5920,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-annotate"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "image",
  "serde",
@@ -5931,7 +5931,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-audio-editor"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -5947,7 +5947,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-background-remover"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "image",
@@ -5959,7 +5959,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-capture"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "block2",
@@ -5988,7 +5988,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-core"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "arboard",
@@ -6013,7 +6013,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-destination-extensions"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "log",
  "nsh-core",
@@ -6026,7 +6026,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-ffmpeg"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "sha2",
  "sharex-test-support",
@@ -6037,7 +6037,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-history"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -6049,14 +6049,14 @@ dependencies = [
 
 [[package]]
 name = "sharex-icons"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "resvg 0.49.0",
 ]
 
 [[package]]
 name = "sharex-image-effects"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "image",
  "serde_json",
@@ -6068,7 +6068,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-imaging"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "image",
@@ -6080,7 +6080,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-ipc"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "log",
  "serde_json",
@@ -6089,14 +6089,14 @@ dependencies = [
 
 [[package]]
 name = "sharex-l10n"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "serde-saphyr 3.1.0",
 ]
 
 [[package]]
 name = "sharex-launcher"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "flate2",
  "sharex-updater",
@@ -6107,7 +6107,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-media"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "log",
@@ -6121,7 +6121,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-native-messaging-host"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "serde_json",
  "windows-sys 0.101.0",
@@ -6129,7 +6129,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-nsh-app"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -6178,7 +6178,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-nsh-audio-editor"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -6202,7 +6202,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-nsh-editor"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "arboard",
@@ -6231,7 +6231,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-nsh-history"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -6253,7 +6253,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-nsh-media-ui"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -6270,7 +6270,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-nsh-photo-editor"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "arboard",
@@ -6292,7 +6292,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-nsh-region"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "image",
  "nsh-base",
@@ -6309,7 +6309,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-nsh-ui"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "chrono",
  "nsh-base",
@@ -6321,7 +6321,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-nsh-video-editor"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -6342,7 +6342,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-nsh-video-trimmer"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "image",
@@ -6363,7 +6363,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-ocr"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "image",
@@ -6373,7 +6373,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-onnx"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "ort",
@@ -6385,7 +6385,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-photo-editor"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "cosmic-text",
  "freetype-sys",
@@ -6409,7 +6409,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-record"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "ashpd",
@@ -6446,7 +6446,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-render"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "cosmic-text",
  "image",
@@ -6460,7 +6460,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-session"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -6468,15 +6468,15 @@ dependencies = [
 
 [[package]]
 name = "sharex-test-support"
-version = "0.6.0"
+version = "0.6.1"
 
 [[package]]
 name = "sharex-theme"
-version = "0.6.0"
+version = "0.6.1"
 
 [[package]]
 name = "sharex-tools"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -6502,7 +6502,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-trigger"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "sharex-core",
  "sharex-ipc",
@@ -6510,7 +6510,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-updater"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "chrono",
  "flate2",
@@ -6525,7 +6525,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-uploaders"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -6556,7 +6556,7 @@ dependencies = [
 
 [[package]]
 name = "sharex-video-editor"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "anyhow",
  "bytemuck",

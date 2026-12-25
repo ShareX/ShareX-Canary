@@ -2,11 +2,13 @@
 
 All notable user-facing changes to ShareX Canary are documented here. Each release section is embedded directly into its GitHub Release description alongside the SHA-256 checksums.
 
-## Unreleased
+## [ShareX 0.6.1](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.6.1) - 2026-12-25 {#v0.6.1}
 
 ### Highlights
 
-- **Native Wayland windows on KDE Plasma:** The Capture > Window menu, active window capture and Region Capture's window selection now see every window, not only the Xwayland ones, and the tray menu's window list stays up to date.
+- **Native Wayland windows on KDE Plasma:** The Capture > Window menu, active window capture, and Region Capture's window selection now list all native Wayland windows on KDE Plasma (not only Xwayland windows), and the tray menu's window list stays up to date.
+- **Clipboard URL upload settings:** Clipboard upload now honors the task's clipboard URL settings (download and upload URL contents, shorten URL, or share URL) instead of uploading copied URLs as plain text.
+- **Concise manual upload errors:** Failed manual uploads now display the concise one-line error reason in the status bar instead of raw multi-line HTTP headers.
 
 ## [ShareX 0.6.0](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.6.0) - 2026-12-25 {#v0.6.0}
 
