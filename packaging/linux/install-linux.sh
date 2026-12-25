@@ -386,13 +386,13 @@ cp -a "$icon_source" "$destdir$icon_file"
 cat >"$destdir$desktop_file" <<DESKTOP
 [Desktop Entry]
 Type=Application
-Name=ShareX
+Name=ShareX Canary
 GenericName=Screenshot and upload tool
 Comment=Capture, annotate and share screenshots
 Exec=$bin_link %F
 Icon=sharex
 Terminal=false
-StartupWMClass=ShareX
+StartupWMClass=com.getsharex.ShareX.Canary
 Categories=Graphics;Utility;
 Actions=Region;FullScreen;Window;
 X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2
