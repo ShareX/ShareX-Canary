@@ -526,7 +526,9 @@ fn submit_upload_dialog(store: AppStore, session: UploadDialogSession) {
                 );
             }
             ClipboardPreviewData::Text(txt) => {
-                store.upload_text_value(txt, session.task);
+                if !store.upload_clipboard_url_action(&txt, &session.task) {
+                    store.upload_text_value(txt, session.task);
+                }
             }
             ClipboardPreviewData::Files(files) => {
                 store.upload_files_batch(files, session.task);
