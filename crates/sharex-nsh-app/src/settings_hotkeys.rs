@@ -321,6 +321,13 @@ fn hotkey_of(e: &KeyEvent) -> HotkeyInfo {
     }
 }
 
+/// The hotkey a key release completes while a hotkey is captured, if any. Windows sends no key
+/// down for Print Screen (only the release reaches the window), so that one key is taken on
+/// release; every other key is already recorded on its key down, before its release arrives.
+fn hotkey_on_release(e: &KeyEvent) -> Option<HotkeyInfo> {
+    (virtual_key(&e.code, &e.key) == InputKey::PRINT_SCREEN).then(|| hotkey_of(e))
+}
+
 /// Hotkey Settings page backed by `sharex_core::settings::HotkeysConfig`.
 pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
     let t = store.theme;
@@ -656,6 +663,15 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
                             capturing.set(None);
                         }
                     })
+                    .on_key_up(move |e: &KeyEvent| {
+                        if capturing.get_untracked() != Some(i) {
+                            return;
+                        }
+                        if let Some(info) = hotkey_on_release(e) {
+                            store.set_hotkey_key(i, Some(info));
+                            capturing.set(None);
+                        }
+                    })
                     .w(px(KEY_COL))
                     .child(
                         button()
@@ -890,6 +906,26 @@ mod tests {
         assert_eq!(virtual_key("ShiftLeft", "Shift"), 0);
         assert_eq!(virtual_key("ControlRight", "Control"), 0);
         assert_eq!(virtual_key("", "Unidentified"), 0);
+    }
+
+    #[test]
+    fn print_screen_is_recorded_on_release_and_other_keys_are_not() {
+        use super::hotkey_on_release;
+        use nsh_core::prelude::KeyEvent;
+        use sharex_core::InputKey;
+
+        // Windows reports Print Screen only on release, with the modifiers still held.
+        let mut print_screen = KeyEvent::default();
+        print_screen.code = "PrintScreen".into();
+        print_screen.key = "PrintScreen".into();
+        print_screen.modifiers.ctrl = true;
+        let info = hotkey_on_release(&print_screen).expect("Print Screen records on release");
+        assert_eq!(info.hotkey, InputKey::new(InputKey::PRINT_SCREEN, true, false, false));
+
+        let mut letter = KeyEvent::default();
+        letter.code = "KeyA".into();
+        letter.key = "a".into();
+        assert!(hotkey_on_release(&letter).is_none());
     }
 
     #[test]
