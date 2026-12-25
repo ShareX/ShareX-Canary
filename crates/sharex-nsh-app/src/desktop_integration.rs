@@ -62,6 +62,18 @@ fn watch_window_list(list: Signal<Vec<(u64, String)>>) {
     });
 }
 
+/// The job a primary tray click runs: the configured left click action
+/// (`TrayLeftClickAction`, rectangle region by default). NSH reports only
+/// primary clicks, so the middle and double click actions have no event yet.
+fn tray_left_click_job(config: &sharex_core::settings::ApplicationConfig) -> HotkeyType {
+    config.tray_left_click_action
+}
+
+fn run_tray_left_click(store: AppStore) {
+    let job = tray_left_click_job(&crate::store_settings::load_app_config());
+    store.run_hotkey_job_with_settings(job, None);
+}
+
 /// Registers the reactive ShareX Canary system tray menu, global shortcuts, watch folders,
 /// and one-time C# takeover offer after the first frame commits so they never delay cold
 /// window or overlay opening.
@@ -85,7 +97,7 @@ pub(crate) fn install(store: AppStore) {
                 let mut t = tray()
                     .tooltip("ShareX Canary")
                     .menu(menu)
-                    .on_click(move |_| store.show_main_window());
+                    .on_click(move |_| run_tray_left_click(store));
                 if let Some(icon) = tray_icon.clone() {
                     t = t.icon(icon);
                 }
@@ -711,6 +723,16 @@ mod tests {
             win: true,
         };
         assert_eq!(hotkey_info_to_nsh_keystroke(&mod_only), None);
+    }
+
+    #[test]
+    fn tray_left_click_runs_the_configured_action() {
+        let mut config = sharex_core::settings::ApplicationConfig::default();
+        assert_eq!(tray_left_click_job(&config), HotkeyType::RectangleRegion);
+        config.tray_left_click_action = HotkeyType::OpenMainWindow;
+        assert_eq!(tray_left_click_job(&config), HotkeyType::OpenMainWindow);
+        config.tray_left_click_action = HotkeyType::None;
+        assert_eq!(tray_left_click_job(&config), HotkeyType::None);
     }
 
     #[test]
