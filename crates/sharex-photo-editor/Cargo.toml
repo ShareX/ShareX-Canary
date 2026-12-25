@@ -49,4 +49,4 @@ windows-numerics = "0.101"
 yeslogic-fontconfig-sys = "6.0"
 # Glyph masks, outlines and advances as Skia's FreeType scaler context makes them (`src/sys/freetype.rs`, #943),
 # linking the system's libfreetype.
-freetype-sys = "0.20"
+freetype-sys = "0.23"
