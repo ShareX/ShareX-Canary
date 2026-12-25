@@ -52,6 +52,7 @@ NESTED = {
     ("freetype-sys", "freetype2/src/tools/no-copyright"): False,  # FreeType's maintenance scripts, here and below
     ("freetype-sys", "freetype2/src/tools/update-copyright"): False,
     ("freetype-sys", "freetype2/src/tools/update-copyright-year"): False,
+    ("json-escape-simd", "benches/generic/LICENSE"): False,  # benchmark only, not built into ShareX
     ("libsqlite3-sys", "sqlcipher/LICENSE"): False,  # the `sqlcipher` feature is off
     ("libwebp-sys", "vendor/COPYING"): True,
     ("libwebp-sys", "vendor/PATENTS"): True,
@@ -60,13 +61,18 @@ NESTED = {
     ("markup5ever_rcdom", "xml5lib-tests/LICENSE"): False,
     ("nsh-base", "fonts/katex.LICENSE.txt"): False,  # the `math` feature is off
     ("nsh-base", "src/emoji_picker/emoji.LICENSE.txt"): False,  # the `emoji-picker` feature is off
+    ("nsh-js", "third_party/llrt-types/LICENSE"): True,  # embedded via include_str! in standard/declarations.rs
     ("petgraph", "assets/images/LICENSE.md"): False,
+    ("quickjs-jit-sys", "quickjs/LICENSE"): True,  # QuickJS engine linked for NSH destination extensions
+    ("quickjs-jit-sys", "vendor/wasi-libc/NOTICE.md"): False,  # WASI target only, not built on desktop
     ("regex-syntax", "src/unicode_tables/LICENSE-UNICODE"): True,
     ("ring", "src/polyfill/once_cell/LICENSE-APACHE"): True,
     ("ring", "src/polyfill/once_cell/LICENSE-MIT"): True,
     ("ring", "third_party/fiat/LICENSE"): True,
     ("rustybuzz", "scripts/ms-use/COPYING"): True,  # the data its Universal Shaping Engine tables are made from
     ("tiff", "tests/COPYRIGHT"): False,
+    ("zstd-sys", "zstd/COPYING"): True,
+    ("zstd-sys", "zstd/LICENSE"): True,
     ("ttf-parser", "tests/fonts/colr_1_LICENSE"): False,
     ("tracing-core", "src/spin/LICENSE"): True,
     ("ureq", "src/chunked/LICENSE-APACHE"): True,
