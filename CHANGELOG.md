@@ -2,6 +2,12 @@
 
 All notable user-facing changes to ShareX Canary are documented here. Each release section is embedded directly into its GitHub Release description alongside the SHA-256 checksums.
 
+## Unreleased
+
+### Highlights
+
+- **Native Wayland windows on KDE Plasma:** The Capture > Window menu, active window capture and Region Capture's window selection now see every window, not only the Xwayland ones, and the tray menu's window list stays up to date.
+
 ## [ShareX 0.6.0](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.6.0) - 2026-12-25 {#v0.6.0}
 
 ### Highlights

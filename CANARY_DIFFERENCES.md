@@ -70,6 +70,10 @@
 
 ### In Review (Open PRs)
 
+- **Native Wayland windows on KDE Plasma** (`crates/sharex-capture/src/sys/linux/wayland/kwin_windows.rs`):
+  - *What changed:* KWin is asked for its windows over D-Bus, and the tray menu is rebuilt when the list changes.
+  - *How it feels:* Capture > Window lists every open app on KDE, not only the Xwayland ones.
+
 - **Audio Editor on Native Shell, with a ringtone finder** (`crates/sharex-audio-editor/`, `crates/sharex-nsh-audio-editor/`, `Tools -> Audio editor`, "Edit audio" in the main window and History; replaces Canary's one-sound trimmer):
   - *What changed:* Brings over ShareX-GPUI's Audio editor. The engine is shared code and the window is rebuilt with NSH; what it shares with the Video editor (transport, ruler, panel controls, dialogs) is `crates/sharex-nsh-media-ui/`. Only Canary has **Find ringtone**: it looks for the part that repeats best, puts both ends at quiet places, offers up to three parts, plays them as a loop and saves an iPhone ringtone (M4R) of at most 30 or 40 seconds. `sharex ringtone <file>` does the same without a window. Recordings need a microphone or system sound as in the screen recorder.
   - *How it feels:* Tracks, clips, effects, recording and export work as in `ShareX-GPUI`. A song becomes a ringtone in a few clicks, and it says plainly when no clean loop was found.

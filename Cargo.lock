@@ -5964,6 +5964,7 @@ dependencies = [
  "anyhow",
  "block2",
  "dispatch2",
+ "futures-util",
  "image",
  "libwayshot-xcap",
  "log",
@@ -5973,6 +5974,7 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-foundation",
  "objc2-screen-capture-kit",
+ "serde",
  "serde_json",
  "wayland-client",
  "windows 0.101.0",
@@ -5980,6 +5982,8 @@ dependencies = [
  "windows-sys 0.101.0",
  "x11rb",
  "xcap",
+ "zbus",
+ "zruntime",
 ]
 
 [[package]]

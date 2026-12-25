@@ -881,6 +881,19 @@ pub fn visible_windows() -> Vec<WindowInfo> {
     }
 }
 
+/// The ids and titles behind [`visible_windows`] where they can be asked cheaply (KDE Plasma on Wayland), so a menu
+/// built ahead of time can tell when it is stale. `None` elsewhere.
+pub fn window_list_summary() -> Option<Vec<(u64, String)>> {
+    #[cfg(target_os = "linux")]
+    {
+        sys::compositor_window_summary()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
+    }
+}
+
 /// A window's frame bounds and client area by its native handle ([`WindowInfo::handle`]), `None` when it is gone.
 pub fn window_by_handle(handle: u64) -> Option<(WindowInfo, PixelRect)> {
     #[cfg(target_os = "windows")]
@@ -955,8 +968,8 @@ pub fn restore_and_activate_window(handle: u64) -> (bool, bool) {
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
-        // Hyprland: focus it, which also shows its workspace. Elsewhere there is nothing to do.
-        (false, sys::compositor_activate(handle).unwrap_or(true))
+        // Hyprland and KDE: focus it, which also shows its workspace. Elsewhere there is nothing to do.
+        sys::compositor_activate(handle).unwrap_or((false, true))
     }
 }
 
