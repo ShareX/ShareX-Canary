@@ -6,6 +6,7 @@ usage() {
 Usage: run-release-sequence.sh [sequence-options] [-- bump-script-options]
 
 Run the ShareX-Canary release flow in strict order:
+  0) Verify 0 open GitHub issues and 0 open pull requests (`--allow-open-issues-prs` to bypass)
   1) Git maintenance & clean-tree verification
   2) sharex-changelog verification (`CHANGELOG.md` in this repository)
   3) Build/test pre-check + version bump, commit (`Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`), push, and tag (`vX.Y.Z`)
@@ -16,6 +17,7 @@ Run the ShareX-Canary release flow in strict order:
   8) After a published stable release, fast-forward `main` to the release tag
 
 Sequence options:
+  --allow-open-issues-prs        Bypass Step 0 check requiring 0 open issues and 0 open PRs
   --skip-maintenance             Skip Step 1 git pull/fetch prep
   --auto-commit                  Auto-commit dirty working tree before maintenance pull
   --assume-changelog-done        Skip Step 2 interactive prompt (still verifies changelog file)
@@ -192,7 +194,7 @@ run_maintenance_step() {
   fi
 
   git fetch --tags --quiet "$PUSH_REMOTE"
-  git pull --ff-only "$PUSH_REMOTE" "$TARGET_BRANCH"
+  git pull --no-rebase --ff-only "$PUSH_REMOTE" "$TARGET_BRANCH"
 }
 
 changelog_has_version_section() {
@@ -669,6 +671,41 @@ advance_main_branch() {
   echo "main is now at $tag_name ($release_commit)."
 }
 
+verify_zero_open_issues_and_prs() {
+  local gh_repo="$1"
+  local issues_json="" prs_json="" issue_count=0 pr_count=0
+
+  require_cmd gh
+  require_cmd jq
+
+  echo "Step 0: checking open issues and open PRs on $gh_repo..."
+  issues_json="$(gh issue list --repo "$gh_repo" --state open --limit 100 --json number,title,url)"
+  prs_json="$(gh pr list --repo "$gh_repo" --state open --limit 100 --json number,title,url,headRefName)"
+
+  issue_count="$(printf '%s' "$issues_json" | jq 'length')"
+  pr_count="$(printf '%s' "$prs_json" | jq 'length')"
+
+  if [[ "$issue_count" -gt 0 || "$pr_count" -gt 0 ]]; then
+    echo "Error: $gh_repo must have 0 open issues and 0 open PRs before releasing (found $issue_count open issue(s), $pr_count open PR(s))." >&2
+    if [[ "$issue_count" -gt 0 ]]; then
+      echo "" >&2
+      echo "Open issues:" >&2
+      printf '%s' "$issues_json" | jq -r '.[] | "  #\(.number) \(.title) (\(.url))"' >&2
+    fi
+    if [[ "$pr_count" -gt 0 ]]; then
+      echo "" >&2
+      echo "Open pull requests:" >&2
+      printf '%s' "$prs_json" | jq -r '.[] | "  #\(.number) [\(.headRefName)] \(.title) (\(.url))"' >&2
+    fi
+    echo "" >&2
+    echo "Review, fix, and merge/close all open issues and PRs first (or pass --allow-open-issues-prs only if explicitly authorized)." >&2
+    exit 1
+  fi
+
+  echo "Step 0 verified: 0 open issues and 0 open PRs on $gh_repo."
+}
+
+ALLOW_OPEN_ISSUES_PRS=0
 SKIP_MAINTENANCE=0
 AUTO_COMMIT=0
 ASSUME_CHANGELOG_DONE=0
@@ -690,6 +727,10 @@ KEEP_DRAFT=0
 PASSTHROUGH_ARGS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --allow-open-issues-prs)
+      ALLOW_OPEN_ISSUES_PRS=1
+      shift
+      ;;
     --skip-maintenance)
       SKIP_MAINTENANCE=1
       shift
@@ -820,6 +861,12 @@ echo "Asset verification: $ASSET_SET"
 
 if ! passthrough_has_flag "--branch"; then
   PASSTHROUGH_ARGS+=("--branch" "$TARGET_BRANCH")
+fi
+
+if [[ $ALLOW_OPEN_ISSUES_PRS -eq 0 ]]; then
+  verify_zero_open_issues_and_prs "$GH_TARGET_REPO"
+else
+  echo "Step 0 skipped by request (--allow-open-issues-prs)."
 fi
 
 if [[ $SKIP_MAINTENANCE -eq 0 ]]; then
