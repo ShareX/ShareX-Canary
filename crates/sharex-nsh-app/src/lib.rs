@@ -215,13 +215,18 @@ fn app_root(state: store::AppStore) -> impl IntoElement {
             }))
     };
 
+    // Headless tests size the viewport themselves; a default size here would override it.
+    let mut main_window = app_window().id("main");
+    if !crate::store_settings::headless() {
+        main_window = main_window
+            .default_size(size(px(1280.0), px(820.0)))
+            .default_position(WindowPosition::Center);
+    }
+
     view()
         .flex_1()
         .child(
-            app_window()
-                .id("main")
-                .default_size(size(px(1280.0), px(820.0)))
-                .default_position(WindowPosition::Center)
+            main_window
                 .title("ShareX Canary (NSH)")
                 .open(move || state.main_window_open.get())
                 .on_open_change(move |change| {
