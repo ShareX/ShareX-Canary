@@ -2,14 +2,16 @@
 
 All notable user-facing changes to ShareX Canary are documented here. Each release section is embedded directly into its GitHub Release description alongside the SHA-256 checksums.
 
-## Unreleased
+## [ShareX 0.6.0](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.6.0) - 2026-12-25 {#v0.6.0}
 
 ### Highlights
 
-- **Chrome-style background auto-updater:** ShareX Canary now checks for updates silently 15 seconds after startup and every 5 hours, stages updates in the background across Windows, macOS, and Linux, and surfaces a one-click **Restart to Update...** pill in the main window header bar and system tray menu.
-- **Windows side-by-side installation:** The Windows installer now installs ShareX Canary alongside existing ShareX installations without overwriting them, and uses consistent OS-prefixed release asset names.
-- **No console window flashes on Windows:** Startup checks, Windows integration settings, and capture/task notification sounds now run natively without flashing a PowerShell or console window.
-- **Image Editor clipboard copy fix:** Copying an image from the Image Editor now uses the persistent clipboard handle so copied images remain available reliably.
+- **Video Editor on Native Shell:** Added the full multitrack Video Editor (`Tools -> Video editor`, hotkey, and History) with tracks, transitions, text overlays, click zooms, audio mixing, and bundled FFmpeg libraries.
+- **Multitrack Audio Editor & Ringtone Finder:** Added the multitrack Audio Editor (`Tools -> Audio editor`) with waveforms, microphone/system audio recording, non-destructive live-preview effects (speed, pitch, noise reduction), automatic best-repeating-section iPhone ringtone finder (M4R/M4A export), and the `sharex ringtone` CLI command.
+- **NSH 0.11 Destination Extensions:** Upgraded to Native Shell 0.11 and added a headless Destination Extension host (`nsh/extensions`) with native streaming HTTP uploads, a v1.0 TypeScript extension API, bundled Uguu and Hastebin reference destination extensions, and automatic discovery of user extensions in `extensions/destinations`.
+- **Chrome-style background auto-updater:** ShareX Canary now checks for updates silently 15 seconds after startup and every 5 hours, stages updates in the background across Windows, macOS, and Linux, surfaces a one-click **Restart to Update...** pill in the main window header bar and system tray menu, and explains GitHub rate limits with a **Retry** action.
+- **Side-by-side install & "ShareX Canary" app identity:** The Windows installer now installs ShareX Canary side-by-side with existing ShareX installations without overwriting them, uses consistent OS-prefixed release asset names, and displays **ShareX Canary** in Windows Start Menu search, Taskbar, and OS app launchers across Windows, Linux, and macOS.
+- **Upload workflow, toasts & icon:** Listed **My destinations** in the After Capture and Before Upload windows, added copy-file-path support on toast notifications, updated the ShareX Canary glass app icon, eliminated PowerShell/console flashes on Windows startup and capture, and fixed Image Editor clipboard copy persistence.
 
 ## [ShareX 0.5.1](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.5.1) - 2026-12-22 {#v0.5.1}
 
