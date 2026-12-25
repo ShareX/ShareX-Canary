@@ -90,7 +90,9 @@ mod uploaders_views;
 mod video_editor;
 
 use nsh_core::{
+    desktop::WindowPosition,
     element::desktop::{current_window, window as app_window},
+    geometry::{px, size},
     prelude::*,
 };
 
@@ -218,6 +220,8 @@ fn app_root(state: store::AppStore) -> impl IntoElement {
         .child(
             app_window()
                 .id("main")
+                .default_size(size(px(960.0), px(620.0)))
+                .default_position(WindowPosition::Center)
                 .title("ShareX Canary (NSH)")
                 .open(move || state.main_window_open.get())
                 .on_open_change(move |change| {
