@@ -29,8 +29,8 @@ fn main() {
         // The same company, product and copyright as the C# ShareX (`Directory.Build.props`) and the installer.
         res.set_icon(icon)
             .set_manifest_file(manifest)
-            .set("FileDescription", "ShareX")
-            .set("ProductName", "ShareX")
+            .set("FileDescription", "ShareX Canary")
+            .set("ProductName", "ShareX Canary")
             .set("CompanyName", "ShareX Team")
             .set("LegalCopyright", "Copyright (c) 2007-2026 ShareX Team")
             .set("OriginalFilename", "sharex.exe")

@@ -282,7 +282,7 @@ fn main() -> impl std::process::Termination {
     platform::run_app(
         platform::AppSource::Rust(sharex_nsh_app::root()),
         platform::AppOptions {
-            title: "ShareX".to_owned(),
+            title: "ShareX Canary".to_owned(),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             app_id: "com.getsharex.ShareX.Canary".to_owned(),
             size: (960, 620),

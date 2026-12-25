@@ -167,8 +167,8 @@ cat >"$app/Contents/Info.plist" <<PLIST
 <plist version="1.0">
 <dict>
   <key>CFBundleIdentifier</key><string>com.getsharex.ShareX</string>
-  <key>CFBundleName</key><string>ShareX</string>
-  <key>CFBundleDisplayName</key><string>ShareX</string>
+  <key>CFBundleName</key><string>ShareX Canary</string>
+  <key>CFBundleDisplayName</key><string>ShareX Canary</string>
   <key>CFBundleExecutable</key><string>sharex</string>
   <key>CFBundleIconFile</key><string>ShareX</string>
   <key>CFBundlePackageType</key><string>APPL</string>

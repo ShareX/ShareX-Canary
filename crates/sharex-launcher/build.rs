@@ -17,8 +17,8 @@ fn main() {
         let mut res = winresource::WindowsResource::new();
         // The same values as `crates/sharex/build.rs`.
         res.set_icon(icon)
-            .set("FileDescription", "ShareX")
-            .set("ProductName", "ShareX")
+            .set("FileDescription", "ShareX Canary")
+            .set("ProductName", "ShareX Canary")
             .set("CompanyName", "ShareX Team")
             .set("LegalCopyright", "Copyright (c) 2007-2026 ShareX Team")
             .set("OriginalFilename", "sharex.exe")
