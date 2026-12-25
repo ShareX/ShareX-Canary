@@ -220,7 +220,7 @@ fn app_root(state: store::AppStore) -> impl IntoElement {
         .child(
             app_window()
                 .id("main")
-                .default_size(size(px(960.0), px(620.0)))
+                .default_size(size(px(1280.0), px(820.0)))
                 .default_position(WindowPosition::Center)
                 .title("ShareX Canary (NSH)")
                 .open(move || state.main_window_open.get())
