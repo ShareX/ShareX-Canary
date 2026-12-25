@@ -19,6 +19,7 @@ sharex-core.workspace = true
 sharex-ipc.workspace = true
 sharex-nsh-app.workspace = true
 sharex-session.workspace = true
+sharex-destination-extensions.workspace = true
 sharex-uploaders.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]

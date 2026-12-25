@@ -187,8 +187,10 @@ fn build_uploader_kind_options() -> Vec<UploaderKindOption> {
 pub(crate) fn build_target_options(table: &FileTypeRouteTable, uploaders: &UploadersConfig) -> Vec<TargetOption> {
     let mut options = Vec::new();
     for inst in &table.instances {
+        let ext_label = sharex_uploaders::extensions::display_name(&inst.uploader);
         let svc_label = UploaderService::from_identifier(&inst.uploader)
             .map(|s| s.service_name())
+            .or(ext_label.as_deref())
             .unwrap_or(&inst.uploader);
         options.push(TargetOption {
             key: format!("{INSTANCE_TARGET_PREFIX}{}", inst.id),

@@ -13,6 +13,7 @@ pub mod custom;
 pub mod dropbox;
 pub mod email;
 pub mod emoji;
+pub mod extensions;
 pub mod file_hosts;
 pub mod ftp;
 pub mod ftp_client;

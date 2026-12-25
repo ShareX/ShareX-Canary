@@ -1,9 +1,11 @@
 //! Reactive application state owned by the NSH shell.
 
+#[allow(unused_imports)]
+use crate::file_dialog_compat::{OpenDialog, SaveDialog, pick_paths, pick_save_path};
 use image::RgbaImage;
 use nsh_core::{
     element::{ImageSrc, desktop},
-    file_dialog::{OpenDialog, SaveDialog},
+    
     prelude::*,
 };
 use sharex_annotate::EditorTool;
@@ -1124,7 +1126,7 @@ impl AppStore {
         }
         let store = *self;
         let picked = pick_paths(
-            nsh_core::file_dialog::OpenDialog::files()
+            OpenDialog::files()
                 .title(sharex_core::text::hotkey_type_description(HotkeyType::StripMetadata)),
         );
         self.spawn_on_app_owner(async move {

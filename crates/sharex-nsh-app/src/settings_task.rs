@@ -5,9 +5,11 @@
 //! working copy and the saved config's default task settings at that one path only: the after-capture and
 //! after-upload jobs and the destinations stay owned by the store.
 
+#[allow(unused_imports)]
+use crate::file_dialog_compat::{OpenDialog, SaveDialog, pick_paths, pick_save_path};
 use nsh_base::{button, input};
 use nsh_core::{
-    file_dialog::{FileFilter, OpenDialog},
+    file_dialog::FileFilter,
     geometry::px,
     prelude::*,
 };

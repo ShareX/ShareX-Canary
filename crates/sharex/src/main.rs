@@ -204,6 +204,20 @@ fn main() -> impl std::process::Termination {
     if try_diagnose(&raw_args) {
         std::process::exit(0);
     }
+    let extra_ext_dir = sharex_core::paths::default_personal_folder()
+        .join("extensions")
+        .join("destinations");
+    let _destination_extensions =
+        match sharex_destination_extensions::DestinationExtensionRuntime::start_default(Some(&extra_ext_dir)) {
+            Ok(rt) => {
+                rt.install_global();
+                Some(rt)
+            }
+            Err(e) => {
+                eprintln!("warning: destination extension runtime failed to start: {e}");
+                None
+            }
+        };
     if let Some(code) = cli_ringtone::try_run(&raw_args).or_else(|| cli_routes::try_run(&raw_args)) {
         std::process::exit(code);
     }

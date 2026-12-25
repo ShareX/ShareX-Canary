@@ -2,6 +2,8 @@
 //! and Destination instances, preserving enablement gates, password masking, HTTP URL preview,
 //! SSH known-hosts precheck, and sealed-secret connection tests.
 
+#[allow(unused_imports)]
+use crate::file_dialog_compat::{OpenDialog, SaveDialog, pick_paths, pick_save_path};
 use std::{
     path::PathBuf,
     sync::Arc,
@@ -9,7 +11,7 @@ use std::{
 
 use nsh_base::input;
 use nsh_core::{
-    file_dialog::OpenDialog,
+    
     geometry::px,
     prelude::*,
 };

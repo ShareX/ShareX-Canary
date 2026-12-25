@@ -1,12 +1,14 @@
 //! The Tools page on NSH: each ShareX tool with its translated labels, working on real files and the clipboard.
 
+#[allow(unused_imports)]
+use crate::file_dialog_compat::{OpenDialog, SaveDialog, pick_paths, pick_save_path};
 use nsh_base::input;
 use nsh_core::{
     element::ImageSrc,
     geometry::{bounds, point, px, size},
     prelude::*,
 };
-use nsh_core::file_dialog::{FileFilter, OpenDialog, SaveDialog};
+use nsh_core::file_dialog::FileFilter;
 use sharex_l10n::{main as m, tools as tl, tr};
 use sharex_nsh_ui::{ActionVariant, Rgba8Ext, ShareXTheme, action_button, card, section_heading};
 use std::path::PathBuf;

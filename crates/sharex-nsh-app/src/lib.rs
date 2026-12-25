@@ -15,6 +15,7 @@ mod custom_uploader_settings;
 pub mod csharp_takeover;
 mod debug_menu;
 mod desktop_integration;
+mod file_dialog_compat;
 mod flow_capture_upload;
 mod flow_diagnostics;
 mod flow_quick_actions;

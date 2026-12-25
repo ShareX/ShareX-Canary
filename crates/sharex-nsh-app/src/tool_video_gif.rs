@@ -2,6 +2,8 @@
 //! - Animated GIF Maker (`animated_gif_maker_window.rs`, 20 labels)
 //! - Animated GIF Trimmer (`animated_gif_trimmer_window.rs`, 31 labels)
 
+#[allow(unused_imports)]
+use crate::file_dialog_compat::{OpenDialog, SaveDialog, pick_paths, pick_save_path};
 use std::path::PathBuf;
 use std::sync::{
     Arc,
@@ -12,7 +14,7 @@ use std::time::Duration;
 use image::RgbaImage;
 use nsh_core::{
     element::ImageSrc,
-    file_dialog::{FileFilter, OpenDialog},
+    file_dialog::FileFilter,
     geometry::{bounds, point, px, size},
     prelude::*,
 };

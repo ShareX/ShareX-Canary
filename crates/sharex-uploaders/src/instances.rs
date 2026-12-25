@@ -274,6 +274,10 @@ pub fn max_accepts_for_uploader(uploader: &str, settings: &Value) -> Vec<Premade
         return out.into_iter().collect();
     }
 
+    if let Some(max) = crate::extensions::max_accepts_for(uploader) {
+        return max;
+    }
+
     match UploaderService::from_identifier(uploader) {
         Some(UploaderService::Image(_)) => vec![PremadeFileType::Images],
         Some(UploaderService::Text(_)) => vec![PremadeFileType::Text],

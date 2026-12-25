@@ -14,7 +14,7 @@ use nsh_core::{
         desktop::{MenuItem, popup_menu, window as app_window},
         dynamic,
     },
-    file_dialog::{FileFilter, OpenDialog, SaveDialog},
+    file_dialog::FileFilter,
     geometry::{Bounds, Points, bounds, point, px, size},
     prelude::*,
 };
@@ -69,32 +69,25 @@ impl Handle {
     }
     fn pick(self, r: FileRequest) {
         let filters = r.types.iter().map(|(name, ext)| FileFilter::new(name.clone(), ext.clone()));
+        let mut d = file_dialog().title(r.title.clone());
+        if let Some(p) = &r.folder {
+            d = d.directory(p);
+        }
+        for f in filters {
+            d = d.filter(f);
+        }
         if r.kind == FileKind::SaveFile {
-            let mut d = SaveDialog::new().title(r.title.clone()).file_name(r.name.clone());
-            if let Some(p) = &r.folder {
-                d = d.directory(p)
-            }
-            for f in filters {
-                d = d.filter(f)
-            }
-            let ans = pick_save_path(d);
+            let ans = d.file_name(r.name.clone()).save_file();
             spawn(async move { self.answer(r, ans.await.map(|p| p.into_iter().collect())) });
+        } else if r.kind == FileKind::OpenFolder {
+            let ans = d.open_folder();
+            spawn(async move { self.answer(r, ans.await.map(|p| p.into_iter().collect())) });
+        } else if r.kind == FileKind::OpenFiles {
+            let ans = d.open_files();
+            spawn(async move { self.answer(r, ans.await) });
         } else {
-            let mut d = if r.kind == FileKind::OpenFolder {
-                OpenDialog::folders()
-            } else {
-                OpenDialog::files()
-            }
-            .title(r.title.clone())
-            .multiple(r.kind == FileKind::OpenFiles);
-            if let Some(p) = &r.folder {
-                d = d.directory(p)
-            }
-            for f in filters {
-                d = d.filter(f)
-            }
-            let ans = pick_paths(d);
-            spawn(async move { self.answer(r, ans.await.map(Option::unwrap_or_default)) });
+            let ans = d.open_file();
+            spawn(async move { self.answer(r, ans.await.map(|p| p.into_iter().collect())) });
         }
     }
     fn answer(self, r: FileRequest, paths: Result<Vec<std::path::PathBuf>, String>) {

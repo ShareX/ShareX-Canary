@@ -6,11 +6,7 @@ pub use crate::effect_search;
 use image::RgbaImage;
 use nsh_base::{button, input};
 use nsh_core::{
-    element::{
-        desktop::{MenuItem, popup_menu_at},
-        pick_paths,
-    },
-    file_dialog::OpenDialog,
+    element::desktop::{MenuItem, popup_menu_at},
     geometry::px,
     prelude::*,
 };
@@ -935,13 +931,11 @@ pub fn effect_parameter_sidebar(
                                                                     tr(s::SchemaDrivenEffectDialog_BrowseEllipsis),
                                                                     ActionVariant::Secondary,
                                                                     move || {
-                                                                        let picked = pick_paths(
-                                                                            OpenDialog::files()
-                                                                                .title(tr(sharex_l10n::image_effects::ImageEffectOptionsPanel_Select_property).replace("{0}", &lbl)),
-                                                                        );
+                                                                        let picked = file_dialog()
+                                                                            .title(tr(sharex_l10n::image_effects::ImageEffectOptionsPanel_Select_property).replace("{0}", &lbl))
+                                                                            .open_file();
                                                                         spawn(async move {
-                                                                            if let Ok(Some(paths)) = picked.await
-                                                                                && let Some(p) = paths.into_iter().next()
+                                                                            if let Ok(Some(p)) = picked.await
                                                                             {
                                                                                 let text_p = p.to_string_lossy().into_owned();
                                                                                 session.with(|cell| {

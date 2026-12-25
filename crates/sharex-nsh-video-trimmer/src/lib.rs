@@ -20,10 +20,10 @@ use nsh_core::{
     PointerEvents,
     desktop::{WindowAttributes, WindowPosition},
     element::{
-        ImageSrc, SignalEquals, desktop::window as app_window, pick_paths, pick_save_path,
+        ImageSrc, SignalEquals, desktop::window as app_window,
         reveal_path, signal_with,
     },
-    file_dialog::{FileFilter, OpenDialog, SaveDialog},
+    file_dialog::FileFilter,
     geometry::{Bounds, Percentage, Points, bounds, point, px, size},
     keyboard::KeyEvent,
     prelude::*,
@@ -790,15 +790,13 @@ pub fn video_editor_window(props: VideoEditorProps) -> impl IntoElement {
     };
 
     let launch_open_dialog = move || {
-        let picked = pick_paths(
-            OpenDialog::files()
-                .filter(video_file_filter())
-                .filter(all_files_filter())
-                .title(tr(tl::VideoEditor_OpenVideoFile)),
-        );
+        let picked = file_dialog()
+            .filter(video_file_filter())
+            .filter(all_files_filter())
+            .title(tr(tl::VideoEditor_OpenVideoFile))
+            .open_file();
         spawn(async move {
-            if let Ok(Some(paths)) = picked.await
-                && let Some(p) = paths.into_iter().next()
+            if let Ok(Some(p)) = picked.await
             {
                 enqueue_load(p, false, 0.0, false);
             }
@@ -823,15 +821,13 @@ pub fn video_editor_window(props: VideoEditorProps) -> impl IntoElement {
         }
         pause_player();
         let at = playhead.get_untracked();
-        let picked = pick_paths(
-            OpenDialog::files()
-                .filter(video_file_filter())
-                .filter(all_files_filter())
-                .title(tr(tl::VideoEditor_OpenVideoFile)),
-        );
+        let picked = file_dialog()
+            .filter(video_file_filter())
+            .filter(all_files_filter())
+            .title(tr(tl::VideoEditor_OpenVideoFile))
+            .open_file();
         spawn(async move {
-            if let Ok(Some(paths)) = picked.await
-                && let Some(p) = paths.into_iter().next()
+            if let Ok(Some(p)) = picked.await
             {
                 enqueue_load(p, true, at, false);
             }
@@ -868,14 +864,14 @@ pub fn video_editor_window(props: VideoEditorProps) -> impl IntoElement {
             .and_then(|n| n.to_str())
             .unwrap_or("output_trimmed.mp4")
             .to_owned();
-        let mut dlg = SaveDialog::new()
+        let mut dlg = file_dialog()
             .file_name(suggested_name)
             .filter(mp4_file_filter())
             .title(tr(tl::VideoEditor_SaveVideoFile));
         if let Some(dir) = suggested.parent() {
             dlg = dlg.directory(dir);
         }
-        let picked = pick_save_path(dlg);
+        let picked = dlg.save_file();
         spawn(async move {
             let Ok(Some(dst)) = picked.await else {
                 return;

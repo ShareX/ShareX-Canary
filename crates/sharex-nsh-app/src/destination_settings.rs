@@ -5,11 +5,13 @@
 //! 2. **Routing** — file type routes, custom file types, extension routes, and live test box.
 //! 3. **Custom uploaders** — overview and quick link to the `.sxcu` custom uploader editor.
 
+#[allow(unused_imports)]
+use crate::file_dialog_compat::{OpenDialog, SaveDialog, pick_paths, pick_save_path};
 use std::path::PathBuf;
 
 use nsh_base::{button, input};
 use nsh_core::{
-    file_dialog::{FileFilter, OpenDialog},
+    file_dialog::FileFilter,
     geometry::px,
     prelude::*,
 };

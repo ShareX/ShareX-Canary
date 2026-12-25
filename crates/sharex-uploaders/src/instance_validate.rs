@@ -102,6 +102,10 @@ pub fn validate_target_config(
         RouteTarget::CustomUploader { name, index, .. } => validate_custom_index(config, *index, name),
         RouteTarget::Instance { id, name, uploader } => {
             let inst = routes.instance_by_id(id).ok_or_else(|| fill(s::DestinationInstance_Removed, &[name, id]))?;
+            if crate::extensions::strip_ext_prefix(uploader).is_some() {
+                return crate::extensions::validate_extension_instance(inst, secret_store)
+                    .map_err(|e| fill(s::DestinationInstance_Validation_prefix, &[name, &e]));
+            }
             let (applied, custom_idx) = try_apply_instance_to_config_with_secrets(config, inst, secret_store)?;
             match custom_idx {
                 Some(idx) => validate_custom_index(&applied, idx, name),

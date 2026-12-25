@@ -5,6 +5,8 @@
 //! - Display Diagnostics (`display_diagnostics_window.rs`)
 //! - Borderless Window (`borderless_window_window.rs`)
 
+#[allow(unused_imports)]
+use crate::file_dialog_compat::{OpenDialog, SaveDialog, pick_paths, pick_save_path};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -333,7 +335,7 @@ pub(crate) fn directory_indexer_window(store: AppStore) -> impl IntoElement {
                                             move || use_custom_css.get(),
                                             move || {
                                                 let picked = pick_paths(
-                                                    nsh_core::file_dialog::OpenDialog::files()
+                                                    OpenDialog::files()
                                                         .filter(css_file_filter())
                                                         .filter(all_files_filter())
                                                         .title(tr(tl::DirectoryIndexerWindow_Select_CSS_file_dialog)),

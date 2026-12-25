@@ -4,6 +4,8 @@
 //! - Video Thumbnailer (`video_thumbnailer_window.rs`, 34 labels)
 //! (Video Trimmer lives in the `sharex-nsh-video-trimmer` crate.)
 
+#[allow(unused_imports)]
+use crate::file_dialog_compat::{OpenDialog, SaveDialog, pick_paths, pick_save_path};
 use std::path::PathBuf;
 use std::sync::{
     Arc,
@@ -13,7 +15,7 @@ use std::time::Duration;
 
 use nsh_core::{
     element::ImageSrc,
-    file_dialog::{FileFilter, OpenDialog},
+    file_dialog::FileFilter,
     geometry::{bounds, point, px, size},
     prelude::*,
 };

@@ -4,6 +4,8 @@
 //! Request with Method/URL/Parameters/Headers + `{}` syntax tokens, Body with Arguments/FileFormName
 //! or Request data Beautify/Minify, Response URLs + Test URL syntax dialog, and Test runner).
 
+#[allow(unused_imports)]
+use crate::file_dialog_compat::{OpenDialog, SaveDialog, pick_paths, pick_save_path};
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
@@ -11,7 +13,7 @@ use std::{
 
 use nsh_base::{button, input};
 use nsh_core::{
-    file_dialog::{FileFilter, OpenDialog, SaveDialog},
+    file_dialog::FileFilter,
     geometry::px,
     prelude::*,
 };
