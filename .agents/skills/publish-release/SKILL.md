@@ -1,6 +1,6 @@
 ---
 name: publish-release
-description: Publish a requested ShareX release from ShareX-Canary: update the changelog with sharex-changelog, bump Cargo.toml version, tag vX.Y.Z, monitor CI, verify ShareX-named release assets and the release manifest, apply channel policy, and publish the changelog. Local builds or packaging do not authorize publishing.
+description: Publish a requested ShareX release from ShareX-Canary: verify zero open GitHub issues and PRs (review, fix, and merge first), update the changelog with sharex-changelog, bump Cargo.toml version, tag vX.Y.Z, monitor CI, verify ShareX-named release assets and the release manifest, apply channel policy, and publish the changelog. Local builds or packaging do not authorize publishing.
 ---
 
 # ShareX Publish Release
@@ -16,7 +16,11 @@ Release asset names and titles follow `ShareX-<version>-<os>-<arch>` across Wind
 
 Run the release sequence in strict order. Write the changelog section (Step 2, using `../sharex-changelog/SKILL.md`) **before** passing `--assume-changelog-done` to `run-release-sequence.sh`; the script refuses to bump or tag until `CHANGELOG.md` contains the `vX.Y.Z` section.
 
-1. **Step 1 — Maintenance & git safety:** Verify HEAD is not detached, checkout is on the release branch (`develop` by default), working tree is clean aside from an uncommitted `CHANGELOG.md` edit (refuses other dirty files unless `--auto-commit` is passed), fetch tags from `origin`, and fast-forward pull (`git pull --ff-only`).
+0. **Step 0 — Zero open issues & zero open PRs gate (mandatory before releasing):**
+   - Check all open GitHub issues (`gh issue list --repo ShareX/ShareX-Canary --state open`) and open pull requests (`gh pr list --repo ShareX/ShareX-Canary --state open`).
+   - Review, fix, and merge (or close with explanation) every open issue and PR until the repository has **0 open issues and 0 open PRs** before drafting the changelog or cutting the release.
+   - `run-release-sequence.sh` enforces this automatically before Step 1 and aborts with the list of remaining open issues/PRs if either count is non-zero (override with `--allow-open-issues-prs` only when explicitly instructed by the user).
+1. **Step 1 — Maintenance & git safety:** Verify HEAD is not detached, checkout is on the release branch (`develop` by default), working tree is clean aside from an uncommitted `CHANGELOG.md` edit (refuses other dirty files unless `--auto-commit` is passed), fetch tags from `origin`, and fast-forward pull (`git pull --no-rebase --ff-only`).
 2. **Step 2 — Changelog via `sharex-changelog` (`.agents/skills/sharex-changelog/SKILL.md`):**
    - Resolve the target release version (`Cargo.toml` `[workspace.package] version` + `--bump auto|x|y|z`, `--version X.Y.Z`, or `--no-bump`). Under [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/#specification), `--bump auto` infers `x` (major) on `!` or uppercase `BREAKING CHANGE:` / `BREAKING-CHANGE:`, `y` (minor) on `feat`, and `z` (patch) otherwise.
    - Follow `.agents/skills/sharex-changelog/SKILL.md` to draft and insert `## [ShareX X.Y.Z](https://github.com/<owner>/<repo>/releases/tag/vX.Y.Z) - YYYY-MM-DD {#vX.Y.Z}` into root `CHANGELOG.md` (override with `--changelog-path`). Do **not** write ShareX Canary entries to `../sharex.github.io/changelog.md` (that is the C# ShareX changelog).
@@ -98,6 +102,7 @@ Target a specific workflow and asset subset (e.g. Windows x64 first release):
 - `--branch <name>`: required branch name (default: `develop`).
 - `--repo <owner/name>` / `--push-remote <name>`: override GitHub target repo (resolved from `origin` URL by default, supporting `git@github-<alias>:Owner/Repo.git`) and git push remote (`origin`).
 - `--assume-changelog-done` / `--skip-changelog` / `--changelog-path <path>` / `--no-changelog-push`: control `sharex-changelog` verification (default `CHANGELOG.md`) and optional external changelog repo publishing.
+- `--allow-open-issues-prs`: bypass the Step 0 zero open issues / zero open PRs gate (use only when explicitly authorized by the user).
 - `--skip-maintenance` / `--auto-commit`: skip git pull/fetch prep, or auto-commit pending tree changes before pulling.
 - `--skip-precheck`: skip `cargo test` and `cargo check --release` before bumping.
 - `--monitor` / `--monitor-interval <sec>` / `--release-wait <min>` / `--workflow <name>`: control tag-workflow polling and release wait timeout.
@@ -108,6 +113,7 @@ Target a specific workflow and asset subset (e.g. Windows x64 first release):
 ## Guardrails
 
 - Never run `publish-release` unless the user explicitly asked to publish a release.
+- Never start a release while open issues or open PRs remain on `ShareX/ShareX-Canary`; review, fix, and merge/close them first to reach 0 open issues and 0 open PRs (unless the user explicitly approves `--allow-open-issues-prs`).
 - Never link ShareX Canary releases to `https://getsharex.com/changelog` or push Canary entries to `../sharex.github.io/changelog.md`; embed the Canary changelog inline from `CHANGELOG.md`.
 - Never rewrite existing maintainer lines in `CHANGELOG.md` (`sharex-changelog` rule).
 - Never modify dependency versions in `Cargo.toml` — `bump-version-commit-tag.sh` updates only `[workspace.package] version`.
