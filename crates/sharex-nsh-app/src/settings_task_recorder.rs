@@ -1,11 +1,13 @@
 //! Screen recorder tab and FFmpeg options window (`task_settings_screen_recorder.rs` and `ffmpeg_options_window.rs`) (#2009).
 
+#[allow(unused_imports)]
+use crate::file_dialog_compat::{OpenDialog, SaveDialog, pick_paths, pick_save_path};
 use std::path::PathBuf;
 
 use nsh_base::input;
 use nsh_core::{
     element::desktop::window as app_window,
-    file_dialog::{FileFilter, OpenDialog},
+    file_dialog::FileFilter,
     geometry::{px, size},
     prelude::*,
 };

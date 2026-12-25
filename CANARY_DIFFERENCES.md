@@ -10,7 +10,7 @@
 |---|---|---|
 | **Role** | Bleeding-edge testbed for trying new architecture and UX ideas | GPUI release line |
 | **Primary Branch & Version** | `develop`, `v0.5.1` | `rust`, `v0.4.1` |
-| **UI Engine** | Native Shell (`ShareX/nsh`), pure-Rust (no JS VM), GTK4/native controls + WGSL shaders | `gpui-kit` `1.0.0` + `gpui-fast` custom-drawn UI |
+| **UI Engine** | Native Shell (`ShareX/nsh` `v0.11.0+sharex.1`), pure-Rust main UI + headless QuickJS (`js-core`) for NSH 0.11 Destination Extensions | `gpui-kit` `1.0.0` + `gpui-fast` custom-drawn UI |
 | **UI Crates** | 10 `sharex-nsh-*` crates (GPUI crates removed in PR #2033; `sharex-nsh-video-trimmer`, `sharex-nsh-video-editor`, `sharex-nsh-audio-editor` and `sharex-nsh-media-ui` added) | 8 GPUI crates (`sharex-ui`, `sharex-region`, `sharex-editor`, `sharex-history-ui`, `sharex-photo-editor-ui`, `sharex-video-editor-ui`, `sharex-app`, `sharex-panic`) |
 | **App Identity & Icon** | Dedicated ShareX Rust NSH icon (PR #2035), `sharex-canary` data dir, and side-by-side `ShareX Canary` Windows installer (`AppId`, folder, shortcuts, and mutex) | Standard ShareX GPUI icon, data dir, and `ShareX` Windows installer |
 | **Update Experience** | Chrome-style automatic background checks (15 s after startup + every 5 hours), silent A/B staging, top-right header & tray `Restart to update` pill, inline About panel, and GPU restart FX | Shares `sharex-updater` slots and manifests underneath while prompting Yes/No before downloading |
@@ -33,6 +33,9 @@
 - **GPU Restart Transition FX** (`743eb9f0b`, `e5a7282ca`):
   - *What changed:* Added an animated Optical Aperture & Prism Shutter transition powered by a native GPU WGSL shader when restarting for an update, with a preview button in Settings.
   - *How it feels:* Gives update restarts a smooth, deliberate visual handoff instead of an abrupt window close and relaunch.
+- **NSH 0.11 Destination Extensions** (`crates/sharex-destination-extensions/`, `crates/sharex-uploaders/src/extensions.rs`, `extensions/`):
+  - *What changed:* Upgraded Canary to `ShareX/nsh` `v0.11.0+sharex.1` and introduced a headless NSH 0.11 Extension Package host (`nsh/extensions` + `#[native_module("sharex/destinations")]`) that runs destination providers via `Extensions.activate(hostApi)` while streaming file bytes directly through ShareX's native Rust HTTP stack (`host.http.uploadFile` / `host.http.request`). Includes the v1.0 TypeScript extension API declaration (`extensions/api/sharex-destination-api.d.ts`), two reference first-party extensions (`com.getsharex.dest.uguu`, `com.getsharex.dest.hastebin`), automatic discovery of user extensions in `<personal>/extensions/destinations/`, and full integration with `FileTypeRoutes.json`, Destination Catalog, and `My Destinations`.
+  - *How it feels:* Uploaders can be built, updated, and isolated as NSH 0.11 extensions without recompiling ShareX, while keeping the main UI pure Rust and streaming large uploads natively.
 - **Catalog-First, Multi-Instance Destination Settings** ([PR #2038](https://github.com/ShareX/ShareX-Canary/pull/2038), `90631a740`):
   - *What changed:* Adds a 3-tab workspace (`My Destinations`, `Routing`, `Custom Uploaders`) showing only destinations you added from a searchable catalog, first-class multiple instances per provider (for example, separate Amazon S3 configs for Images and Text) with 1-click Duplicate, built-in `Import from ShareX...` with sealed secrets, and wires all GUI uploads through `FileTypeRoutes.json`.
   - The sidebar and tray **Destinations** menus list configured **My Destinations** instances and URL shorteners. Picking an uploader updates its file-type route directly in `FileTypeRoutes.json`.

@@ -2,10 +2,12 @@
 //! - `remote_storage_browser.rs` (35 labels)
 //! - `remote_storage_browser/model.rs` (3 labels)
 
+#[allow(unused_imports)]
+use crate::file_dialog_compat::{OpenDialog, SaveDialog, pick_paths, pick_save_path};
 use std::sync::Arc;
 
 use nsh_core::{
-    file_dialog::{FileFilter, OpenDialog},
+    file_dialog::FileFilter,
     geometry::px,
     prelude::*,
 };

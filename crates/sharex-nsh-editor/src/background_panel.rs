@@ -5,8 +5,7 @@
 use image::RgbaImage;
 use nsh_base::button;
 use nsh_core::{
-    element::pick_paths,
-    file_dialog::{FileFilter, OpenDialog},
+    file_dialog::FileFilter,
     geometry::px,
     prelude::*,
 };
@@ -438,17 +437,15 @@ pub fn background_sidebar(
                                         tr(s::EditorView_BrowsebackgroundimageEllipsis),
                                         ActionVariant::Secondary,
                                         move || {
-                                            let picked = pick_paths(
-                                                OpenDialog::files()
-                                                    .title(tr(s::EditorView_BrowsebackgroundimageEllipsis))
-                                                    .filter(FileFilter::new(
-                                                        sharex_nsh_ui::image_file_filter_label(),
-                                                        ["png", "jpg", "jpeg", "bmp", "gif", "webp"],
-                                                    )),
-                                            );
+                                            let picked = file_dialog()
+                                                .title(tr(s::EditorView_BrowsebackgroundimageEllipsis))
+                                                .filter(FileFilter::new(
+                                                    sharex_nsh_ui::image_file_filter_label(),
+                                                    ["png", "jpg", "jpeg", "bmp", "gif", "webp"],
+                                                ))
+                                                .open_file();
                                             spawn(async move {
-                                                if let Ok(Some(paths)) = picked.await
-                                                    && let Some(path) = paths.into_iter().next()
+                                                if let Ok(Some(path)) = picked.await
                                                 {
                                                     let txt = path.to_string_lossy().into_owned();
                                                     mutate_options(&mut |o| {

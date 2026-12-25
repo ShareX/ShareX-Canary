@@ -382,13 +382,34 @@ pub fn can_take_extension(target: &RouteTarget, extension: &str) -> Result<(), S
                 img_ok || txt_ok
             }
         }
-        RouteTarget::Instance { uploader, .. } => match UploaderService::from_identifier(uploader) {
-            Some(UploaderService::Image(id)) => {
-                is_override_image_ext(last) || (id.eq_ignore_ascii_case("Imgur") && is_video_ext(last))
+        RouteTarget::Instance { uploader, .. } => {
+            if let Some(provider_id) = crate::extensions::strip_ext_prefix(uploader) {
+                match crate::extensions::provider(provider_id) {
+                    Some(meta) => {
+                        if meta.categories.is_empty()
+                            || meta.categories.contains(&crate::extensions::ExtensionCategory::File)
+                        {
+                            true
+                        } else {
+                            let img_ok = meta.categories.contains(&crate::extensions::ExtensionCategory::Image)
+                                && is_override_image_ext(last);
+                            let txt_ok = meta.categories.contains(&crate::extensions::ExtensionCategory::Text)
+                                && is_override_text_ext(last);
+                            img_ok || txt_ok
+                        }
+                    }
+                    None => true,
+                }
+            } else {
+                match UploaderService::from_identifier(uploader) {
+                    Some(UploaderService::Image(id)) => {
+                        is_override_image_ext(last) || (id.eq_ignore_ascii_case("Imgur") && is_video_ext(last))
+                    }
+                    Some(UploaderService::Text(_)) => is_override_text_ext(last),
+                    _ => true,
+                }
             }
-            Some(UploaderService::Text(_)) => is_override_text_ext(last),
-            _ => true,
-        },
+        }
     };
 
     if fits {
@@ -581,7 +602,11 @@ impl FileTypeRouteTable {
         accepts: Option<Vec<PremadeFileType>>,
         secrets: Option<&dyn SecretStore>,
     ) -> Result<DestinationInstance, String> {
-        let (settings, extra) = crate::instance_secrets::snapshot_with_secrets_from_config(uploader, config);
+        let (settings, extra) = if crate::extensions::strip_ext_prefix(uploader).is_some() {
+            (crate::extensions::default_settings_for(uploader), std::collections::BTreeMap::new())
+        } else {
+            crate::instance_secrets::snapshot_with_secrets_from_config(uploader, config)
+        };
         let had_secrets = !extra.is_empty() || crate::instance_secrets::has_inline_secrets(&settings);
         let Some(store) = secrets else {
             if had_secrets {
@@ -1211,6 +1236,9 @@ pub fn upload_resolved_with_secrets(
             let Some(inst) = routes.instance_by_id(id) else {
                 return UploadResult::error(fill(s::DestinationInstance_Removed, &[name, id]));
             };
+            if let Some(provider_id) = crate::extensions::strip_ext_prefix(uploader) {
+                return crate::extensions::upload_to_extension(job, inst, secrets, provider_id, data, file_name);
+            }
             let (instance_cfg, custom_idx) = match crate::instance_secrets::try_apply_instance_to_config_with_secrets(config, inst, secrets) {
                 Ok(applied) => applied,
                 // The pre-flight read the credentials a moment ago; if they cannot be read now, send nothing.

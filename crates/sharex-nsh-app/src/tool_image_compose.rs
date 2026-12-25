@@ -4,12 +4,14 @@
 //! - Image Comparer (`image_comparer_window.rs`)
 //! - Icon Converter (`icon_converter_window.rs`)
 
+#[allow(unused_imports)]
+use crate::file_dialog_compat::{OpenDialog, SaveDialog, pick_paths, pick_save_path};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use image::RgbaImage;
 use nsh_core::{
-    file_dialog::{FileFilter, OpenDialog},
+    file_dialog::FileFilter,
     geometry::{bounds, point, px, size},
     prelude::*,
 };

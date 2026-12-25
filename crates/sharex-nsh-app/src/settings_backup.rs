@@ -1,9 +1,11 @@
 //! Application settings Export/Import/Reset card (`app_settings/backup.rs` + `settings_transfer.rs`) (#2009).
 
+#[allow(unused_imports)]
+use crate::file_dialog_compat::{OpenDialog, SaveDialog, pick_paths, pick_save_path};
 use std::path::{Path, PathBuf};
 
 use nsh_core::{
-    file_dialog::{FileFilter, OpenDialog, SaveDialog},
+    file_dialog::FileFilter,
     prelude::*,
 };
 use sharex_core::settings::{

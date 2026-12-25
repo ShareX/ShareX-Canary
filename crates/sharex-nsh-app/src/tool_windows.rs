@@ -5,6 +5,8 @@
 //! `sharex-background-remover`, `sharex-image-effects`, `sharex-imaging`, `sharex-record`,
 //! `sharex-uploaders`).
 
+#[allow(unused_imports)]
+use crate::file_dialog_compat::{OpenDialog, SaveDialog, pick_paths, pick_save_path};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -13,7 +15,7 @@ use nsh_base::{button, input, switch};
 use nsh_core::{
     desktop::{WindowAttributes, WindowPosition},
     element::{AnyElement, ImageSrc, desktop::window as app_window},
-    file_dialog::{FileFilter, OpenDialog, SaveDialog},
+    file_dialog::FileFilter,
     geometry::{bounds, point, px, size},
     prelude::*,
 };

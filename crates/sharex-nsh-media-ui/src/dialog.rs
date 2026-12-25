@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use nsh_core::element::View;
-use nsh_core::file_dialog::{FileFilter, OpenDialog, SaveDialog};
+use nsh_core::file_dialog::{FileDialog as NshFileDialog, FileFilter};
 use nsh_core::geometry::px;
 use nsh_core::prelude::*;
 use sharex_icons::app as i;
@@ -93,8 +93,8 @@ pub fn question<E: Editor, Then>(h: Handle<E>, naming: Naming, shown: Option<Dia
 
 /// A file dialog of the desktop.
 pub enum FileDialog {
-    Open(OpenDialog),
-    Save(SaveDialog),
+    Open { dialog: NshFileDialog, many: bool },
+    Save(NshFileDialog),
 }
 
 /// The files of `name` by their extensions.
@@ -105,13 +105,16 @@ pub fn filter(name: &str, extensions: &[&str]) -> FileFilter {
 impl FileDialog {
     /// Asks for a file, or for some when `many`.
     pub fn open(title: &str, files: FileFilter, folder: Option<PathBuf>, many: bool) -> Self {
-        let dialog = OpenDialog::files().title(title).multiple(many).filter(files);
-        Self::Open(folder.into_iter().fold(dialog, OpenDialog::directory))
+        let mut dialog = NshFileDialog::new().title(title).filter(files);
+        if let Some(dir) = folder {
+            dialog = dialog.directory(dir);
+        }
+        Self::Open { dialog, many }
     }
 
     /// Asks where to save.
     pub fn save(title: &str, files: FileFilter, folder: PathBuf, name: String) -> Self {
-        let dialog = SaveDialog::new().title(title).file_name(name).filter(files);
+        let dialog = NshFileDialog::new().title(title).file_name(name).filter(files);
         Self::Save(if folder.as_os_str().is_empty() { dialog } else { dialog.directory(folder) })
     }
 
@@ -120,8 +123,9 @@ impl FileDialog {
         let closes = h.edit(|e| e.closes());
         let ask_user = async move {
             let chosen = match self {
-                Self::Open(dialog) => pick_paths(dialog).await.map(Option::unwrap_or_default),
-                Self::Save(dialog) => pick_save_path(dialog).await.map(|path| path.into_iter().collect()),
+                Self::Open { dialog, many: true } => dialog.open_files().await,
+                Self::Open { dialog, many: false } => dialog.open_file().await.map(|p| p.into_iter().collect()),
+                Self::Save(dialog) => dialog.save_file().await.map(|path| path.into_iter().collect()),
             };
             h.run(|e| {
                 // Unless the window was closed meanwhile.

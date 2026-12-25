@@ -117,6 +117,35 @@ pub(crate) fn catalog_items() -> Vec<CatalogItem> {
         }
     }
 
+    for ext in sharex_uploaders::extensions::list_providers() {
+        let id = sharex_uploaders::extensions::ext_uploader_id(&ext.id);
+        if seen_ids.iter().any(|existing| existing.eq_ignore_ascii_case(&id)) {
+            continue;
+        }
+        seen_ids.push(id.clone());
+        let category = if ext.categories.contains(&sharex_uploaders::extensions::ExtensionCategory::File)
+            || ext.categories.is_empty()
+        {
+            CatalogCategory::File
+        } else if ext.categories.contains(&sharex_uploaders::extensions::ExtensionCategory::Image) {
+            CatalogCategory::Image
+        } else if ext.categories.contains(&sharex_uploaders::extensions::ExtensionCategory::Text) {
+            CatalogCategory::Text
+        } else {
+            CatalogCategory::UrlShortener
+        };
+        let category_label = category.label().to_string();
+        let title = ext.name.clone();
+        let search_key = format!("{} {} {} extension", title, ext.id, category_label).to_ascii_lowercase();
+        items.push(CatalogItem {
+            kind: CatalogItemKind::Uploader { id },
+            title,
+            category,
+            category_label,
+            search_key,
+        });
+    }
+
     let custom_title = tr(m::DestinationRoutesWindow_CustomUploaderAll).to_string();
     let custom_cat = tr(m::DestinationCatalog_CategoryCustom).to_string();
     items.push(CatalogItem {

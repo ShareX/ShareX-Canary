@@ -1,6 +1,8 @@
 //! Upload confirmation dialogs, upload dialogs (Shorten URL, Upload URL, Text, Clipboard,
 //! Folder upload, InputBox, OutputBox), and Drag-and-drop upload floating target (#2009).
 
+#[allow(unused_imports)]
+use crate::file_dialog_compat::{OpenDialog, SaveDialog, pick_paths, pick_save_path};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
@@ -14,7 +16,7 @@ use nsh_core::{
         desktop::{MenuItem, popup_menu_at, window as app_window},
         scroll,
     },
-    file_dialog::OpenDialog,
+    
     geometry::{px, size},
     prelude::*,
 };

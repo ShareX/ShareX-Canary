@@ -3,8 +3,7 @@
 
 use chrono::Local;
 use nsh_base::input;
-use nsh_core::element::{dynamic, pick_paths, when};
-use nsh_core::file_dialog::OpenDialog;
+use nsh_core::element::{dynamic, when};
 use nsh_core::geometry::px;
 use nsh_core::prelude::*;
 use sharex_core::files::file_name;
@@ -390,12 +389,11 @@ pub fn history_modal_overlay(
                                                 ActionVariant::Secondary,
                                                 move || {
                                                     if !crate::is_headless() {
-                                                        let picked = pick_paths(
-                                                            OpenDialog::folders().title(browse_title),
-                                                        );
+                                                        let picked = file_dialog()
+                                                            .title(browse_title)
+                                                            .open_folder();
                                                         spawn(async move {
-                                                            if let Ok(Some(paths)) = picked.await
-                                                                && let Some(p) = paths.into_iter().next()
+                                                            if let Ok(Some(p)) = picked.await
                                                             {
                                                                 modal.update(|m| {
                                                                     if let Some(HistoryModal::Import { folder, .. }) = m {

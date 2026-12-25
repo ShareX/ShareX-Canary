@@ -4,11 +4,13 @@
 //! - Image Thumbnailer (`image_thumbnailer_window.rs`)
 //! - Image Watermark (`image_watermark_window.rs`)
 
+#[allow(unused_imports)]
+use crate::file_dialog_compat::{OpenDialog, SaveDialog, pick_paths, pick_save_path};
 use std::path::{Path, PathBuf};
 
 use image::Rgba;
 use nsh_core::{
-    file_dialog::OpenDialog,
+    
     geometry::{bounds, point, px, size},
     prelude::*,
 };

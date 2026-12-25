@@ -5,8 +5,10 @@
 //! changes that document and saves the one path into the config on disk, so the fields the store owns (after
 //! capture, after upload, destinations) are never overwritten.
 
+#[allow(unused_imports)]
+use crate::file_dialog_compat::{OpenDialog, SaveDialog, pick_paths, pick_save_path};
 use nsh_base::{button, input};
-use nsh_core::{file_dialog::OpenDialog, geometry::px, prelude::*};
+use nsh_core::{ geometry::px, prelude::*};
 use serde_json::Value;
 use sharex_core::{HotkeyType, SupportedLanguage, settings::ApplicationConfig, text::enum_description};
 use sharex_icons::app as i;

@@ -1,6 +1,8 @@
 //! Quick task menu & editor, Actions toolbar & editor, Pin to screen & options,
 //! Print options dialog, Migration report, and Icon pack prompt (#2009).
 
+#[allow(unused_imports)]
+use crate::file_dialog_compat::{OpenDialog, SaveDialog, pick_paths, pick_save_path};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -13,7 +15,7 @@ use nsh_core::{
         desktop::{MenuItem, popup_menu, popup_menu_at, window as app_window},
         image as nsh_image, scroll,
     },
-    file_dialog::OpenDialog,
+    
     geometry::{px, size},
     prelude::*,
 };

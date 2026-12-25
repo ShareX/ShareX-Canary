@@ -48,9 +48,9 @@ use nsh_core::{
         FileDropEvent, ImageSrc, KeyEvent, MouseButton, MouseEvent, PinchEvent, PressEvent,
         WheelEvent, canvas,
         desktop::{MenuItem, popup_menu, window as app_window},
-        gpu_view, pick_paths, pick_save_path, pixel_ratio, set_timeout,
+        gpu_view, pixel_ratio, set_timeout,
     },
-    file_dialog::{FileFilter, OpenDialog, SaveDialog},
+    file_dialog::FileFilter,
     geometry::{Bounds, Points, point, px, size},
     prelude::*,
 };
@@ -1846,11 +1846,11 @@ pub fn editor_window(
             on_save(flatten_snapshot(snap));
             return;
         }
-        let mut dlg = SaveDialog::new().file_name("image.png");
+        let mut dlg = file_dialog().file_name("image.png");
         for f in image_filters() {
             dlg = dlg.filter(f);
         }
-        let picked = pick_save_path(dlg);
+        let picked = dlg.save_file();
         export_in_flight.set(true);
         spawn(async move {
             let Ok(Some(dest)) = picked.await else {
@@ -1897,14 +1897,13 @@ pub fn editor_window(
         if is_headless() {
             return;
         }
-        let mut dlg = OpenDialog::files().title(tr(s::EditorView_OpenImage));
+        let mut dlg = file_dialog().title(tr(s::EditorView_OpenImage));
         for f in image_filters() {
             dlg = dlg.filter(f);
         }
-        let picked = pick_paths(dlg);
+        let picked = dlg.open_file();
         spawn(async move {
-            if let Ok(Some(paths)) = picked.await
-                && let Some(p) = paths.into_iter().next()
+            if let Ok(Some(p)) = picked.await
             {
                 let p_bg = p.clone();
                 let res = run_blocking(move || {
@@ -2063,14 +2062,13 @@ pub fn editor_window(
         if is_headless() {
             return;
         }
-        let mut dlg = OpenDialog::files().title(tr(s::EditorView_SelectImage));
+        let mut dlg = file_dialog().title(tr(s::EditorView_SelectImage));
         for f in image_filters() {
             dlg = dlg.filter(f);
         }
-        let picked = pick_paths(dlg);
+        let picked = dlg.open_file();
         spawn(async move {
-            if let Ok(Some(paths)) = picked.await
-                && let Some(p) = paths.into_iter().next()
+            if let Ok(Some(p)) = picked.await
             {
                 let p_bg = p.clone();
                 if let Ok(img) = run_blocking(move || sharex_imaging::load_image(&p_bg)).await {
