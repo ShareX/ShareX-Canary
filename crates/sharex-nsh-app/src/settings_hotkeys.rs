@@ -7,7 +7,7 @@
 #[path = "sys/hotkeys_protocol.rs"]
 mod hotkeys_protocol;
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use nsh_base::{button, input};
 use nsh_core::{
@@ -23,7 +23,10 @@ use sharex_nsh_ui::{ActionVariant, Rgba8Ext, action_button, card, check_item, ch
 use sharex_session::{Compositor, SessionProfile, SessionType};
 
 use crate::{
-    desktop_integration::hotkey_info_to_nsh_keystroke,
+    desktop_integration::{
+        HotkeyFailureReason, format_failed_status, format_failure_reason,
+        hotkey_info_to_nsh_keystroke,
+    },
     settings_task::{Target, task_page},
     store::AppStore,
     store_settings::{load_app_config, update_app_config},
@@ -31,7 +34,7 @@ use crate::{
 
 /// Width of the hotkey column; the task column takes the rest.
 const KEY_COL: f32 = 200.0;
-const STATUS_COL: f32 = 150.0;
+const STATUS_COL: f32 = 220.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum HotkeyStatus {
@@ -79,6 +82,46 @@ fn row_status(
         }
     }
     HotkeyStatus::Registered
+}
+
+/// Returns the localized registration failure reason for row `index`, if it is in the failed state.
+fn row_failure_reason(
+    hotkeys: &[HotkeySettings],
+    index: usize,
+    disable_hotkeys: bool,
+    failed_hotkeys: &[usize],
+    failed_reasons: &BTreeMap<usize, String>,
+) -> Option<String> {
+    if row_status(hotkeys, index, disable_hotkeys, failed_hotkeys) != HotkeyStatus::Failed {
+        return None;
+    }
+    let hk = hotkeys.get(index)?;
+    let Some(keystroke) = hotkey_info_to_nsh_keystroke(&hk.hotkey_info) else {
+        return Some(format_failure_reason(&HotkeyFailureReason::UnsupportedKey));
+    };
+    let mut seen = HashSet::new();
+    for (idx, item) in hotkeys.iter().enumerate() {
+        if item.task_settings.job == HotkeyType::None || !item.hotkey_info.is_valid() {
+            continue;
+        }
+        if disable_hotkeys && item.task_settings.job != HotkeyType::DisableHotkeys {
+            continue;
+        }
+        if let Some(k) = hotkey_info_to_nsh_keystroke(&item.hotkey_info) {
+            if idx == index {
+                if seen.contains(&keystroke) {
+                    return Some(format_failure_reason(&HotkeyFailureReason::AlreadyInUse));
+                }
+                break;
+            }
+            seen.insert(k);
+        }
+    }
+    failed_reasons
+        .get(&index)
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
 }
 
 fn compositor_label(compositor: &Compositor) -> &str {
@@ -605,6 +648,16 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
                     .with(|failed| row_status(v, i, disabled.get(), failed))
             })
         });
+        let failure_text = computed(move || {
+            store.hotkeys.with(|v| {
+                store.failed_hotkeys.with(|failed| {
+                    store.failed_hotkey_reasons.with(|reasons| {
+                        let reason = row_failure_reason(v, i, disabled.get(), failed, reasons);
+                        format_failed_status(reason.as_deref())
+                    })
+                })
+            })
+        });
         let key_name = move || {
             if capturing.get() == Some(i) {
                 return tr(m::HotkeySettingsWindow_PressAHotkey).to_owned();
@@ -796,9 +849,19 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
                             .flex_row()
                             .items_center()
                             .gap_1()
+                            .min_w_0()
+                            .accessible(true)
+                            .label(move || SharedString::from(failure_text.get()))
+                            .tooltip(sharex_nsh_ui::styled_tooltip(t, move || {
+                                SharedString::from(failure_text.get())
+                            }))
                             .text_color(move || t.palette().task_cancel_border.to_hsla())
                             .child(icon(i::CIRCLE_X, 15.0))
-                            .child(text(tr(m::HotkeySettingsWindow_RegistrationFailed)).text_size(px(12.0)).text_color(move || t.text_secondary()))
+                            .child(
+                                text(move || failure_text.get())
+                                    .text_size(px(12.0))
+                                    .text_color(move || t.text_secondary()),
+                            )
                     }))
                     .child(when(move || status.get() == HotkeyStatus::NotConfigured, move || {
                         view()
@@ -1088,5 +1151,41 @@ mod tests {
             capture_key_event(false, true, "PrintScreen", "PrintScreen", none),
             CaptureAction::Ignore
         );
+    }
+
+    #[test]
+    fn row_failure_reason_reports_unsupported_duplicate_and_os_errors() {
+        use super::row_failure_reason;
+        use std::collections::BTreeMap;
+        use sharex_core::{HotkeyInfo, HotkeyType, InputKey, settings::HotkeySettings};
+
+        let mut first = HotkeySettings::default();
+        first.task_settings.job = HotkeyType::RectangleRegion;
+        first.hotkey_info = HotkeyInfo::new(InputKey::new(44, false, false, false));
+
+        let mut dup = first.clone();
+        dup.task_settings.job = HotkeyType::PrintScreen;
+
+        let mut unsupported = HotkeySettings::default();
+        unsupported.task_settings.job = HotkeyType::ActiveWindow;
+        unsupported.hotkey_info = HotkeyInfo::new(InputKey::new(250, false, false, false));
+
+        let list = vec![first, dup, unsupported];
+        let mut reasons = BTreeMap::new();
+        reasons.insert(0, "Already in use by another application or hotkey".to_owned());
+
+        assert_eq!(
+            row_failure_reason(&list, 0, false, &[0], &reasons).as_deref(),
+            Some("Already in use by another application or hotkey")
+        );
+        assert_eq!(
+            row_failure_reason(&list, 1, false, &[], &BTreeMap::new()).as_deref(),
+            Some("Already in use by another application or hotkey")
+        );
+        assert_eq!(
+            row_failure_reason(&list, 2, false, &[], &BTreeMap::new()).as_deref(),
+            Some("Key is not supported on this platform")
+        );
+        assert_eq!(row_failure_reason(&list, 0, false, &[], &BTreeMap::new()), None);
     }
 }

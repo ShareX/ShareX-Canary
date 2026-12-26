@@ -5,7 +5,8 @@ use nsh_core::{
     element::{
         ImageSrc,
         desktop::{
-            MenuItem, register_global_shortcut, set_tray, tray, unregister_all_global_shortcuts,
+            MenuItem, register_global_shortcut_result, set_tray, tray,
+            unregister_all_global_shortcuts,
         },
     },
     prelude::*,
@@ -15,7 +16,8 @@ use sharex_core::{
     settings::HotkeySettings,
     text::{after_capture_task_description, after_upload_task_description},
 };
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use sharex_l10n::{main as m, tr};
@@ -93,9 +95,11 @@ pub(crate) fn install(store: AppStore) {
             });
 
             effect(move || {
+                let generation = REGISTRATION_GEN.fetch_add(1, Ordering::Relaxed) + 1;
                 unregister_all_global_shortcuts();
                 store.registered_hotkeys.set(Vec::new());
                 store.failed_hotkeys.set(Vec::new());
+                store.failed_hotkey_reasons.set(BTreeMap::new());
                 if store.hotkeys_suspended.get() && store.main_window_open.get() {
                     return;
                 }
@@ -105,7 +109,7 @@ pub(crate) fn install(store: AppStore) {
                 for (index, keystroke, hk) in collect_global_shortcuts(&hotkeys, disabled) {
                     let task = hk.task_settings.clone();
                     let job = hk.task_settings.job;
-                    let answer = register_global_shortcut(&keystroke, move || {
+                    let answer = register_global_shortcut_result(&keystroke, move || {
                         store.run_hotkey_job_with_settings(job, Some(task.clone()));
                     });
                     pending.push((index, keystroke, answer));
@@ -113,27 +117,43 @@ pub(crate) fn install(store: AppStore) {
                 let all = hotkeys.clone();
                 spawn(async move {
                     let mut failed = Vec::new();
+                    let mut reasons = BTreeMap::new();
                     for (index, keystroke, answer) in pending {
-                        if answer.await {
-                            store.registered_hotkeys.update(|v| {
-                                if !v.contains(&index) {
-                                    v.push(index);
-                                }
-                            });
-                        } else {
-                            log::warn!("global shortcut #{} failed to register: {keystroke}", index + 1);
-                            store.failed_hotkeys.update(|v| {
-                                if !v.contains(&index) {
-                                    v.push(index);
-                                }
-                            });
-                            failed.push(index);
+                        let outcome = answer.await;
+                        if REGISTRATION_GEN.load(Ordering::Relaxed) != generation {
+                            return;
+                        }
+                        match outcome {
+                            Ok(()) => {
+                                store.registered_hotkeys.update(|v| {
+                                    if !v.contains(&index) {
+                                        v.push(index);
+                                    }
+                                });
+                            }
+                            Err(err) => {
+                                let reason = format_failure_reason(&classify_registration_error(&err));
+                                log::warn!(
+                                    "global shortcut #{} failed to register ({keystroke}): {reason}",
+                                    index + 1
+                                );
+                                store.failed_hotkeys.update(|v| {
+                                    if !v.contains(&index) {
+                                        v.push(index);
+                                    }
+                                });
+                                store.failed_hotkey_reasons.update(|m| {
+                                    m.insert(index, reason.clone());
+                                });
+                                reasons.insert(index, reason);
+                                failed.push(index);
+                            }
                         }
                     }
                     // Once after the first registration and after a backup restore, not after every edit. In
                     // the status bar: another application holding a key is no reason for a window at start-up.
                     if WARN_ON_NEXT_REGISTRATION.swap(false, Ordering::Relaxed) && !failed.is_empty() {
-                        let lines = failed_hotkey_lines(&all, &failed);
+                        let lines = failed_hotkey_lines(&all, &failed, &reasons);
                         let message = failed_hotkeys_text(&lines);
                         log::warn!("{}", message.replace('\n', " "));
                         store.status_line.set(message);
@@ -152,18 +172,106 @@ pub(crate) fn install(store: AppStore) {
 /// Whether the next registration reports the hotkeys the system refused. True at start-up.
 static WARN_ON_NEXT_REGISTRATION: AtomicBool = AtomicBool::new(true);
 
+/// Monotonic generation counter so cancelled registrations from an earlier effect run cannot
+/// overwrite newer registration status or emit spurious failure warnings.
+static REGISTRATION_GEN: AtomicU64 = AtomicU64::new(0);
+
+/// Why a global hotkey failed to register with the operating system.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum HotkeyFailureReason {
+    /// Already registered by another application or by an earlier configured hotkey.
+    AlreadyInUse,
+    /// Key code cannot be mapped or is unsupported for global registration on this platform.
+    UnsupportedKey,
+    /// System permission is required to listen for or bind global shortcuts.
+    PermissionRequired,
+    /// Any other error detail returned by the platform registration API.
+    SystemError(String),
+}
+
+/// Classifies an error string returned by NSH's `register_global_shortcut_result`.
+pub(crate) fn classify_registration_error(error: &str) -> HotkeyFailureReason {
+    let trimmed = error.trim();
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.contains("already registered")
+        || lower.contains("already in use")
+        || lower.contains("0x80070581")
+        || lower.contains("error_hotkey_already_registered")
+        || lower.contains("1409")
+    {
+        HotkeyFailureReason::AlreadyInUse
+    } else if lower.contains("no key for")
+        || lower.contains("not supported")
+        || lower.contains("unsupported")
+        || lower.contains("unknown key")
+        || lower.contains("cannot map")
+    {
+        HotkeyFailureReason::UnsupportedKey
+    } else if lower.contains("permission")
+        || lower.contains("accessibility")
+        || lower.contains("access denied")
+    {
+        HotkeyFailureReason::PermissionRequired
+    } else {
+        HotkeyFailureReason::SystemError(trimmed.to_owned())
+    }
+}
+
+/// Formats a [`HotkeyFailureReason`] as a localized human-readable message.
+pub(crate) fn format_failure_reason(reason: &HotkeyFailureReason) -> String {
+    match reason {
+        HotkeyFailureReason::AlreadyInUse => {
+            tr(m::HotkeySettingsWindow_FailureReason_AlreadyInUse).to_owned()
+        }
+        HotkeyFailureReason::UnsupportedKey => {
+            tr(m::HotkeySettingsWindow_FailureReason_UnsupportedKey).to_owned()
+        }
+        HotkeyFailureReason::PermissionRequired => {
+            tr(m::HotkeySettingsWindow_FailureReason_PermissionRequired).to_owned()
+        }
+        HotkeyFailureReason::SystemError(detail) => {
+            let detail = detail.trim();
+            if detail.is_empty() {
+                tr(m::HotkeySettingsWindow_FailureReason_SystemError).to_owned()
+            } else {
+                detail.to_owned()
+            }
+        }
+    }
+}
+
+/// Formats a row's failed registration status text, appending `reason` when available.
+pub(crate) fn format_failed_status(reason: Option<&str>) -> String {
+    match reason.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(reason) => {
+            tr(m::HotkeySettingsWindow_RegistrationFailedWithReason).replace("{0}", reason)
+        }
+        None => tr(m::HotkeySettingsWindow_RegistrationFailed).to_owned(),
+    }
+}
+
 /// Asks for the failed-hotkeys warning after the next registration (a restored backup, GPUI
 /// `app_settings/backup.rs`).
 pub(crate) fn warn_on_next_registration() {
     WARN_ON_NEXT_REGISTRATION.store(true, Ordering::Relaxed);
 }
 
-/// One `[keys] task` line per failed hotkey.
-pub(crate) fn failed_hotkey_lines(hotkeys: &[HotkeySettings], failed: &[usize]) -> Vec<String> {
+/// One `[keys] task` line per failed hotkey, appending the localized failure reason when known.
+pub(crate) fn failed_hotkey_lines(
+    hotkeys: &[HotkeySettings],
+    failed: &[usize],
+    reasons: &BTreeMap<usize, String>,
+) -> Vec<String> {
     failed
         .iter()
-        .filter_map(|&i| hotkeys.get(i))
-        .map(|h| format!("[{}] {}", h.hotkey_info.display(), h.task_settings.display_name()))
+        .filter_map(|&i| {
+            let h = hotkeys.get(i)?;
+            let base = format!("[{}] {}", h.hotkey_info.display(), h.task_settings.display_name());
+            match reasons.get(&i).map(|s| s.trim()).filter(|s| !s.is_empty()) {
+                Some(reason) => Some(format!("{base}: {reason}")),
+                None => Some(base),
+            }
+        })
         .collect()
 }
 
@@ -805,16 +913,86 @@ mod tests {
     }
 
     #[test]
-    fn failed_hotkey_lines_show_keys_and_task_and_skip_unknown_indexes() {
+    fn failed_hotkey_lines_show_keys_task_and_reason_and_skip_unknown_indexes() {
         let list = default_hotkeys();
-        let lines = failed_hotkey_lines(&list, &[0, 9999]);
+        let mut reasons = BTreeMap::new();
+        reasons.insert(
+            0,
+            format_failure_reason(&HotkeyFailureReason::AlreadyInUse),
+        );
+        let lines = failed_hotkey_lines(&list, &[0, 9999], &reasons);
         assert_eq!(lines.len(), 1, "{lines:?}");
         let first = &list[0];
         assert_eq!(
             lines[0],
+            format!(
+                "[{}] {}: {}",
+                first.hotkey_info.display(),
+                first.task_settings.display_name(),
+                "Already in use by another application or hotkey"
+            )
+        );
+        let plain = failed_hotkey_lines(&list, &[0], &BTreeMap::new());
+        assert_eq!(
+            plain[0],
             format!("[{}] {}", first.hotkey_info.display(), first.task_settings.display_name())
         );
-        assert!(lines[0].starts_with('['));
+    }
+
+    #[test]
+    fn registration_errors_classify_and_format_cleanly() {
+        assert_eq!(
+            classify_registration_error("hotkey is already registered by another application"),
+            HotkeyFailureReason::AlreadyInUse
+        );
+        assert_eq!(
+            classify_registration_error("Windows error 0x80070581"),
+            HotkeyFailureReason::AlreadyInUse
+        );
+        assert_eq!(
+            classify_registration_error("Windows has no key for Pause"),
+            HotkeyFailureReason::UnsupportedKey
+        );
+        assert_eq!(
+            classify_registration_error("global shortcuts are not supported on this platform"),
+            HotkeyFailureReason::UnsupportedKey
+        );
+        assert_eq!(
+            classify_registration_error("system permission denied"),
+            HotkeyFailureReason::PermissionRequired
+        );
+        assert_eq!(
+            classify_registration_error("portal refused request"),
+            HotkeyFailureReason::SystemError("portal refused request".into())
+        );
+
+        assert_eq!(
+            format_failure_reason(&HotkeyFailureReason::AlreadyInUse),
+            "Already in use by another application or hotkey"
+        );
+        assert_eq!(
+            format_failure_reason(&HotkeyFailureReason::UnsupportedKey),
+            "Key is not supported on this platform"
+        );
+        assert_eq!(
+            format_failure_reason(&HotkeyFailureReason::PermissionRequired),
+            "System permission required"
+        );
+        assert_eq!(
+            format_failure_reason(&HotkeyFailureReason::SystemError("   ".into())),
+            "System error"
+        );
+        assert_eq!(
+            format_failure_reason(&HotkeyFailureReason::SystemError("portal closed".into())),
+            "portal closed"
+        );
+
+        assert_eq!(format_failed_status(None), "Registration failed");
+        assert_eq!(format_failed_status(Some("  ")), "Registration failed");
+        assert_eq!(
+            format_failed_status(Some("Already in use by another application or hotkey")),
+            "Registration failed: Already in use by another application or hotkey"
+        );
     }
 
     #[test]
