@@ -96,6 +96,9 @@ pub(crate) fn install(store: AppStore) {
                 unregister_all_global_shortcuts();
                 store.registered_hotkeys.set(Vec::new());
                 store.failed_hotkeys.set(Vec::new());
+                if store.hotkeys_suspended.get() && store.main_window_open.get() {
+                    return;
+                }
                 let hotkeys = store.hotkeys.get();
                 let disabled = store.disable_hotkeys.get();
                 let mut pending = Vec::new();

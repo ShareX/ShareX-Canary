@@ -10,7 +10,12 @@ mod hotkeys_protocol;
 use std::collections::HashSet;
 
 use nsh_base::{button, input};
-use nsh_core::{element::{Position, desktop::window as app_window}, geometry::{px, size}, prelude::*};
+use nsh_core::{
+    element::{Position, batch, cleanup, desktop::window as app_window},
+    geometry::{px, size},
+    keymap::Modifiers,
+    prelude::*,
+};
 use sharex_core::{HotkeyCategory, HotkeyInfo, HotkeyType, InputKey, settings::HotkeySettings, text::hotkey_type_description};
 use sharex_icons::app as i;
 use sharex_l10n::{helpers as h, main as m, tr};
@@ -312,12 +317,60 @@ fn by_key(key: &str) -> i32 {
     function_key(key).or_else(|| named_key(key)).unwrap_or(0)
 }
 
+/// Whether a key release should finish hotkey capture on backends that may omit key-down
+/// (for example Windows `VK_SNAPSHOT` / Print Screen, `Pause`, and `Scroll Lock`).
+fn captures_on_key_up(vk: i32) -> bool {
+    matches!(vk, 19 | 44 | 145)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum CaptureAction {
+    Ignore,
+    Cancel,
+    Update(HotkeyInfo),
+    Commit(HotkeyInfo),
+}
+
 /// The hotkey a key event makes while a hotkey is captured: modifiers held, plus the key if it has a code.
-fn hotkey_of(e: &KeyEvent) -> HotkeyInfo {
-    let vk = virtual_key(&e.code, &e.key);
+fn hotkey_of_parts(code: &str, key: &str, modifiers: Modifiers) -> HotkeyInfo {
+    let vk = virtual_key(code, key);
     HotkeyInfo {
-        hotkey: InputKey::new(vk, e.modifiers.ctrl, e.modifiers.shift, e.modifiers.alt),
-        win: e.modifiers.cmd,
+        hotkey: InputKey::new(vk, modifiers.ctrl, modifiers.shift, modifiers.alt),
+        win: modifiers.cmd,
+    }
+}
+
+/// Decides how a key-down or key-up event affects active hotkey recording without double-capturing
+/// keys already committed on key-down.
+fn capture_key_event(
+    is_down: bool,
+    repeat: bool,
+    code: &str,
+    key: &str,
+    modifiers: Modifiers,
+) -> CaptureAction {
+    if repeat {
+        return CaptureAction::Ignore;
+    }
+    if is_down {
+        if key == "Escape" || code == "Escape" {
+            return CaptureAction::Cancel;
+        }
+        let info = hotkey_of_parts(code, key, modifiers);
+        if info.is_valid() {
+            CaptureAction::Commit(info)
+        } else {
+            CaptureAction::Update(info)
+        }
+    } else {
+        let vk = virtual_key(code, key);
+        if captures_on_key_up(vk) {
+            let info = hotkey_of_parts(code, key, modifiers);
+            if info.is_valid() {
+                return CaptureAction::Commit(info);
+            }
+        }
+        CaptureAction::Ignore
     }
 }
 
@@ -326,6 +379,20 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
     let t = store.theme;
     let selected = signal(None::<usize>);
     let capturing = signal(None::<usize>);
+    let stop_capture = move || {
+        batch(|| {
+            capturing.set(None);
+            store.hotkeys_suspended.set(false);
+        });
+    };
+    let start_capture = move |row: usize| {
+        batch(|| {
+            store.set_hotkey_key(row, None);
+            capturing.set(Some(row));
+            store.hotkeys_suspended.set(true);
+        });
+    };
+    cleanup(move || store.hotkeys_suspended.set(false));
     let job_menu = signal(None::<usize>);
     let category = signal(HotkeyCategory::Upload);
     let confirm_reset = signal(false);
@@ -347,11 +414,11 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
         .items_center()
         .gap_2()
         .child(action_button(t, tr(m::HotkeySettingsWindow_Add), ActionVariant::Primary, move || {
-            capturing.set(None);
+            stop_capture();
             selected.set(Some(store.add_hotkey()));
         }))
         .child(action_button(t, tr(m::HotkeySettingsWindow_Remove), ActionVariant::Secondary, move || {
-            capturing.set(None);
+            stop_capture();
             job_menu.set(None);
             if let Some(s) = selected.get_untracked().filter(|_| has_selection()) {
                 selected.set(store.remove_hotkey(s));
@@ -361,20 +428,20 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
             view()
                 .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(m::HotkeySettingsWindow_EditTaskSettings)))
                 .child(action_button(t, tr(m::HotkeySettingsWindow_EditTask), ActionVariant::Secondary, move || {
-                    capturing.set(None);
+                    stop_capture();
                     if let Some(s) = selected.get_untracked().filter(|_| has_selection()) {
                         editing.set(Some(s));
                     }
                 })),
         )
         .child(action_button(t, tr(m::MainWindow_RunAction), ActionVariant::Secondary, move || {
-            capturing.set(None);
+            stop_capture();
             if let Some(s) = selected.get_untracked().filter(|_| has_selection()) {
                 store.run_workflow(s);
             }
         }))
         .child(action_button(t, tr(m::HotkeySettingsWindow_Duplicate), ActionVariant::Secondary, move || {
-            capturing.set(None);
+            stop_capture();
             if let Some(s) = selected.get_untracked().filter(|_| has_selection()) {
                 if let Some(next) = store.duplicate_hotkey(s) {
                     selected.set(Some(next));
@@ -382,7 +449,7 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
             }
         }))
         .child(action_button(t, tr(m::HotkeySettingsWindow_MoveUp), ActionVariant::Secondary, move || {
-            capturing.set(None);
+            stop_capture();
             if let Some(s) = selected.get_untracked().filter(|_| has_selection()) {
                 if let Some(next) = store.move_hotkey(s, -1) {
                     selected.set(Some(next));
@@ -390,7 +457,7 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
             }
         }))
         .child(action_button(t, tr(m::HotkeySettingsWindow_MoveDown), ActionVariant::Secondary, move || {
-            capturing.set(None);
+            stop_capture();
             if let Some(s) = selected.get_untracked().filter(|_| has_selection()) {
                 if let Some(next) = store.move_hotkey(s, 1) {
                     selected.set(Some(next));
@@ -400,13 +467,13 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
         .child(view().flex_1())
         .child(when(move || is_wayland, move || {
             action_button(t, tr(m::HotkeySettingsWindow_Snippet), ActionVariant::Secondary, move || {
-                capturing.set(None);
+                stop_capture();
                 snippet_copied.set(false);
                 show_snippet.set(!show_snippet.get_untracked());
             })
         }))
         .child(action_button(t, tr(m::HotkeySettingsWindow_ResetWithEllipsis), ActionVariant::Ghost, move || {
-            capturing.set(None);
+            stop_capture();
             confirm_reset.set(true);
         }));
 
@@ -516,6 +583,7 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
                     confirm_reset.set(false);
                 }))
                 .child(action_button(t, tr(m::HotkeySettingsWindow_Reset), ActionVariant::Primary, move || {
+                    stop_capture();
                     store.reset_hotkeys();
                     selected.set(None);
                     job_menu.set(None);
@@ -565,7 +633,7 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
             .child(
                 button()
                     .on_press(move || {
-                        capturing.set(None);
+                        stop_capture();
                         selected.set(Some(i));
                         job_menu.set(if job_menu.get_untracked() == Some(i) { None } else { Some(i) });
                     })
@@ -598,7 +666,7 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
             .child(
                 button()
                     .on_press(move || {
-                        capturing.set(None);
+                        stop_capture();
                         selected.set(Some(i));
                         store.run_workflow(i);
                     })
@@ -616,7 +684,7 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
             .child(
                 button()
                     .on_press(move || {
-                        capturing.set(None);
+                        stop_capture();
                         selected.set(Some(i));
                         editing.set(Some(i));
                     })
@@ -642,18 +710,42 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
                         }
                     })
                     .on_key_down(move |e: &KeyEvent| {
-                        if capturing.get_untracked() != Some(i) || e.repeat {
+                        if capturing.get_untracked() != Some(i) {
                             return;
                         }
-                        if e.key == "Escape" {
-                            store.set_hotkey_key(i, None);
-                            capturing.set(None);
+                        match capture_key_event(true, e.repeat, &e.code, &e.key, e.modifiers) {
+                            CaptureAction::Ignore => {}
+                            CaptureAction::Cancel => {
+                                batch(|| {
+                                    store.set_hotkey_key(i, None);
+                                    capturing.set(None);
+                                    store.hotkeys_suspended.set(false);
+                                });
+                            }
+                            CaptureAction::Update(info) => {
+                                store.set_hotkey_key(i, Some(info));
+                            }
+                            CaptureAction::Commit(info) => {
+                                batch(|| {
+                                    store.set_hotkey_key(i, Some(info));
+                                    capturing.set(None);
+                                    store.hotkeys_suspended.set(false);
+                                });
+                            }
+                        }
+                    })
+                    .on_key_up(move |e: &KeyEvent| {
+                        if capturing.get_untracked() != Some(i) {
                             return;
                         }
-                        let info = hotkey_of(e);
-                        store.set_hotkey_key(i, Some(info));
-                        if info.is_valid() {
-                            capturing.set(None);
+                        if let CaptureAction::Commit(info) =
+                            capture_key_event(false, e.repeat, &e.code, &e.key, e.modifiers)
+                        {
+                            batch(|| {
+                                store.set_hotkey_key(i, Some(info));
+                                capturing.set(None);
+                                store.hotkeys_suspended.set(false);
+                            });
                         }
                     })
                     .w(px(KEY_COL))
@@ -662,8 +754,7 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
                             .on_press(move || {
                                 selected.set(Some(i));
                                 job_menu.set(None);
-                                store.set_hotkey_key(i, None);
-                                capturing.set(Some(i));
+                                start_capture(i);
                                 key_button.focus();
                             })
                             .element_ref(&key_button)
@@ -919,5 +1010,83 @@ mod tests {
         assert!(hypr.contains("bind = , Print, exec, sharex-trigger -RectangleRegion"));
         let sway = build_compositor_snippet(&list[..1], &Compositor::Sway);
         assert!(sway.contains("bindsym Print exec sharex-trigger -RectangleRegion"));
+    }
+
+    #[test]
+    fn captures_print_screen_pause_and_scroll_lock_on_key_up_with_modifiers() {
+        use super::{CaptureAction, capture_key_event};
+        use nsh_core::keymap::Modifiers;
+        use sharex_core::{HotkeyInfo, InputKey};
+
+        let none = Modifiers::default();
+        let alt = Modifiers { alt: true, ..none };
+        let ctrl = Modifiers { ctrl: true, ..none };
+        let ctrl_alt = Modifiers { ctrl: true, alt: true, ..none };
+        let all = Modifiers { ctrl: true, alt: true, shift: true, cmd: true, ..none };
+
+        assert_eq!(
+            capture_key_event(false, false, "PrintScreen", "PrintScreen", none),
+            CaptureAction::Commit(HotkeyInfo::new(InputKey::new(44, false, false, false)))
+        );
+        assert_eq!(
+            capture_key_event(false, false, "PrintScreen", "PrintScreen", alt),
+            CaptureAction::Commit(HotkeyInfo::new(InputKey::new(44, false, false, true)))
+        );
+        assert_eq!(
+            capture_key_event(false, false, "PrintScreen", "PrintScreen", ctrl),
+            CaptureAction::Commit(HotkeyInfo::new(InputKey::new(44, true, false, false)))
+        );
+        assert_eq!(
+            capture_key_event(false, false, "PrintScreen", "PrintScreen", ctrl_alt),
+            CaptureAction::Commit(HotkeyInfo::new(InputKey::new(44, true, false, true)))
+        );
+        assert_eq!(
+            capture_key_event(false, false, "PrintScreen", "PrintScreen", all),
+            CaptureAction::Commit(HotkeyInfo {
+                hotkey: InputKey::new(44, true, true, true),
+                win: true,
+            })
+        );
+        assert_eq!(
+            capture_key_event(false, false, "Pause", "Pause", none),
+            CaptureAction::Commit(HotkeyInfo::new(InputKey::new(19, false, false, false)))
+        );
+        assert_eq!(
+            capture_key_event(false, false, "Pause", "Pause", ctrl),
+            CaptureAction::Commit(HotkeyInfo::new(InputKey::new(19, true, false, false)))
+        );
+        assert_eq!(
+            capture_key_event(false, false, "ScrollLock", "ScrollLock", none),
+            CaptureAction::Commit(HotkeyInfo::new(InputKey::new(145, false, false, false)))
+        );
+        // Key fallback when code is omitted.
+        assert_eq!(
+            capture_key_event(false, false, "", "PrintScreen", alt),
+            CaptureAction::Commit(HotkeyInfo::new(InputKey::new(44, false, false, true)))
+        );
+        // Regular keys commit on key-down and are ignored on key-up.
+        assert_eq!(
+            capture_key_event(true, false, "KeyA", "a", ctrl),
+            CaptureAction::Commit(HotkeyInfo::new(InputKey::new(65, true, false, false)))
+        );
+        assert_eq!(capture_key_event(false, false, "KeyA", "a", ctrl), CaptureAction::Ignore);
+        // Modifiers alone update on key-down and are ignored on key-up.
+        assert_eq!(
+            capture_key_event(true, false, "ControlLeft", "Control", ctrl),
+            CaptureAction::Update(HotkeyInfo::new(InputKey::new(0, true, false, false)))
+        );
+        assert_eq!(
+            capture_key_event(false, false, "ControlLeft", "Control", none),
+            CaptureAction::Ignore
+        );
+        // Escape cancels on key-down only.
+        assert_eq!(capture_key_event(true, false, "Escape", "Escape", none), CaptureAction::Cancel);
+        assert_eq!(capture_key_event(false, false, "Escape", "Escape", none), CaptureAction::Ignore);
+        // Repeats are ignored.
+        assert_eq!(capture_key_event(true, true, "KeyA", "a", none), CaptureAction::Ignore);
+        assert_eq!(
+            capture_key_event(false, true, "PrintScreen", "PrintScreen", none),
+            CaptureAction::Ignore
+        );
     }
 }

@@ -401,6 +401,8 @@ pub struct AppStore {
     pub image_effect_presets: Signal<Vec<String>>,
     pub hidden_tools: Signal<Vec<String>>,
     pub disable_hotkeys: Signal<bool>,
+    /// True while Hotkey settings is actively recording a new shortcut, suspending global hooks.
+    pub hotkeys_suspended: Signal<bool>,
     pub capture_submenu: Signal<Option<CaptureSubmenu>>,
     pub after_capture_presets_open: Signal<bool>,
     pub tools_editing: Signal<bool>,
@@ -603,6 +605,7 @@ impl AppStore {
             ),
             hidden_tools: signal(app_cfg.hidden_tools),
             disable_hotkeys: signal(app_cfg.disable_hotkeys),
+            hotkeys_suspended: signal(false),
             capture_submenu: signal(None),
             after_capture_presets_open: signal(false),
             tools_editing: signal(false),
