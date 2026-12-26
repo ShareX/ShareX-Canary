@@ -222,6 +222,7 @@ fn app_root(state: store::AppStore) -> impl IntoElement {
                 .open(move || state.main_window_open.get())
                 .on_open_change(move |change| {
                     if !change.open {
+                        state.hotkeys_suspended.set(false);
                         state.main_window_open.set(false);
                         state.set_main_window_ref(None);
                     }
