@@ -192,6 +192,7 @@ pub(crate) fn hotkey_info_to_nsh_keystroke(info: &HotkeyInfo) -> Option<String> 
         8 => "backspace".to_owned(),
         9 => "tab".to_owned(),
         13 => "enter".to_owned(),
+        19 => "pause".to_owned(),
         27 => "escape".to_owned(),
         32 => "space".to_owned(),
         33 => "pageup".to_owned(),
@@ -208,6 +209,7 @@ pub(crate) fn hotkey_info_to_nsh_keystroke(info: &HotkeyInfo) -> Option<String> 
         48..=57 => ((b'0' + (code - 48) as u8) as char).to_string(),
         65..=90 => ((b'a' + (code - 65) as u8) as char).to_string(),
         112..=135 => format!("f{}", code - 111),
+        145 => "scrolllock".to_owned(),
         186 => ";".to_owned(),
         187 => "plus".to_owned(),
         188 => ",".to_owned(),
@@ -711,6 +713,61 @@ mod tests {
             win: true,
         };
         assert_eq!(hotkey_info_to_nsh_keystroke(&mod_only), None);
+    }
+
+    #[test]
+    fn issue_2108_bindings_map_to_nsh_keystrokes() {
+        let cases = [
+            (InputKey::new(145, false, false, false), "scrolllock", "Scroll Lock"),
+            (InputKey::new(19, false, false, false), "pause", "Pause"),
+            (InputKey::new(InputKey::PRINT_SCREEN, false, false, false), "printscreen", "Print Screen"),
+            (InputKey::new(InputKey::PRINT_SCREEN, false, false, true), "alt+printscreen", "Alt + Print Screen"),
+            (InputKey::new(InputKey::PRINT_SCREEN, true, false, false), "ctrl+printscreen", "Ctrl + Print Screen"),
+            (
+                InputKey::new(InputKey::PRINT_SCREEN, true, false, true),
+                "ctrl+alt+printscreen",
+                "Ctrl + Alt + Print Screen",
+            ),
+            (InputKey::new(19, true, false, false), "ctrl+pause", "Ctrl + Pause"),
+        ];
+        for (input, expected, label) in cases {
+            let info = HotkeyInfo::new(input);
+            assert!(info.is_valid(), "{label} should be valid");
+            assert_eq!(hotkey_info_to_nsh_keystroke(&info).as_deref(), Some(expected), "{label}");
+        }
+    }
+
+    #[test]
+    fn csharp_19_0_2_hotkeys_config_entries_migrate_to_nsh_keystrokes() {
+        let json = r#"{
+            "Hotkeys": [
+                { "HotkeyInfo": { "Hotkey": "Scroll", "Win": false }, "TaskSettings": { "Job": "RectangleRegion" } },
+                { "HotkeyInfo": { "Hotkey": "Pause", "Win": false }, "TaskSettings": { "Job": "ActiveWindow" } },
+                { "HotkeyInfo": { "Hotkey": "PrintScreen", "Win": false }, "TaskSettings": { "Job": "PrintScreen" } },
+                { "HotkeyInfo": { "Hotkey": "PrintScreen, Alt", "Win": false }, "TaskSettings": { "Job": "ActiveWindow" } },
+                { "HotkeyInfo": { "Hotkey": "PrintScreen, Control", "Win": false }, "TaskSettings": { "Job": "RectangleRegion" } },
+                { "HotkeyInfo": { "Hotkey": "PrintScreen, Control, Alt", "Win": false }, "TaskSettings": { "Job": "ScreenRecorder" } }
+            ]
+        }"#;
+        let config: sharex_core::settings::HotkeysConfig =
+            serde_json::from_str(json).expect("deserialize HotkeysConfig");
+        let expected = [
+            (145, "scrolllock"),
+            (19, "pause"),
+            (44, "printscreen"),
+            (44, "alt+printscreen"),
+            (44, "ctrl+printscreen"),
+            (44, "ctrl+alt+printscreen"),
+        ];
+        assert_eq!(config.hotkeys.len(), expected.len());
+        for (entry, (key_code, expected_stroke)) in config.hotkeys.iter().zip(expected) {
+            assert_eq!(entry.hotkey_info.hotkey.key_code(), key_code);
+            assert!(entry.hotkey_info.is_valid());
+            assert_eq!(
+                hotkey_info_to_nsh_keystroke(&entry.hotkey_info).as_deref(),
+                Some(expected_stroke)
+            );
+        }
     }
 
     #[test]
