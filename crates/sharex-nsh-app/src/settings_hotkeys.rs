@@ -295,7 +295,7 @@ fn named_key(name: &str) -> Option<i32> {
         "Backspace" => 8,
         "Tab" => 9,
         "Enter" | "NumpadEnter" => 13,
-        "Pause" => 19,
+        "Pause" | "Cancel" => 19,
         "CapsLock" => 20,
         "Escape" => 27,
         "Space" | " " => 32,
@@ -531,6 +531,7 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
                 .text_color(move || t.text()),
         )
         .child(action_button(t, tr(m::HotkeySettingsWindow_EnableHotkeys), ActionVariant::Primary, move || {
+            stop_capture();
             update_app_config(|cfg| cfg.disable_hotkeys = false);
             disabled.set(false);
         }))
@@ -552,6 +553,7 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
                 view()
                     .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(m::HotkeySettingsWindow_CompositorHotkeySnippet)))
                     .child(action_button(t, tr(m::HotkeySettingsWindow_CompositorSnippet), ActionVariant::Secondary, move || {
+                        stop_capture();
                         snippet_copied.set(false);
                         show_snippet.set(true);
                     })),
@@ -1116,6 +1118,15 @@ mod tests {
         );
         assert_eq!(
             capture_key_event(false, false, "Pause", "Pause", ctrl),
+            CaptureAction::Commit(HotkeyInfo::new(InputKey::new(19, true, false, false)))
+        );
+        // On Windows, Ctrl+Pause arrives as VK_CANCEL (code "", key "Cancel").
+        assert_eq!(
+            capture_key_event(true, false, "", "Cancel", ctrl),
+            CaptureAction::Commit(HotkeyInfo::new(InputKey::new(19, true, false, false)))
+        );
+        assert_eq!(
+            capture_key_event(false, false, "", "Cancel", ctrl),
             CaptureAction::Commit(HotkeyInfo::new(InputKey::new(19, true, false, false)))
         );
         assert_eq!(

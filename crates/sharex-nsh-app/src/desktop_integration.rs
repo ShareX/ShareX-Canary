@@ -212,6 +212,8 @@ pub(crate) fn classify_registration_error(error: &str) -> HotkeyFailureReason {
         || lower.contains("access denied")
     {
         HotkeyFailureReason::PermissionRequired
+    } else if lower == "global shortcut registration failed" {
+        HotkeyFailureReason::SystemError(String::new())
     } else {
         HotkeyFailureReason::SystemError(trimmed.to_owned())
     }
@@ -964,6 +966,10 @@ mod tests {
         assert_eq!(
             classify_registration_error("portal refused request"),
             HotkeyFailureReason::SystemError("portal refused request".into())
+        );
+        assert_eq!(
+            classify_registration_error("global shortcut registration failed"),
+            HotkeyFailureReason::SystemError(String::new())
         );
 
         assert_eq!(
