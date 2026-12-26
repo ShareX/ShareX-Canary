@@ -1312,6 +1312,7 @@ main:
   TaskSettingsWindow_UseFixedDuration: "Rögzített időtartam használata"
   TaskSettingsWindow_UseJPEGIfImageSizeIsBiggerThanTheSpecifiedSize: "JPEG használata, ha a kép nagyobb a megadott méretnél"
   TaskSettingsWindow_UseNamePatternForFileUploads: "Névminta használata fájlfeltöltésekhez"
+  TaskSettingsWindow_UseOmaSnapForRegionCapture: "OmaSnap használata terület rögzítéséhez"
   TaskSettingsWindow_UseRandomImageEffect: "Véletlenszerű képeffektus használata"
   TaskSettingsWindow_UseSquareMagnifier: "Négyzetes nagyító használata"
   TaskSettingsWindow_UseStartDelay: "Indítási késleltetés használata"

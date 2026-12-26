@@ -1312,6 +1312,7 @@ main:
   TaskSettingsWindow_UseFixedDuration: "Sabit süre kullan"
   TaskSettingsWindow_UseJPEGIfImageSizeIsBiggerThanTheSpecifiedSize: "Görsel boyutu belirtilen boyuttan büyükse JPEG kullan"
   TaskSettingsWindow_UseNamePatternForFileUploads: "Dosya yüklemelerinde ad deseni kullan"
+  TaskSettingsWindow_UseOmaSnapForRegionCapture: "Bölge yakalama için OmaSnap kullan"
   TaskSettingsWindow_UseRandomImageEffect: "Rastgele görsel efekti kullan"
   TaskSettingsWindow_UseSquareMagnifier: "Kare büyüteç kullan"
   TaskSettingsWindow_UseStartDelay: "Başlangıç gecikmesini kullan"

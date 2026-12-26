@@ -2,7 +2,7 @@
 
 `ShareX-Canary` is our friendly bleeding-edge testbed for trying out new ShareX architecture and UX ideas, starting with Native Shell (NSH). It runs alongside `ShareX-GPUI` (on the `rust` branch), which is the GPUI release line where proven changes ship to users.
 
-**Last updated:** 2026-12-24
+**Last updated:** 2026-12-26
 
 ## At a Glance
 
@@ -69,6 +69,10 @@
   - *How it feels:* Each capture is confirmed in the corner with its actions one click away, and a hotkey that another app holds no longer interrupts startup.
 
 ### In Review (Open PRs)
+
+- **Opt-in OmaSnap Region Capture on Linux/Hyprland** (`crates/sharex-nsh-app/src/omasnap.rs`, `Task settings -> Capture -> Region capture -> Selection`):
+  - *What changed:* Adds an opt-in **Use OmaSnap for region capture** setting (`CaptureSettings.RegionCaptureOptions.UseOmaSnap`, default off) shown only on Linux Wayland/Hyprland systems when official upstream `omasnap` (`tobi/omasnap` / `omacom/omasnap`) is detected. Runs upstream `omasnap` with `--save smart` (or `--save --capture-region` when window detection is off), private temporary `OMASNAP_SCREENSHOT_DIR` and `OMASNAP_RECENT_DIR` folders, and `OMASNAP_NOTIFY` unset, with no fork flags required.
+  - *How it feels:* Captures stay in OmaSnap's native Hyprland overlay and flow straight into ShareX-Canary's normal after-capture tasks. Pressing Esc cancels cleanly without opening the built-in overlay, and if OmaSnap is unavailable or exits with an error, Canary falls back to its built-in region overlay.
 
 - **Native Wayland windows on KDE Plasma** (`crates/sharex-capture/src/sys/linux/wayland/kwin_windows.rs`):
   - *What changed:* KWin is asked for its windows over D-Bus, and the tray menu is rebuilt when the list changes.

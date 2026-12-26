@@ -851,6 +851,8 @@ impl Default for TaskSettingsCapture {
 pub struct RegionCaptureOptions {
     pub quick_capture: bool,
     pub multi_region_mode: bool,
+    #[serde(rename = "UseOmaSnap")]
+    pub use_omasnap: bool,
     pub detect_windows: bool,
     pub detect_controls: bool,
     pub active_monitor_mode: bool,
@@ -890,6 +892,7 @@ impl Default for RegionCaptureOptions {
         Self {
             quick_capture: true,
             multi_region_mode: false,
+            use_omasnap: false,
             detect_windows: true,
             detect_controls: true,
             active_monitor_mode: false,
@@ -2175,6 +2178,17 @@ mod image_capture_tools_tests {
         assert!(rc.show_fps);
         assert!(!rc.other.contains_key("ShowFPS"));
         assert_eq!(serde_json::to_value(&rc).unwrap()["ShowFPS"], true);
+    }
+
+    #[test]
+    fn region_capture_use_omasnap_defaults_false_and_round_trips() {
+        assert!(!RegionCaptureOptions::default().use_omasnap);
+        let rc: RegionCaptureOptions = serde_json::from_value(serde_json::json!({ "UseOmaSnap": true })).unwrap();
+        assert!(rc.use_omasnap);
+        assert!(!rc.other.contains_key("UseOmaSnap"));
+        assert_eq!(serde_json::to_value(&rc).unwrap()["UseOmaSnap"], true);
+        let missing: RegionCaptureOptions = serde_json::from_value(serde_json::json!({})).unwrap();
+        assert!(!missing.use_omasnap);
     }
 
     #[test]

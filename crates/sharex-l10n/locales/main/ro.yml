@@ -1312,6 +1312,7 @@ main:
   TaskSettingsWindow_UseFixedDuration: "Folosește durată fixă"
   TaskSettingsWindow_UseJPEGIfImageSizeIsBiggerThanTheSpecifiedSize: "Folosește JPEG dacă imaginea depășește dimensiunea specificată"
   TaskSettingsWindow_UseNamePatternForFileUploads: "Folosește model de nume pentru încărcările de fișiere"
+  TaskSettingsWindow_UseOmaSnapForRegionCapture: "Folosește OmaSnap pentru captura zonei"
   TaskSettingsWindow_UseRandomImageEffect: "Folosește un efect de imagine aleatoriu"
   TaskSettingsWindow_UseSquareMagnifier: "Folosește lupă pătrată"
   TaskSettingsWindow_UseStartDelay: "Folosește întârzierea la pornire"

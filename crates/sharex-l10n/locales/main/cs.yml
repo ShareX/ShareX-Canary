@@ -1312,6 +1312,7 @@ main:
   TaskSettingsWindow_UseFixedDuration: "Použít pevnou dobu trvání"
   TaskSettingsWindow_UseJPEGIfImageSizeIsBiggerThanTheSpecifiedSize: "Použít JPEG, pokud je obrázek větší než zadaná velikost"
   TaskSettingsWindow_UseNamePatternForFileUploads: "Použít vzor názvu pro nahrávání souborů"
+  TaskSettingsWindow_UseOmaSnapForRegionCapture: "Použít OmaSnap pro zachycení oblasti"
   TaskSettingsWindow_UseRandomImageEffect: "Použít náhodný efekt obrázku"
   TaskSettingsWindow_UseSquareMagnifier: "Použít čtvercovou lupu"
   TaskSettingsWindow_UseStartDelay: "Použít zpoždění začátku"

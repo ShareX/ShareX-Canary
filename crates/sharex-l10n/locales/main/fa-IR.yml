@@ -1312,6 +1312,7 @@ main:
   TaskSettingsWindow_UseFixedDuration: "استفاده از مدت ثابت"
   TaskSettingsWindow_UseJPEGIfImageSizeIsBiggerThanTheSpecifiedSize: "استفاده از JPEG اگر تصویر بزرگ‌تر از اندازه تعیین‌شده باشد"
   TaskSettingsWindow_UseNamePatternForFileUploads: "استفاده از الگوی نام برای بارگذاری فایل‌ها"
+  TaskSettingsWindow_UseOmaSnapForRegionCapture: "استفاده از OmaSnap برای تصویربرداری از ناحیه"
   TaskSettingsWindow_UseRandomImageEffect: "استفاده از جلوه تصویر تصادفی"
   TaskSettingsWindow_UseSquareMagnifier: "استفاده از ذره‌بین مربعی"
   TaskSettingsWindow_UseStartDelay: "استفاده از تأخیر شروع"

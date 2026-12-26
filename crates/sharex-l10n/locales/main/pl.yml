@@ -1312,6 +1312,7 @@ main:
   TaskSettingsWindow_UseFixedDuration: "Użyj stałego czasu trwania"
   TaskSettingsWindow_UseJPEGIfImageSizeIsBiggerThanTheSpecifiedSize: "Użyj JPEG, jeśli obraz jest większy niż podany rozmiar"
   TaskSettingsWindow_UseNamePatternForFileUploads: "Użyj wzorca nazwy do przesyłania plików"
+  TaskSettingsWindow_UseOmaSnapForRegionCapture: "Użyj OmaSnap do przechwytywania obszaru"
   TaskSettingsWindow_UseRandomImageEffect: "Użyj losowego efektu obrazu"
   TaskSettingsWindow_UseSquareMagnifier: "Użyj kwadratowej lupy"
   TaskSettingsWindow_UseStartDelay: "Użyj opóźnienia rozpoczęcia"

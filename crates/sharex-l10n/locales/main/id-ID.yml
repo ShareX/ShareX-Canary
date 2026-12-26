@@ -1312,6 +1312,7 @@ main:
   TaskSettingsWindow_UseFixedDuration: "Gunakan durasi tetap"
   TaskSettingsWindow_UseJPEGIfImageSizeIsBiggerThanTheSpecifiedSize: "Gunakan JPEG jika gambar lebih besar dari ukuran yang ditentukan"
   TaskSettingsWindow_UseNamePatternForFileUploads: "Gunakan pola nama untuk unggahan berkas"
+  TaskSettingsWindow_UseOmaSnapForRegionCapture: "Gunakan OmaSnap untuk tangkapan wilayah"
   TaskSettingsWindow_UseRandomImageEffect: "Gunakan efek gambar acak"
   TaskSettingsWindow_UseSquareMagnifier: "Gunakan kaca pembesar persegi"
   TaskSettingsWindow_UseStartDelay: "Gunakan penundaan mulai"

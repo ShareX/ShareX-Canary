@@ -1312,6 +1312,7 @@ main:
   TaskSettingsWindow_UseFixedDuration: "Dùng thời lượng cố định"
   TaskSettingsWindow_UseJPEGIfImageSizeIsBiggerThanTheSpecifiedSize: "Dùng JPEG nếu ảnh lớn hơn kích thước đã chỉ định"
   TaskSettingsWindow_UseNamePatternForFileUploads: "Dùng mẫu tên khi tải tệp lên"
+  TaskSettingsWindow_UseOmaSnapForRegionCapture: "Dùng OmaSnap để chụp vùng"
   TaskSettingsWindow_UseRandomImageEffect: "Dùng hiệu ứng ảnh ngẫu nhiên"
   TaskSettingsWindow_UseSquareMagnifier: "Dùng kính lúp hình vuông"
   TaskSettingsWindow_UseStartDelay: "Sử dụng độ trễ khi bắt đầu"
