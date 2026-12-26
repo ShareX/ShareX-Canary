@@ -119,18 +119,32 @@ impl TempCaptureDir {
 
         static COUNTER: AtomicU64 = AtomicU64::new(0);
 
-        let base = std::env::var_os("XDG_RUNTIME_DIR")
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(std::env::temp_dir);
-        let parent = base.join("sharex");
-        std::fs::create_dir_all(&parent)?;
-        let _ = std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o700));
+        let (parent, prefix) = match std::env::var_os("XDG_RUNTIME_DIR").filter(|v| !v.is_empty()) {
+            Some(runtime_dir) => {
+                let parent = PathBuf::from(runtime_dir).join("sharex");
+                match std::fs::DirBuilder::new().mode(0o700).create(&parent) {
+                    Ok(()) => {}
+                    Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+                        let meta = std::fs::symlink_metadata(&parent)?;
+                        if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                            return Err(std::io::Error::new(
+                                std::io::ErrorKind::InvalidInput,
+                                format!("refusing to use non-directory runtime path: {}", parent.display()),
+                            ));
+                        }
+                    }
+                    Err(err) => return Err(err),
+                }
+                let _ = std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o700));
+                (parent, "omasnap")
+            }
+            None => (std::env::temp_dir(), "sharex-omasnap"),
+        };
 
         let pid = std::process::id();
         let root = loop {
             let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-            let candidate = parent.join(format!("omasnap-{pid}-{n}"));
+            let candidate = parent.join(format!("{prefix}-{pid}-{n}"));
             match std::fs::DirBuilder::new().mode(0o700).create(&candidate) {
                 Ok(()) => break candidate,
                 Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
@@ -169,11 +183,20 @@ fn find_png_files(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;
         let path = entry.path();
-        if path.is_file()
-            && path
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
+        if !path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
         {
+            continue;
+        }
+        let file_type = entry.file_type()?;
+        if file_type.is_symlink() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("refusing to read symlinked PNG: {}", path.display()),
+            ));
+        }
+        if file_type.is_file() {
             pngs.push(path);
         }
     }
@@ -224,10 +247,21 @@ fn capture_region_with_exe(exe: &Path, detect_windows: bool) -> OmaSnapOutcome {
 
     match pngs.as_slice() {
         [] => OmaSnapOutcome::Cancelled,
-        [path] => match image::open(path) {
-            Ok(img) => OmaSnapOutcome::Captured(img.into_rgba8()),
+        [path] => match std::fs::symlink_metadata(path) {
+            Ok(meta) if !meta.file_type().is_symlink() && meta.file_type().is_file() => {
+                match image::open(path) {
+                    Ok(img) => OmaSnapOutcome::Captured(img.into_rgba8()),
+                    Err(err) => {
+                        OmaSnapOutcome::Failed(format!("failed to decode OmaSnap screenshot: {err}"))
+                    }
+                }
+            }
+            Ok(_) => OmaSnapOutcome::Failed(format!(
+                "refusing to read non-regular OmaSnap output: {}",
+                path.display()
+            )),
             Err(err) => {
-                OmaSnapOutcome::Failed(format!("failed to decode OmaSnap screenshot: {err}"))
+                OmaSnapOutcome::Failed(format!("failed to inspect OmaSnap screenshot: {err}"))
             }
         },
         _ => OmaSnapOutcome::Failed(format!(
@@ -444,6 +478,20 @@ mod tests {
         match capture_region_with_exe(&corrupt, true) {
             OmaSnapOutcome::Failed(msg) => assert!(msg.contains("decode"), "{msg}"),
             other => panic!("expected Failed, got {other:?}"),
+        }
+
+        let symlink_script = dir.join("symlink");
+        write_script(
+            &symlink_script,
+            &format!(
+                "#!/bin/sh\nln -s '{}' \"$OMASNAP_SCREENSHOT_DIR/link.png\"\nexit 0\n",
+                sample_png.display()
+            ),
+            true,
+        );
+        match capture_region_with_exe(&symlink_script, true) {
+            OmaSnapOutcome::Failed(msg) => assert!(msg.contains("symlink"), "{msg}"),
+            other => panic!("expected Failed on symlinked PNG, got {other:?}"),
         }
 
         let _ = std::fs::remove_dir_all(&dir);

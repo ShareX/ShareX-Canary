@@ -2995,23 +2995,6 @@ impl AppStore {
             && !rc.multi_region_mode
             && !crate::store_settings::headless()
             && crate::omasnap::is_available();
-        let opts = RegionOverlayOptions {
-            select_only: false,
-            transparent_region: false,
-            enable_annotations: true,
-            quick_capture: rc.quick_capture,
-            detect_windows: rc.detect_windows,
-            multi_region_mode: rc.multi_region_mode,
-            show_magnifier: rc.show_magnifier,
-            show_info: rc.show_info,
-            show_fps: rc.show_fps,
-            show_screen_crosshair: rc.show_screen_crosshair,
-            show_center_crosshair: rc.show_center_crosshair,
-            magnifier_size: rc.magnifier_size.clamp(50, 500) as u32,
-            magnifier_pixel_count: rc.magnifier_pixel_count.clamp(3, 35) as u32,
-            editor_options: task.image_editor_options(),
-        };
-        self.region_options.set(opts);
         let store = *self;
         if use_omasnap {
             self.omasnap_in_flight.with(|c| c.set(true));
@@ -3057,8 +3040,29 @@ impl AppStore {
         if self.region_open.get_untracked() {
             return;
         }
+        self.region_select_callback.with(|c| {
+            c.borrow_mut().take();
+        });
+        let rc = &task.capture().region_capture_options;
+        let opts = RegionOverlayOptions {
+            select_only: false,
+            transparent_region: false,
+            enable_annotations: true,
+            quick_capture: rc.quick_capture,
+            detect_windows: rc.detect_windows,
+            multi_region_mode: rc.multi_region_mode,
+            show_magnifier: rc.show_magnifier,
+            show_info: rc.show_info,
+            show_fps: rc.show_fps,
+            show_screen_crosshair: rc.show_screen_crosshair,
+            show_center_crosshair: rc.show_center_crosshair,
+            magnifier_size: rc.magnifier_size.clamp(50, 500) as u32,
+            magnifier_pixel_count: rc.magnifier_pixel_count.clamp(3, 35) as u32,
+            editor_options: task.image_editor_options(),
+        };
+        self.region_options.set(opts);
         let show_cursor = task.capture().show_cursor;
-        let detect_windows = task.capture().region_capture_options.detect_windows;
+        let detect_windows = rc.detect_windows;
         self.pending_task.with(|cell| *cell.borrow_mut() = Some(task));
         if !crate::store_settings::headless()
             && let Ok(shot) = capture_service::capture_desktop_with_cursor(show_cursor)
