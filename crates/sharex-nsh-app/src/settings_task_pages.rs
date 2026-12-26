@@ -5,7 +5,7 @@ use sharex_icons::app as i;
 use sharex_l10n::main as m;
 
 use crate::settings_task::{
-    ADVANCED, Act, CAPTURE, Card, Choices, Codes, IMAGE, NOTIFICATIONS, Section, Show, Tab, auto_increment, bare, action, check, color, combo, hint, int, name_preview, sample,
+    ADVANCED, Act, CAN_USE_OMASNAP, CAPTURE, Card, Choices, Codes, IMAGE, NOTIFICATIONS, Section, Show, Tab, auto_increment, bare, action, check, color, combo, hint, int, name_preview, sample,
     screen_recorder, text_row, time_zone, editor,
 };
 use crate::settings_task_lists::Lists;
@@ -71,6 +71,9 @@ const REGION: &[Card] = &[
             // Multi region mode keeps regions open for editing, so it always overrides quick capture.
             check(m::TaskSettingsWindow_QuickCapture, region!("QuickCapture")).gate_not(region!("MultiRegionMode")),
             check(m::TaskSettingsWindow_MultiRegionMode, region!("MultiRegionMode")),
+            check(m::TaskSettingsWindow_UseOmaSnapForRegionCapture, region!("UseOmaSnap"))
+                .show(Show::Flag(CAN_USE_OMASNAP, true))
+                .gate_not(region!("MultiRegionMode")),
             check(m::TaskSettingsWindow_DetectWindowRegions, region!("DetectWindows")),
             check(m::TaskSettingsWindow_AlsoDetectControlsInsideWindows, region!("DetectControls")).gate(region!("DetectWindows")),
             check(m::TaskSettingsWindow_RestrictCaptureAndCursorToTheActiveMonitor, region!("ActiveMonitorMode")),

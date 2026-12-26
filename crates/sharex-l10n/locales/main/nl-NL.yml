@@ -1312,6 +1312,7 @@ main:
   TaskSettingsWindow_UseFixedDuration: "Vaste duur gebruiken"
   TaskSettingsWindow_UseJPEGIfImageSizeIsBiggerThanTheSpecifiedSize: "JPEG gebruiken als de afbeelding groter is dan de opgegeven grootte"
   TaskSettingsWindow_UseNamePatternForFileUploads: "Naampatroon gebruiken voor bestandsuploads"
+  TaskSettingsWindow_UseOmaSnapForRegionCapture: "OmaSnap gebruiken voor gebiedsopname"
   TaskSettingsWindow_UseRandomImageEffect: "Willekeurig afbeeldingseffect gebruiken"
   TaskSettingsWindow_UseSquareMagnifier: "Vierkant vergrootglas gebruiken"
   TaskSettingsWindow_UseStartDelay: "Startvertraging gebruiken"

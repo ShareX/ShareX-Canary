@@ -1312,6 +1312,7 @@ main:
   TaskSettingsWindow_UseFixedDuration: "使用固定持續時間"
   TaskSettingsWindow_UseJPEGIfImageSizeIsBiggerThanTheSpecifiedSize: "圖片大於指定大小時使用 JPEG"
   TaskSettingsWindow_UseNamePatternForFileUploads: "檔案上傳使用名稱模式"
+  TaskSettingsWindow_UseOmaSnapForRegionCapture: "使用 OmaSnap 進行區域擷取"
   TaskSettingsWindow_UseRandomImageEffect: "使用隨機圖片效果"
   TaskSettingsWindow_UseSquareMagnifier: "使用方形放大鏡"
   TaskSettingsWindow_UseStartDelay: "使用開始延遲"

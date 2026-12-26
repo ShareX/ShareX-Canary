@@ -356,6 +356,7 @@ pub struct AppStore {
     pub status_line: Signal<String>,
     pub about_update_disabled: Signal<bool>,
     pub region_open: Signal<bool>,
+    pub omasnap_in_flight: Stored<std::cell::Cell<bool>>,
     pub region_backdrop: Signal<Option<RegionBackdrop>>,
     pub region_options: Signal<RegionOverlayOptions>,
     pub region_select_callback: Stored<RefCell<Option<Box<dyn FnOnce(sharex_capture::PixelRect)>>>>,
@@ -553,6 +554,7 @@ impl AppStore {
             status_line: signal(tr(m::AutoCaptureWindow_Ready).to_owned()),
             about_update_disabled: signal(false),
             region_open: signal(false),
+            omasnap_in_flight: stored(std::cell::Cell::new(false)),
             region_backdrop: signal(None),
             region_options: signal(RegionOverlayOptions::default()),
             region_select_callback: stored(RefCell::new(None)),
@@ -2979,12 +2981,65 @@ impl AppStore {
     }
 
     pub fn open_region_capture_with_task(&self, task: TaskSettings) {
-        if self.region_open.get_untracked() {
+        if self.region_open.get_untracked() || self.omasnap_in_flight.with(|c| c.get()) {
             return;
         }
         // `SHAREX_PROFILE_STARTUP=1 RUST_LOG=info` traces hotkey to first overlay frame.
         sharex_capture::profile::start("region capture: requested");
         self.active_flyout.set(None);
+        self.region_select_callback.with(|c| {
+            c.borrow_mut().take();
+        });
+        let rc = &task.capture().region_capture_options;
+        let use_omasnap = rc.use_omasnap
+            && !rc.multi_region_mode
+            && !crate::store_settings::headless()
+            && crate::omasnap::is_available();
+        let store = *self;
+        if use_omasnap {
+            self.omasnap_in_flight.with(|c| c.set(true));
+            self.schedule_capture_with_task(task, move |task| {
+                if store.region_open.get_untracked() {
+                    store.omasnap_in_flight.with(|c| c.set(false));
+                    return;
+                }
+                let detect_windows = task.capture().region_capture_options.detect_windows;
+                let job = blocking(move || crate::omasnap::capture_region(detect_windows));
+                store.spawn_on_app_owner(async move {
+                    let result = job.await;
+                    store.omasnap_in_flight.with(|c| c.set(false));
+                    match result {
+                        Ok(crate::omasnap::OmaSnapOutcome::Captured(img)) => {
+                            store.record_captured_image_with_task(img, "Region", task, true);
+                            store.schedule_memory_reclaim();
+                        }
+                        Ok(crate::omasnap::OmaSnapOutcome::Cancelled) => {}
+                        Ok(crate::omasnap::OmaSnapOutcome::Failed(err)) => {
+                            log::warn!(
+                                "OmaSnap region capture failed ({err}); falling back to built-in overlay"
+                            );
+                            store.open_builtin_region_capture_now(task);
+                        }
+                        Err(err) => {
+                            log::warn!(
+                                "OmaSnap region capture task failed ({err}); falling back to built-in overlay"
+                            );
+                            store.open_builtin_region_capture_now(task);
+                        }
+                    }
+                });
+            });
+            return;
+        }
+        self.schedule_capture_with_task(task, move |task| {
+            store.open_builtin_region_capture_now(task);
+        });
+    }
+
+    fn open_builtin_region_capture_now(&self, task: TaskSettings) {
+        if self.region_open.get_untracked() {
+            return;
+        }
         self.region_select_callback.with(|c| {
             c.borrow_mut().take();
         });
@@ -3006,61 +3061,58 @@ impl AppStore {
             editor_options: task.image_editor_options(),
         };
         self.region_options.set(opts);
-        let store = *self;
-        self.schedule_capture_with_task(task, move |task| {
-            let show_cursor = task.capture().show_cursor;
-            let detect_windows = task.capture().region_capture_options.detect_windows;
-            store.pending_task.with(|cell| *cell.borrow_mut() = Some(task));
-            if !crate::store_settings::headless()
-                && let Ok(shot) = capture_service::capture_desktop_with_cursor(show_cursor)
-            {
-                let w = shot.image.width();
-                let h = shot.image.height();
-                let scale = shot
-                    .monitors
-                    .first()
-                    .map(|m| m.pixels_per_point())
-                    .unwrap_or(1.0);
-                // One copy of the frame, shared by the overlay texture and the color sampler.
-                let raw = Arc::new(shot.image.as_raw().clone());
-                let image = ImageSrc::rgba(w, h, SharedRgba(Arc::clone(&raw)));
-                let bounds = shot.bounds();
-                let snap_rects = if detect_windows {
-                    shot.windows
-                        .iter()
-                        .filter(|win| win.kind.is_window())
-                        .map(|win| win.bounds.offset(-bounds.x, -bounds.y))
-                        .collect()
-                } else {
-                    Vec::new()
-                };
-                let monitors = shot
-                    .monitors
+        let show_cursor = task.capture().show_cursor;
+        let detect_windows = rc.detect_windows;
+        self.pending_task.with(|cell| *cell.borrow_mut() = Some(task));
+        if !crate::store_settings::headless()
+            && let Ok(shot) = capture_service::capture_desktop_with_cursor(show_cursor)
+        {
+            let w = shot.image.width();
+            let h = shot.image.height();
+            let scale = shot
+                .monitors
+                .first()
+                .map(|m| m.pixels_per_point())
+                .unwrap_or(1.0);
+            // One copy of the frame, shared by the overlay texture and the color sampler.
+            let raw = Arc::new(shot.image.as_raw().clone());
+            let image = ImageSrc::rgba(w, h, SharedRgba(Arc::clone(&raw)));
+            let bounds = shot.bounds();
+            let snap_rects = if detect_windows {
+                shot.windows
                     .iter()
-                    .map(|mon| mon.bounds.offset(-bounds.x, -bounds.y))
-                    .collect();
-                let initial_pointer = shot
-                    .pointer()
-                    .map(|(x, y)| (x - bounds.x, y - bounds.y));
-                store.region_backdrop.set(Some(RegionBackdrop {
-                    image,
-                    pixel_width: w,
-                    pixel_height: h,
-                    scale,
-                    snap_rects,
-                    monitors,
-                    initial_pointer,
-                    raw_rgba: raw,
-                }));
-                sharex_capture::profile::mark("region capture: backdrop ready");
-                store.pending_screenshot.replace(Some(shot));
+                    .filter(|win| win.kind.is_window())
+                    .map(|win| win.bounds.offset(-bounds.x, -bounds.y))
+                    .collect()
             } else {
-                store.region_backdrop.set(None);
-                store.pending_screenshot.replace(None);
-            }
-            store.region_open.set(true);
-            store.status_line.set(tr(m::MainMenuBuilder_Region).to_owned());
-        });
+                Vec::new()
+            };
+            let monitors = shot
+                .monitors
+                .iter()
+                .map(|mon| mon.bounds.offset(-bounds.x, -bounds.y))
+                .collect();
+            let initial_pointer = shot
+                .pointer()
+                .map(|(x, y)| (x - bounds.x, y - bounds.y));
+            self.region_backdrop.set(Some(RegionBackdrop {
+                image,
+                pixel_width: w,
+                pixel_height: h,
+                scale,
+                snap_rects,
+                monitors,
+                initial_pointer,
+                raw_rgba: raw,
+            }));
+            sharex_capture::profile::mark("region capture: backdrop ready");
+            self.pending_screenshot.replace(Some(shot));
+        } else {
+            self.region_backdrop.set(None);
+            self.pending_screenshot.replace(None);
+        }
+        self.region_open.set(true);
+        self.status_line.set(tr(m::MainMenuBuilder_Region).to_owned());
     }
 
     pub fn start_select_region(

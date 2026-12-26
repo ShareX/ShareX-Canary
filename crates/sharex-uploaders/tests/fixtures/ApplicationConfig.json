@@ -117,6 +117,7 @@
       "RegionCaptureOptions": {
         "QuickCapture": true,
         "MultiRegionMode": false,
+        "UseOmaSnap": false,
         "DetectWindows": true,
         "DetectControls": true,
         "ActiveMonitorMode": false,

@@ -22,6 +22,7 @@ mod flow_quick_actions;
 mod flow_upload_dialogs;
 mod main_recent_tasks;
 mod notification;
+mod omasnap;
 mod main_start_screen;
 mod main_task_menu;
 mod main_tasks_view;

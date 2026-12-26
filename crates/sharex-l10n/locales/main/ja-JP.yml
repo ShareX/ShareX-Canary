@@ -1312,6 +1312,7 @@ main:
   TaskSettingsWindow_UseFixedDuration: "固定時間を使用"
   TaskSettingsWindow_UseJPEGIfImageSizeIsBiggerThanTheSpecifiedSize: "画像が指定サイズより大きい場合に JPEG を使用"
   TaskSettingsWindow_UseNamePatternForFileUploads: "ファイルのアップロードに名前パターンを使用"
+  TaskSettingsWindow_UseOmaSnapForRegionCapture: "領域キャプチャに OmaSnap を使用する"
   TaskSettingsWindow_UseRandomImageEffect: "ランダムな画像効果を使用"
   TaskSettingsWindow_UseSquareMagnifier: "正方形の拡大鏡を使用"
   TaskSettingsWindow_UseStartDelay: "開始遅延を使用する"

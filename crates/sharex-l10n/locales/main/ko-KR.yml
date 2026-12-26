@@ -1312,6 +1312,7 @@ main:
   TaskSettingsWindow_UseFixedDuration: "고정 시간 사용"
   TaskSettingsWindow_UseJPEGIfImageSizeIsBiggerThanTheSpecifiedSize: "이미지가 지정한 크기보다 크면 JPEG 사용"
   TaskSettingsWindow_UseNamePatternForFileUploads: "파일 업로드에 이름 패턴 사용"
+  TaskSettingsWindow_UseOmaSnapForRegionCapture: "영역 캡처에 OmaSnap 사용"
   TaskSettingsWindow_UseRandomImageEffect: "무작위 이미지 효과 사용"
   TaskSettingsWindow_UseSquareMagnifier: "정사각형 돋보기 사용"
   TaskSettingsWindow_UseStartDelay: "시작 지연 사용"

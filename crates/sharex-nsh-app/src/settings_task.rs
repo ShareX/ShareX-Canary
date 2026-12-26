@@ -540,6 +540,7 @@ const WEBP_LOSSLESS_FORMAT: &str = "@WebPLossless";
 const CAN_HIDE_TASKBAR: &str = "@CanHideTaskbar";
 const CAN_HIDE_DESKTOP_ICONS: &str = "@CanHideDesktopIcons";
 const CAN_CORRECT_HDR: &str = "@CanCorrectHdr";
+pub(crate) const CAN_USE_OMASNAP: &str = "@CanUseOmaSnap";
 
 pub(crate) const CAPTURE: &[Card] = &[
     Card {
@@ -653,6 +654,7 @@ fn flag(ts: Working, path: &str) -> bool {
         CAN_HIDE_TASKBAR => return sharex_capture::CAN_HIDE_TASKBAR,
         CAN_HIDE_DESKTOP_ICONS => return sharex_capture::CAN_HIDE_DESKTOP_ICONS,
         CAN_CORRECT_HDR => return sharex_capture::CAN_CORRECT_HDR,
+        CAN_USE_OMASNAP => return crate::omasnap::is_available(),
         _ => {}
     }
     value_at(ts, path).as_bool().unwrap_or(false)

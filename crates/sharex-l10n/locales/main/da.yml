@@ -1312,6 +1312,7 @@ main:
   TaskSettingsWindow_UseFixedDuration: "Brug fast varighed"
   TaskSettingsWindow_UseJPEGIfImageSizeIsBiggerThanTheSpecifiedSize: "Brug JPEG, hvis billedet er større end den angivne størrelse"
   TaskSettingsWindow_UseNamePatternForFileUploads: "Brug navnemønster for filuploads"
+  TaskSettingsWindow_UseOmaSnapForRegionCapture: "Brug OmaSnap til områdeoptagelse"
   TaskSettingsWindow_UseRandomImageEffect: "Brug tilfældig billedeffekt"
   TaskSettingsWindow_UseSquareMagnifier: "Brug kvadratisk forstørrelsesglas"
   TaskSettingsWindow_UseStartDelay: "Brug startforsinkelse"
