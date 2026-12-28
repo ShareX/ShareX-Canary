@@ -139,7 +139,10 @@ fn apply_upload_result(store: AppStore, label: &str, result: UploadResult) {
         .contains(AfterUploadTasks::CopyURLToClipboard)
         && !crate::store_settings::headless()
     {
-        if let Err(err) = sharex_core::clipboard::copy_text(&url) {
+        let format = store.default_task_settings().advanced().clipboard_content_format;
+        let entry = crate::store::after_upload_format_entry(None, &result, &result.shortened_url, &url);
+        let text = crate::store::apply_after_upload_format(&format, &entry);
+        if let Err(err) = sharex_core::clipboard::copy_text(&text) {
             log::warn!("failed to copy upload URL to clipboard: {err}");
         }
     }
