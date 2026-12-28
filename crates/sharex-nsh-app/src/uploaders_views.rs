@@ -129,6 +129,10 @@ fn apply_upload_result(store: AppStore, label: &str, result: UploadResult) {
     } else {
         result.url.clone()
     };
+    let url = crate::store::force_result_https(
+        &url,
+        store.default_task_settings().advanced().result_force_https,
+    );
     if url.is_empty() {
         store.status_line.set(format!("{label} completed (no URL returned)."));
         return;

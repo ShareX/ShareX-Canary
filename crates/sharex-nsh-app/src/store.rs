@@ -445,6 +445,16 @@ fn history_worker_result<T, E: std::fmt::Display>(
     result.map_err(|error| error.to_string())?.map_err(|error| error.to_string())
 }
 
+/// `AdvancedSettings.ResultForceHTTPS`: an `http://` result link is shown, copied, opened and
+/// saved as `https://`. Other schemes and already-secure links are left alone.
+pub(crate) fn force_result_https(url: &str, enabled: bool) -> String {
+    if enabled && url.get(..7).is_some_and(|prefix| prefix.eq_ignore_ascii_case("http://")) {
+        format!("https://{}", &url[7..])
+    } else {
+        url.to_owned()
+    }
+}
+
 impl AppStore {
     pub fn with_history(load_db: bool) -> Self {
         let load_db = load_db && !capture_service::history_is_sandboxed();
@@ -1820,7 +1830,7 @@ impl AppStore {
     fn apply_clipboard_and_after_upload(
         &self,
         label: &str,
-        result: sharex_uploaders::UploadResult,
+        mut result: sharex_uploaders::UploadResult,
         task: &TaskSettings,
         cfg: &sharex_uploaders::UploadersConfig,
         entry_id: Option<u64>,
@@ -1844,6 +1854,9 @@ impl AppStore {
             crate::notification::show_task_error_toast(*self, &task.general(), &summary);
             return;
         }
+        let force_https = task.advanced().result_force_https;
+        result.url = force_result_https(&result.url, force_https);
+        result.shortened_url = force_result_https(&result.shortened_url, force_https);
         // A capture that was not saved has only its picture in memory to act on.
         let session_image = |entry: &CaptureEntry| {
             entry.path.is_none().then(|| self.thumbs.with(|thumbs| thumbs.session_image(entry.id))).flatten()
@@ -1904,6 +1917,8 @@ impl AppStore {
                 final_short = shortened.url.clone();
                 url = shortened.url;
             }
+            url = force_result_https(&url, force_https);
+            final_short = force_result_https(&final_short, force_https);
         }
         if after_upload.contains(AfterUploadTasks::ShareURL)
             && !task.url_sharing_service_destination.is_empty()
@@ -6105,6 +6120,49 @@ mod tests {
             nsh_engine::Root::of::<SavedUploadProbe>(),
         )).unwrap();
         app.wait_for("saved-upload-preview-ok").unwrap();
+    }
+
+    #[test]
+    fn result_force_https_rewrites_only_http_result_links() {
+        assert_eq!(force_result_https("http://example.com/a.png", true), "https://example.com/a.png");
+        assert_eq!(force_result_https("HTTP://example.com/a.png", true), "https://example.com/a.png");
+        assert_eq!(force_result_https("https://example.com/a.png", true), "https://example.com/a.png");
+        assert_eq!(force_result_https("ftp://example.com/a.png", true), "ftp://example.com/a.png");
+        assert_eq!(force_result_https("http://example.com/a.png", false), "http://example.com/a.png");
+        assert_eq!(force_result_https("", true), "");
+
+        #[component]
+        fn ForceHttpsProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let mut task = TaskSettings::default();
+            task.advanced_settings.get_or_insert_with(Default::default).result_force_https = true;
+            store.record_headless_capture_with_task("test", "1x1".into(), &task);
+            let id = store.entries.with_untracked(|rows| rows[0].id);
+            store.apply_clipboard_and_after_upload(
+                "File upload",
+                sharex_uploaders::UploadResult {
+                    url: "http://example.com/a.png".into(),
+                    shortened_url: "http://sho.rt/a".into(),
+                    ..Default::default()
+                },
+                &task,
+                &sharex_uploaders::UploadersConfig::default(),
+                Some(id),
+                None,
+            );
+            assert_eq!(store.status_line.get_untracked(), "File upload: https://sho.rt/a");
+            store.entries.with_untracked(|rows| {
+                assert_eq!(rows[0].url.as_deref(), Some("https://example.com/a.png"));
+                assert_eq!(rows[0].shortened_url.as_deref(), Some("https://sho.rt/a"));
+            });
+            text("force-https-ok")
+        }
+
+        crate::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<ForceHttpsProbe>(),
+        )).unwrap();
+        app.wait_for("force-https-ok").unwrap();
     }
 
     #[test]
