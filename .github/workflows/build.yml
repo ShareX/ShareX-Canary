@@ -423,12 +423,15 @@ jobs:
               $null = Get-NonEmptyFile (Join-Path $app $asset)
             }
             $setupInfo = (Get-NonEmptyFile "$package-setup.exe").VersionInfo
-            if ($setupInfo.ProductVersion -cne $version -or $setupInfo.FileVersion -cne $version) {
-              throw "Setup version expected '$version', found '$($setupInfo.ProductVersion)' / '$($setupInfo.FileVersion)'"
+            # Inno Setup pads its version strings with trailing spaces.
+            $setupProduct = "$($setupInfo.ProductVersion)".TrimEnd()
+            $setupFile = "$($setupInfo.FileVersion)".TrimEnd()
+            if ($setupProduct -cne $version -or $setupFile -cne $version) {
+              throw "Setup version expected '$version', found '$setupProduct' / '$setupFile'"
             }
             # winresource defaults to Cargo's version when the resource compiled successfully.
             $appInfo = (Get-NonEmptyFile (Join-Path $app 'sharex.exe')).VersionInfo
-            foreach ($reported in @($appInfo.ProductVersion, $appInfo.FileVersion)) {
+            foreach ($reported in @("$($appInfo.ProductVersion)".TrimEnd(), "$($appInfo.FileVersion)".TrimEnd())) {
               if ($reported -and $reported -cne $cargoVersion) {
                 throw "app/sharex.exe version expected '$cargoVersion', found '$reported'"
               }
