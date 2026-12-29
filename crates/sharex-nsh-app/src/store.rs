@@ -128,6 +128,24 @@ pub struct CaptureEntry {
 
 pub(crate) const HISTORY_ID_BIT: u64 = 1 << 63;
 
+/// `AdvancedSettings.EarlyCopyURL` ("Copy URL before upload"): the callback an uploader
+/// that knows the result URL beforehand (FTP, SFTP, S3, Google Cloud Storage, Azure
+/// Storage) calls before sending the file, copying that URL to the clipboard at once.
+/// Like C# `WorkerTask`, it is only wired when the after upload job copies the URL.
+fn early_copy_url(task: &TaskSettings) -> Option<Arc<dyn Fn(&str) + Send + Sync>> {
+    (task
+        .after_upload_job
+        .contains(AfterUploadTasks::CopyURLToClipboard)
+        && task.advanced().early_copy_url)
+        .then(|| {
+            Arc::new(|url: &str| {
+                if let Err(err) = sharex_core::clipboard::copy_text(url) {
+                    log::warn!("failed to copy upload URL to clipboard early: {err}");
+                }
+            }) as Arc<dyn Fn(&str) + Send + Sync>
+        })
+}
+
 fn history_capture_entry(item: &HistoryItem) -> CaptureEntry {
     let optional = |s: &str| (!s.is_empty()).then(|| s.to_owned());
     let data_kind = if item.kind.eq_ignore_ascii_case("Text") {
@@ -2448,6 +2466,7 @@ impl AppStore {
             });
         let interaction = self.uploader_interaction();
         let task_for_route = task.clone();
+        let early_url = early_copy_url(&task);
         let job = blocking(move || -> anyhow::Result<_> {
             let image = image::DynamicImage::ImageRgba8(img);
             let mut encoded = Vec::new();
@@ -2457,6 +2476,7 @@ impl AppStore {
             )?;
             let job = sharex_uploaders::Job {
                 cancel: cancel_flag,
+                early_url,
                 ..Default::default()
             };
             let routed = crate::uploaders_views::upload_routed_with_resolution(
@@ -3409,10 +3429,12 @@ impl AppStore {
         let dests = Self::destinations_from_task(&task);
         let interaction = self.uploader_interaction();
         let task_for_route = task.clone();
+        let early_url = early_copy_url(&task);
         let job = blocking(move || -> anyhow::Result<sharex_uploaders::routes::RoutedUpload> {
             let bytes = std::fs::read(&path)?;
             let job = sharex_uploaders::Job {
                 cancel: cancel_flag,
+                early_url,
                 ..Default::default()
             };
             Ok(crate::uploaders_views::upload_routed_with_resolution(
@@ -3548,9 +3570,11 @@ impl AppStore {
         let bytes: Arc<[u8]> = Arc::from(text_value.into_bytes());
         let interaction = self.uploader_interaction();
         let task_for_route = task.clone();
+        let early_url = early_copy_url(&task);
         let job = blocking(move || {
             let job = sharex_uploaders::Job {
                 cancel: cancel_flag,
+                early_url,
                 ..Default::default()
             };
             crate::uploaders_views::upload_routed_with_resolution(
@@ -5426,6 +5450,26 @@ pub(crate) fn download_failed_text(err: &str) -> String {
 mod tests {
     use super::*;
     use sharex_core::settings::TaskSettingsCapture;
+
+    #[test]
+    fn early_copy_url_needs_the_setting_and_copy_url_job() {
+        let mut task = TaskSettings::default();
+        assert!(
+            task.after_upload_job
+                .contains(AfterUploadTasks::CopyURLToClipboard)
+        );
+        assert!(early_copy_url(&task).is_none(), "setting off by default");
+        task.advanced_settings = Some(sharex_core::settings::TaskSettingsAdvanced {
+            early_copy_url: true,
+            ..Default::default()
+        });
+        assert!(early_copy_url(&task).is_some());
+        task.after_upload_job = AfterUploadTasks::None;
+        assert!(
+            early_copy_url(&task).is_none(),
+            "no copy job, no early copy"
+        );
+    }
 
     #[test]
     fn unified_history_starts_empty_then_receives_an_indexed_page() {
