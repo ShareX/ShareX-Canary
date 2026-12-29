@@ -10,13 +10,13 @@ Use this skill only when explicitly asked to publish a ShareX release. Local bui
 Release asset names follow `ShareX-Canary-<version>-<os>-<arch>` across Windows, macOS, and Linux, and the GitHub Release body embeds the ShareX Canary changelog directly from `CHANGELOG.md` above the SHA-256 checksum table (never linking to the C# changelog on `getsharex.com/changelog`). See [references/artifact-naming.md](references/artifact-naming.md) for the complete asset matrix and Windows PowerShell fallback.
 
 > [!NOTE]
-> `.github/workflows/build.yml` (`name: Release`) builds and packages Windows and Linux release assets on `v*` tags (matching `--workflow Release` by default) and creates the GitHub Release as a **draft**. macOS ARM64 builds run in the private companion repo `ShareX/macos-builder` (`.github/workflows/sharex-canary-macos.yml`, self-hosted `meepbook-macos` runner) and are transferred into the draft release with `scripts/upload-macos-release-assets.sh` before publishing so Windows, Linux, and macOS ship together. `.github/workflows/rust.yml` runs the PR/branch/nightly CI checks. For manual dispatch testing without publishing a GitHub release, run `build.yml` with `dry_run=true`.
+> `.github/workflows/build.yml` (`name: Release`) packages Windows, Linux, and Apple Silicon macOS and creates a **draft** GitHub release on `v*` tags after all three platforms succeed. The hosted `macos-latest` job ad-hoc signs the app and the release body discloses the lack of Developer ID signing and notarization. macOS is optional in day-to-day `rust.yml` CI. Use `dry_run=true` for manual package testing.
 
 ## Overview
 
 Run the release sequence in strict order. Write the changelog section (Step 2, using `../sharex-changelog/SKILL.md`) **before** passing `--assume-changelog-done` to `run-release-sequence.sh`; the script refuses to bump or tag until `CHANGELOG.md` contains the `vX.Y.Z` section.
 
-Once known issues have been disclosed, one clear owner “ship it” authorizes preparation, version bump and tag, monitoring, macOS transfer, verification, publication, and moving `main`. Ask again only if a new defect or unexpected risk appears. Plan for Mike to approve the protected GitHub `windows-signing` environment about 20 minutes after the tag push.
+Once known issues have been disclosed, one clear owner “ship it” authorizes preparation, version bump and tag, monitoring, verification, publication, and moving `main`. Ask again only if a new defect or unexpected risk appears. Plan for Mike to approve the protected GitHub `windows-signing` environment about 20 minutes after the tag push.
 
 0. **Step 0 — Zero open issues & zero open PRs gate (mandatory before releasing):**
    - Check all open GitHub issues (`gh issue list --repo ShareX/ShareX-Canary --state open`) and open pull requests (`gh pr list --repo ShareX/ShareX-Canary --state open`).
@@ -39,21 +39,17 @@ Once known issues have been disclosed, one clear owner “ship it” authorizes 
    - Update `[workspace.package] version = "X.Y.Z"` in root `Cargo.toml` and sync `Cargo.lock`.
    - Verify `vX.Y.Z` does not already exist locally or on the push remote.
    - Commit `Cargo.toml`, `Cargo.lock`, and `CHANGELOG.md` with `chore(release): vX.Y.Z` (validated against Conventional Commits 1.0.0), push the branch, and create + push annotated tag `vX.Y.Z`.
-4. **Step 4 — Monitor tag workflow (`--monitor`) and draft-stage macOS ARM64 handoff:**
-   - Locate the tag-triggered run for `vX.Y.Z` and poll every 120 seconds (`--monitor-interval`) until completion. `build.yml` publishes Windows + Linux assets and `sharex-release.json` to a **draft** release (`draft: true`).
+4. **Step 4. Monitor tag workflow (`--monitor`)**
+   - Locate the tag-triggered run for `vX.Y.Z` and poll every 120 seconds (`--monitor-interval`). The workflow attaches Windows, Linux, macOS, and `sharex-release.json` to a draft after the platform jobs pass.
    - The monitor detects a job stuck before checkout for over 10 minutes when a sibling from the same job family and runner labels cleared startup in under 2 minutes. It cancels the workflow run, waits for cancellation to complete, then reruns only the wedged job or reruns failed jobs if the cancellation interrupted another running job. Each matrix job gets at most two automatic wedge retries.
-   - Dispatch `sharex-canary-macos.yml` in `ShareX/macos-builder` with the exact 40-hex tag commit `sha`, `version=X.Y.Z`, and matching `profile` (`release-fast` for `0.*`/prerelease, `release` for stable `1.0+`).
-   - Once the private `meepbook` run completes and stages `staging-sharex-canary-X.Y.Z-run-<RUN_ID>`, transfer the verified macOS `.dmg` and `.zip` into the draft release, merge `macos-arm64-app` into `sharex-release.json`, and rebuild the release body's SHA-256 table across all assets:
-     ```bash
-     ./scripts/upload-macos-release-assets.sh --tag vX.Y.Z --run-id <RUN_ID>
-     ```
-   - With `--run-id`, the transfer downloads assets from the companion draft staging release through the Releases API.
+   - If only hosted macOS fails before acquiring a runner or executing a workflow step, the monitor reruns failed jobs on the same tag until green. Use `--macos-retry-backoff` to set the delay (default 60 seconds) and `--max-macos-retries` to set an optional limit (default 0, unlimited). Build, package, and signature verification failures still need a fix.
+   - The legacy `scripts/upload-macos-release-assets.sh --run-id` can still recover previously staged companion builds from draft releases through the Releases API.
 5. **Step 5 — Failure recovery:**
    - On workflow failure, `run-release-sequence.sh` downloads the first failing job's log to `release-run-<run-id>-job-<job-id>.log`.
    - Fix the root cause in code or workflow, commit and push the fix, and retry with the **next patch version** (`--bump z`). Never reuse a failed tag.
 6. **Step 6 — Verify release assets, the manifest & release body:**
    - Wait for GitHub release `vX.Y.Z` (`--release-wait 30` minutes).
-   - Verify all expected `ShareX-Canary-X.Y.Z-*` assets for the requested target set (`--assets all|windows|windows-x64|linux|macos`, default `all`). Never publish before the macOS ARM64 `.dmg` and `.zip` have been transferred into the draft release.
+   - Verify all expected `ShareX-Canary-X.Y.Z-*` assets for the requested target set (`--assets all|windows|windows-x64|linux|macos`, default `all`). Verify the macOS ARM64 `.dmg` and `.zip` are attached before publishing.
    - Verify the release manifest `sharex-release.json` is on the release and includes `macos-arm64-app`: it is the one file the updater reads before it installs anything, so a release of `ShareX/ShareX-Canary` without it cannot be installed.
    - Ensure the release body embeds the inline changelog from `CHANGELOG.md` (matching `v0.4.1`) followed by `### Checksums (SHA-256)` and the sorted `| File | SHA256 |` table covering Windows, Linux, macOS, and `sharex-release.json`, and never links to `https://getsharex.com/changelog`.
 7. **Step 7 — Apply release channel policy:**

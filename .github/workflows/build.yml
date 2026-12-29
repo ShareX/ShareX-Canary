@@ -1,9 +1,6 @@
 name: Release
 
-# Builds and packages ShareX-Canary across Windows (x64, arm64) and Linux (x64, arm64).
-# macOS ARM64 builds run on the private companion repo `ShareX/macos-builder`
-# (`sharex-canary-macos.yml`, self-hosted `meepbook-macos` runner) and are transferred to the
-# draft release by a trusted operator via `scripts/upload-macos-release-assets.sh`.
+# Builds and packages Windows (x64, arm64), Linux (x64, arm64), and macOS (ARM64).
 # Runs on tagged releases (`vX.Y.Z`) or manual workflow_dispatch (with `dry_run: true` by default so test runs
 # stage downloadable run artifacts and checksums without creating a GitHub Release).
 on:
@@ -22,12 +19,13 @@ on:
           - dist
         default: release-fast
       platforms:
-        description: Target platforms to build and package (macOS runs in private companion CI)
+        description: Target platforms to build and package
         type: choice
         options:
           - all
           - windows
           - linux
+          - macos
         default: all
       dry_run:
         description: Dry run (build & stage artifacts + checksums without publishing a GitHub Release)
@@ -447,6 +445,89 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  macos:
+    name: macOS (${{ matrix.arch }})
+    needs: prepare
+    if: github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'macos'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            target: aarch64-apple-darwin
+            runner: macos-latest
+          # x86_64-apple-darwin omitted: Microsoft's ONNX Runtime NuGet package has no Intel macOS library.
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.4"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+
+      # As on Windows: a release tag builds without caches.
+      - name: Cache ONNX Runtime binaries
+        if: needs.prepare.outputs.is_tag != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/sharex-build/onnxruntime
+          key: onnxruntime-macOS-${{ matrix.arch }}-${{ hashFiles('crates/sharex-onnx/build.rs') }}
+          restore-keys: |
+            onnxruntime-macOS-${{ matrix.arch }}-
+
+      - if: needs.prepare.outputs.is_tag != 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          prefix-key: v4-release-${{ matrix.target }}-${{ needs.prepare.outputs.profile }}
+          save-if: false
+
+      - name: Set API keys
+        shell: pwsh
+        env:
+          API_KEYS: ${{ secrets.API_KEYS }}
+        run: ./scripts/api-keys-env.ps1
+
+      - name: Build macOS binaries
+        shell: bash
+        # ShareX is in beta, so a release tag keeps the Dev flag (main_window::DEV) too. Uncomment to build releases
+        # without it again.
+        # env:
+        #   # A release tag builds without the Dev flag (main_window::DEV); every other build keeps it.
+        #   SHAREX_DEV: ${{ needs.prepare.outputs.is_tag == 'true' && 'false' || 'true' }}
+        run: |
+          cargo build --profile "${{ needs.prepare.outputs.profile }}" --target "${{ matrix.target }}" -p sharex -p sharex-trigger -p sharexcli -p sharex-native-messaging-host --locked
+
+      # The packager ad-hoc signs the bundle when no Developer ID identity is configured.
+      - name: Package ShareX.app (.dmg and .zip)
+        run: |
+          ./packaging/macos/package-macos.sh \
+            --prebuilt-dir "target/${{ matrix.target }}/${{ needs.prepare.outputs.profile }}" \
+            --version "${{ needs.prepare.outputs.version }}" \
+            "${{ matrix.arch }}" \
+            "$RUNNER_TEMP/package"
+          ditto -x -k "$RUNNER_TEMP/package/ShareX-Canary-${{ needs.prepare.outputs.version }}-macos-${{ matrix.arch }}.zip" "$RUNNER_TEMP/app"
+          plutil -lint "$RUNNER_TEMP/app/ShareX.app/Contents/Info.plist"
+          codesign --verify --strict --deep "$RUNNER_TEMP/app/ShareX.app"
+          hdiutil verify "$RUNNER_TEMP/package/ShareX-Canary-${{ needs.prepare.outputs.version }}-macos-${{ matrix.arch }}.dmg"
+          "$RUNNER_TEMP/app/ShareX.app/Contents/MacOS/sharex" --version
+          "$RUNNER_TEMP/app/ShareX.app/Contents/MacOS/sharex-trigger" --version
+          "$RUNNER_TEMP/app/ShareX.app/Contents/MacOS/sharexcli" --version
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ShareX-Canary-${{ needs.prepare.outputs.version }}-macos-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/package/ShareX-Canary-${{ needs.prepare.outputs.version }}-macos-${{ matrix.arch }}.dmg
+            ${{ runner.temp }}/package/ShareX-Canary-${{ needs.prepare.outputs.version }}-macos-${{ matrix.arch }}.zip
+          retention-days: 7
+          if-no-files-found: error
+
   linux:
     name: Linux (${{ matrix.arch }})
     needs: prepare
@@ -692,10 +773,7 @@ jobs:
 
   release:
     name: Release
-    needs: [prepare, windows, windows-package, linux]
-    # macOS ARM64 packages are built in the private companion repo (`ShareX/macos-builder`,
-    # workflow `sharex-canary-macos.yml`) and attached to this draft release by a trusted operator
-    # via `scripts/upload-macos-release-assets.sh` before publishing.
+    needs: [prepare, windows, windows-package, linux, macos]
     # Keep comments out of the condition: inside `>-` they are part of the expression, and GitHub rejects the file.
     if: >-
       always() &&
@@ -703,7 +781,8 @@ jobs:
       needs.prepare.result == 'success' &&
       (needs.windows.result == 'success' || needs.windows.result == 'skipped') &&
       (needs.windows-package.result == 'success' || needs.windows-package.result == 'skipped') &&
-      (needs.linux.result == 'success' || needs.linux.result == 'skipped')
+      (needs.linux.result == 'success' || needs.linux.result == 'skipped') &&
+      (needs.macos.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.macos.result == 'skipped'))
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -732,19 +811,6 @@ jobs:
           path: Output
           pattern: RPM-GPG-KEY-*
           merge-multiple: true
-
-      - name: Note private macOS packaging handoff
-        if: needs.prepare.outputs.is_tag == 'true' || inputs.platforms == 'all'
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
-          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
-          RELEASE_PROFILE: ${{ needs.prepare.outputs.profile }}
-        run: |
-          echo "::notice::macOS ARM64 assets are built in private ShareX/macos-builder (sharex-canary-macos.yml) and attached to the draft release by scripts/upload-macos-release-assets.sh before publishing."
-          {
-            echo "**Next step (macOS ARM64):** Dispatch \`sharex-canary-macos.yml\` in \`ShareX/macos-builder\` for \`sha=${GITHUB_SHA}\`, \`version=${RELEASE_VERSION}\`, \`profile=${RELEASE_PROFILE}\`, then run:"
-            echo "\`scripts/upload-macos-release-assets.sh --tag ${RELEASE_TAG} --run-id <RUN_ID>\`"
-          } >> "$GITHUB_STEP_SUMMARY"
 
       # The manifest of the release: the one file the updater reads before it installs anything.
       - name: Generate the release manifest
@@ -788,16 +854,15 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           IS_TAG: ${{ needs.prepare.outputs.is_tag }}
+          MACOS_BUILT: ${{ needs.macos.result == 'success' }}
         run: |
           mkdir -p Output
+          args=(--dir Output --out RELEASE_BODY.md)
+          if [[ "$MACOS_BUILT" == "true" ]]; then
+            args+=(--macos-ad-hoc)
+          fi
           if [[ "$IS_TAG" == "true" ]]; then
-            args=(
-              --dir Output
-              --version "$RELEASE_VERSION"
-              --tag "$RELEASE_TAG"
-              --changelog CHANGELOG.md
-              --out RELEASE_BODY.md
-            )
+            args+=(--version "$RELEASE_VERSION" --tag "$RELEASE_TAG" --changelog CHANGELOG.md)
             # Fallback for tags pushed without a matching section in CHANGELOG.md: ask GitHub to generate
             # release notes against the previous published release in this repository (ignoring historical C# v22.*
             # tags in git history).
@@ -818,12 +883,8 @@ jobs:
                 args+=(--generated-notes-file "$gen_notes")
               fi
             fi
-            python3 scripts/build-release-body.py "${args[@]}"
-          else
-            python3 scripts/build-release-body.py \
-              --dir Output \
-              --out RELEASE_BODY.md
           fi
+          python3 scripts/build-release-body.py "${args[@]}"
 
           cat RELEASE_BODY.md >> "$GITHUB_STEP_SUMMARY"
           cat RELEASE_BODY.md

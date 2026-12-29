@@ -83,3 +83,28 @@ class MonitorTests(unittest.TestCase):
                 self.assertTrue(wait.call_args_list[0].args[2]({"status": "completed"}))
                 self.assertFalse(wait.call_args_list[1].args[2]({"attempt": 1}))
                 self.assertTrue(wait.call_args_list[1].args[2]({"attempt": 2}))
+
+    def test_macos_outage_excludes_step_failures_other_platforms_and_manual_cancel(self):
+        state = {"conclusion": "failure"}
+        mac = {"name": "macOS (arm64)", "labels": ["macos-latest"],
+               "status": "completed", "conclusion": "startup_failure", "steps": []}
+        self.assertTrue(monitor.macos_runner_outage(state, [mac]))
+        self.assertFalse(monitor.macos_runner_outage({"conclusion": "cancelled"}, [mac]))
+        self.assertFalse(monitor.macos_runner_outage(state, [
+            mac, dict(mac, name="Linux (x64)", labels=["ubuntu-24.04"]),
+        ]))
+        mac["steps"] = [{"name": "Package ShareX.app", "started_at": START, "conclusion": "failure"}]
+        self.assertFalse(monitor.macos_runner_outage(state, [mac]))
+
+    def test_macos_retry_waits_for_next_attempt_and_respects_cap(self):
+        failed = {"status": "completed", "conclusion": "failure", "url": "url", "attempt": 1}
+        second_failure = dict(failed, attempt=2)
+        success = dict(failed, conclusion="success", attempt=3)
+        for cap, expected, attempts in ((1, 1, 1), (0, 0, 2)):
+            with self.subTest(cap=cap), patch.object(monitor, "run_state", return_value=failed), patch.object(
+                monitor, "job_rows", return_value=[]
+            ), patch.object(monitor, "macos_runner_outage", return_value=True), patch.object(
+                monitor, "retry_macos", side_effect=[second_failure, success]
+            ) as retry, patch("builtins.print"):
+                self.assertEqual(monitor.monitor("12", "org/repo", 10, 60, cap), expected)
+                self.assertEqual(retry.call_count, attempts)

@@ -135,6 +135,38 @@ def recover_wedge(run_id, repo, state, wedged, jobs):
     return wait_for_state(run_id, repo, lambda run: run["attempt"] > state["attempt"])
 
 
+def macos_runner_outage(state, jobs):
+    if state["conclusion"] == "cancelled":
+        return False
+    failed = [
+        job for job in jobs
+        if job["status"] == "completed" and job.get("conclusion") not in {"success", "skipped", "neutral"}
+    ]
+    return bool(failed) and all(
+        job["name"].startswith("macOS (")
+        and "macos-latest" in (job.get("labels") or [])
+        and job["conclusion"] in {"failure", "cancelled", "startup_failure", "timed_out"}
+        and not any(
+            step.get("conclusion") == "failure" or (
+                step.get("started_at") and step["name"] != "Set up job"
+            )
+            for step in job.get("steps") or []
+        )
+        for job in failed
+    )
+
+
+def retry_macos(run_id, repo, state, backoff):
+    print(f"Hosted macOS runner startup failed. Retrying failed jobs in {backoff}s.")
+    time.sleep(backoff)
+    # A maintainer might already have restarted the run during backoff.
+    current = run_state(run_id, repo)
+    if current["attempt"] > state["attempt"] or current["status"] != "completed":
+        return current
+    gh("run", "rerun", run_id, "--failed", "--repo", repo)
+    return wait_for_state(run_id, repo, lambda run: run["attempt"] > state["attempt"])
+
+
 def report_failure(run_id, repo, jobs):
     for job in jobs:
         if job.get("conclusion") in {"failure", "timed_out", "startup_failure"}:
@@ -150,8 +182,9 @@ def report_failure(run_id, repo, jobs):
     return 1
 
 
-def monitor(run_id, repo, interval):
+def monitor(run_id, repo, interval, macos_backoff=60, max_macos_retries=0):
     retries = Counter()
+    macos_retries = 0
     state = run_state(run_id, repo)
     while True:
         print(f"Run {run_id}: {state['status']} ({state['conclusion'] or 'pending'}) {state['url']}")
@@ -161,6 +194,12 @@ def monitor(run_id, repo, interval):
 
         jobs = job_rows(repo, run_id)
         if state["status"] == "completed":
+            if macos_runner_outage(state, jobs):
+                if not max_macos_retries or macos_retries < max_macos_retries:
+                    macos_retries += 1
+                    state = retry_macos(run_id, repo, state, macos_backoff)
+                    continue
+                print(f"Reached the macOS runner retry limit ({max_macos_retries}).", file=sys.stderr)
             return report_failure(run_id, repo, jobs)
 
         wedged = find_wedge(jobs, retries, datetime.now(timezone.utc))
@@ -177,9 +216,12 @@ def main():
     parser.add_argument("run_id")
     parser.add_argument("repo")
     parser.add_argument("interval", type=int)
+    parser.add_argument("--macos-retry-backoff", type=int, default=60)
+    parser.add_argument("--max-macos-retries", type=int, default=0)
     args = parser.parse_args()
     try:
-        return monitor(args.run_id, args.repo, args.interval)
+        return monitor(args.run_id, args.repo, args.interval, args.macos_retry_backoff,
+                       args.max_macos_retries)
     except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
         print(f"Error monitoring release run: {exc}", file=sys.stderr)
         return 1

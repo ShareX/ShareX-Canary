@@ -30,6 +30,8 @@ Sequence options:
   --storage-max-mb <MiB>         Abort at this usage (default: 450)
   --skip-precheck                Skip cargo test / cargo check --release before bumping
   --monitor                      Poll the tag-triggered GitHub workflow until completion
+  --macos-retry-backoff <sec>     Delay before retrying a hosted macOS runner outage (default: 60)
+  --max-macos-retries <n>         Limit hosted macOS outage retries (default: 0, unlimited)
   --monitor-interval <sec>       Poll interval in seconds (default: 120)
   --release-wait <minutes>       Max minutes to wait for GitHub release creation (default: 30)
   --workflow <name>              GitHub workflow name or file for tag runs (default: Release)
@@ -311,7 +313,8 @@ monitor_release_run() {
   local run_id="$1"
   local interval="$2"
   local gh_repo="$3"
-  python3 -u "$repo_root/scripts/monitor-release-run.py" "$run_id" "$gh_repo" "$interval"
+  python3 -u "$repo_root/scripts/monitor-release-run.py" "$run_id" "$gh_repo" "$interval" \
+    --macos-retry-backoff "$MACOS_RETRY_BACKOFF" --max-macos-retries "$MAX_MACOS_RETRIES"
 }
 
 wait_for_release() {
@@ -444,21 +447,6 @@ verify_release_assets() {
       return 0
     fi
 
-    # macOS ARM64 packages are built in private ShareX/macos-builder and transferred manually into the draft.
-    # Fail fast with actionable handoff instructions instead of polling for a hosted macOS job that no longer exists.
-    if [[ "$gh_repo" == "ShareX/ShareX-Canary" ]] && { [[ "$ASSET_SET" == "all" ]] || [[ "$ASSET_SET" == "macos" ]]; }; then
-      local non_macos_missing="" tag_commit=""
-      non_macos_missing="$(printf '%s' "$missing_list" | grep -vE '^ShareX-Canary-.*-macos-arm64\.(dmg|zip)$' || true)"
-      if [[ -z "$non_macos_missing" ]]; then
-        tag_commit="$(git rev-parse --verify "refs/tags/${tag_name}^{commit}" 2>/dev/null || echo "<TAG_COMMIT_SHA>")"
-        echo "Error: draft release $tag_name on $gh_repo has Windows/Linux assets and sharex-release.json, but is awaiting macOS ARM64 assets." >&2
-        echo "  1. Dispatch sharex-canary-macos.yml in ShareX/macos-builder for sha=$tag_commit, version=$version." >&2
-        echo "  2. Run: ./scripts/upload-macos-release-assets.sh --tag $tag_name --run-id <RUN_ID>" >&2
-        echo "  3. Verify all assets + sharex-release.json and publish the draft release." >&2
-        exit 1
-      fi
-    fi
-
     echo "Waiting for release assets on $gh_repo/$tag_name (attempt $attempt/$max_attempts, found $asset_count)..."
     printf '%s' "$missing_list" | sed '/^$/d' | sed 's/^/  missing: /'
     sleep 10
@@ -476,6 +464,7 @@ ensure_release_body_and_title() {
   local version="${tag_name#v}"
   local release_json="" existing_body="" checksum_rows="" existing_file="" body_file=""
   local needs_rewrite=0
+  local -a signing_args=()
 
   # `gh release view` finds a draft too; the API's releases/tags/<tag> answers 404 for one, and the release is a draft
   # until Step 7 publishes it.
@@ -507,7 +496,10 @@ ensure_release_body_and_title() {
   fi
 
   if [[ -f "$CHANGELOG_PATH" ]] && changelog_has_version_section "$CHANGELOG_PATH" "$version"; then
-    python3 "$repo_root/scripts/build-release-body.py" \
+    if printf '%s' "$release_json" | jq -e '.assets | any(.name | endswith("-macos-arm64.zip"))' >/dev/null; then
+      signing_args+=(--macos-ad-hoc)
+    fi
+    python3 "$repo_root/scripts/build-release-body.py" "${signing_args[@]}" \
       --version "$version" \
       --tag "$tag_name" \
       --changelog "$CHANGELOG_PATH" \
@@ -713,6 +705,8 @@ STORAGE_WARN_MB=350
 STORAGE_MAX_MB=450
 MONITOR=0
 MONITOR_INTERVAL=120
+MACOS_RETRY_BACKOFF=60
+MAX_MACOS_RETRIES=0
 RELEASE_WAIT_MINUTES=30
 WORKFLOW_NAME="Release"
 ASSET_SET="all"
@@ -781,6 +775,16 @@ while [[ $# -gt 0 ]]; do
     --monitor)
       MONITOR=1
       shift
+      ;;
+    --macos-retry-backoff)
+      [[ $# -ge 2 && "$2" =~ ^[1-9][0-9]*$ ]] || { echo "Error: --macos-retry-backoff requires positive seconds." >&2; exit 1; }
+      MACOS_RETRY_BACKOFF="$2"
+      shift 2
+      ;;
+    --max-macos-retries)
+      [[ $# -ge 2 && "$2" =~ ^[0-9]+$ ]] || { echo "Error: --max-macos-retries requires a non-negative integer." >&2; exit 1; }
+      MAX_MACOS_RETRIES="$2"
+      shift 2
       ;;
     --monitor-interval)
       [[ $# -ge 2 ]] || { echo "Error: --monitor-interval requires seconds." >&2; exit 1; }
