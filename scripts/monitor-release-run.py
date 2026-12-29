@@ -114,9 +114,7 @@ def wait_for_state(run_id, repo, condition):
     raise RuntimeError(f"Run {run_id} did not change state within {TRANSITION_TIMEOUT}s.")
 
 
-def recover_wedge(run_id, repo, state, wedged, jobs):
-    active_ids = {job["id"] for job in jobs
-                  if job["id"] != wedged["id"] and job["status"] == "in_progress"}
+def recover_wedge(run_id, repo, state, wedged):
     print(f"Cancelling run {run_id}: {wedged['name']} is stuck before checkout completed.")
     gh("run", "cancel", run_id, "--repo", repo)
     completed = wait_for_state(run_id, repo, lambda run: run["status"] == "completed")
@@ -126,7 +124,6 @@ def recover_wedge(run_id, repo, state, wedged, jobs):
     jobs = job_rows(repo, run_id)
     interrupted = any(
         job["id"] != wedged["id"] and job.get("conclusion") == "cancelled"
-        and (job["id"] in active_ids or job.get("runner_name"))
         for job in jobs
     )
     retry_target = "failed jobs" if interrupted else wedged["name"]
@@ -205,7 +202,7 @@ def monitor(run_id, repo, interval, macos_backoff=60, max_macos_retries=0):
         wedged = find_wedge(jobs, retries, datetime.now(timezone.utc))
         if wedged:
             retries[wedged["name"]] += 1
-            state = recover_wedge(run_id, repo, state, wedged, jobs)
+            state = recover_wedge(run_id, repo, state, wedged)
             continue
         time.sleep(interval)
         state = run_state(run_id, repo)

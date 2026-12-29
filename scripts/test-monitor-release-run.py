@@ -66,16 +66,20 @@ class MonitorTests(unittest.TestCase):
     def test_cancel_then_retry_only_wedge_or_interrupted_jobs(self):
         original = jobs()
         wedged = original[1]
-        for conclusion, expected in (("success", "--job"), ("cancelled", "--failed")):
-            with self.subTest(conclusion=conclusion), patch.object(monitor, "gh") as gh, patch.object(
+        for conclusion, runner, expected in (
+            ("success", "GitHub Actions 1", "--job"),
+            ("cancelled", "GitHub Actions 1", "--failed"),
+            ("cancelled", None, "--failed"),  # Queued sibling cancelled before it acquired a runner.
+        ):
+            with self.subTest(conclusion=conclusion, runner=runner), patch.object(monitor, "gh") as gh, patch.object(
                 monitor, "wait_for_state", side_effect=[
                     {"status": "completed", "conclusion": "cancelled"}, {"attempt": 2},
                 ]
             ) as wait, patch.object(monitor, "job_rows", return_value=[
-                dict(original[0], status="completed", conclusion=conclusion),
+                dict(original[0], status="completed", conclusion=conclusion, runner_name=runner),
                 dict(wedged, status="completed", conclusion="cancelled"),
             ]), patch("builtins.print"):
-                self.assertEqual(monitor.recover_wedge("12", "org/repo", {"attempt": 1}, wedged, original),
+                self.assertEqual(monitor.recover_wedge("12", "org/repo", {"attempt": 1}, wedged),
                                  {"attempt": 2})
                 self.assertEqual(gh.call_args_list[0].args, ("run", "cancel", "12", "--repo", "org/repo"))
                 self.assertIn(expected, gh.call_args_list[1].args)
