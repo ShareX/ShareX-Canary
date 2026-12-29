@@ -4459,7 +4459,12 @@ impl AppStore {
     }
 
     fn persist_history_upload(&self, entry: &CaptureEntry) {
-        if !self.history_db_enabled {
+        if !self.history_db_enabled
+            || !capture_service::should_save_task_history(
+                &crate::store_settings::load_app_config(),
+                entry.url.as_deref(),
+            )
+        {
             return;
         }
         let task_id = entry.id;
