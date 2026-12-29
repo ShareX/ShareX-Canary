@@ -995,7 +995,7 @@ pub fn join_texts(texts: &[String]) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
-pub fn replace_upload_info(mut out: String, entry: &CaptureEntry) -> String {
+pub fn replace_upload_info(out: String, entry: &CaptureEntry) -> String {
     let file_path = entry.path.clone().unwrap_or_default();
     let best = entry
         .shortened_url
@@ -1011,32 +1011,40 @@ pub fn replace_upload_info(mut out: String, entry: &CaptureEntry) -> String {
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_default();
     let thumb = entry.thumbnail_file.clone().unwrap_or_default();
-    for (k, v) in [
-        ("$result", best),
-        ("$url", entry.url.clone().unwrap_or_default()),
-        (
-            "$shorturl",
-            entry.shortened_url.clone().unwrap_or_default(),
-        ),
-        (
-            "$thumbnailurl",
-            entry.thumbnail_url.clone().unwrap_or_default(),
-        ),
-        (
-            "$deletionurl",
-            entry.deletion_url.clone().unwrap_or_default(),
-        ),
-        ("$filenamenoext", file_stem(&entry.label)),
-        ("$filename", entry.label.clone()),
-        ("$filepath", file_path),
-        ("$folderpath", folder.clone()),
-        ("$foldername", file_name(&folder)),
+    // Longest names first so $filenamenoext wins over $filename at the same spot.
+    let vars: [(&str, String); 12] = [
         ("$thumbnailfilenamenoext", file_stem(&thumb)),
         ("$thumbnailfilename", file_name(&thumb)),
-    ] {
-        out = out.replace(k, &v);
+        ("$thumbnailurl", entry.thumbnail_url.clone().unwrap_or_default()),
+        ("$filenamenoext", file_stem(&entry.label)),
+        ("$deletionurl", entry.deletion_url.clone().unwrap_or_default()),
+        ("$folderpath", folder.clone()),
+        ("$foldername", file_name(&folder)),
+        ("$shorturl", entry.shortened_url.clone().unwrap_or_default()),
+        ("$filename", entry.label.clone()),
+        ("$filepath", file_path),
+        ("$result", best),
+        ("$url", entry.url.clone().unwrap_or_default()),
+    ];
+    // Single pass: substituted values are never re-scanned for variables.
+    let mut result = String::with_capacity(out.len());
+    let mut rest = out.as_str();
+    while let Some(pos) = rest.find('$') {
+        result.push_str(&rest[..pos]);
+        rest = &rest[pos..];
+        match vars.iter().find(|(k, _)| rest.starts_with(k)) {
+            Some((k, v)) => {
+                result.push_str(v);
+                rest = &rest[k.len()..];
+            }
+            None => {
+                result.push('$');
+                rest = &rest[1..];
+            }
+        }
     }
-    out
+    result.push_str(rest);
+    result
 }
 
 pub fn upload_info(parser: &mut NameParser, format: &str, entry: &CaptureEntry) -> String {

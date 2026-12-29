@@ -1357,6 +1357,8 @@ main:
   URLUploadWindow_Upload: "Завантажити"
   URLUploadWindow_Validation: "Введіть припустиму URL-адресу HTTP, HTTPS або FTP."
   UnableToFindAWindowWithSpecifiedWindowTitle: "Не вдалося знайти вікно з вказаним заголовком."
+  UpdateMessageWindow_AutoUpdateFailed: "Не вдалося підготувати автоматичне оновлення. Ви можете завантажити його вручну або повторити спробу."
+  UpdateMessageWindow_AutoUpdateFailedReason: "Причина: {0}"
   UpdateMessageWindow_InstallUpdate: "Встановити оновлення"
   UpdateMessageWindow_NotesCut: "Тут примітки до випуску обрізано. Решту дивіться на сторінці випуску."
   UpdateMessageWindow_OpenReleasePage: "Відкрити сторінку випуску"

@@ -1357,6 +1357,8 @@ main:
   URLUploadWindow_Upload: "Téléverser"
   URLUploadWindow_Validation: "Saisissez une URL HTTP, HTTPS ou FTP valide."
   UnableToFindAWindowWithSpecifiedWindowTitle: "Impossible de trouver une fenêtre correspondant au titre indiqué."
+  UpdateMessageWindow_AutoUpdateFailed: "La mise à jour automatique n’a pas pu être préparée. Vous pouvez la télécharger manuellement ou réessayer."
+  UpdateMessageWindow_AutoUpdateFailedReason: "Motif : {0}"
   UpdateMessageWindow_InstallUpdate: "Installer la mise à jour"
   UpdateMessageWindow_NotesCut: "Les notes de version s’arrêtent ici. Consultez la page de la version pour la suite."
   UpdateMessageWindow_OpenReleasePage: "Ouvrir la page de la version"

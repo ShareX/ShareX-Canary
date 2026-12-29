@@ -1357,6 +1357,8 @@ main:
   URLUploadWindow_Upload: "Unggah"
   URLUploadWindow_Validation: "Masukkan URL HTTP, HTTPS, atau FTP yang valid."
   UnableToFindAWindowWithSpecifiedWindowTitle: "Tidak dapat menemukan jendela dengan judul yang ditentukan."
+  UpdateMessageWindow_AutoUpdateFailed: "Pembaruan otomatis tidak dapat disiapkan. Anda dapat mengunduhnya secara manual atau mencoba lagi."
+  UpdateMessageWindow_AutoUpdateFailedReason: "Alasan: {0}"
   UpdateMessageWindow_InstallUpdate: "Instal pembaruan"
   UpdateMessageWindow_NotesCut: "Catatan rilis dipotong di sini. Lihat halaman rilis untuk selengkapnya."
   UpdateMessageWindow_OpenReleasePage: "Buka halaman rilis"

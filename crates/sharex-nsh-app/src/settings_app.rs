@@ -613,10 +613,16 @@ fn apply_theme(t: ShareXTheme, doc: &Value) {
     t.spacing.set(spacing);
 }
 
+/// Applies `ApplicationConfig.BrowserPath` to the program links open in; empty or missing for the default browser.
+fn apply_browser_path(path: Option<&str>) {
+    sharex_core::shell::set_browser_path(path.unwrap_or_default());
+}
+
 /// Applies the saved language and theme at startup, and keeps the theme following the system while the options say
 /// so (`ThemeManager` reads the system's theme and accent color as they change).
 pub(crate) fn apply_saved(t: ShareXTheme) {
     let config = load_app_config();
+    apply_browser_path(config.browser_path.as_deref());
     let doc = serde_json::to_value(&config).unwrap_or(Value::Null);
     apply_language(t, at(&doc, LANGUAGE).as_str().unwrap_or("Automatic"));
     effect(move || {
@@ -666,6 +672,9 @@ impl Ctx {
         }
         if path == LANGUAGE {
             apply_language(self.t, value.as_str().unwrap_or("Automatic"));
+        }
+        if path == "BrowserPath" {
+            apply_browser_path(value.as_str());
         }
         if path == "DisableUpload" {
             self.store
@@ -1605,6 +1614,14 @@ mod tests {
                 _ => {}
             }
         }
+    }
+
+    #[test]
+    fn browser_path_setting_reaches_the_link_opener() {
+        apply_browser_path(Some("firefox"));
+        assert_eq!(sharex_core::shell::browser_path().as_deref(), Some("firefox"));
+        apply_browser_path(None);
+        assert_eq!(sharex_core::shell::browser_path(), None);
     }
 
     #[test]

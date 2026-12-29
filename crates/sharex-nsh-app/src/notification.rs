@@ -21,6 +21,7 @@ use nsh_core::{
 };
 use sharex_core::{
     AfterCaptureTasks, ContentAlignment, ToastClickAction, ToastWindowMonitor,
+    name_parser::{NameParser, NameParserType},
     settings::task::{NotificationActionButton, TaskSettingsGeneral},
     text::enum_description,
 };
@@ -456,11 +457,31 @@ fn task_toast_allowed(general: &TaskSettingsGeneral) -> bool {
             && sharex_tools::inspect_window::is_active_window_fullscreen())
 }
 
+/// The completed toast body: `BalloonTipContentFormat` expanded with the upload-info variables, falling back to
+/// the result link, the file path or the label when the format is empty or expands to nothing.
+fn completed_toast_body(content_format: &str, entry: &CaptureEntry, has_picture: bool) -> String {
+    if !content_format.is_empty() {
+        let mut parser = NameParser::new(NameParserType::Default);
+        let expanded = crate::main_task_menu::upload_info(&mut parser, content_format, entry);
+        if !expanded.is_empty() {
+            return expanded;
+        }
+    }
+    entry
+        .shortened_url
+        .clone()
+        .filter(|url| !url.is_empty())
+        .or_else(|| entry.url.clone().filter(|url| !url.is_empty()))
+        .or_else(|| entry.path.clone())
+        .unwrap_or_else(|| if has_picture { String::new() } else { entry.label.clone() })
+}
+
 /// A finished task: its URL or its file, the picture, and the task's click actions and buttons. `image` is the
 /// captured picture when it was not saved to a file.
 pub fn show_task_completed_toast(
     store: AppStore,
     general: &TaskSettingsGeneral,
+    content_format: &str,
     entry: &CaptureEntry,
     image: Option<Arc<RgbaImage>>,
 ) {
@@ -469,10 +490,7 @@ pub fn show_task_completed_toast(
     }
     let url = entry.shortened_url.clone().or_else(|| entry.url.clone());
     let has_picture = image.is_some() || entry.image_preview.is_some();
-    let body = url
-        .clone()
-        .or_else(|| entry.path.clone())
-        .unwrap_or_else(|| if has_picture { String::new() } else { entry.label.clone() });
+    let body = completed_toast_body(content_format, entry, has_picture);
     if body.is_empty() && !has_picture {
         return;
     }
@@ -1209,6 +1227,43 @@ mod tests {
         assert_eq!((attrs.focusable, attrs.activate), (Some(false), Some(false)));
         assert_eq!(attrs.pointer_events, Some(WindowPointerEvents::BoxNone));
         assert_eq!(attrs.transparent, Some(true));
+    }
+
+    #[test]
+    fn completed_toast_body_expands_the_content_format() {
+        let mut entry = CaptureEntry {
+            id: 1,
+            label: "shot.png".to_owned(),
+            dimensions: String::new(),
+            status: String::new(),
+            task_status: sharex_core::TaskStatus::Completed,
+            path: Some("/tmp/shot.png".to_owned()),
+            url: None,
+            shortened_url: None,
+            thumbnail_url: None,
+            deletion_url: None,
+            thumbnail_file: None,
+            error: None,
+            host: String::new(),
+            data_kind: sharex_uploaders::DataKind::Image,
+            started: chrono::Local::now(),
+            progress: None,
+            upload_cancel: None,
+            downloading: false,
+            upload_result: None,
+            image_preview: None,
+        };
+        entry.url = Some("https://i.example/shot.png".into());
+        entry.shortened_url = Some("https://sho.rt/abc".into());
+        assert_eq!(completed_toast_body("$result", &entry, false), "https://sho.rt/abc");
+        assert_eq!(
+            completed_toast_body("$filename: $url", &entry, false),
+            format!("{}: https://i.example/shot.png", entry.label)
+        );
+        assert_eq!(completed_toast_body("", &entry, false), "https://sho.rt/abc");
+        entry.shortened_url = None;
+        entry.url = None;
+        assert_eq!(completed_toast_body("$result", &entry, false), entry.path.clone().unwrap_or_default());
     }
 
     /// A screenshot that is not uploaded shows the toast too, with its picture to act on; errors and finished tasks

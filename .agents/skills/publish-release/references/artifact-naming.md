@@ -24,6 +24,8 @@ Optional store/dev channel assets (matching `ShareX/ShareX` `build.yml`):
 
 ### macOS
 
+Apple Silicon packages are built on hosted `macos-latest` in `build.yml`. The app is ad-hoc signed, and the draft confirms that it has no Developer ID signature or notarization.
+
 | Artifact | Purpose |
 | --- | --- |
 | `ShareX-Canary-X.Y.Z-macos-arm64.dmg` | macOS Apple Silicon disk image |
@@ -102,7 +104,7 @@ git push origin HEAD
 git tag -a "vX.Y.Z" -m "Release vX.Y.Z"
 git push origin "vX.Y.Z"
 
-# 4. Monitor workflow and publish release
+# 4. Monitor all platform jobs, verify the draft release assets, then publish
 gh run list --repo ShareX/ShareX-Canary --limit 10 --json databaseId,workflowName,headBranch,status,conclusion,url
 Start-Sleep -Seconds 120
 gh run view <run-id> --repo ShareX/ShareX-Canary --json status,conclusion,jobs,url

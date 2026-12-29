@@ -18,7 +18,7 @@ pub fn set_browser_path(path: &str) {
 }
 
 /// The program links open in, when one is set.
-fn browser_path() -> Option<String> {
+pub fn browser_path() -> Option<String> {
     BROWSER_PATH.read().ok().map(|p| p.trim().to_string()).filter(|p| !p.is_empty())
 }
 

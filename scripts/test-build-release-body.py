@@ -3,6 +3,7 @@
 
 import hashlib
 import importlib.util
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -66,6 +67,13 @@ class BuildReleaseBodyTests(unittest.TestCase):
         formatted = MOD.format_notes_block(section)
         self.assertTrue(formatted.startswith("> **IMPORTANT NOTICE:**"))
         self.assertIn("### Highlights since v0.4.0", formatted)
+
+    def test_ad_hoc_macos_notice_only_when_requested(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            body = MOD.build_release_body(asset_dir=Path(tmp), macos_ad_hoc=True)
+            self.assertIn(MOD.MACOS_AD_HOC_NOTE, body)
+            self.assertLess(body.index(MOD.MACOS_AD_HOC_NOTE), body.index("### Checksums"))
+            self.assertNotIn(MOD.MACOS_AD_HOC_NOTE, MOD.build_release_body(asset_dir=Path(tmp)))
 
     def test_full_release_body_from_changelog_and_dir(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -185,6 +193,78 @@ class BuildReleaseBodyTests(unittest.TestCase):
             MOD.main(["--check-changelog", "--version", "0.4.1", "--changelog", str(repo_changelog)]),
             0,
         )
+
+    def test_builds_sorted_checksums_from_assets_json_and_preserves_notes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            missing_changelog = root / "CHANGELOG.md"
+            missing_changelog.write_text("# Changelog\n", encoding="utf-8")
+
+            notes_from = root / "existing-body.md"
+            notes_from.write_text(
+                "### Changelog\n\n* Generated note from draft\n\n"
+                "### Checksums (SHA-256)\n\n| File | SHA256 |\n| --- | --- |\n"
+                "| old.bin | `0000` |\n",
+                encoding="utf-8",
+            )
+
+            win_sha = "a" * 64
+            mac_sha = "b" * 64
+            man_sha = "c" * 64
+            assets_json = root / "assets.json"
+            assets_json.write_text(
+                json.dumps(
+                    {
+                        "assets": [
+                            {"name": "sharex-release.json", "digest": f"sha256:{man_sha}"},
+                            {"name": "ShareX-Canary-0.7.0-windows-x64-setup.exe", "digest": f"sha256:{win_sha}"},
+                            {"name": "ShareX-Canary-0.7.0-macos-arm64.dmg", "digest": f"sha256:{mac_sha}"},
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            body = MOD.build_release_body(
+                version="0.7.0",
+                changelog_path=missing_changelog,
+                notes_from=notes_from,
+                assets_json_path=assets_json,
+            )
+            self.assertIn("### Changelog\n\n* Generated note from draft", body)
+            self.assertNotIn("old.bin", body)
+            self.assertNotIn("getsharex.com/changelog", body)
+            self.assertIn(f"| ShareX-Canary-0.7.0-macos-arm64.dmg | `{mac_sha.upper()}` |", body)
+            self.assertIn(f"| ShareX-Canary-0.7.0-windows-x64-setup.exe | `{win_sha.upper()}` |", body)
+            self.assertIn(f"| sharex-release.json | `{man_sha.upper()}` |", body)
+            self.assertLess(
+                body.index("ShareX-Canary-0.7.0-macos-arm64.dmg"),
+                body.index("ShareX-Canary-0.7.0-windows-x64-setup.exe"),
+            )
+            self.assertLess(
+                body.index("ShareX-Canary-0.7.0-windows-x64-setup.exe"),
+                body.index("sharex-release.json"),
+            )
+
+    def test_assets_json_rejects_missing_digest_and_duplicates(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            missing_digest = root / "missing.json"
+            missing_digest.write_text(json.dumps([{"name": "a.zip", "digest": ""}]), encoding="utf-8")
+            self.assertEqual(MOD.main(["--assets-json", str(missing_digest)]), 1)
+
+            dup = root / "dup.json"
+            h = "a" * 64
+            dup.write_text(
+                json.dumps(
+                    [
+                        {"name": "a.zip", "digest": f"sha256:{h}"},
+                        {"name": "a.zip", "digest": f"sha256:{h}"},
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            self.assertEqual(MOD.main(["--assets-json", str(dup)]), 1)
 
 
 if __name__ == "__main__":

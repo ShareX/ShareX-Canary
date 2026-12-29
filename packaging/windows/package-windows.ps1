@@ -161,7 +161,7 @@ try {
     foreach ($file in @("sharex-trigger.exe", "sharexcli.exe", "sharex-native-messaging-host.exe", "host-manifest-chrome.json", "host-manifest-firefox.json", "ShareX_File_Icon.ico", "LICENSE.txt")) {
         Copy-Item -LiteralPath (Join-Path $stageDir $file) -Destination (Join-Path $portableStage $file) -Force
     }
-    New-Item -ItemType File -Path (Join-Path $portableStage "Portable") -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $portableStage "Portable") -Value "ShareX Canary portable"
 
     $portableZip = Join-Path $resolvedOutput "ShareX-Canary-$Version-windows-$Arch-portable.zip"
     if (Test-Path -LiteralPath $portableZip) {
@@ -192,6 +192,7 @@ try {
         $isccArgs = @(
             "/DPlatform=$Arch",
             "/DMyAppVersion=$Version",
+            "/DMyAppNumericVersion=$(($Version -split '-', 2)[0])",
             "/DMyAppReleaseDirectory=$stageDir",
             "/DMyAppOutputDirectory=$resolvedOutput",
             "/DMyAppRootDirectory=$repoRoot"

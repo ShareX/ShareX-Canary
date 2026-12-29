@@ -46,6 +46,7 @@ const MAX_MANIFEST_BYTES: usize = 4 * 1024 * 1024;
 /// Only Rust-line releases (0.x..7.x) are ever offered; C# tags (8.x..22.x) are skipped.
 pub const MAX_RUST_MAJOR: u64 = 7;
 pub const MAX_NOTES_CHARS: usize = 20_000;
+pub const MAX_STAGING_ERROR_CHARS: usize = 300;
 
 /// Builds the release page URL from the tag alone (never trusts `html_url` from JSON).
 pub fn release_page_url(tag: &str) -> String {
@@ -99,6 +100,19 @@ pub fn display_notes(body: &str) -> (String, bool) {
     match clean.char_indices().nth(MAX_NOTES_CHARS) {
         Some((end, _)) => (clean[..end].trim_end().to_string(), true),
         None => (clean.to_string(), false),
+    }
+}
+
+/// Sanitizes and trims a staging failure reason for display in the update dialog.
+pub fn format_staging_error(raw: &str) -> Option<String> {
+    let clean = sanitize(raw);
+    let collapsed = clean.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.is_empty() {
+        return None;
+    }
+    match collapsed.char_indices().nth(MAX_STAGING_ERROR_CHARS) {
+        Some((end, _)) => Some(format!("{}...", collapsed[..end].trim_end())),
+        None => Some(collapsed),
     }
 }
 
@@ -451,6 +465,92 @@ fn stage_macos_bundle(artifact: &Artifact, bytes: &[u8], bundle: &Path) -> Resul
     found
 }
 
+fn check_ab_slot_preconditions(
+    store: &SlotStore,
+    manifest: &manifest::ReleaseManifest,
+) -> Result<(), String> {
+    let state = store.load().map_err(|e| e.to_string())?;
+    if manifest.seq <= state.last_seq {
+        return Err(format!(
+            "manifest seq {} is not newer than {}",
+            manifest.seq, state.last_seq
+        ));
+    }
+    manifest::check_not_failed(manifest, &state.failed_versions).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn stage_with_downloader<F>(
+    mode: &InstallMode,
+    slot_root_override: Option<PathBuf>,
+    manifest: &manifest::ReleaseManifest,
+    artifact: &Artifact,
+    tag: String,
+    download_artifact: F,
+) -> Result<Option<StagedUpdate>, String>
+where
+    F: FnOnce(&Artifact) -> Result<Vec<u8>, String>,
+{
+    let ab_store = match mode {
+        InstallMode::AbSlot { root } => {
+            let root = slot_root_override.unwrap_or_else(|| root.clone());
+            let store = SlotStore::new(root);
+            check_ab_slot_preconditions(&store, manifest)?;
+            Some(store)
+        }
+        _ => None,
+    };
+
+    let bytes = download_artifact(artifact)?;
+    extract::verify_download(&bytes, artifact.size, &artifact.sha256)
+        .map_err(|e| e.to_string())?;
+
+    match mode {
+        InstallMode::AbSlot { .. } => {
+            let store = ab_store.expect("ab_store initialized for AbSlot mode");
+            // Re-check after download in case slot state changed while fetching.
+            check_ab_slot_preconditions(&store, manifest)?;
+            swap::stage_into_inactive_slot(&store, manifest, artifact, &bytes)
+                .map_err(|e| e.to_string())?;
+            Ok(Some(StagedUpdate {
+                tag,
+                action: StagedAction::RestartToSlot,
+                appimage: None,
+                bundle: None,
+            }))
+        }
+        InstallMode::WindowsInstallerFallback { installer_dir } => {
+            let path = swap::prepare_windows_installer(installer_dir, manifest, artifact, &bytes)
+                .map_err(|e| e.to_string())?;
+            Ok(Some(StagedUpdate {
+                tag,
+                action: StagedAction::LaunchInstaller {
+                    path,
+                    sha256: artifact.sha256,
+                },
+                appimage: None,
+                bundle: None,
+            }))
+        }
+        InstallMode::LinuxAppImage { .. } => Ok(Some(StagedUpdate {
+            tag,
+            action: StagedAction::SwapAppImageAndRestart,
+            appimage: Some(bytes),
+            bundle: None,
+        })),
+        InstallMode::MacOsBundle { bundle } => {
+            let staged = stage_macos_bundle(artifact, &bytes, bundle)?;
+            Ok(Some(StagedUpdate {
+                tag,
+                action: StagedAction::SwapMacOsBundleAndRestart,
+                appimage: None,
+                bundle: Some(staged),
+            }))
+        }
+        InstallMode::NotifyOnly { .. } => Ok(None),
+    }
+}
+
 /// Downloads, validates (`sharex-release.json` + SHA-256), and stages `release` for the detected `InstallMode`.
 /// Returns `Ok(None)` when `DisableSelfUpdate` is set or `InstallMode::NotifyOnly` applies.
 pub fn stage_release(
@@ -516,69 +616,22 @@ pub fn stage_release(
         ));
     }
     let url = release_file_url(RELEASE_BASE, &release.tag_name, &artifact.file);
-    let bytes = http::download_bytes_with_timeout(
-        &job,
-        &url,
-        artifact.size as usize,
-        DOWNLOAD_TIMEOUT,
+    stage_with_downloader(
+        &mode,
+        slot_root(),
+        manifest,
+        artifact,
+        release.tag_name.clone(),
+        |artifact| {
+            http::download_bytes_with_timeout(
+                &job,
+                &url,
+                artifact.size as usize,
+                DOWNLOAD_TIMEOUT,
+            )
+            .map_err(|e| format!("{e:#}"))
+        },
     )
-    .map_err(|e| format!("{e:#}"))?;
-    extract::verify_download(&bytes, artifact.size, &artifact.sha256)
-        .map_err(|e| e.to_string())?;
-
-    let tag = release.tag_name.clone();
-    match &mode {
-        InstallMode::AbSlot { root } => {
-            let root = slot_root().unwrap_or_else(|| root.clone());
-            let store = SlotStore::new(root);
-            let state = store.load().map_err(|e| e.to_string())?;
-            if manifest.seq <= state.last_seq {
-                return Err(format!(
-                    "manifest seq {} is not newer than {}",
-                    manifest.seq, state.last_seq
-                ));
-            }
-            manifest::check_not_failed(manifest, &state.failed_versions)
-                .map_err(|e| e.to_string())?;
-            swap::stage_into_inactive_slot(&store, manifest, artifact, &bytes)
-                .map_err(|e| e.to_string())?;
-            Ok(Some(StagedUpdate {
-                tag,
-                action: StagedAction::RestartToSlot,
-                appimage: None,
-                bundle: None,
-            }))
-        }
-        InstallMode::WindowsInstallerFallback { installer_dir } => {
-            let path = swap::prepare_windows_installer(installer_dir, manifest, artifact, &bytes)
-                .map_err(|e| e.to_string())?;
-            Ok(Some(StagedUpdate {
-                tag,
-                action: StagedAction::LaunchInstaller {
-                    path,
-                    sha256: artifact.sha256,
-                },
-                appimage: None,
-                bundle: None,
-            }))
-        }
-        InstallMode::LinuxAppImage { .. } => Ok(Some(StagedUpdate {
-            tag,
-            action: StagedAction::SwapAppImageAndRestart,
-            appimage: Some(bytes),
-            bundle: None,
-        })),
-        InstallMode::MacOsBundle { bundle } => {
-            let staged = stage_macos_bundle(artifact, &bytes, bundle)?;
-            Ok(Some(StagedUpdate {
-                tag,
-                action: StagedAction::SwapMacOsBundleAndRestart,
-                appimage: None,
-                bundle: Some(staged),
-            }))
-        }
-        InstallMode::NotifyOnly { .. } => Ok(None),
-    }
 }
 
 pub fn effective_executable_path() -> PathBuf {
@@ -733,6 +786,19 @@ mod tests {
     }
 
     #[test]
+    fn format_staging_error_sanitizes_collapses_and_truncates() {
+        assert_eq!(format_staging_error("  \r\n\t\u{202E}  "), None);
+        assert_eq!(
+            format_staging_error("  manifest\u{202E} seq 9\n  is not\tnewer than 9  "),
+            Some("manifest seq 9 is not newer than 9".to_string())
+        );
+        let long = "x".repeat(MAX_STAGING_ERROR_CHARS + 25);
+        let formatted = format_staging_error(&long).unwrap();
+        assert_eq!(formatted.len(), MAX_STAGING_ERROR_CHARS + 3);
+        assert!(formatted.ends_with("..."));
+    }
+
+    #[test]
     fn bare_executable_without_launcher_skips_slot_download() {
         let release = Release {
             tag_name: "v0.99.0".to_string(),
@@ -814,5 +880,72 @@ mod tests {
         assert!(!can_self_update_for_mode(&disabled, &installer, true));
         assert!(!can_self_update_for_mode(&disabled, &appimage, true));
         assert!(!can_self_update_for_mode(&disabled, &macos_bundle, true));
+    }
+
+    #[test]
+    fn ab_slot_preflight_rejects_stale_seq_and_failed_version_before_download() {
+        let base =
+            std::fs::canonicalize(std::env::temp_dir()).unwrap_or_else(|_| std::env::temp_dir());
+        let root = base.join(format!("sharex-nsh-preflight-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let store = SlotStore::new(root.clone());
+        let mut state = store.load().unwrap();
+        state.active_version = "0.6.1".to_string();
+        state.last_seq = 9;
+        state.failed_versions = vec!["0.7.1".to_string()];
+        store.save(&state).unwrap();
+
+        let make_manifest = |version: &str, seq: u64| {
+            let artifact = Artifact {
+                id: "slot".to_string(),
+                kind: ArtifactKind::Slot,
+                os: std::env::consts::OS.to_string(),
+                arch: std::env::consts::ARCH.to_string(),
+                file: "payload.tar.gz".to_string(),
+                size: 100,
+                sha256: Digest::of(b"payload"),
+                files: Vec::new(),
+            };
+            let manifest = manifest::ReleaseManifest {
+                schema: manifest::SCHEMA,
+                product: manifest::PRODUCT.to_string(),
+                repo: manifest::REPO.to_string(),
+                seq,
+                version: version.to_string(),
+                channel: Channel::Stable,
+                issued_at: "2026-12-29T00:00:00Z".to_string(),
+                expires_at: None,
+                min_updater_version: None,
+                artifacts: vec![artifact.clone()],
+            };
+            (manifest, artifact)
+        };
+
+        let mode = InstallMode::AbSlot { root: root.clone() };
+
+        // seq collision must fail before invoking the downloader.
+        let (manifest, artifact) = make_manifest("0.7.0", 9);
+        let mut downloaded = false;
+        let err = stage_with_downloader(&mode, None, &manifest, &artifact, "v0.7.0".into(), |_| {
+            downloaded = true;
+            Ok(Vec::new())
+        })
+        .expect_err("stale seq must be rejected");
+        assert!(!downloaded, "artifact download must not start when seq <= last_seq");
+        assert!(err.contains("manifest seq 9 is not newer than 9"), "{err}");
+
+        // Failed version skiplist must also fail before invoking the downloader.
+        let (manifest, artifact) = make_manifest("0.7.1", 10);
+        let mut downloaded = false;
+        let err = stage_with_downloader(&mode, None, &manifest, &artifact, "v0.7.1".into(), |_| {
+            downloaded = true;
+            Ok(Vec::new())
+        })
+        .expect_err("failed version must be rejected");
+        assert!(!downloaded, "artifact download must not start for failed_versions");
+        assert!(err.contains("0.7.1"), "{err}");
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
