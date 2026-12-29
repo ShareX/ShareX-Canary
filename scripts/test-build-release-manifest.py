@@ -349,6 +349,188 @@ class ManifestTest(unittest.TestCase):
         message = self.fail_to_build("--dir", str(self.directory / "nowhere"))
         self.assertIn("does not exist", message)
 
+    def test_merge_manifest_matches_combined_build_byte_for_byte(self):
+        self.a_release()
+        combined = self.build()
+        combined_bytes = self.out.read_bytes()
+
+        base_dir = self.directory / "base"
+        mac_dir = self.directory / "mac"
+        base_dir.mkdir()
+        mac_dir.mkdir()
+        for path in self.directory.iterdir():
+            if not path.is_file() or path == self.out:
+                continue
+            if "-macos-" in path.name:
+                shutil.copy2(path, mac_dir / path.name)
+            else:
+                shutil.copy2(path, base_dir / path.name)
+        (mac_dir / "ShareX-Canary-0.3.0-macos-arm64.dmg").write_bytes(b"a dmg")
+
+        base_manifest = self.directory / "base-release.json"
+        res_base = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                "--dir",
+                str(base_dir),
+                "--version",
+                "0.3.0",
+                "--seq",
+                "7",
+                "--channel",
+                "stable",
+                "--issued-at",
+                "2026-12-12T00:00:00Z",
+                "--out",
+                str(base_manifest),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(res_base.returncode, 0, res_base.stderr)
+        base_data = json.loads(base_manifest.read_text(encoding="utf-8"))
+        self.assertEqual(len(base_data["artifacts"]), 8)
+        self.assertFalse(any(a["id"] == "macos-arm64-app" for a in base_data["artifacts"]))
+
+        merged_out = self.directory / "merged-release.json"
+        res_merge = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                "--dir",
+                str(mac_dir),
+                "--version",
+                "0.3.0",
+                "--merge-manifest",
+                str(base_manifest),
+                "--out",
+                str(merged_out),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(res_merge.returncode, 0, res_merge.stderr)
+        self.assertEqual(merged_out.read_bytes(), combined_bytes)
+        merged_data = json.loads(merged_out.read_text(encoding="utf-8"))
+        self.assertEqual(merged_data["seq"], combined["seq"])
+        self.assertEqual(merged_data["channel"], combined["channel"])
+        self.assertEqual(merged_data["min_updater_version"], combined["min_updater_version"])
+
+    def test_merge_manifest_replaces_existing_macos_entry(self):
+        self.a_release()
+        self.build()
+        mac_dir = self.directory / "mac-new"
+        mac_dir.mkdir()
+        write_zip(
+            mac_dir / "ShareX-Canary-0.3.0-macos-arm64.zip",
+            {"ShareX.app/Contents/MacOS/sharex": b"new macos app"},
+        )
+        merged_out = self.directory / "merged.json"
+        res = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                "--dir",
+                str(mac_dir),
+                "--version",
+                "0.3.0",
+                "--merge-manifest",
+                str(self.out),
+                "--out",
+                str(merged_out),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        merged = json.loads(merged_out.read_text(encoding="utf-8"))
+        self.assertEqual(len(merged["artifacts"]), 9)
+        mac_entries = [a for a in merged["artifacts"] if a["id"] == "macos-arm64-app"]
+        self.assertEqual(len(mac_entries), 1)
+        self.assertEqual(mac_entries[0]["files"][0]["sha256"], digest_of(b"new macos app"))
+
+    def test_merge_manifest_refuses_mismatched_version_or_seq(self):
+        self.a_release()
+        self.build()
+        mac_dir = self.directory / "mac-bad"
+        mac_dir.mkdir()
+        write_zip(
+            mac_dir / "ShareX-Canary-0.3.0-macos-arm64.zip",
+            {"ShareX.app/Contents/MacOS/sharex": b"the app"},
+        )
+        res_ver = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                "--dir",
+                str(mac_dir),
+                "--version",
+                "0.4.0",
+                "--merge-manifest",
+                str(self.out),
+                "--out",
+                str(self.directory / "bad1.json"),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(res_ver.returncode, 0)
+        self.assertIn("version mismatch", res_ver.stderr)
+
+        res_seq = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                "--dir",
+                str(mac_dir),
+                "--version",
+                "0.3.0",
+                "--seq",
+                "99",
+                "--merge-manifest",
+                str(self.out),
+                "--out",
+                str(self.directory / "bad2.json"),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(res_seq.returncode, 0)
+        self.assertIn("--seq (99)", res_seq.stderr)
+
+    def test_merge_manifest_refuses_unknown_top_level_field(self):
+        self.a_release()
+        self.build()
+        bad = json.loads(self.out.read_text(encoding="utf-8"))
+        bad["unexpected"] = True
+        bad_path = self.directory / "bad-manifest.json"
+        bad_path.write_text(json.dumps(bad), encoding="utf-8")
+        mac_dir = self.directory / "mac-only"
+        mac_dir.mkdir()
+        write_zip(
+            mac_dir / "ShareX-Canary-0.3.0-macos-arm64.zip",
+            {"ShareX.app/Contents/MacOS/sharex": b"the app"},
+        )
+        res = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                "--dir",
+                str(mac_dir),
+                "--version",
+                "0.3.0",
+                "--merge-manifest",
+                str(bad_path),
+                "--out",
+                str(self.directory / "bad-out.json"),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("unknown field", res.stderr)
+
 
 class NameTest(unittest.TestCase):
     """The name of an entry, as the manifest writes it."""
