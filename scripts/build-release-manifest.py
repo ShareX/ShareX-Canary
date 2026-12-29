@@ -224,31 +224,156 @@ def write_time(moment):
     return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+ALLOWED_MANIFEST_FIELDS = frozenset(
+    {
+        "schema",
+        "product",
+        "repo",
+        "seq",
+        "version",
+        "channel",
+        "issued_at",
+        "expires_at",
+        "min_updater_version",
+        "artifacts",
+    }
+)
+ALLOWED_ARTIFACT_FIELDS = frozenset({"id", "kind", "os", "arch", "file", "size", "sha256", "files"})
+
+
+def load_existing_manifest(path, expected_version):
+    """Loads and validates an existing schema-1 manifest before merging new artifacts into it."""
+    if not path.is_file():
+        raise ManifestError(f"the existing manifest {path} does not exist")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ManifestError(f"could not read existing manifest {path}: {error}") from error
+
+    if not isinstance(data, dict):
+        raise ManifestError(f"existing manifest {path} must be a JSON object")
+    unknown = set(data.keys()) - ALLOWED_MANIFEST_FIELDS
+    if unknown:
+        raise ManifestError(f"existing manifest {path} has unknown field(s): {sorted(unknown)}")
+    if data.get("schema") != SCHEMA:
+        raise ManifestError(f"existing manifest {path} schema must be {SCHEMA} (got {data.get('schema')!r})")
+    if data.get("product") != PRODUCT:
+        raise ManifestError(f"existing manifest {path} product must be {PRODUCT!r} (got {data.get('product')!r})")
+    if data.get("repo") != REPO:
+        raise ManifestError(f"existing manifest {path} repo must be {REPO!r} (got {data.get('repo')!r})")
+    if data.get("version") != expected_version:
+        raise ManifestError(
+            f"existing manifest {path} version mismatch (expected {expected_version!r}, got {data.get('version')!r})"
+        )
+    seq = data.get("seq")
+    if isinstance(seq, bool) or not isinstance(seq, int) or seq < 1:
+        raise ManifestError(f"existing manifest {path} seq must be a positive integer (got {seq!r})")
+    channel = data.get("channel")
+    if channel not in ("stable", "prerelease"):
+        raise ManifestError(f"existing manifest {path} channel must be 'stable' or 'prerelease' (got {channel!r})")
+    issued_at = data.get("issued_at")
+    if not isinstance(issued_at, str):
+        raise ManifestError(f"existing manifest {path} missing string issued_at")
+    parse_time(issued_at)
+    if "expires_at" in data:
+        if not isinstance(data["expires_at"], str):
+            raise ManifestError(f"existing manifest {path} expires_at must be a string")
+        parse_time(data["expires_at"])
+    if "min_updater_version" in data and not isinstance(data["min_updater_version"], str):
+        raise ManifestError(f"existing manifest {path} min_updater_version must be a string")
+
+    artifacts = data.get("artifacts")
+    if not isinstance(artifacts, list):
+        raise ManifestError(f"existing manifest {path} artifacts must be a list")
+    seen_ids = set()
+    for entry in artifacts:
+        if not isinstance(entry, dict):
+            raise ManifestError(f"existing manifest {path} contains a non-object artifact entry")
+        extra = set(entry.keys()) - ALLOWED_ARTIFACT_FIELDS
+        if extra:
+            raise ManifestError(f"existing manifest {path} artifact has unknown field(s): {sorted(extra)}")
+        for req in ("id", "kind", "os", "arch", "file", "size", "sha256"):
+            if req not in entry:
+                raise ManifestError(f"existing manifest {path} artifact missing field {req!r}")
+        art_id = entry["id"]
+        if not isinstance(art_id, str) or not art_id:
+            raise ManifestError(f"existing manifest {path} artifact id must be a non-empty string")
+        if art_id in seen_ids:
+            raise ManifestError(f"existing manifest {path} has duplicate artifact id {art_id!r}")
+        seen_ids.add(art_id)
+    return data
+
+
+def merge_artifacts(existing, incoming):
+    """Merges incoming artifacts into existing ones, replacing entries with the same id."""
+    by_id = {artifact["id"]: artifact for artifact in existing}
+    for artifact in incoming:
+        by_id[artifact["id"]] = artifact
+    merged = list(by_id.values())
+    merged.sort(key=lambda artifact: (artifact["os"], artifact["arch"], artifact["kind"], artifact["file"]))
+    return merged
+
+
 def build_manifest(args):
     """The manifest of a release: the fields of crates/sharex-updater/src/manifest.rs, in its order."""
     directory = Path(args.dir)
     if not directory.is_dir():
         raise ManifestError(f"the release directory {directory} does not exist")
 
-    artifacts = find_artifacts(directory)
-    if not artifacts:
+    new_artifacts = find_artifacts(directory)
+    if not new_artifacts:
         raise ManifestError(f"the release directory {directory} holds no artifact of this release")
 
-    issued_at = parse_time(args.issued_at) if args.issued_at else datetime.now(timezone.utc)
+    if args.merge_manifest:
+        existing = load_existing_manifest(Path(args.merge_manifest), args.version)
+        if args.seq is not None and args.seq != existing["seq"]:
+            raise ManifestError(
+                f"--seq ({args.seq}) does not match existing manifest seq ({existing['seq']})"
+            )
+        if args.channel is not None and args.channel != existing["channel"]:
+            raise ManifestError(
+                f"--channel ({args.channel!r}) does not match existing manifest channel ({existing['channel']!r})"
+            )
+        seq = existing["seq"]
+        channel = existing["channel"]
+        if args.issued_at:
+            issued_at = parse_time(args.issued_at)
+            expires_at = write_time(issued_at + timedelta(days=args.expires_days)) if args.expires_days > 0 else None
+        else:
+            issued_at = parse_time(existing["issued_at"])
+            expires_at = existing.get("expires_at")
+        min_updater_version = (
+            args.min_updater_version
+            if args.min_updater_version is not None
+            else existing.get("min_updater_version", "")
+        )
+        artifacts = merge_artifacts(existing["artifacts"], new_artifacts)
+    else:
+        if args.seq is None or args.channel is None:
+            raise ManifestError("--seq and --channel are required unless --merge-manifest is provided")
+        seq = args.seq
+        channel = args.channel
+        issued_at = parse_time(args.issued_at) if args.issued_at else datetime.now(timezone.utc)
+        expires_at = write_time(issued_at + timedelta(days=args.expires_days)) if args.expires_days > 0 else None
+        min_updater_version = (
+            args.min_updater_version if args.min_updater_version is not None else DEFAULT_MIN_UPDATER_VERSION
+        )
+        artifacts = new_artifacts
+
     manifest = {
         "schema": SCHEMA,
         "product": PRODUCT,
         "repo": REPO,
-        "seq": args.seq,
+        "seq": seq,
         "version": args.version,
-        "channel": args.channel,
+        "channel": channel,
         "issued_at": write_time(issued_at),
     }
     # A manifest that never expires says nothing about it: the field is left out.
-    if args.expires_days > 0:
-        manifest["expires_at"] = write_time(issued_at + timedelta(days=args.expires_days))
-    if args.min_updater_version:
-        manifest["min_updater_version"] = args.min_updater_version
+    if expires_at:
+        manifest["expires_at"] = expires_at
+    if min_updater_version:
+        manifest["min_updater_version"] = min_updater_version
     manifest["artifacts"] = artifacts
     return manifest
 
@@ -257,11 +382,15 @@ def parse_args(argv):
     parser = argparse.ArgumentParser(description="Writes the release manifest of a ShareX-Canary release.")
     parser.add_argument("--dir", required=True, help="the directory that holds the artifacts of the release")
     parser.add_argument("--version", required=True, help="the version of the release, X.Y.Z")
-    parser.add_argument("--seq", required=True, type=int, help="the number of the manifest; it only ever grows")
-    parser.add_argument("--channel", required=True, choices=("stable", "prerelease"), help="the channel of the release")
+    parser.add_argument("--seq", type=int, help="the number of the manifest; it only ever grows")
+    parser.add_argument("--channel", choices=("stable", "prerelease"), help="the channel of the release")
+    parser.add_argument(
+        "--merge-manifest",
+        help="existing sharex-release.json to preserve metadata and other platform artifacts from while merging --dir",
+    )
     parser.add_argument(
         "--min-updater-version",
-        default=DEFAULT_MIN_UPDATER_VERSION,
+        default=None,
         help="the oldest updater that reads this manifest; nothing is written when it is empty",
     )
     parser.add_argument("--out", required=True, help="the file the manifest is written to")
@@ -277,7 +406,7 @@ def parse_args(argv):
 
 def main(argv):
     args = parse_args(argv)
-    if args.seq < 1:
+    if args.seq is not None and args.seq < 1:
         print("Error: the number of a manifest starts at 1.", file=sys.stderr)
         return 1
     try:
