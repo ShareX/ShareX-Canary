@@ -68,6 +68,13 @@ class BuildReleaseBodyTests(unittest.TestCase):
         self.assertTrue(formatted.startswith("> **IMPORTANT NOTICE:**"))
         self.assertIn("### Highlights since v0.4.0", formatted)
 
+    def test_ad_hoc_macos_notice_only_when_requested(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            body = MOD.build_release_body(asset_dir=Path(tmp), macos_ad_hoc=True)
+            self.assertIn(MOD.MACOS_AD_HOC_NOTE, body)
+            self.assertLess(body.index(MOD.MACOS_AD_HOC_NOTE), body.index("### Checksums"))
+            self.assertNotIn(MOD.MACOS_AD_HOC_NOTE, MOD.build_release_body(asset_dir=Path(tmp)))
+
     def test_full_release_body_from_changelog_and_dir(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

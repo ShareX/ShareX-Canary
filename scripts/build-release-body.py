@@ -25,6 +25,11 @@ from pathlib import Path
 CHECKSUM_HEADER = "### Checksums (SHA-256)\n\n| File | SHA256 |\n| --- | --- |"
 
 
+MACOS_AD_HOC_NOTE = (
+    "> **macOS:** The app is ad-hoc signed. It has no Apple Developer ID signature or notarization."
+)
+
+
 def normalize_version(version: str) -> str:
     v = version.strip()
     if v.startswith("v") and len(v) > 1 and v[1].isdigit():
@@ -191,6 +196,7 @@ def build_release_body(
     asset_dir: Path | None = None,
     assets_json_path: Path | None = None,
     checksums_from: Path | None = None,
+    macos_ad_hoc: bool = False,
 ) -> str:
     notes_block = ""
     if version:
@@ -217,7 +223,8 @@ def build_release_body(
     elif checksums_from is not None and checksums_from.is_file():
         checksums_block = extract_checksum_rows_from_body(checksums_from.read_text(encoding="utf-8"))
 
-    parts = [part for part in (notes_block, checksums_block) if part]
+    signing_note = MACOS_AD_HOC_NOTE if macos_ad_hoc and MACOS_AD_HOC_NOTE not in notes_block else ""
+    parts = [part for part in (notes_block, signing_note, checksums_block) if part]
     if not parts:
         return ""
     return "\n\n".join(parts) + "\n"
@@ -225,6 +232,7 @@ def build_release_body(
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Build RELEASE_BODY.md with inline changelog and SHA-256 checksums.")
+    parser.add_argument("--macos-ad-hoc", action="store_true", help="Disclose ad-hoc macOS signing.")
     parser.add_argument("--dir", dest="asset_dir", type=Path, help="Directory of release assets to hash.")
     parser.add_argument(
         "--assets-json",
@@ -278,6 +286,7 @@ def main(argv: list[str] | None = None) -> int:
             asset_dir=args.asset_dir,
             assets_json_path=args.assets_json_path,
             checksums_from=args.checksums_from,
+            macos_ad_hoc=args.macos_ad_hoc,
         )
     except (OSError, ValueError, json.JSONDecodeError) as error:
         print(f"Error: {error}", file=sys.stderr)
