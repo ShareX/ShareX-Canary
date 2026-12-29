@@ -38,6 +38,15 @@ class ReleaseTargetTests(unittest.TestCase):
             cwd=self.root, env=self.env, capture_output=True, text=True,
         )
 
+    def test_auto_commit_rejected_before_any_git_changes(self):
+        result = subprocess.run(
+            ["bash", str(HELPER.with_name("run-release-sequence.sh")), "--auto-commit"],
+            cwd=self.root, env=self.env, capture_output=True, text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--auto-commit is incompatible", result.stderr)
+        self.assertEqual(self.git("rev-parse", "HEAD").strip(), self.base)
+
     def test_lock_matches_tracking_and_expected_sha(self):
         result = self.call("lock_release_target", "origin", "develop", self.base.upper(), "0")
         self.assertEqual(result.returncode, 0, result.stderr)

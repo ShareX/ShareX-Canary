@@ -20,7 +20,6 @@ Sequence options:
   --allow-open-issues-prs        Bypass Step 0 check requiring 0 open issues and 0 open PRs
   --skip-maintenance             Skip Step 1 pull and tag fetch, still fetch the target branch
   --expected-sha <40-hex>        Require the reviewed target commit
-  --auto-commit                  Auto-commit dirty working tree before maintenance pull
   --assume-changelog-done        Skip Step 2 interactive prompt (still verifies changelog file)
   --skip-changelog               Bypass Step 2 changelog verification and Step 7b push
   --changelog-path <path>        Path to changelog file (default: CHANGELOG.md)
@@ -187,15 +186,9 @@ run_maintenance_step() {
     fi
 
     if [[ -n "$dirty_other" ]]; then
-      if [[ $AUTO_COMMIT -eq 1 ]]; then
-        echo "Auto-committing pending changes before maintenance pull..."
-        git add -A
-        git commit -m "chore(release): commit pending changes before release maintenance"
-      else
-        echo "Error: working tree is dirty. Commit/stash changes or pass --auto-commit." >&2
-        git status --short >&2
-        exit 1
-      fi
+      echo "Error: working tree is dirty. Prepare and push the reviewed changes before releasing." >&2
+      git status --short >&2
+      exit 1
     else
       echo "Pending edit is limited to $changelog_rel; keeping it for the release commit."
     fi
@@ -694,7 +687,6 @@ verify_zero_open_issues_and_prs() {
 
 ALLOW_OPEN_ISSUES_PRS=0
 SKIP_MAINTENANCE=0
-AUTO_COMMIT=0
 ASSUME_CHANGELOG_DONE=0
 SKIP_CHANGELOG=0
 CHANGELOG_PATH="CHANGELOG.md"
@@ -735,8 +727,8 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --auto-commit)
-      AUTO_COMMIT=1
-      shift
+      echo "Error: --auto-commit is incompatible with locking the reviewed remote commit. Commit and push reviewed changes first." >&2
+      exit 1
       ;;
     --assume-changelog-done)
       ASSUME_CHANGELOG_DONE=1
