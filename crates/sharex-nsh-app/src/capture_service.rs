@@ -18,7 +18,7 @@ pub(crate) fn process_app_settings() -> &'static AppPaths {
 }
 
 fn screenshots_dir_for(settings: &AppPaths) -> PathBuf {
-    let base = if settings.portable {
+    let base = if settings.portable || settings.sandbox {
         settings.personal_folder.join("Screenshots")
     } else {
         dirs::picture_dir()
@@ -30,7 +30,8 @@ fn screenshots_dir_for(settings: &AppPaths) -> PathBuf {
 }
 
 /// Returns ShareX Canary's screenshots folder (`~/Pictures/ShareX-Canary/YYYY-MM`, or
-/// `<portable_personal_folder>/Screenshots/YYYY-MM` in portable mode).
+/// `<personal_folder>/Screenshots/YYYY-MM` in portable and sandbox mode, so a sandboxed
+/// run writes no data files outside its temp folder).
 pub fn screenshots_dir() -> PathBuf {
     screenshots_dir_for(process_app_settings())
 }
@@ -232,6 +233,13 @@ mod tests {
         assert!(!sandboxed.portable);
         assert!(sandboxed.history_file().starts_with(std::env::temp_dir()));
         assert!(sandboxed.history_file().to_string_lossy().contains("sharex-canary-sandbox-"));
+        assert_eq!(
+            screenshots_dir_for(&sandboxed),
+            sandboxed
+                .personal_folder
+                .join("Screenshots")
+                .join(Local::now().format("%Y-%m").to_string())
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

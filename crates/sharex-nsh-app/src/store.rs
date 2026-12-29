@@ -128,6 +128,24 @@ pub struct CaptureEntry {
 
 pub(crate) const HISTORY_ID_BIT: u64 = 1 << 63;
 
+/// `AdvancedSettings.EarlyCopyURL` ("Copy URL before upload"): the callback an uploader
+/// that knows the result URL beforehand (FTP, SFTP, S3, Google Cloud Storage, Azure
+/// Storage) calls before sending the file, copying that URL to the clipboard at once.
+/// Like C# `WorkerTask`, it is only wired when the after upload job copies the URL.
+fn early_copy_url(task: &TaskSettings) -> Option<Arc<dyn Fn(&str) + Send + Sync>> {
+    (task
+        .after_upload_job
+        .contains(AfterUploadTasks::CopyURLToClipboard)
+        && task.advanced().early_copy_url)
+        .then(|| {
+            Arc::new(|url: &str| {
+                if let Err(err) = sharex_core::clipboard::copy_text(url) {
+                    log::warn!("failed to copy upload URL to clipboard early: {err}");
+                }
+            }) as Arc<dyn Fn(&str) + Send + Sync>
+        })
+}
+
 fn history_capture_entry(item: &HistoryItem) -> CaptureEntry {
     let optional = |s: &str| (!s.is_empty()).then(|| s.to_owned());
     let data_kind = if item.kind.eq_ignore_ascii_case("Text") {
@@ -1902,9 +1920,13 @@ impl AppStore {
                     .after_upload_job
                     .contains(AfterUploadTasks::ShowAfterUploadWindow)
                 {
-                    crate::flow_capture_upload::open_after_upload_window(*self, entry.clone(), true);
+                    crate::flow_capture_upload::open_after_upload_window(
+                        *self,
+                        entry.clone(),
+                        task.advanced().auto_close_after_upload_form,
+                    );
                 }
-                crate::notification::show_task_completed_toast(*self, &task.general(), &entry, session_image(&entry));
+                crate::notification::show_task_completed_toast(*self, &task.general(), &task.advanced().balloon_tip_content_format, &entry, session_image(&entry));
             }
             return;
         }
@@ -1980,9 +2002,13 @@ impl AppStore {
                 self.persist_history_upload(&entry);
                 self.record_recent_task_from_entry(&entry);
                 if after_upload.contains(AfterUploadTasks::ShowAfterUploadWindow) {
-                    crate::flow_capture_upload::open_after_upload_window(*self, entry.clone(), true);
+                    crate::flow_capture_upload::open_after_upload_window(
+                        *self,
+                        entry.clone(),
+                        task.advanced().auto_close_after_upload_form,
+                    );
                 }
-                crate::notification::show_task_completed_toast(*self, &task.general(), &entry, session_image(&entry));
+                crate::notification::show_task_completed_toast(*self, &task.general(), &task.advanced().balloon_tip_content_format, &entry, session_image(&entry));
             }
         }
         self.status_line.set(format!("{label}: {url}"));
@@ -2356,7 +2382,7 @@ impl AppStore {
                     self.record_recent_task_from_entry(&entry);
                     let general = task.general();
                     let unsaved = path.is_none().then(|| Arc::new(img.clone()));
-                    crate::notification::show_task_completed_toast(*self, &general, &entry, unsaved);
+                    crate::notification::show_task_completed_toast(*self, &general, &task.advanced().balloon_tip_content_format, &entry, unsaved);
                 }
                 if let Some(item) = history_item {
                     self.history_links
@@ -2463,6 +2489,7 @@ impl AppStore {
             });
         let interaction = self.uploader_interaction();
         let task_for_route = task.clone();
+        let early_url = early_copy_url(&task);
         let job = blocking(move || -> anyhow::Result<_> {
             let image = image::DynamicImage::ImageRgba8(img);
             let mut encoded = Vec::new();
@@ -2472,6 +2499,7 @@ impl AppStore {
             )?;
             let job = sharex_uploaders::Job {
                 cancel: cancel_flag,
+                early_url,
                 ..Default::default()
             };
             let routed = crate::uploaders_views::upload_routed_with_resolution(
@@ -3424,10 +3452,12 @@ impl AppStore {
         let dests = Self::destinations_from_task(&task);
         let interaction = self.uploader_interaction();
         let task_for_route = task.clone();
+        let early_url = early_copy_url(&task);
         let job = blocking(move || -> anyhow::Result<sharex_uploaders::routes::RoutedUpload> {
             let bytes = std::fs::read(&path)?;
             let job = sharex_uploaders::Job {
                 cancel: cancel_flag,
+                early_url,
                 ..Default::default()
             };
             Ok(crate::uploaders_views::upload_routed_with_resolution(
@@ -3563,9 +3593,11 @@ impl AppStore {
         let bytes: Arc<[u8]> = Arc::from(text_value.into_bytes());
         let interaction = self.uploader_interaction();
         let task_for_route = task.clone();
+        let early_url = early_copy_url(&task);
         let job = blocking(move || {
             let job = sharex_uploaders::Job {
                 cancel: cancel_flag,
+                early_url,
                 ..Default::default()
             };
             crate::uploaders_views::upload_routed_with_resolution(
@@ -5443,6 +5475,26 @@ mod tests {
     use sharex_core::settings::TaskSettingsCapture;
 
     #[test]
+    fn early_copy_url_needs_the_setting_and_copy_url_job() {
+        let mut task = TaskSettings::default();
+        assert!(
+            task.after_upload_job
+                .contains(AfterUploadTasks::CopyURLToClipboard)
+        );
+        assert!(early_copy_url(&task).is_none(), "setting off by default");
+        task.advanced_settings = Some(sharex_core::settings::TaskSettingsAdvanced {
+            early_copy_url: true,
+            ..Default::default()
+        });
+        assert!(early_copy_url(&task).is_some());
+        task.after_upload_job = AfterUploadTasks::None;
+        assert!(
+            early_copy_url(&task).is_none(),
+            "no copy job, no early copy"
+        );
+    }
+
+    #[test]
     fn unified_history_starts_empty_then_receives_an_indexed_page() {
         static DB: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
@@ -6143,6 +6195,46 @@ mod tests {
             nsh_engine::Root::of::<SavedUploadProbe>(),
         )).unwrap();
         app.wait_for("saved-upload-preview-ok").unwrap();
+    }
+
+    #[test]
+    fn after_upload_window_auto_close_follows_the_setting() {
+        #[component]
+        fn AutoCloseProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            for auto_close in [false, true] {
+                let task = TaskSettings {
+                    after_upload_job: AfterUploadTasks::ShowAfterUploadWindow,
+                    advanced_settings: Some(sharex_core::settings::TaskSettingsAdvanced {
+                        auto_close_after_upload_form: auto_close,
+                        ..Default::default()
+                    }),
+                    ..TaskSettings::default()
+                };
+                store.record_headless_capture_with_task("capture.png", "4x2".into(), &task);
+                let id = store.entries.with_untracked(|rows| rows[0].id);
+                store.apply_clipboard_and_after_upload(
+                    "Capture upload",
+                    sharex_uploaders::UploadResult {
+                        url: "https://example.invalid/capture.png".into(),
+                        ..Default::default()
+                    },
+                    &task,
+                    &sharex_uploaders::UploadersConfig::default(),
+                    Some(id),
+                    None,
+                );
+                let session = store.flow.after_upload_slot.get_untracked().unwrap();
+                assert_eq!(session.auto_close, auto_close);
+            }
+            text("after-upload-auto-close-ok")
+        }
+
+        crate::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<AutoCloseProbe>(),
+        )).unwrap();
+        app.wait_for("after-upload-auto-close-ok").unwrap();
     }
 
     #[test]
