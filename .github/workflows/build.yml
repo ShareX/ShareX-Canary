@@ -1,7 +1,7 @@
 name: Release
 
 # Builds and packages ShareX-Canary across Windows (x64, arm64) and Linux (x64, arm64).
-# macOS ARM64 builds run on the private companion repo `ShareX/ShareX-GPUI-macos-ci`
+# macOS ARM64 builds run on the private companion repo `ShareX/macos-builder`
 # (`sharex-canary-macos.yml`, self-hosted `meepbook-macos` runner) and are transferred to the
 # draft release by a trusted operator via `scripts/upload-macos-release-assets.sh`.
 # Runs on tagged releases (`vX.Y.Z`) or manual workflow_dispatch (with `dry_run: true` by default so test runs
@@ -654,7 +654,7 @@ jobs:
   release:
     name: Release
     needs: [prepare, windows, windows-package, linux]
-    # macOS ARM64 packages are built in the private companion repo (`ShareX/ShareX-GPUI-macos-ci`,
+    # macOS ARM64 packages are built in the private companion repo (`ShareX/macos-builder`,
     # workflow `sharex-canary-macos.yml`) and attached to this draft release by a trusted operator
     # via `scripts/upload-macos-release-assets.sh` before publishing.
     # Keep comments out of the condition: inside `>-` they are part of the expression, and GitHub rejects the file.
@@ -701,9 +701,9 @@ jobs:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           RELEASE_PROFILE: ${{ needs.prepare.outputs.profile }}
         run: |
-          echo "::notice::macOS ARM64 assets are built in private ShareX/ShareX-GPUI-macos-ci (sharex-canary-macos.yml) and attached to the draft release by scripts/upload-macos-release-assets.sh before publishing."
+          echo "::notice::macOS ARM64 assets are built in private ShareX/macos-builder (sharex-canary-macos.yml) and attached to the draft release by scripts/upload-macos-release-assets.sh before publishing."
           {
-            echo "**Next step (macOS ARM64):** Dispatch \`sharex-canary-macos.yml\` in \`ShareX/ShareX-GPUI-macos-ci\` for \`sha=${GITHUB_SHA}\`, \`version=${RELEASE_VERSION}\`, \`profile=${RELEASE_PROFILE}\`, then run:"
+            echo "**Next step (macOS ARM64):** Dispatch \`sharex-canary-macos.yml\` in \`ShareX/macos-builder\` for \`sha=${GITHUB_SHA}\`, \`version=${RELEASE_VERSION}\`, \`profile=${RELEASE_PROFILE}\`, then run:"
             echo "\`scripts/upload-macos-release-assets.sh --tag ${RELEASE_TAG} --run-id <RUN_ID>\`"
           } >> "$GITHUB_STEP_SUMMARY"
 

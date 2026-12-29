@@ -73,7 +73,7 @@ class UploadMacosReleaseAssetsTests(unittest.TestCase):
             "notarized": False,
             "runner": "meepbook-macos",
             "run_id": run_id,
-            "run_url": f"https://github.com/ShareX/ShareX-GPUI-macos-ci/actions/runs/{run_id}",
+            "run_url": f"https://github.com/ShareX/macos-builder/actions/runs/{run_id}",
             "files": {DMG_NAME: dmg_sha, ZIP_NAME: zip_sha},
         }
         (art / "metadata.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
@@ -383,7 +383,7 @@ if args[:2] == ["run", "view"]:
         "conclusion": "success",
         "event": "workflow_dispatch",
         "workflowName": "ShareX-Canary macOS CI",
-        "url": "https://github.com/ShareX/ShareX-GPUI-macos-ci/actions/runs/{RUN_ID}",
+        "url": "https://github.com/ShareX/macos-builder/actions/runs/{RUN_ID}",
     }}))
     raise SystemExit(0)
 
@@ -395,7 +395,7 @@ if args[0] == "api":
     if "/compare/develop..." in endpoint:
         print("identical" if "--jq" in args else json.dumps({{"status": "identical"}}))
         raise SystemExit(0)
-    if endpoint.startswith("repos/ShareX/ShareX-GPUI-macos-ci/releases?"):
+    if endpoint.startswith("repos/ShareX/macos-builder/releases?"):
         staging_assets = []
         for idx, name in enumerate([{DMG_NAME!r}, {ZIP_NAME!r}, "SHA256SUMS.txt", "metadata.json"], start=201):
             raw = (ART / name).read_bytes()
@@ -407,7 +407,7 @@ if args[0] == "api":
             }})
         print(json.dumps([{{"tag_name": STAGING_TAG, "draft": True, "assets": staging_assets}}]))
         raise SystemExit(0)
-    if endpoint.startswith("repos/ShareX/ShareX-GPUI-macos-ci/releases/assets/"):
+    if endpoint.startswith("repos/ShareX/macos-builder/releases/assets/"):
         aid = int(endpoint.rsplit("/", 1)[1])
         names = {{201: {DMG_NAME!r}, 202: {ZIP_NAME!r}, 203: "SHA256SUMS.txt", 204: "metadata.json"}}
         sys.stdout.buffer.write((ART / names[aid]).read_bytes())

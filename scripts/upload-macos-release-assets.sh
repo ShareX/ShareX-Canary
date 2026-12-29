@@ -6,7 +6,7 @@ usage() {
 Usage: upload-macos-release-assets.sh --tag vX.Y.Z (--run-id ID | --artifact-dir DIR) [options]
 
 Trusted operator transfer script: downloads macOS ARM64 packages from a completed
-manual dispatch staging draft release in private `ShareX/ShareX-GPUI-macos-ci`
+manual dispatch staging draft release in private `ShareX/macos-builder`
 (no tokens exposed to public workflows), verifies exact commit SHA + SHA256 checksums,
 merges `macos-arm64-app` into the draft release's `sharex-release.json`, uploads
 `.dmg`, `.zip`, and the updated `sharex-release.json` to the draft GitHub Release on
@@ -16,7 +16,7 @@ merges `macos-arm64-app` into the draft release's `sharex-release.json`, uploads
 Options:
   --tag <vX.Y.Z>              Release tag on the public repo (required)
   --repo <owner/name>         Public repo (default: ShareX/ShareX-Canary)
-  --private-repo <owner/name> Private companion CI repo (default: ShareX/ShareX-GPUI-macos-ci)
+  --private-repo <owner/name> Private companion CI repo (default: ShareX/macos-builder)
   --run-id <id>               Completed workflow_dispatch run ID in the private repo
   --artifact-dir <dir>        Use an already-downloaded artifact directory (offline verification)
   --expected-sha <40-hex>     Required commit SHA when using --artifact-dir offline with --dry-run
@@ -35,7 +35,7 @@ BODY_SCRIPT="$SCRIPT_DIR/build-release-body.py"
 
 TAG=""
 REPO="ShareX/ShareX-Canary"
-PRIVATE_REPO="ShareX/ShareX-GPUI-macos-ci"
+PRIVATE_REPO="ShareX/macos-builder"
 RUN_ID=""
 ARTIFACT_DIR=""
 EXPECTED_SHA=""

@@ -24,7 +24,7 @@ Optional store/dev channel assets (matching `ShareX/ShareX` `build.yml`):
 
 ### macOS
 
-Built in the private companion repo `ShareX/ShareX-GPUI-macos-ci` (`.github/workflows/sharex-canary-macos.yml`, self-hosted `meepbook-macos` runner) and transferred into the draft release via `scripts/upload-macos-release-assets.sh --tag vX.Y.Z --run-id <RUN_ID>` before publishing. That script also merges `macos-arm64-app` into `sharex-release.json` and rebuilds the release body's `### Checksums (SHA-256)` table across all assets.
+Built in the private companion repo `ShareX/macos-builder` (`.github/workflows/sharex-canary-macos.yml`, self-hosted `meepbook-macos` runner) and transferred into the draft release via `scripts/upload-macos-release-assets.sh --tag vX.Y.Z --run-id <RUN_ID>` before publishing. That script also merges `macos-arm64-app` into `sharex-release.json` and rebuilds the release body's `### Checksums (SHA-256)` table across all assets.
 
 | Artifact | Purpose |
 | --- | --- |
@@ -108,7 +108,7 @@ git push origin "vX.Y.Z"
 gh run list --repo ShareX/ShareX-Canary --limit 10 --json databaseId,workflowName,headBranch,status,conclusion,url
 Start-Sleep -Seconds 120
 gh run view <run-id> --repo ShareX/ShareX-Canary --json status,conclusion,jobs,url
-# Dispatch sharex-canary-macos.yml in ShareX/ShareX-GPUI-macos-ci with sha=<tag-commit>, version=X.Y.Z, profile=release-fast (or release), then run:
+# Dispatch sharex-canary-macos.yml in ShareX/macos-builder with sha=<tag-commit>, version=X.Y.Z, profile=release-fast (or release), then run:
 # bash ./scripts/upload-macos-release-assets.sh --tag "vX.Y.Z" --run-id <macos-run-id>
 gh release view "vX.Y.Z" --repo ShareX/ShareX-Canary --json url,isDraft,isPrerelease,assets,body
 # Stable tag (for a -rc, -alpha or -beta tag use: --draft=false --prerelease --latest=false)

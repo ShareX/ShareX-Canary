@@ -10,7 +10,7 @@ Use this skill only when explicitly asked to publish a ShareX release. Local bui
 Release asset names follow `ShareX-Canary-<version>-<os>-<arch>` across Windows, macOS, and Linux, and the GitHub Release body embeds the ShareX Canary changelog directly from `CHANGELOG.md` above the SHA-256 checksum table (never linking to the C# changelog on `getsharex.com/changelog`). See [references/artifact-naming.md](references/artifact-naming.md) for the complete asset matrix and Windows PowerShell fallback.
 
 > [!NOTE]
-> `.github/workflows/build.yml` (`name: Release`) builds and packages Windows and Linux release assets on `v*` tags (matching `--workflow Release` by default) and creates the GitHub Release as a **draft**. macOS ARM64 builds run in the private companion repo `ShareX/ShareX-GPUI-macos-ci` (`.github/workflows/sharex-canary-macos.yml`, self-hosted `meepbook-macos` runner) and are transferred into the draft release with `scripts/upload-macos-release-assets.sh` before publishing so Windows, Linux, and macOS ship together. `.github/workflows/rust.yml` runs the PR/branch/nightly CI checks. For manual dispatch testing without publishing a GitHub release, run `build.yml` with `dry_run=true`.
+> `.github/workflows/build.yml` (`name: Release`) builds and packages Windows and Linux release assets on `v*` tags (matching `--workflow Release` by default) and creates the GitHub Release as a **draft**. macOS ARM64 builds run in the private companion repo `ShareX/macos-builder` (`.github/workflows/sharex-canary-macos.yml`, self-hosted `meepbook-macos` runner) and are transferred into the draft release with `scripts/upload-macos-release-assets.sh` before publishing so Windows, Linux, and macOS ship together. `.github/workflows/rust.yml` runs the PR/branch/nightly CI checks. For manual dispatch testing without publishing a GitHub release, run `build.yml` with `dry_run=true`.
 
 ## Overview
 
@@ -33,7 +33,7 @@ Run the release sequence in strict order. Write the changelog section (Step 2, u
    - Commit `Cargo.toml`, `Cargo.lock`, and `CHANGELOG.md` with `chore(release): vX.Y.Z` (validated against Conventional Commits 1.0.0), push the branch, and create + push annotated tag `vX.Y.Z`.
 4. **Step 4 — Monitor tag workflow (`--monitor`) and draft-stage macOS ARM64 handoff:**
    - Locate the tag-triggered run for `vX.Y.Z` and poll every 120 seconds (`--monitor-interval`) until completion. `build.yml` publishes Windows + Linux assets and `sharex-release.json` to a **draft** release (`draft: true`).
-   - Dispatch `sharex-canary-macos.yml` in `ShareX/ShareX-GPUI-macos-ci` with the exact 40-hex tag commit `sha`, `version=X.Y.Z`, and matching `profile` (`release-fast` for `0.*`/prerelease, `release` for stable `1.0+`).
+   - Dispatch `sharex-canary-macos.yml` in `ShareX/macos-builder` with the exact 40-hex tag commit `sha`, `version=X.Y.Z`, and matching `profile` (`release-fast` for `0.*`/prerelease, `release` for stable `1.0+`).
    - Once the private `meepbook` run completes and stages `staging-sharex-canary-X.Y.Z-run-<RUN_ID>`, transfer the verified macOS `.dmg` and `.zip` into the draft release, merge `macos-arm64-app` into `sharex-release.json`, and rebuild the release body's SHA-256 table across all assets:
      ```bash
      ./scripts/upload-macos-release-assets.sh --tag vX.Y.Z --run-id <RUN_ID>
