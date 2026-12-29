@@ -213,10 +213,14 @@ jobs:
         run: |
           $cargoVersion = ($env:RELEASE_VERSION -split '-', 2)[0]
           $directory = "target\${{ matrix.target }}\${{ needs.prepare.outputs.profile }}"
+          # PowerShell may return immediately when invoking a Windows GUI executable directly.
           foreach ($name in 'sharex', 'sharex-trigger', 'sharexcli') {
-            $actual = (& (Join-Path $directory "$name.exe") --version) -join "`n"
-            if ($LASTEXITCODE -ne 0 -or $actual -cne "$name $cargoVersion") {
-              throw "$name.exe reported '$actual' (exit $LASTEXITCODE), expected '$name $cargoVersion'"
+            $stdout = Join-Path $env:RUNNER_TEMP "$name-version.txt"
+            $process = Start-Process -FilePath (Join-Path $directory "$name.exe") -ArgumentList '--version' `
+              -NoNewWindow -Wait -PassThru -RedirectStandardOutput $stdout
+            $actual = ((Get-Content -LiteralPath $stdout -Raw) -replace '\r?\n\z', '')
+            if ($process.ExitCode -ne 0 -or $actual -cne "$name $cargoVersion") {
+              throw "$name.exe reported '$actual' (exit $($process.ExitCode)), expected '$name $cargoVersion'"
             }
           }
 
