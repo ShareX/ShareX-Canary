@@ -378,6 +378,7 @@ jobs:
           path: |
             ${{ runner.temp }}\package\ShareX-Canary-${{ needs.prepare.outputs.version }}-windows-${{ matrix.arch }}-setup.exe
             ${{ runner.temp }}\package\ShareX-Canary-${{ needs.prepare.outputs.version }}-windows-${{ matrix.arch }}-portable.zip
+          retention-days: 7
           if-no-files-found: error
 
   linux:
@@ -637,6 +638,7 @@ jobs:
             ${{ runner.temp }}/package/ShareX-Canary-${{ needs.prepare.outputs.version }}-linux-${{ matrix.arch }}.deb
             ${{ runner.temp }}/package/ShareX-Canary-${{ needs.prepare.outputs.version }}-linux-${{ matrix.arch }}.rpm
             ${{ runner.temp }}/package/ShareX-Canary-${{ needs.prepare.outputs.version }}-linux-${{ matrix.arch }}.AppImage
+          retention-days: 7
           if-no-files-found: error
 
       - name: Upload RPM GPG public key
@@ -645,6 +647,7 @@ jobs:
         with:
           name: RPM-GPG-KEY-ShareX.asc
           path: ${{ runner.temp }}/package/RPM-GPG-KEY-ShareX.asc
+          retention-days: 7
           if-no-files-found: error
 
       - name: Remove Linux GPG signing key

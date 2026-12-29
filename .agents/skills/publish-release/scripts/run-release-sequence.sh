@@ -24,6 +24,9 @@ Sequence options:
   --skip-changelog               Bypass Step 2 changelog verification and Step 7b push
   --changelog-path <path>        Path to changelog file (default: CHANGELOG.md)
   --no-changelog-push            Do not commit/push an external changelog repo after release succeeds
+  --skip-storage-check           Bypass the active Actions artifact storage check
+  --storage-warn-mb <MiB>        Warn at this usage (default: 350)
+  --storage-max-mb <MiB>         Abort at this usage (default: 450)
   --skip-precheck                Skip cargo test / cargo check --release before bumping
   --monitor                      Poll the tag-triggered GitHub workflow until completion
   --monitor-interval <sec>       Poll interval in seconds (default: 120)
@@ -728,6 +731,9 @@ SKIP_CHANGELOG=0
 CHANGELOG_PATH="CHANGELOG.md"
 NO_CHANGELOG_PUSH=0
 SKIP_PRECHECK=0
+SKIP_STORAGE_CHECK=0
+STORAGE_WARN_MB=350
+STORAGE_MAX_MB=450
 MONITOR=0
 MONITOR_INTERVAL=120
 RELEASE_WAIT_MINUTES=30
@@ -774,6 +780,19 @@ while [[ $# -gt 0 ]]; do
     --skip-precheck)
       SKIP_PRECHECK=1
       shift
+      ;;
+    --skip-storage-check)
+      SKIP_STORAGE_CHECK=1
+      shift
+      ;;
+    --storage-warn-mb|--storage-max-mb)
+      [[ $# -ge 2 && "$2" =~ ^[1-9][0-9]*$ ]] || { echo "Error: $1 requires positive MiB." >&2; exit 1; }
+      if [[ "$1" == "--storage-warn-mb" ]]; then
+        STORAGE_WARN_MB="$2"
+      else
+        STORAGE_MAX_MB="$2"
+      fi
+      shift 2
       ;;
     --monitor)
       MONITOR=1
@@ -893,6 +912,15 @@ fi
 RELEASE_TARGET_VERSION=""
 resolve_release_target_version
 run_changelog_step "$RELEASE_TARGET_VERSION"
+if [[ $SKIP_STORAGE_CHECK -eq 1 ]]; then
+  echo "Actions storage check skipped (--skip-storage-check)."
+else
+  storage_args=("$GH_TARGET_REPO" "$STORAGE_WARN_MB" "$STORAGE_MAX_MB")
+  if passthrough_has_flag "--dry-run"; then
+    storage_args+=(--dry-run)
+  fi
+  python3 "$repo_root/scripts/check-release-storage.py" "${storage_args[@]}"
+fi
 run_precheck_step
 
 echo "Step 3: bumping version, committing, and tagging..."

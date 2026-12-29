@@ -27,6 +27,8 @@ Run the release sequence in strict order. Write the changelog section (Step 2, u
    - Step 3 stages and commits `CHANGELOG.md` alongside `Cargo.toml` and `Cargo.lock` so the tagged commit always contains the changelog that `.github/workflows/build.yml` embeds in the GitHub Release description.
    - `run-release-sequence.sh` checks `CHANGELOG.md` for `ShareX X.Y.Z` and aborts if missing (pass `--skip-changelog` only for an explicit bypass).
 3. **Step 3 — Build pre-check, version bump, commit, and tag (`bump-version-commit-tag.sh`):**
+   - Check active Actions artifact storage before pre-checks and tagging. The check totals non-expired artifacts in visible, non-archived private organization repositories and the target repo. For a personal owner it checks the target repo. It prints MiB by repo and warns at 350 MiB or aborts at 450 MiB by default, leaving headroom against a 500 MB private Actions tier. This is an artifact estimate and GitHub billing can include other usage.
+   - Use `--storage-warn-mb` and `--storage-max-mb` to set the thresholds in MiB, or `--skip-storage-check` to opt out. A live run stops if usage cannot be read. In `--dry-run` an unavailable query is reported without writes.
    - Run pre-checks (`cargo test --workspace --lib --tests --bins --locked --profile ci` and `cargo check --release -p sharex -p sharex-launcher -p sharex-trigger -p sharexcli -p sharex-native-messaging-host --locked` and `python3 scripts/third-party-notices.py --check`, which checks the notices can be written, skip with `--skip-precheck`).
    - Update `[workspace.package] version = "X.Y.Z"` in root `Cargo.toml` and sync `Cargo.lock`.
    - Verify `vX.Y.Z` does not already exist locally or on the push remote.
@@ -38,6 +40,7 @@ Run the release sequence in strict order. Write the changelog section (Step 2, u
      ```bash
      ./scripts/upload-macos-release-assets.sh --tag vX.Y.Z --run-id <RUN_ID>
      ```
+   - With `--run-id`, the transfer downloads assets from the companion draft staging release through the Releases API.
 5. **Step 5 — Failure recovery:**
    - On workflow failure, `run-release-sequence.sh` downloads the first failing job's log to `release-run-<run-id>-job-<job-id>.log`.
    - Fix the root cause in code or workflow, commit and push the fix, and retry with the **next patch version** (`--bump z`). Never reuse a failed tag.

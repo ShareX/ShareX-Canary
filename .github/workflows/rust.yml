@@ -6,11 +6,11 @@ name: Rust
 on:
   push:
     branches: [develop]
-    paths: ["crates/**", "benchmarking/**", "Cargo.toml", "Cargo.lock", "CHANGELOG.md", ".github/workflows/rust.yml", ".github/scripts/**", "scripts/third-party-notices.py", "packaging/licenses/**", "scripts/legacy.rev", "scripts/fetch-legacy.sh", "docs/rust/DIFFERENCES.md", "scripts/check-differences.sh", "scripts/build-release-manifest.py", "scripts/test-build-release-manifest.py", "scripts/build-release-body.py", "scripts/test-build-release-body.py", "scripts/upload-macos-release-assets.sh", "scripts/test-upload-macos-release-assets.py", "scripts/api-keys-env.ps1"]
+    paths: ["crates/**", "benchmarking/**", "Cargo.toml", "Cargo.lock", "CHANGELOG.md", ".github/workflows/rust.yml", ".github/scripts/**", "scripts/third-party-notices.py", "packaging/licenses/**", "scripts/legacy.rev", "scripts/fetch-legacy.sh", "docs/rust/DIFFERENCES.md", "scripts/check-differences.sh", "scripts/build-release-manifest.py", "scripts/test-build-release-manifest.py", "scripts/build-release-body.py", "scripts/test-build-release-body.py", "scripts/upload-macos-release-assets.sh", "scripts/test-upload-macos-release-assets.py", "scripts/check-release-storage.py", "scripts/test-check-release-storage.py", "scripts/api-keys-env.ps1"]
   pull_request:
     branches: [develop]
     types: [opened, synchronize, reopened, labeled]
-    paths: ["crates/**", "benchmarking/**", "Cargo.toml", "Cargo.lock", "CHANGELOG.md", ".github/workflows/rust.yml", ".github/scripts/**", "scripts/third-party-notices.py", "packaging/licenses/**", "scripts/legacy.rev", "scripts/fetch-legacy.sh", "docs/rust/DIFFERENCES.md", "scripts/check-differences.sh", "scripts/build-release-manifest.py", "scripts/test-build-release-manifest.py", "scripts/build-release-body.py", "scripts/test-build-release-body.py", "scripts/upload-macos-release-assets.sh", "scripts/test-upload-macos-release-assets.py", "scripts/api-keys-env.ps1"]
+    paths: ["crates/**", "benchmarking/**", "Cargo.toml", "Cargo.lock", "CHANGELOG.md", ".github/workflows/rust.yml", ".github/scripts/**", "scripts/third-party-notices.py", "packaging/licenses/**", "scripts/legacy.rev", "scripts/fetch-legacy.sh", "docs/rust/DIFFERENCES.md", "scripts/check-differences.sh", "scripts/build-release-manifest.py", "scripts/test-build-release-manifest.py", "scripts/build-release-body.py", "scripts/test-build-release-body.py", "scripts/upload-macos-release-assets.sh", "scripts/test-upload-macos-release-assets.py", "scripts/check-release-storage.py", "scripts/test-check-release-storage.py", "scripts/api-keys-env.ps1"]
   schedule:
     # 15:00 UTC is 01:00 in Brisbane. Skipped when nothing Rust changed in the last day.
     - cron: "0 15 * * *"
@@ -155,6 +155,10 @@ jobs:
       - name: Test the macOS release asset transfer script
         if: runner.os == 'Linux'
         run: python3 -m unittest scripts/test-upload-macos-release-assets.py
+
+      - name: Test pre-release artifact storage check
+        if: runner.os == 'Linux'
+        run: python3 -m unittest scripts/test-check-release-storage.py
 
       # `cargo test` builds libs, test binaries and binaries; `--lib --tests --bins` skips compiling examples that have no tests.
       # `--no-fail-fast` runs every test binary even after one fails, so one red test doesn't hide the others (#1738);
