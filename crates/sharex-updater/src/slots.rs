@@ -358,21 +358,28 @@ impl SlotStore {
 
     /// The program started and told the launcher that it is well.
     ///
-    /// The pending slot becomes the active one, the number of the manifest is remembered so that the same manifest is
-    /// not taken again, and the slot that is left over is returned: it is taken away at the next start, when the
-    /// program that may still be running from it is gone.
+    /// The pending slot becomes the active one, and the slot that is left over is returned: it is taken away at
+    /// the next start, when the program that may still be running from it is gone.
+    ///
+    /// `last_seq` advances only when the promoted version is strictly newer than the previous active version.
+    /// Official manifests are always strictly newer (`manifest::check_installable` and `stage_release` reject
+    /// same-version or older manifests), so anti-rollback stays intact. A local/manual same-version or older
+    /// slot swap therefore never consumes the next official release's `seq`.
     pub fn mark_healthy(&self, state: &mut SlotState) -> Result<Option<Slot>> {
         let Some(pending) = state.pending.take() else {
             return Ok(None);
         };
         let old = state.active;
+        let advance_seq = is_newer_version(&pending.version, &state.active_version);
         state.active = pending.slot;
         state.active_version = pending.version;
         // The digest of the new slot comes with it, so that the next start hashes the program of the active
         // slot again and refuses it when it is not the one from the manifest.
         state.active_sha256 = Some(pending.exe_sha256);
         state.active_exe_rel_path = pending.exe_rel_path;
-        state.last_seq = state.last_seq.max(pending.seq);
+        if advance_seq {
+            state.last_seq = state.last_seq.max(pending.seq);
+        }
         self.save(state)?;
         Ok(Some(old))
     }
@@ -485,6 +492,17 @@ fn temp_state_name() -> String {
         .unwrap_or_default();
     let count = COUNTER.fetch_add(1, Ordering::Relaxed);
     format!(".{STATE_FILE}.new-{}-{stamp}-{count}", std::process::id())
+}
+
+/// Whether `candidate` is strictly newer than `current` (falling back to inequality for non-semver labels).
+fn is_newer_version(candidate: &str, current: &str) -> bool {
+    match (
+        crate::version::Version::parse(candidate),
+        crate::version::Version::parse(current),
+    ) {
+        (Some(candidate), Some(current)) => candidate > current,
+        _ => candidate != current,
+    }
 }
 
 /// Validates that `rel` is a safe relative path with normal components only.
@@ -823,5 +841,55 @@ mod tests {
             .stage_complete(&mut state, Slot::A, "0.3.0", 17, digest(b"x"))
             .expect_err("the running slot may not be touched");
         assert!(matches!(error, UpdaterError::State(_)), "{error}");
+    }
+
+    #[test]
+    fn mark_healthy_advances_last_seq_only_for_strictly_newer_versions() {
+        let store = root("seq-guard");
+        let mut state = store.load().expect("the state is read");
+        state.active_version = "0.6.1".to_string();
+        state.last_seq = 8;
+        store.save(&state).expect("initial state saved");
+
+        // Same-version local slot swap promotes the slot and digest without consuming seq 9.
+        let local_exe = slot_with_program(&store, Slot::B, b"local 0.6.1");
+        store
+            .stage_complete_with_path(&mut state, Slot::B, "0.6.1", 9, local_exe, Some("app/sharex"))
+            .expect("staged");
+        store.mark_healthy(&mut state).expect("healthy");
+        assert_eq!(state.active, Slot::B);
+        assert_eq!(state.active_version, "0.6.1");
+        assert_eq!(state.active_sha256, Some(local_exe));
+        assert_eq!(state.active_exe_rel_path.as_deref(), Some("app/sharex"));
+        assert_eq!(state.last_seq, 8);
+
+        // Leading 'v' same-version also preserves last_seq.
+        let local_v_exe = slot_with_program(&store, Slot::A, b"local v0.6.1");
+        store
+            .stage_complete(&mut state, Slot::A, "v0.6.1", 10, local_v_exe)
+            .expect("staged");
+        store.mark_healthy(&mut state).expect("healthy");
+        assert_eq!(state.active, Slot::A);
+        assert_eq!(state.last_seq, 8);
+
+        // Older manual rollback preserves last_seq too.
+        let older_exe = slot_with_program(&store, Slot::B, b"older 0.6.0");
+        store
+            .stage_complete(&mut state, Slot::B, "0.6.0", 11, older_exe)
+            .expect("staged");
+        store.mark_healthy(&mut state).expect("healthy");
+        assert_eq!(state.active, Slot::B);
+        assert_eq!(state.active_version, "0.6.0");
+        assert_eq!(state.last_seq, 8);
+
+        // Strictly newer official release advances last_seq as usual.
+        let newer_exe = slot_with_program(&store, Slot::A, b"official 0.7.0");
+        store
+            .stage_complete(&mut state, Slot::A, "0.7.0", 9, newer_exe)
+            .expect("staged");
+        store.mark_healthy(&mut state).expect("healthy");
+        assert_eq!(state.active, Slot::A);
+        assert_eq!(state.active_version, "0.7.0");
+        assert_eq!(state.last_seq, 9);
     }
 }
