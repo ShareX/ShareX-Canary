@@ -16,6 +16,8 @@ Release asset names follow `ShareX-Canary-<version>-<os>-<arch>` across Windows,
 
 Run the release sequence in strict order. Write the changelog section (Step 2, using `../sharex-changelog/SKILL.md`) **before** passing `--assume-changelog-done` to `run-release-sequence.sh`; the script refuses to bump or tag until `CHANGELOG.md` contains the `vX.Y.Z` section.
 
+Once known issues have been disclosed, one clear owner “ship it” authorizes preparation, version bump and tag, monitoring, macOS transfer, verification, publication, and moving `main`. Ask again only if a new defect or unexpected risk appears. Plan for Mike to approve the protected GitHub `windows-signing` environment about 20 minutes after the tag push.
+
 0. **Step 0 — Zero open issues & zero open PRs gate (mandatory before releasing):**
    - Check all open GitHub issues (`gh issue list --repo ShareX/ShareX-Canary --state open`) and open pull requests (`gh pr list --repo ShareX/ShareX-Canary --state open`).
    - Review, fix, and merge (or close with explanation) every open issue and PR until the repository has **0 open issues and 0 open PRs** before drafting the changelog or cutting the release.
@@ -27,6 +29,8 @@ Run the release sequence in strict order. Write the changelog section (Step 2, u
    - Step 3 stages and commits `CHANGELOG.md` alongside `Cargo.toml` and `Cargo.lock` so the tagged commit always contains the changelog that `.github/workflows/build.yml` embeds in the GitHub Release description.
    - `run-release-sequence.sh` checks `CHANGELOG.md` for `ShareX X.Y.Z` and aborts if missing (pass `--skip-changelog` only for an explicit bypass).
 3. **Step 3 — Build pre-check, version bump, commit, and tag (`bump-version-commit-tag.sh`):**
+   - Lock and print the exact commit after maintenance and before pre-checks. The local branch must match the fetched remote branch. Pass `--expected-sha <40-hex>` to require the reviewed commit. Even with `--skip-maintenance`, a live run refreshes the remote-tracking ref. Immediately before invoking the bump script, the sequence checks local HEAD and reads the remote ref again and aborts on drift.
+   - A dry run checks the branch with read-only queries, falling back to its cached remote-tracking ref if offline.
    - Check active Actions artifact storage before pre-checks and tagging. The check totals non-expired artifacts in visible, non-archived private organization repositories and the target repo. For a personal owner it checks the target repo. It prints MiB by repo and warns at 350 MiB or aborts at 450 MiB by default, leaving headroom against a 500 MB private Actions tier. This is an artifact estimate and GitHub billing can include other usage.
    - Use `--storage-warn-mb` and `--storage-max-mb` to set the thresholds in MiB, or `--skip-storage-check` to opt out. A live run stops if usage cannot be read. In `--dry-run` an unavailable query is reported without writes.
    - Run pre-checks (`cargo test --workspace --lib --tests --bins --locked --profile ci` and `cargo check --release -p sharex -p sharex-launcher -p sharex-trigger -p sharexcli -p sharex-native-messaging-host --locked` and `python3 scripts/third-party-notices.py --check`, which checks the notices can be written, skip with `--skip-precheck`).

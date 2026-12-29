@@ -18,7 +18,8 @@ Run the ShareX-Canary release flow in strict order:
 
 Sequence options:
   --allow-open-issues-prs        Bypass Step 0 check requiring 0 open issues and 0 open PRs
-  --skip-maintenance             Skip Step 1 git pull/fetch prep
+  --skip-maintenance             Skip Step 1 pull and tag fetch, still fetch the target branch
+  --expected-sha <40-hex>        Require the reviewed target commit
   --auto-commit                  Auto-commit dirty working tree before maintenance pull
   --assume-changelog-done        Skip Step 2 interactive prompt (still verifies changelog file)
   --skip-changelog               Bypass Step 2 changelog verification and Step 7b push
@@ -52,6 +53,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 source "$SCRIPT_DIR/resolve-github-repo.sh"
 # shellcheck source=conventional-commits.sh
 source "$SCRIPT_DIR/conventional-commits.sh"
+# shellcheck source=lock-release-target.sh
+source "$SCRIPT_DIR/lock-release-target.sh"
 
 require_cmd() {
   if ! command -v "$1" >/dev/null 2>&1; then
@@ -742,6 +745,8 @@ ASSET_SET="all"
 GH_TARGET_REPO=""
 PUSH_REMOTE="origin"
 TARGET_BRANCH="develop"
+EXPECTED_SHA=""
+DRY_RUN=0
 SET_PRERELEASE=""
 KEEP_DRAFT=0
 
@@ -755,6 +760,11 @@ while [[ $# -gt 0 ]]; do
     --skip-maintenance)
       SKIP_MAINTENANCE=1
       shift
+      ;;
+    --expected-sha)
+      [[ $# -ge 2 && "$2" =~ ^[0-9a-fA-F]{40}$ ]] || { echo "Error: --expected-sha requires 40 hex characters." >&2; exit 1; }
+      EXPECTED_SHA="$2"
+      shift 2
       ;;
     --auto-commit)
       AUTO_COMMIT=1
@@ -826,13 +836,11 @@ while [[ $# -gt 0 ]]; do
     --push-remote)
       [[ $# -ge 2 ]] || { echo "Error: --push-remote requires a remote name." >&2; exit 1; }
       PUSH_REMOTE="$2"
-      PASSTHROUGH_ARGS+=("--push-remote" "$2")
       shift 2
       ;;
     --branch)
       [[ $# -ge 2 ]] || { echo "Error: --branch requires a branch name." >&2; exit 1; }
       TARGET_BRANCH="$2"
-      PASSTHROUGH_ARGS+=("--branch" "$2")
       shift 2
       ;;
     --set-prerelease)
@@ -893,9 +901,16 @@ echo "Release branch    : $TARGET_BRANCH (remote: $PUSH_REMOTE)"
 echo "Release channel   : $([[ "$REPO_PRERELEASE" -eq 1 ]] && echo "pre-release" || echo "stable (latest)") for a stable tag (a -rc, -alpha or -beta tag is a pre-release)"
 echo "Asset verification: $ASSET_SET"
 
-if ! passthrough_has_flag "--branch"; then
-  PASSTHROUGH_ARGS+=("--branch" "$TARGET_BRANCH")
+# Use the same branch and remote for the lock and the bump, even after a pass-through separator.
+PASSTHROUGH_ARGS+=("--branch" "$TARGET_BRANCH" "--push-remote" "$PUSH_REMOTE")
+if passthrough_has_flag "--dry-run"; then
+  DRY_RUN=1
 fi
+current_branch="$(git symbolic-ref --quiet --short HEAD || true)"
+[[ "$current_branch" == "$TARGET_BRANCH" ]] || {
+  echo "Error: expected branch $TARGET_BRANCH, found ${current_branch:-detached HEAD}." >&2
+  exit 1
+}
 
 if [[ $ALLOW_OPEN_ISSUES_PRS -eq 0 ]]; then
   verify_zero_open_issues_and_prs "$GH_TARGET_REPO"
@@ -903,15 +918,20 @@ else
   echo "Step 0 skipped by request (--allow-open-issues-prs)."
 fi
 
-if [[ $SKIP_MAINTENANCE -eq 0 ]]; then
+if [[ $DRY_RUN -eq 1 ]]; then
+  echo "[dry-run] Step 1: checking the target without fetching, pulling or committing."
+elif [[ $SKIP_MAINTENANCE -eq 0 ]]; then
   run_maintenance_step
 else
-  echo "Step 1 skipped by request (--skip-maintenance)."
+  echo "Step 1: skipping maintenance and fetching only $PUSH_REMOTE/$TARGET_BRANCH."
+  git fetch --quiet --no-tags "$PUSH_REMOTE" "+refs/heads/$TARGET_BRANCH:refs/remotes/$PUSH_REMOTE/$TARGET_BRANCH"
 fi
 
 RELEASE_TARGET_VERSION=""
 resolve_release_target_version
 run_changelog_step "$RELEASE_TARGET_VERSION"
+locked_sha="$(lock_release_target "$PUSH_REMOTE" "$TARGET_BRANCH" "$EXPECTED_SHA" "$DRY_RUN")"
+echo "Locked release target: $TARGET_BRANCH at $locked_sha"
 if [[ $SKIP_STORAGE_CHECK -eq 1 ]]; then
   echo "Actions storage check skipped (--skip-storage-check)."
 else
@@ -923,7 +943,9 @@ else
 fi
 run_precheck_step
 
+echo "Manual approval required: Mike must approve the protected windows-signing environment in GitHub Actions, normally about 20 minutes after the tag push."
 echo "Step 3: bumping version, committing, and tagging..."
+verify_release_target "$PUSH_REMOTE" "$TARGET_BRANCH" "$locked_sha" "$DRY_RUN"
 bash "$BUMP_SCRIPT" "${PASSTHROUGH_ARGS[@]}"
 
 if passthrough_has_flag "--dry-run"; then
