@@ -1889,7 +1889,7 @@ impl AppStore {
                 {
                     crate::flow_capture_upload::open_after_upload_window(*self, entry.clone(), true);
                 }
-                crate::notification::show_task_completed_toast(*self, &task.general(), &entry, session_image(&entry));
+                crate::notification::show_task_completed_toast(*self, &task.general(), &task.advanced().balloon_tip_content_format, &entry, session_image(&entry));
             }
             return;
         }
@@ -1967,7 +1967,7 @@ impl AppStore {
                 if after_upload.contains(AfterUploadTasks::ShowAfterUploadWindow) {
                     crate::flow_capture_upload::open_after_upload_window(*self, entry.clone(), true);
                 }
-                crate::notification::show_task_completed_toast(*self, &task.general(), &entry, session_image(&entry));
+                crate::notification::show_task_completed_toast(*self, &task.general(), &task.advanced().balloon_tip_content_format, &entry, session_image(&entry));
             }
         }
         self.status_line.set(format!("{label}: {url}"));
@@ -2341,7 +2341,7 @@ impl AppStore {
                     self.record_recent_task_from_entry(&entry);
                     let general = task.general();
                     let unsaved = path.is_none().then(|| Arc::new(img.clone()));
-                    crate::notification::show_task_completed_toast(*self, &general, &entry, unsaved);
+                    crate::notification::show_task_completed_toast(*self, &general, &task.advanced().balloon_tip_content_format, &entry, unsaved);
                 }
                 if let Some(item) = history_item {
                     self.history_links
