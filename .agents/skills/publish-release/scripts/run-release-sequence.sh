@@ -311,33 +311,7 @@ monitor_release_run() {
   local run_id="$1"
   local interval="$2"
   local gh_repo="$3"
-  local line="" status="" conclusion="" run_url=""
-  local failed_job_id="" failed_job_name="" log_file=""
-
-  while true; do
-    line="$(gh run view "$run_id" --repo "$gh_repo" --json status,conclusion,url --jq '[.status, (.conclusion // "n/a"), .url] | @tsv')"
-    IFS=$'\t' read -r status conclusion run_url <<< "$line"
-    echo "Run $run_id: status=$status conclusion=$conclusion url=$run_url"
-
-    if [[ "$status" == "completed" ]]; then
-      if [[ "$conclusion" == "success" ]]; then
-        echo "Release workflow succeeded."
-        return 0
-      fi
-
-      failed_job_id="$(gh run view "$run_id" --repo "$gh_repo" --json jobs --jq '.jobs[] | select(.conclusion=="failure") | .databaseId' | head -n 1 || true)"
-      failed_job_name="$(gh run view "$run_id" --repo "$gh_repo" --json jobs --jq '.jobs[] | select(.conclusion=="failure") | .name' | head -n 1 || true)"
-      if [[ -n "$failed_job_id" ]]; then
-        log_file="release-run-${run_id}-job-${failed_job_id}.log"
-        echo "First failing job: ${failed_job_name:-unknown} ($failed_job_id)" >&2
-        gh run view "$run_id" --repo "$gh_repo" --job "$failed_job_id" --log > "$log_file" 2>&1 || true
-        echo "Saved failing job log to: $log_file" >&2
-      fi
-      return 1
-    fi
-
-    sleep "$interval"
-  done
+  python3 -u "$repo_root/scripts/monitor-release-run.py" "$run_id" "$gh_repo" "$interval"
 }
 
 wait_for_release() {

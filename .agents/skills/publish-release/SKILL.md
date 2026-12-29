@@ -41,6 +41,7 @@ Once known issues have been disclosed, one clear owner “ship it” authorizes 
    - Commit `Cargo.toml`, `Cargo.lock`, and `CHANGELOG.md` with `chore(release): vX.Y.Z` (validated against Conventional Commits 1.0.0), push the branch, and create + push annotated tag `vX.Y.Z`.
 4. **Step 4 — Monitor tag workflow (`--monitor`) and draft-stage macOS ARM64 handoff:**
    - Locate the tag-triggered run for `vX.Y.Z` and poll every 120 seconds (`--monitor-interval`) until completion. `build.yml` publishes Windows + Linux assets and `sharex-release.json` to a **draft** release (`draft: true`).
+   - The monitor detects a job stuck before checkout for over 10 minutes when a sibling from the same job family and runner labels cleared startup in under 2 minutes. It cancels the workflow run, waits for cancellation to complete, then reruns only the wedged job or reruns failed jobs if the cancellation interrupted another running job. Each matrix job gets at most two automatic wedge retries.
    - Dispatch `sharex-canary-macos.yml` in `ShareX/macos-builder` with the exact 40-hex tag commit `sha`, `version=X.Y.Z`, and matching `profile` (`release-fast` for `0.*`/prerelease, `release` for stable `1.0+`).
    - Once the private `meepbook` run completes and stages `staging-sharex-canary-X.Y.Z-run-<RUN_ID>`, transfer the verified macOS `.dmg` and `.zip` into the draft release, merge `macos-arm64-app` into `sharex-release.json`, and rebuild the release body's SHA-256 table across all assets:
      ```bash

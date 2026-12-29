@@ -1,0 +1,85 @@
+from collections import Counter
+from datetime import datetime, timezone
+import importlib.util
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location(
+    "monitor", Path(__file__).with_name("monitor-release-run.py")
+)
+monitor = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(monitor)
+
+START = "2026-01-01T00:00:00Z"
+QUICK = "2026-01-01T00:01:59Z"
+NOW = datetime(2026, 1, 1, 0, 10, 1, tzinfo=timezone.utc)
+
+
+def jobs():
+    return [
+        {"id": 1, "name": "Windows package (x64)", "labels": ["windows-latest"],
+         "status": "in_progress", "started_at": START,
+         "steps": [{"name": "Set up job", "status": "completed", "conclusion": "success"},
+                   {"name": "Run actions/checkout@abc", "status": "completed",
+                    "conclusion": "success", "completed_at": QUICK},
+                   {"name": "Package", "status": "in_progress"}]},
+        {"id": 2, "name": "Windows package (arm64)", "labels": ["windows-latest"],
+         "status": "in_progress", "started_at": START,
+         "steps": [{"name": "Set up job", "status": "completed"},
+                   {"name": "Run actions/checkout@abc", "status": "in_progress"}]},
+    ]
+
+
+class MonitorTests(unittest.TestCase):
+    def test_checkout_startup_and_runner_label_match(self):
+        rows = jobs()
+        wedged = rows[1]
+        for steps in (wedged["steps"], [], [{"name": "Set up job", "status": "in_progress"}]):
+            wedged["steps"] = steps
+            self.assertEqual(monitor.find_wedge(rows, Counter(), NOW), wedged)
+        wedged["labels"] = ["windows-11-arm"]
+        self.assertIsNone(monitor.find_wedge(rows, Counter(), NOW))
+        wedged.update(labels=["windows-latest"], name="Windows (arm64)")
+        self.assertIsNone(monitor.find_wedge(rows, Counter(), NOW))
+
+    def test_slow_compile_waiting_approval_and_retry_cap(self):
+        rows = jobs()
+        wedged = rows[1]
+        self.assertIsNone(monitor.find_wedge(rows, Counter({wedged["name"]: 2}), NOW))
+        self.assertIsNotNone(monitor.find_wedge(rows, Counter({wedged["name"]: 1}), NOW))
+        self.assertIsNone(monitor.find_wedge(rows, Counter(), NOW.replace(second=0)))
+        wedged["status"] = "waiting"
+        self.assertIsNone(monitor.find_wedge(rows, Counter(), NOW))
+        wedged["status"] = "in_progress"
+        wedged["steps"][-1]["status"] = "completed"
+        self.assertIsNone(monitor.find_wedge(rows, Counter(), NOW))
+
+    def test_finished_fast_sibling_and_attempt_history(self):
+        rows = jobs()
+        rows[0].update(status="completed", conclusion="success", steps=[], completed_at=QUICK)
+        earlier = dict(rows[1], id=0, status="completed", conclusion="cancelled")
+        self.assertEqual(monitor.find_wedge(monitor.latest_jobs([*rows, earlier]), Counter(), NOW), rows[1])
+        rows[0]["completed_at"] = "2026-01-01T00:02:00Z"
+        self.assertIsNone(monitor.find_wedge(rows, Counter(), NOW))
+
+    def test_cancel_then_retry_only_wedge_or_interrupted_jobs(self):
+        original = jobs()
+        wedged = original[1]
+        for conclusion, expected in (("success", "--job"), ("cancelled", "--failed")):
+            with self.subTest(conclusion=conclusion), patch.object(monitor, "gh") as gh, patch.object(
+                monitor, "wait_for_state", side_effect=[
+                    {"status": "completed", "conclusion": "cancelled"}, {"attempt": 2},
+                ]
+            ) as wait, patch.object(monitor, "job_rows", return_value=[
+                dict(original[0], status="completed", conclusion=conclusion),
+                dict(wedged, status="completed", conclusion="cancelled"),
+            ]), patch("builtins.print"):
+                self.assertEqual(monitor.recover_wedge("12", "org/repo", {"attempt": 1}, wedged, original),
+                                 {"attempt": 2})
+                self.assertEqual(gh.call_args_list[0].args, ("run", "cancel", "12", "--repo", "org/repo"))
+                self.assertIn(expected, gh.call_args_list[1].args)
+                self.assertFalse(wait.call_args_list[0].args[2]({"status": "in_progress"}))
+                self.assertTrue(wait.call_args_list[0].args[2]({"status": "completed"}))
+                self.assertFalse(wait.call_args_list[1].args[2]({"attempt": 1}))
+                self.assertTrue(wait.call_args_list[1].args[2]({"attempt": 2}))
