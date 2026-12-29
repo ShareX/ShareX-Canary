@@ -519,6 +519,7 @@ mod tests {
                 .update_ui_state
                 .set(UpdateUiState::AvailableNotifyOnly {
                     version: "v0.5.0".into(),
+                    staging_error: None,
                 });
             view()
                 .w(px(400.0))

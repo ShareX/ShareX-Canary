@@ -1357,6 +1357,8 @@ main:
   URLUploadWindow_Upload: "Încarcă"
   URLUploadWindow_Validation: "Introduceți un URL HTTP, HTTPS sau FTP valid."
   UnableToFindAWindowWithSpecifiedWindowTitle: "Nu se poate găsi o fereastră cu titlul specificat."
+  UpdateMessageWindow_AutoUpdateFailed: "Actualizarea automată nu a putut fi pregătită. O puteți descărca manual sau puteți încerca din nou."
+  UpdateMessageWindow_AutoUpdateFailedReason: "Motiv: {0}"
   UpdateMessageWindow_InstallUpdate: "Instalează actualizarea"
   UpdateMessageWindow_NotesCut: "Notele de lansare sunt trunchiate aici. Consultați pagina versiunii pentru restul."
   UpdateMessageWindow_OpenReleasePage: "Deschide pagina versiunii"

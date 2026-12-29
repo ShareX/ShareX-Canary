@@ -1357,6 +1357,8 @@ main:
   URLUploadWindow_Upload: "อัปโหลด"
   URLUploadWindow_Validation: "ป้อน URL แบบ HTTP, HTTPS หรือ FTP ที่ถูกต้อง"
   UnableToFindAWindowWithSpecifiedWindowTitle: "ไม่พบหน้าต่างที่มีชื่อหน้าต่างตามที่ระบุ"
+  UpdateMessageWindow_AutoUpdateFailed: "ไม่สามารถเตรียมการอัปเดตอัตโนมัติได้ คุณสามารถดาวน์โหลดด้วยตนเองหรือลองอีกครั้ง"
+  UpdateMessageWindow_AutoUpdateFailedReason: "สาเหตุ: {0}"
   UpdateMessageWindow_InstallUpdate: "ติดตั้งอัปเดต"
   UpdateMessageWindow_NotesCut: "บันทึกประจำรุ่นถูกตัดไว้ตรงนี้ ดูส่วนที่เหลือได้ในหน้าเผยแพร่"
   UpdateMessageWindow_OpenReleasePage: "เปิดหน้าเผยแพร่"

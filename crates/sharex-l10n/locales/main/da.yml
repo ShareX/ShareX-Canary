@@ -1357,6 +1357,8 @@ main:
   URLUploadWindow_Upload: "Upload"
   URLUploadWindow_Validation: "Angiv en gyldig HTTP-, HTTPS- eller FTP-URL."
   UnableToFindAWindowWithSpecifiedWindowTitle: "Det går ikke at finde et vindue med den angivne vinduestitlen."
+  UpdateMessageWindow_AutoUpdateFailed: "Den automatiske opdatering kunne ikke klargøres. Du kan downloade opdateringen manuelt eller prøve igen."
+  UpdateMessageWindow_AutoUpdateFailedReason: "Årsag: {0}"
   UpdateMessageWindow_InstallUpdate: "Installér opdatering"
   UpdateMessageWindow_NotesCut: "Udgivelsesnoterne er afkortet her. Se udgivelsessiden for resten."
   UpdateMessageWindow_OpenReleasePage: "Åbn udgivelsessiden"

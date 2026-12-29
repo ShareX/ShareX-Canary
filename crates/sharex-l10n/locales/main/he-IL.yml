@@ -1357,6 +1357,8 @@ main:
   URLUploadWindow_Upload: "העלאה"
   URLUploadWindow_Validation: "הזן כתובת HTTP, HTTPS או FTP תקינה."
   UnableToFindAWindowWithSpecifiedWindowTitle: "לא ניתן למצוא חלון עם כותרת החלון שצוינה."
+  UpdateMessageWindow_AutoUpdateFailed: "לא ניתן היה להכין את העדכון האוטומטי. ניתן להוריד את העדכון ידנית או לנסות שוב."
+  UpdateMessageWindow_AutoUpdateFailedReason: "סיבה: {0}"
   UpdateMessageWindow_InstallUpdate: "התקן עדכון"
   UpdateMessageWindow_NotesCut: "הערות הגרסה נקטעות כאן. את השאר ניתן לראות בדף הגרסה."
   UpdateMessageWindow_OpenReleasePage: "פתח את דף הגרסה"

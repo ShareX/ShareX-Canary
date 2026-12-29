@@ -1357,6 +1357,8 @@ main:
   URLUploadWindow_Upload: "Nahrát"
   URLUploadWindow_Validation: "Zadejte platnou adresu URL HTTP, HTTPS nebo FTP."
   UnableToFindAWindowWithSpecifiedWindowTitle: "Okno se zadaným názvem nelze najít."
+  UpdateMessageWindow_AutoUpdateFailed: "Automatickou aktualizaci se nepodařilo připravit. Aktualizaci můžete stáhnout ručně nebo to zkusit znovu."
+  UpdateMessageWindow_AutoUpdateFailedReason: "Důvod: {0}"
   UpdateMessageWindow_InstallUpdate: "Nainstalovat aktualizaci"
   UpdateMessageWindow_NotesCut: "Poznámky k verzi jsou zde zkráceny. Zbytek najdete na stránce vydání."
   UpdateMessageWindow_OpenReleasePage: "Otevřít stránku vydání"
