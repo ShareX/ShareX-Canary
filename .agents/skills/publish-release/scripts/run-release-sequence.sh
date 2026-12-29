@@ -464,6 +464,21 @@ verify_release_assets() {
       return 0
     fi
 
+    # macOS ARM64 packages are built in private ShareX/ShareX-GPUI-macos-ci and transferred manually into the draft.
+    # Fail fast with actionable handoff instructions instead of polling for a hosted macOS job that no longer exists.
+    if [[ "$gh_repo" == "ShareX/ShareX-Canary" ]] && { [[ "$ASSET_SET" == "all" ]] || [[ "$ASSET_SET" == "macos" ]]; }; then
+      local non_macos_missing="" tag_commit=""
+      non_macos_missing="$(printf '%s' "$missing_list" | grep -vE '^ShareX-Canary-.*-macos-arm64\.(dmg|zip)$' || true)"
+      if [[ -z "$non_macos_missing" ]]; then
+        tag_commit="$(git rev-parse --verify "refs/tags/${tag_name}^{commit}" 2>/dev/null || echo "<TAG_COMMIT_SHA>")"
+        echo "Error: draft release $tag_name on $gh_repo has Windows/Linux assets and sharex-release.json, but is awaiting macOS ARM64 assets." >&2
+        echo "  1. Dispatch sharex-canary-macos.yml in ShareX/ShareX-GPUI-macos-ci for sha=$tag_commit, version=$version." >&2
+        echo "  2. Run: ./scripts/upload-macos-release-assets.sh --tag $tag_name --run-id <RUN_ID>" >&2
+        echo "  3. Verify all assets + sharex-release.json and publish the draft release." >&2
+        exit 1
+      fi
+    fi
+
     echo "Waiting for release assets on $gh_repo/$tag_name (attempt $attempt/$max_attempts, found $asset_count)..."
     printf '%s' "$missing_list" | sed '/^$/d' | sed 's/^/  missing: /'
     sleep 10
