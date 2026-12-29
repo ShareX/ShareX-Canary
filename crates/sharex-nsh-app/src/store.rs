@@ -1887,7 +1887,11 @@ impl AppStore {
                     .after_upload_job
                     .contains(AfterUploadTasks::ShowAfterUploadWindow)
                 {
-                    crate::flow_capture_upload::open_after_upload_window(*self, entry.clone(), true);
+                    crate::flow_capture_upload::open_after_upload_window(
+                        *self,
+                        entry.clone(),
+                        task.advanced().auto_close_after_upload_form,
+                    );
                 }
                 crate::notification::show_task_completed_toast(*self, &task.general(), &entry, session_image(&entry));
             }
@@ -1965,7 +1969,11 @@ impl AppStore {
                 self.persist_history_upload(&entry);
                 self.record_recent_task_from_entry(&entry);
                 if after_upload.contains(AfterUploadTasks::ShowAfterUploadWindow) {
-                    crate::flow_capture_upload::open_after_upload_window(*self, entry.clone(), true);
+                    crate::flow_capture_upload::open_after_upload_window(
+                        *self,
+                        entry.clone(),
+                        task.advanced().auto_close_after_upload_form,
+                    );
                 }
                 crate::notification::show_task_completed_toast(*self, &task.general(), &entry, session_image(&entry));
             }
@@ -6128,6 +6136,46 @@ mod tests {
             nsh_engine::Root::of::<SavedUploadProbe>(),
         )).unwrap();
         app.wait_for("saved-upload-preview-ok").unwrap();
+    }
+
+    #[test]
+    fn after_upload_window_auto_close_follows_the_setting() {
+        #[component]
+        fn AutoCloseProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            for auto_close in [false, true] {
+                let task = TaskSettings {
+                    after_upload_job: AfterUploadTasks::ShowAfterUploadWindow,
+                    advanced_settings: Some(sharex_core::settings::TaskSettingsAdvanced {
+                        auto_close_after_upload_form: auto_close,
+                        ..Default::default()
+                    }),
+                    ..TaskSettings::default()
+                };
+                store.record_headless_capture_with_task("capture.png", "4x2".into(), &task);
+                let id = store.entries.with_untracked(|rows| rows[0].id);
+                store.apply_clipboard_and_after_upload(
+                    "Capture upload",
+                    sharex_uploaders::UploadResult {
+                        url: "https://example.invalid/capture.png".into(),
+                        ..Default::default()
+                    },
+                    &task,
+                    &sharex_uploaders::UploadersConfig::default(),
+                    Some(id),
+                    None,
+                );
+                let session = store.flow.after_upload_slot.get_untracked().unwrap();
+                assert_eq!(session.auto_close, auto_close);
+            }
+            text("after-upload-auto-close-ok")
+        }
+
+        crate::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<AutoCloseProbe>(),
+        )).unwrap();
+        app.wait_for("after-upload-auto-close-ok").unwrap();
     }
 
     #[test]

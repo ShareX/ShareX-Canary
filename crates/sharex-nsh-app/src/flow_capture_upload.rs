@@ -2049,6 +2049,7 @@ pub struct AfterUploadSession {
     pub file_exists: bool,
     pub title: String,
     pub subtitle: String,
+    pub auto_close: bool,
 }
 
 pub fn open_after_upload_window(store: AppStore, entry: CaptureEntry, auto_close: bool) {
@@ -2074,6 +2075,7 @@ pub fn open_after_upload_window(store: AppStore, entry: CaptureEntry, auto_close
         file_exists,
         title,
         subtitle,
+        auto_close,
     };
     store.flow.after_upload_slot.set(Some(session));
     store.flow.after_upload_rev.update(|n| *n += 1);
