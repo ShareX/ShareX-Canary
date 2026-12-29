@@ -323,6 +323,35 @@ PY
   license_source="$repo/LICENSE.txt"
 fi
 
+write_desktop_entry() {
+  cat <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=ShareX Canary
+GenericName=Screenshot and upload tool
+Comment=Capture, annotate and share screenshots
+Exec=$1 %F
+Icon=sharex
+Terminal=false
+StartupWMClass=com.getsharex.ShareX.Canary
+Categories=Graphics;Utility;
+Actions=Region;FullScreen;Window;
+X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2
+
+[Desktop Action Region]
+Name=Capture region
+Exec=$1 -RectangleRegion
+
+[Desktop Action FullScreen]
+Name=Capture full screen
+Exec=$1 -PrintScreen
+
+[Desktop Action Window]
+Name=Capture active window
+Exec=$1 -ActiveWindow
+DESKTOP
+}
+
 if [ -n "$out" ]; then
   if [ -n "$version_override" ]; then
     version="$version_override"
@@ -333,6 +362,7 @@ if [ -n "$out" ]; then
   mkdir -p "$out" "$staging/$name"
   cp -a "$source_app" "$staging/$name/app"
   cp -a "$icon_source" "$staging/$name/sharex.png"
+  write_desktop_entry sharex > "$staging/$name/sharex.desktop"
   [ -f "$license_source" ] && cp -a "$license_source" "$staging/$name/LICENSE.txt"
   cp -a "${BASH_SOURCE[0]}" "$staging/$name/install.sh"
   # Outside app/: app/ is what an update puts in a slot, and the launcher is what starts a slot.
@@ -389,32 +419,7 @@ ln -sf "$app_dir/sharexcli" "$destdir$cli_link"
 cp -a "$icon_source" "$destdir$icon_file"
 [ -f "$license_source" ] && cp -a "$license_source" "$destdir$license_file"
 
-cat >"$destdir$desktop_file" <<DESKTOP
-[Desktop Entry]
-Type=Application
-Name=ShareX Canary
-GenericName=Screenshot and upload tool
-Comment=Capture, annotate and share screenshots
-Exec=$bin_link %F
-Icon=sharex
-Terminal=false
-StartupWMClass=com.getsharex.ShareX.Canary
-Categories=Graphics;Utility;
-Actions=Region;FullScreen;Window;
-X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2
-
-[Desktop Action Region]
-Name=Capture region
-Exec=$bin_link -RectangleRegion
-
-[Desktop Action FullScreen]
-Name=Capture full screen
-Exec=$bin_link -PrintScreen
-
-[Desktop Action Window]
-Name=Capture active window
-Exec=$bin_link -ActiveWindow
-DESKTOP
+write_desktop_entry "$bin_link" > "$destdir$desktop_file"
 
 if [ -n "$destdir" ]; then
   for folder in /etc/opt/chrome/native-messaging-hosts /etc/chromium/native-messaging-hosts /etc/opt/edge/native-messaging-hosts; do
