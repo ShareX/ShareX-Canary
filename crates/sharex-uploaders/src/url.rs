@@ -336,6 +336,14 @@ mod tests {
         // An invalid pattern, and a substitution naming no group, leave the text as it is.
         assert_eq!(regex_replace("https://a.com/", "(", "x"), "https://a.com/");
         assert_eq!(regex_replace("https://a.com/", "a", "$9"), "https://$9.com/");
+        assert_eq!(regex_replace("https://a.com/", "a", "${missing}"), "https://${missing}.com/");
+        // $10 names no group here, so it stays literal instead of group 1 plus 0.
+        assert_eq!(regex_replace("https://a.com/", "(a)", "$10"), "https://$10.com/");
+        // $+ is the highest-numbered group, even when it captured nothing.
+        assert_eq!(regex_replace("a", "(a)(b*)", "[$+]"), "[]");
+        // An expansion past the output cap falls back to the unmodified URL.
+        let long = "a".repeat(2000);
+        assert_eq!(regex_replace(&long, ".", &"$_".repeat(300)), long);
     }
 
     #[test]

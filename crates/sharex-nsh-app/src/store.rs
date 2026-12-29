@@ -1894,8 +1894,8 @@ impl AppStore {
                 url.to_string()
             }
         };
+        // Only the result URL is rewritten, never a shortened link (as in C# ShareX).
         result.url = regex_replace(&result.url);
-        result.shortened_url = regex_replace(&result.shortened_url);
         let mut url = if !result.shortened_url.is_empty() {
             result.shortened_url.clone()
         } else {
@@ -1941,10 +1941,10 @@ impl AppStore {
                 Arc::new(sharex_uploaders::NoInteraction);
             let shortened = sharex_uploaders::shorten_url(&job, cfg, &dests, &url, &interaction);
             if !shortened.shortened_url.is_empty() {
-                final_short = regex_replace(&shortened.shortened_url);
+                final_short = shortened.shortened_url.clone();
                 url = final_short.clone();
             } else if !shortened.url.is_empty() {
-                final_short = regex_replace(&shortened.url);
+                final_short = shortened.url.clone();
                 url = final_short.clone();
             }
         }
@@ -6332,6 +6332,7 @@ mod tests {
                     "File upload",
                     sharex_uploaders::UploadResult {
                         url: "http://example.com/file.png".into(),
+                        shortened_url: "http://sho.rt/a".into(),
                         ..Default::default()
                     },
                     &task,
@@ -6344,9 +6345,11 @@ mod tests {
                 } else {
                     "http://example.com/file.png"
                 };
-                assert_eq!(store.status_line.get_untracked(), format!("File upload: {expected}"));
+                // The shortened link is shown as returned, never rewritten.
+                assert_eq!(store.status_line.get_untracked(), "File upload: http://sho.rt/a");
                 store.entries.with_untracked(|rows| {
                     assert_eq!(rows[0].url.as_deref(), Some(expected));
+                    assert_eq!(rows[0].shortened_url.as_deref(), Some("http://sho.rt/a"));
                 });
             }
             text("url-regex-probe-ready")

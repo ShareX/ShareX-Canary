@@ -80,6 +80,9 @@ impl DotNetRegex {
     /// `Regex.Replace(text, replacement)` with .NET substitution rules (`$1`, `${name}`, `$$`, `$&`, `` $` ``,
     /// `$'`, `$_`, `$+`); a substitution naming no group stays literal, as in .NET.
     pub fn replace(&self, text: &str, replacement: &str) -> Result<String> {
+        // Substitutions like $_ can expand every match to the whole text; cap the
+        // output so a pattern cannot exhaust memory on the caller's thread.
+        const MAX_OUTPUT: usize = 1024 * 1024;
         let mut out = String::new();
         let mut last = 0;
         for captures in self.regex.captures_iter(text) {
@@ -124,7 +127,6 @@ impl DotNetRegex {
                                 (n > 0)
                                     .then(|| self.group_value(&captures, n))
                                     .flatten()
-                                    .filter(|v| !v.is_empty())
                             })
                             .unwrap_or_default();
                         out.push_str(&value);
@@ -143,37 +145,36 @@ impl DotNetRegex {
                             .or_else(|| self.names.get(name).copied());
                         match number.and_then(|n| self.group_value(&captures, n)) {
                             Some(value) => out.push_str(&value),
-                            None => out.push_str(&rest[..=end]),
+                            None => {
+                                out.push('$');
+                                out.push_str(&rest[..=end]);
+                            }
                         }
                         rest = &rest[end + 1..];
                     }
                     c if c.is_ascii_digit() => {
                         let digits = rest.chars().take_while(char::is_ascii_digit).count();
-                        let mut used = 0;
-                        let mut value = None;
-                        for len in (1..=digits).rev() {
-                            if let Ok(n) = rest[..len].parse::<usize>() {
-                                if let Some(v) = self.group_value(&captures, n) {
-                                    used = len;
-                                    value = Some(v);
-                                    break;
-                                }
-                            }
-                        }
+                        let value = rest[..digits]
+                            .parse::<usize>()
+                            .ok()
+                            .and_then(|n| self.group_value(&captures, n));
                         match value {
-                            Some(value) => {
-                                out.push_str(&value);
-                                rest = &rest[used..];
-                            }
+                            Some(value) => out.push_str(&value),
+                            // A number naming no group stays literal, as in .NET.
                             None => {
                                 out.push('$');
+                                out.push_str(&rest[..digits]);
                             }
                         }
+                        rest = &rest[digits..];
                     }
                     _ => out.push('$'),
                 }
             }
             out.push_str(rest);
+            if out.len() > MAX_OUTPUT {
+                return Err("Regex: replacement output too large".to_string());
+            }
             last = whole.end();
         }
         out.push_str(&text[last..]);
