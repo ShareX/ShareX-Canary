@@ -1357,6 +1357,8 @@ main:
   URLUploadWindow_Upload: "上传"
   URLUploadWindow_Validation: "请输入有效的 HTTP、HTTPS 或 FTP URL。"
   UnableToFindAWindowWithSpecifiedWindowTitle: "无法找到指定窗口标题的窗口。"
+  UpdateMessageWindow_AutoUpdateFailed: "无法准备自动更新。你可以手动下载更新或重试。"
+  UpdateMessageWindow_AutoUpdateFailedReason: "原因：{0}"
   UpdateMessageWindow_InstallUpdate: "安装更新"
   UpdateMessageWindow_NotesCut: "发行说明在此处截断。其余内容请参阅发布页面。"
   UpdateMessageWindow_OpenReleasePage: "打开发布页面"

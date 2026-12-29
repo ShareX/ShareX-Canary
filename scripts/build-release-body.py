@@ -16,12 +16,18 @@ generate-notes API) are embedded instead.
 
 import argparse
 import hashlib
+import json
 import re
 import sys
 from pathlib import Path
 
 
 CHECKSUM_HEADER = "### Checksums (SHA-256)\n\n| File | SHA256 |\n| --- | --- |"
+
+
+MACOS_AD_HOC_NOTE = (
+    "> **macOS:** The app is ad-hoc signed. It has no Apple Developer ID signature or notarization."
+)
 
 
 def normalize_version(version: str) -> str:
@@ -108,6 +114,55 @@ def build_checksums_from_dir(asset_dir: Path) -> str:
     return CHECKSUM_HEADER
 
 
+def build_checksums_from_assets_json(assets_path: Path) -> str:
+    """Build the sorted SHA-256 checksum table from GitHub release assets JSON."""
+    raw = json.loads(assets_path.read_text(encoding="utf-8"))
+    if isinstance(raw, dict):
+        assets = raw.get("assets")
+    else:
+        assets = raw
+    if not isinstance(assets, list):
+        raise ValueError(f"{assets_path}: expected a JSON array of assets or an object with 'assets'")
+
+    entries: dict[str, str] = {}
+    for asset in assets:
+        if not isinstance(asset, dict):
+            raise ValueError(f"{assets_path}: asset entry must be a JSON object")
+        name = asset.get("name")
+        digest = asset.get("digest") or ""
+        if not isinstance(name, str) or not name:
+            raise ValueError(f"{assets_path}: asset missing valid 'name'")
+        if name in entries:
+            raise ValueError(f"{assets_path}: duplicate asset name {name!r}")
+        if not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-fA-F]{64}", digest):
+            raise ValueError(f"{assets_path}: asset {name!r} missing valid sha256 digest (got {digest!r})")
+        entries[name] = digest.split(":", 1)[1].upper()
+
+    rows = [
+        f"| {name} | `{entries[name]}` |"
+        for name in sorted(entries, key=lambda item: item.encode("utf-8"))
+    ]
+    if rows:
+        return CHECKSUM_HEADER + "\n" + "\n".join(rows)
+    return CHECKSUM_HEADER
+
+
+def extract_notes_from_body(body_text: str) -> str:
+    """Extract release notes above the SHA-256 checksums table from an existing release body."""
+    lines = body_text.splitlines()
+    kept: list[str] = []
+    for line in lines:
+        stripped = line.strip()
+        if re.match(r"^###\s+Checksums\b", stripped, re.IGNORECASE):
+            break
+        if re.match(r"^\|\s*File\s*\|\s*SHA256\s*\|$", stripped, re.IGNORECASE):
+            break
+        if "getsharex.com/changelog" in stripped:
+            continue
+        kept.append(line)
+    return "\n".join(kept).strip()
+
+
 def extract_checksum_rows_from_body(body_text: str) -> str:
     """Extract existing `| File | SHA256 |` markdown rows from an existing GitHub release body."""
     lines = body_text.splitlines()
@@ -137,8 +192,11 @@ def build_release_body(
     version: str = "",
     changelog_path: Path | None = None,
     generated_notes_path: Path | None = None,
+    notes_from: Path | None = None,
     asset_dir: Path | None = None,
+    assets_json_path: Path | None = None,
     checksums_from: Path | None = None,
+    macos_ad_hoc: bool = False,
 ) -> str:
     notes_block = ""
     if version:
@@ -152,13 +210,21 @@ def build_release_body(
             if generated:
                 notes_block = format_notes_block(generated, from_generated=True)
 
+    if not notes_block and notes_from is not None and notes_from.is_file():
+        existing_notes = extract_notes_from_body(notes_from.read_text(encoding="utf-8"))
+        if existing_notes:
+            notes_block = existing_notes
+
     checksums_block = ""
-    if asset_dir is not None:
+    if assets_json_path is not None:
+        checksums_block = build_checksums_from_assets_json(assets_json_path)
+    elif asset_dir is not None:
         checksums_block = build_checksums_from_dir(asset_dir)
     elif checksums_from is not None and checksums_from.is_file():
         checksums_block = extract_checksum_rows_from_body(checksums_from.read_text(encoding="utf-8"))
 
-    parts = [part for part in (notes_block, checksums_block) if part]
+    signing_note = MACOS_AD_HOC_NOTE if macos_ad_hoc and MACOS_AD_HOC_NOTE not in notes_block else ""
+    parts = [part for part in (notes_block, signing_note, checksums_block) if part]
     if not parts:
         return ""
     return "\n\n".join(parts) + "\n"
@@ -166,11 +232,23 @@ def build_release_body(
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Build RELEASE_BODY.md with inline changelog and SHA-256 checksums.")
+    parser.add_argument("--macos-ad-hoc", action="store_true", help="Disclose ad-hoc macOS signing.")
     parser.add_argument("--dir", dest="asset_dir", type=Path, help="Directory of release assets to hash.")
+    parser.add_argument(
+        "--assets-json",
+        dest="assets_json_path",
+        type=Path,
+        help="GitHub release assets JSON (from `gh release view --json assets`) to build the SHA-256 table from.",
+    )
     parser.add_argument(
         "--checksums-from",
         type=Path,
         help="Existing release body markdown file to preserve the SHA-256 table from.",
+    )
+    parser.add_argument(
+        "--notes-from",
+        type=Path,
+        help="Existing release body markdown file to preserve inline notes from if --changelog has no match.",
     )
     parser.add_argument("--version", default="", help="Release version (e.g. 0.5.2 or 0.5.2-rc1).")
     parser.add_argument("--tag", default="", help="Release tag (e.g. v0.5.2); used if --version is omitted.")
@@ -199,13 +277,20 @@ def main(argv: list[str] | None = None) -> int:
         section = extract_changelog_section(args.changelog.read_text(encoding="utf-8"), version)
         return 0 if section else 1
 
-    body = build_release_body(
-        version=version,
-        changelog_path=args.changelog,
-        generated_notes_path=args.generated_notes_file,
-        asset_dir=args.asset_dir,
-        checksums_from=args.checksums_from,
-    )
+    try:
+        body = build_release_body(
+            version=version,
+            changelog_path=args.changelog,
+            generated_notes_path=args.generated_notes_file,
+            notes_from=args.notes_from,
+            asset_dir=args.asset_dir,
+            assets_json_path=args.assets_json_path,
+            checksums_from=args.checksums_from,
+            macos_ad_hoc=args.macos_ad_hoc,
+        )
+    except (OSError, ValueError, json.JSONDecodeError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
 
     if args.out is not None:
         args.out.write_text(body, encoding="utf-8")

@@ -1357,6 +1357,8 @@ main:
   URLUploadWindow_Upload: "अपलोड करें"
   URLUploadWindow_Validation: "मान्य HTTP, HTTPS या FTP URL दर्ज करें।"
   UnableToFindAWindowWithSpecifiedWindowTitle: "निर्दिष्ट विंडो शीर्षक वाली विंडो नहीं मिली।"
+  UpdateMessageWindow_AutoUpdateFailed: "स्वचालित अपडेट तैयार नहीं किया जा सका। आप इसे मैन्युअल रूप से डाउनलोड कर सकते हैं या फिर से प्रयास कर सकते हैं।"
+  UpdateMessageWindow_AutoUpdateFailedReason: "कारण: {0}"
   UpdateMessageWindow_InstallUpdate: "अपडेट स्थापित करें"
   UpdateMessageWindow_NotesCut: "रिलीज़ नोट्स यहाँ से आगे नहीं दिखाए गए हैं। शेष के लिए रिलीज़ पृष्ठ देखें।"
   UpdateMessageWindow_OpenReleasePage: "रिलीज़ पृष्ठ खोलें"

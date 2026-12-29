@@ -20,6 +20,9 @@
 #ifndef MyAppVersion
   #define MyAppVersion "0.1.0"
 #endif
+#ifndef MyAppNumericVersion
+  #define MyAppNumericVersion MyAppVersion
+#endif
 #define MyAppFileName "sharex.exe"
 #define MyAppFilePath MyAppReleaseDirectory + "\" + MyAppFileName
 #define MyAppPublisher "ShareX Team"
@@ -52,7 +55,8 @@ UninstallDisplayIcon={app}\{#MyAppFileName}
 UninstallDisplayName={#MyAppName}
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoTextVersion={#MyAppVersion}
-VersionInfoVersion={#MyAppVersion}
+VersionInfoProductTextVersion={#MyAppVersion}
+VersionInfoVersion={#MyAppNumericVersion}
 #ifdef SignSetup
 ; package-windows.ps1 -Sign defines the "artifact" sign tool. Inno Setup signs the uninstaller before it goes into
 ; the setup, then the setup itself.

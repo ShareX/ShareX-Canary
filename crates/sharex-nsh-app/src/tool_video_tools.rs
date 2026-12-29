@@ -759,6 +759,12 @@ fn thumb_loc_label(l: ThumbLocation) -> &'static str {
     }
 }
 
+/// The "Default screenshots folder" location: the configured screenshots folder, as for recordings,
+/// not the Pictures root.
+fn thumbnail_default_folder(config: &sharex_core::settings::ApplicationConfig) -> PathBuf {
+    crate::screen_recording::resolve_recording_output_dir(config, &config.default_task_settings)
+}
+
 pub(crate) fn video_thumbnailer_window(store: AppStore) -> impl IntoElement {
     let t = store.theme;
     let hub = store.tools;
@@ -790,9 +796,7 @@ pub(crate) fn video_thumbnailer_window(store: AppStore) -> impl IntoElement {
             status.set(tr(tl::VideoThumbnailerViewModel_No_thumbnails).to_owned());
             return;
         }
-        let default_folder = dirs::picture_dir()
-            .or_else(dirs::home_dir)
-            .unwrap_or_else(std::env::temp_dir);
+        let default_folder = thumbnail_default_folder(&load_app_config());
         let opts = ThumbOptions {
             location: location.get_untracked(),
             default_folder,
@@ -1087,3 +1091,17 @@ pub(crate) fn video_thumbnailer_window(store: AppStore) -> impl IntoElement {
     )
 }
 
+#[cfg(test)]
+mod tests {
+    use super::thumbnail_default_folder;
+
+    #[test]
+    fn default_folder_is_the_configured_screenshots_folder() {
+        let custom_dir = std::env::temp_dir().join("custom-sharex-thumbnails");
+        let mut config = sharex_core::settings::ApplicationConfig::default();
+        config.use_custom_screenshots_path = true;
+        config.custom_screenshots_path = custom_dir.to_string_lossy().into_owned();
+        config.save_image_sub_folder_pattern = String::new();
+        assert_eq!(thumbnail_default_folder(&config), custom_dir);
+    }
+}

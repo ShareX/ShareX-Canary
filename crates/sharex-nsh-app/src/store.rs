@@ -128,6 +128,24 @@ pub struct CaptureEntry {
 
 pub(crate) const HISTORY_ID_BIT: u64 = 1 << 63;
 
+/// `AdvancedSettings.EarlyCopyURL` ("Copy URL before upload"): the callback an uploader
+/// that knows the result URL beforehand (FTP, SFTP, S3, Google Cloud Storage, Azure
+/// Storage) calls before sending the file, copying that URL to the clipboard at once.
+/// Like C# `WorkerTask`, it is only wired when the after upload job copies the URL.
+fn early_copy_url(task: &TaskSettings) -> Option<Arc<dyn Fn(&str) + Send + Sync>> {
+    (task
+        .after_upload_job
+        .contains(AfterUploadTasks::CopyURLToClipboard)
+        && task.advanced().early_copy_url)
+        .then(|| {
+            Arc::new(|url: &str| {
+                if let Err(err) = sharex_core::clipboard::copy_text(url) {
+                    log::warn!("failed to copy upload URL to clipboard early: {err}");
+                }
+            }) as Arc<dyn Fn(&str) + Send + Sync>
+        })
+}
+
 fn history_capture_entry(item: &HistoryItem) -> CaptureEntry {
     let optional = |s: &str| (!s.is_empty()).then(|| s.to_owned());
     let data_kind = if item.kind.eq_ignore_ascii_case("Text") {
@@ -266,7 +284,10 @@ pub enum UpdateUiState {
     Downloading { version: String },
     ReadyToRestart { version: String, is_installer: bool },
     Applying { version: String, is_installer: bool },
-    AvailableNotifyOnly { version: String },
+    AvailableNotifyOnly {
+        version: String,
+        staging_error: Option<String>,
+    },
     UpToDate,
     Failed,
     RateLimited { until: chrono::DateTime<chrono::Utc> },
@@ -277,7 +298,10 @@ pub enum UpdateUiState {
 pub(crate) enum UpdateBgEvent {
     Downloading(updater_service::Release),
     ReadyToRestart(updater_service::Release, updater_service::StagedUpdate),
-    AvailableNotifyOnly(updater_service::Release),
+    AvailableNotifyOnly {
+        release: updater_service::Release,
+        staging_error: Option<String>,
+    },
     UpToDate,
     Failed,
     RateLimited(chrono::DateTime<chrono::Utc>),
@@ -443,16 +467,6 @@ fn history_worker_result<T, E: std::fmt::Display>(
     result: Result<Result<T, E>, impl std::fmt::Display>,
 ) -> Result<T, String> {
     result.map_err(|error| error.to_string())?.map_err(|error| error.to_string())
-}
-
-/// `AdvancedSettings.ResultForceHTTPS`: an `http://` result link is shown, copied, opened and
-/// saved as `https://`. Other schemes and already-secure links are left alone.
-pub(crate) fn force_result_https(url: &str, enabled: bool) -> String {
-    if enabled && url.get(..7).is_some_and(|prefix| prefix.eq_ignore_ascii_case("http://")) {
-        format!("https://{}", &url[7..])
-    } else {
-        url.to_owned()
-    }
 }
 
 impl AppStore {
@@ -1854,9 +1868,9 @@ impl AppStore {
             crate::notification::show_task_error_toast(*self, &task.general(), &summary);
             return;
         }
-        let force_https = task.advanced().result_force_https;
-        result.url = force_result_https(&result.url, force_https);
-        result.shortened_url = force_result_https(&result.shortened_url, force_https);
+        if task.advanced().result_force_https {
+            result.force_https();
+        }
         // A capture that was not saved has only its picture in memory to act on.
         let session_image = |entry: &CaptureEntry| {
             entry.path.is_none().then(|| self.thumbs.with(|thumbs| thumbs.session_image(entry.id))).flatten()
@@ -1894,9 +1908,13 @@ impl AppStore {
                     .after_upload_job
                     .contains(AfterUploadTasks::ShowAfterUploadWindow)
                 {
-                    crate::flow_capture_upload::open_after_upload_window(*self, entry.clone(), true);
+                    crate::flow_capture_upload::open_after_upload_window(
+                        *self,
+                        entry.clone(),
+                        task.advanced().auto_close_after_upload_form,
+                    );
                 }
-                crate::notification::show_task_completed_toast(*self, &task.general(), &entry, session_image(&entry));
+                crate::notification::show_task_completed_toast(*self, &task.general(), &task.advanced().balloon_tip_content_format, &entry, session_image(&entry));
             }
             return;
         }
@@ -1909,7 +1927,10 @@ impl AppStore {
             let job = sharex_uploaders::Job::default();
             let interaction: Arc<dyn sharex_uploaders::Interaction> =
                 Arc::new(sharex_uploaders::NoInteraction);
-            let shortened = sharex_uploaders::shorten_url(&job, cfg, &dests, &url, &interaction);
+            let mut shortened = sharex_uploaders::shorten_url(&job, cfg, &dests, &url, &interaction);
+            if task.advanced().result_force_https {
+                shortened.force_https();
+            }
             if !shortened.shortened_url.is_empty() {
                 final_short = shortened.shortened_url.clone();
                 url = shortened.shortened_url;
@@ -1917,8 +1938,6 @@ impl AppStore {
                 final_short = shortened.url.clone();
                 url = shortened.url;
             }
-            url = force_result_https(&url, force_https);
-            final_short = force_result_https(&final_short, force_https);
         }
         if after_upload.contains(AfterUploadTasks::ShareURL)
             && !task.url_sharing_service_destination.is_empty()
@@ -1974,9 +1993,13 @@ impl AppStore {
                 self.persist_history_upload(&entry);
                 self.record_recent_task_from_entry(&entry);
                 if after_upload.contains(AfterUploadTasks::ShowAfterUploadWindow) {
-                    crate::flow_capture_upload::open_after_upload_window(*self, entry.clone(), true);
+                    crate::flow_capture_upload::open_after_upload_window(
+                        *self,
+                        entry.clone(),
+                        task.advanced().auto_close_after_upload_form,
+                    );
                 }
-                crate::notification::show_task_completed_toast(*self, &task.general(), &entry, session_image(&entry));
+                crate::notification::show_task_completed_toast(*self, &task.general(), &task.advanced().balloon_tip_content_format, &entry, session_image(&entry));
             }
         }
         self.status_line.set(format!("{label}: {url}"));
@@ -2350,7 +2373,7 @@ impl AppStore {
                     self.record_recent_task_from_entry(&entry);
                     let general = task.general();
                     let unsaved = path.is_none().then(|| Arc::new(img.clone()));
-                    crate::notification::show_task_completed_toast(*self, &general, &entry, unsaved);
+                    crate::notification::show_task_completed_toast(*self, &general, &task.advanced().balloon_tip_content_format, &entry, unsaved);
                 }
                 if let Some(item) = history_item {
                     self.history_links
@@ -2457,6 +2480,7 @@ impl AppStore {
             });
         let interaction = self.uploader_interaction();
         let task_for_route = task.clone();
+        let early_url = early_copy_url(&task);
         let job = blocking(move || -> anyhow::Result<_> {
             let image = image::DynamicImage::ImageRgba8(img);
             let mut encoded = Vec::new();
@@ -2466,6 +2490,7 @@ impl AppStore {
             )?;
             let job = sharex_uploaders::Job {
                 cancel: cancel_flag,
+                early_url,
                 ..Default::default()
             };
             let routed = crate::uploaders_views::upload_routed_with_resolution(
@@ -3418,10 +3443,12 @@ impl AppStore {
         let dests = Self::destinations_from_task(&task);
         let interaction = self.uploader_interaction();
         let task_for_route = task.clone();
+        let early_url = early_copy_url(&task);
         let job = blocking(move || -> anyhow::Result<sharex_uploaders::routes::RoutedUpload> {
             let bytes = std::fs::read(&path)?;
             let job = sharex_uploaders::Job {
                 cancel: cancel_flag,
+                early_url,
                 ..Default::default()
             };
             Ok(crate::uploaders_views::upload_routed_with_resolution(
@@ -3557,9 +3584,11 @@ impl AppStore {
         let bytes: Arc<[u8]> = Arc::from(text_value.into_bytes());
         let interaction = self.uploader_interaction();
         let task_for_route = task.clone();
+        let early_url = early_copy_url(&task);
         let job = blocking(move || {
             let job = sharex_uploaders::Job {
                 cancel: cancel_flag,
+                early_url,
                 ..Default::default()
             };
             crate::uploaders_views::upload_routed_with_resolution(
@@ -5077,18 +5106,27 @@ impl AppStore {
                             let _ = tx.send(UpdateBgEvent::ReadyToRestart(release, staged));
                         }
                         Ok(None) => {
-                            let _ = tx.send(UpdateBgEvent::AvailableNotifyOnly(release));
+                            let _ = tx.send(UpdateBgEvent::AvailableNotifyOnly {
+                                release,
+                                staging_error: None,
+                            });
                         }
                         Err(err) => {
                             log::warn!(
                                 "Silent update staging failed for {}: {err}",
                                 release.tag_name
                             );
-                            let _ = tx.send(UpdateBgEvent::AvailableNotifyOnly(release));
+                            let _ = tx.send(UpdateBgEvent::AvailableNotifyOnly {
+                                release,
+                                staging_error: Some(err),
+                            });
                         }
                     }
                 } else {
-                    let _ = tx.send(UpdateBgEvent::AvailableNotifyOnly(release));
+                    let _ = tx.send(UpdateBgEvent::AvailableNotifyOnly {
+                        release,
+                        staging_error: None,
+                    });
                 }
             }
             updater_service::UpdateStatus::UpToDate | updater_service::UpdateStatus::Disabled => {
@@ -5168,8 +5206,13 @@ impl AppStore {
                             .set(tr(m::AboutWindow_RestartToUpdate).to_owned());
                         break;
                     }
-                    Ok(UpdateBgEvent::AvailableNotifyOnly(release)) => {
+                    Ok(UpdateBgEvent::AvailableNotifyOnly {
+                        release,
+                        staging_error,
+                    }) => {
                         let ver = release.tag_name.clone();
+                        let staging_error =
+                            staging_error.and_then(|err| updater_service::format_staging_error(&err));
                         store.available_update.with(|cell| {
                             *cell.borrow_mut() = Some(release);
                         });
@@ -5179,7 +5222,10 @@ impl AppStore {
                         store.update_ready_version.set(None);
                         store
                             .update_ui_state
-                            .set(UpdateUiState::AvailableNotifyOnly { version: ver });
+                            .set(UpdateUiState::AvailableNotifyOnly {
+                                version: ver,
+                                staging_error,
+                            });
                         store
                             .update_status
                             .set(tr(m::AboutWindow_NewVersionAvailable).to_owned());
@@ -5418,6 +5464,26 @@ pub(crate) fn download_failed_text(err: &str) -> String {
 mod tests {
     use super::*;
     use sharex_core::settings::TaskSettingsCapture;
+
+    #[test]
+    fn early_copy_url_needs_the_setting_and_copy_url_job() {
+        let mut task = TaskSettings::default();
+        assert!(
+            task.after_upload_job
+                .contains(AfterUploadTasks::CopyURLToClipboard)
+        );
+        assert!(early_copy_url(&task).is_none(), "setting off by default");
+        task.advanced_settings = Some(sharex_core::settings::TaskSettingsAdvanced {
+            early_copy_url: true,
+            ..Default::default()
+        });
+        assert!(early_copy_url(&task).is_some());
+        task.after_upload_job = AfterUploadTasks::None;
+        assert!(
+            early_copy_url(&task).is_none(),
+            "no copy job, no early copy"
+        );
+    }
 
     #[test]
     fn unified_history_starts_empty_then_receives_an_indexed_page() {
@@ -6123,13 +6189,7 @@ mod tests {
     }
 
     #[test]
-    fn result_force_https_rewrites_only_http_result_links() {
-        assert_eq!(force_result_https("http://example.com/a.png", true), "https://example.com/a.png");
-        assert_eq!(force_result_https("HTTP://example.com/a.png", true), "https://example.com/a.png");
-        assert_eq!(force_result_https("https://example.com/a.png", true), "https://example.com/a.png");
-        assert_eq!(force_result_https("ftp://example.com/a.png", true), "ftp://example.com/a.png");
-        assert_eq!(force_result_https("http://example.com/a.png", false), "http://example.com/a.png");
-        assert_eq!(force_result_https("", true), "");
+    fn result_force_https_upgrades_all_result_links() {
 
         #[component]
         fn ForceHttpsProbe() -> impl IntoElement {
@@ -6143,6 +6203,8 @@ mod tests {
                 sharex_uploaders::UploadResult {
                     url: "http://example.com/a.png".into(),
                     shortened_url: "http://sho.rt/a".into(),
+                    thumbnail_url: "http://example.com/thumb.png".into(),
+                    deletion_url: "http://example.com/delete".into(),
                     ..Default::default()
                 },
                 &task,
@@ -6154,6 +6216,8 @@ mod tests {
             store.entries.with_untracked(|rows| {
                 assert_eq!(rows[0].url.as_deref(), Some("https://example.com/a.png"));
                 assert_eq!(rows[0].shortened_url.as_deref(), Some("https://sho.rt/a"));
+                assert_eq!(rows[0].thumbnail_url.as_deref(), Some("https://example.com/thumb.png"));
+                assert_eq!(rows[0].deletion_url.as_deref(), Some("https://example.com/delete"));
             });
             text("force-https-ok")
         }
@@ -6163,6 +6227,46 @@ mod tests {
             nsh_engine::Root::of::<ForceHttpsProbe>(),
         )).unwrap();
         app.wait_for("force-https-ok").unwrap();
+    }
+
+    #[test]
+    fn after_upload_window_auto_close_follows_the_setting() {
+        #[component]
+        fn AutoCloseProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            for auto_close in [false, true] {
+                let task = TaskSettings {
+                    after_upload_job: AfterUploadTasks::ShowAfterUploadWindow,
+                    advanced_settings: Some(sharex_core::settings::TaskSettingsAdvanced {
+                        auto_close_after_upload_form: auto_close,
+                        ..Default::default()
+                    }),
+                    ..TaskSettings::default()
+                };
+                store.record_headless_capture_with_task("capture.png", "4x2".into(), &task);
+                let id = store.entries.with_untracked(|rows| rows[0].id);
+                store.apply_clipboard_and_after_upload(
+                    "Capture upload",
+                    sharex_uploaders::UploadResult {
+                        url: "https://example.invalid/capture.png".into(),
+                        ..Default::default()
+                    },
+                    &task,
+                    &sharex_uploaders::UploadersConfig::default(),
+                    Some(id),
+                    None,
+                );
+                let session = store.flow.after_upload_slot.get_untracked().unwrap();
+                assert_eq!(session.auto_close, auto_close);
+            }
+            text("after-upload-auto-close-ok")
+        }
+
+        crate::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<AutoCloseProbe>(),
+        )).unwrap();
+        app.wait_for("after-upload-auto-close-ok").unwrap();
     }
 
     #[test]
@@ -6908,6 +7012,101 @@ mod tests {
         app.wait_for("Retry").unwrap();
         app.press("role:button[Retry]").unwrap();
         app.wait_for("checked-again").unwrap();
+    }
+
+    #[test]
+    fn available_notify_only_preserves_sanitized_staging_error_and_distinguishes_notify_only() {
+        fn make_release(tag: &str) -> updater_service::Release {
+            updater_service::Release {
+                tag_name: tag.to_owned(),
+                html_url: String::new(),
+                body: String::new(),
+                prerelease: false,
+                draft: false,
+                published_at: String::new(),
+            }
+        }
+
+        #[component]
+        fn StagingFallbackProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let step = signal(0u8);
+            let results = stored(RefCell::new(Vec::<(&'static str, bool)>::new()));
+            store.begin_update_check_with(|tx| {
+                let _ = tx.send(UpdateBgEvent::AvailableNotifyOnly {
+                    release: make_release("v0.7.0"),
+                    staging_error: Some("  manifest\u{202E} seq 9\nis not newer than 9  ".to_owned()),
+                });
+            });
+
+            effect(move || match (step.get_untracked(), store.update_ui_state.get()) {
+                (
+                    0,
+                    UpdateUiState::AvailableNotifyOnly {
+                        version,
+                        staging_error,
+                    },
+                ) => {
+                    results.with(|c| {
+                        let mut v = c.borrow_mut();
+                        v.push(("failed_version", version == "v0.7.0"));
+                        v.push((
+                            "sanitized_reason",
+                            staging_error.as_deref() == Some("manifest seq 9 is not newer than 9"),
+                        ));
+                    });
+                    step.set(1);
+                    store.begin_update_check_with(|tx| {
+                        let _ = tx.send(UpdateBgEvent::AvailableNotifyOnly {
+                            release: make_release("v0.7.0"),
+                            staging_error: None,
+                        });
+                    });
+                }
+                (
+                    1,
+                    UpdateUiState::AvailableNotifyOnly {
+                        version,
+                        staging_error,
+                    },
+                ) => {
+                    results.with(|c| {
+                        let mut v = c.borrow_mut();
+                        v.push(("notify_only_version", version == "v0.7.0"));
+                        v.push(("notify_only_no_reason", staging_error.is_none()));
+                    });
+                    step.set(2);
+                }
+                _ => {}
+            });
+
+            view().child(when(
+                move || step.get() == 2,
+                move || {
+                    let ok = results.with(|c| c.borrow().iter().all(|(_, ok)| *ok));
+                    let summary = results.with(|c| {
+                        c.borrow()
+                            .iter()
+                            .filter(|(_, ok)| !*ok)
+                            .map(|(k, _)| *k)
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    });
+                    if ok {
+                        text("staging-fallback-verified")
+                    } else {
+                        text(format!("failed:{summary}"))
+                    }
+                },
+            ))
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<StagingFallbackProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("staging-fallback-verified").unwrap();
     }
 
     #[test]

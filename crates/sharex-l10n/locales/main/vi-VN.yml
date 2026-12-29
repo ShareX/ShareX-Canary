@@ -1357,6 +1357,8 @@ main:
   URLUploadWindow_Upload: "Tải lên"
   URLUploadWindow_Validation: "Nhập URL HTTP, HTTPS hoặc FTP hợp lệ."
   UnableToFindAWindowWithSpecifiedWindowTitle: "Không thể tìm thấy một cửa sổ có tiêu đề cửa sổ được chỉ định."
+  UpdateMessageWindow_AutoUpdateFailed: "Không thể chuẩn bị bản cập nhật tự động. Bạn có thể tải xuống thủ công hoặc thử lại."
+  UpdateMessageWindow_AutoUpdateFailedReason: "Lý do: {0}"
   UpdateMessageWindow_InstallUpdate: "Cài đặt bản cập nhật"
   UpdateMessageWindow_NotesCut: "Ghi chú phát hành bị cắt tại đây. Xem phần còn lại trên trang phát hành."
   UpdateMessageWindow_OpenReleasePage: "Mở trang phát hành"

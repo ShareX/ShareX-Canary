@@ -1,6 +1,6 @@
 name: Release
 
-# Builds and packages ShareX-Canary across Windows (x64, arm64), macOS (arm64), and Linux (x64, arm64).
+# Builds and packages Windows (x64, arm64), Linux (x64, arm64), and macOS (ARM64).
 # Runs on tagged releases (`vX.Y.Z`) or manual workflow_dispatch (with `dry_run: true` by default so test runs
 # stage downloadable run artifacts and checksums without creating a GitHub Release).
 on:
@@ -24,8 +24,8 @@ on:
         options:
           - all
           - windows
-          - macos
           - linux
+          - macos
         default: all
       dry_run:
         description: Dry run (build & stage artifacts + checksums without publishing a GitHub Release)
@@ -208,10 +208,21 @@ jobs:
       - name: Smoke check x64 binary
         if: matrix.arch == 'x64'
         shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          & "target\${{ matrix.target }}\${{ needs.prepare.outputs.profile }}\sharex.exe" --version
-          & "target\${{ matrix.target }}\${{ needs.prepare.outputs.profile }}\sharex-trigger.exe" --version
-          & "target\${{ matrix.target }}\${{ needs.prepare.outputs.profile }}\sharexcli.exe" --version
+          $cargoVersion = ($env:RELEASE_VERSION -split '-', 2)[0]
+          $directory = "target\${{ matrix.target }}\${{ needs.prepare.outputs.profile }}"
+          # PowerShell may return immediately when invoking a Windows GUI executable directly.
+          foreach ($name in 'sharex', 'sharex-trigger', 'sharexcli') {
+            $stdout = Join-Path $env:RUNNER_TEMP "$name-version.txt"
+            $process = Start-Process -FilePath (Join-Path $directory "$name.exe") -ArgumentList '--version' `
+              -NoNewWindow -Wait -PassThru -RedirectStandardOutput $stdout
+            $actual = ((Get-Content -LiteralPath $stdout -Raw) -replace '\r?\n\z', '')
+            if ($process.ExitCode -ne 0 -or $actual -cne "$name $cargoVersion") {
+              throw "$name.exe reported '$actual' (exit $($process.ExitCode)), expected '$name $cargoVersion'"
+            }
+          }
 
       # The notices are written from Cargo.lock with `cargo metadata`, so they are written here, where the toolchain is,
       # and the packaging job (which has no toolchain and runs no build) takes them as they are.
@@ -369,6 +380,68 @@ jobs:
             -Sign:($env:SIGN -eq 'true') `
             -OutputDir "${{ runner.temp }}\package"
 
+      # The signing environment inspects the archive and PE metadata without launching any payload.
+      - name: Verify portable archive and setup metadata
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          RELEASE_ARCH: ${{ matrix.arch }}
+        run: |
+          function Get-NonEmptyFile([string]$Path) {
+            $file = Get-Item -LiteralPath $Path -ErrorAction Stop
+            if ($file -isnot [System.IO.FileInfo] -or $file.Length -eq 0) {
+              throw "Expected a non-empty file: $Path"
+            }
+            return $file
+          }
+          $version = $env:RELEASE_VERSION
+          $cargoVersion = ($version -split '-', 2)[0]
+          $package = Join-Path $env:RUNNER_TEMP "package/ShareX-Canary-$version-windows-$env:RELEASE_ARCH"
+          $extract = Join-Path $env:RUNNER_TEMP ("portable-check-" + [guid]::NewGuid())
+          try {
+            Expand-Archive -LiteralPath "$package-portable.zip" -DestinationPath $extract
+            $app = Join-Path $extract 'app'
+            $common = @(
+              'sharex.exe', 'sharex-trigger.exe', 'sharexcli.exe', 'sharex-native-messaging-host.exe',
+              'host-manifest-chrome.json', 'host-manifest-firefox.json', 'ShareX_File_Icon.ico', 'LICENSE.txt'
+            )
+            foreach ($asset in $common + 'Portable') {
+              $null = Get-NonEmptyFile (Join-Path $extract $asset)
+            }
+            $runtime = @(
+              'ffmpeg.exe', 'avcodec-63.dll', 'avdevice-63.dll', 'avfilter-12.dll', 'avformat-63.dll',
+              'avutil-61.dll', 'swresample-7.dll', 'swscale-10.dll', 'onnxruntime.dll',
+              'onnxruntime_providers_shared.dll', 'DirectML.dll',
+              'Models/PP-OCRv6_small_det/inference.onnx', 'Models/PP-OCRv6_small_det/inference.yml',
+              'Models/PP-OCRv6_small_rec/inference.onnx', 'Models/PP-OCRv6_small_rec/inference.yml',
+              'Licenses/FFmpeg_license.txt', 'Licenses/ThirdPartyNotices.txt', 'Licenses/libjpeg-turbo_license.txt',
+              'Licenses/Microsoft.ML.OnnxRuntime.DirectML_license.txt',
+              'Licenses/Microsoft.ML.OnnxRuntime.DirectML_ThirdPartyNotices.txt',
+              'Licenses/Microsoft.AI.DirectML_license.txt', 'Licenses/Microsoft.AI.DirectML_ThirdPartyNotices.txt'
+            )
+            foreach ($asset in $common + $runtime) {
+              $null = Get-NonEmptyFile (Join-Path $app $asset)
+            }
+            $setupInfo = (Get-NonEmptyFile "$package-setup.exe").VersionInfo
+            # Inno Setup pads its version strings with trailing spaces.
+            $setupProduct = "$($setupInfo.ProductVersion)".TrimEnd()
+            $setupFile = "$($setupInfo.FileVersion)".TrimEnd()
+            if ($setupProduct -cne $version -or $setupFile -cne $version) {
+              throw "Setup version expected '$version', found '$setupProduct' / '$setupFile'"
+            }
+            # winresource defaults to Cargo's version when the resource compiled successfully.
+            $appInfo = (Get-NonEmptyFile (Join-Path $app 'sharex.exe')).VersionInfo
+            foreach ($reported in @("$($appInfo.ProductVersion)".TrimEnd(), "$($appInfo.FileVersion)".TrimEnd())) {
+              if ($reported -and $reported -cne $cargoVersion) {
+                throw "app/sharex.exe version expected '$cargoVersion', found '$reported'"
+              }
+            }
+          } finally {
+            if (Test-Path -LiteralPath $extract) {
+              Remove-Item -LiteralPath $extract -Recurse -Force
+            }
+          }
+
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -376,6 +449,7 @@ jobs:
           path: |
             ${{ runner.temp }}\package\ShareX-Canary-${{ needs.prepare.outputs.version }}-windows-${{ matrix.arch }}-setup.exe
             ${{ runner.temp }}\package\ShareX-Canary-${{ needs.prepare.outputs.version }}-windows-${{ matrix.arch }}-portable.zip
+          retention-days: 7
           if-no-files-found: error
 
   macos:
@@ -392,8 +466,6 @@ jobs:
             runner: macos-latest
           # x86_64-apple-darwin omitted: Microsoft's ONNX Runtime NuGet package has no Intel macOS library.
     env:
-      HAS_SIGNING_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE != '' }}
-      MACOS_NOTARY_TIMEOUT: 14400
       MACOSX_DEPLOYMENT_TARGET: "13.4"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -437,32 +509,7 @@ jobs:
         run: |
           cargo build --profile "${{ needs.prepare.outputs.profile }}" --target "${{ matrix.target }}" -p sharex -p sharex-trigger -p sharexcli -p sharex-native-messaging-host --locked
 
-      - name: Import signing certificate
-        if: env.HAS_SIGNING_CERTIFICATE == 'true'
-        env:
-          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
-          MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
-          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
-          MACOS_NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER }}
-        run: |
-          keychain="$RUNNER_TEMP/signing.keychain-db"
-          password="$(uuidgen)"
-          echo "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
-          security create-keychain -p "$password" "$keychain"
-          security set-keychain-settings -lut 3600 "$keychain"
-          security unlock-keychain -p "$password" "$keychain"
-          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain"
-          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
-          rm "$RUNNER_TEMP/certificate.p12"
-          echo "MACOS_SIGN_IDENTITY=$MACOS_SIGN_IDENTITY" >> "$GITHUB_ENV"
-          if [ -n "$MACOS_NOTARY_KEY" ]; then
-            echo "$MACOS_NOTARY_KEY" | base64 --decode > "$RUNNER_TEMP/notary.p8"
-            { echo "MACOS_NOTARY_KEY=$RUNNER_TEMP/notary.p8"; echo "MACOS_NOTARY_KEY_ID=$MACOS_NOTARY_KEY_ID"; echo "MACOS_NOTARY_ISSUER=$MACOS_NOTARY_ISSUER"; } >> "$GITHUB_ENV"
-          fi
-
+      # The packager ad-hoc signs the bundle when no Developer ID identity is configured.
       - name: Package ShareX.app (.dmg and .zip)
         run: |
           ./packaging/macos/package-macos.sh \
@@ -474,9 +521,6 @@ jobs:
           plutil -lint "$RUNNER_TEMP/app/ShareX.app/Contents/Info.plist"
           codesign --verify --strict --deep "$RUNNER_TEMP/app/ShareX.app"
           hdiutil verify "$RUNNER_TEMP/package/ShareX-Canary-${{ needs.prepare.outputs.version }}-macos-${{ matrix.arch }}.dmg"
-          if xcrun stapler validate -q "$RUNNER_TEMP/app/ShareX.app" 2>/dev/null; then
-            spctl --assess --type execute --verbose "$RUNNER_TEMP/app/ShareX.app"
-          fi
           "$RUNNER_TEMP/app/ShareX.app/Contents/MacOS/sharex" --version
           "$RUNNER_TEMP/app/ShareX.app/Contents/MacOS/sharex-trigger" --version
           "$RUNNER_TEMP/app/ShareX.app/Contents/MacOS/sharexcli" --version
@@ -486,15 +530,10 @@ jobs:
         with:
           name: ShareX-Canary-${{ needs.prepare.outputs.version }}-macos-${{ matrix.arch }}
           path: |
-            ${{ runner.temp }}/package/*.dmg
-            ${{ runner.temp }}/package/*.zip
+            ${{ runner.temp }}/package/ShareX-Canary-${{ needs.prepare.outputs.version }}-macos-${{ matrix.arch }}.dmg
+            ${{ runner.temp }}/package/ShareX-Canary-${{ needs.prepare.outputs.version }}-macos-${{ matrix.arch }}.zip
+          retention-days: 7
           if-no-files-found: error
-
-      - name: Remove signing keychain
-        if: always()
-        run: |
-          [ -f "$RUNNER_TEMP/signing.keychain-db" ] && security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
-          rm -f "$RUNNER_TEMP/notary.p8"
 
   linux:
     name: Linux (${{ matrix.arch }})
@@ -668,81 +707,51 @@ jobs:
             "$RUNNER_TEMP/package/ShareX-Canary-${{ needs.prepare.outputs.version }}-linux-${{ matrix.arch }}.tar.gz" \
             "$RUNNER_TEMP/package"
 
-      - name: Smoke check tarball, .deb, and AppImage
+      - name: Verify tarball, .deb, and AppImage contents and versions
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          RELEASE_ARCH: ${{ matrix.arch }}
         run: |
-          ver="${{ needs.prepare.outputs.version }}"
-          arch="${{ matrix.arch }}"
+          ver="$RELEASE_VERSION"
+          package="ShareX-Canary-${ver}-linux-${RELEASE_ARCH}"
+          cargo_ver="${ver%%-*}"
+          check=.github/scripts/verify-linux-package.sh
+          mkdir -p "$RUNNER_TEMP/tar-extract" "$RUNNER_TEMP/fakehome/.config" "$RUNNER_TEMP/appimage-check"
 
-          rm -rf "$RUNNER_TEMP/tar-extract" "$RUNNER_TEMP/local" "$RUNNER_TEMP/fakehome" "$RUNNER_TEMP/appimage-check"
-          mkdir -p "$RUNNER_TEMP/tar-extract" "$RUNNER_TEMP/fakehome/.config"
-          tar -C "$RUNNER_TEMP/tar-extract" -xzf "$RUNNER_TEMP/package/ShareX-Canary-${ver}-linux-${arch}.tar.gz"
+          tar -C "$RUNNER_TEMP/tar-extract" -xzf "$RUNNER_TEMP/package/$package.tar.gz"
+          unpacked="$RUNNER_TEMP/tar-extract/$package"
+          bash "$check" tarball "$unpacked" "$cargo_ver"
           HOME="$RUNNER_TEMP/fakehome" XDG_CONFIG_HOME="$RUNNER_TEMP/fakehome/.config" PREFIX="$RUNNER_TEMP/local" \
-            "$RUNNER_TEMP/tar-extract/ShareX-Canary-${ver}-linux-${arch}/install.sh"
-          "$RUNNER_TEMP/local/bin/sharex" --version
-          "$RUNNER_TEMP/local/bin/sharex-trigger" --version
-          "$RUNNER_TEMP/local/bin/sharexcli" --version
-          # A user's install runs from the launcher's slots (beside the launcher for a PREFIX outside ~/.local).
-          test -x "$RUNNER_TEMP/local/lib/sharex/app/sharex-launcher"
-          test -x "$RUNNER_TEMP/local/lib/sharex/app/slot_a/ffmpeg"
-          test -f "$RUNNER_TEMP/local/lib/sharex/app/slot_a/Licenses/FFmpeg_license.txt"
-          "$RUNNER_TEMP/local/lib/sharex/app/slot_a/ffmpeg" -version >/dev/null
+            "$unpacked/install.sh"
+          bash "$check" installed-tarball "$RUNNER_TEMP/local" "$cargo_ver"
 
-          if command -v apt-get >/dev/null 2>&1; then
-            sudo apt-get install -yq "$RUNNER_TEMP/package/ShareX-Canary-${ver}-linux-${arch}.deb"
-            /usr/bin/sharex --version
-            /usr/bin/sharex-trigger --version
-            /usr/bin/sharexcli --version
-            test ! -e /usr/lib/sharex/app/ffmpeg
-            test -f /usr/lib/sharex/app/Licenses/FFmpeg_license.txt
-            test -n "$(find /usr/lib/sharex/app -maxdepth 1 -name "libavcodec.so.*")"
-            command -v ffmpeg >/dev/null
-            sudo apt-get remove -yq sharex
-          else
-            ar t "$RUNNER_TEMP/package/ShareX-Canary-${ver}-linux-${arch}.deb" | grep -q '^data\.tar'
-          fi
+          sudo apt-get install -yq "$RUNNER_TEMP/package/$package.deb"
+          bash "$check" system /usr "$cargo_ver"
+          sudo apt-get remove -yq sharex
 
-          mkdir -p "$RUNNER_TEMP/appimage-check"
-          (cd "$RUNNER_TEMP/appimage-check" && "$RUNNER_TEMP/package/ShareX-Canary-${ver}-linux-${arch}.AppImage" --appimage-extract >/dev/null)
-          "$RUNNER_TEMP/appimage-check/squashfs-root/AppRun" --version
-          "$RUNNER_TEMP/appimage-check/squashfs-root/AppRun" --trigger --version
-          "$RUNNER_TEMP/appimage-check/squashfs-root/AppRun" --cli --version
-          test -x "$RUNNER_TEMP/appimage-check/squashfs-root/usr/lib/sharex/app/ffmpeg"
-          test -f "$RUNNER_TEMP/appimage-check/squashfs-root/usr/lib/sharex/app/Licenses/FFmpeg_license.txt"
-          "$RUNNER_TEMP/appimage-check/squashfs-root/usr/lib/sharex/app/ffmpeg" -version >/dev/null
+          (cd "$RUNNER_TEMP/appimage-check" && "$RUNNER_TEMP/package/$package.AppImage" --appimage-extract >/dev/null)
+          bash "$check" appimage "$RUNNER_TEMP/appimage-check/squashfs-root/usr" "$cargo_ver"
 
-      - name: Verify .rpm installation on Fedora
+      - name: Verify .rpm contents and versions on Fedora
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          RELEASE_ARCH: ${{ matrix.arch }}
         run: |
-          ver="${{ needs.prepare.outputs.version }}"
-          arch="${{ matrix.arch }}"
-          if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
-            if [ "${{ env.HAS_LINUX_GPG_KEY }}" = "true" ]; then
-              docker run --rm -v "$RUNNER_TEMP/package:/package:ro" registry.fedoraproject.org/fedora:latest bash -euo pipefail -c '
+          ver="$RELEASE_VERSION"
+          docker run --rm \
+            -v "$RUNNER_TEMP/package:/package:ro" \
+            -v "$PWD/.github/scripts/verify-linux-package.sh:/verify-package.sh:ro" \
+            -e HAS_LINUX_GPG_KEY registry.fedoraproject.org/fedora:latest bash -euo pipefail -c '
+              rpm_file="/package/$1"
+              if [[ "$HAS_LINUX_GPG_KEY" == true ]]; then
                 rpmkeys --import /package/RPM-GPG-KEY-ShareX.asc
-                rpmkeys -K "/package/ShareX-Canary-$0-linux-$1.rpm"
-                dnf install -yq "/package/ShareX-Canary-$0-linux-$1.rpm"
-                /usr/bin/sharex --version
-                /usr/bin/sharex-trigger --version
-                /usr/bin/sharexcli --version
-                test ! -e /usr/lib/sharex/app/ffmpeg
-                test -f /usr/lib/sharex/app/Licenses/FFmpeg_license.txt
-                test -n "$(find /usr/lib/sharex/app -maxdepth 1 -name "libavcodec.so.*")"
-                command -v ffmpeg >/dev/null
-              ' "$ver" "$arch"
-            else
-              docker run --rm -v "$RUNNER_TEMP/package:/package:ro" registry.fedoraproject.org/fedora:latest bash -euo pipefail -c '
-                dnf install -yq "/package/ShareX-Canary-$0-linux-$1.rpm"
-                /usr/bin/sharex --version
-                /usr/bin/sharex-trigger --version
-                /usr/bin/sharexcli --version
-                test ! -e /usr/lib/sharex/app/ffmpeg
-                test -f /usr/lib/sharex/app/Licenses/FFmpeg_license.txt
-                test -n "$(find /usr/lib/sharex/app -maxdepth 1 -name "libavcodec.so.*")"
-                command -v ffmpeg >/dev/null
-              ' "$ver" "$arch"
-            fi
-          else
-            file "$RUNNER_TEMP/package/ShareX-Canary-${ver}-linux-${arch}.rpm" | grep -qi 'RPM'
-          fi
+                rpmkeys -K "$rpm_file"
+              fi
+              dnf install -yq "$rpm_file"
+              bash /verify-package.sh system /usr "$2"
+            ' verify-rpm "ShareX-Canary-${ver}-linux-${RELEASE_ARCH}.rpm" "${ver%%-*}"
 
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -753,6 +762,7 @@ jobs:
             ${{ runner.temp }}/package/ShareX-Canary-${{ needs.prepare.outputs.version }}-linux-${{ matrix.arch }}.deb
             ${{ runner.temp }}/package/ShareX-Canary-${{ needs.prepare.outputs.version }}-linux-${{ matrix.arch }}.rpm
             ${{ runner.temp }}/package/ShareX-Canary-${{ needs.prepare.outputs.version }}-linux-${{ matrix.arch }}.AppImage
+          retention-days: 7
           if-no-files-found: error
 
       - name: Upload RPM GPG public key
@@ -761,6 +771,7 @@ jobs:
         with:
           name: RPM-GPG-KEY-ShareX.asc
           path: ${{ runner.temp }}/package/RPM-GPG-KEY-ShareX.asc
+          retention-days: 7
           if-no-files-found: error
 
       - name: Remove Linux GPG signing key
@@ -769,15 +780,16 @@ jobs:
 
   release:
     name: Release
-    needs: [prepare, windows, windows-package, macos, linux]
+    needs: [prepare, windows, windows-package, linux, macos]
+    # Keep comments out of the condition: inside `>-` they are part of the expression, and GitHub rejects the file.
     if: >-
       always() &&
       !cancelled() &&
       needs.prepare.result == 'success' &&
       (needs.windows.result == 'success' || needs.windows.result == 'skipped') &&
       (needs.windows-package.result == 'success' || needs.windows-package.result == 'skipped') &&
-      (needs.macos.result == 'success' || needs.macos.result == 'skipped') &&
-      (needs.linux.result == 'success' || needs.linux.result == 'skipped')
+      (needs.linux.result == 'success' || needs.linux.result == 'skipped') &&
+      (needs.macos.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.macos.result == 'skipped'))
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -849,16 +861,15 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           IS_TAG: ${{ needs.prepare.outputs.is_tag }}
+          MACOS_BUILT: ${{ needs.macos.result == 'success' }}
         run: |
           mkdir -p Output
+          args=(--dir Output --out RELEASE_BODY.md)
+          if [[ "$MACOS_BUILT" == "true" ]]; then
+            args+=(--macos-ad-hoc)
+          fi
           if [[ "$IS_TAG" == "true" ]]; then
-            args=(
-              --dir Output
-              --version "$RELEASE_VERSION"
-              --tag "$RELEASE_TAG"
-              --changelog CHANGELOG.md
-              --out RELEASE_BODY.md
-            )
+            args+=(--version "$RELEASE_VERSION" --tag "$RELEASE_TAG" --changelog CHANGELOG.md)
             # Fallback for tags pushed without a matching section in CHANGELOG.md: ask GitHub to generate
             # release notes against the previous published release in this repository (ignoring historical C# v22.*
             # tags in git history).
@@ -879,12 +890,8 @@ jobs:
                 args+=(--generated-notes-file "$gen_notes")
               fi
             fi
-            python3 scripts/build-release-body.py "${args[@]}"
-          else
-            python3 scripts/build-release-body.py \
-              --dir Output \
-              --out RELEASE_BODY.md
           fi
+          python3 scripts/build-release-body.py "${args[@]}"
 
           cat RELEASE_BODY.md >> "$GITHUB_STEP_SUMMARY"
           cat RELEASE_BODY.md

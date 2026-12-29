@@ -1634,7 +1634,6 @@ pub(crate) fn status_bar(store: AppStore) -> impl IntoElement {
 }
 
 pub(crate) fn update_message_dialog(store: AppStore) -> impl IntoElement {
-    let t = store.theme;
     app_window()
         .id("update-message-dialog")
         .kind(WindowKind::Dialog)
@@ -1650,109 +1649,166 @@ pub(crate) fn update_message_dialog(store: AppStore) -> impl IntoElement {
                 store.update_dialog_open.set(false);
             }
         })
-        .content(move || {
-            let release = store.available_update.with(|c| c.borrow().clone());
-            let staged_kind = store
-                .staged_update
-                .with(|c| c.borrow().as_ref().map(|s| s.action.clone()));
-            let (current_line, latest_line, notes, notes_cut) = match release {
-                Some(ref rel) => {
-                    let (cur, lat) = crate::updater_service::version_lines(
-                        crate::updater_service::CURRENT_VERSION,
-                        rel,
-                    );
-                    let (body, cut) = crate::updater_service::display_notes(&rel.body);
-                    (cur, lat, body, cut)
-                }
-                None => (String::new(), String::new(), String::new(), false),
-            };
-            let has_staged = staged_kind.is_some();
-            let is_installer = matches!(
-                staged_kind,
-                Some(crate::updater_service::StagedAction::LaunchInstaller { .. })
-            );
-            let mut buttons = view().flex_row().justify_end().gap_2();
-            if has_staged {
-                buttons = buttons.child(action_button(
-                    t,
-                    if is_installer {
-                        tr(m::UpdateMessageWindow_InstallUpdate)
-                    } else {
-                        tr(m::AboutWindow_RestartToUpdate)
-                    },
-                    ActionVariant::Primary,
-                    move || store.install_and_restart_update(),
-                ));
+        .content(move || update_message_dialog_content(store))
+}
+
+pub(crate) fn update_message_dialog_content(store: AppStore) -> impl IntoElement {
+    let t = store.theme;
+    dynamic(move || {
+        let _ = t.language.get();
+        let release = store.available_update.with(|c| c.borrow().clone());
+        let staged_kind = store
+            .staged_update
+            .with(|c| c.borrow().as_ref().map(|s| s.action.clone()));
+        let staging_error = match store.update_ui_state.get() {
+            crate::store::UpdateUiState::AvailableNotifyOnly { staging_error, .. } => {
+                staging_error
             }
-            buttons = buttons
-                .child(action_button(
-                    t,
-                    tr(m::UpdateMessageWindow_OpenReleasePage),
-                    if has_staged {
-                        ActionVariant::Secondary
-                    } else {
-                        ActionVariant::Primary
-                    },
-                    move || store.open_update_release_page(),
-                ))
-                .child(action_button(
-                    t,
-                    tr(sharex_l10n::helpers::OutputBoxWindow_Close),
-                    ActionVariant::Secondary,
-                    move || store.update_dialog_open.set(false),
-                ));
-            view()
+            _ => None,
+        };
+        let (current_line, latest_line, notes, notes_cut) = match release {
+            Some(ref rel) => {
+                let (cur, lat) = crate::updater_service::version_lines(
+                    crate::updater_service::CURRENT_VERSION,
+                    rel,
+                );
+                let (body, cut) = crate::updater_service::display_notes(&rel.body);
+                (cur, lat, body, cut)
+            }
+            None => (String::new(), String::new(), String::new(), false),
+        };
+        let has_staged = staged_kind.is_some();
+        let show_staging_retry = !has_staged && staging_error.is_some();
+        let is_installer = matches!(
+            staged_kind,
+            Some(crate::updater_service::StagedAction::LaunchInstaller { .. })
+        );
+        let mut buttons = view().flex_row().justify_end().gap_2();
+        if has_staged {
+            buttons = buttons.child(action_button(
+                t,
+                if is_installer {
+                    tr(m::UpdateMessageWindow_InstallUpdate)
+                } else {
+                    tr(m::AboutWindow_RestartToUpdate)
+                },
+                ActionVariant::Primary,
+                move || store.install_and_restart_update(),
+            ));
+        } else if show_staging_retry {
+            buttons = buttons.child(action_button(
+                t,
+                tr(sharex_l10n::ui::MessageBox_Retry),
+                ActionVariant::Secondary,
+                move || {
+                    crate::updater_service::forget_rate_limit();
+                    store.update_dialog_open.set(false);
+                    store.check_updates_in_background();
+                },
+            ));
+        }
+        buttons = buttons
+            .child(action_button(
+                t,
+                tr(m::UpdateMessageWindow_OpenReleasePage),
+                if has_staged {
+                    ActionVariant::Secondary
+                } else {
+                    ActionVariant::Primary
+                },
+                move || store.open_update_release_page(),
+            ))
+            .child(action_button(
+                t,
+                tr(sharex_l10n::helpers::OutputBoxWindow_Close),
+                ActionVariant::Secondary,
+                move || store.update_dialog_open.set(false),
+            ));
+        let mut root = view()
+            .flex_1()
+            .flex_col()
+            .p_5()
+            .gap_3()
+            .bg(move || t.bg_main())
+            .child(
+                text(tr(sharex_l10n::helpers::UpdateMessageWindow_Header))
+                    .text_size(px(18.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(move || t.text()),
+            )
+            .child(
+                view()
+                    .flex_col()
+                    .gap_1()
+                    .child(
+                        text(current_line)
+                            .text_size(px(12.0))
+                            .text_color(move || t.text_secondary()),
+                    )
+                    .child(
+                        text(latest_line)
+                            .text_size(px(12.0))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(move || t.text()),
+                    ),
+            );
+        if let Some(reason) = staging_error.filter(|_| !has_staged) {
+            let reason_line =
+                tr(m::UpdateMessageWindow_AutoUpdateFailedReason).replace("{0}", &reason);
+            root = root.child(
+                view()
+                    .flex_col()
+                    .gap_1()
+                    .p_3()
+                    .rounded(px(6.0))
+                    .bg(move || {
+                        let mut c = t.status_error();
+                        c.a = 0.10;
+                        c
+                    })
+                    .border_1()
+                    .border_color(move || {
+                        let mut c = t.status_error();
+                        c.a = 0.35;
+                        c
+                    })
+                    .child(
+                        text(tr(m::UpdateMessageWindow_AutoUpdateFailed))
+                            .text_size(px(12.0))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(move || t.text()),
+                    )
+                    .child(
+                        text(reason_line)
+                            .text_size(px(12.0))
+                            .text_color(move || t.status_error()),
+                    ),
+            );
+        }
+        root.child(
+            nsh_core::element::scroll()
                 .flex_1()
-                .flex_col()
-                .p_5()
-                .gap_3()
-                .bg(move || t.bg_main())
+                .p_3()
+                .rounded(px(6.0))
+                .bg(move || t.bg_panel())
+                .border_1()
+                .border_color(move || t.border())
                 .child(
-                    text(tr(sharex_l10n::helpers::UpdateMessageWindow_Header))
-                        .text_size(px(18.0))
-                        .font_weight(FontWeight::SEMIBOLD)
+                    text(notes)
+                        .text_size(px(12.0))
                         .text_color(move || t.text()),
-                )
-                .child(
-                    view()
-                        .flex_col()
-                        .gap_1()
-                        .child(
-                            text(current_line)
-                                .text_size(px(12.0))
-                                .text_color(move || t.text_secondary()),
-                        )
-                        .child(
-                            text(latest_line)
-                                .text_size(px(12.0))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(move || t.text()),
-                        ),
-                )
-                .child(
-                    nsh_core::element::scroll()
-                        .flex_1()
-                        .p_3()
-                        .rounded(px(6.0))
-                        .bg(move || t.bg_panel())
-                        .border_1()
-                        .border_color(move || t.border())
-                        .child(
-                            text(notes)
-                                .text_size(px(12.0))
-                                .text_color(move || t.text()),
-                        ),
-                )
-                .child(when(
-                    move || notes_cut,
-                    move || {
-                        text(tr(m::UpdateMessageWindow_NotesCut))
-                            .text_size(px(11.0))
-                            .text_color(move || t.text_secondary())
-                    },
-                ))
-                .child(buttons)
-        })
+                ),
+        )
+        .child(when(
+            move || notes_cut,
+            move || {
+                text(tr(m::UpdateMessageWindow_NotesCut))
+                    .text_size(px(11.0))
+                    .text_color(move || t.text_secondary())
+            },
+        ))
+        .child(buttons)
+    })
 }
 
 fn restart_fx_overlay(store: AppStore) -> impl IntoElement {
@@ -1887,4 +1943,102 @@ pub(crate) fn sxcu_import_dialog(store: AppStore) -> impl IntoElement {
                     .child(buttons),
             )
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_release() -> crate::updater_service::Release {
+        crate::updater_service::Release {
+            tag_name: "v0.7.0".to_owned(),
+            html_url: String::new(),
+            body: "Release notes for v0.7.0".to_owned(),
+            prerelease: false,
+            draft: false,
+            published_at: String::new(),
+        }
+    }
+
+    #[test]
+    fn update_message_dialog_shows_staging_error_and_retry_only_when_failed() {
+        #[component]
+        fn FailedStagingDialogProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            store.available_update.with(|c| *c.borrow_mut() = Some(sample_release()));
+            store.update_dialog_open.set(true);
+            store
+                .update_ui_state
+                .set(crate::store::UpdateUiState::AvailableNotifyOnly {
+                    version: "v0.7.0".to_owned(),
+                    staging_error: Some("manifest seq 9 is not newer than 9".to_owned()),
+                });
+            view()
+                .w(px(560.0))
+                .h(px(440.0))
+                .child(update_message_dialog_content(store))
+                .child(when(
+                    move || !store.update_dialog_open.get(),
+                    || text("dialog-closed-by-retry"),
+                ))
+        }
+
+        #[component]
+        fn NotifyOnlyDialogProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            store.available_update.with(|c| *c.borrow_mut() = Some(sample_release()));
+            store.update_dialog_open.set(true);
+            store
+                .update_ui_state
+                .set(crate::store::UpdateUiState::AvailableNotifyOnly {
+                    version: "v0.7.0".to_owned(),
+                    staging_error: None,
+                });
+            view()
+                .w(px(560.0))
+                .h(px(440.0))
+                .child(update_message_dialog_content(store))
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+
+        let mut failed_cfg =
+            nsh_engine::EngineConfig::new(nsh_engine::Root::of::<FailedStagingDialogProbe>());
+        failed_cfg.viewport = size(px(560.0), px(440.0));
+        let mut failed = nsh_testing::Headless::start(failed_cfg).unwrap();
+        failed
+            .wait_for(tr(m::UpdateMessageWindow_AutoUpdateFailed))
+            .unwrap();
+        failed
+            .wait_for(
+                &tr(m::UpdateMessageWindow_AutoUpdateFailedReason)
+                    .replace("{0}", "manifest seq 9 is not newer than 9"),
+            )
+            .unwrap();
+        failed
+            .wait_for(tr(m::UpdateMessageWindow_OpenReleasePage))
+            .unwrap();
+        failed
+            .wait_for(tr(sharex_l10n::helpers::OutputBoxWindow_Close))
+            .unwrap();
+        let retry_label = tr(sharex_l10n::ui::MessageBox_Retry);
+        failed.wait_for(retry_label).unwrap();
+        failed
+            .press(&format!("role:button[{retry_label}]"))
+            .unwrap();
+        failed.wait_for("dialog-closed-by-retry").unwrap();
+
+        let mut notify_cfg =
+            nsh_engine::EngineConfig::new(nsh_engine::Root::of::<NotifyOnlyDialogProbe>());
+        notify_cfg.viewport = size(px(560.0), px(440.0));
+        let mut notify = nsh_testing::Headless::start(notify_cfg).unwrap();
+        notify
+            .wait_for(tr(m::UpdateMessageWindow_OpenReleasePage))
+            .unwrap();
+        notify
+            .wait_for(tr(sharex_l10n::helpers::OutputBoxWindow_Close))
+            .unwrap();
+        assert!(!notify.shows(tr(m::UpdateMessageWindow_AutoUpdateFailed)));
+        assert!(!notify.shows(retry_label));
+    }
 }

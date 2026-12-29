@@ -1357,6 +1357,8 @@ main:
   URLUploadWindow_Upload: "アップロード"
   URLUploadWindow_Validation: "有効な HTTP、HTTPS、または FTP URL を入力してください。"
   UnableToFindAWindowWithSpecifiedWindowTitle: "指定のタイトルを持つウィンドウは見つかりません。"
+  UpdateMessageWindow_AutoUpdateFailed: "自動更新を準備できませんでした。手動でダウンロードするか、もう一度お試しください。"
+  UpdateMessageWindow_AutoUpdateFailedReason: "理由：{0}"
   UpdateMessageWindow_InstallUpdate: "更新をインストール"
   UpdateMessageWindow_NotesCut: "リリースノートはここで省略されています。続きはリリースページをご覧ください。"
   UpdateMessageWindow_OpenReleasePage: "リリースページを開く"

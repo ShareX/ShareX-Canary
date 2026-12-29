@@ -18,14 +18,19 @@ Run the ShareX-Canary release flow in strict order:
 
 Sequence options:
   --allow-open-issues-prs        Bypass Step 0 check requiring 0 open issues and 0 open PRs
-  --skip-maintenance             Skip Step 1 git pull/fetch prep
-  --auto-commit                  Auto-commit dirty working tree before maintenance pull
+  --skip-maintenance             Skip Step 1 pull and tag fetch, still fetch the target branch
+  --expected-sha <40-hex>        Require the reviewed target commit
   --assume-changelog-done        Skip Step 2 interactive prompt (still verifies changelog file)
   --skip-changelog               Bypass Step 2 changelog verification and Step 7b push
   --changelog-path <path>        Path to changelog file (default: CHANGELOG.md)
   --no-changelog-push            Do not commit/push an external changelog repo after release succeeds
+  --skip-storage-check           Bypass the active Actions artifact storage check
+  --storage-warn-mb <MiB>        Warn at this usage (default: 350)
+  --storage-max-mb <MiB>         Abort at this usage (default: 450)
   --skip-precheck                Skip cargo test / cargo check --release before bumping
   --monitor                      Poll the tag-triggered GitHub workflow until completion
+  --macos-retry-backoff <sec>     Delay before retrying a hosted macOS runner outage (default: 60)
+  --max-macos-retries <n>         Limit hosted macOS outage retries (default: 0, unlimited)
   --monitor-interval <sec>       Poll interval in seconds (default: 120)
   --release-wait <minutes>       Max minutes to wait for GitHub release creation (default: 30)
   --workflow <name>              GitHub workflow name or file for tag runs (default: Release)
@@ -49,6 +54,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 source "$SCRIPT_DIR/resolve-github-repo.sh"
 # shellcheck source=conventional-commits.sh
 source "$SCRIPT_DIR/conventional-commits.sh"
+# shellcheck source=lock-release-target.sh
+source "$SCRIPT_DIR/lock-release-target.sh"
 
 require_cmd() {
   if ! command -v "$1" >/dev/null 2>&1; then
@@ -179,15 +186,9 @@ run_maintenance_step() {
     fi
 
     if [[ -n "$dirty_other" ]]; then
-      if [[ $AUTO_COMMIT -eq 1 ]]; then
-        echo "Auto-committing pending changes before maintenance pull..."
-        git add -A
-        git commit -m "chore(release): commit pending changes before release maintenance"
-      else
-        echo "Error: working tree is dirty. Commit/stash changes or pass --auto-commit." >&2
-        git status --short >&2
-        exit 1
-      fi
+      echo "Error: working tree is dirty. Prepare and push the reviewed changes before releasing." >&2
+      git status --short >&2
+      exit 1
     else
       echo "Pending edit is limited to $changelog_rel; keeping it for the release commit."
     fi
@@ -305,33 +306,8 @@ monitor_release_run() {
   local run_id="$1"
   local interval="$2"
   local gh_repo="$3"
-  local line="" status="" conclusion="" run_url=""
-  local failed_job_id="" failed_job_name="" log_file=""
-
-  while true; do
-    line="$(gh run view "$run_id" --repo "$gh_repo" --json status,conclusion,url --jq '[.status, (.conclusion // "n/a"), .url] | @tsv')"
-    IFS=$'\t' read -r status conclusion run_url <<< "$line"
-    echo "Run $run_id: status=$status conclusion=$conclusion url=$run_url"
-
-    if [[ "$status" == "completed" ]]; then
-      if [[ "$conclusion" == "success" ]]; then
-        echo "Release workflow succeeded."
-        return 0
-      fi
-
-      failed_job_id="$(gh run view "$run_id" --repo "$gh_repo" --json jobs --jq '.jobs[] | select(.conclusion=="failure") | .databaseId' | head -n 1 || true)"
-      failed_job_name="$(gh run view "$run_id" --repo "$gh_repo" --json jobs --jq '.jobs[] | select(.conclusion=="failure") | .name' | head -n 1 || true)"
-      if [[ -n "$failed_job_id" ]]; then
-        log_file="release-run-${run_id}-job-${failed_job_id}.log"
-        echo "First failing job: ${failed_job_name:-unknown} ($failed_job_id)" >&2
-        gh run view "$run_id" --repo "$gh_repo" --job "$failed_job_id" --log > "$log_file" 2>&1 || true
-        echo "Saved failing job log to: $log_file" >&2
-      fi
-      return 1
-    fi
-
-    sleep "$interval"
-  done
+  python3 -u "$repo_root/scripts/monitor-release-run.py" "$run_id" "$gh_repo" "$interval" \
+    --macos-retry-backoff "$MACOS_RETRY_BACKOFF" --max-macos-retries "$MAX_MACOS_RETRIES"
 }
 
 wait_for_release() {
@@ -481,6 +457,7 @@ ensure_release_body_and_title() {
   local version="${tag_name#v}"
   local release_json="" existing_body="" checksum_rows="" existing_file="" body_file=""
   local needs_rewrite=0
+  local -a signing_args=()
 
   # `gh release view` finds a draft too; the API's releases/tags/<tag> answers 404 for one, and the release is a draft
   # until Step 7 publishes it.
@@ -512,7 +489,10 @@ ensure_release_body_and_title() {
   fi
 
   if [[ -f "$CHANGELOG_PATH" ]] && changelog_has_version_section "$CHANGELOG_PATH" "$version"; then
-    python3 "$repo_root/scripts/build-release-body.py" \
+    if printf '%s' "$release_json" | jq -e '.assets | any(.name | endswith("-macos-arm64.zip"))' >/dev/null; then
+      signing_args+=(--macos-ad-hoc)
+    fi
+    python3 "$repo_root/scripts/build-release-body.py" "${signing_args[@]}" \
       --version "$version" \
       --tag "$tag_name" \
       --changelog "$CHANGELOG_PATH" \
@@ -707,20 +687,26 @@ verify_zero_open_issues_and_prs() {
 
 ALLOW_OPEN_ISSUES_PRS=0
 SKIP_MAINTENANCE=0
-AUTO_COMMIT=0
 ASSUME_CHANGELOG_DONE=0
 SKIP_CHANGELOG=0
 CHANGELOG_PATH="CHANGELOG.md"
 NO_CHANGELOG_PUSH=0
 SKIP_PRECHECK=0
+SKIP_STORAGE_CHECK=0
+STORAGE_WARN_MB=350
+STORAGE_MAX_MB=450
 MONITOR=0
 MONITOR_INTERVAL=120
+MACOS_RETRY_BACKOFF=60
+MAX_MACOS_RETRIES=0
 RELEASE_WAIT_MINUTES=30
 WORKFLOW_NAME="Release"
 ASSET_SET="all"
 GH_TARGET_REPO=""
 PUSH_REMOTE="origin"
 TARGET_BRANCH="develop"
+EXPECTED_SHA=""
+DRY_RUN=0
 SET_PRERELEASE=""
 KEEP_DRAFT=0
 
@@ -735,9 +721,14 @@ while [[ $# -gt 0 ]]; do
       SKIP_MAINTENANCE=1
       shift
       ;;
+    --expected-sha)
+      [[ $# -ge 2 && "$2" =~ ^[0-9a-fA-F]{40}$ ]] || { echo "Error: --expected-sha requires 40 hex characters." >&2; exit 1; }
+      EXPECTED_SHA="$2"
+      shift 2
+      ;;
     --auto-commit)
-      AUTO_COMMIT=1
-      shift
+      echo "Error: --auto-commit is incompatible with locking the reviewed remote commit. Commit and push reviewed changes first." >&2
+      exit 1
       ;;
     --assume-changelog-done)
       ASSUME_CHANGELOG_DONE=1
@@ -760,9 +751,32 @@ while [[ $# -gt 0 ]]; do
       SKIP_PRECHECK=1
       shift
       ;;
+    --skip-storage-check)
+      SKIP_STORAGE_CHECK=1
+      shift
+      ;;
+    --storage-warn-mb|--storage-max-mb)
+      [[ $# -ge 2 && "$2" =~ ^[1-9][0-9]*$ ]] || { echo "Error: $1 requires positive MiB." >&2; exit 1; }
+      if [[ "$1" == "--storage-warn-mb" ]]; then
+        STORAGE_WARN_MB="$2"
+      else
+        STORAGE_MAX_MB="$2"
+      fi
+      shift 2
+      ;;
     --monitor)
       MONITOR=1
       shift
+      ;;
+    --macos-retry-backoff)
+      [[ $# -ge 2 && "$2" =~ ^[1-9][0-9]*$ ]] || { echo "Error: --macos-retry-backoff requires positive seconds." >&2; exit 1; }
+      MACOS_RETRY_BACKOFF="$2"
+      shift 2
+      ;;
+    --max-macos-retries)
+      [[ $# -ge 2 && "$2" =~ ^[0-9]+$ ]] || { echo "Error: --max-macos-retries requires a non-negative integer." >&2; exit 1; }
+      MAX_MACOS_RETRIES="$2"
+      shift 2
       ;;
     --monitor-interval)
       [[ $# -ge 2 ]] || { echo "Error: --monitor-interval requires seconds." >&2; exit 1; }
@@ -792,13 +806,11 @@ while [[ $# -gt 0 ]]; do
     --push-remote)
       [[ $# -ge 2 ]] || { echo "Error: --push-remote requires a remote name." >&2; exit 1; }
       PUSH_REMOTE="$2"
-      PASSTHROUGH_ARGS+=("--push-remote" "$2")
       shift 2
       ;;
     --branch)
       [[ $# -ge 2 ]] || { echo "Error: --branch requires a branch name." >&2; exit 1; }
       TARGET_BRANCH="$2"
-      PASSTHROUGH_ARGS+=("--branch" "$2")
       shift 2
       ;;
     --set-prerelease)
@@ -859,9 +871,16 @@ echo "Release branch    : $TARGET_BRANCH (remote: $PUSH_REMOTE)"
 echo "Release channel   : $([[ "$REPO_PRERELEASE" -eq 1 ]] && echo "pre-release" || echo "stable (latest)") for a stable tag (a -rc, -alpha or -beta tag is a pre-release)"
 echo "Asset verification: $ASSET_SET"
 
-if ! passthrough_has_flag "--branch"; then
-  PASSTHROUGH_ARGS+=("--branch" "$TARGET_BRANCH")
+# Use the same branch and remote for the lock and the bump, even after a pass-through separator.
+PASSTHROUGH_ARGS+=("--branch" "$TARGET_BRANCH" "--push-remote" "$PUSH_REMOTE")
+if passthrough_has_flag "--dry-run"; then
+  DRY_RUN=1
 fi
+current_branch="$(git symbolic-ref --quiet --short HEAD || true)"
+[[ "$current_branch" == "$TARGET_BRANCH" ]] || {
+  echo "Error: expected branch $TARGET_BRANCH, found ${current_branch:-detached HEAD}." >&2
+  exit 1
+}
 
 if [[ $ALLOW_OPEN_ISSUES_PRS -eq 0 ]]; then
   verify_zero_open_issues_and_prs "$GH_TARGET_REPO"
@@ -869,18 +888,34 @@ else
   echo "Step 0 skipped by request (--allow-open-issues-prs)."
 fi
 
-if [[ $SKIP_MAINTENANCE -eq 0 ]]; then
+if [[ $DRY_RUN -eq 1 ]]; then
+  echo "[dry-run] Step 1: checking the target without fetching, pulling or committing."
+elif [[ $SKIP_MAINTENANCE -eq 0 ]]; then
   run_maintenance_step
 else
-  echo "Step 1 skipped by request (--skip-maintenance)."
+  echo "Step 1: skipping maintenance and fetching only $PUSH_REMOTE/$TARGET_BRANCH."
+  git fetch --quiet --no-tags "$PUSH_REMOTE" "+refs/heads/$TARGET_BRANCH:refs/remotes/$PUSH_REMOTE/$TARGET_BRANCH"
 fi
 
 RELEASE_TARGET_VERSION=""
 resolve_release_target_version
 run_changelog_step "$RELEASE_TARGET_VERSION"
+locked_sha="$(lock_release_target "$PUSH_REMOTE" "$TARGET_BRANCH" "$EXPECTED_SHA" "$DRY_RUN")"
+echo "Locked release target: $TARGET_BRANCH at $locked_sha"
+if [[ $SKIP_STORAGE_CHECK -eq 1 ]]; then
+  echo "Actions storage check skipped (--skip-storage-check)."
+else
+  storage_args=("$GH_TARGET_REPO" "$STORAGE_WARN_MB" "$STORAGE_MAX_MB")
+  if passthrough_has_flag "--dry-run"; then
+    storage_args+=(--dry-run)
+  fi
+  python3 "$repo_root/scripts/check-release-storage.py" "${storage_args[@]}"
+fi
 run_precheck_step
 
+echo "Manual approval required: Mike must approve the protected windows-signing environment in GitHub Actions, normally about 20 minutes after the tag push."
 echo "Step 3: bumping version, committing, and tagging..."
+verify_release_target "$PUSH_REMOTE" "$TARGET_BRANCH" "$locked_sha" "$DRY_RUN"
 bash "$BUMP_SCRIPT" "${PASSTHROUGH_ARGS[@]}"
 
 if passthrough_has_flag "--dry-run"; then

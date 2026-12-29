@@ -4,6 +4,7 @@ All notable user-facing changes to ShareX Canary are documented here. Each relea
 
 ## Unreleased
 
+- The update dialog now explains why automatic update staging failed and includes a **Retry** button, while skipping artifact downloads when slot preconditions fail.
 - Portable builds (with a `Portable` file beside the executable/launcher or `-portable`/`-p`) now keep settings, history, screenshots, and user extensions in their own `ShareX/` folder instead of sharing `%LOCALAPPDATA%\sharex-canary` with installed copies.
 - Fixed drawings made in the region capture overlay being lost when the capture is confirmed.
 - Fixed ellipse and freehand regions being shown and saved as rectangles: the outline and the image now follow the shape, transparent outside it.

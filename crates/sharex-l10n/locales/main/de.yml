@@ -1357,6 +1357,8 @@ main:
   URLUploadWindow_Upload: "Hochladen"
   URLUploadWindow_Validation: "Geben Sie eine gültige HTTP-, HTTPS- oder FTP-URL ein."
   UnableToFindAWindowWithSpecifiedWindowTitle: "Ein Fenster mit dem angegebenen Fenstertitel kann nicht gefunden werden."
+  UpdateMessageWindow_AutoUpdateFailed: "Das automatische Update konnte nicht vorbereitet werden. Sie können es manuell herunterladen oder es erneut versuchen."
+  UpdateMessageWindow_AutoUpdateFailedReason: "Grund: {0}"
   UpdateMessageWindow_InstallUpdate: "Update installieren"
   UpdateMessageWindow_NotesCut: "Die Versionshinweise werden hier abgeschnitten. Den Rest finden Sie auf der Versionsseite."
   UpdateMessageWindow_OpenReleasePage: "Versionsseite öffnen"

@@ -118,21 +118,20 @@ pub(crate) fn upload_error_summary(errors: &[String]) -> String {
         .unwrap_or_else(|| sharex_l10n::tr(sharex_l10n::uploaders::Common_Unknown_error).into())
 }
 
-fn apply_upload_result(store: AppStore, label: &str, result: UploadResult) {
+fn apply_upload_result(store: AppStore, label: &str, mut result: UploadResult) {
     if !result.errors.is_empty() {
         let summary = upload_error_summary(&result.errors);
         store.status_line.set(format!("{label} failed: {summary}"));
         return;
+    }
+    if store.default_task_settings().advanced().result_force_https {
+        result.force_https();
     }
     let url = if !result.shortened_url.is_empty() {
         result.shortened_url.clone()
     } else {
         result.url.clone()
     };
-    let url = crate::store::force_result_https(
-        &url,
-        store.default_task_settings().advanced().result_force_https,
-    );
     if url.is_empty() {
         store.status_line.set(format!("{label} completed (no URL returned)."));
         return;
