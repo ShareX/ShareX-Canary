@@ -1357,6 +1357,8 @@ main:
   URLUploadWindow_Upload: "Uploaden"
   URLUploadWindow_Validation: "Voer een geldige HTTP-, HTTPS- of FTP-URL in."
   UnableToFindAWindowWithSpecifiedWindowTitle: "Unable to find a venster with specified venster titel."
+  UpdateMessageWindow_AutoUpdateFailed: "De automatische update kon niet worden voorbereid. U kunt de update handmatig downloaden of het opnieuw proberen."
+  UpdateMessageWindow_AutoUpdateFailedReason: "Reden: {0}"
   UpdateMessageWindow_InstallUpdate: "Update installeren"
   UpdateMessageWindow_NotesCut: "De releaseopmerkingen worden hier afgekapt. Zie de releasepagina voor de rest."
   UpdateMessageWindow_OpenReleasePage: "Releasepagina openen"

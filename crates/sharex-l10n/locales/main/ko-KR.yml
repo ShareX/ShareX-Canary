@@ -1357,6 +1357,8 @@ main:
   URLUploadWindow_Upload: "업로드"
   URLUploadWindow_Validation: "올바른 HTTP, HTTPS 또는 FTP URL을 입력하세요."
   UnableToFindAWindowWithSpecifiedWindowTitle: "Unable to find a 창 with specified 창 title."
+  UpdateMessageWindow_AutoUpdateFailed: "자동 업데이트를 준비하지 못했습니다. 수동으로 내려받거나 다시 시도할 수 있습니다."
+  UpdateMessageWindow_AutoUpdateFailedReason: "원인: {0}"
   UpdateMessageWindow_InstallUpdate: "업데이트 설치"
   UpdateMessageWindow_NotesCut: "릴리스 노트는 여기까지만 표시됩니다. 나머지는 릴리스 페이지를 참조하세요."
   UpdateMessageWindow_OpenReleasePage: "릴리스 페이지 열기"

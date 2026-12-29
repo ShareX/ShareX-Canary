@@ -266,7 +266,10 @@ pub enum UpdateUiState {
     Downloading { version: String },
     ReadyToRestart { version: String, is_installer: bool },
     Applying { version: String, is_installer: bool },
-    AvailableNotifyOnly { version: String },
+    AvailableNotifyOnly {
+        version: String,
+        staging_error: Option<String>,
+    },
     UpToDate,
     Failed,
     RateLimited { until: chrono::DateTime<chrono::Utc> },
@@ -277,7 +280,10 @@ pub enum UpdateUiState {
 pub(crate) enum UpdateBgEvent {
     Downloading(updater_service::Release),
     ReadyToRestart(updater_service::Release, updater_service::StagedUpdate),
-    AvailableNotifyOnly(updater_service::Release),
+    AvailableNotifyOnly {
+        release: updater_service::Release,
+        staging_error: Option<String>,
+    },
     UpToDate,
     Failed,
     RateLimited(chrono::DateTime<chrono::Utc>),
@@ -5062,18 +5068,27 @@ impl AppStore {
                             let _ = tx.send(UpdateBgEvent::ReadyToRestart(release, staged));
                         }
                         Ok(None) => {
-                            let _ = tx.send(UpdateBgEvent::AvailableNotifyOnly(release));
+                            let _ = tx.send(UpdateBgEvent::AvailableNotifyOnly {
+                                release,
+                                staging_error: None,
+                            });
                         }
                         Err(err) => {
                             log::warn!(
                                 "Silent update staging failed for {}: {err}",
                                 release.tag_name
                             );
-                            let _ = tx.send(UpdateBgEvent::AvailableNotifyOnly(release));
+                            let _ = tx.send(UpdateBgEvent::AvailableNotifyOnly {
+                                release,
+                                staging_error: Some(err),
+                            });
                         }
                     }
                 } else {
-                    let _ = tx.send(UpdateBgEvent::AvailableNotifyOnly(release));
+                    let _ = tx.send(UpdateBgEvent::AvailableNotifyOnly {
+                        release,
+                        staging_error: None,
+                    });
                 }
             }
             updater_service::UpdateStatus::UpToDate | updater_service::UpdateStatus::Disabled => {
@@ -5153,8 +5168,13 @@ impl AppStore {
                             .set(tr(m::AboutWindow_RestartToUpdate).to_owned());
                         break;
                     }
-                    Ok(UpdateBgEvent::AvailableNotifyOnly(release)) => {
+                    Ok(UpdateBgEvent::AvailableNotifyOnly {
+                        release,
+                        staging_error,
+                    }) => {
                         let ver = release.tag_name.clone();
+                        let staging_error =
+                            staging_error.and_then(|err| updater_service::format_staging_error(&err));
                         store.available_update.with(|cell| {
                             *cell.borrow_mut() = Some(release);
                         });
@@ -5164,7 +5184,10 @@ impl AppStore {
                         store.update_ready_version.set(None);
                         store
                             .update_ui_state
-                            .set(UpdateUiState::AvailableNotifyOnly { version: ver });
+                            .set(UpdateUiState::AvailableNotifyOnly {
+                                version: ver,
+                                staging_error,
+                            });
                         store
                             .update_status
                             .set(tr(m::AboutWindow_NewVersionAvailable).to_owned());
@@ -6850,6 +6873,101 @@ mod tests {
         app.wait_for("Retry").unwrap();
         app.press("role:button[Retry]").unwrap();
         app.wait_for("checked-again").unwrap();
+    }
+
+    #[test]
+    fn available_notify_only_preserves_sanitized_staging_error_and_distinguishes_notify_only() {
+        fn make_release(tag: &str) -> updater_service::Release {
+            updater_service::Release {
+                tag_name: tag.to_owned(),
+                html_url: String::new(),
+                body: String::new(),
+                prerelease: false,
+                draft: false,
+                published_at: String::new(),
+            }
+        }
+
+        #[component]
+        fn StagingFallbackProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let step = signal(0u8);
+            let results = stored(RefCell::new(Vec::<(&'static str, bool)>::new()));
+            store.begin_update_check_with(|tx| {
+                let _ = tx.send(UpdateBgEvent::AvailableNotifyOnly {
+                    release: make_release("v0.7.0"),
+                    staging_error: Some("  manifest\u{202E} seq 9\nis not newer than 9  ".to_owned()),
+                });
+            });
+
+            effect(move || match (step.get_untracked(), store.update_ui_state.get()) {
+                (
+                    0,
+                    UpdateUiState::AvailableNotifyOnly {
+                        version,
+                        staging_error,
+                    },
+                ) => {
+                    results.with(|c| {
+                        let mut v = c.borrow_mut();
+                        v.push(("failed_version", version == "v0.7.0"));
+                        v.push((
+                            "sanitized_reason",
+                            staging_error.as_deref() == Some("manifest seq 9 is not newer than 9"),
+                        ));
+                    });
+                    step.set(1);
+                    store.begin_update_check_with(|tx| {
+                        let _ = tx.send(UpdateBgEvent::AvailableNotifyOnly {
+                            release: make_release("v0.7.0"),
+                            staging_error: None,
+                        });
+                    });
+                }
+                (
+                    1,
+                    UpdateUiState::AvailableNotifyOnly {
+                        version,
+                        staging_error,
+                    },
+                ) => {
+                    results.with(|c| {
+                        let mut v = c.borrow_mut();
+                        v.push(("notify_only_version", version == "v0.7.0"));
+                        v.push(("notify_only_no_reason", staging_error.is_none()));
+                    });
+                    step.set(2);
+                }
+                _ => {}
+            });
+
+            view().child(when(
+                move || step.get() == 2,
+                move || {
+                    let ok = results.with(|c| c.borrow().iter().all(|(_, ok)| *ok));
+                    let summary = results.with(|c| {
+                        c.borrow()
+                            .iter()
+                            .filter(|(_, ok)| !*ok)
+                            .map(|(k, _)| *k)
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    });
+                    if ok {
+                        text("staging-fallback-verified")
+                    } else {
+                        text(format!("failed:{summary}"))
+                    }
+                },
+            ))
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<StagingFallbackProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("staging-fallback-verified").unwrap();
     }
 
     #[test]

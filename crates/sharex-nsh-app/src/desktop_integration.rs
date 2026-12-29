@@ -1403,6 +1403,7 @@ mod tests {
                 .update_ui_state
                 .set(crate::store::UpdateUiState::AvailableNotifyOnly {
                     version: "v0.5.2".into(),
+                    staging_error: None,
                 });
             let notify = format!("{:?}", build_tray_menu(store));
             *DUMPS.lock().unwrap() = vec![

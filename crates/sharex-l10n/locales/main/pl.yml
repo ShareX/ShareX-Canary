@@ -1357,6 +1357,8 @@ main:
   URLUploadWindow_Upload: "Prześlij"
   URLUploadWindow_Validation: "Wprowadź prawidłowy adres URL HTTP, HTTPS lub FTP."
   UnableToFindAWindowWithSpecifiedWindowTitle: "Nie można znaleźć okna o określonej nazwie."
+  UpdateMessageWindow_AutoUpdateFailed: "Nie udało się przygotować automatycznej aktualizacji. Możesz pobrać ją ręcznie lub spróbować ponownie."
+  UpdateMessageWindow_AutoUpdateFailedReason: "Powód: {0}"
   UpdateMessageWindow_InstallUpdate: "Zainstaluj aktualizację"
   UpdateMessageWindow_NotesCut: "Informacje o wydaniu zostały tu obcięte. Resztę znajdziesz na stronie wydania."
   UpdateMessageWindow_OpenReleasePage: "Otwórz stronę wydania"

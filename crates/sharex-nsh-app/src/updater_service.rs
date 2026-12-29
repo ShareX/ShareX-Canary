@@ -46,6 +46,7 @@ const MAX_MANIFEST_BYTES: usize = 4 * 1024 * 1024;
 /// Only Rust-line releases (0.x..7.x) are ever offered; C# tags (8.x..22.x) are skipped.
 pub const MAX_RUST_MAJOR: u64 = 7;
 pub const MAX_NOTES_CHARS: usize = 20_000;
+pub const MAX_STAGING_ERROR_CHARS: usize = 300;
 
 /// Builds the release page URL from the tag alone (never trusts `html_url` from JSON).
 pub fn release_page_url(tag: &str) -> String {
@@ -99,6 +100,19 @@ pub fn display_notes(body: &str) -> (String, bool) {
     match clean.char_indices().nth(MAX_NOTES_CHARS) {
         Some((end, _)) => (clean[..end].trim_end().to_string(), true),
         None => (clean.to_string(), false),
+    }
+}
+
+/// Sanitizes and trims a staging failure reason for display in the update dialog.
+pub fn format_staging_error(raw: &str) -> Option<String> {
+    let clean = sanitize(raw);
+    let collapsed = clean.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.is_empty() {
+        return None;
+    }
+    match collapsed.char_indices().nth(MAX_STAGING_ERROR_CHARS) {
+        Some((end, _)) => Some(format!("{}...", collapsed[..end].trim_end())),
+        None => Some(collapsed),
     }
 }
 
@@ -769,6 +783,19 @@ mod tests {
         let (notes, cut) = display_notes("Hello\u{202E}World\r\nNext");
         assert!(!cut);
         assert_eq!(notes, "HelloWorld\nNext");
+    }
+
+    #[test]
+    fn format_staging_error_sanitizes_collapses_and_truncates() {
+        assert_eq!(format_staging_error("  \r\n\t\u{202E}  "), None);
+        assert_eq!(
+            format_staging_error("  manifest\u{202E} seq 9\n  is not\tnewer than 9  "),
+            Some("manifest seq 9 is not newer than 9".to_string())
+        );
+        let long = "x".repeat(MAX_STAGING_ERROR_CHARS + 25);
+        let formatted = format_staging_error(&long).unwrap();
+        assert_eq!(formatted.len(), MAX_STAGING_ERROR_CHARS + 3);
+        assert!(formatted.ends_with("..."));
     }
 
     #[test]
