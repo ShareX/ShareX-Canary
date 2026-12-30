@@ -118,7 +118,28 @@ pub(crate) fn upload_error_summary(errors: &[String]) -> String {
         .unwrap_or_else(|| sharex_l10n::tr(sharex_l10n::uploaders::Common_Unknown_error).into())
 }
 
-fn apply_upload_result(store: AppStore, label: &str, result: UploadResult) {
+/// Applies `URLRegexReplace` to a manual upload result, writing the rewritten link back to
+/// `result.url` before any format entry is built from it, matching the task path. Returns the
+/// link to show and copy: the shortened link as returned, otherwise the rewritten result URL.
+fn rewrite_manual_result_url(
+    result: &mut UploadResult,
+    upload: &sharex_core::settings::TaskSettingsUpload,
+) -> String {
+    if upload.url_regex_replace && !result.url.is_empty() {
+        result.url = sharex_uploaders::url::regex_replace(
+            &result.url,
+            &upload.url_regex_replace_pattern,
+            &upload.url_regex_replace_replacement,
+        );
+    }
+    if !result.shortened_url.is_empty() {
+        result.shortened_url.clone()
+    } else {
+        result.url.clone()
+    }
+}
+
+fn apply_upload_result(store: AppStore, label: &str, mut result: UploadResult) {
     if !result.errors.is_empty() {
         let summary = upload_error_summary(&result.errors);
         store.status_line.set(format!("{label} failed: {summary}"));
@@ -128,17 +149,7 @@ fn apply_upload_result(store: AppStore, label: &str, result: UploadResult) {
     // task settings like the other manual upload handling. Only the result URL is rewritten, never a
     // shortened link (as in C# ShareX).
     let upload = store.default_task_settings().upload();
-    let url = if !result.shortened_url.is_empty() {
-        result.shortened_url.clone()
-    } else if upload.url_regex_replace && !result.url.is_empty() {
-        sharex_uploaders::url::regex_replace(
-            &result.url,
-            &upload.url_regex_replace_pattern,
-            &upload.url_regex_replace_replacement,
-        )
-    } else {
-        result.url.clone()
-    };
+    let url = rewrite_manual_result_url(&mut result, &upload);
     if url.is_empty() {
         store.status_line.set(format!("{label} completed (no URL returned)."));
         return;
@@ -149,7 +160,12 @@ fn apply_upload_result(store: AppStore, label: &str, result: UploadResult) {
         .contains(AfterUploadTasks::CopyURLToClipboard)
         && !crate::store_settings::headless()
     {
-        if let Err(err) = sharex_core::clipboard::copy_text(&url) {
+        let format = store.default_task_settings().advanced().clipboard_content_format;
+        let entry = crate::store::after_upload_format_entry(None, &result, &result.shortened_url, &url);
+        let text = crate::store::apply_after_upload_format(&format, &entry);
+        if !text.is_empty()
+            && let Err(err) = sharex_core::clipboard::copy_text(&text)
+        {
             log::warn!("failed to copy upload URL to clipboard: {err}");
         }
     }
@@ -301,6 +317,24 @@ mod tests {
             *SEEN.lock().unwrap(),
             "Image upload failed: Response status code does not indicate success: 429 (Too Many Requests)."
         );
+    }
+
+    #[test]
+    fn manual_format_entry_sees_the_regex_rewritten_url() {
+        let mut upload = sharex_core::settings::TaskSettingsUpload::default();
+        upload.url_regex_replace = true;
+        let mut result = UploadResult {
+            url: "http://example.com/shot.png".into(),
+            ..Default::default()
+        };
+        let url = rewrite_manual_result_url(&mut result, &upload);
+        assert_eq!(url, "https://example.com/shot.png");
+        assert_eq!(result.url, "https://example.com/shot.png");
+        // $url, $result and an empty format all expand from the rewritten link.
+        let entry = crate::store::after_upload_format_entry(None, &result, &result.shortened_url, &url);
+        assert_eq!(crate::store::apply_after_upload_format("$url", &entry), url);
+        assert_eq!(crate::store::apply_after_upload_format("$result", &entry), url);
+        assert_eq!(crate::store::apply_after_upload_format("", &entry), url);
     }
 
     #[test]
