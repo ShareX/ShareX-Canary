@@ -10,6 +10,13 @@ use std::sync::Arc;
 
 use crate::{capture_service, store::AppStore};
 
+/// `AdvancedSettings.AutoClearClipboard`: an upload job clears the clipboard when it
+/// starts, as C# `WorkerTask.DoThreadJob` does. Manual uploads carry no task settings
+/// here, so they never clear it.
+fn should_clear_clipboard(task: Option<&TaskSettings>) -> bool {
+    task.is_some_and(|task| task.advanced().auto_clear_clipboard)
+}
+
 /// Routes and executes an upload through `FileTypeRoutes.json` (`DestinationInstance`s + sealed secrets),
 /// returning both the upload result and the resolved route destination for task/history host display.
 #[allow(clippy::too_many_arguments)]
@@ -23,6 +30,11 @@ pub(crate) fn upload_routed_with_resolution(
     file_name: &str,
     interaction: &Arc<dyn sharex_uploaders::Interaction>,
 ) -> sharex_uploaders::routes::RoutedUpload {
+    if should_clear_clipboard(task) && !crate::store_settings::headless() {
+        if let Err(err) = sharex_core::clipboard::clear() {
+            log::warn!("failed to clear clipboard at upload start: {err}");
+        }
+    }
     let routes = crate::store_settings::open_route_store().snapshot();
     let secrets = crate::store_settings::secret_store();
     let overrides = task.map(|t| t.route_overrides.as_slice()).unwrap_or(&[]);
@@ -291,6 +303,18 @@ mod tests {
             *SEEN.lock().unwrap(),
             "Image upload failed: Response status code does not indicate success: 429 (Too Many Requests)."
         );
+    }
+
+    #[test]
+    fn auto_clear_clipboard_needs_the_setting() {
+        let mut task = TaskSettings::default();
+        assert!(!should_clear_clipboard(None));
+        assert!(!should_clear_clipboard(Some(&task)));
+        task.advanced_settings = Some(sharex_core::settings::TaskSettingsAdvanced {
+            auto_clear_clipboard: true,
+            ..Default::default()
+        });
+        assert!(should_clear_clipboard(Some(&task)));
     }
 
     #[test]
