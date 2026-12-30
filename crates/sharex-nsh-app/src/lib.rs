@@ -60,6 +60,7 @@ mod settings_task_lists;
 mod settings_task_pages;
 mod settings_task_recorder;
 mod settings_views;
+pub mod share_logs;
 mod shell;
 mod store;
 mod store_settings;
@@ -134,6 +135,8 @@ pub fn App() -> impl IntoElement {
         )]);
         about_window::set_portable(startup.paths.portable);
         debug_menu::configure_debug_log_file(&startup.paths);
+        sharex_core::debug_log::write_line(sharex_core::diagnostics::START_MESSAGE);
+        sharex_core::debug_log::write_line(&format!("Version: {}", env!("CARGO_PKG_VERSION")));
         updater_service::confirm_running_slot_healthy();
     }
     let state = store::AppStore::with_history(!headless);
@@ -263,6 +266,7 @@ fn app_root(state: store::AppStore) -> impl IntoElement {
         .child(tool_windows::lazy_window(move || state.flow.error_open.get(), move || flow_diagnostics::error_window(state)))
         .child(tool_windows::lazy_window(move || state.flow.toast_open.get(), move || notification::toast_notification_window(state)))
         .child(flow_diagnostics::debug_log_window(state))
+        .child(tool_windows::lazy_window(move || state.quick.share_logs_open.get(), move || share_logs::share_logs_window(state)))
         .child(tool_windows::lazy_window(move || state.quick.quick_menu_open.get(), move || flow_quick_actions::quick_task_menu_window(state)))
         .child(tool_windows::lazy_window(move || state.quick.quick_editor_open.get(), move || flow_quick_actions::quick_task_menu_editor_window(state)))
         .child(tool_windows::lazy_window(move || state.quick.toolbar_open.get(), move || flow_quick_actions::actions_toolbar_window(state)))

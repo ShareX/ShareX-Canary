@@ -63,6 +63,123 @@ impl DotNetRegex {
             .unwrap_or_default();
         Ok(Some(value))
     }
+
+    fn group_value(&self, captures: &fancy_regex::Captures<'_, str>, number: usize) -> Option<String> {
+        self.numbered
+            .get(&number)
+            .map(|parts| {
+                parts
+                    .iter()
+                    .rev()
+                    .find_map(|&i| captures.get(i))
+                    .map(|m| m.as_str().to_string())
+                    .unwrap_or_default()
+            })
+    }
+
+    /// `Regex.Replace(text, replacement)` with .NET substitution rules (`$1`, `${name}`, `$$`, `$&`, `` $` ``,
+    /// `$'`, `$_`, `$+`); a substitution naming no group stays literal, as in .NET.
+    pub fn replace(&self, text: &str, replacement: &str) -> Result<String> {
+        // Substitutions like $_ can expand every match to the whole text; cap the
+        // output so a pattern cannot exhaust memory on the caller's thread.
+        const MAX_OUTPUT: usize = 1024 * 1024;
+        let mut out = String::new();
+        let mut last = 0;
+        for captures in self.regex.captures_iter(text) {
+            let captures = captures.map_err(|e| format!("Regex: {e}"))?;
+            let whole = captures.get(0).expect("a match has a whole-match group");
+            out.push_str(&text[last..whole.start()]);
+            let mut rest = replacement;
+            while let Some(pos) = rest.find('$') {
+                out.push_str(&rest[..pos]);
+                rest = &rest[pos + 1..];
+                let Some(next) = rest.chars().next() else {
+                    out.push('$');
+                    break;
+                };
+                match next {
+                    '$' => {
+                        out.push('$');
+                        rest = &rest[1..];
+                    }
+                    '&' => {
+                        out.push_str(whole.as_str());
+                        rest = &rest[1..];
+                    }
+                    '`' => {
+                        out.push_str(&text[..whole.start()]);
+                        rest = &rest[1..];
+                    }
+                    '\'' => {
+                        out.push_str(&text[whole.end()..]);
+                        rest = &rest[1..];
+                    }
+                    '_' => {
+                        out.push_str(text);
+                        rest = &rest[1..];
+                    }
+                    '+' => {
+                        let value = self
+                            .numbered
+                            .keys()
+                            .rev()
+                            .find_map(|&n| {
+                                (n > 0)
+                                    .then(|| self.group_value(&captures, n))
+                                    .flatten()
+                            })
+                            .unwrap_or_default();
+                        out.push_str(&value);
+                        rest = &rest[1..];
+                    }
+                    '{' => {
+                        let Some(end) = rest.find('}') else {
+                            out.push_str("${");
+                            rest = &rest[1..];
+                            continue;
+                        };
+                        let name = &rest[1..end];
+                        let number = name
+                            .parse::<usize>()
+                            .ok()
+                            .or_else(|| self.names.get(name).copied());
+                        match number.and_then(|n| self.group_value(&captures, n)) {
+                            Some(value) => out.push_str(&value),
+                            None => {
+                                out.push('$');
+                                out.push_str(&rest[..=end]);
+                            }
+                        }
+                        rest = &rest[end + 1..];
+                    }
+                    c if c.is_ascii_digit() => {
+                        let digits = rest.chars().take_while(char::is_ascii_digit).count();
+                        let value = rest[..digits]
+                            .parse::<usize>()
+                            .ok()
+                            .and_then(|n| self.group_value(&captures, n));
+                        match value {
+                            Some(value) => out.push_str(&value),
+                            // A number naming no group stays literal, as in .NET.
+                            None => {
+                                out.push('$');
+                                out.push_str(&rest[..digits]);
+                            }
+                        }
+                        rest = &rest[digits..];
+                    }
+                    _ => out.push('$'),
+                }
+            }
+            out.push_str(rest);
+            if out.len() > MAX_OUTPUT {
+                return Err("Regex: replacement output too large".to_string());
+            }
+            last = whole.end();
+        }
+        out.push_str(&text[last..]);
+        Ok(out)
+    }
 }
 
 struct Translated {

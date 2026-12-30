@@ -139,6 +139,14 @@ pub fn combine(a: &str, b: &str) -> String {
     }
 }
 
+/// The result URL rewrite of `TaskSettingsUpload.URLRegexReplace`: `Regex.Replace(url, pattern, replacement)`
+/// with .NET pattern and substitution rules. An invalid pattern leaves the URL unchanged.
+pub fn regex_replace(url: &str, pattern: &str, replacement: &str) -> String {
+    crate::custom::dotnet_regex::DotNetRegex::new(pattern)
+        .and_then(|regex| regex.replace(url, replacement))
+        .unwrap_or_else(|_| url.to_string())
+}
+
 /// `GetHostName`: the host without `www.`.
 pub fn host_name(url: &str) -> String {
     let rest = PREFIXES.iter().find_map(|p| strip_prefix_ignore_ascii_case(url, p));
@@ -315,6 +323,27 @@ mod tests {
         assert_eq!(url_encode_ignore_emoji("", true), "");
         assert_eq!(crate::emoji::search_emoji("😀x"), "😀".len());
         assert_eq!(crate::emoji::search_emoji("x😀"), 0);
+    }
+
+    #[test]
+    fn regex_replace_uses_dotnet_substitutions() {
+        // The default pattern and replacement from the task settings.
+        assert_eq!(regex_replace("http://a.com/b.png", r"^https?://(.+)$", "https://$1"), "https://a.com/b.png");
+        assert_eq!(regex_replace("https://a.com/b.png", r"^https?://(.+)$", "https://$1"), "https://a.com/b.png");
+        assert_eq!(regex_replace("https://a.com/b.png", r"^(?<scheme>https?)://(?<rest>.+)$", "${scheme}://${rest}"), "https://a.com/b.png");
+        assert_eq!(regex_replace("https://a.com/", "a", "$$"), "https://$.com/");
+        assert_eq!(regex_replace("https://a.com/", "a", "[$&]"), "https://[a].com/");
+        // An invalid pattern, and a substitution naming no group, leave the text as it is.
+        assert_eq!(regex_replace("https://a.com/", "(", "x"), "https://a.com/");
+        assert_eq!(regex_replace("https://a.com/", "a", "$9"), "https://$9.com/");
+        assert_eq!(regex_replace("https://a.com/", "a", "${missing}"), "https://${missing}.com/");
+        // $10 names no group here, so it stays literal instead of group 1 plus 0.
+        assert_eq!(regex_replace("https://a.com/", "(a)", "$10"), "https://$10.com/");
+        // $+ is the highest-numbered group, even when it captured nothing.
+        assert_eq!(regex_replace("a", "(a)(b*)", "[$+]"), "[]");
+        // An expansion past the output cap falls back to the unmodified URL.
+        let long = "a".repeat(2000);
+        assert_eq!(regex_replace(&long, ".", &"$_".repeat(300)), long);
     }
 
     #[test]

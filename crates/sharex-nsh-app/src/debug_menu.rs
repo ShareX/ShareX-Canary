@@ -17,6 +17,7 @@ pub const LOGO_PNG: &[u8] = include_bytes!("../assets/ShareX_Logo.png");
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DebugMenuItem {
     ShowDebugLog,
+    ShareLogs,
     DisplayDiagnostics,
     TestImageUpload,
     TestTextUpload,
@@ -29,6 +30,7 @@ pub enum DebugMenuItem {
 pub fn debug_menu_items(uploads_enabled: bool) -> Vec<DebugMenuItem> {
     let mut items = vec![
         DebugMenuItem::ShowDebugLog,
+        DebugMenuItem::ShareLogs,
         DebugMenuItem::DisplayDiagnostics,
     ];
     if uploads_enabled {
@@ -770,6 +772,7 @@ mod tests {
             debug_menu_items(true),
             vec![
                 DebugMenuItem::ShowDebugLog,
+                DebugMenuItem::ShareLogs,
                 DebugMenuItem::DisplayDiagnostics,
                 DebugMenuItem::TestImageUpload,
                 DebugMenuItem::TestTextUpload,
@@ -782,6 +785,7 @@ mod tests {
             debug_menu_items(false),
             vec![
                 DebugMenuItem::ShowDebugLog,
+                DebugMenuItem::ShareLogs,
                 DebugMenuItem::DisplayDiagnostics,
             ]
         );
@@ -1062,7 +1066,11 @@ mod tests {
             assert!(store.uploads_disabled());
             assert_eq!(
                 debug_menu_items(!store.uploads_disabled()),
-                vec![DebugMenuItem::ShowDebugLog, DebugMenuItem::DisplayDiagnostics]
+                vec![
+                    DebugMenuItem::ShowDebugLog,
+                    DebugMenuItem::ShareLogs,
+                    DebugMenuItem::DisplayDiagnostics,
+                ]
             );
 
             let setting_msg = tr(m::ThisFeatureWillNotWorkWhenDisableUploadOptionIsEnabled);
@@ -1099,7 +1107,11 @@ mod tests {
                 assert!(store.uploads_disabled());
                 assert_eq!(
                     debug_menu_items(!store.uploads_disabled()),
-                    vec![DebugMenuItem::ShowDebugLog, DebugMenuItem::DisplayDiagnostics]
+                    vec![
+                        DebugMenuItem::ShowDebugLog,
+                        DebugMenuItem::ShareLogs,
+                        DebugMenuItem::DisplayDiagnostics,
+                    ]
                 );
 
                 run_test_image_upload(store, false);

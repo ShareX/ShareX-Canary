@@ -26,6 +26,7 @@
 
 | Repository | Primary Branch | Role | UI Stack |
 |---|---|---|---|
+| **[ShareX Blood](https://github.com/ShareX/ShareX-Blood)** | `main` | More experimental than Canary; standalone binaries rewritten tool by tool in Blood | Blood `ui` (`ShareX/blood`, Blood Sheet native windows) |
 | **ShareX Canary** (`ShareX/ShareX-Canary`) | `develop` | Bleeding-edge architecture and UX testbed | Native Shell (`ShareX/nsh`), pure Rust (native controls + WGSL shaders) |
 | **[ShareX GPUI](https://github.com/ShareX/ShareX-GPUI)** | `rust` | Cross-platform Rust release line for proven changes | `gpui-kit` + `gpui-fast` |
 | **[ShareX](https://github.com/ShareX/ShareX)** | `master` | Classic C# ShareX application | .NET / Windows |
@@ -99,6 +100,7 @@ Use `-portable` or `-sandbox` while developing so you do not overwrite your pers
 - **Website:** https://getsharex.com
 - **Canary Releases:** https://github.com/ShareX/ShareX-Canary/releases
 - **Canary Differences:** [CANARY_DIFFERENCES.md](CANARY_DIFFERENCES.md)
+- **ShareX Blood:** https://github.com/ShareX/ShareX-Blood
 - **ShareX GPUI:** https://github.com/ShareX/ShareX-GPUI
 - **Classic ShareX (C#):** https://github.com/ShareX/ShareX
 - **Documentation:** https://getsharex.com/docs/keybinds

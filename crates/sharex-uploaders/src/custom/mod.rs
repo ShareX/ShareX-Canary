@@ -1,7 +1,7 @@
 //! Custom uploaders (`CustomUploaderItem`): `.sxcu` files and the `CustomUploadersList` of the uploaders config,
 //! sending the configured request and parsing its response.
 
-mod dotnet_regex;
+pub(crate) mod dotnet_regex;
 pub mod jsonpath;
 pub mod syntax;
 pub mod xpath;

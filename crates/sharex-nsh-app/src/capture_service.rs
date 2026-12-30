@@ -130,8 +130,22 @@ pub fn finalize_capture_in_dir(
     Ok((saved_path, file_name, item))
 }
 
+/// Whether a task belongs in history under `HistorySaveTasks` and
+/// `HistoryCheckURL` ("Only save if URL is not empty"). A capture has no URL
+/// yet, so with the URL check on its row is created by the upload instead.
+pub(crate) fn should_save_task_history(
+    config: &sharex_core::settings::ApplicationConfig,
+    url: Option<&str>,
+) -> bool {
+    config.history_save_tasks
+        && (!config.history_check_url || url.is_some_and(|url| !url.is_empty()))
+}
+
 pub fn append_history_item(path: &std::path::Path, file_name: &str) -> Option<HistoryItem> {
-    if crate::store_settings::headless() || history_is_sandboxed() {
+    if crate::store_settings::headless()
+        || history_is_sandboxed()
+        || !should_save_task_history(&crate::store_settings::load_app_config(), None)
+    {
         return None;
     }
     let mut item = HistoryItem {
@@ -166,6 +180,22 @@ pub fn load_rgba_image(path: &std::path::Path) -> Result<RgbaImage> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn history_save_settings_gate_task_rows() {
+        let mut config = sharex_core::settings::ApplicationConfig::default();
+        assert!(should_save_task_history(&config, None));
+        assert!(should_save_task_history(&config, Some("https://a.b/c.png")));
+
+        config.history_check_url = true;
+        assert!(!should_save_task_history(&config, None));
+        assert!(!should_save_task_history(&config, Some("")));
+        assert!(should_save_task_history(&config, Some("https://a.b/c.png")));
+
+        config.history_save_tasks = false;
+        config.history_check_url = false;
+        assert!(!should_save_task_history(&config, Some("https://a.b/c.png")));
+    }
 
     #[test]
     fn load_history_from_corrupted_db_returns_error_for_notice() {
