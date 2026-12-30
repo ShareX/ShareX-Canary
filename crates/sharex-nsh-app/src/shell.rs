@@ -1217,6 +1217,15 @@ fn debug_flyout(store: AppStore) -> impl IntoElement {
             move || crate::flow_diagnostics::open_debug_log_window(store),
         )
         .into_element(),
+        crate::debug_menu::DebugMenuItem::ShareLogs => flyout_action(
+            t,
+            tr(m::MainMenuBuilder_ShareLogs),
+            i::SHARE,
+            None,
+            true,
+            move || crate::share_logs::open_share_logs_window(store),
+        )
+        .into_element(),
         crate::debug_menu::DebugMenuItem::DisplayDiagnostics => flyout_action(
             t,
             tr(m::MainMenuBuilder_DisplayDiagnostics),

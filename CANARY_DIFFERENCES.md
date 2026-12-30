@@ -93,6 +93,10 @@
   - *What changed:* About lists the NSH build, the main libraries (with the FFmpeg and ONNX Runtime versions actually loaded), this system, and every crate built into this binary for this platform, generated at build time. **Copy details** copies a plain-text summary with no user, host or folder names.
   - *How it feels:* One click gives everything a bug report needs.
 
+- **Share logs diagnostics submission** (`crates/sharex-core/src/diagnostics/`, `crates/sharex-nsh-app/src/share_logs.rs`, `services/diagnostics/`, `Debug -> Share logs...` and `Debug log -> Share logs...`):
+  - *What changed:* Adopts XerahS's opt-in **Share logs** workflow on a dedicated ShareX-Canary Neon Postgres + Neon Function backend (`SHAREX_DIAGNOSTICS_URL` override supported). Scrubs user/computer names, emails, IPv4 addresses, uploaded URL paths, and secrets/tokens locally; lets you choose Past 24 hours or Past week, add an optional note, inspect or save a JSON copy of the exact payload, submit gzip-compressed JSON with server-side deduplication, copy the report ID, or delete the last submitted report. Keeps the existing **Upload log...** button for uploading to your own text destination.
+  - *How it feels:* Submitting clean crash and debug logs to the ShareX developers takes two clicks, with full transparency into every line sent and one-click report deletion.
+
 ## Native Shell Fork Enhancements (`ShareX/nsh`)
 
 `ShareX-Canary` pins our `ShareX/nsh` fork (`fork/v0.10.1`, documented in `ShareX/nsh` `PATCHES.md`) to add desktop support upstream NSH does not yet ship:

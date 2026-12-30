@@ -195,6 +195,9 @@ pub struct QuickHub {
     pub debug_log_rev: Signal<u64>,
     pub debug_log_confirm_upload: Signal<bool>,
     pub debug_log_text: Signal<String>,
+
+    pub share_logs_open: Signal<bool>,
+    pub share_logs_rev: Signal<u64>,
 }
 
 impl QuickHub {
@@ -249,6 +252,9 @@ impl QuickHub {
             debug_log_rev: signal(0),
             debug_log_confirm_upload: signal(false),
             debug_log_text: signal(String::new()),
+
+            share_logs_open: signal(false),
+            share_logs_rev: signal(0),
         }
     }
 

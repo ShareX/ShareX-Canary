@@ -905,6 +905,13 @@ pub fn debug_log_window(store: AppStore) -> impl IntoElement {
                     )
                 })
                 .child(view().flex_1())
+                .child(flow_action_button(
+                    t,
+                    tr(m::DebugLogWindow_ShareLogs),
+                    ActionVariant::Secondary,
+                    true,
+                    move || crate::share_logs::open_share_logs_window(store),
+                ))
                 .child(when(
                     move || !store.uploads_disabled(),
                     move || {
