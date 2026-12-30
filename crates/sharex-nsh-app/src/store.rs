@@ -2349,6 +2349,16 @@ impl AppStore {
         let w = img.width();
         let h = img.height();
 
+        // AutoClearClipboard clears before the after-capture jobs copy the capture,
+        // file or path to the clipboard, as C# WorkerTask.DoThreadJob does, so those
+        // results survive. Only captures that will upload clear, and dispatch does
+        // not clear again.
+        if flags.contains(AfterCaptureTasks::UploadImageToHost)
+            && !self.uploads_disabled_untracked()
+        {
+            crate::uploaders_views::clear_clipboard_for_upload_job(&task);
+        }
+
         if flags.contains(AfterCaptureTasks::PinToScreen) {
             crate::flow_quick_actions::pin_image(*self, img.clone());
         }
@@ -2434,6 +2444,10 @@ impl AppStore {
 
         match saved_res {
             Ok((path, file_name, history_item)) => {
+                #[cfg(test)]
+                if copy {
+                    crate::uploaders_views::record_clipboard_event("copy");
+                }
                 if let Some(ref saved) = path
                     && !crate::store_settings::headless()
                 {
@@ -3653,6 +3667,7 @@ impl AppStore {
                 .set(format!("Queued file upload: {file_name}"));
             return;
         }
+        crate::uploaders_views::clear_clipboard_for_upload_job(&task);
         let store = *self;
         let cfg = crate::uploaders_views::load_uploaders_config();
         let dests = Self::destinations_from_task(&task);
@@ -3795,6 +3810,8 @@ impl AppStore {
             ));
             return;
         }
+        // The text is already in memory, so clearing cannot lose the upload input.
+        crate::uploaders_views::clear_clipboard_for_upload_job(&task);
         let store = *self;
         let cfg = crate::uploaders_views::load_uploaders_config();
         let dests = Self::destinations_from_task(&task);
@@ -4124,6 +4141,7 @@ impl AppStore {
             ));
             return;
         }
+        crate::uploaders_views::clear_clipboard_for_upload_job(&task);
         let store = *self;
         let cfg = crate::uploaders_views::load_uploaders_config();
         let interaction = self.uploader_interaction();
@@ -4170,6 +4188,7 @@ impl AppStore {
             ));
             return;
         }
+        crate::uploaders_views::clear_clipboard_for_upload_job(&task);
         if let Some(link) = sharex_uploaders::services::simple_share_url(&service, &url) {
             sharex_core::shell::open_url(&link);
             self.entries.update(|list| {
@@ -4296,6 +4315,8 @@ impl AppStore {
             if self.upload_clipboard_url_action(&txt, &task) {
                 return;
             }
+            // The text is already in memory, so clearing cannot lose the upload input.
+            crate::uploaders_views::clear_clipboard_for_upload_job(&task);
             let store = *self;
             let bytes: Arc<[u8]> = Arc::from(txt.into_bytes());
             let interaction = self.uploader_interaction();
@@ -4335,6 +4356,8 @@ impl AppStore {
             && let Some(rgba) =
                 RgbaImage::from_raw(img.width as u32, img.height as u32, img.bytes.into_owned())
         {
+            // The image is already in memory, so clearing cannot lose the upload input.
+            crate::uploaders_views::clear_clipboard_for_upload_job(&task);
             let store = *self;
             let interaction = self.uploader_interaction();
             let task_for_route = task.clone();
@@ -4404,6 +4427,8 @@ impl AppStore {
                 .set("Clipboard does not contain an http(s) URL to shorten.".to_owned());
             return;
         }
+        // The URL is already in memory, so clearing cannot lose the shorten input.
+        crate::uploaders_views::clear_clipboard_for_upload_job(&task);
         let store = *self;
         let cfg = crate::uploaders_views::load_uploaders_config();
         let dests = Self::destinations_from_task(&task);
@@ -6957,6 +6982,45 @@ mod tests {
         assert!(out[4].1.starts_with("Shorten URL ("), "{out:?}");
         assert!(out[5].0, "{out:?}");
         assert!(out[5].1.starts_with("Share URL ("), "{out:?}");
+    }
+
+    #[test]
+    fn auto_clear_clipboard_clears_before_the_after_capture_copy() {
+        #[component]
+        fn ClearOrderProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let mut task = TaskSettings::default();
+            task.after_capture_job =
+                AfterCaptureTasks::CopyImageToClipboard | AfterCaptureTasks::UploadImageToHost;
+            task.advanced_settings = Some(sharex_core::settings::TaskSettingsAdvanced {
+                auto_clear_clipboard: true,
+                ..Default::default()
+            });
+            let _ = crate::uploaders_views::take_clipboard_events();
+            store.complete_pending_capture_after_file_exist(
+                crate::flow_capture_upload::PendingCaptureSave {
+                    img: Arc::new(RgbaImage::from_pixel(1, 1, image::Rgba([0, 0, 0, 255]))),
+                    prefix: "test".into(),
+                    task,
+                    copy: true,
+                },
+                None,
+            );
+            // The clear runs first, the after-capture copy survives it, and dispatch
+            // does not clear a second time.
+            assert_eq!(
+                crate::uploaders_views::take_clipboard_events(),
+                vec!["clear", "copy"]
+            );
+            text("clear-order-ok")
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<ClearOrderProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("clear-order-ok").unwrap();
     }
 
     #[test]
