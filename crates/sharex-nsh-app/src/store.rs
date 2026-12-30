@@ -1910,11 +1910,38 @@ impl AppStore {
     fn apply_clipboard_and_after_upload(
         &self,
         label: &str,
+        result: sharex_uploaders::UploadResult,
+        task: &TaskSettings,
+        cfg: &sharex_uploaders::UploadersConfig,
+        entry_id: Option<u64>,
+        capture_preview: Option<RgbaImage>,
+    ) {
+        self.apply_result(label, result, task, cfg, entry_id, capture_preview, false);
+    }
+
+    /// Shorten-only jobs keep the shortener link exactly as returned: C# `DoAfterUploadJobs`
+    /// rewrites upload results, not shortener output, so neither URLRegexReplace nor
+    /// ResultForceHTTPS touches it (an HTTP-only shortener would break).
+    fn apply_shortened_url(
+        &self,
+        label: &str,
+        result: sharex_uploaders::UploadResult,
+        task: &TaskSettings,
+        cfg: &sharex_uploaders::UploadersConfig,
+        entry_id: Option<u64>,
+    ) {
+        self.apply_result(label, result, task, cfg, entry_id, None, true);
+    }
+
+    fn apply_result(
+        &self,
+        label: &str,
         mut result: sharex_uploaders::UploadResult,
         task: &TaskSettings,
         cfg: &sharex_uploaders::UploadersConfig,
         entry_id: Option<u64>,
         capture_preview: Option<RgbaImage>,
+        shorten_only: bool,
     ) {
         if !result.errors.is_empty() {
             let msg = result.errors.join("; ");
@@ -1961,7 +1988,15 @@ impl AppStore {
             }
         };
         // Only the result URL is rewritten, never a shortened link (as in C# ShareX).
-        result.url = regex_replace(&result.url);
+        if !shorten_only {
+            result.url = regex_replace(&result.url);
+            // C# order: URLRegexReplace, then ResultForceHTTPS, then the shortener, so an
+            // http:// link produced by the regex still gets upgraded. All four upload
+            // result URL fields upgrade; a shortener link produced later is kept as returned.
+            if task.advanced().result_force_https {
+                result.force_https();
+            }
+        }
         let mut url = if !result.shortened_url.is_empty() {
             result.shortened_url.clone()
         } else {
@@ -4018,14 +4053,7 @@ impl AppStore {
         self.spawn_on_app_owner(async move {
             let cfg = crate::uploaders_views::load_uploaders_config();
             match job.await {
-                Ok(res) => store.apply_clipboard_and_after_upload(
-                    "URL shortened",
-                    res,
-                    &task,
-                    &cfg,
-                    Some(id),
-                    None,
-                ),
+                Ok(res) => store.apply_shortened_url("URL shortened", res, &task, &cfg, Some(id)),
                 Err(err) => {
                     store.fail_url_task_entry(id, &err.to_string());
                     store.status_line.set(format!("URL shorten failed: {err}"));
@@ -4294,7 +4322,7 @@ impl AppStore {
         self.spawn_on_app_owner(async move {
             let cfg = crate::uploaders_views::load_uploaders_config();
             match job.await {
-                Ok(res) => store.apply_clipboard_and_after_upload("URL shortened", res, &task, &cfg, None, None),
+                Ok(res) => store.apply_shortened_url("URL shortened", res, &task, &cfg, None),
                 Err(err) => store.status_line.set(format!("URL shorten failed: {err}")),
             }
         });
@@ -6520,6 +6548,65 @@ mod tests {
         ))
         .unwrap();
         app.wait_for("url-regex-probe-ready").unwrap();
+    }
+
+    #[test]
+    fn result_force_https_upgrades_upload_links_but_not_shorten_only() {
+        #[component]
+        fn ForceHttpsProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let mut task = TaskSettings::default();
+            task.advanced_settings.as_mut().unwrap().result_force_https = true;
+            // Regex runs first and produces an http link, force HTTPS upgrades it and
+            // every other upload result URL field.
+            task.upload_settings.as_mut().unwrap().url_regex_replace = true;
+            task.upload_settings.as_mut().unwrap().url_regex_replace_pattern =
+                "^https://(.+)$".into();
+            task.upload_settings.as_mut().unwrap().url_regex_replace_replacement =
+                "http://$1".into();
+            store.record_headless_capture_with_task("test", "1x1".into(), &task);
+            let id = store.entries.with_untracked(|rows| rows[0].id);
+            store.apply_clipboard_and_after_upload(
+                "File upload",
+                sharex_uploaders::UploadResult {
+                    url: "https://example.com/file.png".into(),
+                    shortened_url: "http://sho.rt/a".into(),
+                    thumbnail_url: "http://example.com/thumb.png".into(),
+                    deletion_url: "http://example.com/delete".into(),
+                    ..Default::default()
+                },
+                &task,
+                &sharex_uploaders::UploadersConfig::default(),
+                Some(id),
+                None,
+            );
+            store.entries.with_untracked(|rows| {
+                assert_eq!(rows[0].url.as_deref(), Some("https://example.com/file.png"));
+                assert_eq!(rows[0].shortened_url.as_deref(), Some("https://sho.rt/a"));
+                assert_eq!(rows[0].thumbnail_url.as_deref(), Some("https://example.com/thumb.png"));
+                assert_eq!(rows[0].deletion_url.as_deref(), Some("https://example.com/delete"));
+            });
+            // A shorten-only job keeps the shortener link exactly as returned.
+            store.apply_shortened_url(
+                "URL shortened",
+                sharex_uploaders::UploadResult {
+                    shortened_url: "http://sho.rt/b".into(),
+                    ..Default::default()
+                },
+                &task,
+                &sharex_uploaders::UploadersConfig::default(),
+                None,
+            );
+            assert_eq!(store.status_line.get_untracked(), "URL shortened: http://sho.rt/b");
+            text("force-https-probe-ready")
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<ForceHttpsProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("force-https-probe-ready").unwrap();
     }
 
     #[test]

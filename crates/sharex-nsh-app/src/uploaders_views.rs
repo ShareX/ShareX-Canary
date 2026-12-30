@@ -179,7 +179,16 @@ fn rewrite_manual_result_url(
     }
 }
 
-fn apply_upload_result(store: AppStore, label: &str, mut result: UploadResult) {
+fn apply_upload_result(store: AppStore, label: &str, result: UploadResult) {
+    apply_manual_result(store, label, result, false);
+}
+
+/// Shorten-only jobs keep the shortener link exactly as returned, matching the task path.
+fn apply_shortened_result(store: AppStore, label: &str, result: UploadResult) {
+    apply_manual_result(store, label, result, true);
+}
+
+fn apply_manual_result(store: AppStore, label: &str, mut result: UploadResult, shorten_only: bool) {
     if !result.errors.is_empty() {
         let summary = upload_error_summary(&result.errors);
         store.status_line.set(format!("{label} failed: {summary}"));
@@ -189,7 +198,25 @@ fn apply_upload_result(store: AppStore, label: &str, mut result: UploadResult) {
     // task settings like the other manual upload handling. Only the result URL is rewritten, never a
     // shortened link (as in C# ShareX).
     let upload = store.default_task_settings().upload();
-    let url = rewrite_manual_result_url(&mut result, &upload);
+    let url = if shorten_only {
+        if !result.shortened_url.is_empty() {
+            result.shortened_url.clone()
+        } else {
+            result.url.clone()
+        }
+    } else {
+        let _ = rewrite_manual_result_url(&mut result, &upload);
+        // Same order as the task path: regex first, then ResultForceHTTPS on all four
+        // upload result URL fields.
+        if store.default_task_settings().advanced().result_force_https {
+            result.force_https();
+        }
+        if !result.shortened_url.is_empty() {
+            result.shortened_url.clone()
+        } else {
+            result.url.clone()
+        }
+    };
     if url.is_empty() {
         store.status_line.set(format!("{label} completed (no URL returned)."));
         return;
@@ -317,7 +344,7 @@ pub fn shorten_clipboard_url(store: AppStore) {
     let job = Job::default();
     let interaction: Arc<dyn sharex_uploaders::Interaction> = Arc::new(NoInteraction);
     let result = sharex_uploaders::shorten_url(&job, &cfg, &dests, url, &interaction);
-    apply_upload_result(store, "URL shortened", result);
+    apply_shortened_result(store, "URL shortened", result);
 }
 
 /// Custom Uploader settings view (`MainView::CustomUploaderSettings`).
