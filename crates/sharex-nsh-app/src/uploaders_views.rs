@@ -50,6 +50,36 @@ pub(crate) fn clear_clipboard_for_upload_job(task: &TaskSettings) {
     }
 }
 
+/// The name a task upload is sent under, as C# `WorkerTask.UploadData` prepares it:
+/// bidirectional control characters are always removed, and with
+/// `FileUploadReplaceProblematicCharacters` on, every run of characters outside
+/// the URL-safe set (alphanumerics and `-._~`) collapses to one underscore.
+/// Manual uploads carry no task settings, so their name is sent as-is.
+fn upload_file_name_for_task(task: Option<&TaskSettings>, file_name: &str) -> String {
+    let Some(task) = task else {
+        return file_name.to_owned();
+    };
+    let name: String = file_name
+        .chars()
+        .filter(|c| !matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}'))
+        .collect();
+    if !task.upload().file_upload_replace_problematic_characters {
+        return name;
+    }
+    let mut replaced = String::with_capacity(name.len());
+    let mut last_was_underscore = false;
+    for c in name.chars() {
+        if c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_' | '~') {
+            replaced.push(c);
+            last_was_underscore = c == '_';
+        } else if !last_was_underscore {
+            replaced.push('_');
+            last_was_underscore = true;
+        }
+    }
+    replaced
+}
+
 /// Routes and executes an upload through `FileTypeRoutes.json` (`DestinationInstance`s + sealed secrets),
 /// returning both the upload result and the resolved route destination for task/history host display.
 #[allow(clippy::too_many_arguments)]
@@ -97,6 +127,7 @@ pub(crate) fn upload_routed_with_resolution_as(
         .and_then(|t| t.upload_settings.as_ref())
         .map(|u| u.uploader_filters.as_slice())
         .unwrap_or(&[]);
+    let upload_file_name = upload_file_name_for_task(task, upload_file_name);
     sharex_uploaders::routes::upload_routed_for_task_with_secrets_as(
         job,
         cfg,
@@ -109,7 +140,7 @@ pub(crate) fn upload_routed_with_resolution_as(
         kind,
         data,
         route_file_name,
-        upload_file_name,
+        &upload_file_name,
         interaction,
     )
 }
@@ -442,6 +473,39 @@ mod tests {
         assert_eq!(crate::store::apply_after_upload_format("$url", &entry), url);
         assert_eq!(crate::store::apply_after_upload_format("$result", &entry), url);
         assert_eq!(crate::store::apply_after_upload_format("", &entry), url);
+    }
+
+    #[test]
+    fn problematic_characters_are_replaced_only_with_the_setting() {
+        let mut task = TaskSettings::default();
+        // Bidi controls are removed for task uploads even with the setting off.
+        assert_eq!(
+            upload_file_name_for_task(Some(&task), "shot\u{202e} name #1.png"),
+            "shot name #1.png"
+        );
+        // Manual uploads keep the name as-is.
+        assert_eq!(
+            upload_file_name_for_task(None, "shot\u{202e} name.png"),
+            "shot\u{202e} name.png"
+        );
+        task.upload_settings = Some(sharex_core::settings::TaskSettingsUpload {
+            file_upload_replace_problematic_characters: true,
+            ..Default::default()
+        });
+        // A run of problematic characters collapses to one underscore, and a
+        // literal underscore before the run absorbs it, as in C#.
+        assert_eq!(
+            upload_file_name_for_task(Some(&task), "my shot #1 (final).png"),
+            "my_shot_1_final_.png"
+        );
+        assert_eq!(
+            upload_file_name_for_task(Some(&task), "a_#b c.png"),
+            "a_b_c.png"
+        );
+        assert_eq!(
+            upload_file_name_for_task(Some(&task), "plain-name_1.2~x.png"),
+            "plain-name_1.2~x.png"
+        );
     }
 
     #[test]
