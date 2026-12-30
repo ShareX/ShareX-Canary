@@ -714,9 +714,11 @@ pub fn upload_dialogs_window(store: AppStore) -> impl IntoElement {
                             .flex_1()
                             .child(
                                 input()
+                                    .test_id("clipboard-upload-text-preview")
                                     .multiline(true)
+                                    .readonly(true)
+                                    .focusable(true)
                                     .value(move || txt_val.clone())
-                                    .on_change(|_: &str| {})
                                     .flex_1()
                                     .p_2()
                                     .rounded(px(4.0))
@@ -2003,9 +2005,11 @@ mod tests {
                         .id("clipboard-test-main")
                         .title("Clipboard test")
                         .content(move || {
+                            // The probe buttons only open the dialog; keep its tab order isolated.
                             view()
                                 .child(
                                     nsh_base::button()
+                                        .focusable(false)
                                         .on_press(move || {
                                             open_clipboard_viewer_with_data(
                                                 store,
@@ -2017,6 +2021,7 @@ mod tests {
                                 )
                                 .child(
                                     nsh_base::button()
+                                        .focusable(false)
                                         .on_press(move || {
                                             open_clipboard_viewer_with_data(
                                                 store,
@@ -2034,10 +2039,11 @@ mod tests {
                 .child(upload_dialogs_window(store))
         }
 
-        let mut app = Headless::start(EngineConfig::new(
+        let mut config = EngineConfig::new(
             Root::of::<ClipboardProbe>().capabilities(crate::app_capabilities()),
-        ))
-        .unwrap();
+        );
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
         app.wait_for("Open clipboard text").unwrap();
         let heading = tr(m::ClipboardUploadWindow_ClipboardUpload);
 
@@ -2060,6 +2066,33 @@ mod tests {
         app.press_key("escape").unwrap();
         assert!(!app.shows(heading));
         app.wait_for("Queued uploads: 1").unwrap();
+
+        // The preview and checkbox precede Cancel in the dialog's tab order.
+        // A focused button takes precedence over the window's default Enter action.
+        app.press("role:button[Open clipboard text]").unwrap();
+        app.wait_for(heading).unwrap();
+        app.press_key("tab").unwrap();
+        app.press_key("tab").unwrap();
+        app.press_key("tab").unwrap();
+        app.press_key("enter").unwrap();
+        assert!(!app.shows(heading));
+        app.wait_for("Queued uploads: 1").unwrap();
+
+        // The read-only preview remains focusable for keyboard navigation.
+        // Enter confirms even when its multiline input has focus.
+        app.press("role:button[Open clipboard text]").unwrap();
+        app.wait_for(heading).unwrap();
+        let preview = "id:clipboard-upload-text-preview";
+        assert!(app.type_text(preview, "edited").is_err());
+        app.press_key("tab").unwrap();
+        app.press_key("backspace").unwrap();
+        assert_eq!(
+            app.screen().input_text(preview).unwrap(),
+            Some("Sample clipboard text")
+        );
+        app.press_key("enter").unwrap();
+        assert!(!app.shows(heading));
+        app.wait_for("Queued uploads: 2").unwrap();
     }
 
     #[test]
