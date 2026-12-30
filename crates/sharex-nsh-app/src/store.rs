@@ -1944,8 +1944,10 @@ impl AppStore {
         shorten_only: bool,
     ) {
         if !result.errors.is_empty() {
+            for error in &result.errors {
+                log::warn!("{label} failed: {}", sharex_uploaders::http::log_line(error));
+            }
             let msg = result.errors.join("; ");
-            log::warn!("{label} failed: {msg}");
             if let Some(id) = entry_id {
                 self.entries.update(|list| {
                     if let Some(e) = list.iter_mut().find(|e| e.id == id) {

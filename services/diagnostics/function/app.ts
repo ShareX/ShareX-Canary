@@ -5,7 +5,13 @@ import { parseTriggerDelivery } from "@neon/functions/triggers";
 import { Hono } from "hono";
 import { ZodError } from "zod";
 
-import { collectIdentifiers, REDACTION_VERSION, scrub } from "./analysis";
+import {
+  collectIdentifiers,
+  REDACTION_VERSION,
+  scrub,
+  stripLegacyUploadReports,
+  stripLegacyUploadSample,
+} from "./analysis";
 import { reportSchema, type DiagnosticsReport } from "./schema";
 
 /** Largest request body accepted, compressed or not. */
@@ -131,30 +137,45 @@ async function readBody(request: Request): Promise<unknown> {
  * machine; this catches older clients and anything a rule update added.
  */
 export function rescrub(report: DiagnosticsReport): DiagnosticsReport {
+  const logs = report.logs.map((log) => ({
+    ...log,
+    content: stripLegacyUploadReports(log.content),
+  }));
   const identifiers = [
     ...new Set([
-      ...report.logs.flatMap((log) => collectIdentifiers(log.content)),
+      ...logs.flatMap((log) => collectIdentifiers(log.content)),
       ...collectIdentifiers(report.comment ?? ""),
     ]),
   ];
-  const clean = (value: string) => scrub(value, identifiers);
+  const legacy = report.redactionVersion < 2;
+  const clean = (value: string) => {
+    // Version 1 replaced the Bearer scheme and left the credential after it.
+    const restored = legacy
+      ? value.replace(/(\bauthorization[ \t]*[:=][ \t]*)<redacted>([ \t]+[A-Za-z0-9._~+/-]+=*)/gi, "$1Bearer$2")
+      : value;
+    return scrub(restored, identifiers);
+  };
+  const cleanSummary = (value: string) =>
+    clean(legacy ? stripLegacyUploadSample(value) : value);
   const cleanOptional = (value: string | null | undefined) =>
     value == null ? value : clean(value);
+  const cleanOptionalSummary = (value: string | null | undefined) =>
+    value == null ? value : cleanSummary(value);
   return {
     ...report,
     redactionVersion: Math.max(report.redactionVersion, REDACTION_VERSION),
     comment: cleanOptional(report.comment),
     sessions: report.sessions.map((s) => ({
       ...s,
-      lastMessageTemplate: cleanOptional(s.lastMessageTemplate),
+      lastMessageTemplate: cleanOptionalSummary(s.lastMessageTemplate),
     })),
     events: report.events.map((e) => ({
       ...e,
-      messageTemplate: clean(e.messageTemplate),
-      sampleMessage: cleanOptional(e.sampleMessage),
+      messageTemplate: cleanSummary(e.messageTemplate),
+      sampleMessage: cleanOptionalSummary(e.sampleMessage),
       topFrames: e.topFrames.map(clean),
     })),
-    logs: report.logs.map((log) => ({
+    logs: logs.map((log) => ({
       fileName: clean(log.fileName),
       content: clean(log.content),
     })),

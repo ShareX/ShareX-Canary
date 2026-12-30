@@ -5,7 +5,7 @@
 // server-side re-scrub. Keep this file free of imports and non-erasable TypeScript
 // so Node can run it directly.
 
-export const REDACTION_VERSION = 1;
+export const REDACTION_VERSION = 2;
 export const SCHEMA_VERSION = 1;
 
 export const MAX_EVENTS = 500;
@@ -84,7 +84,16 @@ const PUBLIC_URL_HOSTS = new Set([
 ]);
 
 const SECRET_KEY =
-  /\b(authorization|bearer|api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|password|passwd|token|cookie|sig|signature)(\s*[:=]\s*|\s+)("?)([^\s"',;&]{4,})/gi;
+  /\b((?:(?:authorization|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|password|passwd|token|cookie|sig|signature)["']?[ \t]*[:=][ \t]*|(?:account(?:[_-]?(?:id|name))?|user[_-]?name)["']?[ \t]*[:=][ \t]*|(?:bearer|authorization|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|password|passwd|token|cookie|sig|signature)[ \t]+))(?:(?:bearer|basic)[ \t]+)?((?:\r?\n[ \t]*)?(?:"(?:[^"\\\r\n]|\\[^\r\n])*(?:"|\\?\r?$)|'(?:[^'\\\r\n]|\\[^\r\n])*(?:'|\\?\r?$))|[^\s"',;&{}\[\]<>]+)/gim;
+
+const UPLOAD_FAILURE =
+  /^(?:WARN: )?(?:(?:Capture|File|Text|Clipboard text|Clipboard image) upload|URL shared|URL shortened) failed:/;
+
+/** Older clients flattened entire upload errors into event samples. */
+export function stripLegacyUploadSample(text: string): string {
+  const prefix = UPLOAD_FAILURE.exec(text)?.[0];
+  return prefix ? prefix + " <redacted>" : text;
+}
 
 /**
  * Names that identify the user or machine: home-folder user names and the
@@ -139,7 +148,12 @@ export function scrub(
   text: string,
   identifiers: readonly string[] = [],
 ): string {
-  let result = text;
+  let result = text.replace(SECRET_KEY, (_whole, prefix: string, value: string) => {
+    const trimmed = value.trimStart();
+    const spacing = value.slice(0, value.length - trimmed.length);
+    const quote = trimmed[0] === '"' || trimmed[0] === "'" ? trimmed[0] : "";
+    return prefix + spacing + quote + "<redacted>" + quote;
+  });
 
   result = result.replace(/([A-Za-z]:\\Users\\)[^\\/\r\n"'<>|]+/g, "$1<user>");
   result = result.replace(
@@ -164,12 +178,6 @@ export function scrub(
         ? `${scheme}://${bareHost}/<path>`
         : `${scheme}://${bareHost}`;
     },
-  );
-
-  result = result.replace(
-    SECRET_KEY,
-    (_whole, key: string, sep: string, quote: string) =>
-      `${key}${sep}${quote}<redacted>`,
   );
 
   // IPv4 addresses, but not version numbers ("Version: 0.31.3.1", "v1.2.3.4").
@@ -198,19 +206,58 @@ export function scrub(
 
 const ENTRY = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) - (.*)$/;
 
+function entryMessage(record: RegExpExecArray): string {
+  const message = record[2] ?? "";
+  // Some builds wrote the timestamp twice on the first line.
+  const repeated = ENTRY.exec(message);
+  return repeated && repeated[1] === record[1] ? repeated[2] ?? "" : message;
+}
+
+// Drop multi-line upload failures by their fixed log labels, independent of the
+// language of the report headings.
+export function stripLegacyUploadReports(content: string): string {
+  const lines = content.replace(/^\uFEFF/, "").split(/\r?\n/);
+  const finalNewline = content.endsWith("\n");
+  if (finalNewline) lines.pop();
+  const clean: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    const record = ENTRY.exec(line);
+    const message = record ? entryMessage(record) : "";
+    const prefix = UPLOAD_FAILURE.exec(message)?.[0];
+    const next = lines[i + 1];
+    if (!record || !prefix || next === undefined || ENTRY.test(next)) {
+      clean.push(line);
+      continue;
+    }
+    clean.push(record[1] + " - " + prefix + " <redacted>");
+    i++;
+
+    // The trace repeats the first error line. Response bodies can themselves
+    // contain lines that look like timestamped log entries.
+    if (/[:：]$/.test(message.slice(prefix.length).trim()) && next) {
+      while (i + 1 < lines.length) {
+        const detail = lines[++i] ?? "";
+        if (/[:：]$/.test(detail.trimEnd()) && lines[i + 1] === next) {
+          i++;
+          break;
+        }
+      }
+    }
+    while (i + 1 < lines.length && !ENTRY.test(lines[i + 1] ?? "")) i++;
+  }
+  return clean.join("\n") + (finalNewline ? "\n" : "");
+}
+
 export function parseLog(content: string, fileName: string): LogEntry[] {
   const entries: LogEntry[] = [];
   const lines = content.replace(/^﻿/, "").split(/\r?\n/);
   for (const line of lines) {
     const match = ENTRY.exec(line);
     if (match) {
-      let message = match[2] ?? "";
-      // Some builds wrote the timestamp twice on the first line.
-      const repeated = ENTRY.exec(message);
-      if (repeated && repeated[1] === match[1]) message = repeated[2] ?? "";
       entries.push({
         timestamp: match[1] ?? "",
-        message,
+        message: entryMessage(match),
         details: [],
         fileName,
       });
@@ -698,16 +745,20 @@ export function analyzeLogs(
     identifiers?: readonly string[];
   } = {},
 ): AnalyzedLogs {
+  const cleanFiles = files.map((file) => ({
+    ...file,
+    content: stripLegacyUploadReports(file.content),
+  }));
   const identifiers = [
     ...new Set([
       ...(options.identifiers ?? []),
-      ...files.flatMap((f) => collectIdentifiers(f.content)),
+      ...cleanFiles.flatMap((f) => collectIdentifiers(f.content)),
     ]),
   ].sort((a, b) => b.length - a.length);
 
   const logs: Array<{ fileName: string; content: string }> = [];
   const entries: LogEntry[] = [];
-  const ordered = [...files].sort((a, b) =>
+  const ordered = cleanFiles.sort((a, b) =>
     a.fileName.localeCompare(b.fileName),
   );
   for (const file of ordered) {

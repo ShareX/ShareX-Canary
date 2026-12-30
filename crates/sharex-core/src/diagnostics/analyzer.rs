@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 
 use super::model::LogFile;
 
-pub const REDACTION_VERSION: u32 = 1;
+pub const REDACTION_VERSION: u32 = 2;
 pub const SCHEMA_VERSION: u32 = 1;
 pub const MAX_EVENTS: usize = 500;
 pub const MAX_SAMPLE_LENGTH: usize = 500;
@@ -38,7 +38,10 @@ static EMAIL_RE: LazyLock<Regex> =
 static URL_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(?i)\b(https?)://([^\s/"'<>?#]+)([^\s"'<>]*)"#).unwrap());
 static SECRET_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)\b(authorization|bearer|api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|password|passwd|token|cookie|sig|signature)(\s*[:=]\s*|\s+)("?)([^\s"',;&]{4,})"#).unwrap()
+    Regex::new(concat!(
+        r#"(?im)\b((?:(?:authorization|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|password|passwd|token|cookie|sig|signature)["']?[ \t]*[:=][ \t]*|(?:account(?:[_-]?(?:id|name))?|user[_-]?name)["']?[ \t]*[:=][ \t]*|(?:bearer|authorization|api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|password|passwd|token|cookie|sig|signature)[ \t]+))"#,
+        r#"(?:(?:bearer|basic)[ \t]+)?((?:\r?\n[ \t]*)?(?:"(?:[^"\\\r\n]|\\[^\r\n])*(?:"|\\?\r?$)|'(?:[^'\\\r\n]|\\[^\r\n])*(?:'|\\?\r?$))|[^\s"',;&{}\[\]<>]+)"#,
+    )).unwrap()
 });
 static IPV4_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}").unwrap()
@@ -58,6 +61,9 @@ static NOT_IDENTIFYING_RE: LazyLock<Regex> = LazyLock::new(|| {
 
 static ENTRY_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) - (.*)$").unwrap());
+static UPLOAD_FAILURE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(?:WARN: )?(?:(?:Capture|File|Text|Clipboard text|Clipboard image) upload|URL shared|URL shortened) failed:").unwrap()
+});
 static TAG_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\[([^\]]{1,64})\]\s*(.*)$").unwrap());
 static PREFIX_RE: LazyLock<Regex> =
@@ -182,7 +188,18 @@ pub fn collect_identifiers(text: &str) -> Vec<String> {
 
 /// Removes personal data from log text.
 pub fn scrub(text: &str, identifiers: &[String]) -> String {
-    let result = WINDOWS_USER_PATH_RE.replace_all(text, "${1}<user>");
+    let result = SECRET_RE.replace_all(text, |caps: &Captures<'_>| {
+        let value = &caps[2];
+        let trimmed = value.trim_start();
+        let spacing = &value[..value.len() - trimmed.len()];
+        let quote = match trimmed.as_bytes().first() {
+            Some(b'"') => "\"",
+            Some(b'\'') => "'",
+            _ => "",
+        };
+        format!("{}{spacing}{quote}<redacted>{quote}", &caps[1])
+    });
+    let result = WINDOWS_USER_PATH_RE.replace_all(&result, "${1}<user>");
     let result = UNIX_USER_PATH_RE.replace_all(&result, "/${1}/<user>");
     let result = ONEDRIVE_ORG_RE.replace_all(&result, "OneDrive - <org>");
     let result = EMAIL_RE.replace_all(&result, "<email>");
@@ -207,9 +224,6 @@ pub fn scrub(text: &str, identifiers: &[String]) -> String {
             format!("{scheme}://{host}")
         }
     });
-    let result = SECRET_RE.replace_all(&result, |caps: &Captures<'_>| {
-        format!("{}{}{}<redacted>", &caps[1], &caps[2], &caps[3])
-    });
     let mut out = scrub_ipv4(&result);
 
     for name in identifiers {
@@ -220,6 +234,60 @@ pub fn scrub(text: &str, identifiers: &[String]) -> String {
         out = replace_identifier_ci(&out, trimmed, "<id>");
     }
     out
+}
+
+// Older NSH builds logged the entire upload error under these fixed labels.
+// Drop the whole multi-line payload before parsing or extracting samples.
+// The section headings inside the report were localized.
+fn strip_legacy_upload_reports(content: &str) -> String {
+    fn line_text(line: &str) -> &str {
+        line.trim_start_matches('\u{feff}')
+            .trim_end_matches(['\r', '\n'])
+    }
+    let mut lines = content.split_inclusive('\n').peekable();
+    let mut clean = String::new();
+    while let Some(line) = lines.next() {
+        let Some(record) = ENTRY_RE.captures(line_text(line)) else {
+            clean.push_str(line);
+            continue;
+        };
+        let message = entry_message(&record);
+        let Some(prefix) = UPLOAD_FAILURE_RE.find(message) else {
+            clean.push_str(line);
+            continue;
+        };
+        let Some(first_detail) = lines.next_if(|next| !ENTRY_RE.is_match(line_text(next))) else {
+            clean.push_str(line);
+            continue;
+        };
+        clean.push_str(&record[1]);
+        clean.push_str(" - ");
+        clean.push_str(prefix.as_str());
+        clean.push_str(" <redacted>\n");
+
+        // Structured reports start with a heading ending in a colon and repeat
+        // their first error line in the trace section. Skip through that repeat
+        // so timestamp-looking lines in a response body stay inside the report.
+        // If the trace is missing, leave out the rest of this file.
+        if message[prefix.end()..].trim().ends_with([':', '：'])
+            && !line_text(first_detail).is_empty()
+        {
+            while let Some(detail) = lines.next() {
+                if line_text(detail).trim_end().ends_with([':', '：'])
+                    && lines
+                        .next_if(|next| line_text(next) == line_text(first_detail))
+                        .is_some()
+                {
+                    break;
+                }
+            }
+        }
+        while lines
+            .next_if(|next| !ENTRY_RE.is_match(line_text(next)))
+            .is_some()
+        {}
+    }
+    clean
 }
 
 fn scrub_ipv4(text: &str) -> String {
@@ -285,22 +353,25 @@ fn replace_identifier_ci(text: &str, needle: &str, replacement: &str) -> String 
     out
 }
 
+fn entry_message<'a>(record: &Captures<'a>) -> &'a str {
+    let message = record.get(2).unwrap().as_str();
+    if let Some(repeated) = ENTRY_RE.captures(message)
+        && repeated[1] == record[1]
+    {
+        return repeated.get(2).unwrap().as_str();
+    }
+    message
+}
+
 pub fn parse_log(content: &str, file_name: &str) -> Vec<LogEntry> {
     let content = content.strip_prefix('\u{feff}').unwrap_or(content);
     let mut entries: Vec<LogEntry> = Vec::new();
     for line in content.split('\n') {
         let trimmed = line.trim_end_matches('\r');
         if let Some(caps) = ENTRY_RE.captures(trimmed) {
-            let timestamp = caps[1].to_owned();
-            let mut message = caps[2].to_owned();
-            if let Some(rep) = ENTRY_RE.captures(&message)
-                && rep[1] == timestamp
-            {
-                message = rep[2].to_owned();
-            }
             entries.push(LogEntry {
-                timestamp,
-                message,
+                timestamp: caps[1].to_owned(),
+                message: entry_message(&caps).to_owned(),
                 details: Vec::new(),
                 file_name: file_name.to_owned(),
             });
@@ -641,8 +712,11 @@ pub fn analyze(
     last_session_is_current_process: bool,
     extra_identifiers: &[String],
 ) -> AnalyzedLogs {
-    let mut sorted_files = files.to_vec();
-    sorted_files.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut sorted_files: Vec<_> = files
+        .iter()
+        .map(|(name, content)| (name, strip_legacy_upload_reports(content)))
+        .collect();
+    sorted_files.sort_by(|a, b| a.0.cmp(b.0));
 
     let mut id_set = HashSet::new();
     for raw in extra_identifiers {
@@ -753,6 +827,18 @@ mod tests {
         assert!(out.contains("from <ip>"), "{out}");
         assert!(out.contains("v1.2.3.4"), "{out}");
         assert!(out.contains("Machine <id>"), "{out}");
+    }
+
+    #[test]
+    fn scrub_handles_pretty_printed_and_truncated_json_credentials() {
+        assert_eq!(
+            scrub("{\"account\":\n  \"fake user\", \"state\":\"retrying\"}", &[]),
+            "{\"account\":\n  \"<redacted>\", \"state\":\"retrying\"}",
+        );
+        assert_eq!(
+            scrub(r#"Response clipped {"access_token":"fake token"#, &[]),
+            r#"Response clipped {"access_token":"<redacted>""#,
+        );
     }
 
     #[test]

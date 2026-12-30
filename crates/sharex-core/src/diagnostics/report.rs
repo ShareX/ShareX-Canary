@@ -441,6 +441,56 @@ mod tests {
     }
 
     #[test]
+    fn share_logs_omits_legacy_upload_payloads_from_logs_and_events() {
+        let now = Local::now();
+        let ts = format_timestamp(now.naive_local());
+        let log = format!(
+            "{ts} - ShareX starting.\r\n\
+             {ts} - WARN: File upload failed: Fehlermeldung:\r\n\
+             Upload refused.\r\n\r\n\
+             Anfrage-URL:\r\nhttps://example.test/fixture-private-path\r\n\r\n\
+             Header:\r\nX-Test: fixture-private-header\r\n\r\n\
+             Antworttext:\r\n\
+             {{\"account\":\"fixture-private-account\",\"access_token\":\"fixture-private-body\"}}\r\n\
+             {ts} - fixture-private-timestamped-body\r\n\r\n\
+             Stapelüberwachung:\r\nUpload refused.\r\n\
+             Caused by: fixture-private-trace\r\n\
+             {ts} - WARN: URL shortened failed: fixture-private-first-line\r\n\
+             account data: fixture-private-continuation\r\n\
+             {ts} - WARN: Text upload failed: Timeout\r\n\
+             {ts} - ERROR: Upstream {{\"password\":\"fake secret\\\"still private\",\"state\":\"unavailable\"}} Authorization: Bearer X\r\n\
+             {ts} - Finished checking status.\r\n"
+        );
+        let report = build_report(
+            DiagnosticsWindow::Past24Hours,
+            &DiagnosticsState::default(),
+            BuildReportInput {
+                logs_override: Some(vec![("ShareX-Log.txt".to_owned(), log)]),
+                now_local: Some(now),
+                ..Default::default()
+            },
+        );
+        let payload = serde_json::to_string(&report.payload).unwrap();
+        assert!(!payload.contains("fixture-private"), "{payload}");
+        assert!(!payload.contains("still private"), "{payload}");
+        assert!(!payload.contains("Bearer X"), "{payload}");
+        let clean_log = &report.payload.logs[0].content;
+        assert!(clean_log.contains("File upload failed: <redacted>"));
+        assert!(clean_log.contains("URL shortened failed: <redacted>"));
+        assert!(clean_log.contains("Text upload failed: Timeout"));
+        assert!(clean_log.contains("Finished checking status."));
+        assert!(report.payload.events.iter().any(|event| {
+            event.sample_message.as_deref().is_some_and(|sample| {
+                sample.contains(r#""password":"<redacted>","state":"unavailable""#)
+                    && sample.contains("Authorization: <redacted>")
+            })
+        }));
+        assert!(report.payload.events.iter().any(|event| {
+            event.sample_message.as_deref() == Some("File upload failed: <redacted>")
+        }));
+    }
+
+    #[test]
     fn content_id_is_deterministic_v5_uuid() {
         let id = Uuid::new_v4();
         let a = content_id(id, DiagnosticsWindow::Past24Hours, Some("a"), Some("b"), "log");
