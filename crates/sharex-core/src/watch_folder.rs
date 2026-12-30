@@ -30,16 +30,7 @@ fn flag<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
 
 /// The folders in `WatchFolderList`; anything that isn't one is left out.
 pub fn from_json(value: &Value) -> Vec<WatchFolderSettings> {
-    value
-        .as_array()
-        .map(|items| {
-            items
-                .iter()
-                .filter(|v| v.is_object())
-                .filter_map(|v| serde_json::from_value(v.clone()).ok())
-                .collect()
-        })
-        .unwrap_or_default()
+    value.as_array().map(|items| items.iter().filter(|v| v.is_object()).filter_map(|v| serde_json::from_value(v.clone()).ok()).collect()).unwrap_or_default()
 }
 
 impl WatchFolderSettings {
@@ -61,13 +52,7 @@ pub fn matches_filter(filter: &str, name: &str, ignore_case: bool) -> bool {
     if filter.is_empty() || filter == "*" || filter == "*.*" {
         return true;
     }
-    let fold = |s: &str| -> Vec<char> {
-        if ignore_case {
-            s.to_lowercase().chars().collect()
-        } else {
-            s.chars().collect()
-        }
-    };
+    let fold = |s: &str| -> Vec<char> { if ignore_case { s.to_lowercase().chars().collect() } else { s.chars().collect() } };
     let (p, n) = (fold(filter), fold(name));
     // Iterative wildcard matching with backtracking to the last `*`.
     let (mut pi, mut ni, mut star, mut mark) = (0, 0, None, 0);
@@ -105,8 +90,7 @@ impl DuplicateEvents {
 
     /// Whether `path` is new (and is now remembered), or a duplicate of one seen within the last second.
     pub fn is_new(&mut self, path: &Path, now: Instant) -> bool {
-        self.seen
-            .retain(|(_, at)| now.duration_since(*at) < Self::EXPIRE);
+        self.seen.retain(|(_, at)| now.duration_since(*at) < Self::EXPIRE);
         if let Some(entry) = self.seen.iter_mut().find(|(p, _)| p == path) {
             entry.1 = now;
             return false;
@@ -119,10 +103,7 @@ impl DuplicateEvents {
 /// `fileWatcher_Created`'s wait: after a second, every 250ms for up to five seconds, the file must be unlocked and
 /// keep the same size above zero four times in a row. Whether it did (a file that never settles isn't uploaded).
 /// `size` reads the size (`None` while locked); `sleep` waits.
-pub fn wait_until_complete(
-    mut size: impl FnMut() -> Option<u64>,
-    mut sleep: impl FnMut(Duration),
-) -> bool {
+pub fn wait_until_complete(mut size: impl FnMut() -> Option<u64>, mut sleep: impl FnMut(Duration)) -> bool {
     sleep(Duration::from_millis(1000));
     let mut elapsed = Duration::ZERO;
     let mut previous: Option<u64> = None;
@@ -192,15 +173,7 @@ mod tests {
 
     #[test]
     fn a_file_is_complete_after_four_equal_sizes() {
-        let sizes = [
-            None,
-            Some(10),
-            Some(20),
-            Some(20),
-            Some(20),
-            Some(20),
-            Some(20),
-        ];
+        let sizes = [None, Some(10), Some(20), Some(20), Some(20), Some(20), Some(20)];
         let mut i = 0;
         let mut slept = Duration::ZERO;
         assert!(wait_until_complete(
@@ -221,10 +194,7 @@ mod tests {
     fn a_size_change_restarts_the_stability_count() {
         // Four readings at 10, then the file grows: only two readings at 20
         // before it keeps changing, so it never settles.
-        let sizes = [
-            10, 10, 10, 10, 20, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160,
-            170,
-        ];
+        let sizes = [10, 10, 10, 10, 20, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170];
         let mut i = 0;
         assert!(!wait_until_complete(
             || {
@@ -234,29 +204,7 @@ mod tests {
             |_| {}
         ));
         // A lock in between also restarts the count.
-        let sizes = [
-            Some(10),
-            Some(10),
-            Some(10),
-            Some(10),
-            None,
-            Some(10),
-            Some(10),
-            Some(20),
-            Some(30),
-            Some(40),
-            Some(50),
-            Some(60),
-            Some(70),
-            Some(80),
-            Some(90),
-            Some(100),
-            Some(110),
-            Some(120),
-            Some(130),
-            Some(140),
-            Some(150),
-        ];
+        let sizes = [Some(10), Some(10), Some(10), Some(10), None, Some(10), Some(10), Some(20), Some(30), Some(40), Some(50), Some(60), Some(70), Some(80), Some(90), Some(100), Some(110), Some(120), Some(130), Some(140), Some(150)];
         let mut i = 0;
         assert!(!wait_until_complete(
             || {
@@ -273,11 +221,7 @@ mod tests {
         let folders = from_json(&json);
         assert_eq!(folders.len(), 1);
         assert!(folders[0].include_subdirectories && folders[0].filter.is_empty());
-        let f = WatchFolderSettings {
-            folder_path: "C:\\in".into(),
-            filter: "*.png".into(),
-            ..Default::default()
-        };
+        let f = WatchFolderSettings { folder_path: "C:\\in".into(), filter: "*.png".into(), ..Default::default() };
         assert!(f.takes("a.png") && !f.takes("a.jpg"));
     }
 }

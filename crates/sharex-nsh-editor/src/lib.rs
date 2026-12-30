@@ -26,16 +26,16 @@ pub mod emoji;
 pub mod tools;
 pub mod window_state;
 
-use annotation_layers::{AnnotationLayers, EffectTextures, LayerTarget, effect_sample_bounds};
+use annotation_layers::{
+    AnnotationLayers, EffectTextures, LayerTarget, effect_sample_bounds,
+};
 use camera::{Camera, ScrollAxis, ScrollBar, ScrollPart};
 use canvas_size::{CanvasResizeState, canvas_size_panel};
 use effects_panel::{
     EffectPanelSession, apply_effect_to_editor, effect_browser_overlay, effect_parameter_sidebar,
     push_recent,
 };
-use file_menu::{
-    HostAction, NewImageState, add_recent_file, build_file_menu_items, new_image_dialog_modal,
-};
+use file_menu::{HostAction, NewImageState, add_recent_file, build_file_menu_items, new_image_dialog_modal};
 use gpu_state::{
     BackgroundMode, BackgroundPreviewUniform, CameraUniform, GpuEffectOp,
     ImageEffectPreviewUniform, SharedGpuState, SpotlightHole, TiledBase,
@@ -56,8 +56,8 @@ use nsh_core::{
 };
 use nsh_gpu::GpuViewExt;
 use overlays::{
-    ExitAnswer, PendingInsertImage, ToastNotification, build_context_menu_items,
-    confirm_exit_modal, crop_confirm_bar, inline_text_editor, toast_overlay,
+    ExitAnswer, PendingInsertImage, ToastNotification, build_context_menu_items, confirm_exit_modal,
+    crop_confirm_bar, inline_text_editor, toast_overlay,
 };
 use sharex_annotate::{
     Annotation, Changes, Document, Editor, EditorOptions, EditorTool, Kind, Modifiers,
@@ -358,12 +358,7 @@ pub struct EditorSession {
 
 impl EditorSession {
     pub fn new(image: RgbaImage) -> Self {
-        Self::with_options(
-            image,
-            None,
-            EditorOptions::default(),
-            EditorConfig::default(),
-        )
+        Self::with_options(image, None, EditorOptions::default(), EditorConfig::default())
     }
 
     pub fn with_options(
@@ -815,9 +810,10 @@ impl EditorSession {
         // 0 ImageSrc::rgba uploads), while drawing/resizing/effects use the live overlay.
         self.fallback_active_move = false;
         if !gpu_on {
-            let active_id = self.editor.interacting_id().filter(|id| {
-                self.editor.document.find(*id).is_some() && self.editor.interaction_changed()
-            });
+            let active_id = self
+                .editor
+                .interacting_id()
+                .filter(|id| self.editor.document.find(*id).is_some() && self.editor.interaction_changed());
             if let Some(id) = active_id
                 && self.editor.drawing_id().is_none()
                 && !matches!(self.drag_mode, Some(DragMode::Handle))
@@ -839,7 +835,8 @@ impl EditorSession {
         } else {
             self.fallback_move_source = None;
         }
-        let suppress_active = self.live_vector_annotation().is_some() || !active_effects.is_empty();
+        let suppress_active =
+            self.live_vector_annotation().is_some() || !active_effects.is_empty();
         let ev = self.layers.update_with_mode(
             &mut self.renderer,
             &self.editor,
@@ -947,8 +944,7 @@ impl EditorSession {
                 return *can;
             }
         }
-        let can =
-            sharex_render::background::smart_insets(&self.editor.document.image) != (0, 0, 0, 0);
+        let can = sharex_render::background::smart_insets(&self.editor.document.image) != (0, 0, 0, 0);
         self.smart_pad_cache = Some((key, can));
         can
     }
@@ -1070,7 +1066,8 @@ pub fn set_headless_for_tests(enabled: bool) {
 }
 
 pub fn is_headless() -> bool {
-    HEADLESS_OVERRIDE.load(Ordering::Relaxed) || std::env::var_os("SHAREX_NSH_HEADLESS").is_some()
+    HEADLESS_OVERRIDE.load(Ordering::Relaxed)
+        || std::env::var_os("SHAREX_NSH_HEADLESS").is_some()
 }
 
 /// Formats an open/save notification with the GPUI `"File path: {0}"` second line.
@@ -1097,11 +1094,7 @@ fn fit_insets(viewport_pts: (f32, f32)) -> (f32, f32) {
 /// Clamps a top toolbar offset `(dx, dy)` so the whole toolbar, measured as `(tw, th)`, stays inside a
 /// `(vw, vh)` viewport. The toolbar is centred when `dx` is 0, so it may move `(vw - tw) / 2` either way.
 /// Like GPUI's `TopToolbar::clamped`, it uses the measured size of the group, not a fixed guess.
-pub fn clamp_toolbar_offset(
-    offset: (f32, f32),
-    viewport: (f32, f32),
-    toolbar: (f32, f32),
-) -> (f32, f32) {
+pub fn clamp_toolbar_offset(offset: (f32, f32), viewport: (f32, f32), toolbar: (f32, f32)) -> (f32, f32) {
     let max_x = ((viewport.0 - toolbar.0) * 0.5).max(0.0);
     let max_y = (viewport.1 - toolbar.1 - TOOLBAR_TOP_MARGIN).max(0.0);
     let x = if offset.0.is_finite() {
@@ -1117,11 +1110,7 @@ pub fn clamp_toolbar_offset(
     (x, y)
 }
 
-fn compute_effect_preview(
-    def: &'static EffectDefinition,
-    values: &sharex_imaging::effects::Values,
-    src: &RgbaImage,
-) -> RgbaImage {
+fn compute_effect_preview(def: &'static EffectDefinition, values: &sharex_imaging::effects::Values, src: &RgbaImage) -> RgbaImage {
     def.apply(src, values)
 }
 
@@ -1175,8 +1164,9 @@ pub fn editor_window(
     let toolbar_size = signal((0.0f32, 0.0f32));
     // What is drawn: the saved offset kept inside the canvas area as it is now, so a restore or a resize cannot push
     // part of the toolbar off screen. The saved offset itself stays as it was.
-    let shown_toolbar_offset =
-        move || clamp_toolbar_offset(toolbar_offset.get(), viewport.get(), toolbar_size.get());
+    let shown_toolbar_offset = move || {
+        clamp_toolbar_offset(toolbar_offset.get(), viewport.get(), toolbar_size.get())
+    };
     let toolbar_drag = signal(Option::<(f32, f32, f32, f32)>::None);
     let effect_browser_open = signal(false);
     let canvas_resize_sig = signal(Option::<CanvasResizeState>::None);
@@ -1252,7 +1242,9 @@ pub fn editor_window(
                 if st.gpu.is_gpu_available() {
                     return (false, false);
                 }
-                let ready = st.effect_textures.collect(&mut st.renderer, &st.editor);
+                let ready = st
+                    .effect_textures
+                    .collect(&mut st.renderer, &st.editor);
                 if ready {
                     let _ = st.update_layers();
                 }
@@ -1293,13 +1285,14 @@ pub fn editor_window(
     };
 
     let repaint_canvas_coalesced = move || {
-        let action = pointer_coalescer.with(|c| c.borrow_mut().request_repaint(Instant::now()));
+        let action = pointer_coalescer
+            .with(|c| c.borrow_mut().request_repaint(Instant::now()));
         match action {
             CoalesceAction::PaintNow => repaint_canvas_now(),
             CoalesceAction::ScheduleTimer(wait) => {
                 drop(set_timeout(wait, move || {
-                    let should_paint =
-                        pointer_coalescer.with(|c| c.borrow_mut().on_timer_fired(Instant::now()));
+                    let should_paint = pointer_coalescer
+                        .with(|c| c.borrow_mut().on_timer_fired(Instant::now()));
                     if should_paint {
                         repaint_canvas_now();
                     }
@@ -1492,7 +1485,10 @@ pub fn editor_window(
                 st.text_editing = None;
             }
             image_changed = ch.image;
-            if ch.image || ch.content || st.layers.is_split() || st.editor.editing_text().is_some()
+            if ch.image
+                || ch.content
+                || st.layers.is_split()
+                || st.editor.editing_text().is_some()
             {
                 if st.needs_cpu_composite() {
                     let src = st.render_src();
@@ -1506,8 +1502,8 @@ pub fn editor_window(
                         st.editor.document.height().max(1) as f32,
                     ));
                     let ev = st.update_layers();
-                    needs_poll =
-                        !st.gpu.is_gpu_available() && (ev || st.effect_textures.has_pending());
+                    needs_poll = !st.gpu.is_gpu_available()
+                        && (ev || st.effect_textures.has_pending());
                 }
             }
         });
@@ -1557,7 +1553,9 @@ pub fn editor_window(
     let request_close = move || {
         let should_confirm = session.with(|c| {
             c.borrow().as_ref().is_some_and(|st| {
-                st.dirty() && st.editor.options.show_exit_confirmation && !st.shows_task_buttons()
+                st.dirty()
+                    && st.editor.options.show_exit_confirmation
+                    && !st.shows_task_buttons()
             })
         });
         if should_confirm {
@@ -1882,7 +1880,10 @@ pub fn editor_window(
                 if !auto_close {
                     show_toast(
                         Some(ia::SAVE),
-                        format_file_path_notification(tr(s::MainViewModel_ImageSavedToFile), &dest),
+                        format_file_path_notification(
+                            tr(s::MainViewModel_ImageSavedToFile),
+                            &dest,
+                        ),
                     );
                 }
                 if auto_close {
@@ -1902,7 +1903,8 @@ pub fn editor_window(
         }
         let picked = dlg.open_file();
         spawn(async move {
-            if let Ok(Some(p)) = picked.await {
+            if let Ok(Some(p)) = picked.await
+            {
                 let p_bg = p.clone();
                 let res = run_blocking(move || {
                     sharex_imaging::load_image(&p_bg).map_err(|e| e.to_string())
@@ -1918,7 +1920,10 @@ pub fn editor_window(
                         refresh();
                         show_toast(
                             Some(ia::FOLDER_OPEN),
-                            format_file_path_notification(tr(s::MainViewModel_ImageOpened), &p),
+                            format_file_path_notification(
+                                tr(s::MainViewModel_ImageOpened),
+                                &p,
+                            ),
                         );
                     }
                     Err(e) => show_toast(
@@ -1935,10 +1940,7 @@ pub fn editor_window(
             let text_path = p.to_string_lossy().into_owned();
             session.with(|c| {
                 if let Some(st) = c.borrow_mut().as_mut() {
-                    st.editor
-                        .options
-                        .recent_image_files
-                        .retain(|x| x != &text_path);
+                    st.editor.options.recent_image_files.retain(|x| x != &text_path);
                 }
             });
             options_ver.update(|v| *v += 1);
@@ -1971,9 +1973,10 @@ pub fn editor_window(
         }
         spawn(async move {
             let p_bg = p.clone();
-            let res =
-                run_blocking(move || sharex_imaging::load_image(&p_bg).map_err(|e| e.to_string()))
-                    .await;
+            let res = run_blocking(move || {
+                sharex_imaging::load_image(&p_bg).map_err(|e| e.to_string())
+            })
+            .await;
             match res {
                 Ok(img) => {
                     session.with(|c| {
@@ -1984,7 +1987,10 @@ pub fn editor_window(
                     refresh();
                     show_toast(
                         Some(ia::FOLDER_OPEN),
-                        format_file_path_notification(tr(s::MainViewModel_ImageOpened), &p),
+                        format_file_path_notification(
+                            tr(s::MainViewModel_ImageOpened),
+                            &p,
+                        ),
                     );
                 }
                 Err(e) => show_toast(
@@ -1995,67 +2001,62 @@ pub fn editor_window(
         });
     };
 
-    let insert_image_with =
-        move |img: RgbaImage, path: Option<PathBuf>, placement: overlays::InsertPlacement| {
-            let ch = session.with(|c| {
-                let mut b = c.borrow_mut();
-                let Some(st) = b.as_mut() else {
-                    return Changes::NONE;
-                };
-                if !st.has_image {
-                    st.load_image(img, path);
-                    return Changes {
-                        image: true,
-                        ..Changes::NONE
-                    };
+    let insert_image_with = move |img: RgbaImage, path: Option<PathBuf>, placement: overlays::InsertPlacement| {
+        let ch = session.with(|c| {
+            let mut b = c.borrow_mut();
+            let Some(st) = b.as_mut() else {
+                return Changes::NONE;
+            };
+            if !st.has_image {
+                st.load_image(img, path);
+                return Changes { image: true, ..Changes::NONE };
+            }
+            let path_str = path.map(|p| p.to_string_lossy().into_owned());
+            let dw = st.editor.document.width() as f32;
+            let dh = st.editor.document.height() as f32;
+            let iw = img.width() as f32;
+            let ih = img.height() as f32;
+            match placement {
+                overlays::InsertPlacement::Center => {
+                    let tl = AnnotPoint::new(((dw - iw) * 0.5).max(0.0), ((dh - ih) * 0.5).max(0.0));
+                    st.editor.insert_image(img, tl, EditorTool::Image, path_str)
                 }
-                let path_str = path.map(|p| p.to_string_lossy().into_owned());
-                let dw = st.editor.document.width() as f32;
-                let dh = st.editor.document.height() as f32;
-                let iw = img.width() as f32;
-                let ih = img.height() as f32;
-                match placement {
-                    overlays::InsertPlacement::Center => {
-                        let tl =
-                            AnnotPoint::new(((dw - iw) * 0.5).max(0.0), ((dh - ih) * 0.5).max(0.0));
-                        st.editor.insert_image(img, tl, EditorTool::Image, path_str)
-                    }
-                    overlays::InsertPlacement::CanvasExpandDown => {
-                        let add_w = (iw - dw).max(0.0).round() as i64;
-                        let fill = st.editor.options.canvas_fill_color;
-                        let mut ch = st
-                            .editor
-                            .resize_canvas(0, 0, add_w, ih.round() as i64, fill);
-                        ch |= st.editor.insert_image(
-                            img,
-                            AnnotPoint::new(0.0, dh),
-                            EditorTool::Image,
-                            path_str,
-                        );
-                        ch
-                    }
-                    overlays::InsertPlacement::CanvasExpandRight => {
-                        let add_h = (ih - dh).max(0.0).round() as i64;
-                        let fill = st.editor.options.canvas_fill_color;
-                        let mut ch = st
-                            .editor
-                            .resize_canvas(0, 0, iw.round() as i64, add_h, fill);
-                        ch |= st.editor.insert_image(
-                            img,
-                            AnnotPoint::new(dw, 0.0),
-                            EditorTool::Image,
-                            path_str,
-                        );
-                        ch
-                    }
+                overlays::InsertPlacement::CanvasExpandDown => {
+                    let add_w = (iw - dw).max(0.0).round() as i64;
+                    let fill = st.editor.options.canvas_fill_color;
+                    let mut ch = st
+                        .editor
+                        .resize_canvas(0, 0, add_w, ih.round() as i64, fill);
+                    ch |= st.editor.insert_image(
+                        img,
+                        AnnotPoint::new(0.0, dh),
+                        EditorTool::Image,
+                        path_str,
+                    );
+                    ch
                 }
-            });
-            apply_changes(ch);
-            show_toast(
-                Some(ia::IMAGE_ADD),
-                tr(s::MainViewModel_ImageInserted).to_owned(),
-            );
-        };
+                overlays::InsertPlacement::CanvasExpandRight => {
+                    let add_h = (ih - dh).max(0.0).round() as i64;
+                    let fill = st.editor.options.canvas_fill_color;
+                    let mut ch = st
+                        .editor
+                        .resize_canvas(0, 0, iw.round() as i64, add_h, fill);
+                    ch |= st.editor.insert_image(
+                        img,
+                        AnnotPoint::new(dw, 0.0),
+                        EditorTool::Image,
+                        path_str,
+                    );
+                    ch
+                }
+            }
+        });
+        apply_changes(ch);
+        show_toast(
+            Some(ia::IMAGE_ADD),
+            tr(s::MainViewModel_ImageInserted).to_owned(),
+        );
+    };
 
     let insert_image_from_file = move || {
         if is_headless() {
@@ -2067,13 +2068,14 @@ pub fn editor_window(
         }
         let picked = dlg.open_file();
         spawn(async move {
-            if let Ok(Some(p)) = picked.await {
+            if let Ok(Some(p)) = picked.await
+            {
                 let p_bg = p.clone();
                 if let Ok(img) = run_blocking(move || sharex_imaging::load_image(&p_bg)).await {
                     let ask = session.with(|c| {
-                        c.borrow().as_ref().is_some_and(|st| {
-                            st.has_image && st.editor.options.show_insert_image_dialog
-                        })
+                        c.borrow()
+                            .as_ref()
+                            .is_some_and(|st| st.has_image && st.editor.options.show_insert_image_dialog)
                     });
                     if ask {
                         pending_insert.set(Some(PendingInsertImage {
@@ -2115,11 +2117,8 @@ pub fn editor_window(
         }
         if let Ok(mut cb) = arboard::Clipboard::new()
             && let Ok(data) = cb.get_image()
-            && let Some(img) = RgbaImage::from_raw(
-                data.width as u32,
-                data.height as u32,
-                data.bytes.into_owned(),
-            )
+            && let Some(img) =
+                RgbaImage::from_raw(data.width as u32, data.height as u32, data.bytes.into_owned())
         {
             let ask = session.with(|c| {
                 c.borrow()
@@ -2173,8 +2172,7 @@ pub fn editor_window(
             } else {
                 let src = st.editor.document.image.clone();
                 let mut ep = EffectPanelSession::start(def, src.clone());
-                let gpu_preview =
-                    st.gpu.is_gpu_available() && gpu_effect_preview_uniform(&ep).is_some();
+                let gpu_preview = st.gpu.is_gpu_available() && gpu_effect_preview_uniform(&ep).is_some();
                 if !gpu_preview {
                     let preview = compute_effect_preview(def, &ep.values, &src);
                     ep.shown = Arc::new(preview);
@@ -2362,8 +2360,7 @@ pub fn editor_window(
                         return Changes::NONE;
                     };
                     st.canvas_resize = None;
-                    if st.editor.tool == tool
-                        && matches!(tool, EditorTool::Crop | EditorTool::CutOut)
+                    if st.editor.tool == tool && matches!(tool, EditorTool::Crop | EditorTool::CutOut)
                     {
                         return Changes::NONE;
                     }
@@ -2436,10 +2433,9 @@ pub fn editor_window(
         .title(move || {
             let _ = editor_ver.get();
             session.with(|c| {
-                c.borrow().as_ref().map_or_else(
-                    || tr(s::MainViewModel_WindowTitle).to_owned(),
-                    EditorSession::title,
-                )
+                c.borrow()
+                    .as_ref()
+                    .map_or_else(|| tr(s::MainViewModel_WindowTitle).to_owned(), EditorSession::title)
             })
         })
         .open(move || {
@@ -2454,11 +2450,7 @@ pub fn editor_window(
         .content(move || {
             let gpu_for_renderer = window_gpu.with(|g| g.clone());
             let handle_workspace_press_down =
-                move |vp_pt: (f32, f32),
-                      ws_origin: (f32, f32),
-                      page_pos: (f32, f32),
-                      clicks: u32,
-                      mods: Modifiers| {
+                move |vp_pt: (f32, f32), ws_origin: (f32, f32), page_pos: (f32, f32), clicks: u32, mods: Modifiers| {
                     // Guard against duplicate handling if a press on `editor-canvas` bubbles up
                     // to `canvas_area`.
                     let now = Instant::now();
@@ -2573,13 +2565,7 @@ pub fn editor_window(
                                         emoji_replace_id.set(Some(sel.id));
                                         emoji_open.set(true);
                                         st.drag_mode = None;
-                                        return (
-                                            true,
-                                            prev_ch,
-                                            Changes::SELECTION,
-                                            prev_crop,
-                                            prev_cut,
-                                        );
+                                        return (true, prev_ch, Changes::SELECTION, prev_crop, prev_cut);
                                     }
                                 }
                                 if st.editor.editing_text().is_some() {
@@ -2643,8 +2629,7 @@ pub fn editor_window(
                         let mut b = c.borrow_mut();
                         let st = b.as_mut()?;
                         st.sync_camera_viewport(next_vp, dpi);
-                        let fitted =
-                            st.apply_pending_zoom_to_fit() || st.refit_on_viewport_resize();
+                        let fitted = st.apply_pending_zoom_to_fit() || st.refit_on_viewport_resize();
                         if st.has_image && !st.needs_cpu_composite() {
                             let _ = st.update_layers();
                         }
@@ -2675,11 +2660,7 @@ pub fn editor_window(
                         let anchor = (e.position.x.0, e.position.y.0);
                         step_zoom_at(dy < 0.0, Some(anchor));
                     } else {
-                        let (sx, sy) = if e.modifiers.shift {
-                            (dy, 0.0)
-                        } else {
-                            (dx, dy)
-                        };
+                        let (sx, sy) = if e.modifiers.shift { (dy, 0.0) } else { (dx, dy) };
                         let moved = session.with(|c| {
                             let mut b = c.borrow_mut();
                             let Some(st) = b.as_mut() else {
@@ -2725,23 +2706,25 @@ pub fn editor_window(
                     // Only commits if root mouse-up has not already finished this gesture
                     // (for example synthetic press sequences targeting the workspace).
                     let has_open = session.with(|c| {
-                        c.borrow()
-                            .as_ref()
-                            .is_some_and(|st| st.is_dragging_canvas() || st.editor.is_interacting())
+                        c.borrow().as_ref().is_some_and(|st| {
+                            st.is_dragging_canvas() || st.editor.is_interacting()
+                        })
                     });
                     if !has_open {
                         return;
                     }
-                    let _ = pointer_coalescer.with(|c| c.borrow_mut().flush_now(Instant::now()));
+                    let _ = pointer_coalescer
+                        .with(|c| c.borrow_mut().flush_now(Instant::now()));
                     let vp_pt = (e.position.x.0, e.position.y.0);
                     let mods = to_mods(e.modifiers);
                     let (ch, crop_done, cut_out_done) = session.with(|c| {
-                        c.borrow_mut()
-                            .as_mut()
-                            .map_or((Changes::NONE, false, false), |st| {
+                        c.borrow_mut().as_mut().map_or(
+                            (Changes::NONE, false, false),
+                            |st| {
                                 let pt = st.camera.screen_to_image(vp_pt);
                                 st.finish_active_drag(Some(pt), mods)
-                            })
+                            },
+                        )
                     });
                     apply_changes(ch);
                     if crop_done {
@@ -2762,9 +2745,9 @@ pub fn editor_window(
                         let p = PathBuf::from(uri.trim_start_matches("file://"));
                         if let Ok(img) = sharex_imaging::load_image(&p) {
                             let ask = session.with(|c| {
-                                c.borrow().as_ref().is_some_and(|st| {
-                                    st.has_image && st.editor.options.show_insert_image_dialog
-                                })
+                                c.borrow()
+                                    .as_ref()
+                                    .is_some_and(|st| st.has_image && st.editor.options.show_insert_image_dialog)
                             });
                             if ask {
                                 pending_insert.set(Some(PendingInsertImage {
@@ -2844,36 +2827,32 @@ pub fn editor_window(
                             let mut painter = Painter::new();
                             let mut painted = false;
 
-                            let (use_composite, frame, target, composite_bounds, vp) = session
-                                .with(|c| {
-                                    let b = c.borrow();
-                                    let Some(st) = b.as_ref() else {
-                                        return (
-                                            false,
-                                            annotation_layers::LayersFrame::default(),
-                                            LayerTarget::for_image(1, 1, 1.0),
-                                            Bounds::new(
-                                                point(px(0.0), px(0.0)),
-                                                size(px(1.0), px(1.0)),
-                                            ),
-                                            (1.0f32, 1.0f32),
-                                        );
-                                    };
-                                    let use_comp = st.needs_cpu_composite();
-                                    let (ox, oy) = st.camera.image_origin_pts();
-                                    let (cw, ch) = st.camera.content_size_pts();
-                                    let comp_b = Bounds::new(
-                                        point(px(ox), px(oy)),
-                                        size(px(cw.max(1.0)), px(ch.max(1.0))),
+                            let (use_composite, frame, target, composite_bounds, vp) = session.with(|c| {
+                                let b = c.borrow();
+                                let Some(st) = b.as_ref() else {
+                                    return (
+                                        false,
+                                        annotation_layers::LayersFrame::default(),
+                                        LayerTarget::for_image(1, 1, 1.0),
+                                        Bounds::new(point(px(0.0), px(0.0)), size(px(1.0), px(1.0))),
+                                        (1.0f32, 1.0f32),
                                     );
-                                    (
-                                        use_comp,
-                                        st.layers.frame(),
-                                        st.layer_target(),
-                                        comp_b,
-                                        st.camera.viewport_pts,
-                                    )
-                                });
+                                };
+                                let use_comp = st.needs_cpu_composite();
+                                let (ox, oy) = st.camera.image_origin_pts();
+                                let (cw, ch) = st.camera.content_size_pts();
+                                let comp_b = Bounds::new(
+                                    point(px(ox), px(oy)),
+                                    size(px(cw.max(1.0)), px(ch.max(1.0))),
+                                );
+                                (
+                                    use_comp,
+                                    st.layers.frame(),
+                                    st.layer_target(),
+                                    comp_b,
+                                    st.camera.viewport_pts,
+                                )
+                            });
 
                             if use_composite {
                                 if let Some((src, _, _)) = rendered.get() {
@@ -3041,35 +3020,19 @@ pub fn editor_window(
                                         &st.editor,
                                         st.toolbars_hidden,
                                         move || {
-                                            let ch = session.with(|c| {
-                                                c.borrow_mut()
-                                                    .as_mut()
-                                                    .map_or(Changes::NONE, |s| s.editor.undo())
-                                            });
+                                            let ch = session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |s| s.editor.undo()));
                                             apply_changes(ch);
                                         },
                                         move || {
-                                            let ch = session.with(|c| {
-                                                c.borrow_mut()
-                                                    .as_mut()
-                                                    .map_or(Changes::NONE, |s| s.editor.redo())
-                                            });
+                                            let ch = session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |s| s.editor.redo()));
                                             apply_changes(ch);
                                         },
                                         move || {
-                                            let ch = session.with(|c| {
-                                                c.borrow_mut().as_mut().map_or(Changes::NONE, |s| {
-                                                    s.editor.delete_selected()
-                                                })
-                                            });
+                                            let ch = session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |s| s.editor.delete_selected()));
                                             apply_changes(ch);
                                         },
                                         move || {
-                                            let ch = session.with(|c| {
-                                                c.borrow_mut().as_mut().map_or(Changes::NONE, |s| {
-                                                    s.editor.clear_annotations()
-                                                })
-                                            });
+                                            let ch = session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |s| s.editor.clear_annotations()));
                                             apply_changes(ch);
                                         },
                                         flatten_image,
@@ -3077,43 +3040,23 @@ pub fn editor_window(
                                         copy_annotation,
                                         paste_from_clipboard,
                                         move || {
-                                            let ch = session.with(|c| {
-                                                c.borrow_mut().as_mut().map_or(Changes::NONE, |s| {
-                                                    s.editor.duplicate_selected()
-                                                })
-                                            });
+                                            let ch = session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |s| s.editor.duplicate_selected()));
                                             apply_changes(ch);
                                         },
                                         move || {
-                                            let ch = session.with(|c| {
-                                                c.borrow_mut().as_mut().map_or(Changes::NONE, |s| {
-                                                    s.editor.reorder_selected(true, true)
-                                                })
-                                            });
+                                            let ch = session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |s| s.editor.reorder_selected(true, true)));
                                             apply_changes(ch);
                                         },
                                         move || {
-                                            let ch = session.with(|c| {
-                                                c.borrow_mut().as_mut().map_or(Changes::NONE, |s| {
-                                                    s.editor.reorder_selected(true, false)
-                                                })
-                                            });
+                                            let ch = session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |s| s.editor.reorder_selected(true, false)));
                                             apply_changes(ch);
                                         },
                                         move || {
-                                            let ch = session.with(|c| {
-                                                c.borrow_mut().as_mut().map_or(Changes::NONE, |s| {
-                                                    s.editor.reorder_selected(false, false)
-                                                })
-                                            });
+                                            let ch = session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |s| s.editor.reorder_selected(false, false)));
                                             apply_changes(ch);
                                         },
                                         move || {
-                                            let ch = session.with(|c| {
-                                                c.borrow_mut().as_mut().map_or(Changes::NONE, |s| {
-                                                    s.editor.reorder_selected(false, true)
-                                                })
-                                            });
+                                            let ch = session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |s| s.editor.reorder_selected(false, true)));
                                             apply_changes(ch);
                                         },
                                         move || {
@@ -3170,16 +3113,10 @@ pub fn editor_window(
                                 });
                                 apply_changes(ch);
                                 if crop_done {
-                                    show_toast(
-                                        Some(sharex_icons::image_editor::CROP),
-                                        tr(s::MainViewModel_ImageCropped).to_owned(),
-                                    );
+                                    show_toast(Some(sharex_icons::image_editor::CROP), tr(s::MainViewModel_ImageCropped).to_owned());
                                 }
                                 if cut_out_done {
-                                    show_toast(
-                                        Some(sharex_icons::image_editor::CUT_OUT),
-                                        tr(s::MainViewModel_ImageCutOut).to_owned(),
-                                    );
+                                    show_toast(Some(sharex_icons::image_editor::CUT_OUT), tr(s::MainViewModel_ImageCutOut).to_owned());
                                 }
                             });
 
@@ -3219,9 +3156,7 @@ pub fn editor_window(
                     });
                     let handle = top_toolbar_drag_handle(theme, move |ev: &PressEvent| {
                         let canvas_dragging = session.with(|c| {
-                            c.borrow()
-                                .as_ref()
-                                .is_some_and(EditorSession::is_dragging_canvas)
+                            c.borrow().as_ref().is_some_and(EditorSession::is_dragging_canvas)
                         });
                         if canvas_dragging {
                             return;
@@ -3247,53 +3182,53 @@ pub fn editor_window(
                         .gap_1()
                         .pointer_events(nsh_core::PointerEvents::BoxNone)
                         .child(main_toolbar_with_leading::<EditorSession>(
-                            theme,
-                            ToolbarMetrics::default(),
-                            Some(handle),
-                            layout_sig,
-                            layout_ver,
-                            popup,
-                            show_file,
-                            true,
-                            move || {
-                                let _ = editor_ver.get();
-                                session.with(|c| {
-                                    c.borrow().as_ref().map(|st| {
-                                        (
-                                            st.editor.tool,
-                                            st.canvas_resize.is_some(),
-                                            st.background_open,
-                                            st.effect_browser_open || st.effect_panel.is_some(),
-                                        )
-                                    })
+                        theme,
+                        ToolbarMetrics::default(),
+                        Some(handle),
+                        layout_sig,
+                        layout_ver,
+                        popup,
+                        show_file,
+                        true,
+                        move || {
+                            let _ = editor_ver.get();
+                            session.with(|c| {
+                                c.borrow().as_ref().map(|st| {
+                                    (
+                                        st.editor.tool,
+                                        st.canvas_resize.is_some(),
+                                        st.background_open,
+                                        st.effect_browser_open || st.effect_panel.is_some(),
+                                    )
                                 })
-                            },
-                            move || {
-                                let _ = options_ver.get();
-                                session.with(|c| {
-                                    c.borrow().as_ref().map_or_else(Vec::new, |st| {
-                                        st.editor.options.favorite_effects.clone()
-                                    })
+                            })
+                        },
+                        move || {
+                            let _ = options_ver.get();
+                            session.with(|c| {
+                                c.borrow().as_ref().map_or_else(Vec::new, |st| {
+                                    st.editor.options.favorite_effects.clone()
                                 })
-                            },
-                            move |_| false,
-                            open_file_menu,
-                            run_toolbar_item,
-                            move || customize_open.set(true),
-                            start_effect,
-                            reset_toolbar_offset,
-                            std::marker::PhantomData,
-                        ))
-                        .child(options_toolbar(
-                            theme,
-                            ToolbarMetrics::default(),
-                            session,
-                            editor_ver,
-                            popup,
-                            |s| &s.editor,
-                            |s| &mut s.editor,
-                            apply_changes,
-                        ))
+                            })
+                        },
+                        move |_| false,
+                        open_file_menu,
+                        run_toolbar_item,
+                        move || customize_open.set(true),
+                        start_effect,
+                        reset_toolbar_offset,
+                        std::marker::PhantomData,
+                    ))
+                    .child(options_toolbar(
+                        theme,
+                        ToolbarMetrics::default(),
+                        session,
+                        editor_ver,
+                        popup,
+                        |s| &s.editor,
+                        |s| &mut s.editor,
+                        apply_changes,
+                    ))
                 },
             );
 
@@ -3356,20 +3291,19 @@ pub fn editor_window(
                     })
                 },
                 move || {
-                    let (shows_tasks, cont_wf, has_pin, has_print, has_upload) =
-                        session.with(|c| {
-                            let b = c.borrow();
-                            let Some(st) = b.as_ref() else {
-                                return (false, false, false, false, false);
-                            };
-                            (
-                                st.shows_task_buttons(),
-                                st.config.continue_workflow,
-                                st.config.services.pin.is_some(),
-                                st.config.services.print.is_some(),
-                                st.config.services.upload.is_some(),
-                            )
-                        });
+                    let (shows_tasks, cont_wf, has_pin, has_print, has_upload) = session.with(|c| {
+                        let b = c.borrow();
+                        let Some(st) = b.as_ref() else {
+                            return (false, false, false, false, false);
+                        };
+                        (
+                            st.shows_task_buttons(),
+                            st.config.continue_workflow,
+                            st.config.services.pin.is_some(),
+                            st.config.services.print.is_some(),
+                            st.config.services.upload.is_some(),
+                        )
+                    });
                     view()
                         .w_full()
                         .items_center()
@@ -3488,7 +3422,11 @@ pub fn editor_window(
                         if let Some(img) = maybe_img {
                             let (iw, ih) = (img.width(), img.height());
                             canvas_dims.set((iw.max(1) as f32, ih.max(1) as f32));
-                            rendered.set(Some((ImageSrc::rgba(iw, ih, img.into_raw()), iw, ih)));
+                            rendered.set(Some((
+                                ImageSrc::rgba(iw, ih, img.into_raw()),
+                                iw,
+                                ih,
+                            )));
                             fallback_ver.update(|v| *v += 1);
                         }
                         effect_ver.update(|v| *v += 1);
@@ -3501,8 +3439,12 @@ pub fn editor_window(
                         let gpu_preview = st.uses_gpu_effect_preview();
                         let ep = st.effect_panel.take()?;
                         let precomputed = (!gpu_preview).then(|| (*ep.shown).clone());
-                        let (_ch, note) =
-                            apply_effect_to_editor(&mut st.editor, ep.def, &ep.values, precomputed);
+                        let (_ch, note) = apply_effect_to_editor(
+                            &mut st.editor,
+                            ep.def,
+                            &ep.values,
+                            precomputed,
+                        );
                         note
                     });
                     refresh();
@@ -3544,10 +3486,7 @@ pub fn editor_window(
                 .on_mouse_move(move |e: &MouseEvent| {
                     if let Some((sx, sy, ox, oy)) = toolbar_drag.get_untracked() {
                         let next = clamp_toolbar_offset(
-                            (
-                                ox + (e.page_position.x.0 - sx),
-                                oy + (e.page_position.y.0 - sy),
-                            ),
+                            (ox + (e.page_position.x.0 - sx), oy + (e.page_position.y.0 - sy)),
                             viewport.get_untracked(),
                             toolbar_size.get_untracked(),
                         );
@@ -3556,9 +3495,7 @@ pub fn editor_window(
                     }
                     let page_pos = (e.page_position.x.0, e.page_position.y.0);
                     let has_canvas_drag = session.with(|c| {
-                        c.borrow()
-                            .as_ref()
-                            .is_some_and(EditorSession::is_dragging_canvas)
+                        c.borrow().as_ref().is_some_and(EditorSession::is_dragging_canvas)
                     });
                     if !has_canvas_drag {
                         // Update scrollbar hover and Select-tool hover outline without chrome churn.
@@ -3599,29 +3536,21 @@ pub fn editor_window(
                     let mods = to_mods(e.modifiers);
                     // Button released outside window / lost release: commit cleanly at last valid point.
                     if e.pressed_button != Some(MouseButton::Left) {
-                        let _ =
-                            pointer_coalescer.with(|c| c.borrow_mut().flush_now(Instant::now()));
+                        let _ = pointer_coalescer
+                            .with(|c| c.borrow_mut().flush_now(Instant::now()));
                         let (ch, crop_done, cut_out_done) = session.with(|c| {
                             c.borrow_mut()
                                 .as_mut()
-                                .map_or((Changes::NONE, false, false), |st| {
-                                    st.finish_active_drag(None, mods)
-                                })
+                                .map_or((Changes::NONE, false, false), |st| st.finish_active_drag(None, mods))
                         });
                         if ch.any() {
                             apply_changes(ch);
                         }
                         if crop_done {
-                            show_toast(
-                                Some(sharex_icons::image_editor::CROP),
-                                tr(s::MainViewModel_ImageCropped).to_owned(),
-                            );
+                            show_toast(Some(sharex_icons::image_editor::CROP), tr(s::MainViewModel_ImageCropped).to_owned());
                         }
                         if cut_out_done {
-                            show_toast(
-                                Some(sharex_icons::image_editor::CUT_OUT),
-                                tr(s::MainViewModel_ImageCutOut).to_owned(),
-                            );
+                            show_toast(Some(sharex_icons::image_editor::CUT_OUT), tr(s::MainViewModel_ImageCutOut).to_owned());
                         }
                         return;
                     }
@@ -3713,7 +3642,8 @@ pub fn editor_window(
                     if !has_canvas_drag {
                         return;
                     }
-                    let _ = pointer_coalescer.with(|c| c.borrow_mut().flush_now(Instant::now()));
+                    let _ = pointer_coalescer
+                        .with(|c| c.borrow_mut().flush_now(Instant::now()));
                     let mods = to_mods(e.modifiers);
                     let page_pos = (e.page_position.x.0, e.page_position.y.0);
                     let (ch, crop_done, cut_out_done) = session.with(|c| {
@@ -3730,23 +3660,15 @@ pub fn editor_window(
                         repaint_canvas_now();
                     }
                     if crop_done {
-                        show_toast(
-                            Some(sharex_icons::image_editor::CROP),
-                            tr(s::MainViewModel_ImageCropped).to_owned(),
-                        );
+                        show_toast(Some(sharex_icons::image_editor::CROP), tr(s::MainViewModel_ImageCropped).to_owned());
                     }
                     if cut_out_done {
-                        show_toast(
-                            Some(sharex_icons::image_editor::CUT_OUT),
-                            tr(s::MainViewModel_ImageCutOut).to_owned(),
-                        );
+                        show_toast(Some(sharex_icons::image_editor::CUT_OUT), tr(s::MainViewModel_ImageCutOut).to_owned());
                     }
                 })
                 .on_mouse_leave(move |e: &MouseEvent| {
                     let has_canvas_drag = session.with(|c| {
-                        c.borrow()
-                            .as_ref()
-                            .is_some_and(EditorSession::is_dragging_canvas)
+                        c.borrow().as_ref().is_some_and(EditorSession::is_dragging_canvas)
                     });
                     if !has_canvas_drag {
                         let cleared = session.with(|c| {
@@ -3760,29 +3682,22 @@ pub fn editor_window(
                         }
                         return;
                     }
-                    let _ = pointer_coalescer.with(|c| c.borrow_mut().flush_now(Instant::now()));
+                    let _ = pointer_coalescer
+                        .with(|c| c.borrow_mut().flush_now(Instant::now()));
                     let mods = to_mods(e.modifiers);
                     let (ch, crop_done, cut_out_done) = session.with(|c| {
                         c.borrow_mut()
                             .as_mut()
-                            .map_or((Changes::NONE, false, false), |st| {
-                                st.finish_active_drag(None, mods)
-                            })
+                            .map_or((Changes::NONE, false, false), |st| st.finish_active_drag(None, mods))
                     });
                     if ch.any() {
                         apply_changes(ch);
                     }
                     if crop_done {
-                        show_toast(
-                            Some(sharex_icons::image_editor::CROP),
-                            tr(s::MainViewModel_ImageCropped).to_owned(),
-                        );
+                        show_toast(Some(sharex_icons::image_editor::CROP), tr(s::MainViewModel_ImageCropped).to_owned());
                     }
                     if cut_out_done {
-                        show_toast(
-                            Some(sharex_icons::image_editor::CUT_OUT),
-                            tr(s::MainViewModel_ImageCutOut).to_owned(),
-                        );
+                        show_toast(Some(sharex_icons::image_editor::CUT_OUT), tr(s::MainViewModel_ImageCutOut).to_owned());
                     }
                 })
                 .on_key_up(move |e: &KeyEvent| {
@@ -3860,41 +3775,13 @@ pub fn editor_window(
 
                     // Global hotkeys (Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z are bound window-wide via on_key)
                     let ch = match (ctrl, shift, key.as_str()) {
-                        (false, false, "delete") => session.with(|c| {
-                            c.borrow_mut()
-                                .as_mut()
-                                .map_or(Changes::NONE, |st| st.editor.delete_selected())
-                        }),
-                        (false, true, "delete") => session.with(|c| {
-                            c.borrow_mut()
-                                .as_mut()
-                                .map_or(Changes::NONE, |st| st.editor.clear_annotations())
-                        }),
-                        (true, false, "d") => session.with(|c| {
-                            c.borrow_mut()
-                                .as_mut()
-                                .map_or(Changes::NONE, |st| st.editor.duplicate_selected())
-                        }),
-                        (false, false, "home") => session.with(|c| {
-                            c.borrow_mut()
-                                .as_mut()
-                                .map_or(Changes::NONE, |st| st.editor.reorder_selected(true, true))
-                        }),
-                        (false, false, "end") => session.with(|c| {
-                            c.borrow_mut()
-                                .as_mut()
-                                .map_or(Changes::NONE, |st| st.editor.reorder_selected(false, true))
-                        }),
-                        (false, false, "pageup") => session.with(|c| {
-                            c.borrow_mut()
-                                .as_mut()
-                                .map_or(Changes::NONE, |st| st.editor.reorder_selected(true, false))
-                        }),
-                        (false, false, "pagedown") => session.with(|c| {
-                            c.borrow_mut().as_mut().map_or(Changes::NONE, |st| {
-                                st.editor.reorder_selected(false, false)
-                            })
-                        }),
+                        (false, false, "delete") => session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |st| st.editor.delete_selected())),
+                        (false, true, "delete") => session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |st| st.editor.clear_annotations())),
+                        (true, false, "d") => session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |st| st.editor.duplicate_selected())),
+                        (false, false, "home") => session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |st| st.editor.reorder_selected(true, true))),
+                        (false, false, "end") => session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |st| st.editor.reorder_selected(false, true))),
+                        (false, false, "pageup") => session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |st| st.editor.reorder_selected(true, false))),
+                        (false, false, "pagedown") => session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |st| st.editor.reorder_selected(false, false))),
                         (true, false, "c") => {
                             copy_image();
                             Changes::NONE
@@ -3903,11 +3790,7 @@ pub fn editor_window(
                             copy_annotation();
                             Changes::NONE
                         }
-                        (true, false, "x") => session.with(|c| {
-                            c.borrow_mut()
-                                .as_mut()
-                                .map_or(Changes::NONE, |st| st.editor.cut_selected())
-                        }),
+                        (true, false, "x") => session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |st| st.editor.cut_selected())),
                         (true, false, "v") => {
                             paste_from_clipboard();
                             Changes::NONE
@@ -3972,35 +3855,19 @@ pub fn editor_window(
                         }
                         (false, _, "arrowleft") => {
                             let step = if shift { 10.0 } else { 1.0 };
-                            session.with(|c| {
-                                c.borrow_mut().as_mut().map_or(Changes::NONE, |st| {
-                                    st.editor.nudge_selected(-step, 0.0)
-                                })
-                            })
+                            session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |st| st.editor.nudge_selected(-step, 0.0)))
                         }
                         (false, _, "arrowright") => {
                             let step = if shift { 10.0 } else { 1.0 };
-                            session.with(|c| {
-                                c.borrow_mut()
-                                    .as_mut()
-                                    .map_or(Changes::NONE, |st| st.editor.nudge_selected(step, 0.0))
-                            })
+                            session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |st| st.editor.nudge_selected(step, 0.0)))
                         }
                         (false, _, "arrowup") => {
                             let step = if shift { 10.0 } else { 1.0 };
-                            session.with(|c| {
-                                c.borrow_mut().as_mut().map_or(Changes::NONE, |st| {
-                                    st.editor.nudge_selected(0.0, -step)
-                                })
-                            })
+                            session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |st| st.editor.nudge_selected(0.0, -step)))
                         }
                         (false, _, "arrowdown") => {
                             let step = if shift { 10.0 } else { 1.0 };
-                            session.with(|c| {
-                                c.borrow_mut()
-                                    .as_mut()
-                                    .map_or(Changes::NONE, |st| st.editor.nudge_selected(0.0, step))
-                            })
+                            session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |st| st.editor.nudge_selected(0.0, step)))
                         }
                         (false, false, "enter") => {
                             let had_crop = session.with(|c| {
@@ -4009,21 +3876,12 @@ pub fn editor_window(
                                     .is_some_and(|st| st.editor.pending_crop.is_some())
                             });
                             if had_crop {
-                                let ch = session.with(|c| {
-                                    c.borrow_mut()
-                                        .as_mut()
-                                        .map_or(Changes::NONE, |st| st.editor.confirm_crop())
-                                });
-                                show_toast(
-                                    Some(sharex_icons::image_editor::CROP),
-                                    tr(s::MainViewModel_ImageCropped).to_owned(),
-                                );
+                                let ch = session.with(|c| c.borrow_mut().as_mut().map_or(Changes::NONE, |st| st.editor.confirm_crop()));
+                                show_toast(Some(sharex_icons::image_editor::CROP), tr(s::MainViewModel_ImageCropped).to_owned());
                                 ch
                             } else {
                                 let is_task = session.with(|c| {
-                                    c.borrow()
-                                        .as_ref()
-                                        .is_some_and(EditorSession::shows_task_buttons)
+                                    c.borrow().as_ref().is_some_and(EditorSession::shows_task_buttons)
                                 });
                                 if is_task {
                                     continue_task();
@@ -4041,24 +3899,20 @@ pub fn editor_window(
                             } else {
                                 let mut closed_effect_ui = false;
                                 let (handled, ch) = session.with(|c| {
-                                    c.borrow_mut()
-                                        .as_mut()
-                                        .map_or((false, Changes::NONE), |st| {
-                                            if st.canvas_resize.take().is_some() {
-                                                return (true, Changes::SELECTION);
-                                            }
-                                            if st.effect_panel.take().is_some()
-                                                || st.effect_browser_open
-                                            {
-                                                st.effect_browser_open = false;
-                                                closed_effect_ui = true;
-                                                return (true, Changes::SELECTION);
-                                            }
-                                            if st.is_dragging_canvas() {
-                                                return (true, st.cancel_active_drag());
-                                            }
-                                            st.editor.escape()
-                                        })
+                                    c.borrow_mut().as_mut().map_or((false, Changes::NONE), |st| {
+                                        if st.canvas_resize.take().is_some() {
+                                            return (true, Changes::SELECTION);
+                                        }
+                                        if st.effect_panel.take().is_some() || st.effect_browser_open {
+                                            st.effect_browser_open = false;
+                                            closed_effect_ui = true;
+                                            return (true, Changes::SELECTION);
+                                        }
+                                        if st.is_dragging_canvas() {
+                                            return (true, st.cancel_active_drag());
+                                        }
+                                        st.editor.escape()
+                                    })
                                 });
                                 if closed_effect_ui {
                                     refresh();
@@ -4074,7 +3928,8 @@ pub fn editor_window(
                         _ => {
                             // Check configurable toolbar hotkeys
                             let matched = layout_sig.with(|l| {
-                                l.item_for_nsh_key(&e.key, "", &e.modifiers).map(|i| i.kind)
+                                l.item_for_nsh_key(&e.key, "", &e.modifiers)
+                                    .map(|i| i.kind)
                             });
                             if let Some(kind) = matched {
                                 run_toolbar_item(kind);
@@ -4101,9 +3956,7 @@ pub fn editor_window(
                                 .child(
                                     view()
                                         .absolute()
-                                        .top(move || {
-                                            px(TOOLBAR_TOP_MARGIN + shown_toolbar_offset().1)
-                                        })
+                                        .top(move || px(TOOLBAR_TOP_MARGIN + shown_toolbar_offset().1))
                                         .left(move || px(shown_toolbar_offset().0))
                                         .right(move || px(-shown_toolbar_offset().0))
                                         .items_center()
@@ -4112,8 +3965,7 @@ pub fn editor_window(
                                             view()
                                                 .pointer_events(nsh_core::PointerEvents::BoxNone)
                                                 .on_layout(move |b: &Bounds<Points>| {
-                                                    toolbar_size
-                                                        .set((b.size.width.0, b.size.height.0));
+                                                    toolbar_size.set((b.size.width.0, b.size.height.0));
                                                 })
                                                 .child(main_bar),
                                         ),
@@ -4135,7 +3987,11 @@ pub fn editor_window(
                     theme,
                     move || {
                         let _ = editor_ver.get();
-                        session.with(|c| c.borrow().as_ref().and_then(|st| st.editor.pending_crop))
+                        session.with(|c| {
+                            c.borrow()
+                                .as_ref()
+                                .and_then(|st| st.editor.pending_crop)
+                        })
                     },
                     move || {
                         let ch = session.with(|c| {
@@ -4177,8 +4033,7 @@ pub fn editor_window(
                                 && matches!(a.kind, Kind::Text { .. })
                                 && let Some(ts) = a.text_style()
                             {
-                                let size =
-                                    sharex_render::text_natural_size(txt, ts, a.stroke_width);
+                                let size = sharex_render::text_natural_size(txt, ts, a.stroke_width);
                                 st.editor.size_editing_text(size);
                             }
                             ch
@@ -4242,9 +4097,7 @@ pub fn editor_window(
                                 session.with(|c| {
                                     c.borrow()
                                         .as_ref()
-                                        .map_or_else(EditorOptions::default, |st| {
-                                            st.editor.options.clone()
-                                        })
+                                        .map_or_else(EditorOptions::default, |st| st.editor.options.clone())
                                 })
                             },
                             move |f| {
@@ -4363,23 +4216,21 @@ pub fn editor_window(
                                 refresh();
                             }
                             None => start_screen_state.update(|ss| {
-                                ss.status =
-                                    Some(tr(s::EditorView_ClipboardDoesNotContainImage).to_owned());
+                                ss.status = Some(
+                                    tr(s::EditorView_ClipboardDoesNotContainImage).to_owned(),
+                                );
                             }),
                         }
                     },
                     move |url| {
                         if !is_web_url(&url) {
                             start_screen_state.update(|ss| {
-                                ss.status =
-                                    Some(tr(s::StartScreenDialogView_InvalidURL).to_owned());
+                                ss.status = Some(tr(s::StartScreenDialogView_InvalidURL).to_owned());
                             });
                             return;
                         }
                         let fetch = session.with(|c| {
-                            c.borrow()
-                                .as_ref()
-                                .and_then(|st| st.config.fetch_url.clone())
+                            c.borrow().as_ref().and_then(|st| st.config.fetch_url.clone())
                         });
                         let Some(fetch) = fetch else {
                             start_screen_state.update(|ss| {
@@ -4481,12 +4332,8 @@ mod tests {
 
     #[component]
     fn EmptyEditorHost() -> impl IntoElement {
-        let config = EditorConfig {
-            show_start_screen: true,
-            ..EditorConfig::default()
-        };
-        let mut editor =
-            EditorSession::with_options(blank_image(), None, EditorOptions::default(), config);
+        let config = EditorConfig { show_start_screen: true, ..EditorConfig::default() };
+        let mut editor = EditorSession::with_options(blank_image(), None, EditorOptions::default(), config);
         let initial = editor.render_src();
         editor_window(
             ShareXTheme::new(true),
@@ -4506,29 +4353,16 @@ mod tests {
         config.viewport = size(px(1280.0), px(800.0));
         let mut app = nsh_testing::Headless::start(config).unwrap();
         app.settle();
-        app.press_at(
-            "id:image-editor-start-screen-close",
-            point(px(14.0), px(14.0)),
-        )
-        .unwrap();
+        app.press_at("id:image-editor-start-screen-close", point(px(14.0), px(14.0))).unwrap();
         app.settle();
         let empty = "id:image-editor-empty-canvas";
-        let placeholder = app
-            .screen()
-            .layout(empty)
-            .unwrap()
-            .expect("empty canvas frame");
+        let placeholder = app.screen().layout(empty).unwrap().expect("empty canvas frame");
         assert!(!placeholder.clipped && placeholder.bounds.size.height.0 > 0.0);
         assert!(app.screen().layout("id:editor-canvas").unwrap().is_none());
 
         let path = std::env::temp_dir().join(format!("sharex-editor-{}.png", uuid::Uuid::new_v4()));
-        RgbaImage::from_pixel(64, 48, Rgba([40, 80, 120, 255]))
-            .save(&path)
-            .unwrap();
-        let dropped = app.drop_files(
-            "id:image-editor-workspace",
-            vec![format!("file://{}", path.display())],
-        );
+        RgbaImage::from_pixel(64, 48, Rgba([40, 80, 120, 255])).save(&path).unwrap();
+        let dropped = app.drop_files("id:image-editor-workspace", vec![format!("file://{}", path.display())]);
         std::fs::remove_file(path).unwrap();
         dropped.unwrap();
         app.settle();
@@ -4596,10 +4430,8 @@ mod tests {
         // Intermediate drag moves must keep live vector preview active and trigger 0 active CPU
         // renders or ImageSrc::rgba uploads (fixes SCIP001 §3 invisible-until-mouseup bug).
         for step in 1..=20 {
-            s.editor.drag(
-                AnnotPoint::new(100.0 + step as f32 * 5.0, 70.0 + step as f32 * 2.0),
-                mods,
-            );
+            s.editor
+                .drag(AnnotPoint::new(100.0 + step as f32 * 5.0, 70.0 + step as f32 * 2.0), mods);
             assert!(
                 s.live_vector_annotation().is_some(),
                 "Freehand must live-preview synchronously before mouse-up"
@@ -4626,10 +4458,7 @@ mod tests {
         s.zoom = s.camera.zoom;
 
         let (_, _, vw, vh) = s.camera.visible_image_rect_pts();
-        assert!(
-            vw <= 1280.0 && vh <= 720.0,
-            "hitbox must clamp to viewport: ({vw}, {vh})"
-        );
+        assert!(vw <= 1280.0 && vh <= 720.0, "hitbox must clamp to viewport: ({vw}, {vh})");
 
         let target = s.layer_target();
         assert_eq!((target.width, target.height), (1920, 1080));
@@ -4653,8 +4482,7 @@ mod tests {
         let fg_flat = s.flatten();
         assert_eq!(bg_flat, fg_flat);
 
-        let path =
-            std::env::temp_dir().join(format!("sharex-scip001-{}.png", uuid::Uuid::new_v4()));
+        let path = std::env::temp_dir().join(format!("sharex-scip001-{}.png", uuid::Uuid::new_v4()));
         sharex_imaging::save_image_fast(&bg_flat, &path).unwrap();
         let loaded = sharex_imaging::load_image(&path).unwrap();
         let _ = std::fs::remove_file(&path);
@@ -4677,10 +4505,7 @@ mod tests {
         assert!(gens.base_gen >= 1);
         assert!(gens.camera_gen >= 1);
         assert!(gens.effects_gen >= 1);
-        let pkt = s
-            .gpu
-            .snapshot_if_changed(&gpu_state::ViewportGenerations::default())
-            .unwrap();
+        let pkt = s.gpu.snapshot_if_changed(&gpu_state::ViewportGenerations::default()).unwrap();
         assert!(pkt.base.is_some());
         assert_eq!(pkt.active_effects.len(), 1);
         assert!(matches!(pkt.active_effects[0], GpuEffectOp::Blur { .. }));
@@ -4729,29 +4554,18 @@ mod tests {
         let mut s_big = EditorSession::new(big);
         s_big.sync_camera_viewport((1120.0, 740.0), 1.0);
         assert!(s_big.apply_pending_zoom_to_fit());
-        assert!(
-            s_big.camera.zoom < 1.0,
-            "expected 4K capture to shrink below 1.0, got {}",
-            s_big.camera.zoom
-        );
-        assert!(
-            !s_big.apply_pending_zoom_to_fit(),
-            "auto-fit runs once per open/load"
-        );
+        assert!(s_big.camera.zoom < 1.0, "expected 4K capture to shrink below 1.0, got {}", s_big.camera.zoom);
+        assert!(!s_big.apply_pending_zoom_to_fit(), "auto-fit runs once per open/load");
 
         // Manual zoom_to_fit with fit_insets must match open auto-fit identically.
-        let mut s_manual =
-            EditorSession::new(RgbaImage::from_pixel(3840, 2160, Rgba([20, 30, 40, 255])));
+        let mut s_manual = EditorSession::new(RgbaImage::from_pixel(3840, 2160, Rgba([20, 30, 40, 255])));
         s_manual.sync_camera_viewport((1120.0, 740.0), 1.0);
         let (ix, iy) = fit_insets(s_manual.camera.viewport_pts);
         s_manual.camera.zoom_to_fit_with_insets(1.0, ix, iy);
         assert!((s_big.camera.zoom - s_manual.camera.zoom).abs() < 1e-6);
         assert_eq!(fit_insets((1120.0, 740.0)), (camera::FIT_MARGIN, 248.0));
         assert_eq!(fit_insets((800.0, 400.0)), (camera::FIT_MARGIN, 184.0));
-        assert_eq!(
-            fit_insets((400.0, 300.0)),
-            (camera::FIT_MARGIN, camera::FIT_MARGIN)
-        );
+        assert_eq!(fit_insets((400.0, 300.0)), (camera::FIT_MARGIN, camera::FIT_MARGIN));
 
         let small = RgbaImage::from_pixel(400, 300, Rgba([20, 30, 40, 255]));
         let mut s_small = EditorSession::new(small);
@@ -4820,8 +4634,7 @@ mod tests {
 
     #[test]
     fn open_auto_fit_waits_for_measured_viewport_layout() {
-        let mut config =
-            nsh_engine::EngineConfig::new(nsh_engine::Root::of::<OversizedEditorHost>());
+        let mut config = nsh_engine::EngineConfig::new(nsh_engine::Root::of::<OversizedEditorHost>());
         config.environment.os = nsh_core::platform::Os::Linux;
         config.viewport = size(px(1920.0), px(1080.0));
         let mut app = nsh_testing::Headless::start(config).unwrap();

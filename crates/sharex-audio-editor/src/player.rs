@@ -3,11 +3,11 @@
 
 use crate::engine::{Engine, Levels};
 use crate::library::Library;
-use crate::measure::{Measures, questions};
+use crate::measure::{questions, Measures};
 use crate::model::Project;
-use sharex_media::AudioOutput;
 use sharex_media::clock::Clock;
 use sharex_media::time::Time;
+use sharex_media::AudioOutput;
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -43,20 +43,12 @@ struct State {
 impl State {
     /// The written sample that is heard now.
     fn heard(&self) -> i64 {
-        self.clock.map_or(0, |c| {
-            self.project.sample_at(c.now()).clamp(0, self.written)
-        })
+        self.clock.map_or(0, |c| self.project.sample_at(c.now()).clamp(0, self.written))
     }
 
     fn now(&self) -> Time {
         let heard = self.heard();
-        match self
-            .runs
-            .iter()
-            .rev()
-            .find(|r| r.0 <= heard)
-            .filter(|_| self.playing && self.clock.is_some())
-        {
+        match self.runs.iter().rev().find(|r| r.0 <= heard).filter(|_| self.playing && self.clock.is_some()) {
             Some((from, sample)) => self.project.time_of(sample + heard - from),
             None => self.position,
         }
@@ -64,8 +56,7 @@ impl State {
 
     /// What is played: the range, or everything.
     fn part(&self) -> (Time, Time) {
-        self.range
-            .unwrap_or((Time::ZERO, self.project.heard_duration()))
+        self.range.unwrap_or((Time::ZERO, self.project.heard_duration()))
     }
 
     fn stop(&mut self) {
@@ -103,34 +94,16 @@ pub struct Player {
 
 impl Player {
     /// `notify` runs on the player's thread when playback stops by itself or a file turns out not to be readable.
-    pub fn new(
-        project: Arc<Project>,
-        library: Arc<Library>,
-        notify: impl Fn() + Send + Sync + 'static,
-    ) -> Self {
-        Self::with_output(
-            project,
-            library,
-            |rate| AudioOutput::open(rate, 2, BUFFER),
-            notify,
-        )
+    pub fn new(project: Arc<Project>, library: Arc<Library>, notify: impl Fn() + Send + Sync + 'static) -> Self {
+        Self::with_output(project, library, |rate| AudioOutput::open(rate, 2, BUFFER), notify)
     }
 
     /// One that nobody hears, for tests: it plays as fast as one that is heard.
-    pub fn silent(
-        project: Arc<Project>,
-        library: Arc<Library>,
-        notify: impl Fn() + Send + Sync + 'static,
-    ) -> Self {
+    pub fn silent(project: Arc<Project>, library: Arc<Library>, notify: impl Fn() + Send + Sync + 'static) -> Self {
         Self::with_output(project, library, |_| None, notify)
     }
 
-    fn with_output(
-        project: Arc<Project>,
-        library: Arc<Library>,
-        open: fn(u32) -> Option<AudioOutput>,
-        notify: impl Fn() + Send + Sync + 'static,
-    ) -> Self {
+    fn with_output(project: Arc<Project>, library: Arc<Library>, open: fn(u32) -> Option<AudioOutput>, notify: impl Fn() + Send + Sync + 'static) -> Self {
         let measures = Arc::new(Measures::default());
         measures.want(questions(&project).into_iter().map(|(_, q)| Arc::new(q)));
         let state = State {
@@ -148,19 +121,11 @@ impl Player {
             broken: HashMap::new(),
             quit: false,
         };
-        let shared = Arc::new(Shared {
-            state: Mutex::new(state),
-            changed: Condvar::new(),
-            notify: Box::new(notify),
-        });
+        let shared = Arc::new(Shared { state: Mutex::new(state), changed: Condvar::new(), notify: Box::new(notify) });
         let told = shared.clone();
         measures.work(library.clone(), move || (told.notify)());
         let (thread, known) = (shared.clone(), measures.clone());
-        if let Err(e) = std::thread::Builder::new()
-            .name("audio-editor-player".into())
-            .stack_size(8 << 20)
-            .spawn(move || run(&thread, library, known, open))
-        {
+        if let Err(e) = std::thread::Builder::new().name("audio-editor-player".into()).stack_size(8 << 20).spawn(move || run(&thread, library, known, open)) {
             log::error!("the Audio editor's player could not start: {e}");
         }
         Self { shared, measures }
@@ -174,8 +139,7 @@ impl Player {
 
     /// Goes on with the project as it is now. What was changed is heard as soon as what is mixed already has been.
     pub fn set_project(&self, project: Arc<Project>) {
-        self.measures
-            .want(questions(&project).into_iter().map(|(_, q)| Arc::new(q)));
+        self.measures.want(questions(&project).into_iter().map(|(_, q)| Arc::new(q)));
         self.change(|s| {
             let now = s.now();
             // The output is open for one rate.
@@ -237,11 +201,7 @@ impl Player {
     }
 
     pub fn toggle(&self) {
-        if self.is_playing() {
-            self.pause()
-        } else {
-            self.play()
-        }
+        if self.is_playing() { self.pause() } else { self.play() }
     }
 
     /// Moves the playhead; playback goes on from there.
@@ -278,12 +238,7 @@ impl Player {
     pub fn levels(&self) -> Option<Levels> {
         let s = self.shared.lock();
         let heard = s.heard();
-        s.levels
-            .iter()
-            .rev()
-            .find(|l| l.0 <= heard)
-            .filter(|_| s.playing)
-            .map(|l| l.1.clone())
+        s.levels.iter().rev().find(|l| l.0 <= heard).filter(|_| s.playing).map(|l| l.1.clone())
     }
 
     /// The files heard that can't be read, with the reasons.
@@ -308,20 +263,12 @@ impl Drop for Player {
     }
 }
 
-fn run(
-    shared: &Shared,
-    library: Arc<Library>,
-    measures: Arc<Measures>,
-    open: fn(u32) -> Option<AudioOutput>,
-) {
+fn run(shared: &Shared, library: Arc<Library>, measures: Arc<Measures>, open: fn(u32) -> Option<AudioOutput>) {
     let mut engine = Engine::new(library, measures, false);
     let mut state = shared.lock();
     loop {
         while !state.quit && !state.playing {
-            state = shared
-                .changed
-                .wait(state)
-                .unwrap_or_else(PoisonError::into_inner);
+            state = shared.changed.wait(state).unwrap_or_else(PoisonError::into_inner);
         }
         if state.quit {
             return;
@@ -334,13 +281,7 @@ fn run(
 }
 
 /// Plays until something else is asked for, or the end.
-fn play(
-    shared: &Shared,
-    engine: &mut Engine,
-    epoch: u64,
-    rate: u32,
-    open: fn(u32) -> Option<AudioOutput>,
-) {
+fn play(shared: &Shared, engine: &mut Engine, epoch: u64, rate: u32, open: fn(u32) -> Option<AudioOutput>) {
     let mut output = open(rate);
     let mut block = [0.0; BLOCK * 2];
     let mut next = None;
@@ -351,10 +292,7 @@ fn play(
         }
         let project = state.project.clone();
         let (from, to) = state.part();
-        let (first, last) = (
-            project.sample_at(from),
-            project.sample_at(to.min(project.heard_duration())),
-        );
+        let (first, last) = (project.sample_at(from), project.sample_at(to.min(project.heard_duration())));
         let mut at = match next {
             Some(at) => at,
             None => {
@@ -371,21 +309,12 @@ fn play(
             } else {
                 // All of it is on its way. It ends when it was heard.
                 if state.heard() >= state.written {
-                    state.position = if state.range.is_some() {
-                        from
-                    } else {
-                        project.duration()
-                    };
+                    state.position = if state.range.is_some() { from } else { project.duration() };
                     state.stop();
                     drop(state);
                     return (shared.notify)();
                 }
-                drop(
-                    shared
-                        .changed
-                        .wait_timeout(state, Duration::from_millis(5))
-                        .unwrap_or_else(PoisonError::into_inner),
-                );
+                drop(shared.changed.wait_timeout(state, Duration::from_millis(5)).unwrap_or_else(PoisonError::into_inner));
                 continue;
             }
         }
@@ -395,12 +324,7 @@ fn play(
             let clock = *state.clock.get_or_insert_with(|| Clock::start(Time::ZERO));
             if project.time_of(state.written) > clock.now() + Time::from_seconds(BUFFER) {
                 next = Some(at);
-                drop(
-                    shared
-                        .changed
-                        .wait_timeout(state, Duration::from_millis(5))
-                        .unwrap_or_else(PoisonError::into_inner),
-                );
+                drop(shared.changed.wait_timeout(state, Duration::from_millis(5)).unwrap_or_else(PoisonError::into_inner));
                 continue;
             }
         }
@@ -410,8 +334,7 @@ fn play(
         let part = &mut block[..frames * 2];
         // It only fails where it has to be exact.
         let _ = engine.render(&project, at, part);
-        part.iter_mut()
-            .for_each(|s| *s = (*s * volume).clamp(-1.0, 1.0));
+        part.iter_mut().for_each(|s| *s = (*s * volume).clamp(-1.0, 1.0));
         next = Some(at + frames as i64);
         let latency = output.as_mut().map(|o| o.write(part).then(|| o.latency()));
         if latency == Some(None) {
@@ -438,14 +361,9 @@ fn play(
         while state.runs.get(1).is_some_and(|r| r.0 <= heard) {
             state.runs.pop_front();
         }
-        let new = engine
-            .broken()
-            .iter()
-            .any(|(path, _)| !state.broken.contains_key(path));
+        let new = engine.broken().iter().any(|(path, _)| !state.broken.contains_key(path));
         if new {
-            state
-                .broken
-                .extend(engine.broken().iter().map(|(p, e)| (p.clone(), e.clone())));
+            state.broken.extend(engine.broken().iter().map(|(p, e)| (p.clone(), e.clone())));
             drop(state);
             (shared.notify)();
         }

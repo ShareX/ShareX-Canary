@@ -12,9 +12,7 @@ pub struct Wildcard {
 
 impl Wildcard {
     pub fn new(pattern: &str) -> Self {
-        Self {
-            pattern: pattern.to_lowercase().chars().collect(),
-        }
+        Self { pattern: pattern.to_lowercase().chars().collect() }
     }
 
     /// Runs for every item on each search keystroke, so it lowercases the text a character at a time and reuses two
@@ -68,10 +66,7 @@ pub struct HistoryFilter {
 
 impl HistoryFilter {
     pub fn new() -> Self {
-        Self {
-            search_in_tags: true,
-            ..Default::default()
-        }
+        Self { search_in_tags: true, ..Default::default() }
     }
 
     /// The indexes of the items that pass the filter (`ApplyFilter`).
@@ -91,10 +86,7 @@ impl HistoryFilter {
             if self.filter_favorites && !item.favorite() {
                 return false;
             }
-            if self.filter_type
-                && !self.kind.is_empty()
-                && !item.kind.eq_ignore_ascii_case(&self.kind)
-            {
+            if self.filter_type && !self.kind.is_empty() && !item.kind.eq_ignore_ascii_case(&self.kind) {
                 return false;
             }
             if self.filter_host && !host.is_empty() && !contains(&item.host, &host) {
@@ -102,12 +94,7 @@ impl HistoryFilter {
             }
             if let Some(w) = &name {
                 let in_name = w.is_match(&item.file_name);
-                let in_tags = self.search_in_tags
-                    && item
-                        .tags
-                        .values()
-                        .flatten()
-                        .any(|v| !v.is_empty() && w.is_match(v));
+                let in_tags = self.search_in_tags && item.tags.values().flatten().any(|v| !v.is_empty() && w.is_match(v));
                 if !in_name && !in_tags {
                     return false;
                 }
@@ -116,23 +103,14 @@ impl HistoryFilter {
                 return false;
             }
             if self.filter_date {
-                let Some(date) = item.date_time.map(|d| d.naive_local().date()) else {
-                    return false;
-                };
-                if self.from_date.is_some_and(|f| date < f)
-                    || self.to_date.is_some_and(|t| date > t)
-                {
+                let Some(date) = item.date_time.map(|d| d.naive_local().date()) else { return false };
+                if self.from_date.is_some_and(|f| date < f) || self.to_date.is_some_and(|t| date > t) {
                     return false;
                 }
             }
             true
         };
-        items
-            .iter()
-            .enumerate()
-            .filter(|(_, item)| matches(item))
-            .map(|(i, _)| i)
-            .collect()
+        items.iter().enumerate().filter(|(_, item)| matches(item)).map(|(i, _)| i).collect()
     }
 }
 
@@ -170,22 +148,10 @@ mod tests {
     #[test]
     fn filters() {
         let mut items = vec![
-            HistoryItem {
-                file_name: "a.png".into(),
-                kind: "Image".into(),
-                host: "Imgur".into(),
-                url: "https://i.example/a.png".into(),
-                ..Default::default()
-            },
-            HistoryItem {
-                file_name: "b.txt".into(),
-                kind: "Text".into(),
-                ..Default::default()
-            },
+            HistoryItem { file_name: "a.png".into(), kind: "Image".into(), host: "Imgur".into(), url: "https://i.example/a.png".into(), ..Default::default() },
+            HistoryItem { file_name: "b.txt".into(), kind: "Text".into(), ..Default::default() },
         ];
-        items[1]
-            .tags
-            .insert("WindowTitle".into(), Some("Notepad".into()));
+        items[1].tags.insert("WindowTitle".into(), Some("Notepad".into()));
         let mut f = HistoryFilter::new();
         f.filename = "note".into();
         assert_eq!(f.apply(&items), vec![1]);

@@ -90,11 +90,12 @@ pub fn get_screenshots_folder(
     if task.override_screenshots_folder && !task.screenshots_folder.is_empty() {
         return absolute_path(&p.parse(&task.screenshots_folder));
     }
-    let pattern = if window_pattern_usable(&config.save_image_sub_folder_pattern_window, &p) {
-        &config.save_image_sub_folder_pattern_window
-    } else {
-        &config.save_image_sub_folder_pattern
-    };
+    let pattern =
+        if window_pattern_usable(&config.save_image_sub_folder_pattern_window, &p) {
+            &config.save_image_sub_folder_pattern_window
+        } else {
+            &config.save_image_sub_folder_pattern
+        };
     let sub = p.parse(pattern);
     let folder = paths.screenshots_parent_folder(config).join(sub);
     absolute_path(&folder.to_string_lossy())
@@ -179,16 +180,10 @@ mod tests {
         );
         // A sign is part of the name, and a count at the limit does not overflow.
         std::fs::write(dir.join("shot (-3).png"), b"x").unwrap();
-        assert_eq!(
-            unique_file_path(&dir.join("shot (-3).png")),
-            dir.join("shot (-3) (2).png")
-        );
+        assert_eq!(unique_file_path(&dir.join("shot (-3).png")), dir.join("shot (-3) (2).png"));
         let max = format!("shot ({}).png", u64::MAX);
         std::fs::write(dir.join(&max), b"x").unwrap();
-        assert_eq!(
-            unique_file_path(&dir.join(&max)),
-            dir.join(format!("shot ({}) (2).png", u64::MAX))
-        );
+        assert_eq!(unique_file_path(&dir.join(&max)), dir.join(format!("shot ({}) (2).png", u64::MAX)));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -235,10 +230,7 @@ mod tests {
         let mut config = ApplicationConfig::default();
         let task = TaskSettings::default();
         // Title known, process unknown (a platform that can't name it): the normal pattern, no literal tokens.
-        let meta = TaskMetadata {
-            window_title: Some("Title".into()),
-            ..Default::default()
-        };
+        let meta = TaskMetadata { window_title: Some("Title".into()), ..Default::default() };
         let name = get_file_name(&mut config, &task, Some("png"), &meta);
         assert!(!name.contains('%'), "{name}");
         assert_eq!(name.len(), 28, "{name}");
@@ -248,18 +240,10 @@ mod tests {
         let name = get_file_name(&mut config, &task, Some("png"), &TaskMetadata::default());
         assert!(!name.contains('%'), "{name}");
         // An empty process name counts as unknown.
-        let meta = TaskMetadata {
-            window_title: Some("Title".into()),
-            process_name: Some(String::new()),
-            ..Default::default()
-        };
+        let meta = TaskMetadata { window_title: Some("Title".into()), process_name: Some(String::new()), ..Default::default() };
         assert!(!get_file_name(&mut config, &task, None, &meta).contains('%'));
         // Both known: timestamp prefix, named after the app, then the random part.
-        let meta = TaskMetadata {
-            window_title: Some("Mozilla".into()),
-            process_name: Some("firefox".into()),
-            ..Default::default()
-        };
+        let meta = TaskMetadata { window_title: Some("Mozilla".into()), process_name: Some("firefox".into()), ..Default::default() };
         let name = get_file_name(&mut config, &task, Some("png"), &meta);
         assert!(
             &name[8..9] == "T"
@@ -274,47 +258,23 @@ mod tests {
     fn window_title_pattern_without_a_title_is_not_used() {
         let mut config = ApplicationConfig::default();
         let mut task = TaskSettings::default();
-        task.upload_settings
-            .as_mut()
-            .unwrap()
-            .name_format_pattern_active_window = "%t_%pn".into();
-        let meta = TaskMetadata {
-            process_name: Some("firefox".into()),
-            ..Default::default()
-        };
+        task.upload_settings.as_mut().unwrap().name_format_pattern_active_window = "%t_%pn".into();
+        let meta = TaskMetadata { process_name: Some("firefox".into()), ..Default::default() };
         assert!(!get_file_name(&mut config, &task, None, &meta).contains('%'));
-        let meta = TaskMetadata {
-            window_title: Some("Page".into()),
-            process_name: Some("firefox".into()),
-            ..Default::default()
-        };
-        assert_eq!(
-            get_file_name(&mut config, &task, None, &meta),
-            "Page_firefox"
-        );
+        let meta = TaskMetadata { window_title: Some("Page".into()), process_name: Some("firefox".into()), ..Default::default() };
+        assert_eq!(get_file_name(&mut config, &task, None, &meta), "Page_firefox");
     }
 
     #[test]
     fn window_sub_folder_falls_back_without_a_process_name() {
-        let paths = AppPaths {
-            personal_folder: std::env::temp_dir().join("sharex-pn-test"),
-            portable: false,
-            sandbox: false,
-        };
+        let paths = AppPaths { personal_folder: std::env::temp_dir().join("sharex-pn-test"), portable: false, sandbox: false };
         let mut config = ApplicationConfig::default();
         config.save_image_sub_folder_pattern_window = "%pn".into();
         let task = TaskSettings::default();
-        let meta = TaskMetadata {
-            window_title: Some("Page".into()),
-            ..Default::default()
-        };
+        let meta = TaskMetadata { window_title: Some("Page".into()), ..Default::default() };
         let folder = get_screenshots_folder(&paths, &config, &task, &meta);
         assert!(!folder.to_string_lossy().contains('%'), "{folder:?}");
-        let meta = TaskMetadata {
-            window_title: Some("Page".into()),
-            process_name: Some("firefox".into()),
-            ..Default::default()
-        };
+        let meta = TaskMetadata { window_title: Some("Page".into()), process_name: Some("firefox".into()), ..Default::default() };
         assert!(get_screenshots_folder(&paths, &config, &task, &meta).ends_with("firefox"));
     }
 }

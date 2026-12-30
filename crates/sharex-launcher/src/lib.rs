@@ -20,7 +20,7 @@ pub mod sys;
 
 use sharex_updater::error::Result;
 use sharex_updater::error::UpdaterError;
-use sharex_updater::slots::{Slot, SlotState, SlotStore, digest_of_file};
+use sharex_updater::slots::{digest_of_file, Slot, SlotState, SlotStore};
 use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 
@@ -118,9 +118,7 @@ pub fn launch(root: &Path, launcher: &Path, arguments: &[String]) -> Result<Laun
         Ok(opened) => opened,
         // A portable ShareX runs wherever it was unzipped, also where slots may not be kept (a USB stick, a folder
         // every user may write, Program Files). It starts there as it did before the launcher, without updates.
-        Err(error) if portable => {
-            return launch_without_slots(&store, launcher, root, arguments, &error);
-        }
+        Err(error) if portable => return launch_without_slots(&store, launcher, root, arguments, &error),
         Err(error) => return Err(error),
     };
     if lock.is_none() {
@@ -141,12 +139,7 @@ pub fn launch(root: &Path, launcher: &Path, arguments: &[String]) -> Result<Laun
     // The payload that waits is tried. When it has failed twice, it goes on the skiplist and the old slot runs.
     let plan = store.begin_boot(&mut state)?;
     let (slot, version, expected, exe_rel_path) = match plan {
-        Some(plan) => (
-            plan.slot,
-            plan.version,
-            Some(plan.exe_sha256),
-            plan.exe_rel_path,
-        ),
+        Some(plan) => (plan.slot, plan.version, Some(plan.exe_sha256), plan.exe_rel_path),
         None => (
             state.active,
             state.active_version.clone(),
@@ -233,9 +226,7 @@ fn adopt_shipped_app(store: &SlotStore, state: &mut SlotState) -> Result<()> {
     let name = sharex_updater::sys::slot_executable_name();
     let relative = Path::new(SHIPPED_APP).join(name);
     let program = store.root().join(&relative);
-    if !sharex_updater::sys::symlink_metadata_or_none(&program)?
-        .is_some_and(|metadata| metadata.is_file())
-    {
+    if !sharex_updater::sys::symlink_metadata_or_none(&program)?.is_some_and(|metadata| metadata.is_file()) {
         return Ok(());
     }
     sharex_updater::sys::assert_no_symlink_under(store.root(), &relative)?;
@@ -301,18 +292,14 @@ fn program_without_slots(store: &SlotStore) -> Result<(Slot, PathBuf)> {
         // A link or a junction on the way would run a program from somewhere else.
         sharex_updater::sys::assert_no_symlink_under(root, &relative)?;
         if !metadata.is_file() {
-            return Err(UpdaterError::State(format!(
-                "{} is not a file",
-                shipped.display()
-            )));
+            return Err(UpdaterError::State(format!("{} is not a file", shipped.display())));
         }
         return Ok((Slot::A, shipped));
     }
     // Reading the state checks the folder first, so a state anybody may have written is refused.
     let state = store.load()?;
     let digest = state.active_sha256.ok_or_else(|| nothing_to_check(root))?;
-    let program =
-        store.verify_executable_at(state.active, state.active_exe_rel_path.as_deref(), &digest)?;
+    let program = store.verify_executable_at(state.active, state.active_exe_rel_path.as_deref(), &digest)?;
     Ok((state.active, program))
 }
 
@@ -327,9 +314,7 @@ fn nothing_to_check(root: &Path) -> UpdaterError {
 /// The folder ShareX is started in: the one of its program. On Windows it is the caller's, as it is without the
 /// launcher, so that a file named relative to it (`sharex photo.png` in a terminal) is found.
 fn working_folder(executable: &Path, fallback: &Path) -> PathBuf {
-    if cfg!(windows)
-        && let Ok(folder) = std::env::current_dir()
-    {
+    if cfg!(windows) && let Ok(folder) = std::env::current_dir() {
         return folder;
     }
     executable.parent().unwrap_or(fallback).to_path_buf()
@@ -340,23 +325,15 @@ fn working_folder(executable: &Path, fallback: &Path) -> PathBuf {
 /// A restarting ShareX (`-restart-after <pid>`) is started while the old one is still there, so it waits for the lock
 /// and is then the first launcher, which is what starts a staged version.
 fn running_lock(root: &Path, arguments: &[String]) -> Result<Option<File>> {
-    let failed =
-        |error: std::io::Error| UpdaterError::Io(format!("locking {}: {error}", root.display()));
+    let failed = |error: std::io::Error| UpdaterError::Io(format!("locking {}: {error}", root.display()));
     let open = |name: &str| {
-        File::options()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(root.join(name))
-            .map_err(failed)
+        File::options().create(true).truncate(false).write(true).open(root.join(name)).map_err(failed)
     };
     let file = open(RUNNING_LOCK)?;
     let restart = open(RESTART_LOCK)?;
-    let restarting = arguments.iter().any(|argument| {
-        argument
-            .trim_start_matches(['-', '/'])
-            .eq_ignore_ascii_case("restart-after")
-    });
+    let restarting = arguments
+        .iter()
+        .any(|argument| argument.trim_start_matches(['-', '/']).eq_ignore_ascii_case("restart-after"));
     if restarting {
         restart.lock().map_err(failed)?;
         file.lock().map_err(failed)?;
@@ -388,16 +365,10 @@ fn launch_beside(
         .find(|slot| slot.directory() == running.trim())
         .unwrap_or(state.active);
     let (version, expected, exe_rel_path) = match &state.pending {
-        Some(pending) if pending.slot == slot => (
-            pending.version.clone(),
-            Some(pending.exe_sha256),
-            pending.exe_rel_path.clone(),
-        ),
-        _ => (
-            state.active_version.clone(),
-            state.active_sha256,
-            state.active_exe_rel_path.clone(),
-        ),
+        Some(pending) if pending.slot == slot => {
+            (pending.version.clone(), Some(pending.exe_sha256), pending.exe_rel_path.clone())
+        }
+        _ => (state.active_version.clone(), state.active_sha256, state.active_exe_rel_path.clone()),
     };
     // A first start has no digest yet; the first launcher records it.
     let executable = match expected {
@@ -427,18 +398,11 @@ fn launch_beside(
 /// is told to stage no update; every value is set either way, so none is inherited from the start before.
 fn child_environment(launcher: &Path, root: &Path, slot: Option<Slot>) -> Vec<(String, String)> {
     let (slot_root, active_slot, no_updates) = match slot {
-        Some(slot) => (
-            root.to_string_lossy().into_owned(),
-            slot.directory().to_string(),
-            String::new(),
-        ),
+        Some(slot) => (root.to_string_lossy().into_owned(), slot.directory().to_string(), String::new()),
         None => (String::new(), String::new(), "1".to_string()),
     };
     let mut environment = vec![
-        (
-            LAUNCHER_PATH_ENV.to_string(),
-            launcher.to_string_lossy().into_owned(),
-        ),
+        (LAUNCHER_PATH_ENV.to_string(), launcher.to_string_lossy().into_owned()),
         (SLOT_ROOT_ENV.to_string(), slot_root),
         (ACTIVE_SLOT_ENV.to_string(), active_slot),
         (sharex_updater::sys::NO_UPDATES_ENV.to_string(), no_updates),
@@ -462,12 +426,7 @@ fn path_without_the_slots(root: &Path, path: &std::ffi::OsStr) -> Option<String>
     if kept.len() == entries.len() {
         return None;
     }
-    Some(
-        std::env::join_paths(kept)
-            .ok()?
-            .to_string_lossy()
-            .into_owned(),
-    )
+    Some(std::env::join_paths(kept).ok()?.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]
@@ -476,20 +435,17 @@ mod tests {
 
     /// A folder of its own for a test, without links in its path.
     fn folder(name: &str) -> PathBuf {
-        let base =
-            std::fs::canonicalize(std::env::temp_dir()).unwrap_or_else(|_| std::env::temp_dir());
+        let base = std::fs::canonicalize(std::env::temp_dir()).unwrap_or_else(|_| std::env::temp_dir());
         let path = base.join(format!("sharex-launcher-lib-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
-        sharex_updater::sys::create_dir_all_with_mode(&path, sharex_updater::sys::PRIVATE_DIR)
-            .expect("the folder is made");
+        sharex_updater::sys::create_dir_all_with_mode(&path, sharex_updater::sys::PRIVATE_DIR).expect("the folder is made");
         path
     }
 
     fn unzip_app(root: &Path, bytes: &[u8]) {
         let app = root.join(SHIPPED_APP);
         std::fs::create_dir_all(&app).expect("the app folder is made");
-        std::fs::write(app.join(sharex_updater::sys::slot_executable_name()), bytes)
-            .expect("the program is written");
+        std::fs::write(app.join(sharex_updater::sys::slot_executable_name()), bytes).expect("the program is written");
     }
 
     #[test]
@@ -508,31 +464,19 @@ mod tests {
         assert_eq!(state.active, Slot::B);
         assert_eq!(state.active_exe_rel_path, Some(format!("app/{exe}")));
         assert!(!root.join(SHIPPED_APP).exists());
-        assert_eq!(
-            std::fs::read(store.slot_dir(Slot::B).join("app").join(exe)).expect("moved"),
-            b"first"
-        );
+        assert_eq!(std::fs::read(store.slot_dir(Slot::B).join("app").join(exe)).expect("moved"), b"first");
 
         // Unzipping a newer zip over the folder brings `app` again, and it wins over a version that waits.
-        state.active_sha256 = Some(
-            sharex_updater::slots::digest_of_file(&store.slot_dir(Slot::B).join("app").join(exe))
-                .expect("hashed"),
-        );
+        state.active_sha256 = Some(sharex_updater::slots::digest_of_file(&store.slot_dir(Slot::B).join("app").join(exe)).expect("hashed"));
         state.last_seq = 7;
         state.failed_versions = vec!["9.9.9".to_string()];
         unzip_app(&root, b"second");
         adopt_shipped_app(&store, &mut state).expect("the newer app is moved");
         assert_eq!(state.active, Slot::A);
-        assert_eq!(
-            state.active_sha256,
-            Some(sharex_updater::manifest::Digest::of(b"second"))
-        );
+        assert_eq!(state.active_sha256, Some(sharex_updater::manifest::Digest::of(b"second")));
         assert_eq!((state.last_seq, state.failed_versions.len()), (7, 1));
         assert_eq!(store.load().expect("the state is saved"), state);
-        assert_eq!(
-            std::fs::read(store.slot_dir(Slot::A).join("app").join(exe)).expect("moved"),
-            b"second"
-        );
+        assert_eq!(std::fs::read(store.slot_dir(Slot::A).join("app").join(exe)).expect("moved"), b"second");
     }
 
     /// A first start cut short between writing the state and moving `app`.
@@ -551,14 +495,8 @@ mod tests {
 
         let mut state = store.load().expect("the state was saved first");
         assert_eq!(state.active, Slot::B);
-        assert_eq!(
-            state.active_sha256,
-            Some(sharex_updater::manifest::Digest::of(b"first"))
-        );
-        assert_eq!(
-            program_without_slots(&store).expect("app still runs").1,
-            app.join(exe)
-        );
+        assert_eq!(state.active_sha256, Some(sharex_updater::manifest::Digest::of(b"first")));
+        assert_eq!(program_without_slots(&store).expect("app still runs").1, app.join(exe));
 
         std::fs::set_permissions(&app, std::fs::Permissions::from_mode(0o700)).expect("unlocked");
         adopt_shipped_app(&store, &mut state).expect("the next start moves it");
@@ -640,9 +578,7 @@ mod tests {
 
     #[test]
     fn the_environment_names_the_root_of_the_slots() {
-        let _guard = ENVIRONMENT
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
+        let _guard = ENVIRONMENT.lock().unwrap_or_else(|error| error.into_inner());
         let launcher = Path::new("/opt/sharex/sharex-launcher");
 
         unsafe {

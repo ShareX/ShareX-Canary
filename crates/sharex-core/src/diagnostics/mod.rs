@@ -21,9 +21,7 @@ pub use report::{
     BuildReportInput, PreparedDiagnosticsReport, build_preview, build_report, compress_payload,
     content_id, find_log_files, local_identifiers, scrub_comment,
 };
-pub use system_info::{
-    collect_ffmpeg, collect_hardware, collect_os, ram_gb_bucket, vram_mb_bucket,
-};
+pub use system_info::{collect_ffmpeg, collect_hardware, collect_os, ram_gb_bucket, vram_mb_bucket};
 
 /// Neon Function `diagnostics` on the ShareX-Canary production branch.
 pub const DEFAULT_ENDPOINT: &str =

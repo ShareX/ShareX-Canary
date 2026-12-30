@@ -61,32 +61,27 @@ pub fn start_screen_modal(
     when(
         move || state.with(|st| st.open),
         move || {
-            let action_row =
-                |icon_key: &'static str, label_key: sharex_l10n::Key, on_press: Box<dyn Fn()>| {
-                    let cb = std::rc::Rc::new(on_press);
-                    button()
-                        .on_press(move || cb())
-                        .w_full()
-                        .h(px(40.0))
-                        .px_3()
-                        .rounded(px(4.0))
-                        .bg(move || t.control_bg())
-                        .border_1()
-                        .border_color(move || t.control_border())
-                        .flex_row()
-                        .items_center()
-                        .gap_2()
-                        .child(
-                            view()
-                                .text_color(move || t.text())
-                                .child(icon(icon_key, 16.0)),
-                        )
-                        .child(
-                            text(tr(label_key))
-                                .text_size(px(13.0))
-                                .text_color(move || t.text()),
-                        )
-                };
+            let action_row = |icon_key: &'static str, label_key: sharex_l10n::Key, on_press: Box<dyn Fn()>| {
+                let cb = std::rc::Rc::new(on_press);
+                button()
+                    .on_press(move || cb())
+                    .w_full()
+                    .h(px(40.0))
+                    .px_3()
+                    .rounded(px(4.0))
+                    .bg(move || t.control_bg())
+                    .border_1()
+                    .border_color(move || t.control_border())
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .child(view().text_color(move || t.text()).child(icon(icon_key, 16.0)))
+                    .child(
+                        text(tr(label_key))
+                            .text_size(px(13.0))
+                            .text_color(move || t.text()),
+                    )
+            };
 
             let mut left = view()
                 .w(px(330.0))
@@ -104,17 +99,11 @@ pub fn start_screen_modal(
                             .flex_row()
                             .items_center()
                             .gap_2()
+                            .child(view().text_color(move || t.text()).child(icon(sharex_icons::app::CIRCLE_X, 16.0)))
                             .child(
-                                view()
-                                    .text_color(move || t.text())
-                                    .child(icon(sharex_icons::app::CIRCLE_X, 16.0)),
-                            )
-                            .child(
-                                text(move || {
-                                    state.with(|st| st.status.clone().unwrap_or_default())
-                                })
-                                .text_size(px(12.0))
-                                .text_color(move || t.text()),
+                                text(move || state.with(|st| st.status.clone().unwrap_or_default()))
+                                    .text_size(px(12.0))
+                                    .text_color(move || t.text()),
                             )
                     },
                 ))
@@ -303,10 +292,7 @@ pub fn start_screen_modal(
                                                 .border_color(move || t.control_border())
                                                 .items_start()
                                                 .justify_center()
-                                                .tooltip(sharex_nsh_ui::styled_tooltip(
-                                                    t,
-                                                    path_str.clone(),
-                                                ))
+                                                .tooltip(sharex_nsh_ui::styled_tooltip(t, path_str.clone()))
                                                 .child(
                                                     text(shown)
                                                         .text_size(px(12.0))
@@ -315,25 +301,17 @@ pub fn start_screen_modal(
                                         )
                                         .child(
                                             button()
-                                                .on_press(move || {
-                                                    on_remove_recent(remove_path.clone())
-                                                })
+                                                .on_press(move || on_remove_recent(remove_path.clone()))
                                                 .size(px(30.0))
                                                 .rounded(px(4.0))
                                                 .bg(move || t.control_bg())
                                                 .items_center()
                                                 .justify_center()
-                                                .tooltip(sharex_nsh_ui::styled_tooltip(
-                                                    t,
-                                                    tr(s::EditorView_Delete),
-                                                ))
+                                                .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(s::EditorView_Delete)))
                                                 .child(
                                                     view()
                                                         .text_color(move || t.text_secondary())
-                                                        .child(icon(
-                                                            sharex_icons::app::CLOSE,
-                                                            12.0,
-                                                        )),
+                                                        .child(icon(sharex_icons::app::CLOSE, 12.0)),
                                                 ),
                                         )
                                         .into_element()
@@ -345,12 +323,7 @@ pub fn start_screen_modal(
             view()
                 .absolute()
                 .inset_0()
-                .bg(Hsla {
-                    h: 0.0,
-                    s: 0.0,
-                    l: 0.0,
-                    a: 0.45,
-                })
+                .bg(Hsla { h: 0.0, s: 0.0, l: 0.0, a: 0.45 })
                 .items_center()
                 .justify_center()
                 .on_key_down(move |e: &KeyEvent| {
@@ -386,11 +359,7 @@ pub fn start_screen_modal(
                                         .rounded(px(4.0))
                                         .items_center()
                                         .justify_center()
-                                        .child(
-                                            view()
-                                                .text_color(move || t.text())
-                                                .child(icon(sharex_icons::app::CLOSE, 14.0)),
-                                        ),
+                                        .child(view().text_color(move || t.text()).child(icon(sharex_icons::app::CLOSE, 14.0))),
                                 ),
                         )
                         .child(view().flex_row().child(left).child(right)),

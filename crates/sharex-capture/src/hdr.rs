@@ -55,10 +55,7 @@ impl HdrFrame<'_> {
     /// Whether `data` holds every row.
     pub fn is_complete(&self) -> bool {
         let row = self.width as usize * self.format.bytes_per_pixel();
-        self.width > 0
-            && self.height > 0
-            && self.pitch >= row
-            && self.data.len() >= self.pitch * (self.height as usize - 1) + row
+        self.width > 0 && self.height > 0 && self.pitch >= row && self.data.len() >= self.pitch * (self.height as usize - 1) + row
     }
 
     /// The pixel at `x, y` in linear sRGB primaries, 1.0 being SDR white.
@@ -66,24 +63,12 @@ impl HdrFrame<'_> {
         let at = y * self.pitch + x * self.format.bytes_per_pixel();
         match self.format {
             HdrFormat::ScRgb16 => {
-                let h = |i: usize| {
-                    half_to_f32(u16::from_le_bytes([
-                        self.data[at + i * 2],
-                        self.data[at + i * 2 + 1],
-                    ])) / sdr_white_scale
-                };
+                let h = |i: usize| half_to_f32(u16::from_le_bytes([self.data[at + i * 2], self.data[at + i * 2 + 1]])) / sdr_white_scale;
                 [h(0), h(1), h(2)]
             }
             HdrFormat::Hdr10 => {
-                let p = u32::from_le_bytes([
-                    self.data[at],
-                    self.data[at + 1],
-                    self.data[at + 2],
-                    self.data[at + 3],
-                ]);
-                let c = |shift: u32| {
-                    pq_to_linear(((p >> shift) & 0x3FF) as f32 / 1023.0, sdr_white_scale)
-                };
+                let p = u32::from_le_bytes([self.data[at], self.data[at + 1], self.data[at + 2], self.data[at + 3]]);
+                let c = |shift: u32| pq_to_linear(((p >> shift) & 0x3FF) as f32 / 1023.0, sdr_white_scale);
                 rec2020_to_srgb([c(0), c(10), c(20)])
             }
         }
@@ -127,16 +112,8 @@ pub fn rec2020_to_srgb([r, g, b]: [f32; 3]) -> [f32; 3] {
 /// `LinearToSrgbByte`: the sRGB curve, as a byte.
 pub fn linear_to_srgb_byte(value: f32) -> u8 {
     // NaN counts as black, as `Math.Clamp` makes it nothing brighter.
-    let v = if value.is_nan() {
-        0.0
-    } else {
-        value.clamp(0.0, 1.0)
-    };
-    let encoded = if v <= 0.0031308 {
-        v * 12.92
-    } else {
-        1.055 * v.powf(1.0 / 2.4) - 0.055
-    };
+    let v = if value.is_nan() { 0.0 } else { value.clamp(0.0, 1.0) };
+    let encoded = if v <= 0.0031308 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
     (encoded * 255.0).round().clamp(0.0, 255.0) as u8
 }
 
@@ -168,44 +145,23 @@ pub fn tone_map_and_compress_gamut(rgb: [f32; 3], relative_peak: f32) -> [f32; 3
     let maximum = r.max(g).max(b);
     if maximum > 1.0 {
         let gray = mapped.clamp(0.0, 1.0);
-        let chroma = if maximum > gray {
-            (1.0 - gray) / (maximum - gray)
-        } else {
-            0.0
-        };
-        (r, g, b) = (
-            gray + (r - gray) * chroma,
-            gray + (g - gray) * chroma,
-            gray + (b - gray) * chroma,
-        );
+        let chroma = if maximum > gray { (1.0 - gray) / (maximum - gray) } else { 0.0 };
+        (r, g, b) = (gray + (r - gray) * chroma, gray + (g - gray) * chroma, gray + (b - gray) * chroma);
     }
     [r, g, b]
 }
 
 /// `GetPeakNits`: the display's peak, or 1000 nits when it reports nothing usable.
 pub fn peak_nits(max_luminance: f32) -> f32 {
-    if !max_luminance.is_finite() || max_luminance < SCENE_REFERRED_SDR_WHITE_NITS {
-        DEFAULT_HDR_PEAK_NITS
-    } else {
-        max_luminance
-    }
+    if !max_luminance.is_finite() || max_luminance < SCENE_REFERRED_SDR_WHITE_NITS { DEFAULT_HDR_PEAK_NITS } else { max_luminance }
 }
 
 /// `ConvertToSrgb`: the frame tone-mapped to sRGB by ShareX's own curve, opaque.
 pub fn convert_to_srgb(frame: &HdrFrame, sdr_white_scale: f32, peak_nits: f32) -> RgbaImage {
-    let relative_peak =
-        (peak_nits / (SCENE_REFERRED_SDR_WHITE_NITS * sdr_white_scale)).clamp(1.25, 125.0);
+    let relative_peak = (peak_nits / (SCENE_REFERRED_SDR_WHITE_NITS * sdr_white_scale)).clamp(1.25, 125.0);
     RgbaImage::from_fn(frame.width, frame.height, |x, y| {
-        let [r, g, b] = tone_map_and_compress_gamut(
-            frame.linear(x as usize, y as usize, sdr_white_scale),
-            relative_peak,
-        );
-        image::Rgba([
-            linear_to_srgb_byte(r),
-            linear_to_srgb_byte(g),
-            linear_to_srgb_byte(b),
-            255,
-        ])
+        let [r, g, b] = tone_map_and_compress_gamut(frame.linear(x as usize, y as usize, sdr_white_scale), relative_peak);
+        image::Rgba([linear_to_srgb_byte(r), linear_to_srgb_byte(g), linear_to_srgb_byte(b), 255])
     })
 }
 
@@ -216,12 +172,7 @@ pub fn convert_to_sdr_reference(frame: &HdrFrame, sdr_white_scale: f32) -> RgbaI
     RgbaImage::from_fn(frame.width, frame.height, |x, y| {
         let [r, g, b] = frame.linear(x as usize, y as usize, sdr_white_scale);
         let extended = !(sdr(r) && sdr(g) && sdr(b));
-        image::Rgba([
-            linear_to_srgb_byte(r),
-            linear_to_srgb_byte(g),
-            linear_to_srgb_byte(b),
-            if extended { 255 } else { 0 },
-        ])
+        image::Rgba([linear_to_srgb_byte(r), linear_to_srgb_byte(g), linear_to_srgb_byte(b), if extended { 255 } else { 0 }])
     })
 }
 
@@ -256,22 +207,13 @@ pub struct CorrectedOutput {
 /// `CopyOutputIntersection` and `CopyToneMappedPixels`: puts the part of `output` inside `capture` (the desktop
 /// rectangle `capture_rect` holds) into it.
 pub fn merge(capture: &mut RgbaImage, capture_rect: PixelRect, output: &CorrectedOutput) {
-    let Some(i) = capture_rect.intersect(&output.bounds) else {
-        return;
-    };
-    let (sx, sy) = (
-        (i.x - output.bounds.x) as u32,
-        (i.y - output.bounds.y) as u32,
-    );
+    let Some(i) = capture_rect.intersect(&output.bounds) else { return };
+    let (sx, sy) = ((i.x - output.bounds.x) as u32, (i.y - output.bounds.y) as u32);
     let (dx, dy) = ((i.x - capture_rect.x) as u32, (i.y - capture_rect.y) as u32);
     for y in 0..i.height {
         for x in 0..i.width {
             let (cx, cy, ox, oy) = (dx + x, dy + y, sx + x, sy + y);
-            if cx >= capture.width()
-                || cy >= capture.height()
-                || ox >= output.tone_mapped.width()
-                || oy >= output.tone_mapped.height()
-            {
+            if cx >= capture.width() || cy >= capture.height() || ox >= output.tone_mapped.width() || oy >= output.tone_mapped.height() {
                 continue;
             }
             let tone = *output.tone_mapped.get_pixel(ox, oy);
@@ -302,22 +244,11 @@ mod tests {
         let sign = ((bits >> 16) & 0x8000) as u16;
         let exp = ((bits >> 23) & 0xFF) as i32 - 127 + 15;
         let frac = ((bits >> 13) & 0x3FF) as u16;
-        if v == 0.0 {
-            sign
-        } else {
-            sign | ((exp as u16) << 10) | frac
-        }
+        if v == 0.0 { sign } else { sign | ((exp as u16) << 10) | frac }
     }
 
     fn scrgb_frame(pixels: &[[f32; 3]]) -> Vec<u8> {
-        pixels
-            .iter()
-            .flat_map(|p| {
-                [half(p[0]), half(p[1]), half(p[2]), half(1.0)]
-                    .into_iter()
-                    .flat_map(u16::to_le_bytes)
-            })
-            .collect()
+        pixels.iter().flat_map(|p| [half(p[0]), half(p[1]), half(p[2]), half(1.0)].into_iter().flat_map(u16::to_le_bytes)).collect()
     }
 
     #[test]
@@ -353,19 +284,10 @@ mod tests {
 
     #[test]
     fn sdr_colours_are_left_alone_and_bright_ones_compressed() {
-        assert_eq!(
-            tone_map_and_compress_gamut([0.2, 0.5, 1.0], 12.5),
-            [0.2, 0.5, 1.0]
-        );
-        assert_eq!(
-            tone_map_and_compress_gamut([-0.1, 0.5, 0.7], 12.5),
-            [0.0, 0.5, 0.7]
-        );
+        assert_eq!(tone_map_and_compress_gamut([0.2, 0.5, 1.0], 12.5), [0.2, 0.5, 1.0]);
+        assert_eq!(tone_map_and_compress_gamut([-0.1, 0.5, 0.7], 12.5), [0.0, 0.5, 0.7]);
         let [r, g, b] = tone_map_and_compress_gamut([6.0, 6.0, 6.0], 12.5);
-        assert!(
-            r < 1.0 && r > TONE_MAP_KNEE && (r - g).abs() < 1e-6 && (g - b).abs() < 1e-6,
-            "{r}"
-        );
+        assert!(r < 1.0 && r > TONE_MAP_KNEE && (r - g).abs() < 1e-6 && (g - b).abs() < 1e-6, "{r}");
         // A saturated bright red stays red and in range.
         let [r, g, b] = tone_map_and_compress_gamut([8.0, 0.5, 0.2], 12.5);
         assert!(r <= 1.0 + 1e-6 && r > g && g > b && b >= 0.0, "{r} {g} {b}");
@@ -382,13 +304,7 @@ mod tests {
     #[test]
     fn frames_convert_with_the_white_level() {
         let data = scrgb_frame(&[[1.0, 1.0, 1.0], [2.5, 2.5, 2.5], [5.0, 0.0, 0.0]]);
-        let frame = HdrFrame {
-            data: &data,
-            pitch: 24,
-            width: 3,
-            height: 1,
-            format: HdrFormat::ScRgb16,
-        };
+        let frame = HdrFrame { data: &data, pitch: 24, width: 3, height: 1, format: HdrFormat::ScRgb16 };
         assert!(frame.is_complete());
         // At a 2.5 SDR white scale (200 nits) scRGB 2.5 is SDR white.
         let reference = convert_to_sdr_reference(&frame, 2.5);
@@ -401,97 +317,32 @@ mod tests {
         // HDR10: PQ 0.508 is about 100 nits, SDR white at 100 nits (scale 1.25).
         let p: u32 = 520 | (520 << 10) | (520 << 20);
         let data = p.to_le_bytes().to_vec();
-        let frame = HdrFrame {
-            data: &data,
-            pitch: 4,
-            width: 1,
-            height: 1,
-            format: HdrFormat::Hdr10,
-        };
+        let frame = HdrFrame { data: &data, pitch: 4, width: 1, height: 1, format: HdrFormat::Hdr10 };
         let v = convert_to_sdr_reference(&frame, 1.25).get_pixel(0, 0).0;
         assert!(v[0] >= 250 && v[0] == v[1] && v[1] == v[2], "{v:?}");
-        let short = HdrFrame {
-            data: &data[..3],
-            pitch: 4,
-            width: 1,
-            height: 1,
-            format: HdrFormat::Hdr10,
-        };
+        let short = HdrFrame { data: &data[..3], pitch: 4, width: 1, height: 1, format: HdrFormat::Hdr10 };
         assert!(!short.is_complete());
     }
 
     #[test]
     fn merge_takes_the_tone_mapped_and_reference_pixels_it_should() {
         let output = CorrectedOutput {
-            bounds: PixelRect {
-                x: 100,
-                y: 0,
-                width: 3,
-                height: 1,
-            },
-            tone_mapped: RgbaImage::from_raw(
-                3,
-                1,
-                vec![10, 10, 10, 255, 20, 20, 20, 255, 30, 30, 30, 255],
-            )
-            .unwrap(),
+            bounds: PixelRect { x: 100, y: 0, width: 3, height: 1 },
+            tone_mapped: RgbaImage::from_raw(3, 1, vec![10, 10, 10, 255, 20, 20, 20, 255, 30, 30, 30, 255]).unwrap(),
             // Extended, SDR, SDR.
-            reference: Some(
-                RgbaImage::from_raw(3, 1, vec![99, 99, 99, 255, 50, 50, 50, 0, 70, 70, 70, 0])
-                    .unwrap(),
-            ),
+            reference: Some(RgbaImage::from_raw(3, 1, vec![99, 99, 99, 255, 50, 50, 50, 0, 70, 70, 70, 0]).unwrap()),
         };
         // The capture covers x 99..103: one pixel left of the display, which stays as captured.
-        let mut capture = RgbaImage::from_raw(
-            4,
-            1,
-            vec![
-                1, 1, 1, 255, 255, 255, 255, 255, 52, 52, 52, 255, 200, 200, 200, 255,
-            ],
-        )
-        .unwrap();
-        merge(
-            &mut capture,
-            PixelRect {
-                x: 99,
-                y: 0,
-                width: 4,
-                height: 1,
-            },
-            &output,
-        );
+        let mut capture = RgbaImage::from_raw(4, 1, vec![1, 1, 1, 255, 255, 255, 255, 255, 52, 52, 52, 255, 200, 200, 200, 255]).unwrap();
+        merge(&mut capture, PixelRect { x: 99, y: 0, width: 4, height: 1 }, &output);
         assert_eq!(capture.get_pixel(0, 0).0, [1, 1, 1, 255]);
-        assert_eq!(
-            capture.get_pixel(1, 0).0,
-            [10, 10, 10, 255],
-            "extended: tone-mapped"
-        );
-        assert_eq!(
-            capture.get_pixel(2, 0).0,
-            [52, 52, 52, 255],
-            "within the tolerance: the capture's own"
-        );
-        assert_eq!(
-            capture.get_pixel(3, 0).0,
-            [70, 70, 70, 255],
-            "SDR the capture got wrong: the reference"
-        );
+        assert_eq!(capture.get_pixel(1, 0).0, [10, 10, 10, 255], "extended: tone-mapped");
+        assert_eq!(capture.get_pixel(2, 0).0, [52, 52, 52, 255], "within the tolerance: the capture's own");
+        assert_eq!(capture.get_pixel(3, 0).0, [70, 70, 70, 255], "SDR the capture got wrong: the reference");
         // Without a reference every pixel of the display takes the tone-mapped colour.
         let mut capture = RgbaImage::new(2, 1);
-        let plain = CorrectedOutput {
-            reference: None,
-            ..output
-        };
-        merge(
-            &mut capture,
-            PixelRect {
-                x: 101,
-                y: 0,
-                width: 2,
-                height: 1,
-            },
-            &plain,
-        );
+        let plain = CorrectedOutput { reference: None, ..output };
+        merge(&mut capture, PixelRect { x: 101, y: 0, width: 2, height: 1 }, &plain);
         assert_eq!(capture.into_raw(), vec![20, 20, 20, 255, 30, 30, 30, 255]);
     }
 

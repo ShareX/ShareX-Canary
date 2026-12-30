@@ -18,8 +18,8 @@ use nsh_core::element::{
 use nsh_core::geometry::px;
 use nsh_core::prelude::*;
 use sharex_annotate::{
-    ArrowStyle, BorderStyle, Changes, Editor, EditorTool, Kind, Rgba8, StepType, TextAlignment,
-    ToolOptionVisibility,
+    ArrowStyle, BorderStyle, Changes, Editor, EditorTool, Kind, Rgba8, StepType,
+    TextAlignment, ToolOptionVisibility,
 };
 use sharex_icons::{app as ia, image_editor as ie};
 use sharex_imaging::effects::EffectDefinition;
@@ -102,9 +102,9 @@ fn effect_strength(a: &sharex_annotate::Annotation) -> Option<f32> {
     match a.kind {
         Kind::Blur { amount, .. } | Kind::Pixelate { amount, .. } => Some(amount),
         Kind::Magnify { zoom, .. } => Some(zoom),
-        Kind::Spotlight { darken_opacity, .. } => {
-            Some((darken_opacity as f32 / 255.0 * 100.0).round())
-        }
+        Kind::Spotlight {
+            darken_opacity, ..
+        } => Some((darken_opacity as f32 / 255.0 * 100.0).round()),
         _ => None,
     }
 }
@@ -235,7 +235,13 @@ fn toolbar_icon_btn(
         .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tip_s))
         .child(
             view()
-                .text_color(move || if active() { t.accent_fg() } else { t.text() })
+                .text_color(move || {
+                    if active() {
+                        t.accent_fg()
+                    } else {
+                        t.text()
+                    }
+                })
                 .child(icon(icon_key, m.icon())),
         )
 }
@@ -349,127 +355,131 @@ pub fn main_toolbar_with_leading<S: 'static>(
         bar = bar.child(lead);
     }
     bar.child(dynamic(move || {
-        let _ = layout_ver.get();
-        let cur_layout = layout.get_untracked();
-        let mut out: Vec<AnyElement> = Vec::new();
-        let mut first = true;
+            let _ = layout_ver.get();
+            let cur_layout = layout.get_untracked();
+            let mut out: Vec<AnyElement> = Vec::new();
+            let mut first = true;
 
-        for item in &cur_layout.items {
-            if !item.visible {
-                continue;
-            }
-            if !show_file_menu && item.kind == ItemKind::Builtin(ToolbarItem::File) {
-                continue;
-            }
-            if !first && item.begin_group {
-                let half = (item.spacer_width as f32 / 2.0).max(0.0);
-                let mut sep = view().flex_row().items_center().px(px(2.0 + half));
-                if item.show_spacer_line {
-                    sep = sep.child(
-                        view()
-                            .w(px(1.0))
-                            .h(px(m.icon() + 4.0))
-                            .bg(move || t.border()),
-                    );
-                } else if half == 0.0 {
-                    sep = sep.w(px(6.0));
+            for item in &cur_layout.items {
+                if !item.visible {
+                    continue;
                 }
-                out.push(sep.into_element());
-            }
-            first = false;
-
-            let kind = item.kind;
-            let tip = item.tooltip();
-            let icon_key = item.icon;
-
-            let active_fn = move || {
-                let Some((tool, canvas_active, bg_active, eff_active)) = session_read() else {
-                    return false;
-                };
-                match kind {
-                    ItemKind::Builtin(ToolbarItem::File) => popup.get() == Some(Popup::FileMenu),
-                    ItemKind::Builtin(ToolbarItem::CanvasSize) => canvas_active,
-                    ItemKind::Builtin(ToolbarItem::Background) => bg_active,
-                    ItemKind::Builtin(ToolbarItem::ImageEffects) => eff_active,
-                    ItemKind::Builtin(ToolbarItem::Tool(et)) => tool == et,
-                    ItemKind::Host(id) => host_active(id),
+                if !show_file_menu && item.kind == ItemKind::Builtin(ToolbarItem::File) {
+                    continue;
                 }
-            };
-
-            if kind == ItemKind::Builtin(ToolbarItem::File) {
-                let btn = toolbar_icon_btn(t, m, icon_key, tip, active_fn, move || {
-                    let items = file_menu_items();
-                    if headless {
-                        let next = if popup.get_untracked() == Some(Popup::FileMenu) {
-                            None
-                        } else {
-                            Some(Popup::FileMenu)
-                        };
-                        popup.set(next);
-                    } else if !items.is_empty() {
-                        popup.set(None);
-                        let _ = popup_menu(items);
+                if !first && item.begin_group {
+                    let half = (item.spacer_width as f32 / 2.0).max(0.0);
+                    let mut sep = view().flex_row().items_center().px(px(2.0 + half));
+                    if item.show_spacer_line {
+                        sep = sep.child(
+                            view()
+                                .w(px(1.0))
+                                .h(px(m.icon() + 4.0))
+                                .bg(move || t.border()),
+                        );
+                    } else if half == 0.0 {
+                        sep = sep.w(px(6.0));
                     }
-                });
-                out.push(btn.into_element());
-            } else if kind == ItemKind::Builtin(ToolbarItem::ImageEffects) {
-                let btn = toolbar_icon_btn(t, m, icon_key, tip, active_fn, move || {
-                    popup.set(None);
-                    on_item(kind);
-                });
-                out.push(
-                    view()
-                        .on_context_menu(move |_: &nsh_core::element::ContextMenuEvent| {
-                            let favs = favorites_read();
-                            let items =
-                                effects_panel::favorite_effects_menu_items(&favs, on_fav_effect);
-                            if !items.is_empty() && !headless {
-                                let _ = popup_menu(items);
-                            } else if !items.is_empty() {
-                                popup.set(Some(Popup::FavoriteEffects));
-                            }
-                        })
-                        .child(btn)
-                        .into_element(),
-                );
-            } else {
-                out.push(
-                    toolbar_icon_btn(t, m, icon_key, tip, active_fn, move || {
+                    out.push(sep.into_element());
+                }
+                first = false;
+
+                let kind = item.kind;
+                let tip = item.tooltip();
+                let icon_key = item.icon;
+
+                let active_fn = move || {
+                    let Some((tool, canvas_active, bg_active, eff_active)) = session_read() else {
+                        return false;
+                    };
+                    match kind {
+                        ItemKind::Builtin(ToolbarItem::File) => {
+                            popup.get() == Some(Popup::FileMenu)
+                        }
+                        ItemKind::Builtin(ToolbarItem::CanvasSize) => canvas_active,
+                        ItemKind::Builtin(ToolbarItem::Background) => bg_active,
+                        ItemKind::Builtin(ToolbarItem::ImageEffects) => eff_active,
+                        ItemKind::Builtin(ToolbarItem::Tool(et)) => tool == et,
+                        ItemKind::Host(id) => host_active(id),
+                    }
+                };
+
+                if kind == ItemKind::Builtin(ToolbarItem::File) {
+                    let btn = toolbar_icon_btn(t, m, icon_key, tip, active_fn, move || {
+                        let items = file_menu_items();
+                        if headless {
+                            let next = if popup.get_untracked() == Some(Popup::FileMenu) {
+                                None
+                            } else {
+                                Some(Popup::FileMenu)
+                            };
+                            popup.set(next);
+                        } else if !items.is_empty() {
+                            popup.set(None);
+                            let _ = popup_menu(items);
+                        }
+                    });
+                    out.push(btn.into_element());
+                } else if kind == ItemKind::Builtin(ToolbarItem::ImageEffects) {
+                    let btn = toolbar_icon_btn(t, m, icon_key, tip, active_fn, move || {
                         popup.set(None);
                         on_item(kind);
-                    })
+                    });
+                    out.push(
+                        view()
+                            .on_context_menu(move |_: &nsh_core::element::ContextMenuEvent| {
+                                let favs = favorites_read();
+                                let items = effects_panel::favorite_effects_menu_items(
+                                    &favs,
+                                    on_fav_effect,
+                                );
+                                if !items.is_empty() && !headless {
+                                    let _ = popup_menu(items);
+                                } else if !items.is_empty() {
+                                    popup.set(Some(Popup::FavoriteEffects));
+                                }
+                            })
+                            .child(btn)
+                            .into_element(),
+                    );
+                } else {
+                    out.push(
+                        toolbar_icon_btn(t, m, icon_key, tip, active_fn, move || {
+                            popup.set(None);
+                            on_item(kind);
+                        })
+                        .into_element(),
+                    );
+                }
+            }
+
+            if show_customize {
+                out.push(
+                    view()
+                        .w(px(1.0))
+                        .h(px(m.icon() + 4.0))
+                        .mx_1()
+                        .bg(move || t.border())
+                        .into_element(),
+                );
+                out.push(
+                    toolbar_icon_btn(
+                        t,
+                        m,
+                        ia::SLIDERS,
+                        tr(s::ToolbarCustomizationDialogView_CustomizeToolbar).to_owned(),
+                        || false,
+                        move || {
+                            popup.set(None);
+                            on_customize();
+                        },
+                    )
                     .into_element(),
                 );
             }
-        }
 
-        if show_customize {
-            out.push(
-                view()
-                    .w(px(1.0))
-                    .h(px(m.icon() + 4.0))
-                    .mx_1()
-                    .bg(move || t.border())
-                    .into_element(),
-            );
-            out.push(
-                toolbar_icon_btn(
-                    t,
-                    m,
-                    ia::SLIDERS,
-                    tr(s::ToolbarCustomizationDialogView_CustomizeToolbar).to_owned(),
-                    || false,
-                    move || {
-                        popup.set(None);
-                        on_customize();
-                    },
-                )
-                .into_element(),
-            );
-        }
-
-        out
-    }))
+            out
+        }))
 }
 
 const STRENGTH_GROUP: u64 = u64::MAX - 1;
@@ -646,7 +656,9 @@ where
                                                 Kind::Blur { amount, .. }
                                                 | Kind::Pixelate { amount, .. } => *amount = vf,
                                                 Kind::Magnify { zoom, .. } => *zoom = vf,
-                                                Kind::Spotlight { darken_opacity, .. } => {
+                                                Kind::Spotlight {
+                                                    darken_opacity, ..
+                                                } => {
                                                     *darken_opacity = (vf / 100.0 * 255.0)
                                                         .clamp(0.0, 255.0)
                                                         as u8;
@@ -663,79 +675,81 @@ where
                 }
 
                 // Color dropdown helper
-                let make_color_btn =
-                    |which: Popup, cur_color: Rgba8, tip: sharex_l10n::Key, is_text: bool| {
-                        let screen_pick = crate::screen_pick::pick_screen(move |c| {
-                            apply_edit(Box::new(move |e| apply_color_to_editor(e, which, c)))
-                        });
-                        view()
-                            .gap_1()
-                            .child(
-                                button()
-                                    .on_press(move || {
-                                        let next = if popup.get_untracked() == Some(which) {
-                                            None
-                                        } else {
-                                            Some(which)
-                                        };
-                                        popup.set(next);
-                                    })
-                                    .h(px(m.button()))
-                                    .px_2()
-                                    .rounded(px(4.0))
-                                    .bg(move || {
-                                        if popup.get() == Some(which) {
-                                            t.control_bg_hover()
-                                        } else {
-                                            t.control_bg()
-                                        }
-                                    })
-                                    .border_1()
-                                    .border_color(move || t.control_border())
-                                    .flex_row()
-                                    .items_center()
-                                    .gap_1()
-                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tr(tip)))
-                                    .child(
-                                        view()
-                                            .size(px(18.0))
-                                            .rounded(px(3.0))
-                                            .bg(cur_color.to_hsla())
-                                            .border_1()
-                                            .border_color(move || t.border()),
-                                    )
-                                    .child(when(
-                                        move || is_text,
-                                        move || {
-                                            text("A")
-                                                .text_size(px(11.0))
-                                                .text_color(move || t.text_secondary())
-                                        },
-                                    ))
-                                    .child(
-                                        view()
+                let make_color_btn = |which: Popup,
+                                      cur_color: Rgba8,
+                                      tip: sharex_l10n::Key,
+                                      is_text: bool| {
+                    let screen_pick = crate::screen_pick::pick_screen(move |c| {
+                        apply_edit(Box::new(move |e| apply_color_to_editor(e, which, c)))
+                    });
+                    view()
+                        .gap_1()
+                        .child(
+                            button()
+                                .on_press(move || {
+                                    let next = if popup.get_untracked() == Some(which) {
+                                        None
+                                    } else {
+                                        Some(which)
+                                    };
+                                    popup.set(next);
+                                })
+                                .h(px(m.button()))
+                                .px_2()
+                                .rounded(px(4.0))
+                                .bg(move || {
+                                    if popup.get() == Some(which) {
+                                        t.control_bg_hover()
+                                    } else {
+                                        t.control_bg()
+                                    }
+                                })
+                                .border_1()
+                                .border_color(move || t.control_border())
+                                .flex_row()
+                                .items_center()
+                                .gap_1()
+                                .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tr(tip)))
+                                .child(
+                                    view()
+                                        .size(px(18.0))
+                                        .rounded(px(3.0))
+                                        .bg(cur_color.to_hsla())
+                                        .border_1()
+                                        .border_color(move || t.border()),
+                                )
+                                .child(when(
+                                    move || is_text,
+                                    move || {
+                                        text("A")
+                                            .text_size(px(11.0))
                                             .text_color(move || t.text_secondary())
-                                            .child(icon(ia::CHEVRON_DOWN, 12.0)),
-                                    ),
-                            )
-                            .child(when(
-                                move || popup.get() == Some(which),
-                                move || {
-                                    color_picker_panel_with_screen(
-                                        t,
-                                        move || cur_color,
-                                        PRESET_COLORS,
-                                        move |c| {
-                                            apply_edit(Box::new(move |e| {
-                                                apply_color_to_editor(e, which, c)
-                                            }));
-                                        },
-                                        screen_pick,
-                                    )
-                                },
-                            ))
-                            .into_element()
-                    };
+                                    },
+                                ))
+                                .child(
+                                    view()
+                                        .text_color(move || t.text_secondary())
+                                        .child(icon(ia::CHEVRON_DOWN, 12.0)),
+                                ),
+                        )
+                        .child(when(
+                            move || popup.get() == Some(which),
+                            move || {
+                                color_picker_panel_with_screen(
+                                    t,
+                                    move || cur_color,
+                                    PRESET_COLORS,
+                                    move |c| {
+                                        apply_edit(Box::new(move |e| {
+                                            apply_color_to_editor(e, which, c)
+                                        }));
+                                    },
+                                    screen_pick,
+                                )
+                            },
+                        ))
+                        .into_element()
+                };
 
                 if vis.border_color {
                     let c = sel_stroke.unwrap_or_else(|| o.border_color_for(tool));
@@ -790,10 +804,7 @@ where
                                     .flex_row()
                                     .items_center()
                                     .gap_1()
-                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(
-                                        t,
-                                        tr(s::AnnotationToolbar_Thickness),
-                                    ))
+                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tr(s::AnnotationToolbar_Thickness)))
                                     .child(
                                         text(format!("{w_val} px"))
                                             .text_size(px(12.0))
@@ -808,8 +819,7 @@ where
                             .child(when(
                                 move || popup.get() == Some(Popup::Width),
                                 move || {
-                                    let mut grid =
-                                        view().flex_row().flex_wrap().w(px(160.0)).gap_1();
+                                    let mut grid = view().flex_row().flex_wrap().w(px(160.0)).gap_1();
                                     for w in [2, 4, 6, 8, 10, 12, 14, 16, 18, 20] {
                                         grid = grid.child(
                                             button()
@@ -835,10 +845,7 @@ where
                                                         t.control_bg()
                                                     }
                                                 })
-                                                .tooltip(sharex_nsh_ui::styled_tooltip_bottom(
-                                                    t,
-                                                    format!("{w} px"),
-                                                ))
+                                                .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, format!("{w} px")))
                                                 .child(
                                                     view()
                                                         .size(px(w.clamp(2, 20) as f32))
@@ -892,10 +899,7 @@ where
                                     .flex_row()
                                     .items_center()
                                     .gap_2()
-                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(
-                                        t,
-                                        tr(s::AnnotationToolbar_Borderstyle),
-                                    ))
+                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tr(s::AnnotationToolbar_Borderstyle)))
                                     .child(
                                         text(border_style_name(cur_bs))
                                             .text_size(px(12.0))
@@ -922,29 +926,19 @@ where
                                                         let t0 = effective_tool(e);
                                                         e.options.set_border_style_for(t0, bs);
                                                         let ch =
-                                                            e.modify_selected(|a| {
-                                                                match &mut a.kind {
-                                                                    Kind::Rectangle {
-                                                                        border_style,
-                                                                        ..
-                                                                    }
-                                                                    | Kind::Ellipse {
-                                                                        border_style,
-                                                                    }
-                                                                    | Kind::Line {
-                                                                        border_style,
-                                                                        ..
-                                                                    }
-                                                                    | Kind::Freehand {
-                                                                        border_style,
-                                                                        ..
-                                                                    }
-                                                                    | Kind::Magnify {
-                                                                        border_style,
-                                                                        ..
-                                                                    } => *border_style = bs,
-                                                                    _ => {}
+                                                            e.modify_selected(|a| match &mut a.kind {
+                                                                Kind::Rectangle { border_style, .. }
+                                                                | Kind::Ellipse { border_style }
+                                                                | Kind::Line { border_style, .. }
+                                                                | Kind::Freehand {
+                                                                    border_style,
+                                                                    ..
                                                                 }
+                                                                | Kind::Magnify {
+                                                                    border_style,
+                                                                    ..
+                                                                } => *border_style = bs,
+                                                                _ => {}
                                                             });
                                                         ch | Changes::SELECTION
                                                     }));
@@ -1024,10 +1018,7 @@ where
                                     .flex_row()
                                     .items_center()
                                     .gap_1()
-                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(
-                                        t,
-                                        tr(s::AnnotationToolbar_Cornerradius),
-                                    ))
+                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tr(s::AnnotationToolbar_Cornerradius)))
                                     .child(
                                         svg(ImageSrc::svg_markup(&corner_svg(
                                             cur_rad,
@@ -1044,8 +1035,7 @@ where
                             .child(when(
                                 move || popup.get() == Some(Popup::CornerRadius),
                                 move || {
-                                    let mut grid =
-                                        view().flex_row().flex_wrap().w(px(180.0)).gap_1();
+                                    let mut grid = view().flex_row().flex_wrap().w(px(180.0)).gap_1();
                                     for r in [0, 2, 4, 6, 8, 10, 15, 20, 25, 30] {
                                         grid = grid.child(
                                             button()
@@ -1080,10 +1070,7 @@ where
                                                         t.control_bg()
                                                     }
                                                 })
-                                                .tooltip(sharex_nsh_ui::styled_tooltip_bottom(
-                                                    t,
-                                                    format!("{r} px"),
-                                                ))
+                                                .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, format!("{r} px")))
                                                 .child(
                                                     svg(ImageSrc::svg_markup(&corner_svg(
                                                         r,
@@ -1135,10 +1122,7 @@ where
                                     .items_center()
                                     .justify_between()
                                     .gap_2()
-                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(
-                                        t,
-                                        tr(s::AnnotationToolbar_Fontfamily),
-                                    ))
+                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tr(s::AnnotationToolbar_Fontfamily)))
                                     .child(
                                         text(family_btn)
                                             .text_size(px(12.0))
@@ -1188,13 +1172,13 @@ where
                             .child(
                                 button()
                                     .on_press(move || {
-                                        let next = if popup.get_untracked()
-                                            == Some(Popup::TextAlignment)
-                                        {
-                                            None
-                                        } else {
-                                            Some(Popup::TextAlignment)
-                                        };
+                                        let next =
+                                            if popup.get_untracked() == Some(Popup::TextAlignment)
+                                            {
+                                                None
+                                            } else {
+                                                Some(Popup::TextAlignment)
+                                            };
                                         popup.set(next);
                                     })
                                     .h(px(m.button()))
@@ -1206,10 +1190,7 @@ where
                                     .flex_row()
                                     .items_center()
                                     .gap_1()
-                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(
-                                        t,
-                                        tr(s::AnnotationToolbar_Horizontalalignment),
-                                    ))
+                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tr(s::AnnotationToolbar_Horizontalalignment)))
                                     .child(
                                         view()
                                             .text_color(move || t.text())
@@ -1323,10 +1304,7 @@ where
                                     .flex_row()
                                     .items_center()
                                     .gap_2()
-                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(
-                                        t,
-                                        tr(s::AnnotationToolbar_Arrowstyle),
-                                    ))
+                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tr(s::AnnotationToolbar_Arrowstyle)))
                                     .child(
                                         text(arrow_style_name(cur_arrow))
                                             .text_size(px(12.0))
@@ -1448,10 +1426,7 @@ where
                                     .flex_row()
                                     .items_center()
                                     .gap_2()
-                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(
-                                        t,
-                                        tr(s::AnnotationToolbar_Cursortype),
-                                    ))
+                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tr(s::AnnotationToolbar_Cursortype)))
                                     .child(
                                         text(cursors::display_name(cur_ct))
                                             .text_size(px(12.0))
@@ -1483,9 +1458,10 @@ where
                                                             new_img.width() as f32,
                                                             new_img.height() as f32,
                                                         );
-                                                        *cur = sharex_annotate::SharedImage::new(
-                                                            new_img,
-                                                        );
+                                                        *cur =
+                                                            sharex_annotate::SharedImage::new(
+                                                                new_img,
+                                                            );
                                                         a.end = sharex_annotate::Point::new(
                                                             a.start.x + w,
                                                             a.start.y + h,
@@ -1529,10 +1505,7 @@ where
                                     .flex_row()
                                     .items_center()
                                     .gap_1()
-                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(
-                                        t,
-                                        tr(s::AnnotationToolbar_Fontsize),
-                                    ))
+                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tr(s::AnnotationToolbar_Fontsize)))
                                     .child(
                                         text(format!("{fsz} pt"))
                                             .text_size(px(12.0))
@@ -1651,10 +1624,7 @@ where
                                     .flex_row()
                                     .items_center()
                                     .gap_1()
-                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(
-                                        t,
-                                        tr(s::AnnotationToolbar_Steptype),
-                                    ))
+                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tr(s::AnnotationToolbar_Steptype)))
                                     .child(
                                         text(cur_st.preview_text())
                                             .text_size(px(12.0))
@@ -1715,10 +1685,7 @@ where
                                     .flex_row()
                                     .items_center()
                                     .gap_1()
-                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(
-                                        t,
-                                        tr(s::AnnotationToolbar_Startingnumber),
-                                    ))
+                                    .tooltip(sharex_nsh_ui::styled_tooltip_bottom(t, tr(s::AnnotationToolbar_Startingnumber)))
                                     .child(
                                         text(format!("{step_start}..."))
                                             .text_size(px(12.0))
@@ -1728,8 +1695,7 @@ where
                             .child(when(
                                 move || popup.get() == Some(Popup::StepStart),
                                 move || {
-                                    let mut list =
-                                        view().flex_row().flex_wrap().w(px(160.0)).gap_1();
+                                    let mut list = view().flex_row().flex_wrap().w(px(160.0)).gap_1();
                                     for n in 1..=10 {
                                         list = list.child(choice_chip(
                                             t,
@@ -1777,7 +1743,9 @@ where
                                         let ch = e.modify_selected_coalesced(
                                             SPOTLIGHT_BLUR_GROUP,
                                             |a| {
-                                                if let Kind::Spotlight { blur, .. } = &mut a.kind {
+                                                if let Kind::Spotlight { blur, .. } =
+                                                    &mut a.kind
+                                                {
                                                     *blur = vf;
                                                 }
                                             },
@@ -1805,7 +1773,9 @@ where
                                     let t0 = effective_tool(e);
                                     match t0 {
                                         EditorTool::Magnify => e.options.magnifier_ellipse = !on,
-                                        EditorTool::Spotlight => e.options.spotlight_ellipse = !on,
+                                        EditorTool::Spotlight => {
+                                            e.options.spotlight_ellipse = !on
+                                        }
                                         _ => {}
                                     }
                                     let ch = e.modify_selected(|a| match &mut a.kind {
@@ -2189,10 +2159,7 @@ pub fn bottom_toolbar(
                 .flex_row()
                 .items_center()
                 .gap_1()
-                .tooltip(sharex_nsh_ui::styled_tooltip(
-                    t,
-                    shortcut_text(tr(s::EditorView_ZoomCtrlWheel)).into_owned(),
-                ))
+                .tooltip(sharex_nsh_ui::styled_tooltip(t, shortcut_text(tr(s::EditorView_ZoomCtrlWheel)).into_owned()))
                 .child(
                     view()
                         .text_color(move || t.text_secondary())
@@ -2210,42 +2177,44 @@ pub fn bottom_toolbar(
                 ),
         );
 
-    let action_btn =
-        |icon_key: &'static str, tip: &'static str, disabled: bool, on_press: Box<dyn Fn()>| {
-            let cb = std::rc::Rc::new(on_press);
-            let tip_label = shortcut_text(tip).into_owned();
-            button()
-                .on_press(move || {
-                    if !disabled {
-                        cb();
-                    }
-                })
-                .disabled(disabled)
-                .accessibility_label(tip_label.clone())
-                .size(px(40.0))
-                .rounded(px(4.0))
-                .items_center()
-                .justify_center()
-                .bg(move || {
-                    if disabled {
-                        Hsla::transparent_black()
-                    } else {
-                        t.control_bg()
-                    }
-                })
-                .tooltip(sharex_nsh_ui::styled_tooltip(t, tip_label))
-                .child(
-                    view()
-                        .text_color(move || {
-                            if disabled {
-                                t.text_secondary()
-                            } else {
-                                t.text()
-                            }
-                        })
-                        .child(icon(icon_key, 20.0)),
-                )
-        };
+    let action_btn = |icon_key: &'static str,
+                      tip: &'static str,
+                      disabled: bool,
+                      on_press: Box<dyn Fn()>| {
+        let cb = std::rc::Rc::new(on_press);
+        let tip_label = shortcut_text(tip).into_owned();
+        button()
+            .on_press(move || {
+                if !disabled {
+                    cb();
+                }
+            })
+            .disabled(disabled)
+            .accessibility_label(tip_label.clone())
+            .size(px(40.0))
+            .rounded(px(4.0))
+            .items_center()
+            .justify_center()
+            .bg(move || {
+                if disabled {
+                    Hsla::transparent_black()
+                } else {
+                    t.control_bg()
+                }
+            })
+            .tooltip(sharex_nsh_ui::styled_tooltip(t, tip_label))
+            .child(
+                view()
+                    .text_color(move || {
+                        if disabled {
+                            t.text_secondary()
+                        } else {
+                            t.text()
+                        }
+                    })
+                    .child(icon(icon_key, 20.0)),
+            )
+    };
 
     let continue_tip = if continue_workflow {
         tr(s::MainViewModel_ContinueEnter)
@@ -2375,10 +2344,7 @@ pub fn bottom_toolbar(
                             .border_color(Rgba8::rgb(0xEF4444).to_hsla())
                             .items_center()
                             .justify_center()
-                            .tooltip(sharex_nsh_ui::styled_tooltip(
-                                t,
-                                tr(s::EditorView_CancelEsc),
-                            ))
+                            .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(s::EditorView_CancelEsc)))
                             .child(
                                 view()
                                     .text_color(Rgba8::WHITE.to_hsla())
@@ -2448,8 +2414,7 @@ mod tooltip_tests {
 
     #[test]
     fn top_toolbar_tooltip_prefers_bottom_with_room_above() {
-        let mut config =
-            nsh_engine::EngineConfig::new(nsh_testing::windowed_root::<TopToolbarTooltip>());
+        let mut config = nsh_engine::EngineConfig::new(nsh_testing::windowed_root::<TopToolbarTooltip>());
         config.environment.os = nsh_core::platform::Os::Linux;
         let mut app = nsh_testing::Headless::start(config).unwrap();
         app.settle();
@@ -2459,15 +2424,8 @@ mod tooltip_tests {
         assert!(button_bounds.origin.y.0 >= 40.0);
         app.hover(&button).unwrap();
         app.wait_for(&format!("text:{label}")).unwrap();
-        let tooltip = app
-            .screen()
-            .layout(&format!("text:{label}"))
-            .unwrap()
-            .unwrap();
+        let tooltip = app.screen().layout(&format!("text:{label}")).unwrap().unwrap();
         assert!(!tooltip.clipped);
-        assert!(
-            tooltip.bounds.origin.y.0 >= button_bounds.origin.y.0 + button_bounds.size.height.0,
-            "{tooltip:?}"
-        );
+        assert!(tooltip.bounds.origin.y.0 >= button_bounds.origin.y.0 + button_bounds.size.height.0, "{tooltip:?}");
     }
 }

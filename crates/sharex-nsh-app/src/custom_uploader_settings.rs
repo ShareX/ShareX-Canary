@@ -12,19 +12,21 @@ use std::{
 };
 
 use nsh_base::{button, input};
-use nsh_core::{file_dialog::FileFilter, geometry::px, prelude::*};
+use nsh_core::{
+    file_dialog::FileFilter,
+    geometry::px,
+    prelude::*,
+};
 use sharex_icons::app as i;
 use sharex_l10n::{main as m, tr, ui as a, uploaders as u};
 use sharex_nsh_ui::{
-    ActionVariant, Rgba8Ext, ShareXTheme, action_button, card, choice_chip, nav_item,
-    section_heading, setting_toggle_row,
+    ActionVariant, Rgba8Ext, ShareXTheme, action_button, card, choice_chip, nav_item, section_heading,
+    setting_toggle_row,
 };
 use sharex_uploaders::{
     CustomUploaderItem, Job, UploadResult,
     config::UploadersConfig,
-    custom::{
-        CustomUploaderBody, CustomUploaderDestinationType as Dest, HttpMethod, syntax::Parser,
-    },
+    custom::{CustomUploaderBody, CustomUploaderDestinationType as Dest, HttpMethod, syntax::Parser},
     http::ResponseInfo,
 };
 
@@ -74,81 +76,27 @@ struct SyntaxToken {
 }
 
 const INPUT_TOKENS: &[SyntaxToken] = &[
-    SyntaxToken {
-        token: "{input}",
-        description: m::CustomUploaderSettingsWindow_TextOrURLInput,
-    },
-    SyntaxToken {
-        token: "{filename}",
-        description: m::CustomUploaderSettingsWindow_UploadedFileName,
-    },
-    SyntaxToken {
-        token: "{random:input1|input2}",
-        description: m::CustomUploaderSettingsWindow_RandomSelection,
-    },
-    SyntaxToken {
-        token: "{select:input1|input2}",
-        description: m::CustomUploaderSettingsWindow_UserSelection,
-    },
-    SyntaxToken {
-        token: "{inputbox:title|default_value}",
-        description: m::CustomUploaderSettingsWindow_UserTextInput,
-    },
-    SyntaxToken {
-        token: "{base64:input}",
-        description: m::CustomUploaderSettingsWindow_Base64Encoding,
-    },
+    SyntaxToken { token: "{input}", description: m::CustomUploaderSettingsWindow_TextOrURLInput },
+    SyntaxToken { token: "{filename}", description: m::CustomUploaderSettingsWindow_UploadedFileName },
+    SyntaxToken { token: "{random:input1|input2}", description: m::CustomUploaderSettingsWindow_RandomSelection },
+    SyntaxToken { token: "{select:input1|input2}", description: m::CustomUploaderSettingsWindow_UserSelection },
+    SyntaxToken { token: "{inputbox:title|default_value}", description: m::CustomUploaderSettingsWindow_UserTextInput },
+    SyntaxToken { token: "{base64:input}", description: m::CustomUploaderSettingsWindow_Base64Encoding },
 ];
 
 const OUTPUT_TOKENS: &[SyntaxToken] = &[
-    SyntaxToken {
-        token: "{response}",
-        description: m::CustomUploaderSettingsWindow_ResponseText,
-    },
-    SyntaxToken {
-        token: "{responseurl}",
-        description: m::CustomUploaderSettingsWindow_ResponseOrRedirectionURL,
-    },
-    SyntaxToken {
-        token: "{header:header_name}",
-        description: m::CustomUploaderSettingsWindow_ResponseHeader,
-    },
-    SyntaxToken {
-        token: "{json:path}",
-        description: m::CustomUploaderSettingsWindow_JSONPathResponseValue,
-    },
-    SyntaxToken {
-        token: "{xml:path}",
-        description: m::CustomUploaderSettingsWindow_XPathResponseValue,
-    },
-    SyntaxToken {
-        token: "{regex:pattern|group}",
-        description: m::CustomUploaderSettingsWindow_RegularExpressionResult,
-    },
-    SyntaxToken {
-        token: "{filename}",
-        description: m::CustomUploaderSettingsWindow_UploadedFileName,
-    },
-    SyntaxToken {
-        token: "{random:input1|input2}",
-        description: m::CustomUploaderSettingsWindow_RandomSelection,
-    },
-    SyntaxToken {
-        token: "{select:input1|input2}",
-        description: m::CustomUploaderSettingsWindow_UserSelection,
-    },
-    SyntaxToken {
-        token: "{inputbox:title|default_value}",
-        description: m::CustomUploaderSettingsWindow_UserTextInput,
-    },
-    SyntaxToken {
-        token: "{outputbox:title|text}",
-        description: m::CustomUploaderSettingsWindow_DisplayOutputText,
-    },
-    SyntaxToken {
-        token: "{base64:input}",
-        description: m::CustomUploaderSettingsWindow_Base64Encoding,
-    },
+    SyntaxToken { token: "{response}", description: m::CustomUploaderSettingsWindow_ResponseText },
+    SyntaxToken { token: "{responseurl}", description: m::CustomUploaderSettingsWindow_ResponseOrRedirectionURL },
+    SyntaxToken { token: "{header:header_name}", description: m::CustomUploaderSettingsWindow_ResponseHeader },
+    SyntaxToken { token: "{json:path}", description: m::CustomUploaderSettingsWindow_JSONPathResponseValue },
+    SyntaxToken { token: "{xml:path}", description: m::CustomUploaderSettingsWindow_XPathResponseValue },
+    SyntaxToken { token: "{regex:pattern|group}", description: m::CustomUploaderSettingsWindow_RegularExpressionResult },
+    SyntaxToken { token: "{filename}", description: m::CustomUploaderSettingsWindow_UploadedFileName },
+    SyntaxToken { token: "{random:input1|input2}", description: m::CustomUploaderSettingsWindow_RandomSelection },
+    SyntaxToken { token: "{select:input1|input2}", description: m::CustomUploaderSettingsWindow_UserSelection },
+    SyntaxToken { token: "{inputbox:title|default_value}", description: m::CustomUploaderSettingsWindow_UserTextInput },
+    SyntaxToken { token: "{outputbox:title|text}", description: m::CustomUploaderSettingsWindow_DisplayOutputText },
+    SyntaxToken { token: "{base64:input}", description: m::CustomUploaderSettingsWindow_Base64Encoding },
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -175,11 +123,9 @@ impl SyntaxTarget {
             | Self::ArgumentValue(_)
             | Self::FileFormName
             | Self::BodyData => SyntaxTokenSet::Input,
-            Self::ResultUrl
-            | Self::ThumbnailUrl
-            | Self::DeletionUrl
-            | Self::ErrorMessage
-            | Self::SyntaxTest => SyntaxTokenSet::Output,
+            Self::ResultUrl | Self::ThumbnailUrl | Self::DeletionUrl | Self::ErrorMessage | Self::SyntaxTest => {
+                SyntaxTokenSet::Output
+            }
         }
     }
 
@@ -240,15 +186,12 @@ fn body_name(b: CustomUploaderBody) -> &'static str {
     let fallback = match b {
         CustomUploaderBody::None => "No body",
         CustomUploaderBody::MultipartFormData => "Form data (multipart/form-data)",
-        CustomUploaderBody::FormURLEncoded => {
-            "Form URL encoded (application/x-www-form-urlencoded)"
-        }
+        CustomUploaderBody::FormURLEncoded => "Form URL encoded (application/x-www-form-urlencoded)",
         CustomUploaderBody::JSON => "JSON (application/json)",
         CustomUploaderBody::XML => "XML (application/xml)",
         CustomUploaderBody::Binary => "Binary",
     };
-    sharex_l10n::tr_name(u::CATALOG, &format!("CustomUploaderBody_{}", b.name()))
-        .unwrap_or(fallback)
+    sharex_l10n::tr_name(u::CATALOG, &format!("CustomUploaderBody_{}", b.name())).unwrap_or(fallback)
 }
 
 pub(crate) fn initial_selection(count: usize, image_selected: i32) -> Option<usize> {
@@ -298,11 +241,7 @@ fn default_kinds(config: &UploadersConfig, index: usize) -> Vec<Dest> {
 
 fn default_for_text(kinds: &[Dest]) -> Option<String> {
     (!kinds.is_empty()).then(|| {
-        let joined = kinds
-            .iter()
-            .map(|k| kind_name(*k))
-            .collect::<Vec<_>>()
-            .join(", ");
+        let joined = kinds.iter().map(|k| kind_name(*k)).collect::<Vec<_>>().join(", ");
         tr(m::CustomUploaderSettingsWindow_DefaultFor).replace("{0}", &joined)
     })
 }
@@ -328,11 +267,7 @@ fn syntax_test_response(last: Option<&ResponseInfo>) -> ResponseInfo {
 }
 
 fn syntax_test_expression(url: &str) -> String {
-    if url.is_empty() {
-        "{json:data.link}".into()
-    } else {
-        url.into()
-    }
+    if url.is_empty() { "{json:data.link}".into() } else { url.into() }
 }
 
 pub(crate) fn syntax_test_result(info: &ResponseInfo, expression: &str) -> String {
@@ -368,11 +303,7 @@ pub(crate) fn update_folder(dir: &Path) -> usize {
     entries
         .flatten()
         .map(|e| e.path())
-        .filter(|p| {
-            p.is_file()
-                && p.extension()
-                    .is_some_and(|x| x.eq_ignore_ascii_case("sxcu"))
-        })
+        .filter(|p| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("sxcu")))
         .filter(|p| {
             match std::fs::read_to_string(p)
                 .map_err(anyhow::Error::from)
@@ -443,10 +374,7 @@ struct CustomUi {
 
 impl CustomUi {
     fn new(store: AppStore, initial: UploadersConfig) -> Self {
-        let sel = initial_selection(
-            initial.custom_uploaders_list.len(),
-            initial.custom_image_uploader_selected,
-        );
+        let sel = initial_selection(initial.custom_uploaders_list.len(), initial.custom_image_uploader_selected);
         let ui = Self {
             store,
             uploaders: LocalSlot::new(initial),
@@ -505,9 +433,7 @@ impl CustomUi {
     }
 
     fn select(&self, idx: Option<usize>) {
-        let len = self
-            .uploaders
-            .with_untracked(|c| c.custom_uploaders_list.len());
+        let len = self.uploaders.with_untracked(|c| c.custom_uploaders_list.len());
         self.selected.set(idx.filter(|i| *i < len));
         self.open_syntax.set(None);
         self.method_open.set(false);
@@ -524,8 +450,7 @@ impl CustomUi {
 
     fn current_item(&self) -> Option<CustomUploaderItem> {
         let idx = self.selected.get()?;
-        self.uploaders
-            .with(|c| c.custom_uploaders_list.get(idx).cloned())
+        self.uploaders.with(|c| c.custom_uploaders_list.get(idx).cloned())
     }
 
     fn update_config(&self, edit: impl FnOnce(&mut UploadersConfig)) {
@@ -569,17 +494,9 @@ impl CustomUi {
             cfg.custom_uploaders_list
                 .iter()
                 .enumerate()
-                .map(|(i, u)| {
-                    (
-                        i,
-                        u.display_name(),
-                        sharex_uploaders::url::host_name(&u.request_url),
-                    )
-                })
+                .map(|(i, u)| (i, u.display_name(), sharex_uploaders::url::host_name(&u.request_url)))
                 .filter(|(_, title, host)| {
-                    q.is_empty()
-                        || title.to_lowercase().contains(&q)
-                        || host.to_lowercase().contains(&q)
+                    q.is_empty() || title.to_lowercase().contains(&q) || host.to_lowercase().contains(&q)
                 })
                 .collect()
         })
@@ -595,11 +512,10 @@ impl CustomUi {
     }
 
     fn make_default(&self, kind: Dest, index: usize) {
-        let Some(name) = self.uploaders.with_untracked(|cfg| {
-            cfg.custom_uploaders_list
-                .get(index)
-                .map(|u| u.display_name())
-        }) else {
+        let Some(name) = self
+            .uploaders
+            .with_untracked(|cfg| cfg.custom_uploaders_list.get(index).map(|u| u.display_name()))
+        else {
             return;
         };
         self.update_config(|cfg| set_default(cfg, kind, index as i32));
@@ -633,18 +549,13 @@ impl CustomUi {
             }
             new_len = cfg.custom_uploaders_list.len();
         });
-        let next = if new_len == 0 {
-            None
-        } else {
-            Some(index.min(new_len - 1))
-        };
+        let next = if new_len == 0 { None } else { Some(index.min(new_len - 1)) };
         let filtered = self.filtered();
         let resolved = next
             .filter(|n| filtered.iter().any(|(i, _, _)| i == n))
             .or_else(|| filtered.first().map(|(i, _, _)| *i));
         self.select(resolved);
-        self.status
-            .set(tr(m::CustomUploaderSettingsWindow_Removed).to_owned());
+        self.status.set(tr(m::CustomUploaderSettingsWindow_Removed).to_owned());
     }
 
     fn clear_all_confirmed(&self) {
@@ -658,8 +569,7 @@ impl CustomUi {
         });
         self.select(None);
         self.modal.set(None);
-        self.status
-            .set(tr(m::CustomUploaderSettingsWindow_AllRemoved).to_owned());
+        self.status.set(tr(m::CustomUploaderSettingsWindow_AllRemoved).to_owned());
     }
 
     fn import_paths(&self, paths: Vec<PathBuf>) {
@@ -678,8 +588,7 @@ impl CustomUi {
         }
         if imported > 0 {
             self.status.set(
-                tr(m::CustomUploaderSettingsWindow_ImportedCount)
-                    .replace("{0}", &imported.to_string()),
+                tr(m::CustomUploaderSettingsWindow_ImportedCount).replace("{0}", &imported.to_string()),
             );
         }
     }
@@ -687,20 +596,12 @@ impl CustomUi {
     fn insert_syntax_token(&self, target: SyntaxTarget, token: &str) {
         match target {
             SyntaxTarget::RequestUrl => self.edit_selected(|item| item.request_url.push_str(token)),
-            SyntaxTarget::FileFormName => {
-                self.edit_selected(|item| item.file_form_name.push_str(token))
-            }
+            SyntaxTarget::FileFormName => self.edit_selected(|item| item.file_form_name.push_str(token)),
             SyntaxTarget::BodyData => self.edit_selected(|item| item.data.push_str(token)),
             SyntaxTarget::ResultUrl => self.edit_selected(|item| item.url.push_str(token)),
-            SyntaxTarget::ThumbnailUrl => {
-                self.edit_selected(|item| item.thumbnail_url.push_str(token))
-            }
-            SyntaxTarget::DeletionUrl => {
-                self.edit_selected(|item| item.deletion_url.push_str(token))
-            }
-            SyntaxTarget::ErrorMessage => {
-                self.edit_selected(|item| item.error_message.push_str(token))
-            }
+            SyntaxTarget::ThumbnailUrl => self.edit_selected(|item| item.thumbnail_url.push_str(token)),
+            SyntaxTarget::DeletionUrl => self.edit_selected(|item| item.deletion_url.push_str(token)),
+            SyntaxTarget::ErrorMessage => self.edit_selected(|item| item.error_message.push_str(token)),
             SyntaxTarget::SyntaxTest => self.syntax_expr.update(|s| s.push_str(token)),
             SyntaxTarget::ParameterValue(n) => {
                 self.kv_params.update(|rows| {
@@ -736,9 +637,7 @@ impl CustomUi {
             .current_item_untracked()
             .map(|i| i.url)
             .unwrap_or_default();
-        let info = self
-            .last_response
-            .with_untracked(|r| syntax_test_response(r.as_ref()));
+        let info = self.last_response.with_untracked(|r| syntax_test_response(r.as_ref()));
         self.syntax_resp.set(info.text.clone());
         self.syntax_info.set(info);
         self.syntax_expr.set(syntax_test_expression(&url_expr));
@@ -751,16 +650,14 @@ impl CustomUi {
         }
         let app_cfg = load_app_config();
         if app_cfg.disable_upload {
-            self.status
-                .set(tr(m::CustomUploaderSettingsWindow_TestFailed).to_owned());
+            self.status.set(tr(m::CustomUploaderSettingsWindow_TestFailed).to_owned());
             return;
         }
         let Some(item) = self.current_item_untracked() else {
             return;
         };
         let Some((data, file_name, input_text)) = test_sample(kind, text) else {
-            self.status
-                .set(tr(m::CustomUploaderSettingsWindow_TestCancelled).to_owned());
+            self.status.set(tr(m::CustomUploaderSettingsWindow_TestCancelled).to_owned());
             return;
         };
         if headless() {
@@ -774,8 +671,9 @@ impl CustomUi {
             return;
         }
         self.testing.set(true);
-        self.status
-            .set(tr(m::CustomUploaderSettingsWindow_Testing).replace("{0}", &item.display_name()));
+        self.status.set(
+            tr(m::CustomUploaderSettingsWindow_Testing).replace("{0}", &item.display_name()),
+        );
         let proxy = job_proxy();
         let interaction = self.store.uploader_interaction();
         let ui = *self;
@@ -861,11 +759,7 @@ fn syntax_row(
 
     view()
         .gap_1()
-        .child(
-            text(label)
-                .text_size(px(12.0))
-                .text_color(move || t.text_secondary()),
-        )
+        .child(text(label).text_size(px(12.0)).text_color(move || t.text_secondary()))
         .child(field_row)
         .child(when(menu_open, move || {
             let mut list = view()
@@ -892,11 +786,7 @@ fn syntax_row(
                                 .justify_between()
                                 .gap_3()
                                 .child(text(tok).text_size(px(12.0)).text_color(move || t.text()))
-                                .child(
-                                    text(desc)
-                                        .text_size(px(11.0))
-                                        .text_color(move || t.text_secondary()),
-                                ),
+                                .child(text(desc).text_size(px(11.0)).text_color(move || t.text_secondary())),
                         ),
                 );
             }
@@ -951,9 +841,7 @@ fn kv_editor_card(t: ShareXTheme, ui: CustomUi, map: KvMap, title: &'static str)
                                     .placeholder(tr(m::CustomUploaderKeyValueEditor_Name))
                                     .value(move || {
                                         slot.with(|rows| {
-                                            rows.get(idx)
-                                                .map(|(k, _)| k.clone())
-                                                .unwrap_or_default()
+                                            rows.get(idx).map(|(k, _)| k.clone()).unwrap_or_default()
                                         })
                                     })
                                     .on_change(move |v: &str| {
@@ -979,9 +867,7 @@ fn kv_editor_card(t: ShareXTheme, ui: CustomUi, map: KvMap, title: &'static str)
                                     .placeholder(tr(m::CustomUploaderKeyValueEditor_Value))
                                     .value(move || {
                                         slot.with(|rows| {
-                                            rows.get(idx)
-                                                .map(|(_, v)| v.clone())
-                                                .unwrap_or_default()
+                                            rows.get(idx).map(|(_, v)| v.clone()).unwrap_or_default()
                                         })
                                     })
                                     .on_change(move |v: &str| {
@@ -1002,20 +888,14 @@ fn kv_editor_card(t: ShareXTheme, ui: CustomUi, map: KvMap, title: &'static str)
                                     .border_color(move || t.control_border())
                                     .text_color(move || t.text()),
                             )
-                            .child(action_button(
-                                t,
-                                "{ }",
-                                ActionVariant::Secondary,
-                                move || {
-                                    ui.open_syntax.set(
-                                        if ui.open_syntax.get_untracked() == Some(val_target) {
-                                            None
-                                        } else {
-                                            Some(val_target)
-                                        },
-                                    );
-                                },
-                            ))
+                            .child(action_button(t, "{ }", ActionVariant::Secondary, move || {
+                                ui.open_syntax
+                                    .set(if ui.open_syntax.get_untracked() == Some(val_target) {
+                                        None
+                                    } else {
+                                        Some(val_target)
+                                    });
+                            }))
                             .child(action_button(
                                 t,
                                 tr(m::CustomUploaderKeyValueEditor_Remove),
@@ -1032,9 +912,7 @@ fn kv_editor_card(t: ShareXTheme, ui: CustomUi, map: KvMap, title: &'static str)
                             )),
                     )
                     .child(when(is_dup, move || {
-                        hint_text(t, || {
-                            tr(m::CustomUploaderSettingsWindow_DuplicateNamesNotAllowed).to_owned()
-                        })
+                        hint_text(t, || tr(m::CustomUploaderSettingsWindow_DuplicateNamesNotAllowed).to_owned())
                     }))
                     .child(when(
                         move || ui.open_syntax.get() == Some(val_target),
@@ -1055,11 +933,7 @@ fn kv_editor_card(t: ShareXTheme, ui: CustomUi, map: KvMap, title: &'static str)
                                         .py_1()
                                         .rounded(px(4.0))
                                         .bg(move || t.control_bg())
-                                        .child(
-                                            text(tok)
-                                                .text_size(px(11.0))
-                                                .text_color(move || t.text()),
-                                        ),
+                                        .child(text(tok).text_size(px(11.0)).text_color(move || t.text())),
                                 );
                             }
                             list
@@ -1095,10 +969,7 @@ fn render_library_sidebar(t: ShareXTheme, ui: CustomUi) -> View {
         .child(
             view()
                 .gap_1()
-                .child(section_heading(
-                    t,
-                    tr(m::CustomUploaderSettingsWindow_UploaderLibrary),
-                ))
+                .child(section_heading(t, tr(m::CustomUploaderSettingsWindow_UploaderLibrary)))
                 .child(hint_text(t, count_text))
                 .child(
                     view()
@@ -1110,10 +981,7 @@ fn render_library_sidebar(t: ShareXTheme, ui: CustomUi) -> View {
                             tr(m::CustomUploaderSettingsWindow_DefaultUploaders),
                             ActionVariant::Secondary,
                             move || {
-                                if ui
-                                    .uploaders
-                                    .with_untracked(|c| !c.custom_uploaders_list.is_empty())
-                                {
+                                if ui.uploaders.with_untracked(|c| !c.custom_uploaders_list.is_empty()) {
                                     ui.modal.set(Some(CustomModal::Defaults));
                                 }
                             },
@@ -1123,9 +991,7 @@ fn render_library_sidebar(t: ShareXTheme, ui: CustomUi) -> View {
                             tr(m::CustomUploaderSettingsWindow_Guide),
                             ActionVariant::Ghost,
                             || {
-                                crate::destination_accounts::open_browser_url(
-                                    "https://getsharex.com/docs/custom-uploader",
-                                );
+                                crate::destination_accounts::open_browser_url("https://getsharex.com/docs/custom-uploader");
                             },
                         )),
                 ),
@@ -1148,40 +1014,43 @@ fn render_library_sidebar(t: ShareXTheme, ui: CustomUi) -> View {
             view()
                 .flex_row()
                 .gap_2()
-                .child(view().flex_1().child(action_button(
-                    t,
-                    tr(m::CustomUploaderSettingsWindow_New),
-                    ActionVariant::Primary,
-                    move || {
-                        ui.add_uploader(CustomUploaderItem::new());
-                        ui.section.set(0);
-                        ui.status
-                            .set(tr(m::CustomUploaderSettingsWindow_NewCreated).to_owned());
-                    },
-                )))
-                .child(view().flex_1().child(action_button(
-                    t,
-                    tr(m::CustomUploaderSettingsWindow_Import),
-                    ActionVariant::Secondary,
-                    move || {
-                        if headless() {
-                            return;
-                        }
-                        spawn(async move {
-                            let filter = FileFilter::new(
-                                tr(m::CustomUploaderSettingsWindow_CustomUploaderFileType),
-                                ["sxcu"],
-                            );
-                            let dialog = OpenDialog::files()
-                                .multiple(true)
-                                .title(tr(m::CustomUploaderSettingsWindow_ImportDialogTitle))
-                                .filter(filter);
-                            if let Ok(Some(paths)) = pick_paths(dialog).await {
-                                ui.import_paths(paths);
+                .child(
+                    view().flex_1().child(action_button(
+                        t,
+                        tr(m::CustomUploaderSettingsWindow_New),
+                        ActionVariant::Primary,
+                        move || {
+                            ui.add_uploader(CustomUploaderItem::new());
+                            ui.section.set(0);
+                            ui.status.set(tr(m::CustomUploaderSettingsWindow_NewCreated).to_owned());
+                        },
+                    )),
+                )
+                .child(
+                    view().flex_1().child(action_button(
+                        t,
+                        tr(m::CustomUploaderSettingsWindow_Import),
+                        ActionVariant::Secondary,
+                        move || {
+                            if headless() {
+                                return;
                             }
-                        });
-                    },
-                ))),
+                            spawn(async move {
+                                let filter = FileFilter::new(
+                                    tr(m::CustomUploaderSettingsWindow_CustomUploaderFileType),
+                                    ["sxcu"],
+                                );
+                                let dialog = OpenDialog::files()
+                                    .multiple(true)
+                                    .title(tr(m::CustomUploaderSettingsWindow_ImportDialogTitle))
+                                    .filter(filter);
+                                if let Ok(Some(paths)) = pick_paths(dialog).await {
+                                    ui.import_paths(paths);
+                                }
+                            });
+                        },
+                    )),
+                ),
         )
         .child(
             card(t)
@@ -1191,8 +1060,7 @@ fn render_library_sidebar(t: ShareXTheme, ui: CustomUi) -> View {
                     |(i, name, host)| format!("{i}:{name}:{host}"),
                     move |entry, _| {
                         let (idx, title, host) = entry.get_untracked();
-                        let def_note =
-                            default_for_text(&ui.uploaders.with(|c| default_kinds(c, idx)));
+                        let def_note = default_for_text(&ui.uploaders.with(|c| default_kinds(c, idx)));
                         let is_selected = move || ui.selected.get() == Some(idx);
                         button()
                             .on_press(move || ui.select(Some(idx)))
@@ -1210,22 +1078,10 @@ fn render_library_sidebar(t: ShareXTheme, ui: CustomUi) -> View {
                             .child(
                                 view()
                                     .gap_1()
-                                    .child(
-                                        text(title)
-                                            .text_size(px(13.0))
-                                            .text_color(move || t.text()),
-                                    )
-                                    .child(
-                                        text(host)
-                                            .text_size(px(11.0))
-                                            .text_color(move || t.text_secondary()),
-                                    )
+                                    .child(text(title).text_size(px(13.0)).text_color(move || t.text()))
+                                    .child(text(host).text_size(px(11.0)).text_color(move || t.text_secondary()))
                                     .when_some(def_note, |d, note| {
-                                        d.child(
-                                            text(note)
-                                                .text_size(px(11.0))
-                                                .text_color(move || t.accent()),
-                                        )
+                                        d.child(text(note).text_size(px(11.0)).text_color(move || t.accent()))
                                     }),
                             )
                     },
@@ -1256,8 +1112,7 @@ fn render_library_sidebar(t: ShareXTheme, ui: CustomUi) -> View {
                     move || {
                         if let Some(item) = ui.current_item_untracked() {
                             ui.add_uploader(item);
-                            ui.status
-                                .set(tr(m::CustomUploaderSettingsWindow_Duplicated).to_owned());
+                            ui.status.set(tr(m::CustomUploaderSettingsWindow_Duplicated).to_owned());
                         }
                     },
                 ))
@@ -1287,8 +1142,9 @@ fn render_library_sidebar(t: ShareXTheme, ui: CustomUi) -> View {
                                 tr(m::CustomUploaderSettingsWindow_CustomUploaderFileType),
                                 ["sxcu"],
                             );
-                            let mut dlg =
-                                SaveDialog::new().file_name(item.file_name()).filter(filter);
+                            let mut dlg = SaveDialog::new()
+                                .file_name(item.file_name())
+                                .filter(filter);
                             if let Some(dir) = dirs::desktop_dir() {
                                 dlg = dlg.directory(dir);
                             }
@@ -1321,9 +1177,7 @@ fn render_library_sidebar(t: ShareXTheme, ui: CustomUi) -> View {
                     tr(m::CustomUploaderSettingsWindow_ExportAll),
                     ActionVariant::Secondary,
                     move || {
-                        let items = ui
-                            .uploaders
-                            .with_untracked(|c| c.custom_uploaders_list.clone());
+                        let items = ui.uploaders.with_untracked(|c| c.custom_uploaders_list.clone());
                         if items.is_empty() || headless() {
                             return;
                         }
@@ -1336,9 +1190,7 @@ fn render_library_sidebar(t: ShareXTheme, ui: CustomUi) -> View {
                                 let count = items
                                     .iter()
                                     .filter(|i| export_error(i).is_none())
-                                    .filter(|i| {
-                                        std::fs::write(dir.join(i.file_name()), i.to_json()).is_ok()
-                                    })
+                                    .filter(|i| std::fs::write(dir.join(i.file_name()), i.to_json()).is_ok())
                                     .count();
                                 ui.status.set(
                                     tr(m::CustomUploaderSettingsWindow_ExportedCount)
@@ -1353,10 +1205,7 @@ fn render_library_sidebar(t: ShareXTheme, ui: CustomUi) -> View {
                     tr(m::CustomUploaderSettingsWindow_ClearAll),
                     ActionVariant::Ghost,
                     move || {
-                        if ui
-                            .uploaders
-                            .with_untracked(|c| !c.custom_uploaders_list.is_empty())
-                        {
+                        if ui.uploaders.with_untracked(|c| !c.custom_uploaders_list.is_empty()) {
                             ui.modal.set(Some(CustomModal::ClearConfirm));
                         }
                     },
@@ -1453,15 +1302,8 @@ fn render_overview_section(t: ShareXTheme, ui: CustomUi) -> View {
         .child(
             card(t)
                 .gap_2()
-                .child(section_heading(
-                    t,
-                    tr(m::CustomUploaderSettingsWindow_Identity),
-                ))
-                .child(
-                    text(tr(m::CustomUploaderSettingsWindow_Name))
-                        .text_size(px(12.0))
-                        .text_color(move || t.text_secondary()),
-                )
+                .child(section_heading(t, tr(m::CustomUploaderSettingsWindow_Identity)))
+                .child(text(tr(m::CustomUploaderSettingsWindow_Name)).text_size(px(12.0)).text_color(move || t.text_secondary()))
                 .child(
                     input()
                         .placeholder(tr(m::CustomUploaderSettingsWindow_NamePlaceholder))
@@ -1480,19 +1322,13 @@ fn render_overview_section(t: ShareXTheme, ui: CustomUi) -> View {
         .child(
             card(t)
                 .gap_2()
-                .child(section_heading(
-                    t,
-                    tr(m::CustomUploaderSettingsWindow_Capabilities),
-                ))
+                .child(section_heading(t, tr(m::CustomUploaderSettingsWindow_Capabilities)))
                 .child(cap_cards),
         )
         .child(
             card(t)
                 .gap_1()
-                .child(section_heading(
-                    t,
-                    tr(m::CustomUploaderSettingsWindow_Endpoint),
-                ))
+                .child(section_heading(t, tr(m::CustomUploaderSettingsWindow_Endpoint)))
                 .child(hint_text(t, move || {
                     ui.current_item().map(|i| i.request_url).unwrap_or_default()
                 })),
@@ -1547,10 +1383,7 @@ fn render_request_section(t: ShareXTheme, ui: CustomUi) -> View {
         .child(
             card(t)
                 .gap_2()
-                .child(section_heading(
-                    t,
-                    tr(m::CustomUploaderSettingsWindow_Endpoint),
-                ))
+                .child(section_heading(t, tr(m::CustomUploaderSettingsWindow_Endpoint)))
                 .child(method_selector)
                 .child(syntax_row(
                     t,
@@ -1589,10 +1422,7 @@ fn render_body_section(t: ShareXTheme, ui: CustomUi) -> View {
                 .flex_row()
                 .items_center()
                 .justify_between()
-                .child(section_heading(
-                    t,
-                    tr(m::CustomUploaderSettingsWindow_BodyType),
-                ))
+                .child(section_heading(t, tr(m::CustomUploaderSettingsWindow_BodyType)))
                 .child(action_button(
                     t,
                     move || body_name(body_kind()),
@@ -1640,25 +1470,17 @@ fn render_body_section(t: ShareXTheme, ui: CustomUi) -> View {
                     move || {
                         card(t)
                             .gap_2()
-                            .child(section_heading(
-                                t,
-                                tr(m::CustomUploaderSettingsWindow_UploadedFile),
-                            ))
+                            .child(section_heading(t, tr(m::CustomUploaderSettingsWindow_UploadedFile)))
                             .child(syntax_row(
                                 t,
                                 ui,
                                 tr(m::CustomUploaderSettingsWindow_FileFormName),
                                 SyntaxTarget::FileFormName,
-                                move || {
-                                    ui.current_item()
-                                        .map(|i| i.file_form_name)
-                                        .unwrap_or_default()
-                                },
+                                move || ui.current_item().map(|i| i.file_form_name).unwrap_or_default(),
                                 move |v| ui.edit_selected(|i| i.file_form_name = v),
                             ))
                             .child(hint_text(t, || {
-                                tr(m::CustomUploaderSettingsWindow_FileFormNameDescription)
-                                    .to_owned()
+                                tr(m::CustomUploaderSettingsWindow_FileFormNameDescription).to_owned()
                             }))
                     },
                 ))
@@ -1666,18 +1488,10 @@ fn render_body_section(t: ShareXTheme, ui: CustomUi) -> View {
     );
 
     let data_panel = when(
-        move || {
-            matches!(
-                body_kind(),
-                CustomUploaderBody::JSON | CustomUploaderBody::XML
-            )
-        },
+        move || matches!(body_kind(), CustomUploaderBody::JSON | CustomUploaderBody::XML),
         move || {
             let format_json = move |pretty: bool| {
-                let txt = ui
-                    .current_item_untracked()
-                    .map(|i| i.data)
-                    .unwrap_or_default();
+                let txt = ui.current_item_untracked().map(|i| i.data).unwrap_or_default();
                 match serde_json::from_str::<serde_json::Value>(&txt) {
                     Ok(v) => {
                         let out = if pretty {
@@ -1698,10 +1512,7 @@ fn render_body_section(t: ShareXTheme, ui: CustomUi) -> View {
                         .items_center()
                         .justify_between()
                         .gap_2()
-                        .child(section_heading(
-                            t,
-                            tr(m::CustomUploaderSettingsWindow_RequestData),
-                        ))
+                        .child(section_heading(t, tr(m::CustomUploaderSettingsWindow_RequestData)))
                         .child(
                             view()
                                 .flex_row()
@@ -1712,9 +1523,7 @@ fn render_body_section(t: ShareXTheme, ui: CustomUi) -> View {
                                     ActionVariant::Secondary,
                                     move || {
                                         ui.open_syntax.set(
-                                            if ui.open_syntax.get_untracked()
-                                                == Some(SyntaxTarget::BodyData)
-                                            {
+                                            if ui.open_syntax.get_untracked() == Some(SyntaxTarget::BodyData) {
                                                 None
                                             } else {
                                                 Some(SyntaxTarget::BodyData)
@@ -1744,26 +1553,17 @@ fn render_body_section(t: ShareXTheme, ui: CustomUi) -> View {
                 .child(when(
                     move || ui.open_syntax.get() == Some(SyntaxTarget::BodyData),
                     move || {
-                        let mut chips = view()
-                            .flex_row()
-                            .flex_wrap()
-                            .gap_1()
-                            .p_2()
-                            .bg(move || t.bg_main());
+                        let mut chips = view().flex_row().flex_wrap().gap_1().p_2().bg(move || t.bg_main());
                         for entry in SyntaxTarget::BodyData.tokens() {
                             let tok = entry.token;
                             chips = chips.child(
                                 button()
-                                    .on_press(move || {
-                                        ui.insert_syntax_token(SyntaxTarget::BodyData, tok)
-                                    })
+                                    .on_press(move || ui.insert_syntax_token(SyntaxTarget::BodyData, tok))
                                     .px_2()
                                     .py_1()
                                     .rounded(px(4.0))
                                     .bg(move || t.control_bg())
-                                    .child(
-                                        text(tok).text_size(px(11.0)).text_color(move || t.text()),
-                                    ),
+                                    .child(text(tok).text_size(px(11.0)).text_color(move || t.text())),
                             );
                         }
                         chips
@@ -1786,12 +1586,7 @@ fn render_body_section(t: ShareXTheme, ui: CustomUi) -> View {
     );
 
     let empty_panel = when(
-        move || {
-            matches!(
-                body_kind(),
-                CustomUploaderBody::None | CustomUploaderBody::Binary
-            )
-        },
+        move || matches!(body_kind(), CustomUploaderBody::None | CustomUploaderBody::Binary),
         move || {
             card(t).child(hint_text(t, || {
                 tr(m::CustomUploaderSettingsWindow_NoAdditionalBodyFields).to_owned()
@@ -1833,11 +1628,7 @@ fn render_response_section(t: ShareXTheme, ui: CustomUi) -> View {
             ui,
             tr(m::CustomUploaderSettingsWindow_ThumbnailURL),
             SyntaxTarget::ThumbnailUrl,
-            move || {
-                ui.current_item()
-                    .map(|i| i.thumbnail_url)
-                    .unwrap_or_default()
-            },
+            move || ui.current_item().map(|i| i.thumbnail_url).unwrap_or_default(),
             move |v| ui.edit_selected(|i| i.thumbnail_url = v),
         )))
         .child(card(t).child(syntax_row(
@@ -1845,11 +1636,7 @@ fn render_response_section(t: ShareXTheme, ui: CustomUi) -> View {
             ui,
             tr(m::CustomUploaderSettingsWindow_DeletionURL),
             SyntaxTarget::DeletionUrl,
-            move || {
-                ui.current_item()
-                    .map(|i| i.deletion_url)
-                    .unwrap_or_default()
-            },
+            move || ui.current_item().map(|i| i.deletion_url).unwrap_or_default(),
             move |v| ui.edit_selected(|i| i.deletion_url = v),
         )))
         .child(card(t).child(syntax_row(
@@ -1857,11 +1644,7 @@ fn render_response_section(t: ShareXTheme, ui: CustomUi) -> View {
             ui,
             tr(m::CustomUploaderSettingsWindow_ErrorMessage),
             SyntaxTarget::ErrorMessage,
-            move || {
-                ui.current_item()
-                    .map(|i| i.error_message)
-                    .unwrap_or_default()
-            },
+            move || ui.current_item().map(|i| i.error_message).unwrap_or_default(),
             move |v| ui.edit_selected(|i| i.error_message = v),
         )))
 }
@@ -1873,9 +1656,7 @@ fn render_test_section(t: ShareXTheme, ui: CustomUi) -> View {
         for &kind in pair {
             let enabled = move || {
                 !ui.testing.get()
-                    && ui
-                        .current_item()
-                        .is_some_and(|i| i.destination_type.contains(kind))
+                    && ui.current_item().is_some_and(|i| i.destination_type.contains(kind))
             };
             row = row.child(
                 card(t).flex_1().child(
@@ -1920,9 +1701,7 @@ fn render_test_section(t: ShareXTheme, ui: CustomUi) -> View {
                 })
                 .text_size(px(12.0))
                 .text_color(move || {
-                    let ok = ui
-                        .last_result
-                        .with(|r| r.as_ref().is_some_and(|(ok, _)| *ok));
+                    let ok = ui.last_result.with(|r| r.as_ref().is_some_and(|(ok, _)| *ok));
                     if ok {
                         t.palette().task_continue_border.to_hsla()
                     } else {
@@ -1952,22 +1731,12 @@ fn render_modals(t: ShareXTheme, ui: CustomUi) -> impl IntoElement {
                         .flex_row()
                         .justify_end()
                         .gap_2()
-                        .child(action_button(
-                            t,
-                            tr(a::MessageBox_No),
-                            ActionVariant::Secondary,
-                            move || {
-                                ui.modal.set(None);
-                            },
-                        ))
-                        .child(action_button(
-                            t,
-                            tr(a::MessageBox_Yes),
-                            ActionVariant::Primary,
-                            move || {
-                                ui.clear_all_confirmed();
-                            },
-                        )),
+                        .child(action_button(t, tr(a::MessageBox_No), ActionVariant::Secondary, move || {
+                            ui.modal.set(None);
+                        }))
+                        .child(action_button(t, tr(a::MessageBox_Yes), ActionVariant::Primary, move || {
+                            ui.clear_all_confirmed();
+                        })),
                 ),
             Some(CustomModal::Defaults) => {
                 let mut rows = view().gap_2();
@@ -1981,17 +1750,12 @@ fn render_modals(t: ShareXTheme, ui: CustomUi) -> impl IntoElement {
                                     .items_center()
                                     .justify_between()
                                     .gap_2()
-                                    .child(
-                                        text(kind_name(kind))
-                                            .text_size(px(13.0))
-                                            .text_color(move || t.text()),
-                                    )
+                                    .child(text(kind_name(kind)).text_size(px(13.0)).text_color(move || t.text()))
                                     .child(action_button(
                                         t,
                                         move || {
                                             ui.uploaders.with(|cfg| {
-                                                let idx = usize::try_from(default_index(cfg, kind))
-                                                    .unwrap_or(0);
+                                                let idx = usize::try_from(default_index(cfg, kind)).unwrap_or(0);
                                                 cfg.custom_uploaders_list
                                                     .get(idx)
                                                     .map(|u| u.display_name())
@@ -2030,9 +1794,7 @@ fn render_modals(t: ShareXTheme, ui: CustomUi) -> impl IntoElement {
                                                 t,
                                                 u_name,
                                                 move || {
-                                                    ui.uploaders.with(|cfg| {
-                                                        default_index(cfg, kind) == u_idx as i32
-                                                    })
+                                                    ui.uploaders.with(|cfg| default_index(cfg, kind) == u_idx as i32)
                                                 },
                                                 move || {
                                                     ui.make_default(kind, u_idx);
@@ -2047,10 +1809,7 @@ fn render_modals(t: ShareXTheme, ui: CustomUi) -> impl IntoElement {
                 }
                 card(t)
                     .gap_2()
-                    .child(section_heading(
-                        t,
-                        tr(m::CustomUploaderSettingsWindow_DefaultUploaders),
-                    ))
+                    .child(section_heading(t, tr(m::CustomUploaderSettingsWindow_DefaultUploaders)))
                     .child(hint_text(t, || {
                         tr(m::CustomUploaderSettingsWindow_DefaultUploadersDescription).to_owned()
                     }))
@@ -2067,15 +1826,8 @@ fn render_modals(t: ShareXTheme, ui: CustomUi) -> impl IntoElement {
             }
             Some(CustomModal::SyntaxTest) => card(t)
                 .gap_2()
-                .child(section_heading(
-                    t,
-                    tr(m::CustomUploaderSettingsWindow_TestURLSyntax),
-                ))
-                .child(
-                    text(tr(m::CustomUploaderSettingsWindow_ResponseText))
-                        .text_size(px(12.0))
-                        .text_color(move || t.text_secondary()),
-                )
+                .child(section_heading(t, tr(m::CustomUploaderSettingsWindow_TestURLSyntax)))
+                .child(text(tr(m::CustomUploaderSettingsWindow_ResponseText)).text_size(px(12.0)).text_color(move || t.text_secondary()))
                 .child(
                     input()
                         .value(move || ui.syntax_resp.get())
@@ -2097,24 +1849,14 @@ fn render_modals(t: ShareXTheme, ui: CustomUi) -> impl IntoElement {
                     move || ui.syntax_expr.get(),
                     move |v| ui.syntax_expr.set(v),
                 ))
-                .child(
-                    text(tr(m::CustomUploaderSettingsWindow_Result))
-                        .text_size(px(12.0))
-                        .text_color(move || t.text_secondary()),
-                )
-                .child(
-                    card(t).child(
-                        text(move || {
-                            let info = ResponseInfo {
-                                text: ui.syntax_resp.get(),
-                                ..ui.syntax_info.with(Clone::clone)
-                            };
-                            syntax_test_result(&info, &ui.syntax_expr.get())
-                        })
-                        .text_size(px(12.0))
-                        .text_color(move || t.text()),
-                    ),
-                )
+                .child(text(tr(m::CustomUploaderSettingsWindow_Result)).text_size(px(12.0)).text_color(move || t.text_secondary()))
+                .child(card(t).child(text(move || {
+                    let info = ResponseInfo {
+                        text: ui.syntax_resp.get(),
+                        ..ui.syntax_info.with(Clone::clone)
+                    };
+                    syntax_test_result(&info, &ui.syntax_expr.get())
+                }).text_size(px(12.0)).text_color(move || t.text())))
                 .child(view().flex_row().justify_end().child(action_button(
                     t,
                     tr(m::CustomUploaderSettingsWindow_Close),
@@ -2151,9 +1893,7 @@ fn render_modals(t: ShareXTheme, ui: CustomUi) -> impl IntoElement {
                             ActionVariant::Secondary,
                             move || {
                                 ui.modal.set(None);
-                                ui.status.set(
-                                    tr(m::CustomUploaderSettingsWindow_TestCancelled).to_owned(),
-                                );
+                                ui.status.set(tr(m::CustomUploaderSettingsWindow_TestCancelled).to_owned());
                             },
                         ))
                         .child(action_button(
@@ -2204,9 +1944,7 @@ pub(crate) fn custom_uploader_settings_view(store: AppStore) -> impl IntoElement
                     card(t)
                         .gap_1()
                         .child(section_heading(t, move || {
-                            ui.current_item()
-                                .map(|i| i.display_name())
-                                .unwrap_or_default()
+                            ui.current_item().map(|i| i.display_name()).unwrap_or_default()
                         }))
                         .child(hint_text(t, move || {
                             ui.current_item()
@@ -2215,26 +1953,11 @@ pub(crate) fn custom_uploader_settings_view(store: AppStore) -> impl IntoElement
                         })),
                 )
                 .child(tab_bar)
-                .child(when(
-                    move || ui.section.get() == 0,
-                    move || render_overview_section(t, ui),
-                ))
-                .child(when(
-                    move || ui.section.get() == 1,
-                    move || render_request_section(t, ui),
-                ))
-                .child(when(
-                    move || ui.section.get() == 2,
-                    move || render_body_section(t, ui),
-                ))
-                .child(when(
-                    move || ui.section.get() == 3,
-                    move || render_response_section(t, ui),
-                ))
-                .child(when(
-                    move || ui.section.get() == 4,
-                    move || render_test_section(t, ui),
-                ))
+                .child(when(move || ui.section.get() == 0, move || render_overview_section(t, ui)))
+                .child(when(move || ui.section.get() == 1, move || render_request_section(t, ui)))
+                .child(when(move || ui.section.get() == 2, move || render_body_section(t, ui)))
+                .child(when(move || ui.section.get() == 3, move || render_response_section(t, ui)))
+                .child(when(move || ui.section.get() == 4, move || render_test_section(t, ui)))
         },
     );
 
@@ -2259,14 +1982,16 @@ pub(crate) fn custom_uploader_settings_view(store: AppStore) -> impl IntoElement
         .child(header)
         .child(render_modals(t, ui))
         .child(
-            scroll().flex_1().child(
-                view()
-                    .flex_row()
-                    .items_start()
-                    .gap_4()
-                    .child(render_library_sidebar(t, ui))
-                    .child(view().flex_1().gap_3().child(editor).child(empty_editor)),
-            ),
+            scroll()
+                .flex_1()
+                .child(
+                    view()
+                        .flex_row()
+                        .items_start()
+                        .gap_4()
+                        .child(render_library_sidebar(t, ui))
+                        .child(view().flex_1().gap_3().child(editor).child(empty_editor)),
+                ),
         )
         .child(status_bar)
 }
@@ -2288,23 +2013,14 @@ mod tests {
             .iter()
             .map(|k| k.to_string())
             .collect();
-        assert_eq!(
-            duplicate_keys(&keys),
-            [true, false, true, false, false, false, false]
-        );
+        assert_eq!(duplicate_keys(&keys), [true, false, true, false, false, false, false]);
     }
 
     #[test]
     fn syntax_test_parses_json_response_and_reports_syntax_errors() {
         let info = syntax_test_response(None);
-        assert_eq!(
-            syntax_test_result(&info, "{json:data.link}"),
-            "https://example.com/image.png"
-        );
-        assert!(
-            syntax_test_result(&info, "{unknown:foo}")
-                .contains(tr(m::CustomUploaderSettingsWindow_Error))
-        );
+        assert_eq!(syntax_test_result(&info, "{json:data.link}"), "https://example.com/image.png");
+        assert!(syntax_test_result(&info, "{unknown:foo}").contains(tr(m::CustomUploaderSettingsWindow_Error)));
         assert_eq!(syntax_test_result(&info, ""), "");
     }
 
@@ -2318,9 +2034,7 @@ mod tests {
         .unwrap();
         std::fs::write(dir.join("broken.sxcu"), "not json").unwrap();
         assert_eq!(update_folder(&dir), 1);
-        let updated =
-            CustomUploaderItem::from_json(&std::fs::read_to_string(dir.join("old.SXCU")).unwrap())
-                .unwrap();
+        let updated = CustomUploaderItem::from_json(&std::fs::read_to_string(dir.join("old.SXCU")).unwrap()).unwrap();
         assert_eq!(updated.url, "{json:url}");
     }
 }

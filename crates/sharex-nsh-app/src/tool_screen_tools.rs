@@ -29,7 +29,7 @@ use sharex_tools::{
 
 use crate::{
     store::AppStore,
-    store_settings::{LocalSlot, headless, load_app_config, update_app_config},
+    store_settings::{headless, load_app_config, update_app_config, LocalSlot},
     tool_windows::{
         body_text, caption, copy_image_to_clipboard, copy_text_to_clipboard, fit_rect,
         panel_heading, rgba_array_hsla, rgba_to_src, tool_btn, tool_checkbox, tool_input,
@@ -86,12 +86,7 @@ pub(crate) fn auto_capture_window(store: AppStore) -> impl IntoElement {
         if running.get_untracked() {
             return;
         }
-        let interval = repeat_secs
-            .get_untracked()
-            .trim()
-            .parse::<f64>()
-            .unwrap_or(60.0)
-            .max(1.0);
+        let interval = repeat_secs.get_untracked().trim().parse::<f64>().unwrap_or(60.0).max(1.0);
         running.set(true);
         total_captures.set(0);
         time_left.set(interval);
@@ -117,12 +112,7 @@ pub(crate) fn auto_capture_window(store: AppStore) -> impl IntoElement {
                     {
                         let mut task = store.default_task_settings();
                         let mut cap = task.capture().clone();
-                        cap.capture_custom_region = sharex_core::drawing::DRect {
-                            x,
-                            y,
-                            width: w,
-                            height: h,
-                        };
+                        cap.capture_custom_region = sharex_core::drawing::DRect { x, y, width: w, height: h };
                         task.capture_settings = Some(cap);
                         store.capture_custom_region_with_task(task);
                     } else {
@@ -131,12 +121,8 @@ pub(crate) fn auto_capture_window(store: AppStore) -> impl IntoElement {
                     total_captures.update(|n| *n += 1);
                     next_due = Instant::now() + Duration::from_secs_f64(interval);
                 }
-                let rem = next_due
-                    .saturating_duration_since(Instant::now())
-                    .as_secs_f64();
-                let pct = (((interval - rem) / interval) * 100.0)
-                    .clamp(0.0, 100.0)
-                    .round() as u32;
+                let rem = next_due.saturating_duration_since(Instant::now()).as_secs_f64();
+                let pct = (((interval - rem) / interval) * 100.0).clamp(0.0, 100.0).round() as u32;
                 time_left.set(rem);
                 status.set(
                     tr(m::AutoCaptureWindow_Status)
@@ -198,11 +184,7 @@ pub(crate) fn auto_capture_window(store: AppStore) -> impl IntoElement {
                                     None,
                                     move || {
                                         let lbl = tr(m::AutoCaptureWindow_Fullscreen);
-                                        if fullscreen.get() {
-                                            format!("\u{2713} {lbl}")
-                                        } else {
-                                            lbl.to_owned()
-                                        }
+                                        if fullscreen.get() { format!("\u{2713} {lbl}") } else { lbl.to_owned() }
                                     },
                                     ActionVariant::Secondary,
                                     move || !running.get(),
@@ -213,11 +195,7 @@ pub(crate) fn auto_capture_window(store: AppStore) -> impl IntoElement {
                                     None,
                                     move || {
                                         let lbl = tr(m::AutoCaptureWindow_CustomRegion);
-                                        if !fullscreen.get() {
-                                            format!("\u{2713} {lbl}")
-                                        } else {
-                                            lbl.to_owned()
-                                        }
+                                        if !fullscreen.get() { format!("\u{2713} {lbl}") } else { lbl.to_owned() }
                                     },
                                     ActionVariant::Secondary,
                                     move || !running.get(),
@@ -327,11 +305,7 @@ fn load_scrolling_opts() -> ScrollingCaptureOptions {
 
 fn save_scrolling_opts(opts: ScrollingCaptureOptions) {
     update_app_config(move |cfg| {
-        let mut cap = cfg
-            .default_task_settings
-            .capture_settings
-            .clone()
-            .unwrap_or_default();
+        let mut cap = cfg.default_task_settings.capture_settings.clone().unwrap_or_default();
         cap.scrolling_capture_options = opts;
         cfg.default_task_settings.capture_settings = Some(cap);
     });
@@ -409,10 +383,7 @@ pub(crate) fn scrolling_capture_window(store: AppStore) -> impl IntoElement {
                     }
                     card(t)
                         .gap_2()
-                        .child(panel_heading(
-                            t,
-                            tr(sc::ScrollingCaptureWindow_Options_heading),
-                        ))
+                        .child(panel_heading(t, tr(sc::ScrollingCaptureWindow_Options_heading)))
                         .child(
                             view()
                                 .flex_row()
@@ -481,21 +452,9 @@ pub(crate) fn scrolling_capture_window(store: AppStore) -> impl IntoElement {
                                     || true,
                                     move || {
                                         let mut cur = opts.get_untracked();
-                                        cur.start_delay = start_delay
-                                            .get_untracked()
-                                            .trim()
-                                            .parse()
-                                            .unwrap_or(300);
-                                        cur.scroll_delay = scroll_delay
-                                            .get_untracked()
-                                            .trim()
-                                            .parse()
-                                            .unwrap_or(300);
-                                        cur.scroll_amount = scroll_amount
-                                            .get_untracked()
-                                            .trim()
-                                            .parse()
-                                            .unwrap_or(2);
+                                        cur.start_delay = start_delay.get_untracked().trim().parse().unwrap_or(300);
+                                        cur.scroll_delay = scroll_delay.get_untracked().trim().parse().unwrap_or(300);
+                                        cur.scroll_amount = scroll_amount.get_untracked().trim().parse().unwrap_or(2);
                                         opts.set(cur.clone());
                                         save_scrolling_opts(cur);
                                         show_options.set(false);
@@ -519,12 +478,8 @@ pub(crate) fn scrolling_capture_window(store: AppStore) -> impl IntoElement {
                             let mut p = Painter::new();
                             if let Some(img) = captured_img.get() {
                                 let src = rgba_to_src(&img);
-                                let (ox, oy, dw, dh) =
-                                    fit_rect(img.width() as f32, img.height() as f32, 740.0, 280.0);
-                                p = p.draw_image_src(
-                                    &src,
-                                    bounds(point(px(ox), px(oy)), size(px(dw), px(dh))),
-                                );
+                                let (ox, oy, dw, dh) = fit_rect(img.width() as f32, img.height() as f32, 740.0, 280.0);
+                                p = p.draw_image_src(&src, bounds(point(px(ox), px(oy)), size(px(dw), px(dh))));
                             }
                             p
                         })
@@ -560,15 +515,10 @@ pub(crate) fn scrolling_capture_window(store: AppStore) -> impl IntoElement {
                                     move || !capturing.get(),
                                     move || {
                                         capturing.set(true);
-                                        status.set(
-                                            tr(sc::ScrollingCaptureWindow_Capturing).to_owned(),
-                                        );
+                                        status.set(tr(sc::ScrollingCaptureWindow_Capturing).to_owned());
                                         store.trigger_fullscreen_capture();
                                         capturing.set(false);
-                                        status.set(
-                                            tr(sc::ScrollingCaptureWindow_Capture_successful)
-                                                .to_owned(),
-                                        );
+                                        status.set(tr(sc::ScrollingCaptureWindow_Capture_successful).to_owned());
                                     },
                                 ))
                                 .child(tool_btn(
@@ -579,13 +529,9 @@ pub(crate) fn scrolling_capture_window(store: AppStore) -> impl IntoElement {
                                     move || captured_img.with(|i| i.is_some()),
                                     move || {
                                         if let Some(img) = captured_img.get_untracked() {
-                                            let tmp = std::env::temp_dir()
-                                                .join("sharex_scrolling_capture.png");
+                                            let tmp = std::env::temp_dir().join("sharex_scrolling_capture.png");
                                             if img.save(&tmp).is_ok() {
-                                                store.upload_file_path(
-                                                    tmp,
-                                                    store.default_task_settings(),
-                                                );
+                                                store.upload_file_path(tmp, store.default_task_settings());
                                             }
                                         }
                                     },
@@ -621,11 +567,7 @@ pub(crate) fn scrolling_capture_window(store: AppStore) -> impl IntoElement {
                                     tr(sc::ScrollingCaptureWindow_Help),
                                     ActionVariant::Ghost,
                                     || true,
-                                    || {
-                                        sharex_core::shell::open_url(
-                                            "https://getsharex.com/docs/scrolling-screenshot",
-                                        )
-                                    },
+                                    || sharex_core::shell::open_url("https://getsharex.com/docs/scrolling-screenshot"),
                                 )),
                         ),
                 )
@@ -694,27 +636,18 @@ pub(crate) fn ruler_window(store: AppStore) -> impl IntoElement {
 
             let measure_canvas = view()
                 .on_mouse_move(move |e: &MouseEvent| {
-                    let pt = RulerPoint::new(
-                        e.position.x.0.round() as i32,
-                        e.position.y.0.round() as i32,
-                    );
+                    let pt = RulerPoint::new(e.position.x.0.round() as i32, e.position.y.0.round() as i32);
                     if ruler_slot.update(|r| r.pointer_moved(pt)) {
                         rev.update(|n| *n += 1);
                     }
                 })
                 .on_press_down(move |e: &PressEvent| {
-                    let pt = RulerPoint::new(
-                        e.position.x.0.round() as i32,
-                        e.position.y.0.round() as i32,
-                    );
+                    let pt = RulerPoint::new(e.position.x.0.round() as i32, e.position.y.0.round() as i32);
                     ruler_slot.update(|r| r.left_down(pt));
                     rev.update(|n| *n += 1);
                 })
                 .on_mouse_up(move |e: &MouseEvent| {
-                    let pt = RulerPoint::new(
-                        e.position.x.0.round() as i32,
-                        e.position.y.0.round() as i32,
-                    );
+                    let pt = RulerPoint::new(e.position.x.0.round() as i32, e.position.y.0.round() as i32);
                     ruler_slot.update(|r| r.left_up(pt));
                     rev.update(|n| *n += 1);
                 })
@@ -730,24 +663,13 @@ pub(crate) fn ruler_window(store: AppStore) -> impl IntoElement {
                                     .line_width(2.0)
                                     .stroke_rect(bounds(
                                         point(px(sel.x as f32), px(sel.y as f32)),
-                                        size(
-                                            px(sel.width.max(1) as f32),
-                                            px(sel.height.max(1) as f32),
-                                        ),
+                                        size(px(sel.width.max(1) as f32), px(sel.height.max(1) as f32)),
                                     ));
                             }
                             for m_item in r.measurements() {
                                 let b = m_item.bounds;
                                 p = p
-                                    .stroke_color(
-                                        Rgba8 {
-                                            r: 255,
-                                            g: 185,
-                                            b: 0,
-                                            a: 255,
-                                        }
-                                        .to_hsla(),
-                                    )
+                                    .stroke_color(Rgba8 { r: 255, g: 185, b: 0, a: 255 }.to_hsla())
                                     .line_width(2.0)
                                     .stroke_rect(bounds(
                                         point(px(b.x as f32), px(b.y as f32)),
@@ -790,11 +712,7 @@ pub(crate) fn ruler_window(store: AppStore) -> impl IntoElement {
                                 .child(tool_btn(
                                     t,
                                     Some(i::RULER),
-                                    if axis == Axis::Horizontal {
-                                        "Horizontal"
-                                    } else {
-                                        "Vertical"
-                                    },
+                                    if axis == Axis::Horizontal { "Horizontal" } else { "Vertical" },
                                     ActionVariant::Secondary,
                                     || true,
                                     move || {
@@ -806,10 +724,7 @@ pub(crate) fn ruler_window(store: AppStore) -> impl IntoElement {
                                     },
                                 ))
                                 .child(caption(t, move || {
-                                    fmt_one(
-                                        tl::RulerOverlayControl_Tolerance,
-                                        &tol_pct.get().to_string(),
-                                    )
+                                    fmt_one(tl::RulerOverlayControl_Tolerance, &tol_pct.get().to_string())
                                 }))
                                 .child(tool_btn(
                                     t,
@@ -819,9 +734,7 @@ pub(crate) fn ruler_window(store: AppStore) -> impl IntoElement {
                                     || true,
                                     move || {
                                         ruler_slot.update(|r| r.wheel(RulerPoint::new(0, 0), -1));
-                                        tol_pct.set(
-                                            ruler_slot.with_untracked(|r| r.tolerance_percentage()),
-                                        );
+                                        tol_pct.set(ruler_slot.with_untracked(|r| r.tolerance_percentage()));
                                         rev.update(|n| *n += 1);
                                     },
                                 ))
@@ -833,9 +746,7 @@ pub(crate) fn ruler_window(store: AppStore) -> impl IntoElement {
                                     || true,
                                     move || {
                                         ruler_slot.update(|r| r.wheel(RulerPoint::new(0, 0), 1));
-                                        tol_pct.set(
-                                            ruler_slot.with_untracked(|r| r.tolerance_percentage()),
-                                        );
+                                        tol_pct.set(ruler_slot.with_untracked(|r| r.tolerance_percentage()));
                                         rev.update(|n| *n += 1);
                                     },
                                 )),
@@ -869,12 +780,7 @@ pub(crate) fn ruler_window(store: AppStore) -> impl IntoElement {
                                 )),
                         ),
                 )
-                .child(
-                    card(t)
-                        .items_center()
-                        .justify_center()
-                        .child(measure_canvas),
-                )
+                .child(card(t).items_center().justify_center().child(measure_canvas))
                 .into_element()
         },
     )
@@ -894,11 +800,7 @@ fn load_mh_opts() -> MouseHighlighterOptions {
 
 fn save_mh_opts(opts: MouseHighlighterOptions) {
     update_app_config(move |cfg| {
-        let mut tools = cfg
-            .default_task_settings
-            .tools_settings
-            .clone()
-            .unwrap_or_default();
+        let mut tools = cfg.default_task_settings.tools_settings.clone().unwrap_or_default();
         tools.mouse_highlighter_options = opts;
         cfg.default_task_settings.tools_settings = Some(tools);
     });
@@ -925,375 +827,373 @@ pub(crate) fn mouse_highlighter_settings_panel(store: AppStore) -> impl IntoElem
         .bg(move || t.bg_main())
         .p_4()
         .gap_3()
-        .child(dynamic(move || {
-            let _ = hub.mouse_highlighter_rev.get();
-            let is_circle = opts.with(|o| o.mode == MouseHighlightMode::Circle);
+        .child(
+            dynamic(move || {
+                let _ = hub.mouse_highlighter_rev.get();
+                let is_circle = opts.with(|o| o.mode == MouseHighlightMode::Circle);
 
-            scroll().flex_1().child(
-                view()
-                    .gap_3()
-                    .child(
-                        card(t)
-                            .gap_2()
-                            .child(
-                                view()
-                                    .flex_row()
-                                    .items_center()
-                                    .justify_between()
-                                    .child(panel_heading(t, tr(tl::MouseHighlighter_Title)))
-                                    .child(tool_btn(
-                                        t,
-                                        Some(i::MOUSE_HIGHLIGHTER),
-                                        if active.get() {
-                                            tr(tl::MouseHighlighter_Stop)
-                                        } else {
-                                            tr(tl::MouseHighlighter_Start)
-                                        },
-                                        ActionVariant::Primary,
-                                        || true,
-                                        move || {
-                                            if active.get_untracked() {
-                                                active.set(false);
-                                                status.set(String::new());
-                                            } else if mh::AVAILABLE {
-                                                active.set(true);
-                                                status.set(String::new());
-                                            } else {
-                                                status.set(
-                                                    tr(tl::MouseHighlighter_StartFailed).to_owned(),
-                                                );
-                                            }
-                                        },
-                                    )),
-                            )
-                            .child(
-                                view()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(caption(t, tr(tl::MouseHighlighter_Mode)))
-                                    .child(tool_btn(
-                                        t,
-                                        None,
-                                        move || {
-                                            let lbl = tr(tl::MouseHighlighter_Circle);
-                                            if opts.with(|o| o.mode == MouseHighlightMode::Circle) {
-                                                format!("\u{2713} {lbl}")
-                                            } else {
-                                                lbl.to_owned()
-                                            }
-                                        },
-                                        ActionVariant::Secondary,
-                                        || true,
-                                        move || {
-                                            opts.update(|o| o.mode = MouseHighlightMode::Circle);
-                                            persist();
-                                        },
-                                    ))
-                                    .child(tool_btn(
-                                        t,
-                                        None,
-                                        move || {
-                                            let lbl = tr(tl::MouseHighlighter_Ripple);
-                                            if opts.with(|o| o.mode == MouseHighlightMode::Ripple) {
-                                                format!("\u{2713} {lbl}")
-                                            } else {
-                                                lbl.to_owned()
-                                            }
-                                        },
-                                        ActionVariant::Secondary,
-                                        || true,
-                                        move || {
-                                            opts.update(|o| o.mode = MouseHighlightMode::Ripple);
-                                            persist();
-                                        },
-                                    )),
-                            )
-                            .child(when(
-                                move || is_circle,
-                                move || {
+                scroll().flex_1().child(
+                    view()
+                        .gap_3()
+                        .child(
+                            card(t)
+                                .gap_2()
+                                .child(
                                     view()
-                                        .gap_2()
-                                        .child(setting_slider(
+                                        .flex_row()
+                                        .items_center()
+                                        .justify_between()
+                                        .child(panel_heading(t, tr(tl::MouseHighlighter_Title)))
+                                        .child(tool_btn(
                                             t,
-                                            tr(tl::MouseHighlighter_Radius),
-                                            5.0,
-                                            150.0,
-                                            1.0,
-                                            move || f64::from(opts.with(|o| o.radius)),
-                                            move |v| {
-                                                opts.update(|o| o.radius = v.round() as i32);
-                                                persist();
-                                            },
-                                        ))
-                                        .child(setting_slider(
-                                            t,
-                                            tr(tl::MouseHighlighter_FadeDelay),
-                                            0.0,
-                                            3000.0,
-                                            50.0,
-                                            move || f64::from(opts.with(|o| o.fade_delay)),
-                                            move |v| {
-                                                opts.update(|o| o.fade_delay = v.round() as i32);
-                                                persist();
-                                            },
-                                        ))
-                                        .child(setting_slider(
-                                            t,
-                                            tr(tl::MouseHighlighter_FadeDuration),
-                                            0.0,
-                                            3000.0,
-                                            50.0,
-                                            move || f64::from(opts.with(|o| o.fade_duration)),
-                                            move |v| {
-                                                opts.update(|o| o.fade_duration = v.round() as i32);
-                                                persist();
-                                            },
-                                        ))
-                                },
-                            ))
-                            .child(when(
-                                move || !is_circle,
-                                move || {
-                                    view()
-                                        .gap_2()
-                                        .child(setting_slider(
-                                            t,
-                                            tr(tl::MouseHighlighter_RippleSize),
-                                            10.0,
-                                            250.0,
-                                            1.0,
-                                            move || f64::from(opts.with(|o| o.ripple_size)),
-                                            move |v| {
-                                                opts.update(|o| o.ripple_size = v.round() as i32);
-                                                persist();
-                                            },
-                                        ))
-                                        .child(setting_slider(
-                                            t,
-                                            tr(tl::MouseHighlighter_RippleIntensity),
-                                            0.1,
-                                            3.0,
-                                            0.1,
-                                            move || opts.with(|o| o.ripple_intensity),
-                                            move |v| {
-                                                opts.update(|o| o.ripple_intensity = v);
-                                                persist();
-                                            },
-                                        ))
-                                        .child(setting_slider(
-                                            t,
-                                            tr(tl::MouseHighlighter_RippleDuration),
-                                            50.0,
-                                            3000.0,
-                                            50.0,
-                                            move || f64::from(opts.with(|o| o.ripple_duration)),
-                                            move |v| {
-                                                opts.update(|o| {
-                                                    o.ripple_duration = v.round() as i32
-                                                });
-                                                persist();
-                                            },
-                                        ))
-                                },
-                            )),
-                    )
-                    .child(
-                        card(t)
-                            .gap_2()
-                            .child(
-                                view()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(tool_checkbox(
-                                        t,
-                                        tr(tl::MouseHighlighter_PrimaryColor),
-                                        move || opts.with(|o| o.highlight_primary_clicks),
-                                        move |v| {
-                                            opts.update(|o| o.highlight_primary_clicks = v);
-                                            persist();
-                                        },
-                                    ))
-                                    .child(view().w(px(120.0)).child(tool_input_fn(
-                                        t,
-                                        move || primary_hex.get(),
-                                        move |v| {
-                                            primary_hex.set(v.to_owned());
-                                            if let Some(c) = parse_dcolor(v) {
-                                                opts.update(|o| o.primary_color = c);
-                                                persist();
-                                            }
-                                        },
-                                        "#AARRGGBB",
-                                        || false,
-                                    ))),
-                            )
-                            .child(tool_checkbox(
-                                t,
-                                tr(tl::MouseHighlighter_PrimaryReleaseCrosshairs),
-                                move || opts.with(|o| o.show_primary_release_crosshairs),
-                                move |v| {
-                                    opts.update(|o| o.show_primary_release_crosshairs = v);
-                                    persist();
-                                },
-                            ))
-                            .child(
-                                view()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(tool_checkbox(
-                                        t,
-                                        tr(tl::MouseHighlighter_SecondaryColor),
-                                        move || opts.with(|o| o.highlight_secondary_clicks),
-                                        move |v| {
-                                            opts.update(|o| o.highlight_secondary_clicks = v);
-                                            persist();
-                                        },
-                                    ))
-                                    .child(view().w(px(120.0)).child(tool_input_fn(
-                                        t,
-                                        move || secondary_hex.get(),
-                                        move |v| {
-                                            secondary_hex.set(v.to_owned());
-                                            if let Some(c) = parse_dcolor(v) {
-                                                opts.update(|o| o.secondary_color = c);
-                                                persist();
-                                            }
-                                        },
-                                        "#AARRGGBB",
-                                        || false,
-                                    ))),
-                            )
-                            .child(tool_checkbox(
-                                t,
-                                tr(tl::MouseHighlighter_ReleaseCrosshairs),
-                                move || opts.with(|o| o.show_secondary_release_crosshairs),
-                                move |v| {
-                                    opts.update(|o| o.show_secondary_release_crosshairs = v);
-                                    persist();
-                                },
-                            ))
-                            .child(
-                                view()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(tool_checkbox(
-                                        t,
-                                        tr(tl::MouseHighlighter_MiddleColor),
-                                        move || opts.with(|o| o.highlight_middle_clicks),
-                                        move |v| {
-                                            opts.update(|o| o.highlight_middle_clicks = v);
-                                            persist();
-                                        },
-                                    ))
-                                    .child(view().w(px(120.0)).child(tool_input_fn(
-                                        t,
-                                        move || middle_hex.get(),
-                                        move |v| {
-                                            middle_hex.set(v.to_owned());
-                                            if let Some(c) = parse_dcolor(v) {
-                                                opts.update(|o| o.middle_color = c);
-                                                persist();
-                                            }
-                                        },
-                                        "#AARRGGBB",
-                                        || false,
-                                    ))),
-                            )
-                            .child(tool_checkbox(
-                                t,
-                                tr(tl::MouseHighlighter_MiddleReleaseCrosshairs),
-                                move || opts.with(|o| o.show_middle_release_crosshairs),
-                                move |v| {
-                                    opts.update(|o| o.show_middle_release_crosshairs = v);
-                                    persist();
-                                },
-                            ))
-                            .child(tool_checkbox(
-                                t,
-                                tr(tl::MouseHighlighter_FollowCursor),
-                                move || opts.with(|o| o.follow_cursor_while_held),
-                                move |v| {
-                                    opts.update(|o| o.follow_cursor_while_held = v);
-                                    persist();
-                                },
-                            ))
-                            .child(
-                                view()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(caption(t, tr(tl::MouseHighlighter_AlwaysColor)))
-                                    .child(view().w(px(120.0)).child(tool_input_fn(
-                                        t,
-                                        move || always_hex.get(),
-                                        move |v| {
-                                            always_hex.set(v.to_owned());
-                                            if let Some(c) = parse_dcolor(v) {
-                                                opts.update(|o| o.always_color = c);
-                                                persist();
-                                            }
-                                        },
-                                        "#00000000",
-                                        || false,
-                                    ))),
-                            )
-                            .child(caption(t, tr(tl::MouseHighlighter_AlwaysColorHelp))),
-                    )
-                    .child(
-                        card(t)
-                            .gap_2()
-                            .child(tool_checkbox(
-                                t,
-                                tr(tl::MouseHighlighter_AutoActivate),
-                                move || opts.with(|o| o.auto_activate),
-                                move |v| {
-                                    opts.update(|o| o.auto_activate = v);
-                                    persist();
-                                },
-                            ))
-                            .child(
-                                view()
-                                    .flex_row()
-                                    .gap_2()
-                                    .child(tool_btn(
-                                        t,
-                                        None,
-                                        move || {
-                                            let lbl = tr(tl::MouseHighlighter_StopAfterRecording);
-                                            if !keep_after_recording.get() {
-                                                format!("\u{2713} {lbl}")
+                                            Some(i::MOUSE_HIGHLIGHTER),
+                                            if active.get() {
+                                                tr(tl::MouseHighlighter_Stop)
                                             } else {
-                                                lbl.to_owned()
-                                            }
-                                        },
-                                        ActionVariant::Secondary,
-                                        || true,
-                                        move || keep_after_recording.set(false),
-                                    ))
-                                    .child(tool_btn(
-                                        t,
-                                        None,
+                                                tr(tl::MouseHighlighter_Start)
+                                            },
+                                            ActionVariant::Primary,
+                                            || true,
+                                            move || {
+                                                if active.get_untracked() {
+                                                    active.set(false);
+                                                    status.set(String::new());
+                                                } else if mh::AVAILABLE {
+                                                    active.set(true);
+                                                    status.set(String::new());
+                                                } else {
+                                                    status.set(tr(tl::MouseHighlighter_StartFailed).to_owned());
+                                                    }
+                                                },
+                                            )),
+                                    )
+                                    .child(
+                                        view()
+                                            .flex_row()
+                                            .items_center()
+                                            .gap_2()
+                                            .child(caption(t, tr(tl::MouseHighlighter_Mode)))
+                                            .child(tool_btn(
+                                                t,
+                                                None,
+                                                move || {
+                                                    let lbl = tr(tl::MouseHighlighter_Circle);
+                                                    if opts.with(|o| o.mode == MouseHighlightMode::Circle) {
+                                                        format!("\u{2713} {lbl}")
+                                                    } else {
+                                                        lbl.to_owned()
+                                                    }
+                                                },
+                                                ActionVariant::Secondary,
+                                                || true,
+                                                move || {
+                                                    opts.update(|o| o.mode = MouseHighlightMode::Circle);
+                                                    persist();
+                                                },
+                                            ))
+                                            .child(tool_btn(
+                                                t,
+                                                None,
+                                                move || {
+                                                    let lbl = tr(tl::MouseHighlighter_Ripple);
+                                                    if opts.with(|o| o.mode == MouseHighlightMode::Ripple) {
+                                                        format!("\u{2713} {lbl}")
+                                                    } else {
+                                                        lbl.to_owned()
+                                                    }
+                                                },
+                                                ActionVariant::Secondary,
+                                                || true,
+                                                move || {
+                                                    opts.update(|o| o.mode = MouseHighlightMode::Ripple);
+                                                    persist();
+                                                },
+                                            )),
+                                    )
+                                    .child(when(
+                                        move || is_circle,
                                         move || {
-                                            let lbl = tr(tl::MouseHighlighter_KeepAfterRecording);
-                                            if keep_after_recording.get() {
-                                                format!("\u{2713} {lbl}")
-                                            } else {
-                                                lbl.to_owned()
-                                            }
+                                            view()
+                                                .gap_2()
+                                                .child(setting_slider(
+                                                    t,
+                                                    tr(tl::MouseHighlighter_Radius),
+                                                    5.0,
+                                                    150.0,
+                                                    1.0,
+                                                    move || f64::from(opts.with(|o| o.radius)),
+                                                    move |v| {
+                                                        opts.update(|o| o.radius = v.round() as i32);
+                                                        persist();
+                                                    },
+                                                ))
+                                                .child(setting_slider(
+                                                    t,
+                                                    tr(tl::MouseHighlighter_FadeDelay),
+                                                    0.0,
+                                                    3000.0,
+                                                    50.0,
+                                                    move || f64::from(opts.with(|o| o.fade_delay)),
+                                                    move |v| {
+                                                        opts.update(|o| o.fade_delay = v.round() as i32);
+                                                        persist();
+                                                    },
+                                                ))
+                                                .child(setting_slider(
+                                                    t,
+                                                    tr(tl::MouseHighlighter_FadeDuration),
+                                                    0.0,
+                                                    3000.0,
+                                                    50.0,
+                                                    move || f64::from(opts.with(|o| o.fade_duration)),
+                                                    move |v| {
+                                                        opts.update(|o| o.fade_duration = v.round() as i32);
+                                                        persist();
+                                                    },
+                                                ))
                                         },
-                                        ActionVariant::Secondary,
-                                        || true,
-                                        move || keep_after_recording.set(true),
+                                    ))
+                                    .child(when(
+                                        move || !is_circle,
+                                        move || {
+                                            view()
+                                                .gap_2()
+                                                .child(setting_slider(
+                                                    t,
+                                                    tr(tl::MouseHighlighter_RippleSize),
+                                                    10.0,
+                                                    250.0,
+                                                    1.0,
+                                                    move || f64::from(opts.with(|o| o.ripple_size)),
+                                                    move |v| {
+                                                        opts.update(|o| o.ripple_size = v.round() as i32);
+                                                        persist();
+                                                    },
+                                                ))
+                                                .child(setting_slider(
+                                                    t,
+                                                    tr(tl::MouseHighlighter_RippleIntensity),
+                                                    0.1,
+                                                    3.0,
+                                                    0.1,
+                                                    move || opts.with(|o| o.ripple_intensity),
+                                                    move |v| {
+                                                        opts.update(|o| o.ripple_intensity = v);
+                                                        persist();
+                                                    },
+                                                ))
+                                                .child(setting_slider(
+                                                    t,
+                                                    tr(tl::MouseHighlighter_RippleDuration),
+                                                    50.0,
+                                                    3000.0,
+                                                    50.0,
+                                                    move || f64::from(opts.with(|o| o.ripple_duration)),
+                                                    move |v| {
+                                                        opts.update(|o| o.ripple_duration = v.round() as i32);
+                                                        persist();
+                                                    },
+                                                ))
+                                        },
                                     )),
                             )
-                            .child(caption(t, tr(tl::MouseHighlighter_RecordingHelp))),
-                    ),
-            )
-        }))
+                            .child(
+                                card(t)
+                                    .gap_2()
+                                    .child(
+                                        view()
+                                            .flex_row()
+                                            .items_center()
+                                            .gap_2()
+                                            .child(tool_checkbox(
+                                                t,
+                                                tr(tl::MouseHighlighter_PrimaryColor),
+                                                move || opts.with(|o| o.highlight_primary_clicks),
+                                                move |v| {
+                                                    opts.update(|o| o.highlight_primary_clicks = v);
+                                                    persist();
+                                                },
+                                            ))
+                                            .child(view().w(px(120.0)).child(tool_input_fn(
+                                                t,
+                                                move || primary_hex.get(),
+                                                move |v| {
+                                                    primary_hex.set(v.to_owned());
+                                                    if let Some(c) = parse_dcolor(v) {
+                                                        opts.update(|o| o.primary_color = c);
+                                                        persist();
+                                                    }
+                                                },
+                                                "#AARRGGBB",
+                                                || false,
+                                            ))),
+                                    )
+                                    .child(tool_checkbox(
+                                        t,
+                                        tr(tl::MouseHighlighter_PrimaryReleaseCrosshairs),
+                                        move || opts.with(|o| o.show_primary_release_crosshairs),
+                                        move |v| {
+                                            opts.update(|o| o.show_primary_release_crosshairs = v);
+                                            persist();
+                                        },
+                                    ))
+                                    .child(
+                                        view()
+                                            .flex_row()
+                                            .items_center()
+                                            .gap_2()
+                                            .child(tool_checkbox(
+                                                t,
+                                                tr(tl::MouseHighlighter_SecondaryColor),
+                                                move || opts.with(|o| o.highlight_secondary_clicks),
+                                                move |v| {
+                                                    opts.update(|o| o.highlight_secondary_clicks = v);
+                                                    persist();
+                                                },
+                                            ))
+                                            .child(view().w(px(120.0)).child(tool_input_fn(
+                                                t,
+                                                move || secondary_hex.get(),
+                                                move |v| {
+                                                    secondary_hex.set(v.to_owned());
+                                                    if let Some(c) = parse_dcolor(v) {
+                                                        opts.update(|o| o.secondary_color = c);
+                                                        persist();
+                                                    }
+                                                },
+                                                "#AARRGGBB",
+                                                || false,
+                                            ))),
+                                    )
+                                    .child(tool_checkbox(
+                                        t,
+                                        tr(tl::MouseHighlighter_ReleaseCrosshairs),
+                                        move || opts.with(|o| o.show_secondary_release_crosshairs),
+                                        move |v| {
+                                            opts.update(|o| o.show_secondary_release_crosshairs = v);
+                                            persist();
+                                        },
+                                    ))
+                                    .child(
+                                        view()
+                                            .flex_row()
+                                            .items_center()
+                                            .gap_2()
+                                            .child(tool_checkbox(
+                                                t,
+                                                tr(tl::MouseHighlighter_MiddleColor),
+                                                move || opts.with(|o| o.highlight_middle_clicks),
+                                                move |v| {
+                                                    opts.update(|o| o.highlight_middle_clicks = v);
+                                                    persist();
+                                                },
+                                            ))
+                                            .child(view().w(px(120.0)).child(tool_input_fn(
+                                                t,
+                                                move || middle_hex.get(),
+                                                move |v| {
+                                                    middle_hex.set(v.to_owned());
+                                                    if let Some(c) = parse_dcolor(v) {
+                                                        opts.update(|o| o.middle_color = c);
+                                                        persist();
+                                                    }
+                                                },
+                                                "#AARRGGBB",
+                                                || false,
+                                            ))),
+                                    )
+                                    .child(tool_checkbox(
+                                        t,
+                                        tr(tl::MouseHighlighter_MiddleReleaseCrosshairs),
+                                        move || opts.with(|o| o.show_middle_release_crosshairs),
+                                        move |v| {
+                                            opts.update(|o| o.show_middle_release_crosshairs = v);
+                                            persist();
+                                        },
+                                    ))
+                                    .child(tool_checkbox(
+                                        t,
+                                        tr(tl::MouseHighlighter_FollowCursor),
+                                        move || opts.with(|o| o.follow_cursor_while_held),
+                                        move |v| {
+                                            opts.update(|o| o.follow_cursor_while_held = v);
+                                            persist();
+                                        },
+                                    ))
+                                    .child(
+                                        view()
+                                            .flex_row()
+                                            .items_center()
+                                            .gap_2()
+                                            .child(caption(t, tr(tl::MouseHighlighter_AlwaysColor)))
+                                            .child(view().w(px(120.0)).child(tool_input_fn(
+                                                t,
+                                                move || always_hex.get(),
+                                                move |v| {
+                                                    always_hex.set(v.to_owned());
+                                                    if let Some(c) = parse_dcolor(v) {
+                                                        opts.update(|o| o.always_color = c);
+                                                        persist();
+                                                    }
+                                                },
+                                                "#00000000",
+                                                || false,
+                                            ))),
+                                    )
+                                    .child(caption(t, tr(tl::MouseHighlighter_AlwaysColorHelp))),
+                            )
+                            .child(
+                                card(t)
+                                    .gap_2()
+                                    .child(tool_checkbox(
+                                        t,
+                                        tr(tl::MouseHighlighter_AutoActivate),
+                                        move || opts.with(|o| o.auto_activate),
+                                        move |v| {
+                                            opts.update(|o| o.auto_activate = v);
+                                            persist();
+                                        },
+                                    ))
+                                    .child(
+                                        view()
+                                            .flex_row()
+                                            .gap_2()
+                                            .child(tool_btn(
+                                                t,
+                                                None,
+                                                move || {
+                                                    let lbl = tr(tl::MouseHighlighter_StopAfterRecording);
+                                                    if !keep_after_recording.get() {
+                                                        format!("\u{2713} {lbl}")
+                                                    } else {
+                                                        lbl.to_owned()
+                                                    }
+                                                },
+                                                ActionVariant::Secondary,
+                                                || true,
+                                                move || keep_after_recording.set(false),
+                                            ))
+                                            .child(tool_btn(
+                                                t,
+                                                None,
+                                                move || {
+                                                    let lbl = tr(tl::MouseHighlighter_KeepAfterRecording);
+                                                    if keep_after_recording.get() {
+                                                        format!("\u{2713} {lbl}")
+                                                    } else {
+                                                        lbl.to_owned()
+                                                    }
+                                                },
+                                                ActionVariant::Secondary,
+                                                || true,
+                                                move || keep_after_recording.set(true),
+                                            )),
+                                    )
+                                    .child(caption(t, tr(tl::MouseHighlighter_RecordingHelp))),
+                            ),
+                    )
+                })
+        )
         .child(caption(t, move || status.get()))
 }
 
@@ -1334,12 +1234,8 @@ pub(crate) fn screen_color_picker_window(store: AppStore) -> impl IntoElement {
             .tools_settings
             .map(|t| t.screen_color_picker_options)
             .unwrap_or_default();
-        let text_val = scp::copy_text(&opts.format, &opts.format_ctrl, &res).unwrap_or_else(|| {
-            format!(
-                "#{:02X}{:02X}{:02X}",
-                res.color[0], res.color[1], res.color[2]
-            )
-        });
+        let text_val = scp::copy_text(&opts.format, &opts.format_ctrl, &res)
+            .unwrap_or_else(|| format!("#{:02X}{:02X}{:02X}", res.color[0], res.color[1], res.color[2]));
         let _ = copy_text_to_clipboard(text_val.clone());
         let msg = fmt_one(
             m::TaskHelpers_OpenQuickScreenColorPicker_Copied_to_clipboard___0_,
@@ -1351,9 +1247,7 @@ pub(crate) fn screen_color_picker_window(store: AppStore) -> impl IntoElement {
 
     tool_window(
         "tool-screen-color-picker",
-        tr(m::MainMenuBuilder_ScreenColorPicker)
-            .trim_end_matches("...")
-            .to_owned(),
+        tr(m::MainMenuBuilder_ScreenColorPicker).trim_end_matches("...").to_owned(),
         460.0,
         320.0,
         380.0,

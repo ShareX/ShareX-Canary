@@ -4,23 +4,20 @@
 //! for the engine to report the last one done.
 
 use crate::{Frame, MediaInfo, Status};
-use anyhow::{Context, Result, anyhow};
+use anyhow::{anyhow, Context, Result};
 use std::path::Path;
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use windows::core::{implement, Interface, BSTR, HRESULT};
 use windows::Win32::Foundation::{HANDLE, RECT};
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::Win32::Graphics::Imaging::{
-    CLSID_WICImagingFactory, GUID_WICPixelFormat32bppBGRA, IWICBitmap, IWICImagingFactory,
-    WICBitmapCacheOnDemand, WICBitmapLockRead, WICRect,
+    CLSID_WICImagingFactory, GUID_WICPixelFormat32bppBGRA, IWICBitmap, IWICImagingFactory, WICBitmapCacheOnDemand, WICBitmapLockRead, WICRect,
 };
 use windows::Win32::Media::MediaFoundation::*;
-use windows::Win32::System::Com::{
-    CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
-};
+use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
 use windows::Win32::System::Threading::SetEvent;
-use windows::core::{BSTR, HRESULT, Interface, implement};
 
 pub const SUPPORTED: bool = true;
 
@@ -80,11 +77,7 @@ impl IMFMediaEngineNotify_Impl for Notify_Impl {
 /// The error an error event carries, or `fallback` when it carries none.
 fn event_error(code: u32, fallback: &str) -> anyhow::Error {
     let hr = HRESULT(code as i32);
-    if hr.is_err() {
-        anyhow!("{}", windows_core::Error::from_hresult(hr).message())
-    } else {
-        anyhow!("{fallback}")
-    }
+    if hr.is_err() { anyhow!("{}", windows_core::Error::from_hresult(hr).message()) } else { anyhow!("{fallback}") }
 }
 
 /// The time of the newest frame, if one came since the last call. `OnVideoStreamTick` answers S_FALSE when none did,
@@ -92,9 +85,7 @@ fn event_error(code: u32, fallback: &str) -> anyhow::Error {
 fn new_frame_time(engine: &IMFMediaEngine) -> Option<i64> {
     let mut pts = 0i64;
     // SAFETY: a call through the interface's own vtable with a valid out pointer.
-    let hr = unsafe {
-        (Interface::vtable(engine).OnVideoStreamTick)(Interface::as_raw(engine), &mut pts)
-    };
+    let hr = unsafe { (Interface::vtable(engine).OnVideoStreamTick)(Interface::as_raw(engine), &mut pts) };
     (hr.0 == 0 && pts >= 0).then_some(pts)
 }
 
@@ -193,9 +184,7 @@ struct Session;
 impl Session {
     fn start() -> Result<Session> {
         unsafe {
-            CoInitializeEx(None, COINIT_MULTITHREADED)
-                .ok()
-                .context("CoInitializeEx")?;
+            CoInitializeEx(None, COINIT_MULTITHREADED).ok().context("CoInitializeEx")?;
             if let Err(e) = MFStartup(MF_VERSION, MFSTARTUP_FULL) {
                 CoUninitialize();
                 return Err(e).context("MFStartup");
@@ -223,51 +212,22 @@ struct Target {
 
 impl Target {
     fn new(factory: &IWICImagingFactory, width: u32, height: u32) -> Result<Target> {
-        let bitmap = unsafe {
-            factory.CreateBitmap(
-                width,
-                height,
-                &GUID_WICPixelFormat32bppBGRA,
-                WICBitmapCacheOnDemand,
-            )
-        }
-        .context("CreateBitmap")?;
-        Ok(Target {
-            bitmap,
-            width,
-            height,
-        })
+        let bitmap = unsafe { factory.CreateBitmap(width, height, &GUID_WICPixelFormat32bppBGRA, WICBitmapCacheOnDemand) }.context("CreateBitmap")?;
+        Ok(Target { bitmap, width, height })
     }
 
     /// `TransferVideoFrame` into the bitmap, then its pixels.
     fn grab(&self, engine: &IMFMediaEngine, position: f64) -> Result<Frame> {
-        let rect = RECT {
-            left: 0,
-            top: 0,
-            right: self.width as i32,
-            bottom: self.height as i32,
-        };
-        unsafe { engine.TransferVideoFrame(&self.bitmap, None, &rect, None) }
-            .context("TransferVideoFrame")?;
-        let lock_rect = WICRect {
-            X: 0,
-            Y: 0,
-            Width: self.width as i32,
-            Height: self.height as i32,
-        };
-        let lock =
-            unsafe { self.bitmap.Lock(&lock_rect, WICBitmapLockRead.0 as u32) }.context("Lock")?;
+        let rect = RECT { left: 0, top: 0, right: self.width as i32, bottom: self.height as i32 };
+        unsafe { engine.TransferVideoFrame(&self.bitmap, None, &rect, None) }.context("TransferVideoFrame")?;
+        let lock_rect = WICRect { X: 0, Y: 0, Width: self.width as i32, Height: self.height as i32 };
+        let lock = unsafe { self.bitmap.Lock(&lock_rect, WICBitmapLockRead.0 as u32) }.context("Lock")?;
         let stride = unsafe { lock.GetStride() }? as usize;
         let mut size = 0u32;
         let mut data = std::ptr::null_mut();
         unsafe { lock.GetDataPointer(&mut size, &mut data) }.context("GetDataPointer")?;
         let row = self.width as usize * 4;
-        anyhow::ensure!(
-            !data.is_null()
-                && stride >= row
-                && size as usize >= stride * (self.height as usize - 1) + row,
-            "frame buffer too small"
-        );
+        anyhow::ensure!(!data.is_null() && stride >= row && size as usize >= stride * (self.height as usize - 1) + row, "frame buffer too small");
         let mut bgra = Vec::with_capacity(row * self.height as usize);
         for y in 0..self.height as usize {
             // SAFETY: the lock holds the buffer for `size` bytes, checked above for every row.
@@ -278,43 +238,26 @@ impl Target {
         for px in bgra.as_chunks_mut::<4>().0 {
             px[3] = 255;
         }
-        Ok(Frame {
-            width: self.width,
-            height: self.height,
-            bgra,
-            position,
-        })
+        Ok(Frame { width: self.width, height: self.height, bgra, position })
     }
 }
 
 fn run(url: &str, commands: Receiver<Command>, shared: &Arc<Mutex<Shared>>) -> Result<()> {
     let _session = Session::start()?;
     let (events_tx, events) = channel::<(u32, u32)>();
-    let notify: IMFMediaEngineNotify = Notify {
-        events: Mutex::new(events_tx),
-    }
-    .into();
+    let notify: IMFMediaEngineNotify = Notify { events: Mutex::new(events_tx) }.into();
     let engine: IMFMediaEngine = unsafe {
-        let factory: IMFMediaEngineClassFactory =
-            CoCreateInstance(&CLSID_MFMediaEngineClassFactory, None, CLSCTX_INPROC_SERVER)
-                .context("the media engine factory")?;
+        let factory: IMFMediaEngineClassFactory = CoCreateInstance(&CLSID_MFMediaEngineClassFactory, None, CLSCTX_INPROC_SERVER).context("the media engine factory")?;
         let mut attributes: Option<IMFAttributes> = None;
         MFCreateAttributes(&mut attributes, 2)?;
         let attributes = attributes.ok_or_else(|| anyhow!("MFCreateAttributes gave nothing"))?;
         attributes.SetUnknown(&MF_MEDIA_ENGINE_CALLBACK, &notify)?;
         // Frame server mode: no window; frames are pulled with `TransferVideoFrame`.
-        attributes.SetUINT32(
-            &MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT,
-            DXGI_FORMAT_B8G8R8A8_UNORM.0 as u32,
-        )?;
-        factory
-            .CreateInstance(0, &attributes)
-            .context("creating the media engine")?
+        attributes.SetUINT32(&MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM.0 as u32)?;
+        factory.CreateInstance(0, &attributes).context("creating the media engine")?
     };
     let engine_ex: IMFMediaEngineEx = engine.cast().context("IMFMediaEngineEx")?;
-    let wic: IWICImagingFactory =
-        unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER) }
-            .context("the WIC factory")?;
+    let wic: IWICImagingFactory = unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER) }.context("the WIC factory")?;
     unsafe { engine.SetSource(&BSTR::from(url)) }.context("SetSource")?;
 
     let mut target: Option<Target> = None;
@@ -353,44 +296,27 @@ fn run(url: &str, commands: Receiver<Command>, shared: &Arc<Mutex<Shared>>) -> R
                     }
                 } else if event == MF_MEDIA_ENGINE_EVENT_CANPLAY && !loaded {
                     duration = unsafe { engine.GetDuration() };
-                    if !unsafe { engine.HasVideo() }.as_bool()
-                        || !duration.is_finite()
-                        || duration <= 0.0
-                    {
+                    if !unsafe { engine.HasVideo() }.as_bool() || !duration.is_finite() || duration <= 0.0 {
                         return Err(invalid());
                     }
                     let (mut w, mut h) = (0u32, 0u32);
                     unsafe { engine.GetNativeVideoSize(Some(&mut w), Some(&mut h)) }.ok();
                     loaded = true;
-                    let info = MediaInfo {
-                        duration,
-                        width: w,
-                        height: h,
-                    };
+                    let info = MediaInfo { duration, width: w, height: h };
                     set(&|s| s.status = Status::Ready(info));
                 } else if event == MF_MEDIA_ENGINE_EVENT_FORMATCHANGE {
                     let (mut w, mut h) = (0u32, 0u32);
                     unsafe { engine.GetNativeVideoSize(Some(&mut w), Some(&mut h)) }.ok();
-                    if w > 0
-                        && h > 0
-                        && target
-                            .as_ref()
-                            .is_none_or(|t| (t.width, t.height) != (w, h))
-                    {
+                    if w > 0 && h > 0 && target.as_ref().is_none_or(|t| (t.width, t.height) != (w, h)) {
                         target = Some(Target::new(&wic, w, h)?);
                     }
-                } else if event == MF_MEDIA_ENGINE_EVENT_SEEKED
-                    || event == MF_MEDIA_ENGINE_EVENT_FRAMESTEPCOMPLETED
-                {
+                } else if event == MF_MEDIA_ENGINE_EVENT_SEEKED || event == MF_MEDIA_ENGINE_EVENT_FRAMESTEPCOMPLETED {
                     busy = None;
                     // A paused engine draws the frame it moved to.
                     last_pts = None;
                 } else if event == MF_MEDIA_ENGINE_EVENT_ENDED {
                     // An end queued before a seek can arrive after it: only a real end stops playback.
-                    if unsafe { engine.IsEnded() }.as_bool()
-                        && busy.is_none()
-                        && pending_seek.is_none()
-                    {
+                    if unsafe { engine.IsEnded() }.as_bool() && busy.is_none() && pending_seek.is_none() {
                         play_when_ready = false;
                         set(&|s| {
                             s.ended = true;
@@ -401,19 +327,14 @@ fn run(url: &str, commands: Receiver<Command>, shared: &Arc<Mutex<Shared>>) -> R
                     || event == MF_MEDIA_ENGINE_EVENT_STREAMRENDERINGERROR
                     || event == MF_MEDIA_ENGINE_EVENT_RESOURCELOST
                 {
-                    return Err(event_error(
-                        code,
-                        "the media engine could not play the video",
-                    ));
+                    return Err(event_error(code, "the media engine could not play the video"));
                 }
             }
 
             // Commands, with seeks and steps queued while one runs (`RunPendingOperation`).
             loop {
                 match commands.try_recv() {
-                    Ok(Command::Close) | Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                        return Ok(());
-                    }
+                    Ok(Command::Close) | Err(std::sync::mpsc::TryRecvError::Disconnected) => return Ok(()),
                     Err(std::sync::mpsc::TryRecvError::Empty) => break,
                     Ok(Command::Play) => {
                         play_when_ready = true;
@@ -435,8 +356,7 @@ fn run(url: &str, commands: Receiver<Command>, shared: &Arc<Mutex<Shared>>) -> R
                         if loaded {
                             unsafe { engine.Pause() }.ok();
                         }
-                        pending_steps =
-                            (pending_steps + if forward { 1 } else { -1 }).clamp(-60, 60);
+                        pending_steps = (pending_steps + if forward { 1 } else { -1 }).clamp(-60, 60);
                     }
                     Ok(Command::Volume(v)) => unsafe { engine.SetVolume(v) }.ok().unwrap_or(()),
                     Ok(Command::Muted(m)) => unsafe { engine.SetMuted(m) }.ok().unwrap_or(()),
@@ -449,15 +369,10 @@ fn run(url: &str, commands: Receiver<Command>, shared: &Arc<Mutex<Shared>>) -> R
             if loaded && busy.is_none() {
                 if let Some(t) = pending_seek.take() {
                     // Seeking exactly to the end has no frame to show; stop just before it.
-                    let t = if t.is_finite() {
-                        t.clamp(0.0, (duration - 0.000001).max(0.0))
-                    } else {
-                        0.0
-                    };
+                    let t = if t.is_finite() { t.clamp(0.0, (duration - 0.000001).max(0.0)) } else { 0.0 };
                     busy = Some(Instant::now());
                     // Normal seeks decode to the time asked for; approximate ones stop at a key frame.
-                    unsafe { engine_ex.SetCurrentTimeEx(t, MF_MEDIA_ENGINE_SEEK_MODE_NORMAL) }
-                        .context("seeking")?;
+                    unsafe { engine_ex.SetCurrentTimeEx(t, MF_MEDIA_ENGINE_SEEK_MODE_NORMAL) }.context("seeking")?;
                 } else if pending_steps != 0 {
                     let forward = pending_steps > 0;
                     pending_steps += if forward { -1 } else { 1 };
@@ -492,13 +407,8 @@ fn run(url: &str, commands: Receiver<Command>, shared: &Arc<Mutex<Shared>>) -> R
             let mut playing = false;
             if loaded {
                 let position = unsafe { engine.GetCurrentTime() };
-                let position = if position.is_finite() {
-                    position.clamp(0.0, duration)
-                } else {
-                    0.0
-                };
-                playing = !unsafe { engine.IsPaused() }.as_bool()
-                    && !unsafe { engine.IsEnded() }.as_bool();
+                let position = if position.is_finite() { position.clamp(0.0, duration) } else { 0.0 };
+                playing = !unsafe { engine.IsPaused() }.as_bool() && !unsafe { engine.IsEnded() }.as_bool();
                 if let Ok(mut s) = shared.lock()
                     && (s.position != position || s.playing != playing)
                 {
@@ -508,12 +418,7 @@ fn run(url: &str, commands: Receiver<Command>, shared: &Arc<Mutex<Shared>>) -> R
                 }
             }
             // Frames come often while playing or moving; a paused engine only needs to hear its commands.
-            let active = playing
-                || busy.is_some()
-                || pending_seek.is_some()
-                || pending_steps != 0
-                || play_when_ready
-                || !loaded;
+            let active = playing || busy.is_some() || pending_seek.is_some() || pending_steps != 0 || play_when_ready || !loaded;
             std::thread::sleep(Duration::from_millis(if active { 5 } else { 20 }));
         }
     })();
@@ -525,18 +430,11 @@ fn run(url: &str, commands: Receiver<Command>, shared: &Arc<Mutex<Shared>>) -> R
 
 /// `NativeVideoThumbnails.CreateAsync`: a Source Reader of its own, so the filmstrip never moves the player. Each
 /// frame is the first one at or after its time, scaled by the reader's video processor to fit `max`.
-pub fn thumbnails(
-    path: &Path,
-    _ffmpeg: &Path,
-    duration: f64,
-    count: usize,
-    max: (u32, u32),
-    cancel: &std::sync::atomic::AtomicBool,
-) -> Result<Vec<Frame>> {
+pub fn thumbnails(path: &Path, _ffmpeg: &Path, duration: f64, count: usize, max: (u32, u32), cancel: &std::sync::atomic::AtomicBool) -> Result<Vec<Frame>> {
     use std::sync::atomic::Ordering;
+    use windows::core::HSTRING;
     use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
     use windows::Win32::System::Variant::VT_I8;
-    use windows::core::HSTRING;
 
     let _session = Session::start()?;
     let stream = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
@@ -545,8 +443,7 @@ pub fn thumbnails(
         MFCreateAttributes(&mut attributes, 1)?;
         let attributes = attributes.ok_or_else(|| anyhow!("MFCreateAttributes gave nothing"))?;
         attributes.SetUINT32(&MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, 1)?;
-        MFCreateSourceReaderFromURL(&HSTRING::from(path.as_os_str()), &attributes)
-            .context("opening the video")?
+        MFCreateSourceReaderFromURL(&HSTRING::from(path.as_os_str()), &attributes).context("opening the video")?
     };
     unsafe {
         reader.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false)?;
@@ -565,9 +462,7 @@ pub fn thumbnails(
         output.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_RGB32)?;
         output.SetUINT64(&MF_MT_FRAME_SIZE, ((tw as u64) << 32) | th as u64)?;
         output.SetUINT64(&MF_MT_PIXEL_ASPECT_RATIO, (1u64 << 32) | 1)?;
-        reader
-            .SetCurrentMediaType(stream, None, &output)
-            .context("asking for RGB frames")?;
+        reader.SetCurrentMediaType(stream, None, &output).context("asking for RGB frames")?;
     }
     let mut frames = Vec::with_capacity(count);
     for i in 0..count {
@@ -580,25 +475,13 @@ pub fn thumbnails(
             let inner = &mut *position.Anonymous.Anonymous;
             inner.vt = VT_I8;
             inner.Anonymous.hVal = ticks;
-            reader
-                .SetCurrentPosition(&windows::core::GUID::zeroed(), &position)
-                .context("seeking")?;
+            reader.SetCurrentPosition(&windows::core::GUID::zeroed(), &position).context("seeking")?;
         }
         loop {
             anyhow::ensure!(!cancel.load(Ordering::Relaxed), "cancelled");
             let (mut flags, mut timestamp) = (0u32, 0i64);
             let mut sample: Option<IMFSample> = None;
-            unsafe {
-                reader.ReadSample(
-                    stream,
-                    0,
-                    None,
-                    Some(&mut flags),
-                    Some(&mut timestamp),
-                    Some(&mut sample),
-                )
-            }
-            .context("reading a frame")?;
+            unsafe { reader.ReadSample(stream, 0, None, Some(&mut flags), Some(&mut timestamp), Some(&mut sample)) }.context("reading a frame")?;
             if let Some(sample) = sample
                 && timestamp >= ticks
             {
@@ -606,10 +489,7 @@ pub fn thumbnails(
                 frames.push(copy_sample(&sample, &current, target)?);
                 break;
             }
-            anyhow::ensure!(
-                flags & MF_SOURCE_READERF_ERROR.0 as u32 == 0,
-                "the video could not be read"
-            );
+            anyhow::ensure!(flags & MF_SOURCE_READERF_ERROR.0 as u32 == 0, "the video could not be read");
             if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
                 break;
             }
@@ -622,19 +502,14 @@ pub fn thumbnails(
 fn copy_sample(sample: &IMFSample, media_type: &IMFMediaType, position: f64) -> Result<Frame> {
     let size = unsafe { media_type.GetUINT64(&MF_MT_FRAME_SIZE) }?;
     let (width, height) = ((size >> 32) as u32, size as u32);
-    anyhow::ensure!(
-        (1..=4096).contains(&width) && (1..=4096).contains(&height),
-        "bad frame size {width}x{height}"
-    );
+    anyhow::ensure!((1..=4096).contains(&width) && (1..=4096).contains(&height), "bad frame size {width}x{height}");
     let buffer = unsafe { sample.ConvertToContiguousBuffer() }?;
     let row = width as usize * 4;
     let mut bgra = Vec::with_capacity(row * height as usize);
     let copy = |scan: *const u8, stride: isize, bgra: &mut Vec<u8>| {
         for y in 0..height as isize {
             // SAFETY: the buffer is locked and holds `height` rows `stride` apart, each at least `row` bytes (checked).
-            bgra.extend_from_slice(unsafe {
-                std::slice::from_raw_parts(scan.offset(y * stride), row)
-            });
+            bgra.extend_from_slice(unsafe { std::slice::from_raw_parts(scan.offset(y * stride), row) });
         }
     };
     if let Ok(buffer2d) = buffer.cast::<IMF2DBuffer>() {
@@ -647,21 +522,13 @@ fn copy_sample(sample: &IMFSample, media_type: &IMFMediaType, position: f64) -> 
         unsafe { buffer2d.Unlock2D() }?;
         anyhow::ensure!(ok, "frame buffer too small");
     } else {
-        let stride = unsafe { media_type.GetUINT32(&MF_MT_DEFAULT_STRIDE) }
-            .map(|s| s as i32)
-            .unwrap_or(row as i32);
+        let stride = unsafe { media_type.GetUINT32(&MF_MT_DEFAULT_STRIDE) }.map(|s| s as i32).unwrap_or(row as i32);
         let (mut data, mut length) = (std::ptr::null_mut(), 0u32);
         unsafe { buffer.Lock(&mut data, None, Some(&mut length)) }?;
-        let ok = !data.is_null()
-            && stride.unsigned_abs() as usize >= row
-            && stride.unsigned_abs() as usize * height as usize <= length as usize;
+        let ok = !data.is_null() && stride.unsigned_abs() as usize >= row && stride.unsigned_abs() as usize * height as usize <= length as usize;
         if ok {
             // A negative stride means bottom-up rows: the first row shown is the last in memory.
-            let first = if stride < 0 {
-                unsafe { data.add(stride.unsigned_abs() as usize * (height as usize - 1)) }
-            } else {
-                data
-            };
+            let first = if stride < 0 { unsafe { data.add(stride.unsigned_abs() as usize * (height as usize - 1)) } } else { data };
             copy(first, stride as isize, &mut bgra);
         }
         unsafe { buffer.Unlock() }?;
@@ -670,10 +537,5 @@ fn copy_sample(sample: &IMFSample, media_type: &IMFMediaType, position: f64) -> 
     for px in bgra.as_chunks_mut::<4>().0 {
         px[3] = 255;
     }
-    Ok(Frame {
-        width,
-        height,
-        bgra,
-        position,
-    })
+    Ok(Frame { width, height, bgra, position })
 }

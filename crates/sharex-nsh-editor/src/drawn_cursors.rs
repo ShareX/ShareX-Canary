@@ -20,40 +20,16 @@ pub fn drawn_cursor(t: CursorType) -> Option<RgbaImage> {
         }
         CursorType::Help => {
             shape(&mut pm, &arrow(), id);
-            line(
-                &mut pm,
-                &poly(
-                    &[
-                        (21.0, 18.0),
-                        (23.0, 16.0),
-                        (26.0, 16.0),
-                        (28.0, 18.0),
-                        (28.0, 20.0),
-                        (24.5, 23.0),
-                        (24.5, 25.0),
-                    ],
-                    false,
-                ),
-                id,
-            );
+            line(&mut pm, &poly(&[(21.0, 18.0), (23.0, 16.0), (26.0, 16.0), (28.0, 18.0), (28.0, 20.0), (24.5, 23.0), (24.5, 25.0)], false), id);
             line(&mut pm, &poly(&[(24.5, 28.0), (24.5, 28.5)], false), id);
         }
         CursorType::Cross => {
-            for p in [
-                &[(MID, 3.0), (MID, 13.0)],
-                &[(MID, 19.0), (MID, 29.0)],
-                &[(3.0, MID), (13.0, MID)],
-                &[(19.0, MID), (29.0, MID)],
-            ] {
+            for p in [&[(MID, 3.0), (MID, 13.0)], &[(MID, 19.0), (MID, 29.0)], &[(3.0, MID), (13.0, MID)], &[(19.0, MID), (29.0, MID)]] {
                 line(&mut pm, &poly(p, false), id);
             }
         }
         CursorType::IBeam => {
-            for p in [
-                &[(MID, 5.0), (MID, 27.0)][..],
-                &[(12.5, 4.5), (20.5, 4.5)],
-                &[(12.5, 28.5), (20.5, 28.5)],
-            ] {
+            for p in [&[(MID, 5.0), (MID, 27.0)][..], &[(12.5, 4.5), (20.5, 4.5)], &[(12.5, 28.5), (20.5, 28.5)]] {
                 line(&mut pm, &poly(p, false), id);
             }
         }
@@ -62,41 +38,17 @@ pub fn drawn_cursor(t: CursorType) -> Option<RgbaImage> {
             shape(&mut pm, &ring(MID, MID, 11.0), id);
             line(&mut pm, &poly(&[(8.5, 8.5), (23.5, 23.5)], false), id);
         }
-        CursorType::SizeAll => {
-            size_arrows(&mut pm, &[id, Transform::from_rotate_at(90.0, MID, MID)])
-        }
+        CursorType::SizeAll => size_arrows(&mut pm, &[id, Transform::from_rotate_at(90.0, MID, MID)]),
         CursorType::SizeNS => size_arrows(&mut pm, &[id]),
         CursorType::SizeWE => size_arrows(&mut pm, &[Transform::from_rotate_at(90.0, MID, MID)]),
         CursorType::SizeNESW => size_arrows(&mut pm, &[Transform::from_rotate_at(45.0, MID, MID)]),
         CursorType::SizeNWSE => size_arrows(&mut pm, &[Transform::from_rotate_at(-45.0, MID, MID)]),
         CursorType::UpArrow => {
             line(&mut pm, &poly(&[(MID, 9.0), (MID, 29.0)], false), id);
-            shape(
-                &mut pm,
-                &poly(&[(MID, 2.0), (22.0, 10.0), (10.0, 10.0)], true),
-                id,
-            );
+            shape(&mut pm, &poly(&[(MID, 2.0), (22.0, 10.0), (10.0, 10.0)], true), id);
         }
         CursorType::WaitCursor => {
-            shape(
-                &mut pm,
-                &poly(
-                    &[
-                        (9.0, 3.0),
-                        (23.0, 3.0),
-                        (23.0, 8.0),
-                        (16.0, 16.0),
-                        (23.0, 24.0),
-                        (23.0, 29.0),
-                        (9.0, 29.0),
-                        (9.0, 24.0),
-                        (16.0, 16.0),
-                        (9.0, 8.0),
-                    ],
-                    true,
-                ),
-                id,
-            );
+            shape(&mut pm, &poly(&[(9.0, 3.0), (23.0, 3.0), (23.0, 8.0), (16.0, 16.0), (23.0, 24.0), (23.0, 29.0), (9.0, 29.0), (9.0, 24.0), (16.0, 16.0), (9.0, 8.0)], true), id);
         }
         _ => return None,
     }
@@ -114,9 +66,7 @@ fn poly(points: &[(f32, f32)], close: bool) -> Path {
         b.close();
     }
     // Fewer than two distinct points make no path; a tiny circle there still draws something.
-    b.finish().unwrap_or_else(|| {
-        PathBuilder::from_circle(points[0].0, points[0].1, 0.5).expect("a circle")
-    })
+    b.finish().unwrap_or_else(|| PathBuilder::from_circle(points[0].0, points[0].1, 0.5).expect("a circle"))
 }
 
 fn ring(x: f32, y: f32, radius: f32) -> Path {
@@ -125,44 +75,15 @@ fn ring(x: f32, y: f32, radius: f32) -> Path {
 
 /// The arrow pointer, its tip at (2, 2).
 fn arrow() -> Path {
-    poly(
-        &[
-            (2.5, 2.5),
-            (2.5, 24.5),
-            (8.0, 19.5),
-            (12.0, 28.5),
-            (16.0, 26.5),
-            (12.0, 18.0),
-            (19.5, 18.0),
-        ],
-        true,
-    )
+    poly(&[(2.5, 2.5), (2.5, 24.5), (8.0, 19.5), (12.0, 28.5), (16.0, 26.5), (12.0, 18.0), (19.5, 18.0)], true)
 }
 
 /// A hand with its index finger up.
 fn hand() -> Path {
     poly(
         &[
-            (11.0, 3.5),
-            (12.5, 2.0),
-            (14.5, 2.0),
-            (16.0, 3.5),
-            (16.0, 12.5),
-            (18.0, 11.5),
-            (20.0, 11.5),
-            (21.5, 13.0),
-            (23.5, 12.5),
-            (25.5, 14.0),
-            (26.0, 16.0),
-            (27.5, 16.5),
-            (28.0, 19.0),
-            (27.0, 25.0),
-            (24.0, 29.5),
-            (13.5, 29.5),
-            (10.5, 25.5),
-            (5.5, 18.5),
-            (6.5, 16.5),
-            (9.0, 17.5),
+            (11.0, 3.5), (12.5, 2.0), (14.5, 2.0), (16.0, 3.5), (16.0, 12.5), (18.0, 11.5), (20.0, 11.5), (21.5, 13.0), (23.5, 12.5), (25.5, 14.0),
+            (26.0, 16.0), (27.5, 16.5), (28.0, 19.0), (27.0, 25.0), (24.0, 29.5), (13.5, 29.5), (10.5, 25.5), (5.5, 18.5), (6.5, 16.5), (9.0, 17.5),
             (11.0, 20.0),
         ],
         true,
@@ -175,16 +96,8 @@ fn size_arrows(pm: &mut Pixmap, transforms: &[Transform]) {
         line(pm, &poly(&[(MID, 5.5), (MID, 27.5)], false), *t);
     }
     for t in transforms {
-        shape(
-            pm,
-            &poly(&[(MID, 2.0), (22.5, 10.0), (10.5, 10.0)], true),
-            *t,
-        );
-        shape(
-            pm,
-            &poly(&[(MID, 31.0), (22.5, 23.0), (10.5, 23.0)], true),
-            *t,
-        );
+        shape(pm, &poly(&[(MID, 2.0), (22.5, 10.0), (10.5, 10.0)], true), *t);
+        shape(pm, &poly(&[(MID, 31.0), (22.5, 23.0), (10.5, 23.0)], true), *t);
     }
 }
 
@@ -196,12 +109,7 @@ fn paint(r: u8, g: u8, b: u8) -> Paint<'static> {
 }
 
 fn stroke(width: f32) -> Stroke {
-    Stroke {
-        width,
-        line_cap: LineCap::Round,
-        line_join: LineJoin::Round,
-        ..Stroke::default()
-    }
+    Stroke { width, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Stroke::default() }
 }
 
 /// A white shape with a black outline.
@@ -234,19 +142,9 @@ mod tests {
         for t in CursorType::ALL {
             let bundled = matches!(
                 t,
-                CursorType::HSplit
-                    | CursorType::VSplit
-                    | CursorType::NoMove2D
-                    | CursorType::NoMoveHoriz
-                    | CursorType::NoMoveVert
-                    | CursorType::PanEast
-                    | CursorType::PanNE
-                    | CursorType::PanNorth
-                    | CursorType::PanNW
-                    | CursorType::PanSE
-                    | CursorType::PanSouth
-                    | CursorType::PanSW
-                    | CursorType::PanWest
+                CursorType::HSplit | CursorType::VSplit | CursorType::NoMove2D | CursorType::NoMoveHoriz | CursorType::NoMoveVert
+                    | CursorType::PanEast | CursorType::PanNE | CursorType::PanNorth | CursorType::PanNW | CursorType::PanSE
+                    | CursorType::PanSouth | CursorType::PanSW | CursorType::PanWest
             );
             let image = drawn_cursor(t);
             assert_eq!(image.is_none(), bundled, "{t:?}");
@@ -257,43 +155,18 @@ mod tests {
                     [0, 0, 0, 255] => (w, b + 1),
                     _ => (w, b),
                 });
-                assert!(
-                    white > 5 && black > 5,
-                    "{t:?} is not a white shape with an outline: {white} white, {black} black"
-                );
+                assert!(white > 5 && black > 5, "{t:?} is not a white shape with an outline: {white} white, {black} black");
             }
         }
     }
 
     #[test]
     fn the_default_type_is_the_arrow_and_the_types_differ() {
-        assert_eq!(
-            drawn_cursor(CursorType::Default),
-            drawn_cursor(CursorType::Arrow)
-        );
-        let types = [
-            CursorType::Arrow,
-            CursorType::Hand,
-            CursorType::IBeam,
-            CursorType::Cross,
-            CursorType::No,
-            CursorType::SizeNS,
-            CursorType::SizeWE,
-            CursorType::SizeNESW,
-            CursorType::SizeNWSE,
-            CursorType::SizeAll,
-            CursorType::UpArrow,
-            CursorType::WaitCursor,
-            CursorType::Help,
-            CursorType::AppStarting,
-        ];
+        assert_eq!(drawn_cursor(CursorType::Default), drawn_cursor(CursorType::Arrow));
+        let types = [CursorType::Arrow, CursorType::Hand, CursorType::IBeam, CursorType::Cross, CursorType::No, CursorType::SizeNS, CursorType::SizeWE, CursorType::SizeNESW, CursorType::SizeNWSE, CursorType::SizeAll, CursorType::UpArrow, CursorType::WaitCursor, CursorType::Help, CursorType::AppStarting];
         for (i, a) in types.iter().enumerate() {
             for b in &types[i + 1..] {
-                assert_ne!(
-                    drawn_cursor(*a),
-                    drawn_cursor(*b),
-                    "{a:?} and {b:?} look alike"
-                );
+                assert_ne!(drawn_cursor(*a), drawn_cursor(*b), "{a:?} and {b:?} look alike");
             }
         }
         // The arrow's tip is at the top left and nothing is drawn at its far corner.

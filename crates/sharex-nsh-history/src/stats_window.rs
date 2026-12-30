@@ -2,7 +2,6 @@
 //! calendar heat map, 24h time-of-day chart, day-of-week chart, top apps, destinations, file types,
 //! and snapshot Share export (`stats_window/snapshot.rs`).
 
-use crate::widgets::icon_button;
 use chrono::{Datelike, Duration, Local, NaiveDate, Weekday};
 use image::RgbaImage;
 use nsh_core::element::{Painter, canvas, dynamic, when};
@@ -14,6 +13,7 @@ use sharex_history::dashboard::{HistoryStats, StatsEntry, StatsFilter, StatsKind
 use sharex_icons::app as i;
 use sharex_l10n::{history as s, tr};
 use sharex_nsh_ui::{Rgba8Ext, ShareXTheme, card, choice_chip, icon, section_heading};
+use crate::widgets::icon_button;
 use sharex_theme::{Palette, Rgba8};
 use std::rc::Rc;
 
@@ -92,21 +92,9 @@ fn hex(v: u32) -> Rgba8 {
 impl StatsColors {
     fn new(dark: bool, accent: Rgba8) -> Self {
         let candidates: [Rgba8; 5] = if dark {
-            [
-                hex(0xD95926),
-                hex(0x199E70),
-                hex(0x9085E9),
-                hex(0xD55181),
-                hex(0xC98500),
-            ]
+            [hex(0xD95926), hex(0x199E70), hex(0x9085E9), hex(0xD55181), hex(0xC98500)]
         } else {
-            [
-                hex(0xEB6834),
-                hex(0x1BAF7A),
-                hex(0x6250D6),
-                hex(0xE87BA4),
-                hex(0xEDA100),
-            ]
+            [hex(0xEB6834), hex(0x1BAF7A), hex(0x6250D6), hex(0xE87BA4), hex(0xEDA100)]
         };
         let (ah, as_, av) = hsv(accent);
         let has_hue = as_ > 0.2 && av > 0.2;
@@ -125,13 +113,7 @@ impl StatsColors {
         }
         let white = Rgba8::rgb(0xFFFFFF);
         let black = Rgba8::rgb(0x000000);
-        let peak = |c: Rgba8| {
-            if dark {
-                mix(c, white, 0.45)
-            } else {
-                mix(c, black, 0.35)
-            }
-        };
+        let peak = |c: Rgba8| if dark { mix(c, white, 0.45) } else { mix(c, black, 0.35) };
         let series = [accent, others[0], others[1]];
         let empty = if dark { hex(0x313131) } else { hex(0xEBEBEF) };
         Self {
@@ -422,8 +404,8 @@ impl StatsView {
         let Some(first) = stats.first_day else {
             return out;
         };
-        let multi_year =
-            first.year() < stats.today.year() || (stats.today - first).num_days() > 365;
+        let multi_year = first.year() < stats.today.year()
+            || (stats.today - first).num_days() > 365;
         if multi_year {
             out.push((ALL_YEARS, tr(s::StatsWindow_AllYears).into()));
             for year in (first.year()..=stats.today.year()).rev() {
@@ -461,8 +443,7 @@ fn tally_bar_row(
                 .child(
                     view()
                         .h_full()
-                        .w(px((fraction.clamp(0.0, 1.0) * 180.0)
-                            .max(if fraction > 0.0 { 3.0 } else { 0.0 })))
+                        .w(px((fraction.clamp(0.0, 1.0) * 180.0).max(if fraction > 0.0 { 3.0 } else { 0.0 })))
                         .rounded(px(4.0))
                         .bg(bar_color.to_hsla()),
                 ),
@@ -471,7 +452,13 @@ fn tally_bar_row(
             text(value_label)
                 .w(px(44.0))
                 .text_size(px(12.0))
-                .text_color(move || if peak { t.text() } else { t.text_secondary() }),
+                .text_color(move || {
+                    if peak {
+                        t.text()
+                    } else {
+                        t.text_secondary()
+                    }
+                }),
         )
 }
 
@@ -534,12 +521,11 @@ pub fn stats_panel_with_services(
 
     let share_press: Option<Rc<dyn Fn()>> = on_share.map(|cb| {
         Rc::new(move || {
-            let stats = items
-                .with(|all| HistoryStats::calculate(all, Local::now().naive_local(), Weekday::Mon));
-            let actions = vec![
-                tr(s::StatsWindow_Refresh).to_owned(),
-                tr(s::StatsWindow_Share).to_owned(),
-            ];
+            let stats = items.with(|all| {
+                HistoryStats::calculate(all, Local::now().naive_local(), Weekday::Mon)
+            });
+            let actions =
+                vec![tr(s::StatsWindow_Refresh).to_owned(), tr(s::StatsWindow_Share).to_owned()];
             let kind = if theme.dark.get_untracked() {
                 sharex_theme::ThemeKind::Dark
             } else {
@@ -578,11 +564,7 @@ pub fn stats_panel_with_services(
                             .flex_row()
                             .items_center()
                             .gap_2()
-                            .child(
-                                view()
-                                    .text_color(move || theme.accent())
-                                    .child(icon(i::BAR_CHART, 22.0)),
-                            )
+                            .child(view().text_color(move || theme.accent()).child(icon(i::BAR_CHART, 22.0)))
                             .child(
                                 text(stats_window_title())
                                     .text_size(px(24.0))
@@ -616,10 +598,7 @@ pub fn stats_panel_with_services(
                                 };
                                 row.child(
                                     view()
-                                        .tooltip(sharex_nsh_ui::styled_tooltip(
-                                            theme,
-                                            tr(s::StatsWindow_ShareToolTip),
-                                        ))
+                                        .tooltip(sharex_nsh_ui::styled_tooltip(theme, tr(s::StatsWindow_ShareToolTip)))
                                         .child(icon_button(
                                             theme,
                                             i::SHARE,
@@ -710,19 +689,15 @@ pub fn stats_panel_with_services(
                                         .flex_row()
                                         .items_center()
                                         .gap_1()
-                                        .child(
-                                            view().size(px(10.0)).rounded(px(2.0)).bg(c.to_hsla()),
-                                        )
-                                        .child(
-                                            text(format!(
-                                                "{} {} ({})",
-                                                series_name(kind),
-                                                number(count),
-                                                share(count, stats.total.total())
-                                            ))
-                                            .text_size(px(12.0))
-                                            .text_color(move || theme.text()),
-                                        ),
+                                        .child(view().size(px(10.0)).rounded(px(2.0)).bg(c.to_hsla()))
+                                        .child(text(format!(
+                                            "{} {} ({})",
+                                            series_name(kind),
+                                            number(count),
+                                            share(count, stats.total.total())
+                                        ))
+                                        .text_size(px(12.0))
+                                        .text_color(move || theme.text())),
                                 );
                             }
                             legend
@@ -738,7 +713,8 @@ pub fn stats_panel_with_services(
                     })
                     .to_owned()
                 } else {
-                    let change = (stats.past_7_days as f64 - stats.previous_7_days as f64) * 100.0
+                    let change = (stats.past_7_days as f64 - stats.previous_7_days as f64)
+                        * 100.0
                         / stats.previous_7_days as f64;
                     let arrow = if change >= 0.0 { "▲" } else { "▼" };
                     format!(
@@ -811,19 +787,12 @@ pub fn stats_panel_with_services(
                     .map(|(from, to)| {
                         let total_days = (to - from).num_days().max(0) as usize + 1;
                         tr(s::StatsWindow_ActiveDays)
-                            .replace(
-                                "{0}",
-                                &number(stats.count_days(from, to, |t| t.total() > 0)),
-                            )
+                            .replace("{0}", &number(stats.count_days(from, to, |t| t.total() > 0)))
                             .replace("{1}", &days(total_days))
                     })
                     .unwrap_or_default();
                 let cal_layout = calendar_layout(&stats, active_span, 740.0);
-                let cal_h = cal_layout
-                    .as_ref()
-                    .map(calendar_height)
-                    .unwrap_or(110.0)
-                    .max(90.0);
+                let cal_h = cal_layout.as_ref().map(calendar_height).unwrap_or(110.0).max(90.0);
                 let stats_for_cal = stats.clone();
                 let colors_for_cal = colors.clone();
                 let cal_canvas = canvas(move || {
@@ -843,8 +812,7 @@ pub fn stats_panel_with_services(
                             let c = if stats_for_cal.first_day.is_some_and(|f| day < f) {
                                 colors_for_cal.ramp[0]
                             } else {
-                                colors_for_cal.ramp
-                                    [level(stats_for_cal.day(day).total(), &layout.steps)]
+                                colors_for_cal.ramp[level(stats_for_cal.day(day).total(), &layout.steps)]
                             };
                             p = p
                                 .fill_color(c.to_hsla())
@@ -868,14 +836,13 @@ pub fn stats_panel_with_services(
                     ));
                 }
 
-                let mut cal_legend = view().flex_row().items_center().gap_1().child(
-                    text(tr(s::StatsWindow_Less))
-                        .text_size(px(11.0))
-                        .text_color(move || theme.text_secondary()),
-                );
+                let mut cal_legend = view()
+                    .flex_row()
+                    .items_center()
+                    .gap_1()
+                    .child(text(tr(s::StatsWindow_Less)).text_size(px(11.0)).text_color(move || theme.text_secondary()));
                 for rc in colors.ramp {
-                    cal_legend =
-                        cal_legend.child(view().size(px(11.0)).rounded(px(2.0)).bg(rc.to_hsla()));
+                    cal_legend = cal_legend.child(view().size(px(11.0)).rounded(px(2.0)).bg(rc.to_hsla()));
                 }
                 cal_legend = cal_legend.child(
                     text(tr(s::StatsWindow_More))
@@ -896,11 +863,7 @@ pub fn stats_panel_with_services(
                                     .items_center()
                                     .gap_3()
                                     .child(section_heading(theme, tr(s::StatsWindow_EveryDay)))
-                                    .child(
-                                        text(active_note)
-                                            .text_size(px(12.0))
-                                            .text_color(move || theme.text_secondary()),
-                                    ),
+                                    .child(text(active_note).text_size(px(12.0)).text_color(move || theme.text_secondary())),
                             )
                             .child(span_chips),
                     )
@@ -910,18 +873,17 @@ pub fn stats_panel_with_services(
                             .flex_row()
                             .items_center()
                             .justify_between()
-                            .child(
-                                text(tr(s::StatsWindow_BeforeHistory))
-                                    .text_size(px(11.0))
-                                    .text_color(move || theme.text_secondary()),
-                            )
+                            .child(text(tr(s::StatsWindow_BeforeHistory)).text_size(px(11.0)).text_color(move || theme.text_secondary()))
                             .child(cal_legend),
                     );
 
                 // Time of day + filter chips
                 let cur_filter = filter_sig.get();
-                let hour_values: Vec<usize> =
-                    stats.hours.iter().map(|t| t.get(cur_filter)).collect();
+                let hour_values: Vec<usize> = stats
+                    .hours
+                    .iter()
+                    .map(|t| t.get(cur_filter))
+                    .collect();
                 let max_hour = hour_values.iter().copied().max().unwrap_or(0);
                 let peak_hour = if max_hour > 0 {
                     hour_values
@@ -935,7 +897,7 @@ pub fn stats_panel_with_services(
                 let busiest_time_note = peak_hour
                     .map(|h| tr(s::StatsWindow_BusiestTime).replace("{0}", &hour_span(h)))
                     .unwrap_or_else(|| tr(s::StatsWindow_NothingYet).to_owned());
-                let (_, top_scale) = scale(max_hour);
+                let ( _, top_scale) = scale(max_hour);
                 let bar_color = colors.series(match cur_filter {
                     StatsFilter::Recordings => StatsKind::Recording,
                     _ => StatsKind::Image,
@@ -973,11 +935,7 @@ pub fn stats_panel_with_services(
                 .h(px(110.0));
 
                 let mut filter_chips = view().flex_row().gap_1();
-                for f in [
-                    StatsFilter::All,
-                    StatsFilter::Images,
-                    StatsFilter::Recordings,
-                ] {
+                for f in [StatsFilter::All, StatsFilter::Images, StatsFilter::Recordings] {
                     filter_chips = filter_chips.child(choice_chip(
                         theme,
                         filter_label(f),
@@ -994,11 +952,7 @@ pub fn stats_panel_with_services(
                             .items_center()
                             .justify_between()
                             .child(section_heading(theme, tr(s::StatsWindow_TimeOfDay)))
-                            .child(
-                                text(busiest_time_note)
-                                    .text_size(px(12.0))
-                                    .text_color(move || theme.text_secondary()),
-                            )
+                            .child(text(busiest_time_note).text_size(px(12.0)).text_color(move || theme.text_secondary()))
                             .child(filter_chips),
                     )
                     .child(hour_canvas)
@@ -1006,37 +960,15 @@ pub fn stats_panel_with_services(
                         view()
                             .flex_row()
                             .justify_between()
-                            .child(
-                                text(tr(s::StatsWindow_Night))
-                                    .text_size(px(11.0))
-                                    .text_color(move || theme.text_secondary()),
-                            )
-                            .child(
-                                text(tr(s::StatsWindow_Morning))
-                                    .text_size(px(11.0))
-                                    .text_color(move || theme.text_secondary()),
-                            )
-                            .child(
-                                text(tr(s::StatsWindow_Afternoon))
-                                    .text_size(px(11.0))
-                                    .text_color(move || theme.text_secondary()),
-                            )
-                            .child(
-                                text(tr(s::StatsWindow_Evening))
-                                    .text_size(px(11.0))
-                                    .text_color(move || theme.text_secondary()),
-                            ),
+                            .child(text(tr(s::StatsWindow_Night)).text_size(px(11.0)).text_color(move || theme.text_secondary()))
+                            .child(text(tr(s::StatsWindow_Morning)).text_size(px(11.0)).text_color(move || theme.text_secondary()))
+                            .child(text(tr(s::StatsWindow_Afternoon)).text_size(px(11.0)).text_color(move || theme.text_secondary()))
+                            .child(text(tr(s::StatsWindow_Evening)).text_size(px(11.0)).text_color(move || theme.text_secondary())),
                     );
 
                 // Day of week card
                 let wd_total: usize = stats.weekdays.iter().map(|t| t.total()).sum();
-                let wd_max = stats
-                    .weekdays
-                    .iter()
-                    .map(|t| t.total())
-                    .max()
-                    .unwrap_or(1)
-                    .max(1);
+                let wd_max = stats.weekdays.iter().map(|t| t.total()).max().unwrap_or(1).max(1);
                 let wd_peak = if wd_total > 0 {
                     stats
                         .weekdays
@@ -1080,26 +1012,21 @@ pub fn stats_panel_with_services(
                             .items_center()
                             .justify_between()
                             .child(section_heading(theme, tr(s::StatsWindow_DayOfWeek)))
-                            .child(
-                                text(wd_note)
-                                    .text_size(px(11.0))
-                                    .text_color(move || theme.text_secondary()),
-                            ),
+                            .child(text(wd_note).text_size(px(11.0)).text_color(move || theme.text_secondary())),
                     )
                     .child(wd_rows);
 
-                let breakdown_top =
-                    view()
-                        .flex_row()
-                        .gap_3()
-                        .child(weekdays_card)
-                        .child(entries_card(
-                            theme,
-                            tr(s::StatsWindow_TopApps),
-                            &stats.apps,
-                            stats.total.total(),
-                            &colors,
-                        ));
+                let breakdown_top = view()
+                    .flex_row()
+                    .gap_3()
+                    .child(weekdays_card)
+                    .child(entries_card(
+                        theme,
+                        tr(s::StatsWindow_TopApps),
+                        &stats.apps,
+                        stats.total.total(),
+                        &colors,
+                    ));
 
                 let breakdown_bottom = view()
                     .flex_row()
@@ -1194,11 +1121,10 @@ mod tests {
             stats_panel(theme, items)
         }
 
-        let mut app =
-            nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<
-                StatsProbe,
-            >()))
-            .unwrap();
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<StatsProbe>(),
+        ))
+        .unwrap();
         app.wait_for(stats_window_title()).unwrap();
         app.wait_for(&stats_total_count_label(2)).unwrap();
     }

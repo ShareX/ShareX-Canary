@@ -142,21 +142,11 @@ fn about_window_rate_limit_message_fits_and_retry_checks_again() {
     let mut app = Headless::start(config).unwrap();
     app.wait_for("id:about-panel").unwrap();
 
-    let time = chrono::DateTime::UNIX_EPOCH
-        .with_timezone(&chrono::Local)
-        .format("%H:%M");
+    let time = chrono::DateTime::UNIX_EPOCH.with_timezone(&chrono::Local).format("%H:%M");
     let message = tr(m::AboutWindow_UpdateCheckRateLimited).replace("{0}", &time.to_string());
     app.wait_for(&format!("text:{message}")).unwrap();
-    let retry = format!(
-        "id:about-panel >> role:button[{}]",
-        tr(sharex_l10n::ui::MessageBox_Retry)
-    );
-    let panel = app
-        .screen()
-        .layout("id:about-panel")
-        .unwrap()
-        .unwrap()
-        .bounds;
+    let retry = format!("id:about-panel >> role:button[{}]", tr(sharex_l10n::ui::MessageBox_Retry));
+    let panel = app.screen().layout("id:about-panel").unwrap().unwrap().bounds;
     let link = app.screen().layout(&retry).unwrap().unwrap().bounds;
     assert!(
         link.origin.x.0 >= panel.origin.x.0
@@ -204,15 +194,10 @@ fn destinations_flyout_keeps_long_headers_inside_bounds_without_overlap() {
 
     app.press("role:button[Destinations]").unwrap();
     app.wait_for("id:destinations-flyout").unwrap();
-    app.press(&format!(
-        "id:destinations-flyout >> role:button[{}]",
-        image_header(not_configured)
-    ))
-    .unwrap();
-    app.press(&format!(
-        "id:destinations-flyout >> role:button[{long_name}]"
-    ))
-    .unwrap();
+    app.press(&format!("id:destinations-flyout >> role:button[{}]", image_header(not_configured)))
+        .unwrap();
+    app.press(&format!("id:destinations-flyout >> role:button[{long_name}]"))
+        .unwrap();
     let active_header = image_header(&long_name);
     app.wait_for(&active_header).unwrap();
 
@@ -285,12 +270,7 @@ fn about_build_details_stay_inside_the_right_pane_closed_and_open() {
         let mut app = start_at(width, height);
         app.press("role:button[About...]").unwrap();
         app.wait_for("id:about-built-with").unwrap();
-        let panel = app
-            .screen()
-            .layout("id:about-panel")
-            .unwrap()
-            .expect("About panel")
-            .bounds;
+        let panel = app.screen().layout("id:about-panel").unwrap().expect("About panel").bounds;
         let assert_inside = |app: &mut Headless, selector: &str| {
             let b = app
                 .screen()
@@ -299,9 +279,7 @@ fn about_build_details_stay_inside_the_right_pane_closed_and_open() {
                 .unwrap_or_else(|| panic!("missing layout for {selector}"))
                 .bounds;
             assert!(
-                b.size.width.0 > 0.0
-                    && b.origin.x.0 >= panel.origin.x.0 - 1.0
-                    && b.origin.x.0 + b.size.width.0 <= width + 1.0,
+                b.size.width.0 > 0.0 && b.origin.x.0 >= panel.origin.x.0 - 1.0 && b.origin.x.0 + b.size.width.0 <= width + 1.0,
                 "{selector} is outside the About panel at {width}x{height}: {b:?}, panel={panel:?}"
             );
         };
@@ -310,13 +288,7 @@ fn about_build_details_stay_inside_the_right_pane_closed_and_open() {
         for selector in ["id:about-built-with", "id:about-nsh-commit", toggle, copy] {
             assert_inside(&mut app, selector);
         }
-        assert!(
-            app.screen()
-                .layout("id:about-component-list")
-                .unwrap()
-                .is_none(),
-            "the full list starts closed"
-        );
+        assert!(app.screen().layout("id:about-component-list").unwrap().is_none(), "the full list starts closed");
         // FFmpeg is not loaded in tests; the look for its files finishes off the UI thread.
         app.wait_for(tr(m::AboutWindow_NotLoaded)).unwrap();
 
@@ -324,8 +296,7 @@ fn about_build_details_stay_inside_the_right_pane_closed_and_open() {
         app.wait_for("id:about-component-list").unwrap();
         assert_inside(&mut app, "id:about-component-list");
         assert_inside(&mut app, "id:about-component-filter");
-        app.type_text("id:about-component-filter", "nsh-core")
-            .unwrap();
+        app.type_text("id:about-component-filter", "nsh-core").unwrap();
         app.wait_for("nsh-core").unwrap();
     }
 }
@@ -336,18 +307,9 @@ fn about_links_stay_inside_the_right_pane_in_a_narrow_window() {
         let mut app = start_at(width, height);
         app.press("role:button[About...]").unwrap();
         app.wait_for("id:about-built-with").unwrap();
-        for url in [
-            "https://getsharex.com/privacy-policy",
-            "https://store.steampowered.com/app/400040/ShareX/",
-            "https://apps.microsoft.com/detail/9nblggh4z1sp",
-        ] {
+        for url in ["https://getsharex.com/privacy-policy", "https://store.steampowered.com/app/400040/ShareX/", "https://apps.microsoft.com/detail/9nblggh4z1sp"] {
             let selector = format!("role:button[{url}]");
-            let b = app
-                .screen()
-                .layout(&selector)
-                .unwrap()
-                .unwrap_or_else(|| panic!("missing layout for {url}"))
-                .bounds;
+            let b = app.screen().layout(&selector).unwrap().unwrap_or_else(|| panic!("missing layout for {url}")).bounds;
             assert!(
                 b.origin.x.0 + b.size.width.0 <= width - 14.0,
                 "{url} is clipped at {width}x{height}: {b:?}"

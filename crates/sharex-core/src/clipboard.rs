@@ -12,15 +12,10 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 /// The process's one clipboard handle, created on first use.
 fn clipboard_lock() -> MutexGuard<'static, Option<arboard::Clipboard>> {
     static CLIPBOARD: OnceLock<Mutex<Option<arboard::Clipboard>>> = OnceLock::new();
-    CLIPBOARD
-        .get_or_init(|| Mutex::new(None))
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
+    CLIPBOARD.get_or_init(|| Mutex::new(None)).lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn with_clipboard<T>(
-    f: impl FnOnce(&mut arboard::Clipboard) -> Result<T, arboard::Error>,
-) -> anyhow::Result<T> {
+fn with_clipboard<T>(f: impl FnOnce(&mut arboard::Clipboard) -> Result<T, arboard::Error>) -> anyhow::Result<T> {
     let mut guard = clipboard_lock();
     if guard.is_none() {
         *guard = Some(arboard::Clipboard::new()?);
@@ -67,18 +62,9 @@ pub fn copy_image_named(image: &image::RgbaImage, file_name: Option<&str>) -> an
     {
         use image::ImageEncoder as _;
         let alternative = ALTERNATIVE_COPY_IMAGE.load(Ordering::Relaxed);
-        let dib = if alternative && !COPY_IMAGE_FILL_BACKGROUND.load(Ordering::Relaxed) {
-            alpha_dib(image)
-        } else {
-            opaque_dib(image)
-        };
+        let dib = if alternative && !COPY_IMAGE_FILL_BACKGROUND.load(Ordering::Relaxed) { alpha_dib(image) } else { opaque_dib(image) };
         let mut png = Vec::new();
-        image::codecs::png::PngEncoder::new(&mut png).write_image(
-            image.as_raw(),
-            image.width(),
-            image.height(),
-            image::ExtendedColorType::Rgba8,
-        )?;
+        image::codecs::png::PngEncoder::new(&mut png).write_image(image.as_raw(), image.width(), image.height(), image::ExtendedColorType::Rgba8)?;
         let html = image_html(file_name, alternative);
         // Held so this copy never runs while arboard's handle uses the clipboard.
         let _guard = clipboard_lock();
@@ -115,8 +101,7 @@ pub fn opaque_dib(image: &image::RgbaImage) -> Vec<u8> {
     for y in (0..h).rev() {
         for x in 0..w {
             let [r, g, b, a] = image.get_pixel(x, y).0;
-            let over_white =
-                |c: u8| ((c as u32 * a as u32 + 255 * (255 - a as u32) + 127) / 255) as u8;
+            let over_white = |c: u8| ((c as u32 * a as u32 + 255 * (255 - a as u32) + 127) / 255) as u8;
             let i = x as usize * 3;
             row[i..i + 3].copy_from_slice(&[over_white(b), over_white(g), over_white(r)]);
         }
@@ -146,14 +131,7 @@ pub fn alpha_dib(image: &image::RgbaImage) -> Vec<u8> {
 }
 
 /// A `BITMAPINFOHEADER`.
-fn dib_header(
-    width: u32,
-    height: u32,
-    bit_count: u16,
-    compression: u32,
-    size_image: u32,
-    pixels_per_meter: i32,
-) -> Vec<u8> {
+fn dib_header(width: u32, height: u32, bit_count: u16, compression: u32, size_image: u32, pixels_per_meter: i32) -> Vec<u8> {
     let mut header = Vec::with_capacity(52);
     header.extend_from_slice(&40u32.to_le_bytes());
     header.extend_from_slice(&(width as i32).to_le_bytes());
@@ -171,12 +149,7 @@ fn dib_header(
 /// `GenerateHTMLFragment`: `html` with the `CF_HTML` header, whose offsets count bytes.
 pub fn html_fragment(html: &str) -> String {
     let header = "Version:0.9\r\nStartHTML:<<<<<<<<<1\r\nEndHTML:<<<<<<<<<2\r\nStartFragment:<<<<<<<<<3\r\nEndFragment:<<<<<<<<<4\r\n";
-    let (start_html, start_fragment, end_fragment, end_html) = (
-        "<html>\r\n<body>\r\n",
-        "<!--StartFragment-->",
-        "<!--EndFragment-->",
-        "\r\n</body>\r\n</html>",
-    );
+    let (start_html, start_fragment, end_fragment, end_html) = ("<html>\r\n<body>\r\n", "<!--StartFragment-->", "<!--EndFragment-->", "\r\n</body>\r\n</html>");
     let start_html_at = header.len();
     let start_fragment_at = start_html_at + start_html.len() + start_fragment.len();
     let end_fragment_at = start_fragment_at + html.len();
@@ -229,13 +202,8 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
 {
-    let offered: Vec<String> = offered
-        .into_iter()
-        .map(|m| m.as_ref().trim().to_ascii_lowercase())
-        .collect();
-    IMAGE_MIME_TYPES
-        .into_iter()
-        .find(|wanted| offered.iter().any(|m| m == wanted))
+    let offered: Vec<String> = offered.into_iter().map(|m| m.as_ref().trim().to_ascii_lowercase()).collect();
+    IMAGE_MIME_TYPES.into_iter().find(|wanted| offered.iter().any(|m| m == wanted))
 }
 
 /// The clipboard's image, read by its image MIME type where the platform's clipboard offers one arboard cannot read
@@ -267,10 +235,7 @@ mod tests {
         assert_eq!(&dib[20..24], &12u32.to_le_bytes());
         assert_eq!(&dib[24..28], &3780i32.to_le_bytes());
         // BGR: red; green half over white; white; then the row's padding.
-        assert_eq!(
-            &dib[40..],
-            &[0, 0, 255, 127, 255, 127, 255, 255, 255, 0, 0, 0]
-        );
+        assert_eq!(&dib[40..], &[0, 0, 255, 127, 255, 127, 255, 255, 255, 0, 0, 0]);
     }
 
     #[test]
@@ -285,13 +250,9 @@ mod tests {
 
     #[test]
     fn rows_are_bottom_up() {
-        let image =
-            image::RgbaImage::from_raw(1, 2, vec![255, 255, 255, 255, 0, 0, 0, 255]).unwrap();
+        let image = image::RgbaImage::from_raw(1, 2, vec![255, 255, 255, 255, 0, 0, 0, 255]).unwrap();
         assert_eq!(&opaque_dib(&image)[40..], &[0, 0, 0, 0, 255, 255, 255, 0]);
-        assert_eq!(
-            &alpha_dib(&image)[52..],
-            &[0, 0, 0, 255, 255, 255, 255, 255]
-        );
+        assert_eq!(&alpha_dib(&image)[52..], &[0, 0, 0, 255, 255, 255, 255, 255]);
     }
 
     #[test]
@@ -314,32 +275,15 @@ mod tests {
 
     #[test]
     fn the_image_mime_is_png_then_jpeg_then_webp() {
-        assert_eq!(
-            pick_image_mime([
-                "text/plain;charset=utf-8",
-                "image/webp",
-                "image/jpeg",
-                "image/png"
-            ]),
-            Some("image/png")
-        );
-        assert_eq!(
-            pick_image_mime(["text/plain", "image/webp", "image/jpeg"]),
-            Some("image/jpeg")
-        );
-        assert_eq!(
-            pick_image_mime(["UTF8_STRING", "image/webp"]),
-            Some("image/webp")
-        );
+        assert_eq!(pick_image_mime(["text/plain;charset=utf-8", "image/webp", "image/jpeg", "image/png"]), Some("image/png"));
+        assert_eq!(pick_image_mime(["text/plain", "image/webp", "image/jpeg"]), Some("image/jpeg"));
+        assert_eq!(pick_image_mime(["UTF8_STRING", "image/webp"]), Some("image/webp"));
         assert_eq!(pick_image_mime(["IMAGE/JPEG "]), Some("image/jpeg"));
     }
 
     #[test]
     fn an_offer_without_those_images_has_none() {
         assert_eq!(pick_image_mime(Vec::<String>::new()), None);
-        assert_eq!(
-            pick_image_mime(["text/plain", "text/uri-list", "image/gif", "image/bmp"]),
-            None
-        );
+        assert_eq!(pick_image_mime(["text/plain", "text/uri-list", "image/gif", "image/bmp"]), None);
     }
 }

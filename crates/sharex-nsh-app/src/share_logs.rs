@@ -79,7 +79,8 @@ impl DiagnosticsClient {
         if !(200..300).contains(&status) {
             return Err(extract_error_message(status, &body));
         }
-        serde_json::from_str(&body).map_err(|e| format!("Invalid status response from server: {e}"))
+        serde_json::from_str(&body)
+            .map_err(|e| format!("Invalid status response from server: {e}"))
     }
 
     pub fn submit(&self, gzip_json: &[u8]) -> Result<DiagnosticsSubmitResult, String> {
@@ -99,7 +100,8 @@ impl DiagnosticsClient {
         if !(200..300).contains(&status) {
             return Err(extract_error_message(status, &body));
         }
-        serde_json::from_str(&body).map_err(|e| format!("Invalid submit response from server: {e}"))
+        serde_json::from_str(&body)
+            .map_err(|e| format!("Invalid submit response from server: {e}"))
     }
 
     pub fn delete(&self, report_id: Uuid, delete_token: &str) -> Result<bool, String> {
@@ -343,52 +345,52 @@ pub fn share_logs_window(store: AppStore) -> impl IntoElement {
                 .last()
                 .map(|r| r.report_id.to_string());
             let diag_state = stored(std::cell::RefCell::new(initial_state));
-            let prepared_slot = stored(std::cell::RefCell::new(None::<PreparedDiagnosticsReport>));
+            let prepared_slot =
+                stored(std::cell::RefCell::new(None::<PreparedDiagnosticsReport>));
             let sent_report_id = signal(initial_sent_id);
 
-            let trigger_prepare =
-                move |win: DiagnosticsWindow, state_snapshot: DiagnosticsState| {
-                    let ver = prepare_version.get_untracked().wrapping_add(1);
-                    prepare_version.set(ver);
-                    is_preparing.set(true);
-                    summary_text.set(tr(m::ShareLogsWindow_Collecting).to_owned());
+            let trigger_prepare = move |win: DiagnosticsWindow, state_snapshot: DiagnosticsState| {
+                let ver = prepare_version.get_untracked().wrapping_add(1);
+                prepare_version.set(ver);
+                is_preparing.set(true);
+                summary_text.set(tr(m::ShareLogsWindow_Collecting).to_owned());
 
-                    let displays = collect_displays_for_report();
-                    let logs_dir = logs_folder();
-                    let mem_log = sharex_core::debug_log::get().text().to_owned();
-                    let (tx, rx) = async_channel::bounded::<(PreparedDiagnosticsReport, String)>(1);
-                    std::thread::spawn(move || {
-                        let ffmpeg = collect_ffmpeg_for_report();
-                        let report = build_report(
-                            win,
-                            &state_snapshot,
-                            BuildReportInput {
-                                app_version: env!("CARGO_PKG_VERSION").to_owned(),
-                                logs_folder: logs_dir,
-                                in_memory_log: Some(mem_log),
-                                displays,
-                                ffmpeg: Some(ffmpeg),
-                                ..Default::default()
-                            },
-                        );
-                        let preview = build_preview(&report, 400);
-                        let _ = tx.send_blocking((report, preview));
-                    });
+                let displays = collect_displays_for_report();
+                let logs_dir = logs_folder();
+                let mem_log = sharex_core::debug_log::get().text().to_owned();
+                let (tx, rx) = async_channel::bounded::<(PreparedDiagnosticsReport, String)>(1);
+                std::thread::spawn(move || {
+                    let ffmpeg = collect_ffmpeg_for_report();
+                    let report = build_report(
+                        win,
+                        &state_snapshot,
+                        BuildReportInput {
+                            app_version: env!("CARGO_PKG_VERSION").to_owned(),
+                            logs_folder: logs_dir,
+                            in_memory_log: Some(mem_log),
+                            displays,
+                            ffmpeg: Some(ffmpeg),
+                            ..Default::default()
+                        },
+                    );
+                    let preview = build_preview(&report, 400);
+                    let _ = tx.send_blocking((report, preview));
+                });
 
-                    spawn(async move {
-                        if let Ok((report, preview)) = rx.recv().await {
-                            if prepare_version.get_untracked() != ver {
-                                return;
-                            }
-                            has_new_entries.set(report.has_new_entries());
-                            summary_text.set(describe_report(&report));
-                            already_sent_text.set(describe_already_sent(&report));
-                            preview_text.set(preview);
-                            prepared_slot.with(|c| *c.borrow_mut() = Some(report));
-                            is_preparing.set(false);
+                spawn(async move {
+                    if let Ok((report, preview)) = rx.recv().await {
+                        if prepare_version.get_untracked() != ver {
+                            return;
                         }
-                    });
-                };
+                        has_new_entries.set(report.has_new_entries());
+                        summary_text.set(describe_report(&report));
+                        already_sent_text.set(describe_already_sent(&report));
+                        preview_text.set(preview);
+                        prepared_slot.with(|c| *c.borrow_mut() = Some(report));
+                        is_preparing.set(false);
+                    }
+                });
+            };
 
             // Initial load: check server install status (when not headless), then prepare report.
             {
@@ -616,9 +618,7 @@ pub fn share_logs_window(store: AppStore) -> impl IntoElement {
                                                     Ok(()) => {
                                                         let name = path
                                                             .file_name()
-                                                            .map(|n| {
-                                                                n.to_string_lossy().into_owned()
-                                                            })
+                                                            .map(|n| n.to_string_lossy().into_owned())
                                                             .unwrap_or_default();
                                                         status_is_error.set(false);
                                                         status_text.set(fmt1(
@@ -680,7 +680,8 @@ pub fn share_logs_window(store: AppStore) -> impl IntoElement {
                 payload.comment = scrub_comment(Some(&note));
                 let window_end = payload.window.end.clone();
 
-                let (tx, rx) = async_channel::bounded::<Result<DiagnosticsSubmitResult, String>>(1);
+                let (tx, rx) =
+                    async_channel::bounded::<Result<DiagnosticsSubmitResult, String>>(1);
                 std::thread::spawn(move || {
                     let res = compress_payload(&payload)
                         .map_err(|e| e.to_string())
@@ -759,18 +760,17 @@ pub fn share_logs_window(store: AppStore) -> impl IntoElement {
                 ));
 
                 let install_id = diag_state.with(|c| c.borrow().install_id);
-                let (tx, rx) = async_channel::bounded::<Result<(bool, Option<String>), String>>(1);
+                let (tx, rx) =
+                    async_channel::bounded::<Result<(bool, Option<String>), String>>(1);
                 std::thread::spawn(move || {
                     let client = DiagnosticsClient::new(None);
-                    let res = client
-                        .delete(last.report_id, &last.delete_token)
-                        .map(|deleted| {
-                            let remote_last = client
-                                .get_status(install_id)
-                                .ok()
-                                .and_then(|s| s.last_log_at);
-                            (deleted, remote_last)
-                        });
+                    let res = client.delete(last.report_id, &last.delete_token).map(|deleted| {
+                        let remote_last = client
+                            .get_status(install_id)
+                            .ok()
+                            .and_then(|s| s.last_log_at);
+                        (deleted, remote_last)
+                    });
                     let _ = tx.send_blocking(res);
                 });
 
@@ -874,14 +874,17 @@ pub fn share_logs_window(store: AppStore) -> impl IntoElement {
                 .text_color(move || t.text())
                 .child(header)
                 .child(
-                    scroll().flex_1().min_h(px(0.0)).child(
-                        view()
-                            .gap(px(12.0))
-                            .child(disclosure_card)
-                            .child(range_card)
-                            .child(comment_section)
-                            .child(preview_section),
-                    ),
+                    scroll()
+                        .flex_1()
+                        .min_h(px(0.0))
+                        .child(
+                            view()
+                                .gap(px(12.0))
+                                .child(disclosure_card)
+                                .child(range_card)
+                                .child(comment_section)
+                                .child(preview_section),
+                        ),
                 )
                 .child(when(
                     move || !status_text.with(String::is_empty),

@@ -8,7 +8,7 @@
 //!
 //! Compiled on every system so the entry is tested everywhere; only Linux and the BSDs use it.
 
-use super::{SILENT_ARGUMENT, StartupState, StartupTarget};
+use super::{StartupState, StartupTarget, SILENT_ARGUMENT};
 use std::path::{Path, PathBuf};
 
 /// The entry's file name, after the shortcut's `ShareX.lnk`.
@@ -112,9 +112,7 @@ fn parse(text: &str) -> Entry {
         if !in_group || line.starts_with('#') {
             continue;
         }
-        let Some((key, value)) = line.split_once('=') else {
-            continue;
-        };
+        let Some((key, value)) = line.split_once('=') else { continue };
         let (key, value) = (key.trim(), value.trim());
         match key {
             "Exec" => entry.program = exec_program(value),
@@ -134,11 +132,7 @@ pub fn state_in(folder: &Path, target: &StartupTarget) -> StartupState {
         return StartupState::Disabled;
     };
     let entry = parse(&text);
-    if entry
-        .program
-        .as_deref()
-        .is_none_or(|program| !target.matches(Path::new(program)))
-    {
+    if entry.program.as_deref().is_none_or(|program| !target.matches(Path::new(program))) {
         return StartupState::Disabled;
     }
     if entry.hidden || entry.gnome_disabled {
@@ -169,15 +163,11 @@ mod tests {
     use super::*;
 
     fn target(path: &str) -> StartupTarget {
-        StartupTarget {
-            path: PathBuf::from(path),
-            case_insensitive: false,
-        }
+        StartupTarget { path: PathBuf::from(path), case_insensitive: false }
     }
 
     fn temp_folder(name: &str) -> PathBuf {
-        let folder =
-            std::env::temp_dir().join(format!("sharex-startup-xdg-{name}-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("sharex-startup-xdg-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         folder
     }
@@ -194,28 +184,15 @@ mod tests {
     fn exec_quotes_and_escapes_the_path() {
         let path = r#"/home/a b/50% "x" $y `z` \w/sharex"#;
         let exec = quote_exec_argument(path);
-        assert_eq!(
-            exec,
-            r#""/home/a b/50%% \\"x\\" \\$y \\`z\\` \\\\w/sharex""#
-        );
-        assert_eq!(
-            exec_program(&format!("{exec} -silent")).as_deref(),
-            Some(path),
-            "reads back what it writes"
-        );
+        assert_eq!(exec, r#""/home/a b/50%% \\"x\\" \\$y \\`z\\` \\\\w/sharex""#);
+        assert_eq!(exec_program(&format!("{exec} -silent")).as_deref(), Some(path), "reads back what it writes");
     }
 
     #[test]
     fn exec_program_reads_unquoted_and_quoted_forms() {
-        assert_eq!(
-            exec_program("/usr/bin/sharex -silent").as_deref(),
-            Some("/usr/bin/sharex")
-        );
+        assert_eq!(exec_program("/usr/bin/sharex -silent").as_deref(), Some("/usr/bin/sharex"));
         assert_eq!(exec_program("  sharex").as_deref(), Some("sharex"));
-        assert_eq!(
-            exec_program("\"/a b/sharex\"").as_deref(),
-            Some("/a b/sharex")
-        );
+        assert_eq!(exec_program("\"/a b/sharex\"").as_deref(), Some("/a b/sharex"));
         assert_eq!(exec_program("\"/unterminated"), None);
         assert_eq!(exec_program(""), None);
     }
@@ -224,17 +201,10 @@ mod tests {
     fn the_entry_round_trips_through_the_folder() {
         let folder = temp_folder("round-trip");
         let sharex = target("/opt/ShareX/sharex");
-        assert_eq!(
-            state_in(&folder, &sharex),
-            StartupState::Disabled,
-            "no folder yet"
-        );
+        assert_eq!(state_in(&folder, &sharex), StartupState::Disabled, "no folder yet");
         set_in(&folder, &sharex, true).unwrap();
         assert_eq!(state_in(&folder, &sharex), StartupState::Enabled);
-        assert_eq!(
-            std::fs::read_to_string(folder.join(FILE_NAME)).unwrap(),
-            entry(&sharex.path)
-        );
+        assert_eq!(std::fs::read_to_string(folder.join(FILE_NAME)).unwrap(), entry(&sharex.path));
         set_in(&folder, &sharex, false).unwrap();
         assert!(!folder.join(FILE_NAME).exists());
         assert_eq!(state_in(&folder, &sharex), StartupState::Disabled);
@@ -249,16 +219,9 @@ mod tests {
         let current = target("/new/sharex");
         assert_eq!(state_in(&folder, &current), StartupState::Disabled);
         set_in(&folder, &current, true).unwrap();
-        assert_eq!(
-            state_in(&folder, &current),
-            StartupState::Enabled,
-            "enabling replaces it"
-        );
+        assert_eq!(state_in(&folder, &current), StartupState::Enabled, "enabling replaces it");
         set_in(&folder, &target("/old/sharex"), false).unwrap();
-        assert!(
-            !folder.join(FILE_NAME).exists(),
-            "disabling deletes it whatever it starts"
-        );
+        assert!(!folder.join(FILE_NAME).exists(), "disabling deletes it whatever it starts");
         let _ = std::fs::remove_dir_all(&folder);
     }
 
@@ -269,21 +232,11 @@ mod tests {
         let sharex = target("/opt/ShareX/sharex");
         for (extra, state) in [
             ("Hidden=true\n", StartupState::DisabledByUser),
-            (
-                "X-GNOME-Autostart-enabled=false\n",
-                StartupState::DisabledByUser,
-            ),
-            (
-                "X-GNOME-Autostart-enabled=true\nHidden=false\n",
-                StartupState::Enabled,
-            ),
+            ("X-GNOME-Autostart-enabled=false\n", StartupState::DisabledByUser),
+            ("X-GNOME-Autostart-enabled=true\nHidden=false\n", StartupState::Enabled),
             ("[Desktop Action x]\nHidden=true\n", StartupState::Enabled),
         ] {
-            std::fs::write(
-                folder.join(FILE_NAME),
-                format!("{}{extra}", entry(&sharex.path)),
-            )
-            .unwrap();
+            std::fs::write(folder.join(FILE_NAME), format!("{}{extra}", entry(&sharex.path))).unwrap();
             assert_eq!(state_in(&folder, &sharex), state, "{extra:?}");
         }
         let _ = std::fs::remove_dir_all(&folder);

@@ -58,33 +58,19 @@ fn status() -> XdgOutputStatus {
     }
     let session_type = std::env::var_os("XDG_SESSION_TYPE");
     let wayland_display = std::env::var_os("WAYLAND_DISPLAY");
-    if !xcap_uses_wayland(
-        session_type
-            .as_deref()
-            .map(|v| v.to_string_lossy())
-            .as_deref(),
-        wayland_display
-            .as_deref()
-            .map(|v| v.to_string_lossy())
-            .as_deref(),
-    ) || (wayland_display.is_none() && std::env::var_os("WAYLAND_SOCKET").is_none())
+    if !xcap_uses_wayland(session_type.as_deref().map(|v| v.to_string_lossy()).as_deref(), wayland_display.as_deref().map(|v| v.to_string_lossy()).as_deref())
+        || (wayland_display.is_none() && std::env::var_os("WAYLAND_SOCKET").is_none())
     {
         return *STATUS.get_or_init(|| XdgOutputStatus::Supported);
     }
     let version = match probe_xdg_output_version() {
         Ok(version) => version,
         Err(e) => {
-            log::debug!(
-                "could not read the Wayland registry, leaving xcap to fail on its own: {e:#}"
-            );
+            log::debug!("could not read the Wayland registry, leaving xcap to fail on its own: {e:#}");
             return XdgOutputStatus::Supported;
         }
     };
-    let detected = if version_supported(version) {
-        XdgOutputStatus::Supported
-    } else {
-        XdgOutputStatus::Unsupported(version)
-    };
+    let detected = if version_supported(version) { XdgOutputStatus::Supported } else { XdgOutputStatus::Unsupported(version) };
     *STATUS.get_or_init(|| detected)
 }
 
@@ -92,61 +78,35 @@ fn status() -> XdgOutputStatus {
 pub(crate) fn session_uses_wayland() -> bool {
     let session_type = std::env::var_os("XDG_SESSION_TYPE");
     let wayland_display = std::env::var_os("WAYLAND_DISPLAY");
-    xcap_uses_wayland(
-        session_type
-            .as_deref()
-            .map(|v| v.to_string_lossy())
-            .as_deref(),
-        wayland_display
-            .as_deref()
-            .map(|v| v.to_string_lossy())
-            .as_deref(),
-    )
+    xcap_uses_wayland(session_type.as_deref().map(|v| v.to_string_lossy()).as_deref(), wayland_display.as_deref().map(|v| v.to_string_lossy()).as_deref())
 }
 
 /// xcap's own `wayland_detect`: the session type says Wayland, or the display name contains "wayland".
 fn xcap_uses_wayland(session_type: Option<&str>, wayland_display: Option<&str>) -> bool {
-    session_type == Some("wayland")
-        || wayland_display.is_some_and(|d| d.to_lowercase().contains("wayland"))
+    session_type == Some("wayland") || wayland_display.is_some_and(|d| d.to_lowercase().contains("wayland"))
 }
 
 fn unsupported_reason(version: Option<u32>) -> String {
-    let offered = version.map_or_else(
-        || "does not offer it".to_string(),
-        |v| format!("offers version {v}"),
-    );
-    format!(
-        "this Wayland compositor needs zxdg_output_manager_v1 version {REQUIRED_VERSION} for xcap capture but {offered}"
-    )
+    let offered = version.map_or_else(|| "does not offer it".to_string(), |v| format!("offers version {v}"));
+    format!("this Wayland compositor needs zxdg_output_manager_v1 version {REQUIRED_VERSION} for xcap capture but {offered}")
 }
 
 /// The highest `zxdg_output_manager_v1` version in `globals`, if any.
 fn xdg_output_version_in(globals: &[(String, u32)]) -> Option<u32> {
-    globals
-        .iter()
-        .filter(|(interface, _)| interface == "zxdg_output_manager_v1")
-        .map(|(_, v)| *v)
-        .max()
+    globals.iter().filter(|(interface, _)| interface == "zxdg_output_manager_v1").map(|(_, v)| *v).max()
 }
 
 fn probe_xdg_output_version() -> Result<Option<u32>> {
     let conn = Connection::connect_to_env().context("no Wayland display")?;
-    let (globals, _queue) =
-        registry_queue_init::<Probe>(&conn).context("reading the Wayland registry")?;
-    let list: Vec<(String, u32)> = globals
-        .contents()
-        .clone_list()
-        .into_iter()
-        .map(|g| (g.interface, g.version))
-        .collect();
+    let (globals, _queue) = registry_queue_init::<Probe>(&conn).context("reading the Wayland registry")?;
+    let list: Vec<(String, u32)> = globals.contents().clone_list().into_iter().map(|g| (g.interface, g.version)).collect();
     Ok(xdg_output_version_in(&list))
 }
 
 /// Reads active monitors from `wl_output` without touching `zxdg_output_manager_v1` or xcap.
 fn wl_output_monitors(xdg_version: Option<u32>) -> Result<Vec<MonitorInfo>> {
     let conn = Connection::connect_to_env().with_context(|| unsupported_reason(xdg_version))?;
-    let (globals, _registry_queue) =
-        registry_queue_init::<Probe>(&conn).with_context(|| unsupported_reason(xdg_version))?;
+    let (globals, _registry_queue) = registry_queue_init::<Probe>(&conn).with_context(|| unsupported_reason(xdg_version))?;
     let output_globals: Vec<(u32, u32)> = globals
         .contents()
         .clone_list()
@@ -161,21 +121,14 @@ fn wl_output_monitors(xdg_version: Option<u32>) -> Result<Vec<MonitorInfo>> {
     let mut queue = conn.new_event_queue::<OutputCollector>();
     let qh = queue.handle();
     let max_supported = WlOutput::interface().version;
-    let mut collector = OutputCollector {
-        outputs: Vec::with_capacity(output_globals.len()),
-    };
+    let mut collector = OutputCollector { outputs: Vec::with_capacity(output_globals.len()) };
     let mut proxies = Vec::with_capacity(output_globals.len());
     for (index, (name, version)) in output_globals.into_iter().enumerate() {
-        let proxy =
-            globals
-                .registry()
-                .bind::<WlOutput, _, _>(name, version.min(max_supported), &qh, index);
+        let proxy = globals.registry().bind::<WlOutput, _, _>(name, version.min(max_supported), &qh, index);
         proxies.push(proxy);
         collector.outputs.push(RawWlOutput::new(name));
     }
-    queue
-        .roundtrip(&mut collector)
-        .with_context(|| unsupported_reason(xdg_version))?;
+    queue.roundtrip(&mut collector).with_context(|| unsupported_reason(xdg_version))?;
     for proxy in proxies {
         if proxy.version() >= 3 {
             proxy.release();
@@ -220,16 +173,12 @@ impl RawWlOutput {
 fn monitors_from_wl_outputs(outputs: &[RawWlOutput]) -> Vec<MonitorInfo> {
     let mut monitors = Vec::with_capacity(outputs.len());
     for out in outputs {
-        let Some((mode_w, mode_h)) = out.current_mode.or(out.preferred_mode) else {
-            continue;
-        };
+        let Some((mode_w, mode_h)) = out.current_mode.or(out.preferred_mode) else { continue };
         if mode_w <= 0 || mode_h <= 0 {
             continue;
         }
         let (width, height) = match out.transform {
-            Transform::_90 | Transform::_270 | Transform::Flipped90 | Transform::Flipped270 => {
-                (mode_h as u32, mode_w as u32)
-            }
+            Transform::_90 | Transform::_270 | Transform::Flipped90 | Transform::Flipped270 => (mode_h as u32, mode_w as u32),
             _ => (mode_w as u32, mode_h as u32),
         };
         let scale = out.scale.max(1) as f32;
@@ -246,26 +195,10 @@ fn monitors_from_wl_outputs(outputs: &[RawWlOutput]) -> Vec<MonitorInfo> {
             width,
             height,
         };
-        let logical = (
-            out.x as f32,
-            out.y as f32,
-            width as f32 / scale,
-            height as f32 / scale,
-        );
-        monitors.push(MonitorInfo {
-            id: 0,
-            name,
-            primary: false,
-            bounds,
-            scale_factor: scale,
-            logical,
-        });
+        let logical = (out.x as f32, out.y as f32, width as f32 / scale, height as f32 / scale);
+        monitors.push(MonitorInfo { id: 0, name, primary: false, bounds, scale_factor: scale, logical });
     }
-    if let Some(primary_idx) = monitors
-        .iter()
-        .position(|m| m.bounds.contains(0, 0))
-        .or((!monitors.is_empty()).then_some(0))
-    {
+    if let Some(primary_idx) = monitors.iter().position(|m| m.bounds.contains(0, 0)).or((!monitors.is_empty()).then_some(0)) {
         monitors[primary_idx].primary = true;
     }
     monitors
@@ -274,15 +207,7 @@ fn monitors_from_wl_outputs(outputs: &[RawWlOutput]) -> Vec<MonitorInfo> {
 struct Probe;
 
 impl Dispatch<WlRegistry, GlobalListContents> for Probe {
-    fn event(
-        _: &mut Self,
-        _: &WlRegistry,
-        _: wl_registry::Event,
-        _: &GlobalListContents,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-    }
+    fn event(_: &mut Self, _: &WlRegistry, _: wl_registry::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
 }
 
 struct OutputCollector {
@@ -290,26 +215,11 @@ struct OutputCollector {
 }
 
 impl Dispatch<WlOutput, usize> for OutputCollector {
-    fn event(
-        state: &mut Self,
-        _: &WlOutput,
-        event: wl_output::Event,
-        &index: &usize,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        let Some(out) = state.outputs.get_mut(index) else {
-            return;
-        };
+    fn event(state: &mut Self, _: &WlOutput, event: wl_output::Event, &index: &usize, _: &Connection, _: &QueueHandle<Self>) {
+        let Some(out) = state.outputs.get_mut(index) else { return };
         match event {
             wl_output::Event::Name { name } => out.name = name,
-            wl_output::Event::Geometry {
-                x,
-                y,
-                model,
-                transform,
-                ..
-            } => {
+            wl_output::Event::Geometry { x, y, model, transform, .. } => {
                 out.x = x;
                 out.y = y;
                 out.model = model;
@@ -317,16 +227,10 @@ impl Dispatch<WlOutput, usize> for OutputCollector {
                     out.transform = t;
                 }
             }
-            wl_output::Event::Mode {
-                flags: WEnum::Value(flags),
-                width,
-                height,
-                ..
-            } => {
+            wl_output::Event::Mode { flags: WEnum::Value(flags), width, height, .. } => {
                 if flags.contains(wl_output::Mode::Current) {
                     out.current_mode = Some((width, height));
-                } else if flags.contains(wl_output::Mode::Preferred) && out.preferred_mode.is_none()
-                {
+                } else if flags.contains(wl_output::Mode::Preferred) && out.preferred_mode.is_none() {
                     out.preferred_mode = Some((width, height));
                 }
             }
@@ -356,17 +260,11 @@ mod tests {
         assert_eq!(xdg_output_version_in(&none), None);
         assert!(!version_supported(xdg_output_version_in(&none)));
 
-        let wslg = vec![
-            ("wl_output".into(), 3),
-            ("zxdg_output_manager_v1".into(), 2),
-        ];
+        let wslg = vec![("wl_output".into(), 3), ("zxdg_output_manager_v1".into(), 2)];
         assert_eq!(xdg_output_version_in(&wslg), Some(2));
         assert!(!version_supported(xdg_output_version_in(&wslg)));
 
-        let modern = vec![
-            ("zxdg_output_manager_v1".into(), 2),
-            ("zxdg_output_manager_v1".into(), 3),
-        ];
+        let modern = vec![("zxdg_output_manager_v1".into(), 2), ("zxdg_output_manager_v1".into(), 3)];
         assert_eq!(xdg_output_version_in(&modern), Some(3));
         assert!(version_supported(xdg_output_version_in(&modern)));
     }
@@ -413,29 +311,13 @@ mod tests {
         assert_eq!(monitors[0].name, "rdp");
         assert!(monitors[0].primary);
         assert_eq!(monitors[0].scale_factor, 2.0);
-        assert_eq!(
-            monitors[0].bounds,
-            PixelRect {
-                x: 0,
-                y: 0,
-                width: 3840,
-                height: 2160
-            }
-        );
+        assert_eq!(monitors[0].bounds, PixelRect { x: 0, y: 0, width: 3840, height: 2160 });
         assert_eq!(monitors[0].logical, (0.0, 0.0, 1920.0, 1080.0));
 
         assert_eq!(monitors[1].name, "WL-2");
         assert!(!monitors[1].primary);
         assert_eq!(monitors[1].scale_factor, 1.0);
-        assert_eq!(
-            monitors[1].bounds,
-            PixelRect {
-                x: 1920,
-                y: 0,
-                width: 1080,
-                height: 1920
-            }
-        );
+        assert_eq!(monitors[1].bounds, PixelRect { x: 1920, y: 0, width: 1080, height: 1920 });
         assert_eq!(monitors[1].logical, (1920.0, 0.0, 1080.0, 1920.0));
     }
 
@@ -444,7 +326,7 @@ mod tests {
     /// second output, 1920 x 1080 at 1.0, starts at 1707. The list then has the 1.5 scale and the one pixel grid.
     #[test]
     fn wl_output_monitors_get_the_xdg_output_geometry_the_xcap_list_gets() {
-        use crate::sys::linux::geometry::{Output, apply_wayland};
+        use crate::sys::linux::geometry::{apply_wayland, Output};
         let mut a = RawWlOutput::new(1);
         a.name = "DP-1".into();
         a.current_mode = Some((2560, 1440));
@@ -458,47 +340,17 @@ mod tests {
         assert_eq!(monitors[0].scale_factor, 2.0);
         assert_eq!(monitors[0].logical, (0.0, 0.0, 1280.0, 720.0));
         let outputs = [
-            Output {
-                name: "DP-1".into(),
-                logical: (0, 0, 1707, 960),
-                pixels: (2560, 1440),
-            },
-            Output {
-                name: "HDMI-A-1".into(),
-                logical: (1707, 0, 1920, 1080),
-                pixels: (1920, 1080),
-            },
+            Output { name: "DP-1".into(), logical: (0, 0, 1707, 960), pixels: (2560, 1440) },
+            Output { name: "HDMI-A-1".into(), logical: (1707, 0, 1920, 1080), pixels: (1920, 1080) },
         ];
         apply_wayland(&mut monitors, &outputs);
-        assert_eq!(
-            (monitors[0].scale_factor, monitors[1].scale_factor),
-            (1.5, 1.5)
-        );
+        assert_eq!((monitors[0].scale_factor, monitors[1].scale_factor), (1.5, 1.5));
         assert_eq!(monitors[0].logical, (0.0, 0.0, 1707.0, 960.0));
-        assert_eq!(
-            monitors[0].bounds,
-            PixelRect {
-                x: 0,
-                y: 0,
-                width: 2560,
-                height: 1440
-            }
-        );
+        assert_eq!(monitors[0].bounds, PixelRect { x: 0, y: 0, width: 2560, height: 1440 });
         assert_eq!(monitors[1].logical, (1707.0, 0.0, 1920.0, 1080.0));
-        assert_eq!(
-            monitors[1].bounds,
-            PixelRect {
-                x: 2561,
-                y: 0,
-                width: 2880,
-                height: 1620
-            }
-        );
+        assert_eq!(monitors[1].bounds, PixelRect { x: 2561, y: 0, width: 2880, height: 1620 });
         // The names pair them with the outputs, and the first is the primary (it holds 0, 0).
-        assert_eq!(
-            (monitors[0].name.as_str(), monitors[1].name.as_str()),
-            ("DP-1", "HDMI-A-1")
-        );
+        assert_eq!((monitors[0].name.as_str(), monitors[1].name.as_str()), ("DP-1", "HDMI-A-1"));
         assert!(monitors[0].primary && !monitors[1].primary);
     }
 }

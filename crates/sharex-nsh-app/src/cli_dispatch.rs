@@ -160,9 +160,7 @@ pub fn parse_args(args: &[String]) -> (Vec<CliAction>, bool) {
                 "image-editor" | "imageeditor" => {
                     let next_file = args
                         .get(i + 1)
-                        .filter(|s| {
-                            !s.starts_with('-') && (!s.starts_with('/') || s[1..].contains('/'))
-                        })
+                        .filter(|s| !s.starts_with('-') && (!s.starts_with('/') || s[1..].contains('/')))
                         .map(|s| {
                             i += 1;
                             PathBuf::from(s)
@@ -320,10 +318,7 @@ mod tests {
     fn parse_args_maps_region_alias() {
         let (actions, silent) = parse_args(&["--region".to_owned()]);
         assert!(!silent);
-        assert_eq!(
-            actions,
-            vec![CliAction::RunJob(HotkeyType::RectangleRegion)]
-        );
+        assert_eq!(actions, vec![CliAction::RunJob(HotkeyType::RectangleRegion)]);
     }
 
     #[test]

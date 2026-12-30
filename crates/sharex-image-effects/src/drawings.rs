@@ -7,20 +7,15 @@
 //! here. Text is laid out glyph by glyph at the font's advances as Skia lays it out, with the outlines of the shared
 //! text engine, so only the antialiased glyph edges differ from Skia's rasterizer.
 
-use crate::{Applied, Px, apply_aspect_ratio, color, next_inclusive, round_f32, stop_px};
+use crate::{Px, apply_aspect_ratio, color, next_inclusive, round_f32, stop_px, Applied};
 use image::RgbaImage;
 use sharex_core::image_effects::values::font_style;
 use sharex_core::image_effects::{Font, Gradient, GradientMode, PresetEffect};
 use sharex_core::name_parser::{NameParser, NameParserType};
-use sharex_imaging::effects::skia::{
-    self, DotNetRandom, MITCHELL, Sampler, Sampling, from_pixmap, solid, to_pixmap,
-};
+use sharex_imaging::effects::skia::{self, from_pixmap, solid, to_pixmap, DotNetRandom, Sampler, Sampling, MITCHELL};
 use std::path::{Path as FsPath, PathBuf};
 use std::sync::{Mutex, OnceLock};
-use tiny_skia::{
-    FillRule, LineJoin, Path, PathBuilder, PathSegment, Pixmap, PremultipliedColorU8, Rect, Shader,
-    Stroke, Transform,
-};
+use tiny_skia::{FillRule, LineJoin, Path, PathBuilder, PathSegment, Pixmap, PremultipliedColorU8, Rect, Shader, Stroke, Transform};
 
 pub(crate) fn apply(effect: &PresetEffect, image: RgbaImage) -> Applied {
     let result = match effect.type_name() {
@@ -47,11 +42,7 @@ fn draw_background(e: &PresetEffect, image: RgbaImage) -> RgbaImage {
     let mut result = empty(w, h);
     if e.bool("UseGradient") && is_valid(&gradient) {
         // `FillBackground(img, GradientInfo)`: the gradient over the whole bitmap, then the image.
-        fill_rect(
-            &mut result,
-            (0, 0, w as i32, h as i32),
-            &gradient_paint(&gradient, (0, 0, w as i32, h as i32)),
-        );
+        fill_rect(&mut result, (0, 0, w as i32, h as i32), &gradient_paint(&gradient, (0, 0, w as i32, h as i32)));
     } else {
         // `FillBackground(source, Color)`: `canvas.Clear(color)`, then the image.
         result.fill(skia::color(color(e, "Color")));
@@ -65,12 +56,8 @@ fn draw_background(e: &PresetEffect, image: RgbaImage) -> RgbaImage {
 
 /// `DrawBackgroundImage.Apply`: `SkiaImageHelpers.DrawBackgroundImage(bmp, path, center, tile)` for a safe local path.
 fn draw_background_image(e: &PresetEffect, image: RgbaImage) -> RgbaImage {
-    let Some(path) = safe_local_file_path(&e.text("ImageFilePath")) else {
-        return image;
-    };
-    let Some(background) = load_image(&path) else {
-        return image;
-    };
+    let Some(path) = safe_local_file_path(&e.text("ImageFilePath")) else { return image };
+    let Some(background) = load_image(&path) else { return image };
     let background = to_pixmap(&background);
     let (w, h) = (image.width() as i32, image.height() as i32);
     let (bw, bh) = (background.width() as i32, background.height() as i32);
@@ -78,22 +65,10 @@ fn draw_background_image(e: &PresetEffect, image: RgbaImage) -> RgbaImage {
     let mut result = empty(w as u32, h as u32);
     if e.bool("Tile") {
         // `SkiaDrawing.Texture(background, Tile)` (nearest, repeated), moved to center a tile, over the whole bitmap.
-        let (tile_x, tile_y) = if center {
-            ((w - bw) / 2 % bw, (h - bh) / 2 % bh)
-        } else {
-            (0, 0)
-        };
+        let (tile_x, tile_y) = if center { ((w - bw) / 2 % bw, (h - bh) / 2 % bh) } else { (0, 0) };
         let sampler = Sampler::new(&background, Sampling::Nearest, true);
         let (tx, ty) = (tile_x as f32, tile_y as f32);
-        draw_sampled(
-            &mut result,
-            &sampler,
-            rect_i(0, 0, w, h),
-            Transform::identity(),
-            |x, y| (x - tx, y - ty),
-            1.0,
-            Mode::SrcOver,
-        );
+        draw_sampled(&mut result, &sampler, rect_i(0, 0, w, h), Transform::identity(), |x, y| (x - tx, y - ty), 1.0, Mode::SrcOver);
     } else {
         // Fills the bitmap keeping the aspect ratio, cut at the right or bottom (or centered).
         let aspect = bw as f32 / bh as f32;
@@ -103,18 +78,8 @@ fn draw_background_image(e: &PresetEffect, image: RgbaImage) -> RgbaImage {
             height = h;
             width = (height as f32 * aspect) as i32;
         }
-        let (x, y) = if center {
-            ((w - width) / 2, (h - height) / 2)
-        } else {
-            (0, 0)
-        };
-        draw_bitmap_rect(
-            &mut result,
-            &background,
-            (x, y, width, height),
-            Transform::identity(),
-            1.0,
-        );
+        let (x, y) = if center { ((w - width) / 2, (h - height) / 2) } else { (0, 0) };
+        draw_bitmap_rect(&mut result, &background, (x, y, width, height), Transform::identity(), 1.0);
     }
     blit(&mut result, &to_pixmap(&image), 0, 0);
     from_pixmap(&result)
@@ -131,32 +96,17 @@ fn draw_border(e: &PresetEffect, image: RgbaImage) -> RgbaImage {
     let (w, h) = (image.width() as i32, image.height() as i32);
     let gradient = e.gradient("Gradient");
     let paint = if e.bool("UseGradient") && is_valid(&gradient) {
-        let (gw, gh) = if outside {
-            (w + size * 2, h + size * 2)
-        } else {
-            (w, h)
-        };
+        let (gw, gh) = if outside { (w + size * 2, h + size * 2) } else { (w, h) };
         gradient_paint(&gradient, (0, 0, gw, gh))
     } else {
         solid(color(e, "Color"), true)
     };
     let s = size as f32;
-    let dash = dash_intervals(e.enum_value("DashStyle"), s)
-        .and_then(|i| tiny_skia::StrokeDash::new(i, 0.0));
-    let stroke = Stroke {
-        width: s,
-        line_join: LineJoin::Round,
-        dash,
-        ..Stroke::default()
-    };
+    let dash = dash_intervals(e.enum_value("DashStyle"), s).and_then(|i| tiny_skia::StrokeDash::new(i, 0.0));
+    let stroke = Stroke { width: s, line_join: LineJoin::Round, dash, ..Stroke::default() };
     if outside {
         let mut result = empty((w + size * 2) as u32, (h + size * 2) as u32);
-        draw_rectangle_proper(
-            &mut result,
-            &paint,
-            &stroke,
-            (0, 0, w + size * 2, h + size * 2),
-        );
+        draw_rectangle_proper(&mut result, &paint, &stroke, (0, 0, w + size * 2, h + size * 2));
         blit(&mut result, &to_pixmap(&image), size, size);
         from_pixmap(&result)
     } else {
@@ -178,18 +128,10 @@ fn dash_intervals(style: i64, width: f32) -> Option<Vec<f32>> {
 }
 
 /// `SkiaDrawing.DrawRectangleProper`: a stroke drawn inside the rectangle, its outer edge on the rectangle's.
-fn draw_rectangle_proper(
-    canvas: &mut Pixmap,
-    paint: &tiny_skia::Paint,
-    stroke: &Stroke,
-    (x, y, w, h): (i32, i32, i32, i32),
-) {
+fn draw_rectangle_proper(canvas: &mut Pixmap, paint: &tiny_skia::Paint, stroke: &Stroke, (x, y, w, h): (i32, i32, i32, i32)) {
     let inset = stroke.width / 2.0;
     let (l, t) = (x as f32 + inset, y as f32 + inset);
-    let (r, b) = (
-        l + (w as f32 - stroke.width).max(0.0),
-        t + (h as f32 - stroke.width).max(0.0),
-    );
+    let (r, b) = (l + (w as f32 - stroke.width).max(0.0), t + (h as f32 - stroke.width).max(0.0));
     // `SkPath::Rect`: clockwise from the top-left corner, which is where dashes start. Built by hand so a rectangle
     // of no width still strokes, as Skia's does.
     let mut pb = PathBuilder::new();
@@ -216,11 +158,7 @@ fn draw_checkerboard(e: &PresetEffect, image: RgbaImage) -> RgbaImage {
     let mut result = empty(w, h);
     for (i, p) in result.pixels_mut().iter_mut().enumerate() {
         let (x, y) = (i % w as usize, i / w as usize);
-        *p = if (x / size + y / size) % 2 == 0 {
-            c1
-        } else {
-            c2
-        };
+        *p = if (x / size + y / size) % 2 == 0 { c1 } else { c2 };
     }
     blit(&mut result, &to_pixmap(&image), 0, 0);
     from_pixmap(&result)
@@ -237,48 +175,23 @@ fn draw_image(e: &PresetEffect, image: RgbaImage) -> RgbaImage {
     if opacity < 1 || (size_mode != 0 && size_w <= 0 && size_h <= 0) {
         return image;
     }
-    let Some(path) = safe_local_file_path(&e.text("ImageLocation")).filter(|p| p.is_file()) else {
-        return image;
-    };
-    let Some(watermark) = load_image(&path) else {
-        return image;
-    };
+    let Some(path) = safe_local_file_path(&e.text("ImageLocation")).filter(|p| p.is_file()) else { return image };
+    let Some(watermark) = load_image(&path) else { return image };
     let watermark = rotate_flip(&watermark, e.enum_value("RotateFlip"));
     let (ww, wh) = (watermark.width() as i32, watermark.height() as i32);
     let (w, h) = (image.width() as i32, image.height() as i32);
     let image_size = match size_mode {
-        1 => apply_aspect_ratio(
-            if size_w == -1 { w } else { size_w },
-            if size_h == -1 { h } else { size_h },
-            (ww, wh),
-        ),
-        2 => apply_aspect_ratio(
-            round_f32(size_w as f32 / 100.0 * ww as f32),
-            round_f32(size_h as f32 / 100.0 * wh as f32),
-            (ww, wh),
-        ),
-        3 => apply_aspect_ratio(
-            round_f32(size_w as f32 / 100.0 * w as f32),
-            round_f32(size_h as f32 / 100.0 * h as f32),
-            (ww, wh),
-        ),
+        1 => apply_aspect_ratio(if size_w == -1 { w } else { size_w }, if size_h == -1 { h } else { size_h }, (ww, wh)),
+        2 => apply_aspect_ratio(round_f32(size_w as f32 / 100.0 * ww as f32), round_f32(size_h as f32 / 100.0 * wh as f32), (ww, wh)),
+        3 => apply_aspect_ratio(round_f32(size_w as f32 / 100.0 * w as f32), round_f32(size_h as f32 / 100.0 * h as f32), (ww, wh)),
         _ => (ww, wh),
     };
-    let (x, y) = get_position(
-        e.enum_value("Placement"),
-        e.pair("Offset"),
-        (w, h),
-        image_size,
-    );
+    let (x, y) = get_position(e.enum_value("Placement"), e.pair("Offset"), (w, h), image_size);
     let rect = (x, y, image_size.0, image_size.1);
     if e.bool("AutoHide") && !contains((0, 0, w, h), rect) {
         return image;
     }
-    let mode = if e.enum_value("CompositingMode") == 1 {
-        Mode::Src
-    } else {
-        Mode::SrcOver
-    };
+    let mode = if e.enum_value("CompositingMode") == 1 { Mode::Src } else { Mode::SrcOver };
     let watermark = to_pixmap(&watermark);
     let mut canvas = to_pixmap(&image);
     if e.bool("Tile") {
@@ -286,22 +199,10 @@ fn draw_image(e: &PresetEffect, image: RgbaImage) -> RgbaImage {
         // and neither the opacity nor the interpolation mode applies.
         let sampler = Sampler::new(&watermark, Sampling::Nearest, true);
         let (left, top) = (x as f32, y as f32);
-        draw_sampled(
-            &mut canvas,
-            &sampler,
-            rect_i(x, y, rect.2, rect.3),
-            Transform::identity(),
-            |px, py| (px - left, py - top),
-            1.0,
-            mode,
-        );
+        draw_sampled(&mut canvas, &sampler, rect_i(x, y, rect.2, rect.3), Transform::identity(), |px, py| (px - left, py - top), 1.0, mode);
     } else {
         // `canvas.DrawImage(image, rect, GetSampling(mode), paint)`, the paint white with the opacity's alpha.
-        let alpha = if opacity < 100 {
-            (opacity as f64 * 2.55).round_ties_even() as u8
-        } else {
-            255
-        };
+        let alpha = if opacity < 100 { (opacity as f64 * 2.55).round_ties_even() as u8 } else { 255 };
         let sampling = match e.enum_value("InterpolationMode") {
             4 => Sampling::Nearest,
             2 | 3 => Sampling::Linear,
@@ -311,15 +212,7 @@ fn draw_image(e: &PresetEffect, image: RgbaImage) -> RgbaImage {
         let (sx, sy) = (ww as f32 / rect.2 as f32, wh as f32 / rect.3 as f32);
         let (left, top) = (x as f32, y as f32);
         if rect.2 > 0 && rect.3 > 0 {
-            draw_sampled(
-                &mut canvas,
-                &sampler,
-                rect_i(x, y, rect.2, rect.3),
-                Transform::identity(),
-                |px, py| ((px - left) * sx, (py - top) * sy),
-                alpha as f32 / 255.0,
-                mode,
-            );
+            draw_sampled(&mut canvas, &sampler, rect_i(x, y, rect.2, rect.3), Transform::identity(), |px, py| ((px - left) * sx, (py - top) * sy), alpha as f32 / 255.0, mode);
         }
     }
     from_pixmap(&canvas)
@@ -348,21 +241,14 @@ fn rotate_flip(image: &RgbaImage, rotate_flip: i64) -> RgbaImage {
 /// `RandomFast`: one `System.Random` for the whole app.
 fn random_fast() -> std::sync::MutexGuard<'static, DotNetRandom> {
     static RANDOM: OnceLock<Mutex<DotNetRandom>> = OnceLock::new();
-    RANDOM
-        .get_or_init(|| Mutex::new(DotNetRandom::shared()))
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
+    RANDOM.get_or_init(|| Mutex::new(DotNetRandom::shared())).lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// `DrawParticles.Apply`: images picked at random from a folder's PNG and JPG files, drawn at random places over the
 /// image (or behind it), at random sizes, angles and opacities when asked.
 fn draw_particles(e: &PresetEffect, image: RgbaImage) -> RgbaImage {
     let background = e.bool("Background");
-    let mut canvas = if background {
-        empty(image.width(), image.height())
-    } else {
-        to_pixmap(&image)
-    };
+    let mut canvas = if background { empty(image.width(), image.height()) } else { to_pixmap(&image) };
     draw_particles_from_folder(e, &mut canvas);
     if background {
         blit(&mut canvas, &to_pixmap(&image), 0, 0);
@@ -372,36 +258,22 @@ fn draw_particles(e: &PresetEffect, image: RgbaImage) -> RgbaImage {
 
 /// `DrawParticles.DrawParticlesFromFolder`.
 fn draw_particles_from_folder(e: &PresetEffect, canvas: &mut Pixmap) {
-    let Some(folder) = safe_local_folder_path(&e.text("ImageFolder")).filter(|p| p.is_dir()) else {
-        return;
-    };
+    let Some(folder) = safe_local_folder_path(&e.text("ImageFolder")).filter(|p| p.is_dir()) else { return };
     // `FileHelpers.GetFilesByExtensions(folder, ".png", ".jpg")`: the folder's own files, in directory order.
-    let Ok(entries) = std::fs::read_dir(&folder) else {
-        return;
-    };
+    let Ok(entries) = std::fs::read_dir(&folder) else { return };
     let files: Vec<PathBuf> = entries
         .filter_map(|e| e.ok())
         .filter(|e| e.file_type().is_ok_and(|t| !t.is_dir()))
         .map(|e| e.path())
-        .filter(|p| {
-            p.extension()
-                .and_then(|x| x.to_str())
-                .is_some_and(|x| x.eq_ignore_ascii_case("png") || x.eq_ignore_ascii_case("jpg"))
-        })
+        .filter(|p| p.extension().and_then(|x| x.to_str()).is_some_and(|x| x.eq_ignore_ascii_case("png") || x.eq_ignore_ascii_case("jpg")))
         .collect();
     if files.is_empty() {
         return;
     }
     let options = ParticleOptions {
-        random_size: e
-            .bool("RandomSize")
-            .then(|| (e.int("RandomSizeMin"), e.int("RandomSizeMax"))),
-        random_angle: e
-            .bool("RandomAngle")
-            .then(|| (e.int("RandomAngleMin"), e.int("RandomAngleMax"))),
-        random_opacity: e
-            .bool("RandomOpacity")
-            .then(|| (e.int("RandomOpacityMin"), e.int("RandomOpacityMax"))),
+        random_size: e.bool("RandomSize").then(|| (e.int("RandomSizeMin"), e.int("RandomSizeMax"))),
+        random_angle: e.bool("RandomAngle").then(|| (e.int("RandomAngleMin"), e.int("RandomAngleMax"))),
+        random_opacity: e.bool("RandomOpacity").then(|| (e.int("RandomOpacityMin"), e.int("RandomOpacityMax"))),
         no_overlap: e.bool("NoOverlap"),
         no_overlap_offset: e.int("NoOverlapOffset"),
         edge_overlap: e.bool("EdgeOverlap"),
@@ -442,26 +314,15 @@ struct ParticleOptions {
 }
 
 /// `DrawParticles.DrawImage`: one particle.
-fn draw_particle(
-    canvas: &mut Pixmap,
-    particle: &Pixmap,
-    o: &ParticleOptions,
-    rects: &mut Vec<(i32, i32, i32, i32)>,
-) {
+fn draw_particle(canvas: &mut Pixmap, particle: &Pixmap, o: &ParticleOptions, rects: &mut Vec<(i32, i32, i32, i32)>) {
     let (pw, ph) = (particle.width() as i32, particle.height() as i32);
     let (width, height) = match o.random_size {
         Some((min, max)) => {
             let size = next_inclusive(&mut random_fast(), min.min(max), min.max(max));
             if pw > ph {
-                (
-                    size,
-                    (size as f64 * (ph as f64 / pw as f64)).round_ties_even() as i32,
-                )
+                (size, (size as f64 * (ph as f64 / pw as f64)).round_ties_even() as i32)
             } else if pw < ph {
-                (
-                    (size as f64 * (pw as f64 / ph as f64)).round_ties_even() as i32,
-                    size,
-                )
+                ((size as f64 * (pw as f64 / ph as f64)).round_ties_even() as i32, size)
             } else {
                 (size, size)
             }
@@ -497,19 +358,13 @@ fn draw_particle(
     rects.push(rect);
     let mut ctm = Transform::identity();
     if let Some((min, max)) = o.random_angle {
-        let (mx, my) = (
-            rect.0 as f32 + rect.2 as f32 / 2.0,
-            rect.1 as f32 + rect.3 as f32 / 2.0,
-        );
+        let (mx, my) = (rect.0 as f32 + rect.2 as f32 / 2.0, rect.1 as f32 + rect.3 as f32 / 2.0);
         let rotate = next_inclusive(&mut random_fast(), min.min(max), min.max(max));
         ctm = Transform::from_rotate_at(rotate as f32, mx, my);
     }
     // `ImageColorMatrix` with `Matrix33 = opacity`: the alpha scaled.
     let opacity = match o.random_opacity {
-        Some((min, max)) => {
-            next_inclusive(&mut random_fast(), min.min(max), min.max(max)).clamp(0, 100) as f32
-                / 100.0
-        }
+        Some((min, max)) => next_inclusive(&mut random_fast(), min.min(max), min.max(max)).clamp(0, 100) as f32 / 100.0,
         None => 1.0,
     };
     draw_bitmap_rect(canvas, particle, rect, ctm, opacity);
@@ -536,10 +391,7 @@ fn draw_text(e: &PresetEffect, image: RgbaImage) -> RgbaImage {
     let text_w = laid_out.iter().fold(0f32, |m, l| m.max(l.1)).ceil() as i32;
     let text_h = (lines.len() as f32 * spacing).ceil() as i32;
     let padding = e.margins("Padding");
-    let size = (
-        padding.left + padding.right + text_w,
-        padding.top + padding.bottom + text_h,
-    );
+    let size = (padding.left + padding.right + text_w, padding.top + padding.bottom + text_h);
     let position = get_position(e.enum_value("Placement"), e.pair("Offset"), (w, h), size);
     let rect = (position.0, position.1, size.0, size.1);
     if e.bool("AutoHide") && !contains((0, 0, w, h), rect) {
@@ -548,86 +400,40 @@ fn draw_text(e: &PresetEffect, image: RgbaImage) -> RgbaImage {
     let mut canvas = to_pixmap(&image);
     // `AddRoundedRectangleProper(rect, CornerRadius)`: the rectangle shrunk by half a pixel on every side.
     let mut pb = PathBuilder::new();
-    skia::push_round_rect(
-        &mut pb,
-        rect.0 as f32 + 0.5,
-        rect.1 as f32 + 0.5,
-        rect.2 as f32 - 1.0,
-        rect.3 as f32 - 1.0,
-        e.int("CornerRadius").max(0) as f32,
-    );
+    skia::push_round_rect(&mut pb, rect.0 as f32 + 0.5, rect.1 as f32 + 0.5, rect.2 as f32 - 1.0, rect.3 as f32 - 1.0, e.int("CornerRadius").max(0) as f32);
     if let Some(path) = pb.finish() {
         if e.bool("DrawBackground") {
             let gradient = e.gradient("Gradient");
-            let paint = if e.bool("UseGradient") && is_valid(&gradient) {
-                gradient_paint(&gradient, rect)
-            } else {
-                solid(color(e, "BackgroundColor"), true)
-            };
-            canvas.fill_path(
-                &path,
-                &paint,
-                FillRule::Winding,
-                Transform::identity(),
-                None,
-            );
+            let paint = if e.bool("UseGradient") && is_valid(&gradient) { gradient_paint(&gradient, rect) } else { solid(color(e, "BackgroundColor"), true) };
+            canvas.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
         }
         if e.bool("DrawBorder") {
-            let stroke = Stroke {
-                width: e.int("BorderSize").max(1) as f32,
-                line_join: LineJoin::Round,
-                ..Stroke::default()
-            };
-            canvas.stroke_path(
-                &path,
-                &solid(color(e, "BorderColor"), true),
-                &stroke,
-                Transform::identity(),
-                None,
-            );
+            let stroke = Stroke { width: e.int("BorderSize").max(1) as f32, line_join: LineJoin::Round, ..Stroke::default() };
+            canvas.stroke_path(&path, &solid(color(e, "BorderColor"), true), &stroke, Transform::identity(), None);
         }
     }
     // `ImageTextRenderingMode`: the single bit per pixel modes draw aliased glyphs (`SKFontEdging.Alias`).
     let aliased = matches!(e.enum_value("TextRenderingMode"), 1 | 2);
-    let (tx, ty) = (
-        (position.0 + padding.left) as f32,
-        (position.1 + padding.top) as f32,
-    );
-    let decorations: Vec<Option<Path>> = laid_out
-        .iter()
-        .map(|(_, width)| font.decorations(*width))
-        .collect();
+    let (tx, ty) = ((position.0 + padding.left) as f32, (position.1 + padding.top) as f32);
+    let decorations: Vec<Option<Path>> = laid_out.iter().map(|(_, width)| font.decorations(*width)).collect();
     // `SkiaDrawing.DrawText`: each line at its baseline, the first one the ascent below the top. Skia draws glyphs
     // without subpixel positioning (`SKFont.Subpixel` is off), so each glyph's origin is rounded to a whole pixel.
     let draw = |canvas: &mut Pixmap, x: f32, y: f32, c: Px, decoration_aa: bool| {
         let mut baseline = y - metrics.ascent;
         for ((glyphs, _), deco) in laid_out.iter().zip(&decorations) {
             for (path, gx) in glyphs {
-                let ts =
-                    Transform::from_translate((x + gx + 0.5).floor(), (baseline + 0.5).floor());
+                let ts = Transform::from_translate((x + gx + 0.5).floor(), (baseline + 0.5).floor());
                 canvas.fill_path(path, &solid(c, !aliased), FillRule::Winding, ts, None);
             }
             if let Some(deco) = deco {
-                canvas.fill_path(
-                    deco,
-                    &solid(c, decoration_aa),
-                    FillRule::Winding,
-                    Transform::from_translate(x, baseline),
-                    None,
-                );
+                canvas.fill_path(deco, &solid(c, decoration_aa), FillRule::Winding, Transform::from_translate(x, baseline), None);
             }
             baseline += spacing;
         }
     };
     if e.bool("DrawTextShadow") {
         let (ox, oy) = e.pair("TextShadowOffset");
-        draw(
-            &mut canvas,
-            tx + ox as f32,
-            ty + oy as f32,
-            color(e, "TextShadowColor"),
-            true,
-        );
+        draw(&mut canvas, tx + ox as f32, ty + oy as f32, color(e, "TextShadowColor"), true);
     }
     draw(&mut canvas, tx, ty, color(e, "TextColor"), !aliased);
     from_pixmap(&canvas)
@@ -643,10 +449,7 @@ fn parse_text(text: &str, image: &RgbaImage) -> String {
 
 /// `text.Replace("\r", "").Split('\n')`.
 fn split_lines(text: &str) -> Vec<String> {
-    text.replace('\r', "")
-        .split('\n')
-        .map(str::to_string)
-        .collect()
+    text.replace('\r', "").split('\n').map(str::to_string).collect()
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -676,55 +479,33 @@ fn draw_text_ex(e: &PresetEffect, image: RgbaImage) -> RgbaImage {
         }
         baseline += metrics.spacing();
     }
-    let Some(mut path) = pb.finish() else {
-        return image;
-    };
+    let Some(mut path) = pb.finish() else { return image };
     let angle = e.int("Angle");
     if angle != 0 {
-        let Some(rotated) = path.transform(Transform::from_rotate(angle as f32)) else {
-            return image;
-        };
+        let Some(rotated) = path.transform(Transform::from_rotate(angle as f32)) else { return image };
         path = rotated;
     }
-    let Some(bounds) = skia_bounds(&path) else {
-        return image;
-    };
+    let Some(bounds) = skia_bounds(&path) else { return image };
     let (w, h) = (image.width() as i32, image.height() as i32);
-    let size = (
-        bounds.width().ceil() as i32 + 1,
-        bounds.height().ceil() as i32 + 1,
-    );
+    let size = (bounds.width().ceil() as i32 + 1, bounds.height().ceil() as i32 + 1);
     let position = get_position(e.enum_value("Placement"), e.pair("Offset"), (w, h), size);
     let rect = (position.0, position.1, size.0, size.1);
     if e.bool("AutoHide") && !contains((0, 0, w, h), rect) {
         return image;
     }
-    let Some(path) = path.transform(Transform::from_translate(
-        position.0 as f32 - bounds.left(),
-        position.1 as f32 - bounds.top(),
-    )) else {
+    let Some(path) = path.transform(Transform::from_translate(position.0 as f32 - bounds.left(), position.1 as f32 - bounds.top())) else {
         return image;
     };
     let mut canvas = to_pixmap(&image);
     let outline = e.bool("Outline");
     let outline_size = e.int("OutlineSize");
-    let outline_stroke = Stroke {
-        width: outline_size as f32,
-        line_join: LineJoin::Round,
-        ..Stroke::default()
-    };
+    let outline_stroke = Stroke { width: outline_size as f32, line_join: LineJoin::Round, ..Stroke::default() };
     // `Rectangle.Offset(n)`: the rectangle grown by `n` on every side.
     let grow = |n: i32| (rect.0 - n, rect.1 - n, rect.2 + n * 2, rect.3 + n * 2);
     let shadow_gradient = e.gradient("ShadowGradient");
     let shadow_use_gradient = e.bool("ShadowUseGradient");
     let shadow_color = color(e, "ShadowColor");
-    if e.bool("Shadow")
-        && (if shadow_use_gradient {
-            is_visible(&shadow_gradient)
-        } else {
-            shadow_color[3] > 0
-        })
-    {
+    if e.bool("Shadow") && (if shadow_use_gradient { is_visible(&shadow_gradient) } else { shadow_color[3] > 0 }) {
         let (ox, oy) = e.pair("ShadowOffset");
         let paint = if shadow_use_gradient {
             let r = grow(if outline { outline_size + 1 } else { 1 });
@@ -735,62 +516,25 @@ fn draw_text_ex(e: &PresetEffect, image: RgbaImage) -> RgbaImage {
         let ts = Transform::from_translate(ox as f32, oy as f32);
         if let Some(shadow) = path.clone().transform(ts) {
             if outline && outline_size > 0 {
-                canvas.stroke_path(
-                    &shadow,
-                    &paint,
-                    &outline_stroke,
-                    Transform::identity(),
-                    None,
-                );
+                canvas.stroke_path(&shadow, &paint, &outline_stroke, Transform::identity(), None);
             } else {
-                canvas.fill_path(
-                    &shadow,
-                    &paint,
-                    FillRule::Winding,
-                    Transform::identity(),
-                    None,
-                );
+                canvas.fill_path(&shadow, &paint, FillRule::Winding, Transform::identity(), None);
             }
         }
     }
     let outline_gradient = e.gradient("OutlineGradient");
     let outline_use_gradient = e.bool("OutlineUseGradient");
     let outline_color = color(e, "OutlineColor");
-    if outline
-        && outline_size > 0
-        && (if outline_use_gradient {
-            is_visible(&outline_gradient)
-        } else {
-            outline_color[3] > 0
-        })
-    {
-        let paint = if outline_use_gradient {
-            gradient_paint(&outline_gradient, grow(outline_size + 1))
-        } else {
-            solid(outline_color, true)
-        };
+    if outline && outline_size > 0 && (if outline_use_gradient { is_visible(&outline_gradient) } else { outline_color[3] > 0 }) {
+        let paint = if outline_use_gradient { gradient_paint(&outline_gradient, grow(outline_size + 1)) } else { solid(outline_color, true) };
         canvas.stroke_path(&path, &paint, &outline_stroke, Transform::identity(), None);
     }
     let gradient = e.gradient("Gradient");
     let use_gradient = e.bool("UseGradient");
     let fill_color = color(e, "Color");
-    if if use_gradient {
-        is_visible(&gradient)
-    } else {
-        fill_color[3] > 0
-    } {
-        let paint = if use_gradient {
-            gradient_paint(&gradient, grow(1))
-        } else {
-            solid(fill_color, true)
-        };
-        canvas.fill_path(
-            &path,
-            &paint,
-            FillRule::Winding,
-            Transform::identity(),
-            None,
-        );
+    if if use_gradient { is_visible(&gradient) } else { fill_color[3] > 0 } {
+        let paint = if use_gradient { gradient_paint(&gradient, grow(1)) } else { solid(fill_color, true) };
+        canvas.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
     }
     from_pixmap(&canvas)
 }
@@ -814,14 +558,8 @@ fn skia_bounds(path: &Path) -> Option<Rect> {
                 last = p;
             }
             PathSegment::QuadTo(c, p) => {
-                add(tiny_skia::Point::from_xy(
-                    last.x + (c.x - last.x) * 2.0 / 3.0,
-                    last.y + (c.y - last.y) * 2.0 / 3.0,
-                ));
-                add(tiny_skia::Point::from_xy(
-                    p.x + (c.x - p.x) * 2.0 / 3.0,
-                    p.y + (c.y - p.y) * 2.0 / 3.0,
-                ));
+                add(tiny_skia::Point::from_xy(last.x + (c.x - last.x) * 2.0 / 3.0, last.y + (c.y - last.y) * 2.0 / 3.0));
+                add(tiny_skia::Point::from_xy(p.x + (c.x - p.x) * 2.0 / 3.0, p.y + (c.y - p.y) * 2.0 / 3.0));
                 add(p);
                 last = p;
             }
@@ -834,9 +572,7 @@ fn skia_bounds(path: &Path) -> Option<Rect> {
             PathSegment::Close => {}
         }
     }
-    (l < r && t < b)
-        .then(|| Rect::from_ltrb(l, t, r, b))
-        .flatten()
+    (l < r && t < b).then(|| Rect::from_ltrb(l, t, r, b)).flatten()
 }
 
 /// An `ImageFont` made into an `SKFont` (`ImageFont.CreateFont`): the family, bold and italic, at its pixel size.
@@ -899,15 +635,8 @@ impl TextFont {
         let mut x = 0.0;
         for (i, c) in line.char_indices() {
             let glyph = &line[i..i + c.len_utf8()];
-            let t = skia::text_path(
-                glyph,
-                &self.family,
-                self.size * scale,
-                self.bold,
-                self.italic,
-            );
-            let ts =
-                Transform::from_scale(1.0 / scale, 1.0 / scale).pre_translate(0.0, -t.baseline);
+            let t = skia::text_path(glyph, &self.family, self.size * scale, self.bold, self.italic);
+            let ts = Transform::from_scale(1.0 / scale, 1.0 / scale).pre_translate(0.0, -t.baseline);
             if let Some(path) = t.path.and_then(|p| p.transform(ts)) {
                 glyphs.push((path, x));
             }
@@ -921,16 +650,12 @@ impl TextFont {
         let mut pb = PathBuilder::new();
         let s = self.size;
         if self.underline {
-            if let Some(r) =
-                Rect::from_xywh(0.0, UNDERLINE_POSITION * s, width, UNDERLINE_THICKNESS * s)
-            {
+            if let Some(r) = Rect::from_xywh(0.0, UNDERLINE_POSITION * s, width, UNDERLINE_THICKNESS * s) {
                 pb.push_rect(r);
             }
         }
         if self.strikeout {
-            if let Some(r) =
-                Rect::from_xywh(0.0, STRIKEOUT_POSITION * s, width, STRIKEOUT_THICKNESS * s)
-            {
+            if let Some(r) = Rect::from_xywh(0.0, STRIKEOUT_POSITION * s, width, STRIKEOUT_THICKNESS * s) {
                 pb.push_rect(r);
             }
         }
@@ -956,7 +681,7 @@ fn is_visible(g: &Gradient) -> bool {
 fn gradient_paint(g: &Gradient, (x, y, w, h): (i32, i32, i32, i32)) -> tiny_skia::Paint<'static> {
     let mut sorted = g.clone();
     sorted.sort();
-    match sorted.stops.as_slice() {
+        match sorted.stops.as_slice() {
         [] => return solid([0, 0, 0, 0], true),
         [one] => return solid(stop_px(one), true),
         _ => {}
@@ -968,11 +693,7 @@ fn gradient_paint(g: &Gradient, (x, y, w, h): (i32, i32, i32, i32)) -> tiny_skia
         GradientMode::BackwardDiagonal => ((r, t), (l, b)),
         GradientMode::ForwardDiagonal => ((l, t), (r, b)),
     };
-    let stops = sorted
-        .stops
-        .iter()
-        .map(|s| tiny_skia::GradientStop::new(s.location / 100.0, skia::color(stop_px(s))))
-        .collect();
+    let stops = sorted.stops.iter().map(|s| tiny_skia::GradientStop::new(s.location / 100.0, skia::color(stop_px(s)))).collect();
     let shader = tiny_skia::LinearGradient::new(
         tiny_skia::Point::from_xy(start.0, start.1),
         tiny_skia::Point::from_xy(end.0, end.1),
@@ -981,11 +702,7 @@ fn gradient_paint(g: &Gradient, (x, y, w, h): (i32, i32, i32, i32)) -> tiny_skia
         Transform::identity(),
     )
     .unwrap_or(Shader::SolidColor(tiny_skia::Color::TRANSPARENT));
-    tiny_skia::Paint {
-        shader,
-        anti_alias: true,
-        ..tiny_skia::Paint::default()
-    }
+    tiny_skia::Paint { shader, anti_alias: true, ..tiny_skia::Paint::default() }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -993,12 +710,7 @@ fn gradient_paint(g: &Gradient, (x, y, w, h): (i32, i32, i32, i32)) -> tiny_skia
 
 /// `Helpers.GetPosition(placement, offset, backgroundSize, objectSize)`: where an object goes for an
 /// `ImageContentAlignment`; the offset pushes it in from the edges it is placed against.
-fn get_position(
-    placement: i64,
-    offset: (i32, i32),
-    background: (i32, i32),
-    object: (i32, i32),
-) -> (i32, i32) {
+fn get_position(placement: i64, offset: (i32, i32), background: (i32, i32), object: (i32, i32)) -> (i32, i32) {
     let mid_x = ((background.0 as f32 / 2.0) - (object.0 as f32 / 2.0)).round_ties_even() as i32;
     let mid_y = ((background.1 as f32 / 2.0) - (object.1 as f32 / 2.0)).round_ties_even() as i32;
     let right = background.0 - object.0;
@@ -1018,10 +730,7 @@ fn get_position(
 
 /// `Rectangle.Contains(Rectangle)` of (x, y, width, height) rectangles.
 fn contains(outer: (i32, i32, i32, i32), inner: (i32, i32, i32, i32)) -> bool {
-    outer.0 <= inner.0
-        && inner.0 + inner.2 <= outer.0 + outer.2
-        && outer.1 <= inner.1
-        && inner.1 + inner.3 <= outer.1 + outer.3
+    outer.0 <= inner.0 && inner.0 + inner.2 <= outer.0 + outer.2 && outer.1 <= inner.1 && inner.1 + inner.3 <= outer.1 + outer.3
 }
 
 /// `Rectangle.IntersectsWith`.
@@ -1044,8 +753,7 @@ fn safe_local_folder_path(path: &str) -> Option<PathBuf> {
 /// Compares exact path components (only normalizing Windows drive-letter case) so case-sensitive volumes on any OS
 /// never match a sibling directory that differs only in letter case.
 pub(crate) fn is_path_in_folder(path: &str, folder: &str) -> bool {
-    let (Some(full), Some(folder)) = (safe_local_path(path, false), safe_local_path(folder, true))
-    else {
+    let (Some(full), Some(folder)) = (safe_local_path(path, false), safe_local_path(folder, true)) else {
         return false;
     };
     let normalize_key = |p: &FsPath| {
@@ -1078,9 +786,7 @@ fn safe_local_path(path: &str, is_folder: bool) -> Option<PathBuf> {
     }
     let mut full = PathBuf::from(&path);
     if !full.has_root() {
-        let base = std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(FsPath::to_path_buf))?;
+        let base = std::env::current_exe().ok().and_then(|p| p.parent().map(FsPath::to_path_buf))?;
         full = base.join(full);
     }
     let full = normalize(&std::path::absolute(&full).ok()?);
@@ -1093,17 +799,10 @@ fn safe_local_path(path: &str, is_folder: bool) -> Option<PathBuf> {
 /// `Uri.TryCreate(path, UriKind.Absolute)` for a path with a URI scheme: `Some(Some(local))` for a local `file:`
 /// URI, `None` (refused) for any other URI, `Some(None)` when the path is not a URI. A drive letter is not a scheme.
 fn uri_local_path(path: &str) -> Option<Option<String>> {
-    let Some((scheme, rest)) = path.split_once(':') else {
-        return Some(None);
-    };
+    let Some((scheme, rest)) = path.split_once(':') else { return Some(None) };
     let is_scheme = scheme.len() > 1
-        && scheme
-            .chars()
-            .next()
-            .is_some_and(|c| c.is_ascii_alphabetic())
-        && scheme
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
+        && scheme.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+        && scheme.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'));
     if !is_scheme {
         return Some(None);
     }
@@ -1125,15 +824,7 @@ fn uri_local_path(path: &str) -> Option<Option<String>> {
     let decoded = percent_decode(&local);
     // `file:///C:/x` is `C:\x`.
     let bytes = decoded.as_bytes();
-    let local = if bytes.len() >= 3
-        && bytes[0] == b'/'
-        && bytes[1].is_ascii_alphabetic()
-        && bytes[2] == b':'
-    {
-        decoded[1..].to_string()
-    } else {
-        decoded
-    };
+    let local = if bytes.len() >= 3 && bytes[0] == b'/' && bytes[1].is_ascii_alphabetic() && bytes[2] == b':' { decoded[1..].to_string() } else { decoded };
     Some(Some(local))
 }
 
@@ -1144,10 +835,7 @@ fn percent_decode(s: &str) -> String {
     while i < bytes.len() {
         if bytes[i] == b'%' && i + 2 < bytes.len() {
             // On bytes: a character after `%` may be more than one byte.
-            if let Some(v) = std::str::from_utf8(&bytes[i + 1..i + 3])
-                .ok()
-                .and_then(|hex| u8::from_str_radix(hex, 16).ok())
-            {
+            if let Some(v) = std::str::from_utf8(&bytes[i + 1..i + 3]).ok().and_then(|hex| u8::from_str_radix(hex, 16).ok()) {
                 out.push(v);
                 i += 3;
                 continue;
@@ -1184,8 +872,7 @@ fn normalize(path: &FsPath) -> PathBuf {
 /// `ImageEffectPathHelpers.HasReparsePoint`: a folder on the way to the path (the path itself for a folder, its
 /// folder for a file), or the file, is a link.
 fn has_link(path: &FsPath, is_folder: bool) -> bool {
-    let is_link =
-        |p: &FsPath| std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink());
+    let is_link = |p: &FsPath| std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink());
     let start = if is_folder { Some(path) } else { path.parent() };
     if start.is_some_and(|dir| dir.ancestors().any(is_link)) {
         return true;
@@ -1197,10 +884,7 @@ fn has_link(path: &FsPath, is_folder: bool) -> bool {
 /// `HelpersOptions.RotateImageByExifOrientationData` is on (the default); `None` when it cannot be read.
 fn load_image(path: &FsPath) -> Option<RgbaImage> {
     use image::ImageDecoder;
-    let reader = image::ImageReader::open(path)
-        .ok()?
-        .with_guessed_format()
-        .ok()?;
+    let reader = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?;
     let mut decoder = reader.into_decoder().ok()?;
     // `from_decoder` skips the image crate's allocation limit, so a tiny file claiming a huge size would abort the
     // process; such a file reads as unreadable, as the C# `LoadImage` returns null when decoding fails.
@@ -1209,9 +893,7 @@ fn load_image(path: &FsPath) -> Option<RgbaImage> {
         return None;
     }
     let orientation = if sharex_imaging::rotate_by_exif_orientation() {
-        decoder
-            .orientation()
-            .unwrap_or(image::metadata::Orientation::NoTransforms)
+        decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms)
     } else {
         image::metadata::Orientation::NoTransforms
     };
@@ -1233,6 +915,8 @@ fn empty(w: u32, h: u32) -> Pixmap {
     crate::check_size(w as i64, h as i64);
     Pixmap::new(w.max(1), h.max(1)).expect("non-empty size")
 }
+
+
 
 /// `canvas.DrawRect` of an integer rectangle (x, y, width, height) with `paint`.
 fn fill_rect(canvas: &mut Pixmap, (x, y, w, h): (i32, i32, i32, i32), paint: &tiny_skia::Paint) {
@@ -1277,47 +961,23 @@ fn src_over_lowp(s: PremultipliedColorU8, d: PremultipliedColorU8) -> Premultipl
     let inv = 255 - s.alpha() as u32;
     let f = |s: u8, d: u8| (s as u32 + ((d as u32 * inv + 255) >> 8)).min(255) as u8;
     let a = f(s.alpha(), d.alpha());
-    PremultipliedColorU8::from_rgba(
-        f(s.red(), d.red()).min(a),
-        f(s.green(), d.green()).min(a),
-        f(s.blue(), d.blue()).min(a),
-        a,
-    )
-    .unwrap_or(d)
+    PremultipliedColorU8::from_rgba(f(s.red(), d.red()).min(a), f(s.green(), d.green()).min(a), f(s.blue(), d.blue()).min(a), a).unwrap_or(d)
 }
 
 /// `SkiaImageHelpers.DrawImage(canvas, bitmap, source, destination, paint)` of the whole bitmap onto the integer
 /// rectangle (x, y, width, height) under the canvas matrix `ctm`, its alpha scaled by `alpha`: a plain copy
 /// (`DrawBitmap`) at the bitmap's own size, a whole-pixel position and no transform, else Mitchell sampling.
-fn draw_bitmap_rect(
-    canvas: &mut Pixmap,
-    bitmap: &Pixmap,
-    (x, y, w, h): (i32, i32, i32, i32),
-    ctm: Transform,
-    alpha: f32,
-) {
+fn draw_bitmap_rect(canvas: &mut Pixmap, bitmap: &Pixmap, (x, y, w, h): (i32, i32, i32, i32), ctm: Transform, alpha: f32) {
     let (bw, bh) = (bitmap.width() as i32, bitmap.height() as i32);
     if w == bw && h == bh && ctm.is_identity() && alpha >= 1.0 {
         blit(canvas, bitmap, x, y);
         return;
     }
-    let sampling = if w == bw && h == bh && ctm.is_identity() {
-        Sampling::Nearest
-    } else {
-        MITCHELL
-    };
+    let sampling = if w == bw && h == bh && ctm.is_identity() { Sampling::Nearest } else { MITCHELL };
     let sampler = Sampler::new(bitmap, sampling, false);
     let (sx, sy) = (bw as f32 / w as f32, bh as f32 / h as f32);
     let (left, top) = (x as f32, y as f32);
-    draw_sampled(
-        canvas,
-        &sampler,
-        rect_i(x, y, w, h),
-        ctm,
-        |px, py| ((px - left) * sx, (py - top) * sy),
-        alpha,
-        Mode::SrcOver,
-    );
+    draw_sampled(canvas, &sampler, rect_i(x, y, w, h), ctm, |px, py| ((px - left) * sx, (py - top) * sy), alpha, Mode::SrcOver);
 }
 
 /// The blend modes the drawings use.
@@ -1331,15 +991,7 @@ enum Mode {
 /// device pixel whose center maps inside `rect` samples the image at `to_image` of that local point, scaled by
 /// `alpha`, blended with `mode` in floats and rounded once, as Skia's float pipeline does. A nearest, unscaled
 /// copy blends with the sprite blitter's 8-bit math instead. Rows run in parallel.
-fn draw_sampled(
-    canvas: &mut Pixmap,
-    sampler: &Sampler,
-    rect: Option<Rect>,
-    ctm: Transform,
-    to_image: impl Fn(f32, f32) -> (f32, f32) + Sync,
-    alpha: f32,
-    mode: Mode,
-) {
+fn draw_sampled(canvas: &mut Pixmap, sampler: &Sampler, rect: Option<Rect>, ctm: Transform, to_image: impl Fn(f32, f32) -> (f32, f32) + Sync, alpha: f32, mode: Mode) {
     let Some(rect) = rect else { return };
     let Some(inverse) = ctm.invert() else { return };
     let mut corners = [
@@ -1364,52 +1016,26 @@ fn draw_sampled(
         for x in x0..x1 {
             let mut p = tiny_skia::Point::from_xy(x as f32 + 0.5, y as f32 + 0.5);
             inverse.map_point(&mut p);
-            if p.x < rect.left() || p.x >= rect.right() || p.y < rect.top() || p.y >= rect.bottom()
-            {
+            if p.x < rect.left() || p.x >= rect.right() || p.y < rect.top() || p.y >= rect.bottom() {
                 continue;
             }
             let (u, v) = to_image(p.x, p.y);
             let s = sampler.sample(u, v);
             let d = &mut row[x as usize];
             if lowp {
-                let s =
-                    PremultipliedColorU8::from_rgba(s[0] as u8, s[1] as u8, s[2] as u8, s[3] as u8)
-                        .unwrap_or(PremultipliedColorU8::TRANSPARENT);
-                *d = if mode == Mode::Src {
-                    s
-                } else {
-                    src_over_lowp(s, *d)
-                };
+                let s = PremultipliedColorU8::from_rgba(s[0] as u8, s[1] as u8, s[2] as u8, s[3] as u8).unwrap_or(PremultipliedColorU8::TRANSPARENT);
+                *d = if mode == Mode::Src { s } else { src_over_lowp(s, *d) };
                 continue;
             }
             let s = s.map(|c| c * alpha.clamp(0.0, 1.0));
-            let inv = if mode == Mode::Src {
-                0.0
-            } else {
-                1.0 - s[3] / 255.0
-            };
-            let dv = [
-                d.red() as f32,
-                d.green() as f32,
-                d.blue() as f32,
-                d.alpha() as f32,
-            ];
-            let o: [f32; 4] =
-                std::array::from_fn(|i| (s[i] + dv[i] * inv).round().clamp(0.0, 255.0));
+            let inv = if mode == Mode::Src { 0.0 } else { 1.0 - s[3] / 255.0 };
+            let dv = [d.red() as f32, d.green() as f32, d.blue() as f32, d.alpha() as f32];
+            let o: [f32; 4] = std::array::from_fn(|i| (s[i] + dv[i] * inv).round().clamp(0.0, 255.0));
             let a = o[3] as u8;
-            *d = PremultipliedColorU8::from_rgba(
-                (o[0] as u8).min(a),
-                (o[1] as u8).min(a),
-                (o[2] as u8).min(a),
-                a,
-            )
-            .unwrap_or(*d);
+            *d = PremultipliedColorU8::from_rgba((o[0] as u8).min(a), (o[1] as u8).min(a), (o[2] as u8).min(a), a).unwrap_or(*d);
         }
     };
-    let threads = std::thread::available_parallelism()
-        .map_or(1, |n| n.get())
-        .min((y1 - y0) as usize)
-        .max(1);
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min((y1 - y0) as usize).max(1);
     // Below about 64k pixels the threads cost more than they save: a particle is drawn this way, up to 1000 a preset.
     if threads <= 1 || i64::from(x1 - x0) * i64::from(y1 - y0) < 65_536 {
         for (j, row) in rows.chunks_mut(width).enumerate() {
@@ -1453,36 +1079,17 @@ mod tests {
     #[test]
     fn outside_border_grows_the_image_and_rounds_its_corners() {
         let image = RgbaImage::from_pixel(10, 8, image::Rgba([0, 255, 0, 255]));
-        let out = run(
-            &effect(
-                "DrawBorder",
-                &[("Size", 3.into()), ("Color", "255, 0, 0".into())],
-            ),
-            image,
-        );
+        let out = run(&effect("DrawBorder", &[("Size", 3.into()), ("Color", "255, 0, 0".into())]), image);
         assert_eq!(out.dimensions(), (16, 14));
         assert_eq!(out.get_pixel(1, 7).0, [255, 0, 0, 255]);
         assert_eq!(out.get_pixel(3, 3).0, [0, 255, 0, 255]);
-        assert!(
-            out.get_pixel(0, 0)[3] < 255,
-            "round joins leave the outer corner partly transparent"
-        );
+        assert!(out.get_pixel(0, 0)[3] < 255, "round joins leave the outer corner partly transparent");
     }
 
     #[test]
     fn checkerboard_alternates_squares_behind_the_image() {
         let image = RgbaImage::new(8, 8);
-        let out = run(
-            &effect(
-                "DrawCheckerboard",
-                &[
-                    ("Size", 2.into()),
-                    ("Color", "0, 0, 0".into()),
-                    ("Color2", "255, 255, 255".into()),
-                ],
-            ),
-            image,
-        );
+        let out = run(&effect("DrawCheckerboard", &[("Size", 2.into()), ("Color", "0, 0, 0".into()), ("Color2", "255, 255, 255".into())]), image);
         assert_eq!(out.get_pixel(0, 0).0, [0, 0, 0, 255]);
         assert_eq!(out.get_pixel(2, 0).0, [255, 255, 255, 255]);
         assert_eq!(out.get_pixel(2, 2).0, [0, 0, 0, 255]);
@@ -1492,10 +1099,7 @@ mod tests {
     fn background_fills_under_transparent_pixels() {
         let mut image = RgbaImage::from_pixel(4, 4, image::Rgba([0, 0, 255, 255]));
         image.put_pixel(0, 0, image::Rgba([0, 0, 0, 0]));
-        let out = run(
-            &effect("DrawBackground", &[("Color", "255, 0, 0".into())]),
-            image,
-        );
+        let out = run(&effect("DrawBackground", &[("Color", "255, 0, 0".into())]), image);
         assert_eq!(out.get_pixel(0, 0).0, [255, 0, 0, 255]);
         assert_eq!(out.get_pixel(1, 1).0, [0, 0, 255, 255]);
     }
@@ -1520,15 +1124,8 @@ mod tests {
     #[test]
     fn missing_files_leave_the_image() {
         let image = RgbaImage::from_pixel(4, 4, image::Rgba([1, 2, 3, 255]));
-        for (t, p) in [
-            ("DrawImage", "ImageLocation"),
-            ("DrawBackgroundImage", "ImageFilePath"),
-            ("DrawParticles", "ImageFolder"),
-        ] {
-            let out = run(
-                &effect(t, &[(p, "no-such-file-here.png".into())]),
-                image.clone(),
-            );
+        for (t, p) in [("DrawImage", "ImageLocation"), ("DrawBackgroundImage", "ImageFilePath"), ("DrawParticles", "ImageFolder")] {
+            let out = run(&effect(t, &[(p, "no-such-file-here.png".into())]), image.clone());
             assert_eq!(out, image, "{t}");
         }
     }

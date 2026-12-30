@@ -23,12 +23,7 @@ pub enum ExitAnswer {
 }
 
 /// Which keyboard letter answers Yes/No (`ConfirmationDialogView.OnTopLevelKeyDown`).
-pub fn exit_answer_for_key(
-    key: &str,
-    typed: Option<&str>,
-    yes: &str,
-    no: &str,
-) -> Option<ExitAnswer> {
+pub fn exit_answer_for_key(key: &str, typed: Option<&str>, yes: &str, no: &str) -> Option<ExitAnswer> {
     fn first_letter(label: &str) -> Option<String> {
         label.chars().next().map(|c| c.to_lowercase().collect())
     }
@@ -173,7 +168,10 @@ pub fn build_context_menu_items(
 }
 
 /// Bottom-centered toast banner (`Border.app-toast`), click to dismiss.
-pub fn toast_overlay(t: ShareXTheme, toast: Signal<Option<ToastNotification>>) -> impl IntoElement {
+pub fn toast_overlay(
+    t: ShareXTheme,
+    toast: Signal<Option<ToastNotification>>,
+) -> impl IntoElement {
     when(
         move || toast.with(Option::is_some),
         move || {
@@ -210,9 +208,7 @@ pub fn toast_overlay(t: ShareXTheme, toast: Signal<Option<ToastNotification>>) -
                         ))
                         .child(
                             text(move || {
-                                toast.with(|n| {
-                                    n.as_ref().map(|v| v.text.clone()).unwrap_or_default()
-                                })
+                                toast.with(|n| n.as_ref().map(|v| v.text.clone()).unwrap_or_default())
                             })
                             .text_size(px(13.0))
                             .text_color(move || t.text()),
@@ -235,12 +231,7 @@ pub fn confirm_exit_modal(
             view()
                 .absolute()
                 .inset_0()
-                .bg(Hsla {
-                    h: 0.0,
-                    s: 0.0,
-                    l: 0.0,
-                    a: 0.45,
-                })
+                .bg(Hsla { h: 0.0, s: 0.0, l: 0.0, a: 0.45 })
                 .items_center()
                 .justify_center()
                 .on_key_down(move |e: &KeyEvent| {
@@ -363,11 +354,7 @@ pub fn insert_image_modal(
                     .flex_row()
                     .items_center()
                     .gap_3()
-                    .child(
-                        view()
-                            .text_color(move || t.accent())
-                            .child(icon(icon_key, 20.0)),
-                    )
+                    .child(view().text_color(move || t.accent()).child(icon(icon_key, 20.0)))
                     .child(
                         view()
                             .flex_1()
@@ -388,12 +375,7 @@ pub fn insert_image_modal(
             view()
                 .absolute()
                 .inset_0()
-                .bg(Hsla {
-                    h: 0.0,
-                    s: 0.0,
-                    l: 0.0,
-                    a: 0.45,
-                })
+                .bg(Hsla { h: 0.0, s: 0.0, l: 0.0, a: 0.45 })
                 .items_center()
                 .justify_center()
                 .on_key_down(move |e: &KeyEvent| {
@@ -425,11 +407,7 @@ pub fn insert_image_modal(
                                         .rounded(px(4.0))
                                         .items_center()
                                         .justify_center()
-                                        .child(
-                                            view()
-                                                .text_color(move || t.text())
-                                                .child(icon(i::CLOSE, 14.0)),
-                                        ),
+                                        .child(view().text_color(move || t.text()).child(icon(i::CLOSE, 14.0))),
                                 ),
                         )
                         .child(
@@ -525,64 +503,67 @@ pub fn inline_text_editor(
     on_commit: impl Fn(&str) + Copy + 'static,
     on_cancel: impl Fn() + Copy + 'static,
 ) -> impl IntoElement {
-    when(open, move || {
-        view()
-            .absolute()
-            .top(px(108.0))
-            .left_0()
-            .right_0()
-            .items_center()
-            .pointer_events(nsh_core::PointerEvents::BoxNone)
-            .child(
-                card(t)
-                    .test_id("inline-text-editor")
-                    .w(px(420.0))
-                    .p_2()
-                    .gap_2()
-                    .bg(move || t.bg_panel())
-                    .flex_row()
-                    .items_center()
-                    .child(
-                        input()
-                            .test_id("inline-text-input")
-                            .auto_focus(true)
-                            .value(move || draft.get())
-                            .on_change(move |txt: &str| {
-                                draft.set(txt.to_owned());
-                                on_change(txt);
-                            })
-                            .on_submit(move |txt: &str| {
-                                draft.set(txt.to_owned());
-                                on_commit(txt);
-                            })
-                            .placeholder(tr(s::ToolbarCustomizationItemViewModel_Text))
-                            .flex_1()
-                            .h(px(34.0))
-                            .px_2()
-                            .rounded(px(4.0))
-                            .bg(move || t.control_bg())
-                            .border_1()
-                            .border_color(move || t.accent())
-                            .text_size(px(13.0))
-                            .text_color(move || t.text()),
-                    )
-                    .child(action_button(
-                        t,
-                        tr(s::NewImageDialogView_OK),
-                        ActionVariant::Primary,
-                        move || {
-                            let txt = draft.get_untracked();
-                            on_commit(&txt);
-                        },
-                    ))
-                    .child(action_button(
-                        t,
-                        tr(s::NewImageDialogView_Cancel),
-                        ActionVariant::Secondary,
-                        on_cancel,
-                    )),
-            )
-    })
+    when(
+        open,
+        move || {
+            view()
+                .absolute()
+                .top(px(108.0))
+                .left_0()
+                .right_0()
+                .items_center()
+                .pointer_events(nsh_core::PointerEvents::BoxNone)
+                .child(
+                    card(t)
+                        .test_id("inline-text-editor")
+                        .w(px(420.0))
+                        .p_2()
+                        .gap_2()
+                        .bg(move || t.bg_panel())
+                        .flex_row()
+                        .items_center()
+                        .child(
+                            input()
+                                .test_id("inline-text-input")
+                                .auto_focus(true)
+                                .value(move || draft.get())
+                                .on_change(move |txt: &str| {
+                                    draft.set(txt.to_owned());
+                                    on_change(txt);
+                                })
+                                .on_submit(move |txt: &str| {
+                                    draft.set(txt.to_owned());
+                                    on_commit(txt);
+                                })
+                                .placeholder(tr(s::ToolbarCustomizationItemViewModel_Text))
+                                .flex_1()
+                                .h(px(34.0))
+                                .px_2()
+                                .rounded(px(4.0))
+                                .bg(move || t.control_bg())
+                                .border_1()
+                                .border_color(move || t.accent())
+                                .text_size(px(13.0))
+                                .text_color(move || t.text()),
+                        )
+                        .child(action_button(
+                            t,
+                            tr(s::NewImageDialogView_OK),
+                            ActionVariant::Primary,
+                            move || {
+                                let txt = draft.get_untracked();
+                                on_commit(&txt);
+                            },
+                        ))
+                        .child(action_button(
+                            t,
+                            tr(s::NewImageDialogView_Cancel),
+                            ActionVariant::Secondary,
+                            on_cancel,
+                        )),
+                )
+        },
+    )
 }
 
 #[cfg(test)]
@@ -603,6 +584,9 @@ mod tests {
             exit_answer_for_key("j", Some("J"), "Ja", "Nein"),
             Some(ExitAnswer::Yes)
         );
-        assert_eq!(exit_answer_for_key("escape", None, "Yes", "No"), None);
+        assert_eq!(
+            exit_answer_for_key("escape", None, "Yes", "No"),
+            None
+        );
     }
 }

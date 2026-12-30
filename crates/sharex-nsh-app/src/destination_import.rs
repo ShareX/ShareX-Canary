@@ -33,9 +33,7 @@ pub(crate) struct ImportSummary {
 
 /// Default location of ShareX / ShareX-Lite's `UploadersConfig.json` (`~/Documents/ShareX/UploadersConfig.json`).
 pub(crate) fn default_sharex_uploaders_path() -> Option<PathBuf> {
-    let candidate = dirs::document_dir()?
-        .join("ShareX")
-        .join("UploadersConfig.json");
+    let candidate = dirs::document_dir()?.join("ShareX").join("UploadersConfig.json");
     candidate.is_file().then_some(candidate)
 }
 
@@ -53,13 +51,8 @@ pub(crate) fn decrypt_sharex_aes_gcm(blob_b64: &str, key_bytes: &[u8]) -> Option
     if key_bytes.len() != 32 {
         return None;
     }
-    let clean: String = blob_b64
-        .chars()
-        .filter(|c| !c.is_ascii_whitespace())
-        .collect();
-    let raw = base64::engine::general_purpose::STANDARD
-        .decode(&clean)
-        .ok()?;
+    let clean: String = blob_b64.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+    let raw = base64::engine::general_purpose::STANDARD.decode(&clean).ok()?;
     if raw.len() < 28 {
         return None;
     }
@@ -149,17 +142,15 @@ pub(crate) fn import_uploaders_config_json(
     let cfg: UploadersConfig = serde_json::from_value(parsed).map_err(|e| e.to_string())?;
     let mut summary = ImportSummary::default();
 
-    let mut add_one =
-        |base_name: &str, uploader: &str, source_cfg: &UploadersConfig| -> Result<(), String> {
-            let name = unique_instance_name(&table.instances, base_name);
-            let inst =
-                table.add_instance_from_config(&name, uploader, source_cfg, None, Some(secrets))?;
-            if summary.first_instance_id.is_none() {
-                summary.first_instance_id = Some(inst.id.clone());
-            }
-            summary.imported_names.push(inst.name);
-            Ok(())
-        };
+    let mut add_one = |base_name: &str, uploader: &str, source_cfg: &UploadersConfig| -> Result<(), String> {
+        let name = unique_instance_name(&table.instances, base_name);
+        let inst = table.add_instance_from_config(&name, uploader, source_cfg, None, Some(secrets))?;
+        if summary.first_instance_id.is_none() {
+            summary.first_instance_id = Some(inst.id.clone());
+        }
+        summary.imported_names.push(inst.name);
+        Ok(())
+    };
 
     // 1. Amazon S3
     let s3 = &cfg.amazon_s3_settings;
@@ -249,11 +240,7 @@ mod tests {
     use super::*;
     use sharex_uploaders::oauth::secrets::MemorySecretStore;
 
-    fn encrypt_sharex_lite_blob(
-        plaintext: &str,
-        key_bytes: &[u8; 32],
-        nonce_bytes: &[u8; 12],
-    ) -> String {
+    fn encrypt_sharex_lite_blob(plaintext: &str, key_bytes: &[u8; 32], nonce_bytes: &[u8; 12]) -> String {
         let cipher = Aes256Gcm::new_from_slice(key_bytes).unwrap();
         let nonce = Nonce::try_from(nonce_bytes.as_slice()).unwrap();
         let ct_and_tag = cipher.encrypt(&nonce, plaintext.as_bytes()).unwrap();
@@ -300,55 +287,22 @@ mod tests {
             .expect("import succeeds");
 
         assert_eq!(summary.imported_names.len(), 2);
-        assert!(
-            summary
-                .imported_names
-                .iter()
-                .any(|n| n.contains("Amazon S3"))
-        );
+        assert!(summary.imported_names.iter().any(|n| n.contains("Amazon S3")));
         assert!(summary.imported_names.iter().any(|n| n == "img.fish"));
 
         // Plaintext secrets must NEVER appear in serialized FileTypeRoutes.json.
         let serialized = serde_json::to_string(&table).unwrap();
-        assert!(
-            !serialized.contains(s3_secret),
-            "S3 secret leaked into table JSON"
-        );
-        assert!(
-            !serialized.contains(fish_key),
-            "img.fish API key leaked into table JSON"
-        );
+        assert!(!serialized.contains(s3_secret), "S3 secret leaked into table JSON");
+        assert!(!serialized.contains(fish_key), "img.fish API key leaked into table JSON");
 
         // Unsealing via the secret store must recover the exact original secrets.
-        let s3_inst = table
-            .instances
-            .iter()
-            .find(|i| i.uploader == "AmazonS3")
-            .unwrap();
-        let s3_secrets = sharex_uploaders::instances::load_instance_secrets(
-            &secrets,
-            s3_inst.secret_ref.as_deref(),
-        )
-        .unwrap();
-        assert_eq!(
-            s3_secrets.get("SecretAccessKey").map(String::as_str),
-            Some(s3_secret)
-        );
+        let s3_inst = table.instances.iter().find(|i| i.uploader == "AmazonS3").unwrap();
+        let s3_secrets = sharex_uploaders::instances::load_instance_secrets(&secrets, s3_inst.secret_ref.as_deref()).unwrap();
+        assert_eq!(s3_secrets.get("SecretAccessKey").map(String::as_str), Some(s3_secret));
 
-        let fish_inst = table
-            .instances
-            .iter()
-            .find(|i| i.uploader == "ImgFish")
-            .unwrap();
-        let fish_secrets = sharex_uploaders::instances::load_instance_secrets(
-            &secrets,
-            fish_inst.secret_ref.as_deref(),
-        )
-        .unwrap();
-        assert_eq!(
-            fish_secrets.get("APIKey").map(String::as_str),
-            Some(fish_key)
-        );
+        let fish_inst = table.instances.iter().find(|i| i.uploader == "ImgFish").unwrap();
+        let fish_secrets = sharex_uploaders::instances::load_instance_secrets(&secrets, fish_inst.secret_ref.as_deref()).unwrap();
+        assert_eq!(fish_secrets.get("APIKey").map(String::as_str), Some(fish_key));
     }
 
     #[test]
@@ -364,8 +318,7 @@ mod tests {
         })
         .to_string();
         let key = [0x99u8; 32];
-        let summary =
-            import_uploaders_config_json(&raw_json, Some(&key), &mut table, &secrets).unwrap();
+        let summary = import_uploaders_config_json(&raw_json, Some(&key), &mut table, &secrets).unwrap();
         assert_eq!(summary.imported_names.len(), 1);
         let serialized = serde_json::to_string(&table).unwrap();
         assert!(!serialized.contains("$DPAPIEncrypted$"));
@@ -395,39 +348,26 @@ mod tests {
 
         let mut table = FileTypeRouteTable::default();
         let secrets = MemorySecretStore::default();
-        let summary =
-            import_uploaders_config_json(&raw_json, Some(&key), &mut table, &secrets).unwrap();
+        let summary = import_uploaders_config_json(&raw_json, Some(&key), &mut table, &secrets).unwrap();
         let img_id = summary.first_instance_id.unwrap();
 
         let text_copy = table
             .duplicate_instance(&img_id, Some("Amazon S3 (Text)"), Some(&secrets))
             .expect("duplicate succeeds");
         assert_ne!(text_copy.id, img_id);
-        assert_ne!(
-            text_copy.secret_ref,
-            table.instance_by_id(&img_id).unwrap().secret_ref
-        );
+        assert_ne!(text_copy.secret_ref, table.instance_by_id(&img_id).unwrap().secret_ref);
 
         // Customize ObjectPrefix on the duplicate without affecting the original.
         if let Some(inst) = table.instances.iter_mut().find(|i| i.id == text_copy.id) {
             inst.settings["ObjectPrefix"] = Value::String("text/%y/%mo".into());
         }
         assert_eq!(
-            table
-                .instance_by_id(&img_id)
-                .unwrap()
-                .settings
-                .get("ObjectPrefix")
-                .and_then(Value::as_str),
+            table.instance_by_id(&img_id).unwrap().settings.get("ObjectPrefix").and_then(Value::as_str),
             Some("images/%y/%mo")
         );
 
-        table
-            .set_destination_route(FileTypeRef::Premade(PremadeFileType::Images), &img_id)
-            .unwrap();
-        table
-            .set_destination_route(FileTypeRef::Premade(PremadeFileType::Text), &text_copy.id)
-            .unwrap();
+        table.set_destination_route(FileTypeRef::Premade(PremadeFileType::Images), &img_id).unwrap();
+        table.set_destination_route(FileTypeRef::Premade(PremadeFileType::Text), &text_copy.id).unwrap();
 
         let cfg = UploadersConfig::default();
         let dests = Destinations {
@@ -439,37 +379,15 @@ mod tests {
             url_shortener: "Bitly".into(),
         };
 
-        let img_route = resolve_upload_route_for_task(
-            &cfg,
-            &dests,
-            &table,
-            &[],
-            &[],
-            None,
-            DataKind::Image,
-            "shot.png",
-        );
-        let txt_route = resolve_upload_route_for_task(
-            &cfg,
-            &dests,
-            &table,
-            &[],
-            &[],
-            None,
-            DataKind::Text,
-            "notes.txt",
-        );
+        let img_route = resolve_upload_route_for_task(&cfg, &dests, &table, &[], &[], None, DataKind::Image, "shot.png");
+        let txt_route = resolve_upload_route_for_task(&cfg, &dests, &table, &[], &[], None, DataKind::Text, "notes.txt");
 
         match img_route {
-            RouteOutcome::Resolved(r) => {
-                assert!(matches!(r.target, RouteTarget::Instance { ref id, .. } if id == &img_id))
-            }
+            RouteOutcome::Resolved(r) => assert!(matches!(r.target, RouteTarget::Instance { ref id, .. } if id == &img_id)),
             other => panic!("expected resolved image route, got {other:?}"),
         }
         match txt_route {
-            RouteOutcome::Resolved(r) => assert!(
-                matches!(r.target, RouteTarget::Instance { ref id, .. } if id == &text_copy.id)
-            ),
+            RouteOutcome::Resolved(r) => assert!(matches!(r.target, RouteTarget::Instance { ref id, .. } if id == &text_copy.id)),
             other => panic!("expected resolved text route, got {other:?}"),
         }
     }

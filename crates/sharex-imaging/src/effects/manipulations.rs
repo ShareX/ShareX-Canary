@@ -3,7 +3,7 @@
 
 use super::helpers::*;
 use super::skia::{blur_alpha, skia_px};
-use super::{EffectCategory, EffectDefinition, EffectKind, Operation, Param, Values, effect};
+use super::{effect, EffectCategory, EffectDefinition, EffectKind, Operation, Param, Values};
 use image::RgbaImage;
 use std::f32::consts::PI;
 use tiny_skia::Transform;
@@ -14,117 +14,47 @@ const ORIENTATIONS: &[&str] = &["Vertical", "Horizontal"];
 
 pub(super) fn definitions() -> Vec<EffectDefinition> {
     use EffectKind::{Image, Operation as Op};
-    let def =
-        |id, name, description, icon, kind, params: &'static [Param], apply| EffectDefinition {
-            id,
-            name,
-            description,
-            icon,
-            category: EffectCategory::Manipulations,
-            immediate: params.is_empty(),
-            kind,
-            params,
-            apply,
-        };
+    let def = |id, name, description, icon, kind, params: &'static [Param], apply| EffectDefinition {
+        id,
+        name,
+        description,
+        icon,
+        category: EffectCategory::Manipulations,
+        immediate: params.is_empty(),
+        kind,
+        params,
+        apply,
+    };
     vec![
-        def(
-            "auto_crop_image",
-            "Auto crop image",
-            "Automatically crops the image using tolerance on edge pixels.",
-            "app/region",
-            Op(Operation::AutoCrop),
-            params![Param::int_slider("tolerance", "Tolerance", 0, 255, 0)],
-            |s, v| auto_crop(s, v.int("tolerance").clamp(0, 255) as u8).0,
-        ),
-        def(
-            "crop_image",
-            "Crop image",
-            "Crops the image.",
-            "app/crop",
-            Op(Operation::Crop),
+        def("auto_crop_image", "Auto crop image", "Automatically crops the image using tolerance on edge pixels.", "app/region",
+            Op(Operation::AutoCrop), params![Param::int_slider("tolerance", "Tolerance", 0, 255, 0)],
+            |s, v| auto_crop(s, v.int("tolerance").clamp(0, 255) as u8).0),
+        def("crop_image", "Crop image", "Crops the image.", "app/crop", Op(Operation::Crop),
             params![
                 Param::int_number("x", "X", 0, 100_000, 0),
                 Param::int_number("y", "Y", 0, 100_000, 0),
                 Param::int_number("width", "Width", 1, 100_000, 100),
                 Param::int_number("height", "Height", 1, 100_000, 100),
             ],
-            |s, v| crop(s, v.int("x"), v.int("y"), v.int("width"), v.int("height")),
-        ),
-        def(
-            "flip_horizontal",
-            "Flip horizontal",
-            "Flips the image horizontally.",
-            "image-effect/flip-horizontal",
-            Op(Operation::FlipHorizontal),
-            &[],
-            |s, _| flip(s, true, false),
-        ),
-        def(
-            "flip",
-            "Flip",
-            "Flips the image horizontally or vertically.",
-            "image-effect/flip-horizontal",
-            Image,
-            params![
-                Param::toggle("horizontally", "Horizontally", false),
-                Param::toggle("vertically", "Vertically", false)
-            ],
-            |s, v| flip(s, v.bool("horizontally"), v.bool("vertically")),
-        ),
-        def(
-            "flip_vertical",
-            "Flip vertical",
-            "Flips the image vertically.",
-            "image-effect/flip-vertical",
-            Op(Operation::FlipVertical),
-            &[],
-            |s, _| flip(s, false, true),
-        ),
-        def(
-            "rotate_180",
-            "Rotate 180\u{b0}",
-            "Rotates the image by 180 degrees.",
-            "image-effect/rotate-clockwise",
-            Op(Operation::Rotate180),
-            &[],
-            |s, _| rotate_180(s),
-        ),
-        def(
-            "rotate_90_clockwise",
-            "Rotate 90\u{b0} clockwise",
-            "Rotates the image 90 degrees clockwise.",
-            "image-effect/rotate-clockwise",
-            Op(Operation::Rotate90Clockwise),
-            &[],
-            |s, _| rotate_90_clockwise(s),
-        ),
-        def(
-            "rotate_90_counter_clockwise",
-            "Rotate 90\u{b0} counter clockwise",
-            "Rotates the image 90 degrees counter-clockwise.",
-            "app/reset",
-            Op(Operation::Rotate90CounterClockwise),
-            &[],
-            |s, _| rotate_90_counter_clockwise(s),
-        ),
-        def(
-            "rotate_custom_angle",
-            "Rotate",
-            "Rotates the image by a custom angle.",
-            "image-effect/rotate-clockwise",
+            |s, v| crop(s, v.int("x"), v.int("y"), v.int("width"), v.int("height"))),
+        def("flip_horizontal", "Flip horizontal", "Flips the image horizontally.", "image-effect/flip-horizontal",
+            Op(Operation::FlipHorizontal), &[], |s, _| flip(s, true, false)),
+        def("flip", "Flip", "Flips the image horizontally or vertically.", "image-effect/flip-horizontal", Image,
+            params![Param::toggle("horizontally", "Horizontally", false), Param::toggle("vertically", "Vertically", false)],
+            |s, v| flip(s, v.bool("horizontally"), v.bool("vertically"))),
+        def("flip_vertical", "Flip vertical", "Flips the image vertically.", "image-effect/flip-vertical",
+            Op(Operation::FlipVertical), &[], |s, _| flip(s, false, true)),
+        def("rotate_180", "Rotate 180\u{b0}", "Rotates the image by 180 degrees.", "image-effect/rotate-clockwise",
+            Op(Operation::Rotate180), &[], |s, _| rotate_180(s)),
+        def("rotate_90_clockwise", "Rotate 90\u{b0} clockwise", "Rotates the image 90 degrees clockwise.",
+            "image-effect/rotate-clockwise", Op(Operation::Rotate90Clockwise), &[], |s, _| rotate_90_clockwise(s)),
+        def("rotate_90_counter_clockwise", "Rotate 90\u{b0} counter clockwise", "Rotates the image 90 degrees counter-clockwise.",
+            "app/reset", Op(Operation::Rotate90CounterClockwise), &[], |s, _| rotate_90_counter_clockwise(s)),
+        def("rotate_custom_angle", "Rotate", "Rotates the image by a custom angle.", "image-effect/rotate-clockwise",
             Op(Operation::RotateCustomAngle),
-            params![
-                Param::slider("angle", "Angle", -360.0, 360.0, 0.0),
-                Param::toggle("auto_resize", "Auto resize", true)
-            ],
-            |s, v| rotate(s, v.f32("angle"), v.bool("auto_resize")),
-        ),
-        def(
-            "resize_canvas",
-            "Resize canvas",
-            "Resizes the canvas.",
-            "app/expand",
-            Op(Operation::ResizeCanvas),
+            params![Param::slider("angle", "Angle", -360.0, 360.0, 0.0), Param::toggle("auto_resize", "Auto resize", true)],
+            |s, v| rotate(s, v.f32("angle"), v.bool("auto_resize"))),
+        def("resize_canvas", "Resize canvas", "Resizes the canvas.", "app/expand", Op(Operation::ResizeCanvas),
             params![
                 Param::int_number("top", "Top", -10_000, 10_000, 0),
                 Param::int_number("right", "Right", -10_000, 10_000, 0),
@@ -132,23 +62,8 @@ pub(super) fn definitions() -> Vec<EffectDefinition> {
                 Param::int_number("left", "Left", -10_000, 10_000, 0),
                 Param::color("background_color", "Background color", [0, 0, 0, 0]),
             ],
-            |s, v| {
-                resize_canvas(
-                    s,
-                    v.int("top"),
-                    v.int("right"),
-                    v.int("bottom"),
-                    v.int("left"),
-                    v.color("background_color"),
-                )
-            },
-        ),
-        def(
-            "resize_image",
-            "Resize image",
-            "Resizes the image.",
-            "app/resize",
-            Op(Operation::ResizeImage),
+            |s, v| resize_canvas(s, v.int("top"), v.int("right"), v.int("bottom"), v.int("left"), v.color("background_color"))),
+        def("resize_image", "Resize image", "Resizes the image.", "app/resize", Op(Operation::ResizeImage),
             params![
                 Param::int_number("width", "Width", 0, 10_000, 0),
                 Param::int_number("height", "Height", 0, 10_000, 0),
@@ -157,210 +72,85 @@ pub(super) fn definitions() -> Vec<EffectDefinition> {
             |s, v| {
                 let (w, h) = resize_size_for(s, v);
                 resize_image(s, w, h)
-            },
-        ),
-        def(
-            "scale",
-            "Scale",
-            "Scales the image by width and height percentages.",
-            "app/resize",
-            Image,
-            params![
-                Param::slider("width_percentage", "Width %", 0.0, 500.0, 100.0),
-                Param::slider("height_percentage", "Height %", 0.0, 500.0, 0.0)
-            ],
-            |s, v| scale(s, v.f32("width_percentage"), v.f32("height_percentage")),
-        ),
-        def(
-            "rounded_corners",
-            "Rounded Corners",
-            "Rounds the corners of the image.",
-            "image-effect/rounded-corner",
-            Image,
-            params![Param::int_slider(
-                "corner_radius",
-                "Corner radius",
-                0,
-                500,
-                20
-            )],
-            |s, v| rounded_corners(s, v.int("corner_radius")),
-        ),
-        def(
-            "cylinder_wrap",
-            "Cylinder wrap",
-            "Wraps the image around a cylindrical surface.",
-            "image-effect/cylinder",
-            Image,
+            }),
+        def("scale", "Scale", "Scales the image by width and height percentages.", "app/resize", Image,
+            params![Param::slider("width_percentage", "Width %", 0.0, 500.0, 100.0), Param::slider("height_percentage", "Height %", 0.0, 500.0, 0.0)],
+            |s, v| scale(s, v.f32("width_percentage"), v.f32("height_percentage"))),
+        def("rounded_corners", "Rounded Corners", "Rounds the corners of the image.", "image-effect/rounded-corner", Image,
+            params![Param::int_slider("corner_radius", "Corner radius", 0, 500, 20)], |s, v| rounded_corners(s, v.int("corner_radius"))),
+        def("cylinder_wrap", "Cylinder wrap", "Wraps the image around a cylindrical surface.", "image-effect/cylinder", Image,
             params![
                 Param::choice("orientation", "Orientation", ORIENTATIONS, 0),
                 Param::slider("curvature", "Curvature", 0.0, 100.0, 65.0),
                 Param::slider("edge_shading", "Edge shading", 0.0, 100.0, 35.0),
             ],
-            cylinder_wrap,
-        ),
-        def(
-            "displacement_map",
-            "Displacement map",
-            "Displaces pixels using a map image.",
-            "image-effect/map",
-            Image,
+            cylinder_wrap),
+        def("displacement_map", "Displacement map", "Displaces pixels using a map image.", "image-effect/map", Image,
             params![
                 Param::file_path("map_file_path", "Map file path"),
                 Param::slider("amount_x", "Amount X", -200.0, 200.0, 20.0),
                 Param::slider("amount_y", "Amount Y", -200.0, 200.0, 20.0),
             ],
-            displacement_map,
-        ),
-        def(
-            "fisheye_lens",
-            "Fisheye lens",
-            "Applies a fisheye lens distortion effect.",
-            "image-effect/gauge",
-            Image,
+            displacement_map),
+        def("fisheye_lens", "Fisheye lens", "Applies a fisheye lens distortion effect.", "image-effect/gauge", Image,
             params![
                 Param::slider("strength", "Strength", 0.0, 100.0, 58.0),
                 Param::slider("radius_percentage", "Radius percentage", 1.0, 100.0, 100.0),
-                Param::slider(
-                    "center_x_percentage",
-                    "Center X percentage",
-                    0.0,
-                    100.0,
-                    50.0
-                ),
-                Param::slider(
-                    "center_y_percentage",
-                    "Center Y percentage",
-                    0.0,
-                    100.0,
-                    50.0
-                ),
+                Param::slider("center_x_percentage", "Center X percentage", 0.0, 100.0, 50.0),
+                Param::slider("center_y_percentage", "Center Y percentage", 0.0, 100.0, 50.0),
             ],
-            fisheye_lens,
-        ),
-        def(
-            "fold_crease_warp",
-            "Fold crease warp",
-            "Simulates a folded paper crease distortion.",
-            "image-effect/newspaper",
-            Image,
+            fisheye_lens),
+        def("fold_crease_warp", "Fold crease warp", "Simulates a folded paper crease distortion.", "image-effect/newspaper", Image,
             params![
                 Param::choice("orientation", "Orientation", ORIENTATIONS, 0),
                 Param::int_slider("fold_count", "Fold count", 1, 10, 3),
                 Param::slider("fold_depth", "Fold depth", 0.0, 100.0, 30.0),
                 Param::slider("shadow_strength", "Shadow strength", 0.0, 100.0, 40.0),
             ],
-            fold_crease_warp,
-        ),
-        def(
-            "glass_sphere",
-            "Glass sphere",
-            "Applies a spherical glass lens distortion at the center.",
-            "image-effect/sphere",
-            Image,
+            fold_crease_warp),
+        def("glass_sphere", "Glass sphere", "Applies a spherical glass lens distortion at the center.", "image-effect/sphere", Image,
             params![
                 Param::slider("radius", "Radius %", 10.0, 100.0, 50.0),
-                Param::slider("refraction", "Refraction", 0.1, 2.0, 1.5)
-                    .ticks(0.05, false)
-                    .format("{0:0.00}"),
+                Param::slider("refraction", "Refraction", 0.1, 2.0, 1.5).ticks(0.05, false).format("{0:0.00}"),
             ],
-            glass_sphere,
-        ),
-        def(
-            "kaleidoscope",
-            "Kaleidoscope",
-            "Creates a kaleidoscope mirror pattern.",
-            "image-effect/pinwheel",
-            Image,
+            glass_sphere),
+        def("kaleidoscope", "Kaleidoscope", "Creates a kaleidoscope mirror pattern.", "image-effect/pinwheel", Image,
             params![
                 Param::int_slider("segments", "Segments", 2, 24, 8),
                 Param::slider("rotation", "Rotation", 0.0, 360.0, 0.0),
                 Param::slider("zoom", "Zoom", 20.0, 300.0, 100.0),
-                Param::slider(
-                    "center_x_percentage",
-                    "Center X percentage",
-                    0.0,
-                    100.0,
-                    50.0
-                ),
-                Param::slider(
-                    "center_y_percentage",
-                    "Center Y percentage",
-                    0.0,
-                    100.0,
-                    50.0
-                ),
+                Param::slider("center_x_percentage", "Center X percentage", 0.0, 100.0, 50.0),
+                Param::slider("center_y_percentage", "Center Y percentage", 0.0, 100.0, 50.0),
             ],
-            kaleidoscope,
-        ),
-        def(
-            "liquify_push_smudge",
-            "Liquify push / smudge",
-            "Pushes and smudges pixels in a direction.",
-            "image-effect/droplet",
-            Image,
+            kaleidoscope),
+        def("liquify_push_smudge", "Liquify push / smudge", "Pushes and smudges pixels in a direction.", "image-effect/droplet", Image,
             params![
                 Param::slider("angle", "Angle", 0.0, 360.0, 0.0),
                 Param::slider("distance", "Distance", -200.0, 200.0, 40.0),
                 Param::slider("radius_percentage", "Radius percentage", 1.0, 100.0, 25.0),
                 Param::slider("smudge", "Smudge", 0.0, 100.0, 35.0),
-                Param::slider(
-                    "center_x_percentage",
-                    "Center X percentage",
-                    0.0,
-                    100.0,
-                    50.0
-                ),
-                Param::slider(
-                    "center_y_percentage",
-                    "Center Y percentage",
-                    0.0,
-                    100.0,
-                    50.0
-                ),
+                Param::slider("center_x_percentage", "Center X percentage", 0.0, 100.0, 50.0),
+                Param::slider("center_y_percentage", "Center Y percentage", 0.0, 100.0, 50.0),
             ],
-            liquify_push_smudge,
-        ),
-        def(
-            "mirror_tiles",
-            "Mirror tiles",
-            "Tiles the image with alternating mirrored reflections.",
-            "image-effect/flip-horizontal",
-            Image,
+            liquify_push_smudge),
+        def("mirror_tiles", "Mirror tiles", "Tiles the image with alternating mirrored reflections.", "image-effect/flip-horizontal", Image,
             params![
                 Param::int_slider("columns", "Columns", 1, 16, 3),
                 Param::int_slider("rows", "Rows", 1, 16, 3),
                 Param::toggle("mirror_alternate_columns", "Mirror alternate columns", true),
                 Param::toggle("mirror_alternate_rows", "Mirror alternate rows", true),
             ],
-            mirror_tiles,
-        ),
-        def(
-            "page_curl",
-            "Page curl",
-            "Simulates a page curl at a corner of the image.",
-            "image-effect/page-curl",
-            Image,
+            mirror_tiles),
+        def("page_curl", "Page curl", "Simulates a page curl at a corner of the image.", "image-effect/page-curl", Image,
             params![
-                Param::choice(
-                    "corner",
-                    "Corner",
-                    &["Top left", "Top right", "Bottom right", "Bottom left"],
-                    2
-                ),
+                Param::choice("corner", "Corner", &["Top left", "Top right", "Bottom right", "Bottom left"], 2),
                 Param::slider("curl_size", "Curl size", 5.0, 80.0, 28.0),
                 Param::slider("curl_depth", "Curl depth", 0.0, 100.0, 55.0),
                 Param::slider("shadow_strength", "Shadow strength", 0.0, 100.0, 60.0),
                 Param::color("back_color", "Back color", [248, 244, 236, 255]),
             ],
-            page_curl,
-        ),
-        def(
-            "perspective_warp",
-            "Perspective warp",
-            "Applies a perspective warp transformation.",
-            "image-effect/move-diagonal",
-            Image,
+            page_curl),
+        def("perspective_warp", "Perspective warp", "Applies a perspective warp transformation.", "image-effect/move-diagonal", Image,
             params![
                 Param::int_number("top_left_x", "Top left X", -500, 500, 0),
                 Param::int_number("top_left_y", "Top left Y", -500, 500, 0),
@@ -371,48 +161,25 @@ pub(super) fn definitions() -> Vec<EffectDefinition> {
                 Param::int_number("bottom_left_x", "Bottom left X", -500, 500, 0),
                 Param::int_number("bottom_left_y", "Bottom left Y", -500, 500, 0),
             ],
-            perspective_warp,
-        ),
-        def(
-            "pinch_bulge",
-            "Pinch / bulge",
-            "Applies a pinch or bulge distortion to the image.",
-            "app/expand",
-            Image,
+            perspective_warp),
+        def("pinch_bulge", "Pinch / bulge", "Applies a pinch or bulge distortion to the image.", "app/expand", Image,
             params![
                 Param::slider("strength", "Strength", -100.0, 100.0, 35.0),
                 Param::slider("radius_percentage", "Radius %", 1.0, 100.0, 50.0),
                 Param::slider("center_x_percentage", "Center X %", 0.0, 100.0, 50.0),
                 Param::slider("center_y_percentage", "Center Y %", 0.0, 100.0, 50.0),
             ],
-            pinch_bulge,
-        ),
-        def(
-            "polar_warp",
-            "Polar warp",
-            "Converts between Cartesian and polar coordinate systems.",
-            "image-effect/orbit",
-            Image,
+            pinch_bulge),
+        def("polar_warp", "Polar warp", "Converts between Cartesian and polar coordinate systems.", "image-effect/orbit", Image,
             params![
-                Param::choice(
-                    "mode",
-                    "Mode",
-                    &["Cartesian to polar", "Polar to Cartesian"],
-                    0
-                ),
+                Param::choice("mode", "Mode", &["Cartesian to polar", "Polar to Cartesian"], 0),
                 Param::slider("rotation", "Rotation", -360.0, 360.0, 0.0),
                 Param::slider("radius_scale", "Radius scale", 20.0, 200.0, 100.0),
                 Param::slider("center_x_percentage", "Center X %", 0.0, 100.0, 50.0),
                 Param::slider("center_y_percentage", "Center Y %", 0.0, 100.0, 50.0),
             ],
-            polar_warp,
-        ),
-        def(
-            "ripple_refraction",
-            "Ripple refraction",
-            "Applies a ripple refraction distortion effect.",
-            "image-effect/waves",
-            Image,
+            polar_warp),
+        def("ripple_refraction", "Ripple refraction", "Applies a ripple refraction distortion effect.", "image-effect/waves", Image,
             params![
                 Param::slider("amplitude", "Amplitude", 0.0, 80.0, 12.0),
                 Param::slider("wavelength", "Wavelength", 4.0, 400.0, 32.0),
@@ -421,121 +188,43 @@ pub(super) fn definitions() -> Vec<EffectDefinition> {
                 Param::slider("center_x_percentage", "Center X %", 0.0, 100.0, 50.0),
                 Param::slider("center_y_percentage", "Center Y %", 0.0, 100.0, 50.0),
             ],
-            ripple_refraction,
-        ),
-        def(
-            "skew",
-            "Skew",
-            "Skews the image horizontally and vertically.",
-            "image-effect/move-diagonal",
-            Image,
+            ripple_refraction),
+        def("skew", "Skew", "Skews the image horizontally and vertically.", "image-effect/move-diagonal", Image,
             params![
                 Param::slider("horizontally", "Horizontally", -89.0, 89.0, 0.0),
                 Param::slider("vertically", "Vertically", -89.0, 89.0, 0.0),
                 Param::toggle("auto_resize", "Auto resize", true),
             ],
-            |s, v| {
-                skew(
-                    s,
-                    v.f32("horizontally"),
-                    v.f32("vertically"),
-                    v.bool("auto_resize"),
-                )
-            },
-        ),
-        def(
-            "symmetry",
-            "Symmetry",
-            "Creates bilateral symmetry by mirroring one half of the image.",
-            "image-effect/flip-horizontal",
-            Image,
-            params![Param::choice(
-                "direction",
-                "Direction",
-                &[
-                    "Left \u{2192} Right",
-                    "Right \u{2192} Left",
-                    "Top \u{2192} Bottom",
-                    "Bottom \u{2192} Top"
-                ],
-                0
-            )],
-            |s, v| symmetry(s, v.choice("direction")),
-        ),
-        def(
-            "tile_repeat",
-            "Tile repeat",
-            "Tiles the image into a grid of smaller copies.",
-            "app/split",
-            Image,
-            params![
-                Param::int_slider("columns", "Columns", 2, 10, 3),
-                Param::int_slider("rows", "Rows", 2, 10, 3)
-            ],
-            |s, v| tile_repeat(s, v.int("columns"), v.int("rows")),
-        ),
-        def(
-            "tile_shuffle",
-            "Tile Shuffle",
-            "Divides the image into a grid and randomly rearranges the tiles.",
-            "image-effect/shuffle",
-            Image,
+            |s, v| skew(s, v.f32("horizontally"), v.f32("vertically"), v.bool("auto_resize"))),
+        def("symmetry", "Symmetry", "Creates bilateral symmetry by mirroring one half of the image.", "image-effect/flip-horizontal", Image,
+            params![Param::choice("direction", "Direction", &["Left \u{2192} Right", "Right \u{2192} Left", "Top \u{2192} Bottom", "Bottom \u{2192} Top"], 0)],
+            |s, v| symmetry(s, v.choice("direction"))),
+        def("tile_repeat", "Tile repeat", "Tiles the image into a grid of smaller copies.", "app/split", Image,
+            params![Param::int_slider("columns", "Columns", 2, 10, 3), Param::int_slider("rows", "Rows", 2, 10, 3)],
+            |s, v| tile_repeat(s, v.int("columns"), v.int("rows"))),
+        def("tile_shuffle", "Tile Shuffle", "Divides the image into a grid and randomly rearranges the tiles.", "image-effect/shuffle", Image,
             params![
                 Param::int_slider("columns", "Columns", 2, 20, 4),
                 Param::int_slider("rows", "Rows", 2, 20, 4),
                 Param::slider("gap", "Gap", 0.0, 10.0, 0.0),
                 Param::color("gap_color", "Gap Color", [0, 0, 0, 255]),
             ],
-            |s, v| {
-                tile_shuffle(
-                    s,
-                    v.int("columns"),
-                    v.int("rows"),
-                    42,
-                    v.f32("gap"),
-                    v.color("gap_color"),
-                )
-            },
-        ),
-        def(
-            "twirl",
-            "Twirl",
-            "Applies a twirl distortion to the image.",
-            "image-effect/pinwheel",
-            Image,
+            |s, v| tile_shuffle(s, v.int("columns"), v.int("rows"), 42, v.f32("gap"), v.color("gap_color"))),
+        def("twirl", "Twirl", "Applies a twirl distortion to the image.", "image-effect/pinwheel", Image,
             params![
                 Param::slider("angle", "Angle", -360.0, 360.0, 90.0),
                 Param::slider("radius_percentage", "Radius %", 1.0, 100.0, 50.0),
                 Param::slider("center_x_percentage", "Center X %", 0.0, 100.0, 50.0),
                 Param::slider("center_y_percentage", "Center Y %", 0.0, 100.0, 50.0),
             ],
-            twirl,
-        ),
-        def(
-            "wave_distortion",
-            "Wave distortion",
-            "Applies a sine wave distortion to the image.",
-            "image-effect/waves",
-            Image,
+            twirl),
+        def("wave_distortion", "Wave distortion", "Applies a sine wave distortion to the image.", "image-effect/waves", Image,
             params![
                 Param::int_slider("amplitude", "Amplitude", 1, 100, 20),
                 Param::int_slider("wavelength", "Wavelength", 10, 500, 100),
-                Param::choice(
-                    "direction",
-                    "Direction",
-                    &["Horizontal", "Vertical", "Both"],
-                    0
-                ),
+                Param::choice("direction", "Direction", &["Horizontal", "Vertical", "Both"], 0),
             ],
-            |s, v| {
-                wave_distortion(
-                    s,
-                    v.int("amplitude"),
-                    v.int("wavelength"),
-                    v.choice("direction"),
-                )
-            },
-        ),
+            |s, v| wave_distortion(s, v.int("amplitude"), v.int("wavelength"), v.choice("direction"))),
         // Its C# file is with the filters, but it is a Manipulations effect.
         effect(
             "remove_background",
@@ -545,16 +234,8 @@ pub(super) fn definitions() -> Vec<EffectDefinition> {
             EffectCategory::Manipulations,
             params![
                 Param::slider("sensitivity", "Sensitivity (%)", 0.0, 100.0, 60.0),
-                Param::slider(
-                    "center_protection",
-                    "Center protection (%)",
-                    0.0,
-                    100.0,
-                    65.0
-                ),
-                Param::slider("edge_feather", "Edge feather (px)", 0.0, 24.0, 4.0)
-                    .ticks(0.5, false)
-                    .format("{0:0.#}"),
+                Param::slider("center_protection", "Center protection (%)", 0.0, 100.0, 65.0),
+                Param::slider("edge_feather", "Edge feather (px)", 0.0, 24.0, 4.0).ticks(0.5, false).format("{0:0.#}"),
             ],
             remove_background,
         ),
@@ -587,14 +268,7 @@ pub fn auto_crop(source: &RgbaImage, tolerance: u8) -> (RgbaImage, (u32, u32)) {
     if !any {
         return (transparent(1, 1), (0, 0));
     }
-    let image = image::imageops::crop_imm(
-        source,
-        min_x as u32,
-        min_y as u32,
-        (max_x - min_x + 1) as u32,
-        (max_y - min_y + 1) as u32,
-    )
-    .to_image();
+    let image = image::imageops::crop_imm(source, min_x as u32, min_y as u32, (max_x - min_x + 1) as u32, (max_y - min_y + 1) as u32).to_image();
     (image, (min_x as u32, min_y as u32))
 }
 
@@ -644,15 +318,9 @@ pub fn rotate(source: &RgbaImage, angle: f32, auto_resize: bool) -> RgbaImage {
         };
     }
     let (w, h) = (source.width() as f32, source.height() as f32);
-    let (nw, nh) = if auto_resize {
-        rotated_size(w, h, angle)
-    } else {
-        (source.width(), source.height())
-    };
+    let (nw, nh) = if auto_resize { rotated_size(w, h, angle) } else { (source.width(), source.height()) };
     let mut target = filled_pixmap(nw, nh, TRANSPARENT);
-    let transform = Transform::from_translate(-w / 2.0, -h / 2.0)
-        .post_rotate(angle)
-        .post_translate(nw as f32 / 2.0, nh as f32 / 2.0);
+    let transform = Transform::from_translate(-w / 2.0, -h / 2.0).post_rotate(angle).post_translate(nw as f32 / 2.0, nh as f32 / 2.0);
     draw(&mut target, &to_pixmap(source), transform);
     from_pixmap(&target)
 }
@@ -669,14 +337,7 @@ pub fn rotated_size(w: f32, h: f32, angle: f32) -> (u32, u32) {
 
 /// `ImageHelpers.ResizeCanvas`: `left`, `top`, `right` and `bottom` pixels added (negative ones cut), filled
 /// with `background` under the image.
-pub fn resize_canvas(
-    source: &RgbaImage,
-    top: i32,
-    right: i32,
-    bottom: i32,
-    left: i32,
-    background: Px,
-) -> RgbaImage {
+pub fn resize_canvas(source: &RgbaImage, top: i32, right: i32, bottom: i32, left: i32, background: Px) -> RgbaImage {
     let nw = source.width() as i64 + left as i64 + right as i64;
     let nh = source.height() as i64 + top as i64 + bottom as i64;
     if nw <= 0 || nh <= 0 {
@@ -707,23 +368,13 @@ pub enum ResizeAnchor {
 }
 
 /// `ResizeImageEffect.ResolveTargetSize`: 0 means "keep" (or "from the other side" with the aspect ratio).
-pub fn resize_target_size(
-    sw: u32,
-    sh: u32,
-    width: i32,
-    height: i32,
-    maintain: bool,
-    anchor: ResizeAnchor,
-) -> (u32, u32) {
+pub fn resize_target_size(sw: u32, sh: u32, width: i32, height: i32, maintain: bool, anchor: ResizeAnchor) -> (u32, u32) {
     let (sw, sh) = (sw.max(1) as f64, sh.max(1) as f64);
     let w = width.max(0) as f64;
     let h = height.max(0) as f64;
     let round = |v: f64| round_half_even_f64(v).max(1.0) as u32;
     if !maintain {
-        return (
-            if w > 0.0 { w as u32 } else { sw as u32 },
-            if h > 0.0 { h as u32 } else { sh as u32 },
-        );
+        return (if w > 0.0 { w as u32 } else { sw as u32 }, if h > 0.0 { h as u32 } else { sh as u32 });
     }
     match (w > 0.0, h > 0.0) {
         (false, false) => (sw as u32, sh as u32),
@@ -748,14 +399,7 @@ pub(super) fn resize_size_for(source: &RgbaImage, v: &Values) -> (u32, u32) {
         std::cmp::Ordering::Less => ResizeAnchor::Width,
         std::cmp::Ordering::Greater => ResizeAnchor::Height,
     };
-    resize_target_size(
-        source.width(),
-        source.height(),
-        v.int("width"),
-        v.int("height"),
-        v.bool("maintain_aspect_ratio"),
-        anchor,
-    )
+    resize_target_size(source.width(), source.height(), v.int("width"), v.int("height"), v.bool("maintain_aspect_ratio"), anchor)
 }
 
 /// Resizes with a Catmull-Rom filter (`SKBitmap.Resize` with `SKCubicResampler.CatmullRom`): Skia draws the
@@ -771,31 +415,13 @@ pub fn resize_image(source: &RgbaImage, width: u32, height: u32) -> RgbaImage {
     if super::helpers::straight_store() {
         // From one unpremultiplied bitmap to another, Skia resamples the bytes as they are (measured), colours not
         // clamped to alpha.
-        let out = catmull_rom(
-            Src::new(source).px,
-            sw,
-            sh,
-            width as usize,
-            height as usize,
-            |acc, a| {
-                let ch = |v: f32| round_half_even(v.clamp(0.0, 1.0) * 255.0) as u8;
-                [
-                    ch(acc[0]),
-                    ch(acc[1]),
-                    ch(acc[2]),
-                    round_half_even(a * 255.0) as u8,
-                ]
-            },
-        );
+        let out = catmull_rom(Src::new(source).px, sw, sh, width as usize, height as usize, |acc, a| {
+            let ch = |v: f32| round_half_even(v.clamp(0.0, 1.0) * 255.0) as u8;
+            [ch(acc[0]), ch(acc[1]), ch(acc[2]), round_half_even(a * 255.0) as u8]
+        });
         return from_pixels(width, height, out);
     }
-    let out = resize_catmull_rom(
-        &premultiplied(Src::new(source).px),
-        sw,
-        sh,
-        width as usize,
-        height as usize,
-    );
+    let out = resize_catmull_rom(&premultiplied(Src::new(source).px), sw, sh, width as usize, height as usize);
     from_pixels(width, height, out.into_iter().map(unpremultiply).collect())
 }
 
@@ -810,19 +436,9 @@ pub fn resize_smooth(source: &RgbaImage, width: u32, height: u32) -> RgbaImage {
     let premultiplied = image::Rgba32FImage::from_fn(source.width(), source.height(), |x, y| {
         let [r, g, b, a] = source.get_pixel(x, y).0;
         let a = a as f32 / 255.0;
-        image::Rgba([
-            r as f32 / 255.0 * a,
-            g as f32 / 255.0 * a,
-            b as f32 / 255.0 * a,
-            a,
-        ])
+        image::Rgba([r as f32 / 255.0 * a, g as f32 / 255.0 * a, b as f32 / 255.0 * a, a])
     });
-    let resized = image::imageops::resize(
-        &premultiplied,
-        width,
-        height,
-        image::imageops::FilterType::CatmullRom,
-    );
+    let resized = image::imageops::resize(&premultiplied, width, height, image::imageops::FilterType::CatmullRom);
     RgbaImage::from_fn(width, height, |x, y| {
         let [r, g, b, a] = resized.get_pixel(x, y).0;
         let a = a.clamp(0.0, 1.0);
@@ -842,10 +458,8 @@ fn scale(source: &RgbaImage, width_percentage: f32, height_percentage: f32) -> R
         return source.clone();
     }
     let (sw, sh) = (source.width() as f64, source.height() as f64);
-    let mut w =
-        round_half_even_f64((width_percentage / 100.0 * source.width() as f32) as f64) as i64;
-    let mut h =
-        round_half_even_f64((height_percentage / 100.0 * source.height() as f32) as f64) as i64;
+    let mut w = round_half_even_f64((width_percentage / 100.0 * source.width() as f32) as f64) as i64;
+    let mut h = round_half_even_f64((height_percentage / 100.0 * source.height() as f32) as f64) as i64;
     if w == 0 {
         w = round_half_even_f64((h as f32 / sh as f32 * sw as f32) as f64) as i64;
     } else if h == 0 {
@@ -908,16 +522,13 @@ fn displacement_map(source: &RgbaImage, v: &Values) -> RgbaImage {
         return source.clone();
     }
     let map_image = load_map(v.text("map_file_path"));
-    let map = map_image
-        .as_ref()
-        .map_or_else(|| Src::new(source), Src::new);
+    let map = map_image.as_ref().map_or_else(|| Src::new(source), Src::new);
     let s = Src::new(source);
     let scale = |c: usize, from: usize, to: usize| -> usize {
         if to <= 1 || from <= 1 {
             return 0;
         }
-        (round_half_even(c as f32 * (to - 1) as f32 / (from - 1) as f32) as i64)
-            .clamp(0, to as i64 - 1) as usize
+        (round_half_even(c as f32 * (to - 1) as f32 / (from - 1) as f32) as i64).clamp(0, to as i64 - 1) as usize
     };
     par_rows(s.w, s.h, |y, row| {
         let my = scale(y, s.h, map.h);
@@ -937,10 +548,9 @@ fn load_map(path: &str) -> Option<RgbaImage> {
     if path.trim().is_empty() {
         return None;
     }
-    crate::load_image(std::path::Path::new(&path))
-        .ok()
-        .filter(|m| m.width() > 0 && m.height() > 0)
+    crate::load_image(std::path::Path::new(&path)).ok().filter(|m| m.width() > 0 && m.height() > 0)
 }
+
 
 fn fisheye_lens(source: &RgbaImage, v: &Values) -> RgbaImage {
     let strength = v.f32("strength").clamp(0.0, 100.0) / 100.0;
@@ -948,8 +558,7 @@ fn fisheye_lens(source: &RgbaImage, v: &Values) -> RgbaImage {
         return source.clone();
     }
     let s = Src::new(source);
-    let radius =
-        (s.w.min(s.h) as f32 * v.f32("radius_percentage").clamp(1.0, 100.0) / 100.0).max(1.0);
+    let radius = (s.w.min(s.h) as f32 * v.f32("radius_percentage").clamp(1.0, 100.0) / 100.0).max(1.0);
     let cx = percentage_to(s.w as u32, v.f32("center_x_percentage"));
     let cy = percentage_to(s.h as u32, v.f32("center_y_percentage"));
     let exponent = 1.0 + strength * 2.4;
@@ -985,11 +594,7 @@ fn fold_crease_warp(source: &RgbaImage, v: &Values) -> RgbaImage {
             let primary = if vertical { x } else { y } as f32;
             let phase = (primary / span.max(1.0)) * PI;
             let offset = phase.sin() * displacement;
-            let (sx, sy) = if vertical {
-                (x as f32 + offset, y as f32)
-            } else {
-                (x as f32, y as f32 + offset)
-            };
+            let (sx, sy) = if vertical { (x as f32 + offset, y as f32) } else { (x as f32, y as f32 + offset) };
             let curvature = phase.sin().abs();
             let slope = phase.cos();
             let shade = 1.0 - shadow * curvature * 0.22 + shadow * slope * 0.08;
@@ -1047,10 +652,7 @@ fn kaleidoscope(source: &RgbaImage, v: &Values) -> RgbaImage {
                 local = segment_angle - local;
             }
             let sample_angle = local + rotation;
-            *p = s.bilinear(
-                cx + sample_angle.cos() * distance,
-                cy + sample_angle.sin() * distance,
-            );
+            *p = s.bilinear(cx + sample_angle.cos() * distance, cy + sample_angle.sin() * distance);
         }
     })
 }
@@ -1061,8 +663,7 @@ fn liquify_push_smudge(source: &RgbaImage, v: &Values) -> RgbaImage {
         return source.clone();
     }
     let s = Src::new(source);
-    let radius =
-        (s.w.min(s.h) as f32 * v.f32("radius_percentage").clamp(1.0, 100.0) / 100.0).max(1.0);
+    let radius = (s.w.min(s.h) as f32 * v.f32("radius_percentage").clamp(1.0, 100.0) / 100.0).max(1.0);
     let smudge = v.f32("smudge").clamp(0.0, 100.0) / 100.0;
     let samples = 1 + round_half_even(smudge * 5.0) as i32;
     let (dir_y, dir_x) = v.f32("angle").to_radians().sin_cos();
@@ -1102,10 +703,7 @@ fn liquify_push_smudge(source: &RgbaImage, v: &Values) -> RgbaImage {
 fn mirror_tiles(source: &RgbaImage, v: &Values) -> RgbaImage {
     let columns = v.int("columns").clamp(1, 16);
     let rows = v.int("rows").clamp(1, 16);
-    let (mirror_columns, mirror_rows) = (
-        v.bool("mirror_alternate_columns"),
-        v.bool("mirror_alternate_rows"),
-    );
+    let (mirror_columns, mirror_rows) = (v.bool("mirror_alternate_columns"), v.bool("mirror_alternate_rows"));
     if columns == 1 && rows == 1 && !mirror_columns && !mirror_rows {
         return source.clone();
     }
@@ -1163,8 +761,7 @@ fn page_curl(source: &RgbaImage, v: &Values) -> RgbaImage {
                 let reflected = s.bilinear(sx, sy);
                 let mix = 0.28 + depth * 0.28 + (1.0 - diagonal / fold_line) * 0.18;
                 let curled = blend(reflected, back, mix);
-                let highlight =
-                    (0.05 + depth * 0.09) * smooth_step(fold_line * 0.55, 0.0, diagonal);
+                let highlight = (0.05 + depth * 0.09) * smooth_step(fold_line * 0.55, 0.0, diagonal);
                 blend(curled, [255, 255, 255, curled[3]], highlight)
             } else if diagonal < fold_line + shadow_width {
                 let fade = 1.0 - (diagonal - fold_line) / shadow_width;
@@ -1177,16 +774,7 @@ fn page_curl(source: &RgbaImage, v: &Values) -> RgbaImage {
 }
 
 fn perspective_warp(source: &RgbaImage, v: &Values) -> RgbaImage {
-    let keys = [
-        "top_left_x",
-        "top_left_y",
-        "top_right_x",
-        "top_right_y",
-        "bottom_right_x",
-        "bottom_right_y",
-        "bottom_left_x",
-        "bottom_left_y",
-    ];
+    let keys = ["top_left_x", "top_left_y", "top_right_x", "top_right_y", "bottom_right_x", "bottom_right_y", "bottom_left_x", "bottom_left_y"];
     let o: Vec<f64> = keys.iter().map(|k| v.int(k) as f64).collect();
     if o.iter().all(|&d| d == 0.0) {
         return source.clone();
@@ -1194,16 +782,9 @@ fn perspective_warp(source: &RgbaImage, v: &Values) -> RgbaImage {
     let s = Src::new(source);
     let (right, bottom) = ((s.w - 1) as f64, (s.h - 1) as f64);
     let src_quad = [(0.0, 0.0), (right, 0.0), (right, bottom), (0.0, bottom)];
-    let dst_quad = [
-        (o[0], o[1]),
-        (right + o[2], o[3]),
-        (right + o[4], bottom + o[5]),
-        (o[6], bottom + o[7]),
-    ];
+    let dst_quad = [(o[0], o[1]), (right + o[2], o[3]), (right + o[4], bottom + o[5]), (o[6], bottom + o[7])];
     // Maps output pixels back to the source.
-    let Some(m) = homography(&dst_quad, &src_quad) else {
-        return source.clone();
-    };
+    let Some(m) = homography(&dst_quad, &src_quad) else { return source.clone() };
     par_rows(s.w, s.h, |y, row| {
         for (x, p) in row.iter_mut().enumerate() {
             let (xf, yf) = (x as f64, y as f64);
@@ -1269,8 +850,7 @@ fn homography(src: &[(f64, f64); 4], dst: &[(f64, f64); 4]) -> Option<[f64; 9]> 
 fn pinch_bulge(source: &RgbaImage, v: &Values) -> RgbaImage {
     let s = Src::new(source);
     let (right, bottom) = (s.w as i64 - 1, s.h as i64 - 1);
-    let radius =
-        (s.w.min(s.h) as f32 * v.f32("radius_percentage").clamp(1.0, 100.0) / 100.0).max(1.0);
+    let radius = (s.w.min(s.h) as f32 * v.f32("radius_percentage").clamp(1.0, 100.0) / 100.0).max(1.0);
     let cx = v.f32("center_x_percentage").clamp(0.0, 100.0) / 100.0 * right as f32;
     let cy = v.f32("center_y_percentage").clamp(0.0, 100.0) / 100.0 * bottom as f32;
     let strength = v.f32("strength").clamp(-100.0, 100.0) / 100.0;
@@ -1325,10 +905,7 @@ fn polar_warp(source: &RgbaImage, v: &Values) -> RgbaImage {
                 continue;
             }
             let angle = wrap_angle(dy.atan2(dx) - rotation);
-            *p = s.bilinear(
-                (angle / (PI * 2.0)) * width_range,
-                (distance / max_radius) * height_range,
-            );
+            *p = s.bilinear((angle / (PI * 2.0)) * width_range, (distance / max_radius) * height_range);
         }
     })
 }
@@ -1355,8 +932,7 @@ fn ripple_refraction(source: &RgbaImage, v: &Values) -> RgbaImage {
                 continue;
             }
             let wave = distance * wave_scale + phase;
-            let sample_distance =
-                distance + wave.sin() * amplitude + wave.cos() * amplitude * refraction * 0.35;
+            let sample_distance = distance + wave.sin() * amplitude + wave.cos() * amplitude * refraction * 0.35;
             let k = sample_distance / distance;
             *p = s.bilinear(cx + dx * k, cy + dy * k);
         }
@@ -1377,12 +953,7 @@ fn skew(source: &RgbaImage, horizontally: f32, vertically: f32, auto_resize: boo
     let max_x = corners.iter().map(|c| c.0).fold(f32::MIN, f32::max);
     let max_y = corners.iter().map(|c| c.1).fold(f32::MIN, f32::max);
     let (nw, nh, ox, oy) = if auto_resize {
-        (
-            ((max_x - min_x).ceil().max(1.0)) as u32,
-            ((max_y - min_y).ceil().max(1.0)) as u32,
-            -min_x,
-            -min_y,
-        )
+        (((max_x - min_x).ceil().max(1.0)) as u32, ((max_y - min_y).ceil().max(1.0)) as u32, -min_x, -min_y)
     } else {
         (source.width(), source.height(), 0.0, 0.0)
     };
@@ -1424,12 +995,7 @@ fn tile_repeat(source: &RgbaImage, columns: i32, rows: i32) -> RgbaImage {
     let mut target = filled_pixmap(source.width(), source.height(), TRANSPARENT);
     for r in 0..rows {
         for c in 0..cols {
-            let Some(dst) = tiny_skia::Rect::from_ltrb(
-                c as f32 * tile_w,
-                r as f32 * tile_h,
-                (c + 1) as f32 * tile_w,
-                (r + 1) as f32 * tile_h,
-            ) else {
+            let Some(dst) = tiny_skia::Rect::from_ltrb(c as f32 * tile_w, r as f32 * tile_h, (c + 1) as f32 * tile_w, (r + 1) as f32 * tile_h) else {
                 continue;
             };
             draw_rect(&mut target, &tile, full, dst);
@@ -1439,14 +1005,7 @@ fn tile_repeat(source: &RgbaImage, columns: i32, rows: i32) -> RgbaImage {
 }
 
 /// `TileShuffleImageEffect`: the grid's tiles in an order shuffled with a fixed seed, `gap` pixels apart.
-fn tile_shuffle(
-    source: &RgbaImage,
-    columns: i32,
-    rows: i32,
-    seed: i32,
-    gap: f32,
-    gap_color: Px,
-) -> RgbaImage {
+fn tile_shuffle(source: &RgbaImage, columns: i32, rows: i32, seed: i32, gap: f32, gap_color: Px) -> RgbaImage {
     let cols = columns.clamp(1, 100);
     let rows = rows.clamp(1, 100);
     let gap = gap.clamp(0.0, 50.0);
@@ -1469,20 +1028,12 @@ fn tile_shuffle(
     for (dest, &from) in indices.iter().enumerate() {
         let (sc, sr) = ((from % cols as usize) as f32, (from / cols as usize) as f32);
         let (dc, dr) = ((dest % cols as usize) as f32, (dest / cols as usize) as f32);
-        let Some(src_rect) = tiny_skia::Rect::from_ltrb(
-            sc * tile_w,
-            sr * tile_h,
-            (sc + 1.0) * tile_w,
-            (sr + 1.0) * tile_h,
-        ) else {
+        let Some(src_rect) = tiny_skia::Rect::from_ltrb(sc * tile_w, sr * tile_h, (sc + 1.0) * tile_w, (sr + 1.0) * tile_h) else {
             continue;
         };
-        let Some(dst_rect) = tiny_skia::Rect::from_ltrb(
-            dc * tile_w + half,
-            dr * tile_h + half,
-            (dc + 1.0) * tile_w - half,
-            (dr + 1.0) * tile_h - half,
-        ) else {
+        let Some(dst_rect) =
+            tiny_skia::Rect::from_ltrb(dc * tile_w + half, dr * tile_h + half, (dc + 1.0) * tile_w - half, (dr + 1.0) * tile_h - half)
+        else {
             continue;
         };
         draw_rect(&mut target, &src, src_rect, dst_rect);
@@ -1493,8 +1044,7 @@ fn tile_shuffle(
 fn twirl(source: &RgbaImage, v: &Values) -> RgbaImage {
     let s = Src::new(source);
     let (right, bottom) = (s.w as i64 - 1, s.h as i64 - 1);
-    let radius =
-        (s.w.min(s.h) as f32 * v.f32("radius_percentage").clamp(1.0, 100.0) / 100.0).max(1.0);
+    let radius = (s.w.min(s.h) as f32 * v.f32("radius_percentage").clamp(1.0, 100.0) / 100.0).max(1.0);
     let cx = v.f32("center_x_percentage").clamp(0.0, 100.0) / 100.0 * right as f32;
     let cy = v.f32("center_y_percentage").clamp(0.0, 100.0) / 100.0 * bottom as f32;
     let angle = v.f32("angle") * PI / 180.0;
@@ -1520,21 +1070,13 @@ fn twirl(source: &RgbaImage, v: &Values) -> RgbaImage {
 
 /// `WaveDistortionImageEffect`: rows shifted along a sine (horizontal), columns (vertical), or both; what moves
 /// in from outside is transparent.
-fn wave_distortion(
-    source: &RgbaImage,
-    amplitude: i32,
-    wavelength: i32,
-    direction: usize,
-) -> RgbaImage {
+fn wave_distortion(source: &RgbaImage, amplitude: i32, wavelength: i32, direction: usize) -> RgbaImage {
     if amplitude <= 0 {
         return source.clone();
     }
     let s = Src::new(source);
     let freq = PI * 2.0 / wavelength.max(10) as f32;
-    let (horizontal, vertical) = (
-        direction == 0 || direction == 2,
-        direction == 1 || direction == 2,
-    );
+    let (horizontal, vertical) = (direction == 0 || direction == 2, direction == 1 || direction == 2);
     par_rows(s.w, s.h, |y, row| {
         for (x, p) in row.iter_mut().enumerate() {
             let mut sx = x as i64;
@@ -1545,11 +1087,7 @@ fn wave_distortion(
             if vertical {
                 sy = y as i64 + (amplitude as f32 * (x as f32 * freq).sin()) as i64;
             }
-            *p = if sx >= 0 && (sx as usize) < s.w && sy >= 0 && (sy as usize) < s.h {
-                s.at(sx as usize, sy as usize)
-            } else {
-                TRANSPARENT
-            };
+            *p = if sx >= 0 && (sx as usize) < s.w && sy >= 0 && (sy as usize) < s.h { s.at(sx as usize, sy as usize) } else { TRANSPARENT };
         }
     })
 }
@@ -1571,11 +1109,7 @@ struct Feature {
 
 impl Feature {
     fn from_color(c: Px) -> Self {
-        let (r, g, b) = (
-            c[0] as f32 / 255.0,
-            c[1] as f32 / 255.0,
-            c[2] as f32 / 255.0,
-        );
+        let (r, g, b) = (c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0);
         let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
         Self {
             luma,
@@ -1635,10 +1169,7 @@ fn remove_background(source: &RgbaImage, v: &Values) -> RgbaImage {
     let ph = (round_half_even(height as f32 * process_scale) as usize).max(1);
     let premul = premultiplied(source_px);
     let working: Vec<Px> = if process_scale < 0.999 {
-        resize_catmull_rom(&premul, width, height, pw, ph)
-            .into_iter()
-            .map(unpremultiply)
-            .collect()
+        resize_catmull_rom(&premul, width, height, pw, ph).into_iter().map(unpremultiply).collect()
     } else {
         source_px.iter().map(|&c| skia_px(c)).collect()
     };
@@ -1650,10 +1181,8 @@ fn remove_background(source: &RgbaImage, v: &Values) -> RgbaImage {
     let mut border_samples = Vec::new();
     let mut center_candidates = Vec::new();
     let border_band = (round_half_even(pw.min(ph) as f32 * 0.08) as i32).clamp(1, 24);
-    let center_inset_x = (round_half_even(pw as f32 * 0.22) as i32)
-        .clamp(border_band, border_band.max(pw as i32 / 2));
-    let center_inset_y = (round_half_even(ph as f32 * 0.18) as i32)
-        .clamp(border_band, border_band.max(ph as i32 / 2));
+    let center_inset_x = (round_half_even(pw as f32 * 0.22) as i32).clamp(border_band, border_band.max(pw as i32 / 2));
+    let center_inset_y = (round_half_even(ph as f32 * 0.18) as i32).clamp(border_band, border_band.max(ph as i32 / 2));
     let (center_left, center_top) = (center_inset_x, center_inset_y);
     let center_right = center_left.max(pw as i32 - center_inset_x - 1);
     let center_bottom = center_top.max(ph as i32 - center_inset_y - 1);
@@ -1685,11 +1214,7 @@ fn remove_background(source: &RgbaImage, v: &Values) -> RgbaImage {
     let foreground_samples = select_foreground_samples(center_candidates, &background_prototypes);
     let foreground_prototypes = build_prototypes(&foreground_samples, 3);
     let background_scale = affinity_scale(&border_samples, &background_prototypes, 0.045);
-    let foreground_scale = if foreground_prototypes.is_empty() {
-        0.08
-    } else {
-        affinity_scale(&foreground_samples, &foreground_prototypes, 0.055)
-    };
+    let foreground_scale = if foreground_prototypes.is_empty() { 0.08 } else { affinity_scale(&foreground_samples, &foreground_prototypes, 0.055) };
 
     let edge_magnitude = edge_magnitude(&luma, pw, ph);
     let mut likelihood = vec![0f32; count];
@@ -1704,48 +1229,23 @@ fn remove_background(source: &RgbaImage, v: &Values) -> RgbaImage {
             }
             let f = features[i];
             let background_distance = nearest_distance(f, &background_prototypes);
-            let foreground_distance = if foreground_prototypes.is_empty() {
-                background_distance + 0.16
-            } else {
-                nearest_distance(f, &foreground_prototypes)
-            };
+            let foreground_distance =
+                if foreground_prototypes.is_empty() { background_distance + 0.16 } else { nearest_distance(f, &foreground_prototypes) };
             let background_affinity = (-background_distance / background_scale).exp();
-            let foreground_affinity = if foreground_prototypes.is_empty() {
-                0.16
-            } else {
-                (-foreground_distance / foreground_scale).exp()
-            };
+            let foreground_affinity = if foreground_prototypes.is_empty() { 0.16 } else { (-foreground_distance / foreground_scale).exp() };
             let l = background_affinity / (background_affinity + foreground_affinity + 0.0001);
             likelihood[i] = l;
             let center_weight = center_weight(x as f32, y as f32, pw as f32, ph as f32);
             let alpha_lift = 1.0 - alpha[i] as f32 / 255.0;
-            let local = (1.0 - l) * 0.72
-                + edge_magnitude[i] * 0.18
-                + center_weight * center_protection * 0.22
-                - alpha_lift * 0.12;
+            let local = (1.0 - l) * 0.72 + edge_magnitude[i] * 0.18 + center_weight * center_protection * 0.22 - alpha_lift * 0.12;
             penalty[i] = local.max(0.0);
         }
     }
 
-    let background = flood_background(
-        &alpha,
-        &likelihood,
-        &edge_magnitude,
-        &penalty,
-        pw,
-        ph,
-        sensitivity,
-    );
+    let background = flood_background(&alpha, &likelihood, &edge_magnitude, &penalty, pw, ph, sensitivity);
     // CreateMaskBitmap stores (a, a, a, a) straight, which Skia keeps premultiplied: only the alpha matters.
-    let small_mask: Vec<[u8; 4]> = background
-        .iter()
-        .map(|&bg| if bg { [0; 4] } else { [255; 4] })
-        .collect();
-    let scaled: Vec<[u8; 4]> = if pw == width && ph == height {
-        small_mask
-    } else {
-        resize_catmull_rom(&small_mask, pw, ph, width, height)
-    };
+    let small_mask: Vec<[u8; 4]> = background.iter().map(|&bg| if bg { [0; 4] } else { [255; 4] }).collect();
+    let scaled: Vec<[u8; 4]> = if pw == width && ph == height { small_mask } else { resize_catmull_rom(&small_mask, pw, ph, width, height) };
     let mask: Vec<u8> = if feather_radius > 0.05 {
         // ApplyTransparentBlur: the mask padded with transparency by more than the blur reaches, blurred, cut back.
         let mut a: Vec<u8> = scaled.iter().map(|p| p[3]).collect();
@@ -1766,10 +1266,7 @@ fn remove_background(source: &RgbaImage, v: &Values) -> RgbaImage {
     })
 }
 
-fn select_foreground_samples(
-    candidates: Vec<Feature>,
-    background_prototypes: &[Feature],
-) -> Vec<Feature> {
+fn select_foreground_samples(candidates: Vec<Feature>, background_prototypes: &[Feature]) -> Vec<Feature> {
     if candidates.is_empty() || background_prototypes.is_empty() {
         return candidates;
     }
@@ -1785,24 +1282,13 @@ fn select_foreground_samples(
     }
     let average = sum / candidates.len().max(1) as f32;
     let cutoff = average + (max - average) * 0.18;
-    let select = |cutoff: f32| -> Vec<Feature> {
-        candidates
-            .iter()
-            .zip(&distances)
-            .filter(|(_, d)| **d >= cutoff)
-            .map(|(c, _)| *c)
-            .collect()
-    };
+    let select = |cutoff: f32| -> Vec<Feature> { candidates.iter().zip(&distances).filter(|(_, d)| **d >= cutoff).map(|(c, _)| *c).collect() };
     let selected = select(cutoff);
     if selected.len() >= 16.max(candidates.len() / 8) {
         return selected;
     }
     let selected = select(average);
-    if selected.len() >= 8 {
-        selected
-    } else {
-        candidates
-    }
+    if selected.len() >= 8 { selected } else { candidates }
 }
 
 fn build_prototypes(samples: &[Feature], max_count: usize) -> Vec<Feature> {
@@ -1839,12 +1325,7 @@ fn build_prototypes(samples: &[Feature], max_count: usize) -> Vec<Feature> {
                 continue;
             }
             let inv = 1.0 / counts[p] as f32;
-            prototypes[p] = Feature {
-                luma: sums[p][0] * inv,
-                blue_difference: sums[p][1] * inv,
-                red_difference: sums[p][2] * inv,
-                saturation: sums[p][3] * inv,
-            };
+            prototypes[p] = Feature { luma: sums[p][0] * inv, blue_difference: sums[p][1] * inv, red_difference: sums[p][2] * inv, saturation: sums[p][3] * inv };
         }
     }
     prototypes
@@ -1880,33 +1361,21 @@ fn edge_magnitude(luma: &[f32], w: usize, h: usize) -> Vec<f32> {
     edges
 }
 
-fn flood_background(
-    alpha: &[u8],
-    likelihood: &[f32],
-    edge: &[f32],
-    penalty: &[f32],
-    w: usize,
-    h: usize,
-    sensitivity: f32,
-) -> Vec<bool> {
+fn flood_background(alpha: &[u8], likelihood: &[f32], edge: &[f32], penalty: &[f32], w: usize, h: usize, sensitivity: f32) -> Vec<bool> {
     let mut visited = vec![false; penalty.len()];
     let mut queue = std::collections::VecDeque::with_capacity(64.max(penalty.len() / 8));
     let base_threshold = 0.19 + sensitivity * 0.28;
     let seed_threshold = base_threshold + 0.04;
     let certainty_boost = 0.04 + sensitivity * 0.06;
-    let try_seed =
-        |i: usize, visited: &mut Vec<bool>, queue: &mut std::collections::VecDeque<usize>| {
-            if visited[i] {
-                return;
-            }
-            if alpha[i] <= TRANSPARENT_ALPHA_THRESHOLD
-                || penalty[i] <= seed_threshold
-                || likelihood[i] >= 0.82
-            {
-                visited[i] = true;
-                queue.push_back(i);
-            }
-        };
+    let try_seed =|i: usize, visited: &mut Vec<bool>, queue: &mut std::collections::VecDeque<usize>| {
+        if visited[i] {
+            return;
+        }
+        if alpha[i] <= TRANSPARENT_ALPHA_THRESHOLD || penalty[i] <= seed_threshold || likelihood[i] >= 0.82 {
+            visited[i] = true;
+            queue.push_back(i);
+        }
+    };
     for x in 0..w {
         try_seed(x, &mut visited, &mut queue);
         try_seed((h - 1) * w + x, &mut visited, &mut queue);
@@ -1939,8 +1408,7 @@ fn flood_background(
                     queue.push_back(n);
                     continue;
                 }
-                let local =
-                    base_threshold + (1.0 - edge[n]) * 0.05 + likelihood[n] * certainty_boost;
+                let local = base_threshold + (1.0 - edge[n]) * 0.05 + likelihood[n] * certainty_boost;
                 if penalty[n] <= local {
                     visited[n] = true;
                     queue.push_back(n);
@@ -1984,46 +1452,24 @@ fn unpremultiply(p: [u8; 4]) -> Px {
 fn resize_catmull_rom(src: &[[u8; 4]], sw: usize, sh: usize, dw: usize, dh: usize) -> Vec<[u8; 4]> {
     catmull_rom(src, sw, sh, dw, dh, |acc, a| {
         let ch = |v: f32| round_half_even(v.clamp(0.0, a) * 255.0) as u8;
-        [
-            ch(acc[0]),
-            ch(acc[1]),
-            ch(acc[2]),
-            round_half_even(a * 255.0) as u8,
-        ]
+        [ch(acc[0]), ch(acc[1]), ch(acc[2]), round_half_even(a * 255.0) as u8]
     })
 }
 
 /// [`resize_catmull_rom`], each pixel's weighted sum and its alpha (clamped to 0..1) stored by `store`.
-fn catmull_rom(
-    src: &[[u8; 4]],
-    sw: usize,
-    sh: usize,
-    dw: usize,
-    dh: usize,
-    store: impl Fn([f32; 4], f32) -> [u8; 4] + Sync,
-) -> Vec<[u8; 4]> {
+fn catmull_rom(src: &[[u8; 4]], sw: usize, sh: usize, dw: usize, dh: usize, store: impl Fn([f32; 4], f32) -> [u8; 4] + Sync) -> Vec<[u8; 4]> {
     let (scale_x, scale_y) = (sw as f32 / dw as f32, sh as f32 / dh as f32);
     // Catmull-Rom (B = 0, C = 1/2) weights of the four taps around a sample whose fraction is `t`.
     let weights = |t: f32| -> [f32; 4] {
         let (t2, t3) = (t * t, t * t * t);
-        [
-            -0.5 * t3 + t2 - 0.5 * t,
-            1.5 * t3 - 2.5 * t2 + 1.0,
-            -1.5 * t3 + 2.0 * t2 + 0.5 * t,
-            0.5 * t3 - 0.5 * t2,
-        ]
+        [-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1.0, -1.5 * t3 + 2.0 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2]
     };
     let taps = |c: f32, len: usize| -> ([usize; 4], [f32; 4]) {
         let f = (c + 0.5) - (c + 0.5).floor();
         let base = (c - 1.5).floor() as i64;
-        (
-            std::array::from_fn(|k| (base + k as i64).clamp(0, len as i64 - 1) as usize),
-            weights(f),
-        )
+        (std::array::from_fn(|k| (base + k as i64).clamp(0, len as i64 - 1) as usize), weights(f))
     };
-    let columns: Vec<([usize; 4], [f32; 4])> = (0..dw)
-        .map(|x| taps((x as f32 + 0.5) * scale_x, sw))
-        .collect();
+    let columns: Vec<([usize; 4], [f32; 4])> = (0..dw).map(|x| taps((x as f32 + 0.5) * scale_x, sw)).collect();
     let img = par_rows(dw, dh, |y, row| {
         let (ys, wy) = taps((y as f32 + 0.5) * scale_y, sh);
         for (x, d) in row.iter_mut().enumerate() {
@@ -2050,28 +1496,17 @@ fn catmull_rom(
 #[cfg(test)]
 mod tests {
     use super::super::test_util::run;
-    use super::super::{Value, find};
+    use super::super::{find, Value};
     use super::*;
     use image::Rgba;
 
     fn gradient(w: u32, h: u32) -> RgbaImage {
-        RgbaImage::from_fn(w, h, |x, y| {
-            Rgba([
-                (x * 255 / w.max(2).saturating_sub(1).max(1)) as u8,
-                (y * 255 / h.max(2).saturating_sub(1).max(1)) as u8,
-                128,
-                255,
-            ])
-        })
+        RgbaImage::from_fn(w, h, |x, y| Rgba([(x * 255 / w.max(2).saturating_sub(1).max(1)) as u8, (y * 255 / h.max(2).saturating_sub(1).max(1)) as u8, 128, 255]))
     }
 
     #[test]
     fn the_catalog_has_the_33_manipulations_of_the_csharp_editor() {
-        let ids: Vec<&str> = super::super::catalog()
-            .iter()
-            .filter(|d| d.category == EffectCategory::Manipulations)
-            .map(|d| d.id)
-            .collect();
+        let ids: Vec<&str> = super::super::catalog().iter().filter(|d| d.category == EffectCategory::Manipulations).map(|d| d.id).collect();
         // 32 here and Remove background, whose file is with the filters.
         assert_eq!(ids.len(), 33, "{ids:?}");
         assert!(!ids.contains(&"rotate_3d") && !ids.contains(&"rotate_3d_box"));
@@ -2142,34 +1577,13 @@ mod tests {
 
     #[test]
     fn resize_target_size_follows_the_csharp_rules() {
-        assert_eq!(
-            resize_target_size(200, 100, 0, 0, false, ResizeAnchor::LargestDimension),
-            (200, 100)
-        );
-        assert_eq!(
-            resize_target_size(200, 100, 50, 0, false, ResizeAnchor::LargestDimension),
-            (50, 100)
-        );
-        assert_eq!(
-            resize_target_size(200, 100, 50, 0, true, ResizeAnchor::LargestDimension),
-            (50, 25)
-        );
-        assert_eq!(
-            resize_target_size(200, 100, 0, 50, true, ResizeAnchor::LargestDimension),
-            (100, 50)
-        );
-        assert_eq!(
-            resize_target_size(200, 100, 100, 100, true, ResizeAnchor::LargestDimension),
-            (200, 100)
-        );
-        assert_eq!(
-            resize_target_size(200, 100, 100, 100, true, ResizeAnchor::Width),
-            (100, 50)
-        );
-        assert_eq!(
-            resize_target_size(200, 100, 100, 100, true, ResizeAnchor::Height),
-            (200, 100)
-        );
+        assert_eq!(resize_target_size(200, 100, 0, 0, false, ResizeAnchor::LargestDimension), (200, 100));
+        assert_eq!(resize_target_size(200, 100, 50, 0, false, ResizeAnchor::LargestDimension), (50, 100));
+        assert_eq!(resize_target_size(200, 100, 50, 0, true, ResizeAnchor::LargestDimension), (50, 25));
+        assert_eq!(resize_target_size(200, 100, 0, 50, true, ResizeAnchor::LargestDimension), (100, 50));
+        assert_eq!(resize_target_size(200, 100, 100, 100, true, ResizeAnchor::LargestDimension), (200, 100));
+        assert_eq!(resize_target_size(200, 100, 100, 100, true, ResizeAnchor::Width), (100, 50));
+        assert_eq!(resize_target_size(200, 100, 100, 100, true, ResizeAnchor::Height), (200, 100));
     }
 
     #[test]
@@ -2213,48 +1627,20 @@ mod tests {
     fn scale_follows_the_other_side_at_zero() {
         let src = gradient(100, 50);
         assert_eq!(run("scale", &src, &[]).dimensions(), (100, 50));
-        assert_eq!(
-            run("scale", &src, &[("width_percentage", Value::Number(50.0))]).dimensions(),
-            (50, 25)
-        );
-        assert_eq!(
-            run(
-                "scale",
-                &src,
-                &[
-                    ("width_percentage", Value::Number(0.0)),
-                    ("height_percentage", Value::Number(200.0))
-                ]
-            )
-            .dimensions(),
-            (200, 100)
-        );
-        assert_eq!(
-            run("scale", &src, &[("width_percentage", Value::Number(0.0))]),
-            src
-        );
+        assert_eq!(run("scale", &src, &[("width_percentage", Value::Number(50.0))]).dimensions(), (50, 25));
+        assert_eq!(run("scale", &src, &[("width_percentage", Value::Number(0.0)), ("height_percentage", Value::Number(200.0))]).dimensions(), (200, 100));
+        assert_eq!(run("scale", &src, &[("width_percentage", Value::Number(0.0))]), src);
     }
 
     #[test]
     fn rounded_corners_clear_the_corners_only() {
         let src = RgbaImage::from_pixel(50, 40, Rgba([10, 20, 30, 255]));
-        let out = run(
-            "rounded_corners",
-            &src,
-            &[("corner_radius", Value::Number(10.0))],
-        );
+        let out = run("rounded_corners", &src, &[("corner_radius", Value::Number(10.0))]);
         assert_eq!(out.get_pixel(0, 0).0[3], 0);
         assert_eq!(out.get_pixel(49, 39).0[3], 0);
         assert_eq!(out.get_pixel(25, 0).0[3], 255);
         assert_eq!(out.get_pixel(25, 20).0, [10, 20, 30, 255]);
-        assert_eq!(
-            run(
-                "rounded_corners",
-                &src,
-                &[("corner_radius", Value::Number(0.0))]
-            ),
-            src
-        );
+        assert_eq!(run("rounded_corners", &src, &[("corner_radius", Value::Number(0.0))]), src);
     }
 
     #[test]
@@ -2335,19 +1721,8 @@ mod tests {
     fn distortions_change_the_image_at_their_defaults() {
         let src = gradient(64, 48);
         for id in [
-            "cylinder_wrap",
-            "displacement_map",
-            "fisheye_lens",
-            "fold_crease_warp",
-            "glass_sphere",
-            "kaleidoscope",
-            "liquify_push_smudge",
-            "mirror_tiles",
-            "page_curl",
-            "pinch_bulge",
-            "polar_warp",
-            "ripple_refraction",
-            "twirl",
+            "cylinder_wrap", "displacement_map", "fisheye_lens", "fold_crease_warp", "glass_sphere", "kaleidoscope",
+            "liquify_push_smudge", "mirror_tiles", "page_curl", "pinch_bulge", "polar_warp", "ripple_refraction", "twirl",
             "wave_distortion",
         ] {
             let out = run(id, &src, &[]);
@@ -2368,14 +1743,7 @@ mod tests {
     #[test]
     fn perspective_warp_moves_a_corner_and_clears_outside() {
         let src = RgbaImage::from_pixel(20, 20, Rgba([0, 255, 0, 255]));
-        let out = run(
-            "perspective_warp",
-            &src,
-            &[
-                ("top_left_x", Value::Number(5.0)),
-                ("top_left_y", Value::Number(5.0)),
-            ],
-        );
+        let out = run("perspective_warp", &src, &[("top_left_x", Value::Number(5.0)), ("top_left_y", Value::Number(5.0))]);
         assert_eq!(out.get_pixel(0, 0).0[3], 0);
         assert_eq!(out.get_pixel(19, 19).0, [0, 255, 0, 255]);
         assert_eq!(out.get_pixel(12, 12).0, [0, 255, 0, 255]);
@@ -2401,11 +1769,7 @@ mod tests {
     #[test]
     fn wave_distortion_clears_what_moves_in_from_outside() {
         let src = RgbaImage::from_pixel(50, 50, Rgba([9, 9, 9, 255]));
-        let out = run(
-            "wave_distortion",
-            &src,
-            &[("wavelength", Value::Number(40.0))],
-        );
+        let out = run("wave_distortion", &src, &[("wavelength", Value::Number(40.0))]);
         assert!(out.pixels().any(|p| p.0[3] == 0));
         assert_eq!(out.get_pixel(25, 0).0, [9, 9, 9, 255], "row 0 has no shift");
     }
@@ -2425,15 +1789,9 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("map.png");
         // Full red and mid green: every pixel takes the one 20px to its right.
-        RgbaImage::from_pixel(4, 4, Rgba([255, 128, 0, 255]))
-            .save(&path)
-            .unwrap();
+        RgbaImage::from_pixel(4, 4, Rgba([255, 128, 0, 255])).save(&path).unwrap();
         let src = gradient(64, 8);
-        let out = run(
-            "displacement_map",
-            &src,
-            &[("map_file_path", Value::Text(path.display().to_string()))],
-        );
+        let out = run("displacement_map", &src, &[("map_file_path", Value::Text(path.display().to_string()))]);
         assert_eq!(out.get_pixel(0, 0), src.get_pixel(20, 0));
         assert_eq!(out.get_pixel(63, 0), src.get_pixel(63, 0));
         std::fs::remove_dir_all(&dir).ok();

@@ -18,46 +18,23 @@ fn rt<T: serde::Serialize + serde::de::DeserializeOwned>(v: Value) -> Result<Val
 #[test]
 fn rust_settings_fields_match_the_legacy_classes() {
     let Some(legacy) = legacy_cs::legacy_root(env!("CARGO_MANIFEST_DIR")) else {
-        eprintln!(
-            "legacy_fields: SKIPPED, no legacy/ folder next to the workspace (run scripts/fetch-legacy.sh)"
-        );
+        eprintln!("legacy_fields: SKIPPED, no legacy/ folder next to the workspace (run scripts/fetch-legacy.sh)");
         return;
     };
-    let fixtures =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sharex-uploaders/tests/fixtures");
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sharex-uploaders/tests/fixtures");
     let mut roots = vec![
-        (
-            "ApplicationConfig",
-            "ShareX",
-            serde_json::to_value(ApplicationConfig::default()).unwrap(),
-            0usize,
-            false,
-        ),
-        (
-            "HotkeysConfig",
-            "ShareX",
-            serde_json::to_value(HotkeysConfig::default()).unwrap(),
-            1,
-            false,
-        ),
+        ("ApplicationConfig", "ShareX", serde_json::to_value(ApplicationConfig::default()).unwrap(), 0usize, false),
+        ("HotkeysConfig", "ShareX", serde_json::to_value(HotkeysConfig::default()).unwrap(), 1, false),
     ];
     // The legacy fixtures, loaded and saved by Rust, hold the lists and objects the defaults leave empty.
-    if let Some(v) = legacy_cs::fixture_json(
-        &fixtures.join("ApplicationConfig.json"),
-        &rt::<ApplicationConfig>,
-    ) {
+    if let Some(v) = legacy_cs::fixture_json(&fixtures.join("ApplicationConfig.json"), &rt::<ApplicationConfig>) {
         roots.push(("ApplicationConfig", "ShareX", v, 0, true));
     }
-    if let Some(v) =
-        legacy_cs::fixture_json(&fixtures.join("HotkeysConfig.json"), &rt::<HotkeysConfig>)
-    {
+    if let Some(v) = legacy_cs::fixture_json(&fixtures.join("HotkeysConfig.json"), &rt::<HotkeysConfig>) {
         roots.push(("HotkeysConfig", "ShareX", v, 1, true));
     }
     let kinds: Vec<usize> = roots.iter().map(|r| r.3).collect();
-    let roots: Vec<_> = roots
-        .into_iter()
-        .map(|(c, p, v, _, f)| (c, p, v, f))
-        .collect();
+    let roots: Vec<_> = roots.into_iter().map(|(c, p, v, _, f)| (c, p, v, f)).collect();
     let problems = legacy_cs::check(&legacy, ALLOWLIST, &roots, &|i, v| match kinds[i] {
         0 => rt::<ApplicationConfig>(v),
         _ => rt::<HotkeysConfig>(v),
@@ -106,11 +83,7 @@ fn extractor_reads_serialised_members() {
     });
     let mut report = legacy_cs::Report::default();
     legacy_cs::compare(&mut index, "Sample", "Proj", &json, &mut report);
-    let found: Vec<String> = report
-        .diffs
-        .values()
-        .map(|d| format!("{:?} {}.{}", d.kind, d.class, d.field))
-        .collect();
+    let found: Vec<String> = report.diffs.values().map(|d| format!("{:?} {}.{}", d.kind, d.class, d.field)).collect();
     // Everything modelled matches; only `Extra` (Rust only) differs, and the nested Item was compared.
     assert_eq!(found, vec!["RustOnly Sample.Extra"], "{found:?}");
     assert!(report.classes.contains("Item"));

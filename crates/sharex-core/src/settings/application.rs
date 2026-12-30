@@ -263,10 +263,7 @@ pub struct ClipboardFormat {
 
 impl ClipboardFormat {
     pub fn new(description: impl Into<String>, format: impl Into<String>) -> Self {
-        Self {
-            description: description.into(),
-            format: format.into(),
-        }
+        Self { description: description.into(), format: format.into() }
     }
 }
 
@@ -281,16 +278,8 @@ pub struct QuickTaskInfo {
 }
 
 impl QuickTaskInfo {
-    pub fn new(
-        name: &str,
-        after_capture_tasks: AfterCaptureTasks,
-        after_upload_tasks: AfterUploadTasks,
-    ) -> Self {
-        Self {
-            name: Some(name.to_string()),
-            after_capture_tasks,
-            after_upload_tasks,
-        }
+    pub fn new(name: &str, after_capture_tasks: AfterCaptureTasks, after_upload_tasks: AfterUploadTasks) -> Self {
+        Self { name: Some(name.to_string()), after_capture_tasks, after_upload_tasks }
     }
 
     /// `IsValid`: a preset without after capture tasks is a separator.
@@ -303,32 +292,12 @@ impl QuickTaskInfo {
         use AfterCaptureTasks as C;
         use AfterUploadTasks as U;
         vec![
-            Self::new(
-                "Save, Upload, Copy URL",
-                C::SaveImageToFile | C::UploadImageToHost,
-                U::CopyURLToClipboard,
-            ),
-            Self::new(
-                "Save, Copy image",
-                C::SaveImageToFile | C::CopyImageToClipboard,
-                U::None,
-            ),
-            Self::new(
-                "Save, Copy image file",
-                C::SaveImageToFile | C::CopyFileToClipboard,
-                U::None,
-            ),
-            Self::new(
-                "Annotate, Save, Upload, Copy URL",
-                C::AnnotateImage | C::SaveImageToFile | C::UploadImageToHost,
-                U::CopyURLToClipboard,
-            ),
+            Self::new("Save, Upload, Copy URL", C::SaveImageToFile | C::UploadImageToHost, U::CopyURLToClipboard),
+            Self::new("Save, Copy image", C::SaveImageToFile | C::CopyImageToClipboard, U::None),
+            Self::new("Save, Copy image file", C::SaveImageToFile | C::CopyFileToClipboard, U::None),
+            Self::new("Annotate, Save, Upload, Copy URL", C::AnnotateImage | C::SaveImageToFile | C::UploadImageToHost, U::CopyURLToClipboard),
             Self::default(),
-            Self::new(
-                "Upload, Copy URL",
-                C::UploadImageToHost,
-                U::CopyURLToClipboard,
-            ),
+            Self::new("Upload, Copy URL", C::UploadImageToHost, U::CopyURLToClipboard),
             Self::new("Save", C::SaveImageToFile, U::None),
             Self::new("Copy image", C::CopyImageToClipboard, U::None),
             Self::new("Annotate", C::AnnotateImage, U::None),
@@ -346,10 +315,7 @@ impl QuickTaskInfo {
             .filter(|(f, _)| self.after_capture_tasks.contains(*f))
             .map(|(f, _)| crate::text::after_capture_task_description(*f))
             .collect();
-        if self
-            .after_capture_tasks
-            .contains(AfterCaptureTasks::UploadImageToHost)
-        {
+        if self.after_capture_tasks.contains(AfterCaptureTasks::UploadImageToHost) {
             parts.extend(
                 AfterUploadTasks::ALL
                     .iter()
@@ -429,10 +395,7 @@ impl ApplicationConfig {
     /// the `DisableUpdateCheck` key of `ApplicationConfig.json` is on. The JSON key is kept through the `other` map so
     /// a file with it loads and saves unchanged, and is the switch off Windows (D042).
     pub fn disable_update_check(&self) -> bool {
-        update_check_disabled(
-            self.disable_update_check_key(),
-            crate::sys::disable_update_check_policy,
-        )
+        update_check_disabled(self.disable_update_check_key(), crate::sys::disable_update_check_policy)
     }
 
     /// The `DisableUpdateCheck` key of `ApplicationConfig.json` alone, without the registry policy.

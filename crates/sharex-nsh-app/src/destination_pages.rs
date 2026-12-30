@@ -76,22 +76,11 @@ impl Accounts {
     /// What the list and the drop-downs show for each account (the class's `ToString`).
     pub fn titles(self, config: &UploadersConfig) -> Vec<String> {
         match self {
-            Accounts::Ftp => config
-                .ftp_account_list
-                .iter()
-                .map(|a| a.display_name())
-                .collect(),
+            Accounts::Ftp => config.ftp_account_list.iter().map(|a| a.display_name()).collect(),
             Accounts::SharedFolder => config
                 .localhost_account_list
                 .iter()
-                .map(|a| {
-                    format!(
-                        "{} - {}:{}",
-                        a.name.as_deref().unwrap_or(""),
-                        a.localhost_root.as_deref().unwrap_or(""),
-                        a.port
-                    )
-                })
+                .map(|a| format!("{} - {}:{}", a.name.as_deref().unwrap_or(""), a.localhost_root.as_deref().unwrap_or(""), a.port))
                 .collect(),
         }
     }
@@ -110,9 +99,7 @@ impl Accounts {
                     http_home_path_auto_add_sub_folder_path: true,
                     ..Default::default()
                 };
-                account
-                    .other
-                    .insert("RemoteProtocol".into(), Value::String("file".into()));
+                account.other.insert("RemoteProtocol".into(), Value::String("file".into()));
                 config.localhost_account_list.push(account);
             }
         }
@@ -139,9 +126,7 @@ impl Accounts {
                 dest
             }
         };
-        config
-            .legacy_secrets
-            .duplicate_list_item(self.property(), index, dest_index);
+        config.legacy_secrets.duplicate_list_item(self.property(), index, dest_index);
         self.clamp_selections(config);
     }
 
@@ -150,29 +135,19 @@ impl Accounts {
         if index >= self.len(config) {
             return;
         }
-        config
-            .legacy_secrets
-            .remove_list_item(self.property(), index);
+        config.legacy_secrets.remove_list_item(self.property(), index);
         match self {
             Accounts::Ftp => {
                 config.ftp_account_list.remove(index);
                 let new_len = config.ftp_account_list.len();
-                for sel in [
-                    &mut config.ftp_selected_image,
-                    &mut config.ftp_selected_text,
-                    &mut config.ftp_selected_file,
-                ] {
+                for sel in [&mut config.ftp_selected_image, &mut config.ftp_selected_text, &mut config.ftp_selected_file] {
                     adjust_selected_after_remove(sel, index, new_len);
                 }
             }
             Accounts::SharedFolder => {
                 config.localhost_account_list.remove(index);
                 let new_len = config.localhost_account_list.len();
-                for sel in [
-                    &mut config.localhost_selected_images,
-                    &mut config.localhost_selected_text,
-                    &mut config.localhost_selected_files,
-                ] {
+                for sel in [&mut config.localhost_selected_images, &mut config.localhost_selected_text, &mut config.localhost_selected_files] {
                     adjust_selected_after_remove(sel, index, new_len);
                 }
             }
@@ -186,20 +161,12 @@ impl Accounts {
         let mut changed = false;
         match self {
             Accounts::Ftp => {
-                for sel in [
-                    &mut config.ftp_selected_image,
-                    &mut config.ftp_selected_text,
-                    &mut config.ftp_selected_file,
-                ] {
+                for sel in [&mut config.ftp_selected_image, &mut config.ftp_selected_text, &mut config.ftp_selected_file] {
                     changed |= clamp_selection(sel, len);
                 }
             }
             Accounts::SharedFolder => {
-                for sel in [
-                    &mut config.localhost_selected_images,
-                    &mut config.localhost_selected_text,
-                    &mut config.localhost_selected_files,
-                ] {
+                for sel in [&mut config.localhost_selected_images, &mut config.localhost_selected_text, &mut config.localhost_selected_files] {
                     changed |= clamp_selection(sel, len);
                 }
             }
@@ -237,10 +204,7 @@ fn adjust_selected_after_remove(sel: &mut i32, index: usize, new_len: usize) {
 pub fn clamp_selections(config: &mut UploadersConfig) -> bool {
     let mut changed = Accounts::Ftp.clamp_selections(config);
     changed |= Accounts::SharedFolder.clamp_selections(config);
-    changed |= clamp_selection(
-        &mut config.pushbullet_settings.selected_device,
-        config.pushbullet_settings.device_list.len(),
-    );
+    changed |= clamp_selection(&mut config.pushbullet_settings.selected_device, config.pushbullet_settings.device_list.len());
     changed
 }
 
@@ -249,10 +213,7 @@ pub fn clamp_page_selections(page: &str, config: &mut UploadersConfig) -> bool {
     match page {
         "ftp" => Accounts::Ftp.clamp_selections(config),
         "shared-folder" => Accounts::SharedFolder.clamp_selections(config),
-        "pushbullet" => clamp_selection(
-            &mut config.pushbullet_settings.selected_device,
-            config.pushbullet_settings.device_list.len(),
-        ),
+        "pushbullet" => clamp_selection(&mut config.pushbullet_settings.selected_device, config.pushbullet_settings.device_list.len()),
         _ => false,
     }
 }
@@ -270,19 +231,14 @@ impl Choices {
         self.values
             .iter()
             .map(|(value, description)| {
-                sharex_l10n::tr_name(s::CATALOG, &format!("{}_{value}", self.type_name))
-                    .unwrap_or(description)
-                    .to_string()
+                sharex_l10n::tr_name(s::CATALOG, &format!("{}_{value}", self.type_name)).unwrap_or(description).to_string()
             })
             .collect()
     }
 
     /// The position of `value`; the first one when the settings hold another.
     pub fn index_of(&self, value: &str) -> usize {
-        self.values
-            .iter()
-            .position(|(v, _)| *v == value)
-            .unwrap_or(0)
+        self.values.iter().position(|(v, _)| *v == value).unwrap_or(0)
     }
 }
 
@@ -298,40 +254,21 @@ pub struct Member {
 }
 
 const fn m(name: &'static str, kind: Kind) -> Member {
-    Member {
-        name,
-        kind,
-        encrypted: false,
-        description: None,
-    }
+    Member { name, kind, encrypted: false, description: None }
 }
 
 /// A `[JsonEncrypt]` string.
 const fn enc(name: &'static str) -> Member {
-    Member {
-        name,
-        kind: Kind::Text,
-        encrypted: true,
-        description: None,
-    }
+    Member { name, kind: Kind::Text, encrypted: true, description: None }
 }
 
 const fn tip(member: Member, description: &'static str) -> Member {
-    Member {
-        description: Some(description),
-        ..member
-    }
+    Member { description: Some(description), ..member }
 }
 
-const INT: Kind = Kind::Int {
-    min: i32::MIN as i64,
-    max: i32::MAX as i64,
-};
+const INT: Kind = Kind::Int { min: i32::MIN as i64, max: i32::MAX as i64 };
 
-static ACCOUNT_TYPE: Choices = Choices {
-    type_name: "AccountType",
-    values: &[("Anonymous", "Anonymous"), ("User", "User")],
-};
+static ACCOUNT_TYPE: Choices = Choices { type_name: "AccountType", values: &[("Anonymous", "Anonymous"), ("User", "User")] };
 static IMGUR_THUMBNAIL: Choices = Choices {
     type_name: "ImgurThumbnailType",
     values: &[
@@ -351,33 +288,13 @@ static BOX_ACCESS: Choices = Choices {
         ("Collaborators", "Collaborators - Invited people only"),
     ],
 };
-static YOUTUBE_PRIVACY: Choices = Choices {
-    type_name: "YouTubeVideoPrivacy",
-    values: &[
-        ("Public", "Public"),
-        ("Unlisted", "Unlisted"),
-        ("Private", "Private"),
-    ],
-};
-static PASTEBIN_PRIVACY: Choices = Choices {
-    type_name: "PastebinPrivacy",
-    values: &[
-        ("Public", "Public"),
-        ("Unlisted", "Unlisted"),
-        ("Private", "Private"),
-    ],
-};
+static YOUTUBE_PRIVACY: Choices =
+    Choices { type_name: "YouTubeVideoPrivacy", values: &[("Public", "Public"), ("Unlisted", "Unlisted"), ("Private", "Private")] };
+static PASTEBIN_PRIVACY: Choices =
+    Choices { type_name: "PastebinPrivacy", values: &[("Public", "Public"), ("Unlisted", "Unlisted"), ("Private", "Private")] };
 static PASTEBIN_EXPIRATION: Choices = Choices {
     type_name: "PastebinExpiration",
-    values: &[
-        ("N", "N"),
-        ("M10", "M10"),
-        ("H1", "H1"),
-        ("D1", "D1"),
-        ("W1", "W1"),
-        ("W2", "W2"),
-        ("M1", "M1"),
-    ],
+    values: &[("N", "N"), ("M10", "M10"), ("H1", "H1"), ("D1", "D1"), ("W1", "W1"), ("W2", "W2"), ("M1", "M1")],
 };
 static PRIVATEBIN_EXPIRATION: Choices = Choices {
     type_name: "PrivateBinExpiration",
@@ -394,35 +311,15 @@ static PRIVATEBIN_EXPIRATION: Choices = Choices {
 };
 static PRIVATEBIN_FORMAT: Choices = Choices {
     type_name: "PrivateBinFormat",
-    values: &[
-        ("PlainText", "plaintext"),
-        ("SyntaxHighlighting", "syntaxhighlighting"),
-        ("Markdown", "markdown"),
-    ],
+    values: &[("PlainText", "plaintext"), ("SyntaxHighlighting", "syntaxhighlighting"), ("Markdown", "markdown")],
 };
-static FTP_PROTOCOL: Choices = Choices {
-    type_name: "FTPProtocol",
-    values: &[
-        ("FTP", "FTP"),
-        ("FTPS", "FTPS (FTP over SSL)"),
-        ("SFTP", "SFTP (SSH FTP)"),
-    ],
-};
+static FTP_PROTOCOL: Choices =
+    Choices { type_name: "FTPProtocol", values: &[("FTP", "FTP"), ("FTPS", "FTPS (FTP over SSL)"), ("SFTP", "SFTP (SSH FTP)")] };
 static BROWSER_PROTOCOL: Choices = Choices {
     type_name: "BrowserProtocol",
-    values: &[
-        ("http", "http://"),
-        ("https", "https://"),
-        ("ftp", "ftp://"),
-        ("ftps", "ftps://"),
-        ("file", "file://"),
-        ("sftp", "sftp://"),
-    ],
+    values: &[("http", "http://"), ("https", "https://"), ("ftp", "ftp://"), ("ftps", "ftps://"), ("file", "file://"), ("sftp", "sftp://")],
 };
-static FTPS_ENCRYPTION: Choices = Choices {
-    type_name: "FTPSEncryption",
-    values: &[("Explicit", "Explicit"), ("Implicit", "Implicit")],
-};
+static FTPS_ENCRYPTION: Choices = Choices { type_name: "FTPSEncryption", values: &[("Explicit", "Explicit"), ("Implicit", "Implicit")] };
 pub static S3_STORAGE_CLASS: Choices = Choices {
     type_name: "AmazonS3StorageClass",
     values: &[
@@ -444,38 +341,14 @@ static IMAGE_SHACK: &[Member] = &[
 static FLICKR: &[Member] = &[
     m("DirectLink", Kind::Bool),
     tip(m("Title", Kind::Text), "The title of the photo."),
-    tip(
-        m("Description", Kind::Text),
-        "A description of the photo. May contain some limited HTML.",
-    ),
-    tip(
-        m("Tags", Kind::Text),
-        "A space-seperated list of tags to apply to the photo.",
-    ),
-    tip(
-        m("IsPublic", Kind::Text),
-        "Set to 0 for no, 1 for yes. Specifies who can view the photo.",
-    ),
-    tip(
-        m("IsFriend", Kind::Text),
-        "Set to 0 for no, 1 for yes. Specifies who can view the photo.",
-    ),
-    tip(
-        m("IsFamily", Kind::Text),
-        "Set to 0 for no, 1 for yes. Specifies who can view the photo.",
-    ),
-    tip(
-        m("SafetyLevel", Kind::Text),
-        "Set to 1 for Safe, 2 for Moderate, or 3 for Restricted.",
-    ),
-    tip(
-        m("ContentType", Kind::Text),
-        "Set to 1 for Photo, 2 for Screenshot, or 3 for Other.",
-    ),
-    tip(
-        m("Hidden", Kind::Text),
-        "Set to 1 to keep the photo in global search results, 2 to hide from public searches.",
-    ),
+    tip(m("Description", Kind::Text), "A description of the photo. May contain some limited HTML."),
+    tip(m("Tags", Kind::Text), "A space-seperated list of tags to apply to the photo."),
+    tip(m("IsPublic", Kind::Text), "Set to 0 for no, 1 for yes. Specifies who can view the photo."),
+    tip(m("IsFriend", Kind::Text), "Set to 0 for no, 1 for yes. Specifies who can view the photo."),
+    tip(m("IsFamily", Kind::Text), "Set to 0 for no, 1 for yes. Specifies who can view the photo."),
+    tip(m("SafetyLevel", Kind::Text), "Set to 1 for Safe, 2 for Moderate, or 3 for Restricted."),
+    tip(m("ContentType", Kind::Text), "Set to 1 for Photo, 2 for Screenshot, or 3 for Other."),
+    tip(m("Hidden", Kind::Text), "Set to 1 to keep the photo in global search results, 2 to hide from public searches."),
 ];
 static CHEVERETO: &[Member] = &[m("UploadURL", Kind::Text), enc("APIKey")];
 static PASTEBIN: &[Member] = &[
@@ -499,64 +372,31 @@ static PRIVATEBIN: &[Member] = &[
 ];
 static SHARED_DRIVE: &[Member] = &[m("id", Kind::Text), m("name", Kind::Text)];
 static FTP_ACCOUNT: &[Member] = &[
-    tip(
-        m("Name", Kind::Text),
-        "Shown in the list as: Name - Server:Port",
-    ),
-    tip(
-        m("Protocol", Kind::Choice(&FTP_PROTOCOL)),
-        "Connection protocol",
-    ),
+    tip(m("Name", Kind::Text), "Shown in the list as: Name - Server:Port"),
+    tip(m("Protocol", Kind::Choice(&FTP_PROTOCOL)), "Connection protocol"),
     tip(m("Host", Kind::Text), "Host, e.g. google.com"),
     tip(m("Port", INT), "Port number"),
     m("Username", Kind::Text),
     enc("Password"),
-    tip(
-        m("IsActive", Kind::Bool),
-        "Set true for active or false for passive",
-    ),
-    tip(
-        m("SubFolderPath", Kind::Text),
-        "FTP sub folder path, example: Screenshots.\nYou can use name parsing: %y = year, %mo = month.",
-    ),
-    tip(
-        m("BrowserProtocol", Kind::Choice(&BROWSER_PROTOCOL)),
-        "Choose an appropriate protocol to be accessed by the browser",
-    ),
+    tip(m("IsActive", Kind::Bool), "Set true for active or false for passive"),
+    tip(m("SubFolderPath", Kind::Text), "FTP sub folder path, example: Screenshots.\nYou can use name parsing: %y = year, %mo = month."),
+    tip(m("BrowserProtocol", Kind::Choice(&BROWSER_PROTOCOL)), "Choose an appropriate protocol to be accessed by the browser"),
     tip(
         m("HttpHomePath", Kind::Text),
         "URL = HttpHomePath + SubFolderPath + FileName\nIf HttpHomePath is empty then URL = Host + SubFolderPath + FileName\n%host = Host",
     ),
-    tip(
-        m("HttpHomePathAutoAddSubFolderPath", Kind::Bool),
-        "Automatically add sub folder path to end of http home path",
-    ),
-    tip(
-        m("HttpHomePathNoExtension", Kind::Bool),
-        "Don't add file extension to URL",
-    ),
-    tip(
-        m("FTPSEncryption", Kind::Choice(&FTPS_ENCRYPTION)),
-        "Type of SSL to use. Explicit is TLS, Implicit is SSL.",
-    ),
-    tip(
-        m("FTPSCertificateLocation", Kind::Text),
-        "Certificate file location. Optional setting.",
-    ),
+    tip(m("HttpHomePathAutoAddSubFolderPath", Kind::Bool), "Automatically add sub folder path to end of http home path"),
+    tip(m("HttpHomePathNoExtension", Kind::Bool), "Don't add file extension to URL"),
+    tip(m("FTPSEncryption", Kind::Choice(&FTPS_ENCRYPTION)), "Type of SSL to use. Explicit is TLS, Implicit is SSL."),
+    tip(m("FTPSCertificateLocation", Kind::Text), "Certificate file location. Optional setting."),
     tip(m("Keypath", Kind::Text), "Key location"),
     tip(enc("Passphrase"), "OpenSSH key passphrase"),
 ];
 /// The FTP account member the URL preview follows.
 pub const PREVIEW_AFTER: &str = "HttpHomePathNoExtension";
 static LOCALHOST_ACCOUNT: &[Member] = &[
-    tip(
-        m("Name", Kind::Text),
-        "Shown in the list as: Name - LocalhostRoot:Port",
-    ),
-    tip(
-        m("LocalhostRoot", Kind::Text),
-        "Root folder, e.g. C:\\Inetpub\\wwwroot",
-    ),
+    tip(m("Name", Kind::Text), "Shown in the list as: Name - LocalhostRoot:Port"),
+    tip(m("LocalhostRoot", Kind::Text), "Root folder, e.g. C:\\Inetpub\\wwwroot"),
     tip(m("Port", INT), "Port Number"),
     m("UserName", Kind::Text),
     enc("Password"),
@@ -568,14 +408,8 @@ static LOCALHOST_ACCOUNT: &[Member] = &[
         m("HttpHomePath", Kind::Text),
         "HTTP Home Path, %host = Host e.g. google.com without http:// because you choose that in Remote Protocol.\nURL = HttpHomePath + SubFolderPath + FileName\nURL = Host + SubFolderPath + FileName (if HttpHomePath is empty)",
     ),
-    tip(
-        m("HttpHomePathAutoAddSubFolderPath", Kind::Bool),
-        "Automatically add sub folder path to end of http home path",
-    ),
-    tip(
-        m("HttpHomePathNoExtension", Kind::Bool),
-        "Don't add file extension to URL",
-    ),
+    tip(m("HttpHomePathAutoAddSubFolderPath", Kind::Bool), "Automatically add sub folder path to end of http home path"),
+    tip(m("HttpHomePathNoExtension", Kind::Bool), "Don't add file extension to URL"),
     tip(
         m("RemoteProtocol", Kind::Choice(&BROWSER_PROTOCOL)),
         "Choose an appropriate protocol to be accessed by the browser. Use 'file' for Shared Folders. RemoteProtocol will always be 'file' if HTTP Home Path is empty. ",
@@ -596,17 +430,8 @@ static PLIK: &[Member] = &[
     m("HasComment", Kind::Bool),
     m("Comment", Kind::Text),
 ];
-static KUTT: &[Member] = &[
-    m("Host", Kind::Text),
-    enc("APIKey"),
-    enc("Password"),
-    m("Reuse", Kind::Bool),
-    m("Domain", Kind::Text),
-];
-static IMG_FISH: &[Member] = &[
-    enc("APIKey"),
-    m("FileIDLength", Kind::Int { min: 8, max: 32 }),
-];
+static KUTT: &[Member] = &[m("Host", Kind::Text), enc("APIKey"), enc("Password"), m("Reuse", Kind::Bool), m("Domain", Kind::Text)];
+static IMG_FISH: &[Member] = &[enc("APIKey"), m("FileIDLength", Kind::Int { min: 8, max: 32 })];
 static AMAZON_S3: &[Member] = &[
     m("AccessKeyID", Kind::Text),
     enc("SecretAccessKey"),
@@ -698,18 +523,9 @@ pub static CONFIG: &[Member] = &[
     enc("LocalhostrPassword"),
     m("LocalhostrDirectURL", Kind::Bool),
     m("LocalhostAccountList", Kind::List(Accounts::SharedFolder)),
-    m(
-        "LocalhostSelectedImages",
-        Kind::Selection(Accounts::SharedFolder),
-    ),
-    m(
-        "LocalhostSelectedText",
-        Kind::Selection(Accounts::SharedFolder),
-    ),
-    m(
-        "LocalhostSelectedFiles",
-        Kind::Selection(Accounts::SharedFolder),
-    ),
+    m("LocalhostSelectedImages", Kind::Selection(Accounts::SharedFolder)),
+    m("LocalhostSelectedText", Kind::Selection(Accounts::SharedFolder)),
+    m("LocalhostSelectedFiles", Kind::Selection(Accounts::SharedFolder)),
     m("EmailSmtpServer", Kind::Text),
     m("EmailSmtpPort", INT),
     m("EmailFrom", Kind::Text),
@@ -893,11 +709,7 @@ pub static CATEGORIES: &[CategoryDef] = &[
             page!("box", "Box", "Box"),
             page!("mega", "MEGA", "Mega"),
             page!("amazon-s3", "Amazon S3", "AmazonS3"),
-            page!(
-                "google-cloud-storage",
-                "Google Cloud Storage",
-                "GoogleCloudStorage"
-            ),
+            page!("google-cloud-storage", "Google Cloud Storage", "GoogleCloudStorage"),
             page!("azure-storage", "Azure Storage", "AzureStorage"),
             page!("backblaze-b2", "Backblaze B2", "B2"),
             page!("owncloud", "ownCloud / Nextcloud", "OwnCloud"),
@@ -941,9 +753,7 @@ pub static CATEGORIES: &[CategoryDef] = &[
 /// The page `id` and its category.
 #[cfg(test)]
 pub fn page(id: &str) -> Option<(&'static CategoryDef, &'static PageDef)> {
-    CATEGORIES
-        .iter()
-        .find_map(|c| c.pages.iter().find(|p| p.id == id).map(|p| (c, p)))
+    CATEGORIES.iter().find_map(|c| c.pages.iter().find(|p| p.id == id).map(|p| (c, p)))
 }
 
 /// Maps a `DestinationInstance::uploader` identifier to its C# page prefixes and ordered [`Member`] schema.
@@ -1008,11 +818,7 @@ pub fn uploader_form_schema(uploader: &str) -> (&'static [&'static str], Vec<&'s
     let Some(id) = page_id else {
         return (&[], Vec::new());
     };
-    let Some(def) = CATEGORIES
-        .iter()
-        .flat_map(|c| c.pages.iter())
-        .find(|p| p.id == id)
-    else {
+    let Some(def) = CATEGORIES.iter().flat_map(|c| c.pages.iter()).find(|p| p.id == id) else {
         return (&[], Vec::new());
     };
     (def.prefixes, page_members(def).collect())
@@ -1045,10 +851,7 @@ pub enum Section {
 /// `IsAuthenticationMember`.
 pub fn is_authentication(member: &Member) -> bool {
     let name = member.name.to_ascii_lowercase();
-    name.contains("oauth")
-        || name == "auth_token"
-        || name == "userkey"
-        || matches!(member.kind, Kind::UserInfo)
+    name.contains("oauth") || name == "auth_token" || name == "userkey" || matches!(member.kind, Kind::UserInfo)
 }
 
 /// `IsSecret`: the box is masked.
@@ -1082,9 +885,7 @@ fn page_skips(page: &str, name: &str) -> bool {
 pub fn page_members(def: &PageDef) -> impl Iterator<Item = &'static Member> {
     let prefixes = def.prefixes;
     CONFIG.iter().filter(move |member| {
-        prefixes
-            .iter()
-            .any(|p| member.name.len() >= p.len() && member.name[..p.len()].eq_ignore_ascii_case(p))
+        prefixes.iter().any(|p| member.name.len() >= p.len() && member.name[..p.len()].eq_ignore_ascii_case(p))
             && !matches!(member.kind, Kind::Hidden)
     })
 }
@@ -1118,10 +919,7 @@ pub fn sections(def: &PageDef) -> Vec<Section> {
         }
         let label = top_level_label(member.name, def.prefixes);
         match member.kind {
-            Kind::List(accounts) => cards.push(Section::List {
-                title: label,
-                accounts,
-            }),
+            Kind::List(accounts) => cards.push(Section::List { title: label, accounts }),
             Kind::Object(members) => {
                 let editors: Vec<Editor> = members
                     .iter()
@@ -1133,26 +931,15 @@ pub fn sections(def: &PageDef) -> Vec<Section> {
                     })
                     .collect();
                 if !editors.is_empty() {
-                    let title = if label == "Settings" || label == "Uploader" {
-                        settings.clone()
-                    } else {
-                        label
-                    };
+                    let title = if label == "Settings" || label == "Uploader" { settings.clone() } else { label };
                     cards.push(Section::Card { title, editors });
                 }
             }
-            _ => simple.push(Editor {
-                label,
-                path: vec![Step::Key(member.name)],
-                member,
-            }),
+            _ => simple.push(Editor { label, path: vec![Step::Key(member.name)], member }),
         }
     }
     if !simple.is_empty() {
-        cards.push(Section::Card {
-            title: settings,
-            editors: simple,
-        });
+        cards.push(Section::Card { title: settings, editors: simple });
     }
     cards
 }
@@ -1165,19 +952,15 @@ pub fn account_editors(accounts: Accounts, index: usize) -> Vec<Editor> {
         .filter(|child| !is_authentication(child))
         .map(|child| Editor {
             label: format_label(child.name),
-            path: vec![
-                Step::Key(accounts.property()),
-                Step::Index(index),
-                Step::Key(child.name),
-            ],
+            path: vec![Step::Key(accounts.property()), Step::Index(index), Step::Key(child.name)],
             member: child,
         })
         .collect()
 }
 
+pub(crate) use fields::{get, get_bool, get_number, get_text};
 #[cfg(test)]
 use fields::at_value as at;
-pub(crate) use fields::{get, get_bool, get_number, get_text};
 
 fn json_pointer(path: &[Step]) -> String {
     let mut out = String::new();
@@ -1198,12 +981,7 @@ pub fn set(config: &mut UploadersConfig, path: &[Step], value: Value) -> Result<
     set_with(config, path, value, sharex_uploaders::sys::HAS_DPAPI)
 }
 
-fn set_with(
-    config: &mut UploadersConfig,
-    path: &[Step],
-    value: Value,
-    has_dpapi: bool,
-) -> Result<(), String> {
+fn set_with(config: &mut UploadersConfig, path: &[Step], value: Value, has_dpapi: bool) -> Result<(), String> {
     let pointer = json_pointer(path);
     let entered_protected = match &value {
         Value::String(s) if legacy::is_protected(s) => {
@@ -1223,16 +1001,9 @@ fn set_with(
 }
 
 /// Writes a number box's value, whole for an `int`.
-pub fn set_number(
-    config: &mut UploadersConfig,
-    editor_kind: Kind,
-    path: &[Step],
-    number: f64,
-) -> Result<(), String> {
+pub fn set_number(config: &mut UploadersConfig, editor_kind: Kind, path: &[Step], number: f64) -> Result<(), String> {
     let value = match editor_kind {
-        Kind::Float => serde_json::Number::from_f64(number)
-            .map(Value::Number)
-            .ok_or("not a finite number")?,
+        Kind::Float => serde_json::Number::from_f64(number).map(Value::Number).ok_or("not a finite number")?,
         Kind::Int { min, max } => Value::from((number.round() as i64).clamp(min, max)),
         _ => return Err("not a number setting".into()),
     };
@@ -1245,16 +1016,8 @@ pub fn apply_s3_endpoint(config: &mut UploadersConfig, index: usize) -> Result<(
     let endpoint = sharex_uploaders::s3::S3_ENDPOINTS
         .get(index)
         .ok_or_else(|| format!("unknown Amazon S3 endpoint index {index}"))?;
-    set(
-        config,
-        &[Step::Key("AmazonS3Settings"), Step::Key("Endpoint")],
-        Value::String(endpoint.endpoint.into()),
-    )?;
-    set(
-        config,
-        &[Step::Key("AmazonS3Settings"), Step::Key("Region")],
-        Value::String(endpoint.region.into()),
-    )
+    set(config, &[Step::Key("AmazonS3Settings"), Step::Key("Endpoint")], Value::String(endpoint.endpoint.into()))?;
+    set(config, &[Step::Key("AmazonS3Settings"), Step::Key("Region")], Value::String(endpoint.region.into()))
 }
 
 /// Whether an FTP account has enough settings to open the remote storage browser
@@ -1264,19 +1027,12 @@ pub fn is_valid_ftp_remote_storage_account(account: &sharex_uploaders::ftp::FtpA
 }
 
 /// Whether the Remote storage browser button on `page_id` should be enabled (`DestinationSettingsPageBuilder.cs`).
-pub fn remote_storage_browser_enabled(
-    config: &UploadersConfig,
-    page_id: &str,
-    has_callback: bool,
-) -> bool {
+pub fn remote_storage_browser_enabled(config: &UploadersConfig, page_id: &str, has_callback: bool) -> bool {
     if !has_callback {
         return false;
     }
     match page_id {
-        "ftp" => config
-            .ftp_account_list
-            .iter()
-            .any(is_valid_ftp_remote_storage_account),
+        "ftp" => config.ftp_account_list.iter().any(is_valid_ftp_remote_storage_account),
         "amazon-s3" => sharex_uploaders::s3::is_valid_s3_remote_storage(&config.amazon_s3_settings),
         _ => false,
     }
@@ -1284,19 +1040,10 @@ pub fn remote_storage_browser_enabled(
 
 /// What a selection drop-down shows selected (`BetweenOrDefault`): the stored index, the first item when it is out of
 /// range, none without items. The stored value is left as it is until the user picks.
-pub fn selected_index(
-    config: &UploadersConfig,
-    accounts: Accounts,
-    path: &[Step],
-) -> Option<usize> {
+pub fn selected_index(config: &UploadersConfig, accounts: Accounts, path: &[Step]) -> Option<usize> {
     let len = accounts.len(config);
     let stored = fields::get_i64(config, path).unwrap_or(0);
-    (len > 0).then(|| {
-        usize::try_from(stored)
-            .ok()
-            .filter(|i| *i < len)
-            .unwrap_or(0)
-    })
+    (len > 0).then(|| usize::try_from(stored).ok().filter(|i| *i < len).unwrap_or(0))
 }
 
 #[cfg(test)]

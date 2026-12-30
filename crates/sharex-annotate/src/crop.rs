@@ -34,13 +34,7 @@ impl CropHandle {
     ];
 
     pub fn is_corner(self) -> bool {
-        matches!(
-            self,
-            CropHandle::TopLeft
-                | CropHandle::TopRight
-                | CropHandle::BottomRight
-                | CropHandle::BottomLeft
-        )
+        matches!(self, CropHandle::TopLeft | CropHandle::TopRight | CropHandle::BottomRight | CropHandle::BottomLeft)
     }
 
     /// Where the handle sits on `r`.
@@ -61,21 +55,17 @@ impl CropHandle {
 }
 
 fn clamp_safe(v: f32, min: f32, max: f32) -> f32 {
-    if max < min { min } else { v.clamp(min, max) }
+    if max < min {
+        min
+    } else {
+        v.clamp(min, max)
+    }
 }
 
 /// The crop rectangle after dragging `handle` from `start` to `current`, starting from `original`, in an image of
 /// `width` x `height` (`CropAnnotation.ResizeBounds`).
-pub fn resize_bounds(
-    handle: CropHandle,
-    start: Point,
-    current: Point,
-    original: Rect,
-    width: f32,
-    height: f32,
-) -> Rect {
-    let (mut left, mut top, mut right, mut bottom) =
-        (original.left, original.top, original.right, original.bottom);
+pub fn resize_bounds(handle: CropHandle, start: Point, current: Point, original: Rect, width: f32, height: f32) -> Rect {
+    let (mut left, mut top, mut right, mut bottom) = (original.left, original.top, original.right, original.bottom);
     let cx = clamp_safe(current.x, 0.0, width);
     let cy = clamp_safe(current.y, 0.0, height);
     match handle {
@@ -101,16 +91,8 @@ pub fn resize_bounds(
         CropHandle::Left => left = clamp_safe(cx, 0.0, right - MIN_CROP_SIZE),
         CropHandle::Move => {
             let (w, h) = (original.width(), original.height());
-            let new_left = clamp_safe(
-                original.left + current.x - start.x,
-                0.0,
-                (width - w).max(0.0),
-            );
-            let new_top = clamp_safe(
-                original.top + current.y - start.y,
-                0.0,
-                (height - h).max(0.0),
-            );
+            let new_left = clamp_safe(original.left + current.x - start.x, 0.0, (width - w).max(0.0));
+            let new_top = clamp_safe(original.top + current.y - start.y, 0.0, (height - h).max(0.0));
             return Rect::new(new_left, new_top, new_left + w, new_top + h);
         }
     }
@@ -118,115 +100,38 @@ pub fn resize_bounds(
     top = clamp_safe(top, 0.0, height - MIN_CROP_SIZE);
     right = clamp_safe(right, left + MIN_CROP_SIZE, width);
     bottom = clamp_safe(bottom, top + MIN_CROP_SIZE, height);
-    Rect::new(
-        left,
-        top,
-        left + (right - left).max(MIN_CROP_SIZE),
-        top + (bottom - top).max(MIN_CROP_SIZE),
-    )
+    Rect::new(left, top, left + (right - left).max(MIN_CROP_SIZE), top + (bottom - top).max(MIN_CROP_SIZE))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const R: Rect = Rect {
-        left: 100.0,
-        top: 100.0,
-        right: 300.0,
-        bottom: 200.0,
-    };
+    const R: Rect = Rect { left: 100.0, top: 100.0, right: 300.0, bottom: 200.0 };
 
     #[test]
     fn corners_and_edges_move_their_sides() {
         let s = Point::new(0.0, 0.0);
-        assert_eq!(
-            resize_bounds(
-                CropHandle::TopLeft,
-                s,
-                Point::new(50.0, 60.0),
-                R,
-                800.0,
-                600.0
-            ),
-            Rect::new(50.0, 60.0, 300.0, 200.0)
-        );
-        assert_eq!(
-            resize_bounds(
-                CropHandle::Right,
-                s,
-                Point::new(350.0, 999.0),
-                R,
-                800.0,
-                600.0
-            ),
-            Rect::new(100.0, 100.0, 350.0, 200.0)
-        );
-        assert_eq!(
-            resize_bounds(
-                CropHandle::Bottom,
-                s,
-                Point::new(0.0, 250.0),
-                R,
-                800.0,
-                600.0
-            ),
-            Rect::new(100.0, 100.0, 300.0, 250.0)
-        );
+        assert_eq!(resize_bounds(CropHandle::TopLeft, s, Point::new(50.0, 60.0), R, 800.0, 600.0), Rect::new(50.0, 60.0, 300.0, 200.0));
+        assert_eq!(resize_bounds(CropHandle::Right, s, Point::new(350.0, 999.0), R, 800.0, 600.0), Rect::new(100.0, 100.0, 350.0, 200.0));
+        assert_eq!(resize_bounds(CropHandle::Bottom, s, Point::new(0.0, 250.0), R, 800.0, 600.0), Rect::new(100.0, 100.0, 300.0, 250.0));
     }
 
     #[test]
     fn sides_stay_in_the_image_and_keep_the_minimum_size() {
         let s = Point::new(0.0, 0.0);
         // Past the opposite side: stops 16px short of it.
-        assert_eq!(
-            resize_bounds(CropHandle::Left, s, Point::new(400.0, 0.0), R, 800.0, 600.0),
-            Rect::new(284.0, 100.0, 300.0, 200.0)
-        );
+        assert_eq!(resize_bounds(CropHandle::Left, s, Point::new(400.0, 0.0), R, 800.0, 600.0), Rect::new(284.0, 100.0, 300.0, 200.0));
         // Outside the image: clamped to it.
-        assert_eq!(
-            resize_bounds(
-                CropHandle::BottomRight,
-                s,
-                Point::new(900.0, 700.0),
-                R,
-                800.0,
-                600.0
-            ),
-            Rect::new(100.0, 100.0, 800.0, 600.0)
-        );
-        assert_eq!(
-            resize_bounds(
-                CropHandle::TopLeft,
-                s,
-                Point::new(-50.0, -50.0),
-                R,
-                800.0,
-                600.0
-            ),
-            Rect::new(0.0, 0.0, 300.0, 200.0)
-        );
+        assert_eq!(resize_bounds(CropHandle::BottomRight, s, Point::new(900.0, 700.0), R, 800.0, 600.0), Rect::new(100.0, 100.0, 800.0, 600.0));
+        assert_eq!(resize_bounds(CropHandle::TopLeft, s, Point::new(-50.0, -50.0), R, 800.0, 600.0), Rect::new(0.0, 0.0, 300.0, 200.0));
     }
 
     #[test]
     fn move_keeps_the_size_inside_the_image() {
-        let r = resize_bounds(
-            CropHandle::Move,
-            Point::new(150.0, 150.0),
-            Point::new(1000.0, 120.0),
-            R,
-            800.0,
-            600.0,
-        );
+        let r = resize_bounds(CropHandle::Move, Point::new(150.0, 150.0), Point::new(1000.0, 120.0), R, 800.0, 600.0);
         assert_eq!(r, Rect::new(600.0, 70.0, 800.0, 170.0));
-        let r = resize_bounds(
-            CropHandle::Move,
-            Point::new(150.0, 150.0),
-            Point::new(0.0, -500.0),
-            R,
-            800.0,
-            600.0,
-        );
+        let r = resize_bounds(CropHandle::Move, Point::new(150.0, 150.0), Point::new(0.0, -500.0), R, 800.0, 600.0);
         assert_eq!(r, Rect::new(0.0, 0.0, 200.0, 100.0));
     }
 

@@ -4,12 +4,12 @@
 mod macos;
 #[cfg(unix)]
 mod unix;
-#[cfg(all(unix, not(target_os = "macos")))]
-mod wayland_clipboard;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
 mod windows_clipboard;
+#[cfg(all(unix, not(target_os = "macos")))]
+mod wayland_clipboard;
 // Compiled everywhere for its tests; only Linux (and the other non-macOS Unixes) uses it.
 #[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
 mod xdg;
@@ -49,11 +49,7 @@ pub fn documents_dir() -> Option<PathBuf> {
 
 /// `WindowsClipboard.SetImage`: puts `dib` (`CF_DIB`), `png` and `html` (`HTML Format`) on the Windows clipboard.
 #[cfg(windows)]
-pub fn set_clipboard_image_windows(
-    dib: &[u8],
-    png: &[u8],
-    html: Option<&str>,
-) -> std::io::Result<()> {
+pub fn set_clipboard_image_windows(dib: &[u8], png: &[u8], html: Option<&str>) -> std::io::Result<()> {
     windows_clipboard::set_image(dib, png, html)
 }
 
@@ -119,10 +115,7 @@ pub fn create_owner_only_file(path: &Path) -> std::io::Result<std::fs::File> {
     return unix::create_owner_only_file(path);
     #[cfg(not(unix))]
     {
-        std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(path)
+        std::fs::OpenOptions::new().write(true).create_new(true).open(path)
     }
 }
 
@@ -132,10 +125,7 @@ pub fn open_append_owner_only(path: &Path) -> std::io::Result<std::fs::File> {
     return unix::open_append_owner_only(path);
     #[cfg(not(unix))]
     {
-        std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path)
+        std::fs::OpenOptions::new().create(true).append(true).open(path)
     }
 }
 
@@ -305,11 +295,7 @@ pub use windows::{play_wav, play_wav_file};
 /// `Process.Start` with `UseShellExecute = false` and `CreateNoWindow = hidden`, then `WaitForExit`: runs `program`
 /// with the `arguments` command line and waits for it to end. Windows gets the arguments as they are; elsewhere
 /// they are split as .NET splits them ([`crate::external_program::split_arguments`]).
-pub fn run_program(
-    program: &std::path::Path,
-    arguments: &str,
-    hidden: bool,
-) -> std::io::Result<()> {
+pub fn run_program(program: &std::path::Path, arguments: &str, hidden: bool) -> std::io::Result<()> {
     #[cfg(windows)]
     {
         windows::run_program(program, arguments, hidden)
@@ -317,10 +303,7 @@ pub fn run_program(
     #[cfg(not(windows))]
     {
         let _ = hidden;
-        std::process::Command::new(program)
-            .args(crate::external_program::split_arguments(arguments))
-            .status()
-            .map(|_| ())
+        std::process::Command::new(program).args(crate::external_program::split_arguments(arguments)).status().map(|_| ())
     }
 }
 
@@ -557,15 +540,9 @@ mod tests {
     fn the_machine_boolean_wins_unless_it_cannot_be_read() {
         use RegistryValue::*;
         let s = |v: &str| Some(String(v.to_string()));
-        assert!(machine_then_user_boolean(
-            || Some(Dword(1)),
-            || panic!("the user key was read")
-        ));
+        assert!(machine_then_user_boolean(|| Some(Dword(1)), || panic!("the user key was read")));
         // "False" on the machine is a value: an admin's off is not overridden by the user.
-        assert!(!machine_then_user_boolean(
-            || s("False"),
-            || panic!("the user key was read")
-        ));
+        assert!(!machine_then_user_boolean(|| s("False"), || panic!("the user key was read")));
         assert!(machine_then_user_boolean(|| None, || s("true")));
         // A machine value `Convert.ToBoolean` throws on is skipped, as the C# `catch` does.
         assert!(machine_then_user_boolean(|| s("yes"), || Some(Dword(1))));

@@ -15,29 +15,18 @@ use std::ptr::{null, null_mut};
 use std::sync::{Arc, OnceLock, mpsc};
 use std::time::Duration;
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_ACCESS_DENIED, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, GetLastError, HANDLE,
-    INVALID_HANDLE_VALUE, LocalFree,
+    CloseHandle, ERROR_ACCESS_DENIED, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, GetLastError, HANDLE, INVALID_HANDLE_VALUE, LocalFree,
 };
-use windows_sys::Win32::Security::Authorization::{
-    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
-};
-use windows_sys::Win32::Security::{
-    GetTokenInformation, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser,
-};
-use windows_sys::Win32::Storage::FileSystem::{
-    CreateFileW, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_GENERIC_READ, FILE_GENERIC_WRITE,
-    OPEN_EXISTING, PIPE_ACCESS_DUPLEX, SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT,
-};
+use windows_sys::Win32::Security::Authorization::{ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1};
+use windows_sys::Win32::Security::{GetTokenInformation, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser};
+use windows_sys::Win32::Storage::FileSystem::{CreateFileW, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_GENERIC_READ, FILE_GENERIC_WRITE, OPEN_EXISTING, PIPE_ACCESS_DUPLEX, SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT};
 use windows_sys::Win32::System::IO::CancelIoEx;
 use windows_sys::Win32::System::Pipes::{
-    ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeServerProcessId, PIPE_READMODE_BYTE,
-    PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
+    ConnectNamedPipe, CreateNamedPipeW, GetNamedPipeServerProcessId, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES,
+    PIPE_WAIT,
 };
 use windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId;
-use windows_sys::Win32::System::Threading::{
-    GetCurrentProcess, GetCurrentProcessId, OpenProcess, OpenProcessToken,
-    PROCESS_QUERY_LIMITED_INFORMATION,
-};
+use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetCurrentProcessId, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION};
 
 /// There is no directory: the pipe namespace is global.
 pub fn default_dir() -> io::Result<PathBuf> {
@@ -61,10 +50,7 @@ fn session_id() -> u32 {
 }
 
 fn pipe_name(loc: &Location) -> Vec<u16> {
-    format!("\\\\.\\pipe\\ShareX-{}-{}", session_id(), loc.key)
-        .encode_utf16()
-        .chain([0])
-        .collect()
+    format!("\\\\.\\pipe\\ShareX-{}-{}", session_id(), loc.key).encode_utf16().chain([0]).collect()
 }
 
 /// The user SID, as text, of the process with this handle (`S-1-5-21-...`).
@@ -78,13 +64,7 @@ fn process_sid(process: HANDLE) -> io::Result<String> {
         let mut needed = 0u32;
         GetTokenInformation(token, TokenUser, null_mut(), 0, &mut needed);
         let mut buffer = vec![0u8; needed as usize];
-        let ok = GetTokenInformation(
-            token,
-            TokenUser,
-            buffer.as_mut_ptr().cast(),
-            needed,
-            &mut needed,
-        );
+        let ok = GetTokenInformation(token, TokenUser, buffer.as_mut_ptr().cast(), needed, &mut needed);
         let error = io::Error::last_os_error();
         CloseHandle(token);
         if ok == 0 {
@@ -115,33 +95,15 @@ fn user_sid() -> io::Result<String> {
 
 /// Creates one instance of the pipe, reachable by the current user only.
 fn create_instance(name: &[u16], first: bool) -> io::Result<File> {
-    let sddl: Vec<u16> = format!("D:P(A;;GA;;;{})", user_sid()?)
-        .encode_utf16()
-        .chain([0])
-        .collect();
+    let sddl: Vec<u16> = format!("D:P(A;;GA;;;{})", user_sid()?).encode_utf16().chain([0]).collect();
     // SAFETY: the descriptor is allocated by the call, used only for the creation and freed after it.
     unsafe {
         let mut descriptor: *mut c_void = null_mut();
-        if ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            sddl.as_ptr(),
-            SDDL_REVISION_1,
-            &mut descriptor,
-            null_mut(),
-        ) == 0
-        {
+        if ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), SDDL_REVISION_1, &mut descriptor, null_mut()) == 0 {
             return Err(io::Error::last_os_error());
         }
-        let attributes = SECURITY_ATTRIBUTES {
-            nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
-            lpSecurityDescriptor: descriptor,
-            bInheritHandle: 0,
-        };
-        let open_mode = PIPE_ACCESS_DUPLEX
-            | if first {
-                FILE_FLAG_FIRST_PIPE_INSTANCE
-            } else {
-                0
-            };
+        let attributes = SECURITY_ATTRIBUTES { nLength: size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: descriptor, bInheritHandle: 0 };
+        let open_mode = PIPE_ACCESS_DUPLEX | if first { FILE_FLAG_FIRST_PIPE_INSTANCE } else { 0 };
         let handle = CreateNamedPipeW(
             name.as_ptr(),
             open_mode,
@@ -173,10 +135,7 @@ impl Listener {
     pub fn bind(loc: &Location) -> io::Result<Option<Listener>> {
         let name = pipe_name(loc);
         match create_instance(&name, true) {
-            Ok(next) => Ok(Some(Listener {
-                name,
-                next: Some(next),
-            })),
+            Ok(next) => Ok(Some(Listener { name, next: Some(next) })),
             Err(e) if e.raw_os_error() == Some(ERROR_ACCESS_DENIED as i32) => Ok(None),
             Err(e) => Err(e),
         }
@@ -197,9 +156,7 @@ impl Listener {
         }
         let client = self.next.take().expect("connected");
         // A failure here is not the client's: it is handed over, and the next `accept` tries again.
-        self.next = create_instance(&self.name, false)
-            .map_err(|e| log::warn!("single instance: cannot create the next pipe instance: {e}"))
-            .ok();
+        self.next = create_instance(&self.name, false).map_err(|e| log::warn!("single instance: cannot create the next pipe instance: {e}")).ok();
         Ok(Stream::new(client))
     }
 }
@@ -223,14 +180,9 @@ pub fn connect(loc: &Location) -> io::Result<Stream> {
             return Err(match e.raw_os_error() {
                 // Every instance is serving someone: not ready, so callers try again shortly (`WouldBlock`, as Unix
                 // reports a socket that is not ready). `ConnectionRefused` made `send` say ShareX was not running.
-                Some(code) if code == ERROR_PIPE_BUSY as i32 => {
-                    io::Error::from(io::ErrorKind::WouldBlock)
-                }
+                Some(code) if code == ERROR_PIPE_BUSY as i32 => io::Error::from(io::ErrorKind::WouldBlock),
                 // The pipe exists and is not ours to open: not our instance.
-                Some(code) if code == ERROR_ACCESS_DENIED as i32 => io::Error::new(
-                    io::ErrorKind::PermissionDenied,
-                    "access to the pipe is denied",
-                ),
+                Some(code) if code == ERROR_ACCESS_DENIED as i32 => io::Error::new(io::ErrorKind::PermissionDenied, "access to the pipe is denied"),
                 _ => e,
             });
         }
@@ -247,17 +199,11 @@ fn verify_server(pipe: &File) -> io::Result<()> {
     // SAFETY: the handle is the open pipe; the process handle is closed before returning.
     let server = unsafe {
         if GetNamedPipeServerProcessId(pipe.as_raw_handle() as HANDLE, &mut pid) == 0 {
-            return Err(denied(format!(
-                "cannot tell who serves the pipe: {}",
-                io::Error::last_os_error()
-            )));
+            return Err(denied(format!("cannot tell who serves the pipe: {}", io::Error::last_os_error())));
         }
         let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if process.is_null() {
-            return Err(denied(format!(
-                "cannot open the process {pid} that serves the pipe: {}",
-                io::Error::last_os_error()
-            )));
+            return Err(denied(format!("cannot open the process {pid} that serves the pipe: {}", io::Error::last_os_error())));
         }
         let sid = process_sid(process);
         CloseHandle(process);
@@ -265,12 +211,8 @@ fn verify_server(pipe: &File) -> io::Result<()> {
     };
     match server {
         Ok(sid) if user_sid().is_ok_and(|ours| ours == sid) => Ok(()),
-        Ok(sid) => Err(denied(format!(
-            "the pipe is served by another user ({sid})"
-        ))),
-        Err(e) => Err(denied(format!(
-            "cannot tell which user serves the pipe: {e}"
-        ))),
+        Ok(sid) => Err(denied(format!("the pipe is served by another user ({sid})"))),
+        Err(e) => Err(denied(format!("cannot tell which user serves the pipe: {e}"))),
     }
 }
 
@@ -282,10 +224,7 @@ pub struct Stream {
 
 impl Stream {
     fn new(file: File) -> Stream {
-        Stream {
-            file: Arc::new(file),
-            watchdog: None,
-        }
+        Stream { file: Arc::new(file), watchdog: None }
     }
 
     /// A pipe read cannot time out by itself: the first call starts a watchdog that, once the time is up (the deadline of
@@ -299,19 +238,17 @@ impl Stream {
         self.watchdog = Some(stop);
         // The watchdog holds the file too, so the handle it cancels on cannot be closed and reused meanwhile.
         let file = self.file.clone();
-        std::thread::Builder::new()
-            .name("single-instance-watchdog".into())
-            .spawn(move || {
-                let mut wait = timeout;
-                // Dropping the stream drops the sender, which ends the wait at once.
-                while let Err(mpsc::RecvTimeoutError::Timeout) = stopped.recv_timeout(wait) {
-                    // SAFETY: the handle is open as long as `file` is.
-                    unsafe {
-                        CancelIoEx(file.as_raw_handle() as HANDLE, null());
-                    }
-                    wait = Duration::from_millis(50);
+        std::thread::Builder::new().name("single-instance-watchdog".into()).spawn(move || {
+            let mut wait = timeout;
+            // Dropping the stream drops the sender, which ends the wait at once.
+            while let Err(mpsc::RecvTimeoutError::Timeout) = stopped.recv_timeout(wait) {
+                // SAFETY: the handle is open as long as `file` is.
+                unsafe {
+                    CancelIoEx(file.as_raw_handle() as HANDLE, null());
                 }
-            })?;
+                wait = Duration::from_millis(50);
+            }
+        })?;
         Ok(())
     }
 
@@ -357,42 +294,15 @@ impl Write for Stream {
 pub fn start_process(exe: &std::path::Path, args: &[String], as_admin: bool) -> io::Result<()> {
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-    let wide = |s: &str| {
-        s.encode_utf16()
-            .chain(std::iter::once(0))
-            .collect::<Vec<u16>>()
-    };
+    let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
     // `ProcessStartInfo.Arguments`: each argument quoted when it holds a space.
-    let params = args
-        .iter()
-        .map(|a| {
-            if a.contains(' ') {
-                format!("\"{a}\"")
-            } else {
-                a.clone()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(" ");
+    let params = args.iter().map(|a| if a.contains(' ') { format!("\"{a}\"") } else { a.clone() }).collect::<Vec<_>>().join(" ");
     let verb = wide(if as_admin { "runas" } else { "open" });
     let file = wide(&exe.to_string_lossy());
     let params = wide(&params);
-    let result = unsafe {
-        ShellExecuteW(
-            null_mut(),
-            verb.as_ptr(),
-            file.as_ptr(),
-            params.as_ptr(),
-            null(),
-            SW_SHOWNORMAL,
-        )
-    };
+    let result = unsafe { ShellExecuteW(null_mut(), verb.as_ptr(), file.as_ptr(), params.as_ptr(), null(), SW_SHOWNORMAL) };
     // Anything above 32 is success.
-    if result as isize > 32 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
-    }
+    if result as isize > 32 { Ok(()) } else { Err(io::Error::last_os_error()) }
 }
 
 /// Waits up to `timeout` for process `pid` to exit (`-restart-after`).
@@ -417,17 +327,11 @@ pub const APP_MUTEX_NAME: &str = "2CBB5DBA-BB1B-4701-B592-0B00E412F9BC";
 /// find a running Rust ShareX. Single instance itself is the named pipe; this mutex only tells others that ShareX runs.
 pub fn hold_app_mutex() {
     use windows_sys::Win32::System::Threading::CreateMutexW;
-    let name = APP_MUTEX_NAME
-        .encode_utf16()
-        .chain(std::iter::once(0))
-        .collect::<Vec<u16>>();
+    let name = APP_MUTEX_NAME.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
     // Never closed: the system closes it when the process exits.
     let handle = unsafe { CreateMutexW(null(), 0, name.as_ptr()) };
     if handle.is_null() {
-        log::warn!(
-            "cannot create the app mutex: {}",
-            io::Error::last_os_error()
-        );
+        log::warn!("cannot create the app mutex: {}", io::Error::last_os_error());
     }
 }
 
@@ -439,15 +343,9 @@ mod tests {
     #[test]
     fn the_app_mutex_exists_while_the_app_runs() {
         hold_app_mutex();
-        let name = APP_MUTEX_NAME
-            .encode_utf16()
-            .chain(std::iter::once(0))
-            .collect::<Vec<u16>>();
+        let name = APP_MUTEX_NAME.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
         let handle = unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, 0, name.as_ptr()) };
-        assert!(
-            !handle.is_null(),
-            "the installer's CheckForMutexes would not find it"
-        );
+        assert!(!handle.is_null(), "the installer's CheckForMutexes would not find it");
         unsafe { CloseHandle(handle) };
     }
 }

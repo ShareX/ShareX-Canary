@@ -10,8 +10,7 @@ use std::path::Path;
 
 /// `HelpersOptions.RotateImageByExifOrientationData` (on by default): whether loaded images are turned as their EXIF
 /// orientation says.
-static ROTATE_BY_EXIF_ORIENTATION: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(true);
+static ROTATE_BY_EXIF_ORIENTATION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 /// Sets `HelpersOptions.RotateImageByExifOrientationData` from the application settings.
 pub fn set_rotate_by_exif_orientation(rotate: bool) {
@@ -26,30 +25,18 @@ pub fn rotate_by_exif_orientation() -> bool {
 /// `SkiaImageHelpers.LoadImage`: any supported image as straight RGBA, turned as its EXIF orientation says when
 /// [`rotate_by_exif_orientation`] is on.
 pub fn load_image(path: &Path) -> Result<RgbaImage> {
-    let reader = image::ImageReader::open(path)
-        .with_context(|| format!("opening {}", path.display()))?
-        .with_guessed_format()?;
-    decode_oriented(reader, rotate_by_exif_orientation())
-        .with_context(|| format!("decoding {}", path.display()))
+    let reader = image::ImageReader::open(path).with_context(|| format!("opening {}", path.display()))?.with_guessed_format()?;
+    decode_oriented(reader, rotate_by_exif_orientation()).with_context(|| format!("decoding {}", path.display()))
 }
 
 /// Decodes `reader` within the image crate's default limits (as `ImageReader::decode` does), turned as its EXIF
 /// orientation says when `rotate` is on and converted to sRGB when the file carries an embedded ICC profile.
-pub fn decode_oriented<R: std::io::BufRead + std::io::Seek>(
-    reader: image::ImageReader<R>,
-    rotate: bool,
-) -> image::ImageResult<RgbaImage> {
+pub fn decode_oriented<R: std::io::BufRead + std::io::Seek>(reader: image::ImageReader<R>, rotate: bool) -> image::ImageResult<RgbaImage> {
     use image::ImageDecoder;
     let mut decoder = reader.into_decoder()?;
     // `from_decoder` skips the allocation limit `decode` checks, so a tiny file claiming a huge size is refused here.
     image::Limits::default().reserve(decoder.total_bytes())?;
-    let orientation = if rotate {
-        decoder
-            .orientation()
-            .unwrap_or(image::metadata::Orientation::NoTransforms)
-    } else {
-        image::metadata::Orientation::NoTransforms
-    };
+    let orientation = if rotate { decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms) } else { image::metadata::Orientation::NoTransforms };
     let icc_profile = decoder.icc_profile().ok().flatten();
     let mut image = image::DynamicImage::from_decoder(decoder)?;
     image.apply_orientation(orientation);
@@ -156,14 +143,8 @@ pub fn save_image_fast(image: &RgbaImage, path: &Path) -> Result<()> {
     use image::ImageEncoder;
     use std::io::Write;
 
-    let parent = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let file_name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("image.png");
+    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+    let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("image.png");
     let pid = std::process::id();
     let seq = TEMP_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let tmp_path = parent.join(format!(".{file_name}.sharex-tmp-{pid}-{seq}"));
@@ -186,9 +167,7 @@ pub fn save_image_fast(image: &RgbaImage, path: &Path) -> Result<()> {
             image.height(),
             image::ExtendedColorType::Rgba8,
         )?;
-        writer
-            .flush()
-            .with_context(|| format!("flushing {}", tmp_path.display()))?;
+        writer.flush().with_context(|| format!("flushing {}", tmp_path.display()))?;
         drop(writer);
         std::fs::rename(&tmp_path, path)
             .with_context(|| format!("renaming {} to {}", tmp_path.display(), path.display()))?;
@@ -241,27 +220,14 @@ pub fn encode(image: &RgbaImage, format: ImageFormat, jpeg_quality: u8) -> Resul
     match format {
         ImageFormat::Jpeg => {
             let rgb = flatten_onto(image, [255, 255, 255]);
-            image::codecs::jpeg::JpegEncoder::new_with_quality(
-                &mut out,
-                jpeg_quality.clamp(1, 100),
-            )
-            .encode_image(&rgb)?;
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, jpeg_quality.clamp(1, 100)).encode_image(&rgb)?;
         }
         ImageFormat::Bmp => flatten_onto(image, [255, 255, 255]).write_to(&mut out, format)?,
         ImageFormat::Png => {
             use image::ImageEncoder;
             // ShareX's default PNG compression level 1 is a fast compression.
-            image::codecs::png::PngEncoder::new_with_quality(
-                &mut out,
-                image::codecs::png::CompressionType::Fast,
-                image::codecs::png::FilterType::Adaptive,
-            )
-            .write_image(
-                image.as_raw(),
-                image.width(),
-                image.height(),
-                image::ExtendedColorType::Rgba8,
-            )?;
+            image::codecs::png::PngEncoder::new_with_quality(&mut out, image::codecs::png::CompressionType::Fast, image::codecs::png::FilterType::Adaptive)
+                .write_image(image.as_raw(), image.width(), image.height(), image::ExtendedColorType::Rgba8)?;
         }
         _ => image.write_to(&mut out, format)?,
     }
@@ -270,19 +236,11 @@ pub fn encode(image: &RgbaImage, format: ImageFormat, jpeg_quality: u8) -> Resul
 
 /// `TaskHelpers.PrepareImage`: encodes in `format`, switching to JPEG when the result is larger than
 /// `auto_jpeg_size_kb` (`ImageAutoUseJPEG`, sizes in kB of 1000 bytes).
-pub fn prepare_image(
-    image: &RgbaImage,
-    format: ImageFormat,
-    jpeg_quality: u8,
-    auto_jpeg_size_kb: Option<u64>,
-) -> Result<Encoded> {
+pub fn prepare_image(image: &RgbaImage, format: ImageFormat, jpeg_quality: u8, auto_jpeg_size_kb: Option<u64>) -> Result<Encoded> {
     let bytes = encode(image, format, jpeg_quality)?;
     if let Some(limit) = auto_jpeg_size_kb {
         if format != ImageFormat::Jpeg && bytes.len() as u64 > limit * 1000 {
-            return Ok(Encoded {
-                bytes: encode(image, ImageFormat::Jpeg, jpeg_quality)?,
-                format: ImageFormat::Jpeg,
-            });
+            return Ok(Encoded { bytes: encode(image, ImageFormat::Jpeg, jpeg_quality)?, format: ImageFormat::Jpeg });
         }
     }
     Ok(Encoded { bytes, format })
@@ -294,11 +252,7 @@ pub fn flatten_onto(image: &RgbaImage, background: [u8; 3]) -> image::RgbImage {
     for (dst, src) in out.pixels_mut().zip(image.pixels()) {
         let a = src[3] as u32;
         let mix = |c: u8, b: u8| ((c as u32 * a + b as u32 * (255 - a) + 127) / 255) as u8;
-        *dst = image::Rgb([
-            mix(src[0], background[0]),
-            mix(src[1], background[1]),
-            mix(src[2], background[2]),
-        ]);
+        *dst = image::Rgb([mix(src[0], background[0]), mix(src[1], background[1]), mix(src[2], background[2])]);
     }
     out
 }
@@ -374,18 +328,13 @@ mod tests {
     #[test]
     fn flattens_transparency_onto_white() {
         let img = RgbaImage::from_pixel(1, 1, image::Rgba([0, 0, 0, 0]));
-        assert_eq!(
-            flatten_onto(&img, [255, 255, 255]).get_pixel(0, 0).0,
-            [255, 255, 255]
-        );
+        assert_eq!(flatten_onto(&img, [255, 255, 255]).get_pixel(0, 0).0, [255, 255, 255]);
     }
 
     /// A 4 x 2 JPEG whose EXIF orientation is 6 (turn 90 degrees clockwise to show).
     fn jpeg_with_orientation_6() -> Vec<u8> {
         let mut jpeg = Vec::new();
-        image::RgbImage::from_pixel(4, 2, image::Rgb([200, 0, 0]))
-            .write_to(&mut std::io::Cursor::new(&mut jpeg), ImageFormat::Jpeg)
-            .unwrap();
+        image::RgbImage::from_pixel(4, 2, image::Rgb([200, 0, 0])).write_to(&mut std::io::Cursor::new(&mut jpeg), ImageFormat::Jpeg).unwrap();
         // "Exif\0\0", a little-endian TIFF header and one IFD entry: Orientation (0x0112), SHORT, 1, 6.
         let mut exif = b"Exif\0\0II*\0\x08\0\0\0\x01\0".to_vec();
         exif.extend_from_slice(&[0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0]);
@@ -399,15 +348,7 @@ mod tests {
     #[test]
     fn exif_orientation_turns_the_image_only_when_the_setting_is_on() {
         let jpeg = jpeg_with_orientation_6();
-        let read = |rotate| {
-            decode_oriented(
-                image::ImageReader::new(std::io::Cursor::new(&jpeg))
-                    .with_guessed_format()
-                    .unwrap(),
-                rotate,
-            )
-            .unwrap()
-        };
+        let read = |rotate| decode_oriented(image::ImageReader::new(std::io::Cursor::new(&jpeg)).with_guessed_format().unwrap(), rotate).unwrap();
         assert_eq!(read(true).dimensions(), (2, 4));
         assert_eq!(read(false).dimensions(), (4, 2));
     }
@@ -415,12 +356,7 @@ mod tests {
     fn expected_srgb_pixel(src_profile: &moxcms::ColorProfile, rgba: [u8; 4]) -> [u8; 4] {
         let dst_profile = moxcms::ColorProfile::new_srgb();
         let transform = src_profile
-            .create_transform_8bit(
-                moxcms::Layout::Rgba,
-                &dst_profile,
-                moxcms::Layout::Rgba,
-                moxcms::TransformOptions::default(),
-            )
+            .create_transform_8bit(moxcms::Layout::Rgba, &dst_profile, moxcms::Layout::Rgba, moxcms::TransformOptions::default())
             .unwrap();
         let mut out = [0u8; 4];
         transform.transform(&rgba, &mut out).unwrap();
@@ -428,9 +364,7 @@ mod tests {
     }
 
     fn decode_bytes(bytes: &[u8]) -> RgbaImage {
-        let reader = image::ImageReader::new(std::io::Cursor::new(bytes))
-            .with_guessed_format()
-            .unwrap();
+        let reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().unwrap();
         decode_oriented(reader, true).unwrap()
     }
 
@@ -442,23 +376,13 @@ mod tests {
         // A saturated Display P3 pixel whose sRGB value differs visibly from its raw P3 bytes, with partial alpha.
         let p3_pixel = [200u8, 100, 50, 180];
         let expected = expected_srgb_pixel(&p3, p3_pixel);
-        assert_ne!(
-            expected, p3_pixel,
-            "Display P3 pixel should shift when converted to sRGB"
-        );
+        assert_ne!(expected, p3_pixel, "Display P3 pixel should shift when converted to sRGB");
 
         let img = RgbaImage::from_pixel(4, 4, image::Rgba(p3_pixel));
         let mut png = Vec::new();
         let mut encoder = image::codecs::png::PngEncoder::new(&mut png);
         encoder.set_icc_profile(icc).unwrap();
-        encoder
-            .write_image(
-                img.as_raw(),
-                img.width(),
-                img.height(),
-                image::ExtendedColorType::Rgba8,
-            )
-            .unwrap();
+        encoder.write_image(img.as_raw(), img.width(), img.height(), image::ExtendedColorType::Rgba8).unwrap();
 
         let decoded = decode_bytes(&png);
         assert_eq!(decoded.get_pixel(1, 1).0, expected);
@@ -477,44 +401,23 @@ mod tests {
         let expected = expected_srgb_pixel(&p3, p3_pixel);
         assert!((expected[0] as i16 - p3_pixel[0] as i16).abs() >= 8);
 
-        let rgb = image::RgbImage::from_pixel(
-            16,
-            16,
-            image::Rgb([p3_pixel[0], p3_pixel[1], p3_pixel[2]]),
-        );
+        let rgb = image::RgbImage::from_pixel(16, 16, image::Rgb([p3_pixel[0], p3_pixel[1], p3_pixel[2]]));
         let mut jpeg = Vec::new();
         let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 100);
         encoder.set_icc_profile(icc).unwrap();
-        encoder
-            .write_image(
-                rgb.as_raw(),
-                rgb.width(),
-                rgb.height(),
-                image::ExtendedColorType::Rgb8,
-            )
-            .unwrap();
+        encoder.write_image(rgb.as_raw(), rgb.width(), rgb.height(), image::ExtendedColorType::Rgb8).unwrap();
 
         let decoded = decode_bytes(&jpeg);
         let px = decoded.get_pixel(8, 8).0;
         for c in 0..3 {
-            assert!(
-                (px[c] as i16 - expected[c] as i16).abs() <= 4,
-                "channel {c}: got {}, expected {}",
-                px[c],
-                expected[c]
-            );
+            assert!((px[c] as i16 - expected[c] as i16).abs() <= 4, "channel {c}: got {}, expected {}", px[c], expected[c]);
         }
         assert_eq!(px[3], 255);
 
         let reencoded = encode(&decoded, ImageFormat::Jpeg, 95).unwrap();
         let px2 = decode_bytes(&reencoded).get_pixel(8, 8).0;
         for c in 0..3 {
-            assert!(
-                (px2[c] as i16 - expected[c] as i16).abs() <= 6,
-                "re-encoded channel {c}: got {}, expected {}",
-                px2[c],
-                expected[c]
-            );
+            assert!((px2[c] as i16 - expected[c] as i16).abs() <= 6, "re-encoded channel {c}: got {}, expected {}", px2[c], expected[c]);
         }
     }
 
@@ -530,14 +433,7 @@ mod tests {
         let mut webp = Vec::new();
         let mut encoder = image::codecs::webp::WebPEncoder::new_lossless(&mut webp);
         encoder.set_icc_profile(icc).unwrap();
-        encoder
-            .write_image(
-                img.as_raw(),
-                img.width(),
-                img.height(),
-                image::ExtendedColorType::Rgba8,
-            )
-            .unwrap();
+        encoder.write_image(img.as_raw(), img.width(), img.height(), image::ExtendedColorType::Rgba8).unwrap();
 
         let decoded = decode_bytes(&webp);
         assert_eq!(decoded.get_pixel(2, 2).0, expected);
@@ -563,14 +459,7 @@ mod tests {
         let mut png = Vec::new();
         let mut encoder = image::codecs::png::PngEncoder::new(&mut png);
         encoder.set_icc_profile(icc).unwrap();
-        encoder
-            .write_image(
-                img.as_raw(),
-                img.width(),
-                img.height(),
-                image::ExtendedColorType::Rgba8,
-            )
-            .unwrap();
+        encoder.write_image(img.as_raw(), img.width(), img.height(), image::ExtendedColorType::Rgba8).unwrap();
         std::fs::write(&path, &png).unwrap();
 
         let loaded = load_image(&path).unwrap();
@@ -586,24 +475,12 @@ mod tests {
         let mut png = Vec::new();
         let mut encoder = image::codecs::png::PngEncoder::new(&mut png);
         encoder.set_icc_profile(icc).unwrap();
-        encoder
-            .write_image(
-                img.as_raw(),
-                img.width(),
-                img.height(),
-                image::ExtendedColorType::Rgba8,
-            )
-            .unwrap();
+        encoder.write_image(img.as_raw(), img.width(), img.height(), image::ExtendedColorType::Rgba8).unwrap();
 
         let decoded = decode_bytes(&png);
         let px = decoded.get_pixel(0, 0).0;
         for c in 0..3 {
-            assert!(
-                (px[c] as i16 - pixel[c] as i16).abs() <= 1,
-                "channel {c}: got {}, expected {}",
-                px[c],
-                pixel[c]
-            );
+            assert!((px[c] as i16 - pixel[c] as i16).abs() <= 1, "channel {c}: got {}, expected {}", px[c], pixel[c]);
         }
         assert_eq!(px[3], pixel[3]);
     }
@@ -618,17 +495,11 @@ mod tests {
         let mut png = Vec::new();
         let mut encoder = image::codecs::png::PngEncoder::new(&mut png);
         encoder.set_icc_profile(icc).unwrap();
-        encoder
-            .write_image(&gray_alpha, 1, 1, image::ExtendedColorType::La8)
-            .unwrap();
+        encoder.write_image(&gray_alpha, 1, 1, image::ExtendedColorType::La8).unwrap();
 
         let decoded = decode_bytes(&png);
         let px = decoded.get_pixel(0, 0).0;
-        assert!(
-            px[0] > 175 && px[0] < 195,
-            "linear 0.5 gray should lift to ~187 in sRGB, got {}",
-            px[0]
-        );
+        assert!(px[0] > 175 && px[0] < 195, "linear 0.5 gray should lift to ~187 in sRGB, got {}", px[0]);
         assert_eq!(px[0], px[1]);
         assert_eq!(px[1], px[2]);
         assert_eq!(px[3], 200);
@@ -641,17 +512,8 @@ mod tests {
         let img = RgbaImage::from_pixel(2, 2, image::Rgba(pixel));
         let mut png = Vec::new();
         let mut encoder = image::codecs::png::PngEncoder::new(&mut png);
-        encoder
-            .set_icc_profile(b"not-a-valid-icc-profile".to_vec())
-            .unwrap();
-        encoder
-            .write_image(
-                img.as_raw(),
-                img.width(),
-                img.height(),
-                image::ExtendedColorType::Rgba8,
-            )
-            .unwrap();
+        encoder.set_icc_profile(b"not-a-valid-icc-profile".to_vec()).unwrap();
+        encoder.write_image(img.as_raw(), img.width(), img.height(), image::ExtendedColorType::Rgba8).unwrap();
 
         let decoded = decode_bytes(&png);
         assert_eq!(decoded.get_pixel(0, 0).0, pixel);

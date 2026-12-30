@@ -40,9 +40,7 @@ fn ordinary_warning_reaches_debug_log_window_subscriber_and_configured_file() {
         portable: false,
         sandbox: false,
     };
-    let expected_log_file = paths
-        .log_file()
-        .expect("non-sandbox paths must have a log file");
+    let expected_log_file = paths.log_file().expect("non-sandbox paths must have a log file");
     sharex_nsh_app::configure_debug_log_file(&paths);
 
     let console_lines = Arc::new(Mutex::new(Vec::new()));
@@ -69,17 +67,9 @@ fn ordinary_warning_reaches_debug_log_window_subscriber_and_configured_file() {
     // A file in place of a directory makes opening the log fail even as root.
     let blocked = dir.join("blocked");
     std::fs::write(&blocked, b"").unwrap();
-    let bad_paths = sharex_core::paths::AppPaths {
-        personal_folder: blocked,
-        ..paths
-    };
+    let bad_paths = sharex_core::paths::AppPaths { personal_folder: blocked, ..paths };
     sharex_nsh_app::configure_debug_log_file(&bad_paths);
-    assert!(
-        received
-            .lock()
-            .unwrap()
-            .contains("cannot write the log file")
-    );
+    assert!(received.lock().unwrap().contains("cannot write the log file"));
 
     sharex_core::debug_log::get().unsubscribe(sub_id);
 

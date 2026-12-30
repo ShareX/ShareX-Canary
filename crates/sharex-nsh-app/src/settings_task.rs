@@ -8,24 +8,25 @@
 #[allow(unused_imports)]
 use crate::file_dialog_compat::{OpenDialog, SaveDialog, pick_paths, pick_save_path};
 use nsh_base::{button, input};
-use nsh_core::{file_dialog::FileFilter, geometry::px, prelude::*};
+use nsh_core::{
+    file_dialog::FileFilter,
+    geometry::px,
+    prelude::*,
+};
 use serde_json::Value;
 use sharex_core::{
     destinations_menu::{DestinationSectionKind, destinations_menu_model},
     enums::{AfterCaptureTasks, AfterUploadTasks, HotkeyType},
     settings::{TaskRouteOverride, TaskSettings},
-    text::{
-        after_capture_task_description, after_upload_task_description, enum_description,
-        hotkey_type_description,
-    },
+    text::{after_capture_task_description, after_upload_task_description, enum_description, hotkey_type_description},
 };
 use sharex_icons::app as i;
 use sharex_l10n::{Key, main as m, tr};
-use sharex_nsh_ui::{
-    ActionVariant, Rgba8Ext, ShareXTheme, action_button, card, choice_chip, nav_item,
-    section_heading, setting_toggle_row,
+use sharex_nsh_ui::{ActionVariant, Rgba8Ext, ShareXTheme, action_button, card, choice_chip, nav_item, section_heading, setting_toggle_row};
+use sharex_uploaders::{
+    instances::FileTypeRef,
+    routes::FileTypeRouteTable,
 };
-use sharex_uploaders::{instances::FileTypeRef, routes::FileTypeRouteTable};
 
 use crate::{
     settings_task_lists::Lists,
@@ -61,10 +62,7 @@ impl Ctx {
         let defaults = load_app_config().default_task_settings;
         let raw = match target {
             Target::Default => defaults.clone(),
-            Target::Hotkey(i) => store
-                .hotkeys
-                .with(|v| v.get(i).map(|h| h.task_settings.clone()))
-                .unwrap_or_default(),
+            Target::Hotkey(i) => store.hotkeys.with(|v| v.get(i).map(|h| h.task_settings.clone())).unwrap_or_default(),
         };
         Self {
             store,
@@ -74,9 +72,7 @@ impl Ctx {
             auto_increment: signal(load_app_config().name_parser_auto_increment_number),
             toolbar_customize_open: signal(false),
             toolbar_customize_is_region: signal(false),
-            toolbar_customize_layout: signal(
-                sharex_nsh_editor::toolbar_items::ToolbarLayout::editor(&[]),
-            ),
+            toolbar_customize_layout: signal(sharex_nsh_editor::toolbar_items::ToolbarLayout::editor(&[])),
         }
     }
 
@@ -84,20 +80,13 @@ impl Ctx {
     pub(crate) fn get(&self, path: &str) -> Value {
         match self.target {
             Target::Default => self.raw.with(|t| t.get_path(path)),
-            Target::Hotkey(_) => self
-                .raw
-                .with(|t| self.defaults.with(|d| t.resolved_path(d, path))),
+            Target::Hotkey(_) => self.raw.with(|t| self.defaults.with(|d| t.resolved_path(d, path))),
         }
     }
 
     /// Whether the target edits a section itself (`UseDefault*` false); always for the default task.
     pub(crate) fn overrides(&self, use_default_flag: &str) -> bool {
-        self.target == Target::Default
-            || !self
-                .raw
-                .with(|t| t.get_path(use_default_flag))
-                .as_bool()
-                .unwrap_or(true)
+        self.target == Target::Default || !self.raw.with(|t| t.get_path(use_default_flag)).as_bool().unwrap_or(true)
     }
 
     /// Changes one value of the target and saves that one path only.
@@ -142,12 +131,7 @@ impl Ctx {
     }
 
     /// The "Override ... settings" check: on, the section is the hotkey's own, starting from the default values.
-    pub(crate) fn set_override(
-        &self,
-        use_default_flag: &'static str,
-        section: &'static str,
-        on: bool,
-    ) {
+    pub(crate) fn set_override(&self, use_default_flag: &'static str, section: &'static str, on: bool) {
         let defaults = self.defaults.get_untracked();
         let change = move |t: &mut TaskSettings, defaults: &TaskSettings| {
             t.set_path(use_default_flag, Value::Bool(!on));
@@ -204,12 +188,7 @@ pub(crate) enum Kind {
     Bare,
     Combo(Choices),
     /// Part `index` of `parts` in a `"a, b, c"` string (a size is 2 parts, a region 4).
-    Part {
-        index: usize,
-        parts: usize,
-        min: f64,
-        max: f64,
-    },
+    Part { index: usize, parts: usize, min: f64, max: f64 },
     /// A `List<string>` typed as comma separated entries.
     List,
     /// A text box over a "..." button that picks a file or a folder into it.
@@ -221,9 +200,7 @@ pub(crate) enum Kind {
     /// A hint with the setting's value inside: `prefix` (the label) + value + `suffix`.
     Sample(&'static str),
     /// The name pattern at `path` parsed with a sample image (the live "Preview:" line).
-    NamePreview {
-        window: bool,
-    },
+    NamePreview { window: bool },
     /// `NameParserAutoIncrementNumber`: an application setting, edited here as in the GPUI page.
     AutoIncrement,
     /// A time zone list: the zones, one chosen.
@@ -285,14 +262,7 @@ pub(crate) struct Row {
 
 impl Row {
     const fn new(label: Option<Key>, path: &'static str, kind: Kind) -> Self {
-        Self {
-            label,
-            path,
-            kind,
-            show: Show::Always,
-            gate: Gate::Always,
-            codes: None,
-        }
+        Self { label, path, kind, show: Show::Always, gate: Gate::Always, codes: None }
     }
     pub(crate) const fn show(mut self, show: Show) -> Self {
         self.show = show;
@@ -330,24 +300,8 @@ pub(crate) const fn bare(path: &'static str) -> Row {
 pub(crate) const fn combo(label: Key, path: &'static str, choices: Choices) -> Row {
     Row::new(Some(label), path, Kind::Combo(choices))
 }
-pub(crate) const fn part(
-    label: Key,
-    path: &'static str,
-    index: usize,
-    parts: usize,
-    min: f64,
-    max: f64,
-) -> Row {
-    Row::new(
-        Some(label),
-        path,
-        Kind::Part {
-            index,
-            parts,
-            min,
-            max,
-        },
-    )
+pub(crate) const fn part(label: Key, path: &'static str, index: usize, parts: usize, min: f64, max: f64) -> Row {
+    Row::new(Some(label), path, Kind::Part { index, parts, min, max })
 }
 pub(crate) const fn list_row(label: Key, path: &'static str) -> Row {
     Row::new(Some(label), path, Kind::List)
@@ -458,42 +412,18 @@ pub(crate) const NOTIFICATIONS: &[Card] = &[
         title: m::TaskSettingsWindow_Sounds,
         show: Show::Always,
         rows: &[
-            check(
-                m::TaskSettingsWindow_PlaySoundAfterCaptureIsMade,
-                "GeneralSettings.PlaySoundAfterCapture",
-            ),
-            check(
-                m::TaskSettingsWindow_PlaySoundAfterTaskIsCompleted,
-                "GeneralSettings.PlaySoundAfterUpload",
-            ),
-            check(
-                m::TaskSettingsWindow_PlaySoundAfterActionIsCompleted,
-                "GeneralSettings.PlaySoundAfterAction",
-            ),
+            check(m::TaskSettingsWindow_PlaySoundAfterCaptureIsMade, "GeneralSettings.PlaySoundAfterCapture"),
+            check(m::TaskSettingsWindow_PlaySoundAfterTaskIsCompleted, "GeneralSettings.PlaySoundAfterUpload"),
+            check(m::TaskSettingsWindow_PlaySoundAfterActionIsCompleted, "GeneralSettings.PlaySoundAfterAction"),
         ],
     },
     Card {
         title: m::TaskSettingsWindow_ToastNotification,
         show: Show::Always,
         rows: &[
-            check(
-                m::TaskSettingsWindow_ShowToastNotificationAfterTaskIsCompleted,
-                TOAST_ON,
-            ),
-            float(
-                m::TaskSettingsWindow_DurationSeconds,
-                "GeneralSettings.ToastWindowDuration",
-                0.0,
-                60.0,
-            )
-            .gate(TOAST_ON),
-            float(
-                m::TaskSettingsWindow_FadeDurationSeconds,
-                "GeneralSettings.ToastWindowFadeDuration",
-                0.0,
-                10.0,
-            )
-            .gate(TOAST_ON),
+            check(m::TaskSettingsWindow_ShowToastNotificationAfterTaskIsCompleted, TOAST_ON),
+            float(m::TaskSettingsWindow_DurationSeconds, "GeneralSettings.ToastWindowDuration", 0.0, 60.0).gate(TOAST_ON),
+            float(m::TaskSettingsWindow_FadeDurationSeconds, "GeneralSettings.ToastWindowFadeDuration", 0.0, 10.0).gate(TOAST_ON),
             combo(
                 m::TaskSettingsWindow_Placement,
                 "GeneralSettings.ToastWindowPlacement",
@@ -513,88 +443,30 @@ pub(crate) const NOTIFICATIONS: &[Card] = &[
                 ),
             )
             .gate(TOAST_ON),
-            Row::new(
-                Some(m::TaskSettingsWindow_Monitor),
-                "GeneralSettings.ToastWindowMonitor",
-                Kind::ToastMonitor,
-            )
-            .gate(TOAST_ON),
+            Row::new(Some(m::TaskSettingsWindow_Monitor), "GeneralSettings.ToastWindowMonitor", Kind::ToastMonitor).gate(TOAST_ON),
             part(m::TaskSettingsWindow_Width, TOAST_SIZE, 0, 2, 100.0, 2000.0).gate(TOAST_ON),
             part(m::TaskSettingsWindow_Height, TOAST_SIZE, 1, 2, 50.0, 2000.0).gate(TOAST_ON),
-            combo(
-                m::TaskSettingsWindow_LeftClickAction,
-                "GeneralSettings.ToastWindowLeftClickAction",
-                TOAST_ACTIONS,
-            )
-            .gate(TOAST_ON),
-            combo(
-                m::TaskSettingsWindow_RightClickAction,
-                "GeneralSettings.ToastWindowRightClickAction",
-                TOAST_ACTIONS,
-            )
-            .gate(TOAST_ON),
-            combo(
-                m::TaskSettingsWindow_MiddleClickAction,
-                "GeneralSettings.ToastWindowMiddleClickAction",
-                TOAST_ACTIONS,
-            )
-            .gate(TOAST_ON),
-            int(
-                m::TaskSettingsWindow_NotificationButtonSize,
-                "GeneralSettings.ToastWindowButtonSize",
-                16.0,
-                128.0,
-            )
-            .gate(TOAST_ON),
-            editor(
-                Some(m::TaskSettingsWindow_NotificationButtonsLabel),
-                TOAST_BUTTONS,
-                Lists::NotificationButtons,
-            )
-            .gate(TOAST_ON),
-            check(
-                m::TaskSettingsWindow_AutomaticallyHideOnScreenCapture,
-                "GeneralSettings.ToastWindowAutoHide",
-            )
-            .gate(TOAST_ON),
-            check(
-                m::TaskSettingsWindow_DisableToastNotificationsOnFullscreen,
-                "GeneralSettings.DisableNotificationsOnFullscreen",
-            )
-            .gate(TOAST_ON),
+            combo(m::TaskSettingsWindow_LeftClickAction, "GeneralSettings.ToastWindowLeftClickAction", TOAST_ACTIONS).gate(TOAST_ON),
+            combo(m::TaskSettingsWindow_RightClickAction, "GeneralSettings.ToastWindowRightClickAction", TOAST_ACTIONS).gate(TOAST_ON),
+            combo(m::TaskSettingsWindow_MiddleClickAction, "GeneralSettings.ToastWindowMiddleClickAction", TOAST_ACTIONS).gate(TOAST_ON),
+            int(m::TaskSettingsWindow_NotificationButtonSize, "GeneralSettings.ToastWindowButtonSize", 16.0, 128.0).gate(TOAST_ON),
+            editor(Some(m::TaskSettingsWindow_NotificationButtonsLabel), TOAST_BUTTONS, Lists::NotificationButtons).gate(TOAST_ON),
+            check(m::TaskSettingsWindow_AutomaticallyHideOnScreenCapture, "GeneralSettings.ToastWindowAutoHide").gate(TOAST_ON),
+            check(m::TaskSettingsWindow_DisableToastNotificationsOnFullscreen, "GeneralSettings.DisableNotificationsOnFullscreen").gate(TOAST_ON),
         ],
     },
     Card {
         title: m::TaskSettingsWindow_CustomSounds,
         show: Show::Always,
         rows: &[
-            check(
-                m::TaskSettingsWindow_UseCustomCaptureSound,
-                "GeneralSettings.UseCustomCaptureSound",
-            ),
-            browse("GeneralSettings.CustomCaptureSoundPath", Pick::Sound)
-                .gate("GeneralSettings.UseCustomCaptureSound"),
-            check(
-                m::TaskSettingsWindow_UseCustomTaskCompletedSound,
-                "GeneralSettings.UseCustomTaskCompletedSound",
-            ),
-            browse("GeneralSettings.CustomTaskCompletedSoundPath", Pick::Sound)
-                .gate("GeneralSettings.UseCustomTaskCompletedSound"),
-            check(
-                m::TaskSettingsWindow_UseCustomActionCompletedSound,
-                "GeneralSettings.UseCustomActionCompletedSound",
-            ),
-            browse(
-                "GeneralSettings.CustomActionCompletedSoundPath",
-                Pick::Sound,
-            )
-            .gate("GeneralSettings.UseCustomActionCompletedSound"),
-            check(
-                m::TaskSettingsWindow_UseCustomErrorSound,
-                "GeneralSettings.UseCustomErrorSound",
-            ),
-            browse("GeneralSettings.CustomErrorSoundPath", Pick::Sound)
-                .gate("GeneralSettings.UseCustomErrorSound"),
+            check(m::TaskSettingsWindow_UseCustomCaptureSound, "GeneralSettings.UseCustomCaptureSound"),
+            browse("GeneralSettings.CustomCaptureSoundPath", Pick::Sound).gate("GeneralSettings.UseCustomCaptureSound"),
+            check(m::TaskSettingsWindow_UseCustomTaskCompletedSound, "GeneralSettings.UseCustomTaskCompletedSound"),
+            browse("GeneralSettings.CustomTaskCompletedSoundPath", Pick::Sound).gate("GeneralSettings.UseCustomTaskCompletedSound"),
+            check(m::TaskSettingsWindow_UseCustomActionCompletedSound, "GeneralSettings.UseCustomActionCompletedSound"),
+            browse("GeneralSettings.CustomActionCompletedSoundPath", Pick::Sound).gate("GeneralSettings.UseCustomActionCompletedSound"),
+            check(m::TaskSettingsWindow_UseCustomErrorSound, "GeneralSettings.UseCustomErrorSound"),
+            browse("GeneralSettings.CustomErrorSoundPath", Pick::Sound).gate("GeneralSettings.UseCustomErrorSound"),
         ],
     },
 ];
@@ -675,51 +547,18 @@ pub(crate) const CAPTURE: &[Card] = &[
         title: m::TaskSettingsWindow_Screenshots,
         show: Show::Always,
         rows: &[
-            check(
-                m::TaskSettingsWindow_ShowCursorInScreenshots,
-                "CaptureSettings.ShowCursor",
-            ),
-            float(
-                m::TaskSettingsWindow_ScreenshotDelaySeconds,
-                "CaptureSettings.ScreenshotDelay",
-                0.0,
-                60.0,
-            ),
-            check(
-                m::TaskSettingsWindow_CaptureWindowWithTransparency,
-                "CaptureSettings.CaptureTransparent",
-            ),
-            check(
-                m::TaskSettingsWindow_CaptureWindowWithShadow,
-                "CaptureSettings.CaptureShadow",
-            )
-            .gate("CaptureSettings.CaptureTransparent"),
-            int(
-                m::TaskSettingsWindow_ShadowOffset,
-                "CaptureSettings.CaptureShadowOffset",
-                0.0,
-                1000.0,
-            )
-            .gate("CaptureSettings.CaptureTransparent"),
-            check(
-                m::TaskSettingsWindow_CaptureClientAreaForWindowCaptures,
-                "CaptureSettings.CaptureClientArea",
-            ),
-            check(
-                m::TaskSettingsWindow_HideTaskbarWhenItIntersectsACapturedWindow,
-                "CaptureSettings.CaptureAutoHideTaskbar",
-            )
-            .show(Show::Flag(CAN_HIDE_TASKBAR, true)),
-            check(
-                m::TaskSettingsWindow_AutomaticallyHideDesktopIcons,
-                "CaptureSettings.CaptureAutoHideDesktopIcons",
-            )
-            .show(Show::Flag(CAN_HIDE_DESKTOP_ICONS, true)),
-            check(
-                m::TaskSettingsWindow_HDRScreenshotColorCorrector,
-                "CaptureSettings.HDRScreenshotColorCorrection",
-            )
-            .show(Show::Flag(CAN_CORRECT_HDR, true)),
+            check(m::TaskSettingsWindow_ShowCursorInScreenshots, "CaptureSettings.ShowCursor"),
+            float(m::TaskSettingsWindow_ScreenshotDelaySeconds, "CaptureSettings.ScreenshotDelay", 0.0, 60.0),
+            check(m::TaskSettingsWindow_CaptureWindowWithTransparency, "CaptureSettings.CaptureTransparent"),
+            check(m::TaskSettingsWindow_CaptureWindowWithShadow, "CaptureSettings.CaptureShadow").gate("CaptureSettings.CaptureTransparent"),
+            int(m::TaskSettingsWindow_ShadowOffset, "CaptureSettings.CaptureShadowOffset", 0.0, 1000.0).gate("CaptureSettings.CaptureTransparent"),
+            check(m::TaskSettingsWindow_CaptureClientAreaForWindowCaptures, "CaptureSettings.CaptureClientArea"),
+            check(m::TaskSettingsWindow_HideTaskbarWhenItIntersectsACapturedWindow, "CaptureSettings.CaptureAutoHideTaskbar")
+                .show(Show::Flag(CAN_HIDE_TASKBAR, true)),
+            check(m::TaskSettingsWindow_AutomaticallyHideDesktopIcons, "CaptureSettings.CaptureAutoHideDesktopIcons")
+                .show(Show::Flag(CAN_HIDE_DESKTOP_ICONS, true)),
+            check(m::TaskSettingsWindow_HDRScreenshotColorCorrector, "CaptureSettings.HDRScreenshotColorCorrection")
+                .show(Show::Flag(CAN_CORRECT_HDR, true)),
         ],
     },
     Card {
@@ -730,19 +569,13 @@ pub(crate) const CAPTURE: &[Card] = &[
             part(m::TaskSettingsWindow_Y, REGION, 1, 4, -100000.0, 100000.0),
             part(m::TaskSettingsWindow_Width, REGION, 2, 4, 0.0, 100000.0),
             part(m::TaskSettingsWindow_Height, REGION, 3, 4, 0.0, 100000.0),
-            action(
-                m::TaskSettingsWindow_SelectRegionWithEllipsis,
-                Act::SelectRegion,
-            ),
+            action(m::TaskSettingsWindow_SelectRegionWithEllipsis, Act::SelectRegion),
         ],
     },
     Card {
         title: m::TaskSettingsWindow_PreconfiguredWindow,
         show: Show::Always,
-        rows: &[text_row(
-            m::TaskSettingsWindow_WindowTitle,
-            "CaptureSettings.CaptureCustomWindow",
-        )],
+        rows: &[text_row(m::TaskSettingsWindow_WindowTitle, "CaptureSettings.CaptureCustomWindow")],
     },
 ];
 
@@ -752,128 +585,56 @@ pub(crate) const ADVANCED: &[Card] = &[
         title: m::TaskSettingsWindow_General,
         show: Show::Always,
         rows: &[
-            check(
-                m::TaskSettingsWindow_ProcessImagesDuringFileUpload,
-                "AdvancedSettings.ProcessImagesDuringFileUpload",
-            ),
-            check(
-                m::TaskSettingsWindow_ProcessImagesDuringClipboardUpload,
-                "AdvancedSettings.ProcessImagesDuringClipboardUpload",
-            ),
-            check(
-                m::TaskSettingsWindow_ProcessImagesDuringExtensionUpload,
-                "AdvancedSettings.ProcessImagesDuringExtensionUpload",
-            ),
-            check(
-                m::TaskSettingsWindow_UseAfterCaptureTasksDuringFileUpload,
-                "AdvancedSettings.UseAfterCaptureTasksDuringFileUpload",
-            ),
-            check(
-                m::TaskSettingsWindow_TextTaskSaveAsFile,
-                "AdvancedSettings.TextTaskSaveAsFile",
-            ),
-            check(
-                m::TaskSettingsWindow_AutoClearClipboard,
-                "AdvancedSettings.AutoClearClipboard",
-            ),
+            check(m::TaskSettingsWindow_ProcessImagesDuringFileUpload, "AdvancedSettings.ProcessImagesDuringFileUpload"),
+            check(m::TaskSettingsWindow_ProcessImagesDuringClipboardUpload, "AdvancedSettings.ProcessImagesDuringClipboardUpload"),
+            check(m::TaskSettingsWindow_ProcessImagesDuringExtensionUpload, "AdvancedSettings.ProcessImagesDuringExtensionUpload"),
+            check(m::TaskSettingsWindow_UseAfterCaptureTasksDuringFileUpload, "AdvancedSettings.UseAfterCaptureTasksDuringFileUpload"),
+            check(m::TaskSettingsWindow_TextTaskSaveAsFile, "AdvancedSettings.TextTaskSaveAsFile"),
+            check(m::TaskSettingsWindow_AutoClearClipboard, "AdvancedSettings.AutoClearClipboard"),
         ],
     },
     Card {
         title: m::TaskSettingsWindow_Capture,
         show: Show::Always,
-        rows: &[check(
-            m::TaskSettingsWindow_RegionCaptureDisableAnnotation,
-            "AdvancedSettings.RegionCaptureDisableAnnotation",
-        )],
+        rows: &[check(m::TaskSettingsWindow_RegionCaptureDisableAnnotation, "AdvancedSettings.RegionCaptureDisableAnnotation")],
     },
     Card {
         title: m::TaskSettingsWindow_Upload,
         show: Show::Always,
         rows: &[
-            list_row(
-                m::TaskSettingsWindow_ImageExtensions,
-                "AdvancedSettings.ImageExtensions",
-            ),
-            list_row(
-                m::TaskSettingsWindow_TextExtensions,
-                "AdvancedSettings.TextExtensions",
-            ),
-            check(
-                m::TaskSettingsWindow_EarlyCopyURL,
-                "AdvancedSettings.EarlyCopyURL",
-            ),
+            list_row(m::TaskSettingsWindow_ImageExtensions, "AdvancedSettings.ImageExtensions"),
+            list_row(m::TaskSettingsWindow_TextExtensions, "AdvancedSettings.TextExtensions"),
+            check(m::TaskSettingsWindow_EarlyCopyURL, "AdvancedSettings.EarlyCopyURL"),
         ],
     },
     Card {
         title: m::TaskSettingsWindow_UploadText,
         show: Show::Always,
         rows: &[
-            text_row(
-                m::TaskSettingsWindow_TextFileExtension,
-                "AdvancedSettings.TextFileExtension",
-            ),
-            text_row(
-                m::TaskSettingsWindow_TextFormat,
-                "AdvancedSettings.TextFormat",
-            ),
-            text_row(
-                m::TaskSettingsWindow_TextCustom,
-                "AdvancedSettings.TextCustom",
-            ),
-            check(
-                m::TaskSettingsWindow_TextCustomEncodeInput,
-                "AdvancedSettings.TextCustomEncodeInput",
-            ),
+            text_row(m::TaskSettingsWindow_TextFileExtension, "AdvancedSettings.TextFileExtension"),
+            text_row(m::TaskSettingsWindow_TextFormat, "AdvancedSettings.TextFormat"),
+            text_row(m::TaskSettingsWindow_TextCustom, "AdvancedSettings.TextCustom"),
+            check(m::TaskSettingsWindow_TextCustomEncodeInput, "AdvancedSettings.TextCustomEncodeInput"),
         ],
     },
     Card {
         title: m::TaskSettingsWindow_AfterUpload,
         show: Show::Always,
         rows: &[
-            check(
-                m::TaskSettingsWindow_ResultForceHTTPS,
-                "AdvancedSettings.ResultForceHTTPS",
-            ),
-            text_row(
-                m::TaskSettingsWindow_ClipboardContentFormat,
-                "AdvancedSettings.ClipboardContentFormat",
-            ),
-            text_row(
-                m::TaskSettingsWindow_BalloonTipContentFormat,
-                "AdvancedSettings.BalloonTipContentFormat",
-            ),
-            text_row(
-                m::TaskSettingsWindow_OpenURLFormat,
-                "AdvancedSettings.OpenURLFormat",
-            ),
-            int(
-                m::TaskSettingsWindow_AutoShortenURLLength,
-                "AdvancedSettings.AutoShortenURLLength",
-                i32::MIN as f64,
-                i32::MAX as f64,
-            ),
-            check(
-                m::TaskSettingsWindow_AutoCloseAfterUploadForm,
-                "AdvancedSettings.AutoCloseAfterUploadForm",
-            ),
+            check(m::TaskSettingsWindow_ResultForceHTTPS, "AdvancedSettings.ResultForceHTTPS"),
+            text_row(m::TaskSettingsWindow_ClipboardContentFormat, "AdvancedSettings.ClipboardContentFormat"),
+            text_row(m::TaskSettingsWindow_BalloonTipContentFormat, "AdvancedSettings.BalloonTipContentFormat"),
+            text_row(m::TaskSettingsWindow_OpenURLFormat, "AdvancedSettings.OpenURLFormat"),
+            int(m::TaskSettingsWindow_AutoShortenURLLength, "AdvancedSettings.AutoShortenURLLength", i32::MIN as f64, i32::MAX as f64),
+            check(m::TaskSettingsWindow_AutoCloseAfterUploadForm, "AdvancedSettings.AutoCloseAfterUploadForm"),
         ],
     },
     Card {
         title: m::TaskSettingsWindow_NamePattern,
         show: Show::Always,
         rows: &[
-            int(
-                m::TaskSettingsWindow_NamePatternMaxLength,
-                "AdvancedSettings.NamePatternMaxLength",
-                i32::MIN as f64,
-                i32::MAX as f64,
-            ),
-            int(
-                m::TaskSettingsWindow_NamePatternMaxTitleLength,
-                "AdvancedSettings.NamePatternMaxTitleLength",
-                i32::MIN as f64,
-                i32::MAX as f64,
-            ),
+            int(m::TaskSettingsWindow_NamePatternMaxLength, "AdvancedSettings.NamePatternMaxLength", i32::MIN as f64, i32::MAX as f64),
+            int(m::TaskSettingsWindow_NamePatternMaxTitleLength, "AdvancedSettings.NamePatternMaxTitleLength", i32::MIN as f64, i32::MAX as f64),
         ],
     },
 ];
@@ -903,9 +664,7 @@ fn flag(ts: Working, path: &str) -> bool {
 fn shown(ts: Working, show: Show) -> bool {
     match show {
         Show::Always => true,
-        Show::Is(path, names) => value_at(ts, path)
-            .as_str()
-            .is_some_and(|v| names.contains(&v)),
+        Show::Is(path, names) => value_at(ts, path).as_str().is_some_and(|v| names.contains(&v)),
         Show::Flag(path, want) => flag(ts, path) == want,
     }
 }
@@ -924,91 +683,52 @@ fn write(ts: Working, path: &'static str, value: Value) {
 }
 
 fn parts_of(text: &str, parts: usize) -> Vec<i64> {
-    let mut v: Vec<i64> = text
-        .split(',')
-        .map(|p| p.trim().parse().unwrap_or(0))
-        .collect();
+    let mut v: Vec<i64> = text.split(',').map(|p| p.trim().parse().unwrap_or(0)).collect();
     v.resize(parts, 0);
     v
 }
 
 fn list_text(v: &Value) -> String {
     v.as_array()
-        .map(|a| {
-            a.iter()
-                .filter_map(|e| e.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
-        })
+        .map(|a| a.iter().filter_map(|e| e.as_str()).collect::<Vec<_>>().join(", "))
         .unwrap_or_default()
 }
 
 /// `Split(',', RemoveEmptyEntries | TrimEntries)`.
 fn split_list(text: &str) -> Vec<Value> {
-    text.split(',')
-        .map(str::trim)
-        .filter(|e| !e.is_empty())
-        .map(|e| Value::String(e.to_owned()))
-        .collect()
+    text.split(',').map(str::trim).filter(|e| !e.is_empty()).map(|e| Value::String(e.to_owned())).collect()
 }
 
 pub(crate) fn format_number(n: f64) -> String {
-    if n.fract() == 0.0 {
-        format!("{}", n as i64)
-    } else {
-        format!("{n}")
-    }
+    if n.fract() == 0.0 { format!("{}", n as i64) } else { format!("{n}") }
 }
 
 /// The text and value name of each choice.
 fn choice_list(choices: Choices) -> Vec<(String, &'static str)> {
     match choices {
-        Choices::Enum(ty, names) => names
-            .iter()
-            .map(|n| (enum_description(ty, n).to_owned(), *n))
-            .collect(),
+        Choices::Enum(ty, names) => names.iter().map(|n| (enum_description(ty, n).to_owned(), *n)).collect(),
         Choices::ImageFormat => ["PNG", "JPEG", "WEBP", "GIF", "BMP"]
             .into_iter()
             .map(|n| {
-                let label = if n == "WEBP" {
-                    sharex_l10n::enum_description("EImageFormat", n, "WebP")
-                } else {
-                    enum_description("EImageFormat", n)
-                };
+                let label = if n == "WEBP" { sharex_l10n::enum_description("EImageFormat", n, "WebP") } else { enum_description("EImageFormat", n) };
                 (label.to_owned(), n)
             })
             .collect(),
         Choices::Keys(keys) => keys.iter().map(|(n, k)| (tr(*k).to_owned(), *n)).collect(),
-        Choices::Digits => ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
-            .into_iter()
-            .map(|n| (n.to_owned(), n))
-            .collect(),
+        Choices::Digits => ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"].into_iter().map(|n| (n.to_owned(), n)).collect(),
     }
 }
 
 pub(crate) fn label_text(t: ShareXTheme, key: Key) -> impl IntoElement {
-    text(tr(key))
-        .text_size(px(13.0))
-        .text_color(move || t.text())
+    text(tr(key)).text_size(px(13.0)).text_color(move || t.text())
 }
 
-pub(crate) fn text_box(
-    t: ShareXTheme,
-    width: Option<f32>,
-    value: impl Fn() -> String + Copy + 'static,
-    on_change: impl Fn(String) + 'static,
-) -> impl IntoElement {
+pub(crate) fn text_box(t: ShareXTheme, width: Option<f32>, value: impl Fn() -> String + Copy + 'static, on_change: impl Fn(String) + 'static) -> impl IntoElement {
     text_box_with(t, width, "", value, on_change)
 }
 
 /// A text box that shows `placeholder` while empty (the field's name, which also names it to a screen reader).
-pub(crate) fn text_box_with(
-    t: ShareXTheme,
-    width: Option<f32>,
-    placeholder: &'static str,
-    value: impl Fn() -> String + Copy + 'static,
-    on_change: impl Fn(String) + 'static,
-) -> impl IntoElement {
+pub(crate) fn text_box_with(t: ShareXTheme, width: Option<f32>, placeholder: &'static str, value: impl Fn() -> String + Copy + 'static, on_change: impl Fn(String) + 'static) -> impl IntoElement {
     input()
         .value(value)
         .placeholder(placeholder.to_owned())
@@ -1025,14 +745,7 @@ pub(crate) fn text_box_with(
 
 pub(crate) fn labelled(t: ShareXTheme, label: Option<Key>, control: impl IntoElement) -> View {
     match label {
-        Some(key) => view()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .gap_4()
-            .py_1()
-            .child(label_text(t, key))
-            .child(control),
+        Some(key) => view().flex_row().items_center().justify_between().gap_4().py_1().child(label_text(t, key)).child(control),
         None => view().flex_row().items_center().py_1().child(control),
     }
 }
@@ -1048,35 +761,17 @@ fn code_entries(codes: Codes) -> Vec<crate::code_menu::CodeEntry> {
 
 /// The code menu as an open panel under its box: a heading per submenu (`Window`, `Date and time`...) over the
 /// variables of it, each as `pattern - description`; one press adds the pattern to the box.
-pub(crate) fn code_panel(
-    t: ShareXTheme,
-    codes: Codes,
-    insert: impl Fn(&'static str) + Copy + 'static,
-) -> View {
-    let mut panel = view()
-        .gap_2()
-        .p_2()
-        .rounded(px(4.0))
-        .border_1()
-        .border_color(move || t.control_border());
+pub(crate) fn code_panel(t: ShareXTheme, codes: Codes, insert: impl Fn(&'static str) + Copy + 'static) -> View {
+    let mut panel = view().gap_2().p_2().rounded(px(4.0)).border_1().border_color(move || t.control_border());
     for (category, entries) in crate::code_menu::groups(&code_entries(codes)) {
         let mut chips = view().flex_row().flex_wrap().gap_1();
         for e in entries {
             let pattern = e.pattern;
-            chips = chips.child(choice_chip(
-                t,
-                crate::code_menu::header(&e),
-                || false,
-                move || insert(pattern),
-            ));
+            chips = chips.child(choice_chip(t, crate::code_menu::header(&e), || false, move || insert(pattern)));
         }
         let mut group = view().gap_1();
         if let Some(category) = category {
-            group = group.child(
-                text(tr(category))
-                    .text_size(px(12.0))
-                    .text_color(move || t.text_secondary()),
-            );
+            group = group.child(text(tr(category)).text_size(px(12.0)).text_color(move || t.text_secondary()));
         }
         panel = panel.child(group.child(chips));
     }
@@ -1085,12 +780,7 @@ pub(crate) fn code_panel(
 
 /// `{}`: the button that opens a box's code menu.
 pub(crate) fn code_button(t: ShareXTheme, open: Signal<bool>) -> impl IntoElement {
-    choice_chip(
-        t,
-        "{}",
-        move || open.get(),
-        move || open.update(|v| *v = !*v),
-    )
+    choice_chip(t, "{}", move || open.get(), move || open.update(|v| *v = !*v))
 }
 
 /// A file or folder picked into `value` (`Browse`'s "..." button).
@@ -1100,12 +790,8 @@ pub(crate) fn pick_into(pick: Pick, apply: impl Fn(String) + 'static) {
             .title(tr(m::TaskSettingsWindow_ChooseAudioFile))
             .filter(FileFilter::new("WAV", ["wav"])),
         Pick::Program => OpenDialog::files().title(tr(m::TaskSettingsWindow_ChooseProgram)),
-        Pick::WatchFolder => {
-            OpenDialog::folders().title(tr(m::TaskSettingsWindow_ChooseWatchFolder))
-        }
-        Pick::ScreenshotsFolder => {
-            OpenDialog::folders().title(tr(m::TaskSettingsWindow_ChooseScreenshotsFolder))
-        }
+        Pick::WatchFolder => OpenDialog::folders().title(tr(m::TaskSettingsWindow_ChooseWatchFolder)),
+        Pick::ScreenshotsFolder => OpenDialog::folders().title(tr(m::TaskSettingsWindow_ChooseScreenshotsFolder)),
     };
     let picked = pick_paths(dialog);
     spawn(async move {
@@ -1126,8 +812,7 @@ fn preview_name(ts: Working, pattern: &str, window: bool) -> String {
     parser.image_width = 1920;
     parser.image_height = 1080;
     if flag(ts, "UploadSettings.UseCustomTimeZone") {
-        parser.custom_time_zone =
-            serde_json::from_value::<TimeZone>(value_at(ts, "UploadSettings.CustomTimeZone")).ok();
+        parser.custom_time_zone = serde_json::from_value::<TimeZone>(value_at(ts, "UploadSettings.CustomTimeZone")).ok();
     }
     parser.allow_file_read = false;
     if window {
@@ -1140,28 +825,16 @@ fn preview_name(ts: Working, pattern: &str, window: bool) -> String {
 /// The system's time zones (id, label), listed once.
 fn time_zones() -> &'static [(String, String)] {
     static ZONES: std::sync::OnceLock<Vec<(String, String)>> = std::sync::OnceLock::new();
-    ZONES.get_or_init(|| {
-        sharex_core::name_parser::TimeZone::system_time_zones()
-            .into_iter()
-            .map(|(i, l)| (i.to_string(), l.to_string()))
-            .collect()
-    })
+    ZONES.get_or_init(|| sharex_core::name_parser::TimeZone::system_time_zones().into_iter().map(|(i, l)| (i.to_string(), l.to_string())).collect())
 }
 
 /// The id of the time zone a task keeps (its object's `Id`), else UTC.
 fn time_zone_id(v: &Value) -> String {
-    serde_json::from_value::<sharex_core::name_parser::TimeZone>(v.clone())
-        .map(|z| z.id().to_owned())
-        .unwrap_or_else(|_| "UTC".into())
+    serde_json::from_value::<sharex_core::name_parser::TimeZone>(v.clone()).map(|z| z.id().to_owned()).unwrap_or_else(|_| "UTC".into())
 }
 
-pub(crate) fn hint_text(
-    t: ShareXTheme,
-    content: impl Fn() -> String + 'static,
-) -> impl IntoElement {
-    text(content)
-        .text_size(px(12.0))
-        .text_color(move || t.text_secondary())
+pub(crate) fn hint_text(t: ShareXTheme, content: impl Fn() -> String + 'static) -> impl IntoElement {
+    text(content).text_size(px(12.0)).text_color(move || t.text_secondary())
 }
 
 /// One row's editor.
@@ -1193,32 +866,19 @@ fn row_view(t: ShareXTheme, ts: Working, row: Row, section: Option<Section>) -> 
                 },
             );
             let line = match codes {
-                Some(_) => view()
-                    .flex_row()
-                    .items_center()
-                    .gap_2()
-                    .child(code_button(t, open))
-                    .child(control),
+                Some(_) => view().flex_row().items_center().gap_2().child(code_button(t, open)).child(control),
                 None => view().flex_row().items_center().child(control),
             };
-            let mut body = view().child(if matches!(row.kind, Kind::Bare) {
-                labelled(t, None, line)
-            } else {
-                labelled(t, row.label, line)
-            });
+            let mut body = view().child(if matches!(row.kind, Kind::Bare) { labelled(t, None, line) } else { labelled(t, row.label, line) });
             if let Some(codes) = codes {
-                body = body.child(when(
-                    move || open.get(),
-                    move || {
-                        code_panel(t, codes, move |pattern| {
-                            if ok() {
-                                let now =
-                                    value_at(ts, path).as_str().unwrap_or_default().to_owned();
-                                write(ts, path, Value::String(format!("{now}{pattern}")));
-                            }
-                        })
-                    },
-                ));
+                body = body.child(when(move || open.get(), move || {
+                    code_panel(t, codes, move |pattern| {
+                        if ok() {
+                            let now = value_at(ts, path).as_str().unwrap_or_default().to_owned();
+                            write(ts, path, Value::String(format!("{now}{pattern}")));
+                        }
+                    })
+                }));
             }
             body
         }
@@ -1239,80 +899,56 @@ fn row_view(t: ShareXTheme, ts: Working, row: Row, section: Option<Section>) -> 
             // What was typed stays as typed; only a parsable number is stored.
             let draft = signal(format_number(read()));
             let last_seen = stored(std::cell::RefCell::new(read()));
-            let control = text_box(
-                t,
-                Some(120.0),
-                move || {
-                    let live = read();
-                    let changed = last_seen.with(|c| {
-                        let prev = *c.borrow();
-                        if (prev - live).abs() > f64::EPSILON {
-                            *c.borrow_mut() = live;
-                            true
-                        } else {
-                            false
-                        }
-                    });
-                    if changed {
-                        let next_s = format_number(live);
-                        draft.set(next_s.clone());
-                        next_s
+            let control = text_box(t, Some(120.0), move || {
+                let live = read();
+                let changed = last_seen.with(|c| {
+                    let prev = *c.borrow();
+                    if (prev - live).abs() > f64::EPSILON {
+                        *c.borrow_mut() = live;
+                        true
                     } else {
-                        draft.get()
+                        false
                     }
-                },
-                move |v| {
-                    draft.set(v.clone());
-                    if !ok() {
-                        return;
-                    }
-                    let Ok(n) = v.trim().parse::<f64>() else {
-                        return;
-                    };
-                    let n = n.clamp(min, max);
-                    let value = if parts > 1 {
-                        let mut all =
-                            parts_of(value_at(ts, path).as_str().unwrap_or_default(), parts);
-                        all[index] = n as i64;
-                        Value::String(
-                            all.iter()
-                                .map(i64::to_string)
-                                .collect::<Vec<_>>()
-                                .join(", "),
-                        )
-                    } else if is_float {
-                        Value::from(n)
-                    } else {
-                        Value::from(n.trunc() as i64)
-                    };
-                    write(ts, path, value);
-                },
-            );
+                });
+                if changed {
+                    let next_s = format_number(live);
+                    draft.set(next_s.clone());
+                    next_s
+                } else {
+                    draft.get()
+                }
+            }, move |v| {
+                draft.set(v.clone());
+                if !ok() {
+                    return;
+                }
+                let Ok(n) = v.trim().parse::<f64>() else { return };
+                let n = n.clamp(min, max);
+                let value = if parts > 1 {
+                    let mut all = parts_of(value_at(ts, path).as_str().unwrap_or_default(), parts);
+                    all[index] = n as i64;
+                    Value::String(all.iter().map(i64::to_string).collect::<Vec<_>>().join(", "))
+                } else if is_float {
+                    Value::from(n)
+                } else {
+                    Value::from(n.trunc() as i64)
+                };
+                write(ts, path, value);
+            });
             view().child(labelled(t, row.label, control))
         }
         Kind::List => {
             let draft = signal(list_text(&value_at(ts, path)));
-            let control = text_box(
-                t,
-                None,
-                move || draft.get(),
-                move |v| {
-                    draft.set(v.clone());
-                    if ok() {
-                        write(ts, path, Value::Array(split_list(&v)));
-                    }
-                },
-            );
+            let control = text_box(t, None, move || draft.get(), move |v| {
+                draft.set(v.clone());
+                if ok() {
+                    write(ts, path, Value::Array(split_list(&v)));
+                }
+            });
             view().child(labelled(t, row.label, control))
         }
         Kind::Combo(choices) => {
-            let mut group = view()
-                .flex_1()
-                .min_w_0()
-                .flex_row()
-                .flex_wrap()
-                .gap_1()
-                .justify_end();
+            let mut group = view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end();
             for (label, name) in choice_list(choices) {
                 let current = move || {
                     let v = value_at(ts, path);
@@ -1324,11 +960,7 @@ fn row_view(t: ShareXTheme, ts: Working, row: Row, section: Option<Section>) -> 
                 let numeric = matches!(choices, Choices::Digits);
                 group = group.child(choice_chip(t, label, current, move || {
                     if ok() {
-                        let value = if numeric {
-                            Value::from(name.parse::<i64>().unwrap_or(0))
-                        } else {
-                            Value::String(name.to_owned())
-                        };
+                        let value = if numeric { Value::from(name.parse::<i64>().unwrap_or(0)) } else { Value::String(name.to_owned()) };
                         write(ts, path, value);
                     }
                 }));
@@ -1350,103 +982,66 @@ fn row_view(t: ShareXTheme, ts: Working, row: Row, section: Option<Section>) -> 
                         }
                     },
                 ))
-                .child(action_button(
-                    t,
-                    "...",
-                    ActionVariant::Secondary,
-                    move || {
-                        if ok() {
-                            pick_into(pick, move |p| write(ts, path, Value::String(p)));
-                        }
-                    },
-                ));
+                .child(action_button(t, "...", ActionVariant::Secondary, move || {
+                    if ok() {
+                        pick_into(pick, move |p| write(ts, path, Value::String(p)));
+                    }
+                }));
             view().child(labelled(t, row.label, control))
         }
         Kind::Button(act) => {
             let label = row.label.expect("button rows have a label");
-            view().flex_row().py_1().child(action_button(
-                t,
-                tr(label),
-                ActionVariant::Secondary,
-                move || {
-                    if ok() {
-                        match act {
-                            Act::ImageEffects => ts
-                                .store
-                                .open_tool(crate::tools_views::ActiveTool::ImageEffects),
-                            Act::SelectRegion => ts.store.start_select_region(move |rect| {
-                                let val = format!(
-                                    "{}, {}, {}, {}",
-                                    rect.x, rect.y, rect.width, rect.height
-                                );
-                                write(ts, REGION, Value::String(val));
-                            }),
-                            Act::CustomizeRegionToolbar => {
-                                let saved_val =
-                                    ts.get("CaptureSettings.RegionCaptureOptions.ToolbarItems");
-                                let saved: Vec<sharex_annotate::ToolbarItemOptions> =
-                                    serde_json::from_value(saved_val).unwrap_or_default();
-                                ts.toolbar_customize_is_region.set(true);
-                                ts.toolbar_customize_layout
-                                    .set(sharex_nsh_region::region_toolbar_layout(&saved, true));
-                                ts.toolbar_customize_open.set(true);
-                            }
-                            Act::CustomizeEditorToolbar => {
-                                let saved_val =
-                                    ts.get("ToolsSettings.ImageEditorOptions.ToolbarItems");
-                                let saved: Vec<sharex_annotate::ToolbarItemOptions> =
-                                    serde_json::from_value(saved_val).unwrap_or_default();
-                                ts.toolbar_customize_is_region.set(false);
-                                ts.toolbar_customize_layout.set(
-                                    sharex_nsh_editor::toolbar_items::ToolbarLayout::editor(&saved),
-                                );
-                                ts.toolbar_customize_open.set(true);
-                            }
+            view().flex_row().py_1().child(action_button(t, tr(label), ActionVariant::Secondary, move || {
+                if ok() {
+                    match act {
+                        Act::ImageEffects => ts.store.open_tool(crate::tools_views::ActiveTool::ImageEffects),
+                        Act::SelectRegion => ts.store.start_select_region(move |rect| {
+                            let val = format!("{}, {}, {}, {}", rect.x, rect.y, rect.width, rect.height);
+                            write(ts, REGION, Value::String(val));
+                        }),
+                        Act::CustomizeRegionToolbar => {
+                            let saved_val = ts.get("CaptureSettings.RegionCaptureOptions.ToolbarItems");
+                            let saved: Vec<sharex_annotate::ToolbarItemOptions> =
+                                serde_json::from_value(saved_val).unwrap_or_default();
+                            ts.toolbar_customize_is_region.set(true);
+                            ts.toolbar_customize_layout
+                                .set(sharex_nsh_region::region_toolbar_layout(&saved, true));
+                            ts.toolbar_customize_open.set(true);
+                        }
+                        Act::CustomizeEditorToolbar => {
+                            let saved_val = ts.get("ToolsSettings.ImageEditorOptions.ToolbarItems");
+                            let saved: Vec<sharex_annotate::ToolbarItemOptions> =
+                                serde_json::from_value(saved_val).unwrap_or_default();
+                            ts.toolbar_customize_is_region.set(false);
+                            ts.toolbar_customize_layout
+                                .set(sharex_nsh_editor::toolbar_items::ToolbarLayout::editor(&saved));
+                            ts.toolbar_customize_open.set(true);
                         }
                     }
-                },
-            ))
+                }
+            }))
         }
-        Kind::Hint => view().py_1().child(hint_text(t, move || {
-            tr(row.label.expect("hint rows have a label")).to_owned()
-        })),
+        Kind::Hint => view().py_1().child(hint_text(t, move || tr(row.label.expect("hint rows have a label")).to_owned())),
         Kind::Sample(suffix) => view().py_1().child(hint_text(t, move || {
-            format!(
-                "{}{}{suffix}",
-                tr(row.label.expect("sample rows have a label")),
-                value_at(ts, path).as_str().unwrap_or_default()
-            )
+            format!("{}{}{suffix}", tr(row.label.expect("sample rows have a label")), value_at(ts, path).as_str().unwrap_or_default())
         })),
         Kind::NamePreview { window } => {
-            let name =
-                move || preview_name(ts, value_at(ts, path).as_str().unwrap_or_default(), window);
-            view()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap_4()
-                .py_1()
-                .child(label_text(t, row.label.expect("preview rows have a label")))
-                .child(hint_text(t, name))
+            let name = move || preview_name(ts, value_at(ts, path).as_str().unwrap_or_default(), window);
+            view().flex_row().items_center().justify_between().gap_4().py_1().child(label_text(t, row.label.expect("preview rows have a label"))).child(hint_text(t, name))
         }
         Kind::AutoIncrement => {
             let draft = signal(ts.auto_increment.get_untracked().to_string());
-            let control = text_box(
-                t,
-                Some(120.0),
-                move || draft.get(),
-                move |v| {
-                    draft.set(v.clone());
-                    if !ok() {
-                        return;
-                    }
-                    if let Ok(n) = v.trim().parse::<i64>() {
-                        let n = n.clamp(0, i32::MAX as i64);
-                        ts.auto_increment.set(n);
-                        update_app_config(move |cfg| cfg.name_parser_auto_increment_number = n);
-                    }
-                },
-            );
+            let control = text_box(t, Some(120.0), move || draft.get(), move |v| {
+                draft.set(v.clone());
+                if !ok() {
+                    return;
+                }
+                if let Ok(n) = v.trim().parse::<i64>() {
+                    let n = n.clamp(0, i32::MAX as i64);
+                    ts.auto_increment.set(n);
+                    update_app_config(move |cfg| cfg.name_parser_auto_increment_number = n);
+                }
+            });
             view().child(labelled(t, row.label, control))
         }
         Kind::TimeZone => {
@@ -1455,114 +1050,57 @@ fn row_view(t: ShareXTheme, ts: Working, row: Row, section: Option<Section>) -> 
             let query = signal(String::new());
             let chosen = move || {
                 let id = time_zone_id(&value_at(ts, path));
-                zones
-                    .iter()
-                    .find(|(i, _)| *i == id)
-                    .map(|(_, l)| l.clone())
-                    .unwrap_or(id)
+                zones.iter().find(|(i, _)| *i == id).map(|(_, l)| l.clone()).unwrap_or(id)
             };
             let matching = move || -> Vec<usize> {
                 let q = query.get().to_lowercase();
-                (0..zones.len())
-                    .filter(|&n| {
-                        q.is_empty()
-                            || zones[n].1.to_lowercase().contains(&q)
-                            || zones[n].0.to_lowercase().contains(&q)
-                    })
-                    .take(8)
-                    .collect()
+                (0..zones.len()).filter(|&n| q.is_empty() || zones[n].1.to_lowercase().contains(&q) || zones[n].0.to_lowercase().contains(&q)).take(8).collect()
             };
-            let list = list(
-                move || matching().len(),
-                move |at: Position| {
-                    let item = computed(move || matching().get(at.index()).copied());
-                    let on = move || {
-                        item.get()
-                            .is_some_and(|n| time_zone_id(&value_at(ts, path)) == zones[n].0)
-                    };
-                    button()
-                        .on_press(move || {
-                            if let Some(n) = item.get()
-                                && ok()
-                                && let Ok(v) = serde_json::to_value(
-                                    sharex_core::name_parser::TimeZone::from_id(&zones[n].0),
-                                )
-                            {
-                                write(ts, path, v);
-                            }
-                        })
-                        .w_full()
-                        .h(px(28.0))
-                        .px_3()
-                        .items_center()
-                        .rounded(px(4.0))
-                        .bg(move || {
-                            if on() {
-                                t.control_bg_hover()
-                            } else {
-                                Hsla::transparent_black()
-                            }
-                        })
-                        .child(
-                            text(move || {
-                                item.get().map(|n| zones[n].1.clone()).unwrap_or_default()
-                            })
-                            .text_size(px(13.0))
-                            .text_color(move || t.text()),
-                        )
-                },
-            );
+            let list = list(move || matching().len(), move |at: Position| {
+                let item = computed(move || matching().get(at.index()).copied());
+                let on = move || item.get().is_some_and(|n| time_zone_id(&value_at(ts, path)) == zones[n].0);
+                button()
+                    .on_press(move || {
+                        if let Some(n) = item.get()
+                            && ok()
+                            && let Ok(v) = serde_json::to_value(sharex_core::name_parser::TimeZone::from_id(&zones[n].0))
+                        {
+                            write(ts, path, v);
+                        }
+                    })
+                    .w_full()
+                    .h(px(28.0))
+                    .px_3()
+                    .items_center()
+                    .rounded(px(4.0))
+                    .bg(move || if on() { t.control_bg_hover() } else { Hsla::transparent_black() })
+                    .child(text(move || item.get().map(|n| zones[n].1.clone()).unwrap_or_default()).text_size(px(13.0)).text_color(move || t.text()))
+            });
             view()
                 .gap_1()
                 .child(labelled(t, row.label, hint_text(t, chosen)))
-                .child(labelled(
-                    t,
-                    None,
-                    text_box(t, Some(320.0), move || query.get(), move |v| query.set(v)),
-                ))
+                .child(labelled(t, None, text_box(t, Some(320.0), move || query.get(), move |v| query.set(v))))
                 .child(list)
         }
         Kind::Color => {
             // A color is `#AARRGGBB` text with its swatch; only a valid color is kept (`ColorPickerDropdown`).
             let draft = signal(value_at(ts, path).as_str().unwrap_or_default().to_owned());
-            let swatch = view()
-                .w(px(24.0))
-                .h(px(24.0))
-                .rounded(px(4.0))
-                .border_1()
-                .border_color(move || t.control_border())
-                .bg(move || {
-                    sharex_theme::Rgba8::parse(&draft.get())
-                        .map(|c| c.to_hsla())
-                        .unwrap_or_else(Hsla::transparent_black)
-                });
-            let control = view()
-                .flex_row()
-                .items_center()
-                .gap_2()
-                .child(swatch)
-                .child(text_box(
-                    t,
-                    Some(160.0),
-                    move || draft.get(),
-                    move |v| {
-                        draft.set(v.clone());
-                        if ok()
-                            && let Some(c) = sharex_theme::Rgba8::parse(&v)
-                        {
-                            write(ts, path, Value::String(c.to_hex_argb()));
-                        }
-                    },
-                ));
+            let swatch = view().w(px(24.0)).h(px(24.0)).rounded(px(4.0)).border_1().border_color(move || t.control_border()).bg(move || {
+                sharex_theme::Rgba8::parse(&draft.get()).map(|c| c.to_hsla()).unwrap_or_else(Hsla::transparent_black)
+            });
+            let control = view().flex_row().items_center().gap_2().child(swatch).child(text_box(t, Some(160.0), move || draft.get(), move |v| {
+                draft.set(v.clone());
+                if ok()
+                    && let Some(c) = sharex_theme::Rgba8::parse(&v)
+                {
+                    write(ts, path, Value::String(c.to_hex_argb()));
+                }
+            }));
             view().child(labelled(t, row.label, control))
         }
-        Kind::Editor(lists) => {
-            crate::settings_task_lists::editor(t, ts, lists, row.label, path, ok)
-        }
+        Kind::Editor(lists) => crate::settings_task_lists::editor(t, ts, lists, row.label, path, ok),
         Kind::ToastMonitor => toast_monitor_view(t, ts, ok),
-        Kind::ScreenRecorder => {
-            return crate::settings_task_recorder::screen_recorder_view(t, ts, ok);
-        }
+        Kind::ScreenRecorder => return crate::settings_task_recorder::screen_recorder_view(t, ts, ok),
     };
     body.opacity(move || if ok() { 1.0_f32 } else { 0.45_f32 })
 }
@@ -1584,34 +1122,20 @@ pub(crate) struct ToastMonitorChoice {
 
 fn monitor_number(device: &str) -> String {
     let digits = device.len() - device.trim_end_matches(|c: char| c.is_ascii_digit()).len();
-    if digits > 0 {
-        device[device.len() - digits..].to_string()
-    } else {
-        device.to_string()
-    }
+    if digits > 0 { device[device.len() - digits..].to_string() } else { device.to_string() }
 }
 
-pub(crate) fn toast_monitor_choices(
-    screens: &[ToastScreen],
-    saved: &(String, String),
-) -> Vec<ToastMonitorChoice> {
+pub(crate) fn toast_monitor_choices(screens: &[ToastScreen], saved: &(String, String)) -> Vec<ToastMonitorChoice> {
     let named = |monitor: &'static str| ToastMonitorChoice {
         monitor,
         device: String::new(),
         title: sharex_core::text::enum_description("ToastWindowMonitor", monitor).to_owned(),
     };
     let mut choices = vec![named("ActiveMonitor"), named("PrimaryMonitor")];
-    let mut others: Vec<&ToastScreen> = screens
-        .iter()
-        .filter(|s| !s.primary && !s.device.is_empty())
-        .collect();
+    let mut others: Vec<&ToastScreen> = screens.iter().filter(|s| !s.primary && !s.device.is_empty()).collect();
     others.sort_by_key(|s| format!("{:0>4}", monitor_number(&s.device)));
     for screen in others {
-        let name = if screen.display_name.is_empty() {
-            &screen.device
-        } else {
-            &screen.display_name
-        };
+        let name = if screen.display_name.is_empty() { &screen.device } else { &screen.display_name };
         let (x, y, w, h) = screen.bounds;
         let title = tr(m::TaskSettingsWindow_ToastMonitorScreen0123)
             .replace("{0}", &monitor_number(&screen.device))
@@ -1627,12 +1151,9 @@ pub(crate) fn toast_monitor_choices(
     let (monitor, device) = saved;
     if monitor == "SpecificMonitor"
         && !device.is_empty()
-        && !choices
-            .iter()
-            .any(|c| c.device.eq_ignore_ascii_case(device))
+        && !choices.iter().any(|c| c.device.eq_ignore_ascii_case(device))
     {
-        let title = tr(m::TaskSettingsWindow_ToastMonitorNotConnected0)
-            .replace("{0}", &monitor_number(device));
+        let title = tr(m::TaskSettingsWindow_ToastMonitorNotConnected0).replace("{0}", &monitor_number(device));
         choices.push(ToastMonitorChoice {
             monitor: "SpecificMonitor",
             device: device.clone(),
@@ -1645,10 +1166,7 @@ pub(crate) fn toast_monitor_choices(
 fn toast_monitor_index(choices: &[ToastMonitorChoice], monitor: &str, device: &str) -> usize {
     choices
         .iter()
-        .position(|c| {
-            c.monitor == monitor
-                && (c.monitor != "SpecificMonitor" || c.device.eq_ignore_ascii_case(device))
-        })
+        .position(|c| c.monitor == monitor && (c.monitor != "SpecificMonitor" || c.device.eq_ignore_ascii_case(device)))
         .unwrap_or(0)
 }
 
@@ -1670,40 +1188,23 @@ fn toast_monitor_view(t: ShareXTheme, ts: Working, ok: impl Fn() -> bool + Copy 
                     device: mon.name,
                     display_name,
                     primary: mon.primary,
-                    bounds: (
-                        mon.bounds.x,
-                        mon.bounds.y,
-                        mon.bounds.width,
-                        mon.bounds.height,
-                    ),
+                    bounds: (mon.bounds.x, mon.bounds.y, mon.bounds.width, mon.bounds.height),
                 }
             })
             .collect()
     } else {
         Vec::new()
     };
-    let saved_mon = value_at(ts, MONITOR)
-        .as_str()
-        .unwrap_or("ActiveMonitor")
-        .to_owned();
+    let saved_mon = value_at(ts, MONITOR).as_str().unwrap_or("ActiveMonitor").to_owned();
     let saved_dev = value_at(ts, DEVICE).as_str().unwrap_or_default().to_owned();
     let raw_choices = toast_monitor_choices(&screens, &(saved_mon, saved_dev));
     let len = raw_choices.len();
     let titles: Vec<String> = raw_choices.iter().map(|c| c.title.clone()).collect();
     let choices = stored(raw_choices);
-    let mut group = view()
-        .flex_1()
-        .min_w_0()
-        .flex_row()
-        .flex_wrap()
-        .gap_1()
-        .justify_end();
+    let mut group = view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end();
     for (idx, title) in titles.into_iter().enumerate().take(len) {
         let current = move || {
-            let mon = value_at(ts, MONITOR)
-                .as_str()
-                .unwrap_or("ActiveMonitor")
-                .to_owned();
+            let mon = value_at(ts, MONITOR).as_str().unwrap_or("ActiveMonitor").to_owned();
             let dev = value_at(ts, DEVICE).as_str().unwrap_or_default().to_owned();
             choices.with(|list| toast_monitor_index(list, &mon, &dev)) == idx
         };
@@ -1745,9 +1246,7 @@ fn task_card_matches_terms(page_title: &str, c: &Card, terms: &[String]) -> bool
     if text_matches_terms(&format!("{page_title} {ct}"), terms) {
         return true;
     }
-    c.rows
-        .iter()
-        .any(|r| task_row_matches_terms(page_title, ct, r, terms))
+    c.rows.iter().any(|r| task_row_matches_terms(page_title, ct, r, terms))
 }
 
 /// Whether a default-task settings tab (or any of its cards/rows) matches all search `terms`.
@@ -1765,10 +1264,7 @@ pub(crate) fn task_tab_matches_terms(tab_index: usize, tab: &Tab, terms: &[Strin
         if text_matches_terms(&format!("{page_title} {cap_heading}"), terms)
             || AfterCaptureTasks::ALL.iter().any(|&(flag, _)| {
                 text_matches_terms(
-                    &format!(
-                        "{page_title} {cap_heading} {}",
-                        after_capture_task_description(flag)
-                    ),
+                    &format!("{page_title} {cap_heading} {}", after_capture_task_description(flag)),
                     terms,
                 )
             })
@@ -1779,10 +1275,7 @@ pub(crate) fn task_tab_matches_terms(tab_index: usize, tab: &Tab, terms: &[Strin
         if text_matches_terms(&format!("{page_title} {up_heading}"), terms)
             || AfterUploadTasks::ALL.iter().any(|&(flag, _)| {
                 text_matches_terms(
-                    &format!(
-                        "{page_title} {up_heading} {}",
-                        after_upload_task_description(flag)
-                    ),
+                    &format!("{page_title} {up_heading} {}", after_upload_task_description(flag)),
                     terms,
                 )
             })
@@ -1796,9 +1289,7 @@ pub(crate) fn task_tab_matches_terms(tab_index: usize, tab: &Tab, terms: &[Strin
             return true;
         }
     }
-    tab.cards
-        .iter()
-        .any(|c| task_card_matches_terms(page_title, c, terms))
+    tab.cards.iter().any(|c| task_card_matches_terms(page_title, c, terms))
 }
 
 fn card_view(t: ShareXTheme, ts: Working, c: &'static Card, section: Option<Section>) -> View {
@@ -1818,33 +1309,21 @@ fn card_view_filtered(
     }
     let ct = tr(c.title);
     let mut body = card(t).child(section_heading(t, ct));
-    let header_matches =
-        !terms.is_empty() && text_matches_terms(&format!("{page_title} {ct}"), terms);
+    let header_matches = !terms.is_empty() && text_matches_terms(&format!("{page_title} {ct}"), terms);
     for row in c.rows {
         let row = *row;
-        if !terms.is_empty()
-            && !header_matches
-            && !task_row_matches_terms(page_title, ct, &row, terms)
-        {
+        if !terms.is_empty() && !header_matches && !task_row_matches_terms(page_title, ct, &row, terms) {
             continue;
         }
         let show = row.show;
-        body = body.child(when(
-            move || shown(ts, show),
-            move || row_view(t, ts, row, section),
-        ));
+        body = body.child(when(move || shown(ts, show), move || row_view(t, ts, row, section)));
     }
     body
 }
 
 /// The "Override ... settings" check of a hotkey's page.
 fn override_card(t: ShareXTheme, ts: Working, s: Section) -> View {
-    card(t).child(setting_toggle_row(
-        t,
-        tr(s.label),
-        move || ts.overrides(s.flag),
-        move |v| ts.set_override(s.flag, s.name, v),
-    ))
+    card(t).child(setting_toggle_row(t, tr(s.label), move || ts.overrides(s.flag), move |v| ts.set_override(s.flag, s.name, v)))
 }
 
 /// The after-capture and after-upload tasks, switched on the store like the main window's toggles.
@@ -1855,8 +1334,7 @@ fn tasks_tab(store: AppStore) -> View {
 fn tasks_tab_filtered(store: AppStore, page_title: &str, terms: &[String]) -> View {
     let t = store.theme;
     let cap_heading = tr(m::TaskSettingsWindow_AfterCaptureTasks);
-    let cap_header_hit =
-        !terms.is_empty() && text_matches_terms(&format!("{page_title} {cap_heading}"), terms);
+    let cap_header_hit = !terms.is_empty() && text_matches_terms(&format!("{page_title} {cap_heading}"), terms);
     let mut after_capture = card(t).child(section_heading(t, cap_heading));
     let mut cap_rows = 0usize;
     for &(flag, _) in AfterCaptureTasks::ALL {
@@ -1877,8 +1355,7 @@ fn tasks_tab_filtered(store: AppStore, page_title: &str, terms: &[String]) -> Vi
     }
 
     let up_heading = tr(m::TaskSettingsWindow_AfterUploadTasks);
-    let up_header_hit =
-        !terms.is_empty() && text_matches_terms(&format!("{page_title} {up_heading}"), terms);
+    let up_header_hit = !terms.is_empty() && text_matches_terms(&format!("{page_title} {up_heading}"), terms);
     let mut after_upload = card(t).child(section_heading(t, up_heading));
     let mut up_rows = 0usize;
     for &(flag, _) in AfterUploadTasks::ALL {
@@ -1928,19 +1405,11 @@ fn upload_routes_card(t: ShareXTheme, ts: Working) -> View {
         .replace("{1}", &table.routes.len().to_string())
         .replace("{2}", &table.instances.len().to_string());
     let mut c = card(t)
-        .child(section_heading(
-            t,
-            tr(m::TaskSettingsWindow_FileExtensionDestinationRoutes),
-        ))
+        .child(section_heading(t, tr(m::TaskSettingsWindow_FileExtensionDestinationRoutes)))
         .child(hint_text(t, move || summary.clone()))
-        .child(action_button(
-            t,
-            tr(m::TaskSettingsWindow_EditRoutes),
-            ActionVariant::Secondary,
-            move || {
-                ts.store.open_view(MainView::DestinationSettings);
-            },
-        ));
+        .child(action_button(t, tr(m::TaskSettingsWindow_EditRoutes), ActionVariant::Secondary, move || {
+            ts.store.open_view(MainView::DestinationSettings);
+        }));
 
     if ts.target != Target::Default && !table.routes.is_empty() {
         let hint_line = tr(m::TaskSettingsWindow_RouteOverridesHint)
@@ -1952,26 +1421,15 @@ fn upload_routes_card(t: ShareXTheme, ts: Working) -> View {
             let ft_name = file_type_label(&table, &route.file_type);
             let compat = table.compatible_instances_for(&route.file_type);
             let default_label = match table.instance_by_id(&route.instance_id) {
-                Some(inst) => {
-                    tr(m::TaskSettingsWindow_UseDefaultRouteOf).replace("{0}", &inst.name)
-                }
+                Some(inst) => tr(m::TaskSettingsWindow_UseDefaultRouteOf).replace("{0}", &inst.name),
                 None => tr(m::TaskSettingsWindow_UseDefaultRoute).to_owned(),
             };
             let mut choices: Vec<(String, Option<String>)> = Vec::with_capacity(compat.len() + 1);
             choices.push((default_label, None));
             for inst in compat {
-                choices.push((
-                    format!("{} [{}]", inst.name, inst.uploader),
-                    Some(inst.id.clone()),
-                ));
+                choices.push((format!("{} [{}]", inst.name, inst.uploader), Some(inst.id.clone())));
             }
-            let mut group = view()
-                .flex_1()
-                .min_w_0()
-                .flex_row()
-                .flex_wrap()
-                .gap_1()
-                .justify_end();
+            let mut group = view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end();
             for (label, cand_id) in choices {
                 let key_get = stored(ft_key.clone());
                 let key_set = ft_key.clone();
@@ -1998,8 +1456,7 @@ fn upload_routes_card(t: ShareXTheme, ts: Working) -> View {
                         let key = key_set.clone();
                         let chosen = id_set.clone();
                         ts.edit_task(move |task, _| {
-                            task.route_overrides
-                                .retain(|o| !o.file_type.eq_ignore_ascii_case(&key));
+                            task.route_overrides.retain(|o| !o.file_type.eq_ignore_ascii_case(&key));
                             if let Some(inst_id) = chosen.clone() {
                                 task.route_overrides.push(TaskRouteOverride {
                                     file_type: key.clone(),
@@ -2017,11 +1474,7 @@ fn upload_routes_card(t: ShareXTheme, ts: Working) -> View {
                     .justify_between()
                     .gap_4()
                     .py_1()
-                    .child(
-                        text(ft_name)
-                            .text_size(px(13.0))
-                            .text_color(move || t.text()),
-                    )
+                    .child(text(ft_name).text_size(px(13.0)).text_color(move || t.text()))
                     .child(group),
             );
         }
@@ -2068,38 +1521,22 @@ fn hotkey_task_tab(store: AppStore, ts: Working) -> View {
                     move || job_picker_open.update(|v| *v = !*v),
                 )),
         )
-        .child(when(
-            move || job_picker_open.get(),
-            move || {
-                view()
-                    .p_2()
-                    .rounded(px(4.0))
-                    .border_1()
-                    .border_color(move || t.control_border())
-                    .child(job_chips.clone())
-            },
-        ))
+        .child(when(move || job_picker_open.get(), move || {
+            view().p_2().rounded(px(4.0)).border_1().border_color(move || t.control_border()).child(job_chips.clone())
+        }))
         .child(labelled(
             t,
             Some(m::TaskSettingsWindow_Description),
-            text_box(
-                t,
-                Some(300.0),
-                move || desc_draft.get(),
-                move |v| {
-                    desc_draft.set(v.clone());
-                    ts.edit_task(move |task, _| task.description = v.clone());
-                },
-            ),
+            text_box(t, Some(300.0), move || desc_draft.get(), move |v| {
+                desc_draft.set(v.clone());
+                ts.edit_task(move |task, _| task.description = v.clone());
+            }),
         ));
 
     // 2. After capture tasks card
     let ac_overridden = move || ts.overrides("UseDefaultAfterCaptureJob");
     let mut after_capture = card(t)
-        .child(section_heading(
-            t,
-            tr(m::TaskSettingsWindow_AfterCaptureTasks),
-        ))
+        .child(section_heading(t, tr(m::TaskSettingsWindow_AfterCaptureTasks)))
         .child(setting_toggle_row(
             t,
             tr(m::TaskSettingsWindow_OverrideAfterCaptureTasks),
@@ -2139,10 +1576,7 @@ fn hotkey_task_tab(store: AppStore, ts: Working) -> View {
     // 3. After upload tasks card
     let au_overridden = move || ts.overrides("UseDefaultAfterUploadJob");
     let mut after_upload = card(t)
-        .child(section_heading(
-            t,
-            tr(m::TaskSettingsWindow_AfterUploadTasks),
-        ))
+        .child(section_heading(t, tr(m::TaskSettingsWindow_AfterUploadTasks)))
         .child(setting_toggle_row(
             t,
             tr(m::TaskSettingsWindow_OverrideAfterUploadTasks),
@@ -2196,8 +1630,7 @@ fn hotkey_task_tab(store: AppStore, ts: Working) -> View {
                         task.text_destination = defaults.text_destination.clone();
                         task.file_destination = defaults.file_destination.clone();
                         task.url_shortener_destination = defaults.url_shortener_destination.clone();
-                        task.url_sharing_service_destination =
-                            defaults.url_sharing_service_destination.clone();
+                        task.url_sharing_service_destination = defaults.url_sharing_service_destination.clone();
                     }
                 });
             },
@@ -2213,13 +1646,7 @@ fn hotkey_task_tab(store: AppStore, ts: Working) -> View {
                 DestinationSectionKind::UrlSharing => &task.url_sharing_service_destination,
             }
         }
-        let mut group = view()
-            .flex_1()
-            .min_w_0()
-            .flex_row()
-            .flex_wrap()
-            .gap_1()
-            .justify_end();
+        let mut group = view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end();
         for item in section.items {
             let wire_get = stored(item.value.clone());
             let wire_set = item.value;
@@ -2231,8 +1658,7 @@ fn hotkey_task_tab(store: AppStore, ts: Working) -> View {
                         if dest_overridden() {
                             ts.raw.with(|r| destination_value(r, kind) == w.as_str())
                         } else {
-                            ts.defaults
-                                .with(|d| destination_value(d, kind) == w.as_str())
+                            ts.defaults.with(|d| destination_value(d, kind) == w.as_str())
                         }
                     })
                 },
@@ -2243,12 +1669,8 @@ fn hotkey_task_tab(store: AppStore, ts: Working) -> View {
                             DestinationSectionKind::Image => task.image_destination = v.clone(),
                             DestinationSectionKind::Text => task.text_destination = v.clone(),
                             DestinationSectionKind::File => task.file_destination = v.clone(),
-                            DestinationSectionKind::UrlShortener => {
-                                task.url_shortener_destination = v.clone()
-                            }
-                            DestinationSectionKind::UrlSharing => {
-                                task.url_sharing_service_destination = v.clone()
-                            }
+                            DestinationSectionKind::UrlShortener => task.url_shortener_destination = v.clone(),
+                            DestinationSectionKind::UrlSharing => task.url_sharing_service_destination = v.clone(),
                         });
                     }
                 },
@@ -2262,21 +1684,14 @@ fn hotkey_task_tab(store: AppStore, ts: Working) -> View {
                 .justify_between()
                 .gap_4()
                 .py_1()
-                .child(
-                    text(section.header)
-                        .text_size(px(13.0))
-                        .text_color(move || t.text()),
-                )
+                .child(text(section.header).text_size(px(13.0)).text_color(move || t.text()))
                 .child(group),
         );
     }
 
     // 5. Uploader accounts card (FTP + Custom uploaders)
     let uploaders_cfg = load_uploaders();
-    let mut accounts_card = card(t).child(section_heading(
-        t,
-        tr(m::TaskSettingsWindow_UploaderAccounts),
-    ));
+    let mut accounts_card = card(t).child(section_heading(t, tr(m::TaskSettingsWindow_UploaderAccounts)));
     if !uploaders_cfg.ftp_account_list.is_empty() {
         let count = uploaders_cfg.ftp_account_list.len();
         let ftp_on = move || ts.raw.with(|r| r.override_ftp);
@@ -2286,13 +1701,7 @@ fn hotkey_task_tab(store: AppStore, ts: Working) -> View {
             ftp_on,
             move |on| ts.edit_task(move |task, _| task.override_ftp = on),
         ));
-        let mut ftp_group = view()
-            .flex_1()
-            .min_w_0()
-            .flex_row()
-            .flex_wrap()
-            .gap_1()
-            .justify_end();
+        let mut ftp_group = view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end();
         for (idx, acct) in uploaders_cfg.ftp_account_list.iter().enumerate() {
             let label = acct
                 .name
@@ -2314,11 +1723,7 @@ fn hotkey_task_tab(store: AppStore, ts: Working) -> View {
         accounts_card = accounts_card.child(
             view()
                 .opacity(move || if ftp_on() { 1.0_f32 } else { 0.45_f32 })
-                .child(labelled(
-                    t,
-                    Some(m::TaskSettingsWindow_FTPAccount),
-                    ftp_group,
-                )),
+                .child(labelled(t, Some(m::TaskSettingsWindow_FTPAccount), ftp_group)),
         );
     }
     if !uploaders_cfg.custom_uploaders_list.is_empty() {
@@ -2330,13 +1735,7 @@ fn hotkey_task_tab(store: AppStore, ts: Working) -> View {
             custom_on,
             move |on| ts.edit_task(move |task, _| task.override_custom_uploader = on),
         ));
-        let mut custom_group = view()
-            .flex_1()
-            .min_w_0()
-            .flex_row()
-            .flex_wrap()
-            .gap_1()
-            .justify_end();
+        let mut custom_group = view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end();
         for (idx, item) in uploaders_cfg.custom_uploaders_list.iter().enumerate() {
             let label = item.display_name();
             custom_group = custom_group.child(choice_chip(
@@ -2353,11 +1752,7 @@ fn hotkey_task_tab(store: AppStore, ts: Working) -> View {
         accounts_card = accounts_card.child(
             view()
                 .opacity(move || if custom_on() { 1.0_f32 } else { 0.45_f32 })
-                .child(labelled(
-                    t,
-                    Some(m::TaskSettingsWindow_CustomUploader),
-                    custom_group,
-                )),
+                .child(labelled(t, Some(m::TaskSettingsWindow_CustomUploader), custom_group)),
         );
     }
 
@@ -2365,10 +1760,7 @@ fn hotkey_task_tab(store: AppStore, ts: Working) -> View {
     let folder_on = move || ts.raw.with(|r| r.override_screenshots_folder);
     let folder_draft = signal(ts.raw.with_untracked(|r| r.screenshots_folder.clone()));
     let folder_card = card(t)
-        .child(section_heading(
-            t,
-            tr(m::TaskSettingsWindow_ScreenshotsFolder),
-        ))
+        .child(section_heading(t, tr(m::TaskSettingsWindow_ScreenshotsFolder)))
         .child(setting_toggle_row(
             t,
             tr(m::TaskSettingsWindow_OverrideScreenshotsFolder),
@@ -2381,32 +1773,20 @@ fn hotkey_task_tab(store: AppStore, ts: Working) -> View {
                 .flex_row()
                 .items_center()
                 .gap_2()
-                .child(text_box(
-                    t,
-                    Some(320.0),
-                    move || folder_draft.get(),
-                    move |v| {
-                        folder_draft.set(v.clone());
-                        if folder_on() {
-                            ts.edit_task(move |task, _| task.screenshots_folder = v.clone());
-                        }
-                    },
-                ))
-                .child(action_button(
-                    t,
-                    tr(m::TaskSettingsWindow_BrowseWithEllipsis),
-                    ActionVariant::Secondary,
-                    move || {
-                        if folder_on() {
-                            pick_into(Pick::ScreenshotsFolder, move |picked| {
-                                folder_draft.set(picked.clone());
-                                ts.edit_task(move |task, _| {
-                                    task.screenshots_folder = picked.clone()
-                                });
-                            });
-                        }
-                    },
-                )),
+                .child(text_box(t, Some(320.0), move || folder_draft.get(), move |v| {
+                    folder_draft.set(v.clone());
+                    if folder_on() {
+                        ts.edit_task(move |task, _| task.screenshots_folder = v.clone());
+                    }
+                }))
+                .child(action_button(t, tr(m::TaskSettingsWindow_BrowseWithEllipsis), ActionVariant::Secondary, move || {
+                    if folder_on() {
+                        pick_into(Pick::ScreenshotsFolder, move |picked| {
+                            folder_draft.set(picked.clone());
+                            ts.edit_task(move |task, _| task.screenshots_folder = picked.clone());
+                        });
+                    }
+                })),
         );
 
     view()
@@ -2435,8 +1815,7 @@ pub(crate) fn render_default_task_tab(
     let t = store.theme;
     let page_title = tr(tab.title);
     let group_title = tr(m::ApplicationSettingsWindow_DefaultTaskSettings);
-    let page_title_hit =
-        !terms.is_empty() && text_matches_terms(&format!("{group_title} {page_title}"), terms);
+    let page_title_hit = !terms.is_empty() && text_matches_terms(&format!("{group_title} {page_title}"), terms);
     let effective_terms: &[String] = if page_title_hit { &[] } else { terms };
 
     let mut page = view().gap_4().child(section_heading(t, page_title));
@@ -2457,10 +1836,9 @@ pub(crate) fn render_default_task_tab(
         }
         let show = c.show;
         let owned_terms = effective_terms.to_vec();
-        page = page.child(when(
-            move || shown(ts, show),
-            move || card_view_filtered(t, ts, page_title, c, tab.section, &owned_terms),
-        ));
+        page = page.child(when(move || shown(ts, show), move || {
+            card_view_filtered(t, ts, page_title, c, tab.section, &owned_terms)
+        }));
     }
     page
 }
@@ -2503,15 +1881,7 @@ pub(crate) fn toolbar_customize_overlay(t: ShareXTheme, ts: Working) -> impl Int
 /// The task settings of the default task (the main window's "Task settings" view).
 pub(crate) fn task_settings_view(store: AppStore) -> impl IntoElement {
     let t = store.theme;
-    scroll().flex_1().child(
-        view()
-            .gap_4()
-            .child(section_heading(
-                t,
-                tr(m::TaskSettingsWindow_ShareXTaskSettings),
-            ))
-            .child(task_page(store, Target::Default)),
-    )
+    scroll().flex_1().child(view().gap_4().child(section_heading(t, tr(m::TaskSettingsWindow_ShareXTaskSettings))).child(task_page(store, Target::Default)))
 }
 
 /// The pages of a task's settings, a navigation column with their icons over the page shown (`pages()` of the GPUI
@@ -2536,73 +1906,46 @@ pub(crate) fn task_page(store: AppStore, target: Target) -> View {
             move || current.get() == 0,
             move || current.set(0),
         ));
-        body = body.child(when(
-            move || current.get() == 0,
-            move || {
-                view()
-                    .gap_4()
-                    .child(section_heading(t, tr(m::TaskSettingsWindow_Task)))
-                    .child(hotkey_task_tab(store, ts))
-            },
-        ));
+        body = body.child(when(move || current.get() == 0, move || {
+            view()
+                .gap_4()
+                .child(section_heading(t, tr(m::TaskSettingsWindow_Task)))
+                .child(hotkey_task_tab(store, ts))
+        }));
     }
 
     for (i, p) in pages.iter().enumerate() {
         let idx = i + offset;
         let row = view()
             .flex_row()
-            .child(
-                view()
-                    .w(px(if p.level > 0 { 16.0 } else { 0.0 }))
-                    .flex_shrink_0(),
-            )
-            .child(view().flex_1().child(nav_item(
-                t,
-                tr(p.title),
-                p.icon,
-                false,
-                move || current.get() == idx,
-                move || current.set(idx),
-            )));
+            .child(view().w(px(if p.level > 0 { 16.0 } else { 0.0 })).flex_shrink_0())
+            .child(view().flex_1().child(nav_item(t, tr(p.title), p.icon, false, move || current.get() == idx, move || current.set(idx))));
         nav = nav.child(row);
-        body = body.child(when(
-            move || current.get() == idx,
-            move || {
-                let mut page = view().gap_4().child(section_heading(t, tr(p.title)));
-                if i == 0 && target == Target::Default {
-                    page = page.child(tasks_tab(store));
-                }
-                if let Some(section) = p.section
-                    && p.override_card
-                    && target != Target::Default
-                {
-                    page = page.child(override_card(t, ts, section));
-                }
-                if p.title == m::TaskSettingsWindow_Upload {
-                    page = page.child(upload_routes_card(t, ts));
-                }
-                for c in p.cards {
-                    let show = c.show;
-                    page = page.child(when(
-                        move || shown(ts, show),
-                        move || card_view(t, ts, c, p.section),
-                    ));
-                }
-                page
-            },
-        ));
+        body = body.child(when(move || current.get() == idx, move || {
+            let mut page = view().gap_4().child(section_heading(t, tr(p.title)));
+            if i == 0 && target == Target::Default {
+                page = page.child(tasks_tab(store));
+            }
+            if let Some(section) = p.section
+                && p.override_card
+                && target != Target::Default
+            {
+                page = page.child(override_card(t, ts, section));
+            }
+            if p.title == m::TaskSettingsWindow_Upload {
+                page = page.child(upload_routes_card(t, ts));
+            }
+            for c in p.cards {
+                let show = c.show;
+                page = page.child(when(move || shown(ts, show), move || card_view(t, ts, c, p.section)));
+            }
+            page
+        }));
     }
     view()
         .flex_1()
         .relative()
-        .child(
-            view()
-                .flex_row()
-                .gap_4()
-                .items_start()
-                .child(nav)
-                .child(body),
-        )
+        .child(view().flex_row().gap_4().items_start().child(nav).child(body))
         .child(toolbar_customize_overlay(t, ts))
 }
 
@@ -2612,10 +1955,7 @@ mod tests {
     use crate::settings_task_pages::PAGES;
 
     fn rows() -> impl Iterator<Item = Row> {
-        PAGES
-            .iter()
-            .flat_map(|p| p.cards.iter())
-            .flat_map(|c| c.rows.iter().copied())
+        PAGES.iter().flat_map(|p| p.cards.iter()).flat_map(|c| c.rows.iter().copied())
     }
 
     /// A mistyped path would read as `null` and silently do nothing: every row must name a real setting.
@@ -2631,15 +1971,8 @@ mod tests {
             let ok = match row.kind {
                 Kind::Check => v.is_boolean(),
                 Kind::Int(..) | Kind::Float(..) => v.is_number(),
-                Kind::Text
-                | Kind::Bare
-                | Kind::Browse(_)
-                | Kind::Sample(_)
-                | Kind::NamePreview { .. }
-                | Kind::Color => v.is_string(),
-                Kind::Part { parts, .. } => {
-                    v.as_str().is_some_and(|s| s.split(',').count() == parts)
-                }
+                Kind::Text | Kind::Bare | Kind::Browse(_) | Kind::Sample(_) | Kind::NamePreview { .. } | Kind::Color => v.is_string(),
+                Kind::Part { parts, .. } => v.as_str().is_some_and(|s| s.split(',').count() == parts),
                 Kind::List => v.is_array(),
                 Kind::Combo(_) => v.is_string() || v.is_number(),
                 Kind::TimeZone => v.is_object(),
@@ -2657,11 +1990,7 @@ mod tests {
         let defaults = TaskSettings::default();
         for row in rows() {
             if let Gate::Flag(p) | Gate::Not(p) = row.gate {
-                assert!(
-                    defaults.get_path(p).is_boolean(),
-                    "{p} gates {} but is not a flag",
-                    row.path
-                );
+                assert!(defaults.get_path(p).is_boolean(), "{p} gates {} but is not a flag", row.path);
             }
         }
     }
@@ -2673,11 +2002,7 @@ mod tests {
             if let Kind::Combo(choices) = row.kind {
                 let before = t.get_path(row.path);
                 for (_, name) in choice_list(choices) {
-                    let value = if matches!(choices, Choices::Digits) {
-                        Value::from(name.parse::<i64>().unwrap())
-                    } else {
-                        Value::String(name.to_owned())
-                    };
+                    let value = if matches!(choices, Choices::Digits) { Value::from(name.parse::<i64>().unwrap()) } else { Value::String(name.to_owned()) };
                     t.set_path(row.path, value.clone());
                     assert_eq!(t.get_path(row.path), value, "{} {name}", row.path);
                 }
@@ -2707,28 +2032,12 @@ mod tests {
     #[test]
     fn toast_monitor_list_formats_connected_and_disconnected() {
         let screens = vec![
-            ToastScreen {
-                device: r"\\.\DISPLAY1".into(),
-                display_name: "Primary".into(),
-                primary: true,
-                bounds: (0, 0, 1920, 1080),
-            },
-            ToastScreen {
-                device: r"\\.\DISPLAY2".into(),
-                display_name: "Studio".into(),
-                primary: false,
-                bounds: (1920, 0, 2560, 1440),
-            },
+            ToastScreen { device: r"\\.\DISPLAY1".into(), display_name: "Primary".into(), primary: true, bounds: (0, 0, 1920, 1080) },
+            ToastScreen { device: r"\\.\DISPLAY2".into(), display_name: "Studio".into(), primary: false, bounds: (1920, 0, 2560, 1440) },
         ];
-        let choices = toast_monitor_choices(
-            &screens,
-            &("SpecificMonitor".into(), r"\\.\DISPLAY7".into()),
-        );
+        let choices = toast_monitor_choices(&screens, &("SpecificMonitor".into(), r"\\.\DISPLAY7".into()));
         assert_eq!(choices[2].title, "Monitor 2: Studio (2560x1440 at 1920, 0)");
         assert_eq!(choices[3].title, "Monitor 7 (not connected)");
-        assert_eq!(
-            toast_monitor_index(&choices, "SpecificMonitor", r"\\.\display7"),
-            3
-        );
+        assert_eq!(toast_monitor_index(&choices, "SpecificMonitor", r"\\.\display7"), 3);
     }
 }

@@ -33,8 +33,7 @@ pub fn apply_preset(preset: &ImageEffectPreset, image: &RgbaImage) -> Option<Rgb
 /// the effect fails, as when a C# effect throws: values the user typed can ask for an image too large to make (a
 /// canvas margin of a million pixels), which must fail the effect, not the app.
 pub fn apply_effect(effect: &PresetEffect, image: RgbaImage) -> Option<RgbaImage> {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_effect(effect, image)))
-        .unwrap_or(None)
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_effect(effect, image))).unwrap_or(None)
 }
 
 fn run_effect(effect: &PresetEffect, image: RgbaImage) -> Option<RgbaImage> {
@@ -122,30 +121,22 @@ mod tests {
 
     #[test]
     fn every_effect_is_ported() {
-        let missing: Vec<&str> = sharex_core::image_effects::EFFECTS
-            .iter()
-            .map(|d| d.type_name)
-            .filter(|t| !is_ported(t))
-            .collect();
+        let missing: Vec<&str> =
+            sharex_core::image_effects::EFFECTS.iter().map(|d| d.type_name).filter(|t| !is_ported(t)).collect();
         assert!(missing.is_empty(), "not ported: {missing:?}");
     }
 
     #[test]
     fn an_effect_that_cannot_make_its_image_fails_without_a_panic() {
-        let mut canvas =
-            PresetEffect::new(sharex_core::image_effects::effect_def("Canvas").unwrap());
-        canvas.set_margins(
-            "Margin",
-            sharex_core::image_effects::Margins::all(1_000_000),
-        );
+        let mut canvas = PresetEffect::new(sharex_core::image_effects::effect_def("Canvas").unwrap());
+        canvas.set_margins("Margin", sharex_core::image_effects::Margins::all(1_000_000));
         assert_eq!(apply_effect(&canvas, RgbaImage::new(4, 4)), None);
     }
 
     #[test]
     fn a_preset_runs_only_its_enabled_effects() {
         let mut preset = ImageEffectPreset::default();
-        let mut invert =
-            PresetEffect::new(sharex_core::image_effects::effect_def("Inverse").unwrap());
+        let mut invert = PresetEffect::new(sharex_core::image_effects::effect_def("Inverse").unwrap());
         invert.set_enabled(false);
         preset.effects.push(invert);
         let image = RgbaImage::from_pixel(2, 2, image::Rgba([10, 20, 30, 255]));

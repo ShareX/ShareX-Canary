@@ -25,8 +25,7 @@ pub fn expand_folder_variables(path: &str) -> String {
 }
 
 /// ShareX's own folder variables (`HelpersOptions.ShareXSpecialFolders`): `%ShareXImageEffects%`, set at startup.
-static SHAREX_FOLDERS: std::sync::RwLock<Vec<(String, PathBuf)>> =
-    std::sync::RwLock::new(Vec::new());
+static SHAREX_FOLDERS: std::sync::RwLock<Vec<(String, PathBuf)>> = std::sync::RwLock::new(Vec::new());
 
 /// Sets ShareX's folder variables (`ApplicationSettingsRuntime`: `ShareXImageEffects` is the image effects folder).
 pub fn set_sharex_special_folders(folders: Vec<(String, PathBuf)>) {
@@ -406,11 +405,7 @@ pub const LAUNCHER_PATH_ENV: &str = "SHAREX_LAUNCHER_PATH";
 ///
 /// The path the environment holds is only the launcher when the file has this name: anything else is another
 /// program, and the path of it is not a path that may be written into an entry of the system.
-const LAUNCHER_FILE_NAME: &str = if cfg!(windows) {
-    "sharex-launcher.exe"
-} else {
-    "sharex-launcher"
-};
+const LAUNCHER_FILE_NAME: &str = if cfg!(windows) { "sharex-launcher.exe" } else { "sharex-launcher" };
 /// The name the Windows portable zip gives the launcher, which is the name people already start.
 const PORTABLE_LAUNCHER_FILE_NAME: &str = "sharex.exe";
 
@@ -424,11 +419,7 @@ const PORTABLE_LAUNCHER_FILE_NAME: &str = "sharex.exe";
 /// a restart) finds the launcher from its own place.
 pub fn launcher_path() -> Option<PathBuf> {
     let Some(path) = std::env::var_os(LAUNCHER_PATH_ENV).filter(|value| !value.is_empty()) else {
-        return if cfg!(windows) {
-            portable_launcher_of(&std::env::current_exe().ok()?)
-        } else {
-            None
-        };
+        return if cfg!(windows) { portable_launcher_of(&std::env::current_exe().ok()?) } else { None };
     };
     let path = PathBuf::from(path);
     if !path.is_absolute() {
@@ -440,8 +431,7 @@ pub fn launcher_path() -> Option<PathBuf> {
     }
     let name = path.file_name().and_then(|name| name.to_str())?;
     let matches = if cfg!(windows) {
-        name.eq_ignore_ascii_case(LAUNCHER_FILE_NAME)
-            || name.eq_ignore_ascii_case(PORTABLE_LAUNCHER_FILE_NAME)
+        name.eq_ignore_ascii_case(LAUNCHER_FILE_NAME) || name.eq_ignore_ascii_case(PORTABLE_LAUNCHER_FILE_NAME)
     } else {
         name == LAUNCHER_FILE_NAME
     };
@@ -455,20 +445,14 @@ pub fn launcher_path() -> Option<PathBuf> {
 /// the launcher and the state of the slots in `<folder>`.
 fn portable_launcher_of(exe: &Path) -> Option<PathBuf> {
     let named = |folder: &Path, name: &str| {
-        folder
-            .file_name()
-            .and_then(|own| own.to_str())
-            .is_some_and(|own| own.eq_ignore_ascii_case(name))
+        folder.file_name().and_then(|own| own.to_str()).is_some_and(|own| own.eq_ignore_ascii_case(name))
     };
     let app = exe.parent().filter(|app| named(app, "app"))?;
-    let slot = app
-        .parent()
-        .filter(|slot| named(slot, "slot_a") || named(slot, "slot_b"))?;
+    let slot = app.parent().filter(|slot| named(slot, "slot_a") || named(slot, "slot_b"))?;
     let root = slot.parent()?;
     let launcher = root.join(PORTABLE_LAUNCHER_FILE_NAME);
     // As in `launcher_path`, a link is not followed.
-    let is_file =
-        |path: &Path| std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file());
+    let is_file = |path: &Path| std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file());
     (is_file(&launcher) && is_file(&root.join("slots.json"))).then_some(launcher)
 }
 
@@ -560,18 +544,13 @@ static LAST_SAVE_DIRECTORY: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex
 /// The folder an image was last saved to with a save dialog in this run, while it still exists
 /// (`Directory.Exists(HelpersOptions.LastSaveDirectory)`).
 pub fn last_save_directory() -> Option<PathBuf> {
-    let dir = LAST_SAVE_DIRECTORY
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone()?;
+    let dir = LAST_SAVE_DIRECTORY.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()?;
     dir.is_dir().then_some(dir)
 }
 
 /// Remembers `dir` as [`last_save_directory`].
 pub fn set_last_save_directory(dir: &Path) {
-    *LAST_SAVE_DIRECTORY
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(dir.to_path_buf());
+    *LAST_SAVE_DIRECTORY.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(dir.to_path_buf());
 }
 
 /// `SettingManager.UploadersConfigFileName`.
@@ -705,11 +684,7 @@ pub enum StartupError {
     /// ([`crate::settings::LoadReport::unreadable`]). Rust only: `SettingsBase` keeps every value it can convert, so
     /// the C# app seldom gets here and then only logs it. `kept_as` is the copy of the file
     /// ([`crate::settings::preserve_unreadable`]), `None` when it could not be made.
-    UnreadableSettings {
-        file: PathBuf,
-        kept_as: Option<PathBuf>,
-        error: String,
-    },
+    UnreadableSettings { file: PathBuf, kept_as: Option<PathBuf>, error: String },
 }
 
 impl StartupError {
@@ -758,19 +733,11 @@ impl StartupError {
                 text.push_str(error);
                 text
             }
-            Self::UnreadableSettings {
-                file,
-                kept_as,
-                error,
-            } => {
-                let mut text =
-                    tr(m::Settings_UnreadableSettingsFile).replace("{0}", &file.to_string_lossy());
+            Self::UnreadableSettings { file, kept_as, error } => {
+                let mut text = tr(m::Settings_UnreadableSettingsFile).replace("{0}", &file.to_string_lossy());
                 if let Some(copy) = kept_as {
                     text.push_str("\n\n");
-                    text.push_str(
-                        &tr(m::Settings_UnreadableSettingsFileKept)
-                            .replace("{0}", &copy.to_string_lossy()),
-                    );
+                    text.push_str(&tr(m::Settings_UnreadableSettingsFileKept).replace("{0}", &copy.to_string_lossy()));
                 }
                 text.push_str("\n\n");
                 text.push_str(error);
@@ -992,34 +959,20 @@ impl AppPaths {
         application_folder: &Path,
     ) -> Self {
         if has_sandbox_flag(args) {
-            let personal_folder = std::env::temp_dir().join(format!(
-                "{APP_SETTINGS_FOLDER_NAME}-sandbox-{}",
-                std::process::id()
-            ));
-            return Self {
-                personal_folder,
-                portable: false,
-                sandbox: true,
-            };
+            let personal_folder =
+                std::env::temp_dir().join(format!("{APP_SETTINGS_FOLDER_NAME}-sandbox-{}", std::process::id()));
+            return Self { personal_folder, portable: false, sandbox: true };
         }
         let portable_file = absolute_path_from(application_folder, "Portable");
         if has_portable_flag(args) || portable_file.is_file() {
             let personal_folder = absolute_path_from(application_folder, "ShareX");
-            return Self {
-                personal_folder,
-                portable: true,
-                sandbox: false,
-            };
+            return Self { personal_folder, portable: true, sandbox: false };
         }
         let personal_folder = data_local_dir
             .or_else(dirs::home_dir)
             .unwrap_or_else(|| PathBuf::from("."))
             .join(APP_SETTINGS_FOLDER_NAME);
-        Self {
-            personal_folder,
-            portable: false,
-            sandbox: false,
-        }
+        Self { personal_folder, portable: false, sandbox: false }
     }
 
     /// Where ShareX Canary remembers the SFTP host keys it trusted, in [`Self::app_settings`]. None in the sandbox.
@@ -1174,10 +1127,7 @@ impl AppPaths {
             PathBuf::from(expand_folder_variables(custom_folder))
         };
         let default = folder.join(UPLOADERS_CONFIG_FILE_NAME);
-        let Some(name) = machine_specific
-            .then(|| machine_specific_uploaders_config_name(&crate::sys::machine_name()))
-            .flatten()
-        else {
+        let Some(name) = machine_specific.then(|| machine_specific_uploaders_config_name(&crate::sys::machine_name())).flatten() else {
             return default;
         };
         let path = folder.join(name);
@@ -1190,14 +1140,8 @@ impl AppPaths {
 
     /// [`Self::uploaders_config_file`] as the application settings `config` choose it: their custom folder and
     /// `UseMachineSpecificUploadersConfig`, read again each time, as `UploadersConfigFilePath` is.
-    pub fn uploaders_config_file_for(
-        &self,
-        config: &crate::settings::ApplicationConfig,
-    ) -> PathBuf {
-        self.uploaders_config_file(
-            config.custom_uploaders_config_path.as_deref().unwrap_or(""),
-            config.use_machine_specific_uploaders_config,
-        )
+    pub fn uploaders_config_file_for(&self, config: &crate::settings::ApplicationConfig) -> PathBuf {
+        self.uploaders_config_file(config.custom_uploaders_config_path.as_deref().unwrap_or(""), config.use_machine_specific_uploaders_config)
     }
 
     /// Shared file-extension routing table (`FileTypeRoutes.json`), stored beside `UploadersConfig.json`
@@ -1251,9 +1195,7 @@ mod tests {
 
     #[test]
     fn the_launcher_is_the_path_to_point_at_when_it_says_where_it_is() {
-        let _guard = ENVIRONMENT
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
+        let _guard = ENVIRONMENT.lock().unwrap_or_else(|error| error.into_inner());
         let dir = temp_dir("launcher");
         let launcher = dir.join(LAUNCHER_FILE_NAME);
         std::fs::write(&launcher, b"the launcher").expect("the launcher is written");
@@ -1304,23 +1246,15 @@ mod tests {
         std::fs::write(dir.join("slots.json"), b"{}").expect("the state is written");
         assert_eq!(portable_launcher_of(&exe), Some(launcher));
         // A program that is not in a slot has no launcher.
-        assert_eq!(
-            portable_launcher_of(&dir.join("app").join(PORTABLE_LAUNCHER_FILE_NAME)),
-            None
-        );
-        assert_eq!(
-            portable_launcher_of(&dir.join(PORTABLE_LAUNCHER_FILE_NAME)),
-            None
-        );
+        assert_eq!(portable_launcher_of(&dir.join("app").join(PORTABLE_LAUNCHER_FILE_NAME)), None);
+        assert_eq!(portable_launcher_of(&dir.join(PORTABLE_LAUNCHER_FILE_NAME)), None);
     }
 
     /// Only the launcher itself is the launcher: another program with the name of nothing, and a link that
     /// leads to the launcher, are not it.
     #[test]
     fn only_the_launcher_itself_is_the_launcher() {
-        let _guard = ENVIRONMENT
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
+        let _guard = ENVIRONMENT.lock().unwrap_or_else(|error| error.into_inner());
         let dir = temp_dir("launcher-itself");
         let launcher = dir.join(LAUNCHER_FILE_NAME);
         std::fs::write(&launcher, b"the launcher").expect("the launcher is written");
@@ -1363,30 +1297,16 @@ mod tests {
 
     #[test]
     fn the_known_hosts_file_is_in_the_personal_folder_and_none_in_the_sandbox() {
-        let mut paths = AppPaths {
-            personal_folder: PathBuf::from("/p"),
-            portable: false,
-            sandbox: false,
-        };
-        assert_eq!(
-            paths.sftp_known_hosts_file(),
-            Some(PathBuf::from("/p/SftpKnownHosts"))
-        );
+        let mut paths = AppPaths { personal_folder: PathBuf::from("/p"), portable: false, sandbox: false };
+        assert_eq!(paths.sftp_known_hosts_file(), Some(PathBuf::from("/p/SftpKnownHosts")));
         paths.sandbox = true;
         assert_eq!(paths.sftp_known_hosts_file(), None);
     }
 
     #[test]
     fn audio_recordings_are_in_the_personal_folder_and_not_kept_in_the_sandbox() {
-        let mut paths = AppPaths {
-            personal_folder: PathBuf::from("/p"),
-            portable: false,
-            sandbox: false,
-        };
-        assert_eq!(
-            paths.audio_recordings_folder(),
-            Some(PathBuf::from("/p/AudioEditor/Recordings"))
-        );
+        let mut paths = AppPaths { personal_folder: PathBuf::from("/p"), portable: false, sandbox: false };
+        assert_eq!(paths.audio_recordings_folder(), Some(PathBuf::from("/p/AudioEditor/Recordings")));
         paths.sandbox = true;
         assert_eq!(paths.audio_recordings_folder(), None);
     }
@@ -1888,38 +1808,17 @@ mod tests {
 
     #[test]
     fn no_log_file_in_the_sandbox_or_with_the_disable_logging_policy() {
-        let paths = AppPaths {
-            personal_folder: PathBuf::from("p"),
-            portable: false,
-            sandbox: false,
-        };
-        assert!(
-            paths
-                .log_file_unless(false)
-                .is_some_and(|f| f.starts_with(Path::new("p").join("Logs")))
-        );
+        let paths = AppPaths { personal_folder: PathBuf::from("p"), portable: false, sandbox: false };
+        assert!(paths.log_file_unless(false).is_some_and(|f| f.starts_with(Path::new("p").join("Logs"))));
         assert_eq!(paths.log_file_unless(true), None);
-        assert_eq!(
-            AppPaths {
-                sandbox: true,
-                ..paths
-            }
-            .log_file_unless(false),
-            None
-        );
+        assert_eq!(AppPaths { sandbox: true, ..paths }.log_file_unless(false), None);
     }
 
     #[test]
     fn the_machine_specific_uploaders_file_is_named_after_the_machine() {
-        assert_eq!(
-            machine_specific_uploaders_config_name("DESKTOP-AB12"),
-            Some("UploadersConfig-desktop-ab12.json".into())
-        );
+        assert_eq!(machine_specific_uploaders_config_name("DESKTOP-AB12"), Some("UploadersConfig-desktop-ab12.json".into()));
         // `SanitizeFileName` drops what a file name can't hold; nothing left keeps the shared file.
-        assert_eq!(
-            machine_specific_uploaders_config_name(" My:PC* "),
-            Some("UploadersConfig-mypc.json".into())
-        );
+        assert_eq!(machine_specific_uploaders_config_name(" My:PC* "), Some("UploadersConfig-mypc.json".into()));
         assert_eq!(machine_specific_uploaders_config_name(""), None);
         assert_eq!(machine_specific_uploaders_config_name("::"), None);
     }
@@ -1927,15 +1826,8 @@ mod tests {
     #[test]
     fn the_machine_specific_uploaders_file_starts_as_a_copy_of_the_shared_one() {
         let dir = temp_dir("machine-uploaders");
-        let paths = AppPaths {
-            personal_folder: dir.clone(),
-            portable: false,
-            sandbox: false,
-        };
-        assert_eq!(
-            paths.uploaders_config_file("", false),
-            dir.join("UploadersConfig.json")
-        );
+        let paths = AppPaths { personal_folder: dir.clone(), portable: false, sandbox: false };
+        assert_eq!(paths.uploaders_config_file("", false), dir.join("UploadersConfig.json"));
         let Some(name) = machine_specific_uploaders_config_name(&crate::sys::machine_name()) else {
             let _ = std::fs::remove_dir_all(&dir);
             return;
@@ -1945,10 +1837,7 @@ mod tests {
         assert!(!dir.join(&name).exists());
         // The sandbox copies nothing; otherwise the shared file is copied once and the copy kept after.
         std::fs::write(dir.join("UploadersConfig.json"), "shared").unwrap();
-        let sandbox = AppPaths {
-            sandbox: true,
-            ..paths.clone()
-        };
+        let sandbox = AppPaths { sandbox: true, ..paths.clone() };
         sandbox.uploaders_config_file("", true);
         assert!(!dir.join(&name).exists());
         paths.uploaders_config_file("", true);
@@ -2502,10 +2391,7 @@ mod tests {
 
         // Installed default: <data_local_dir>/sharex-canary
         let installed = AppPaths::app_settings_with_base(&[], Some(local.clone()), &base);
-        assert_eq!(
-            installed.personal_folder,
-            local.join(APP_SETTINGS_FOLDER_NAME)
-        );
+        assert_eq!(installed.personal_folder, local.join(APP_SETTINGS_FOLDER_NAME));
         assert!(!installed.portable);
         assert!(!installed.sandbox);
 
@@ -2520,34 +2406,19 @@ mod tests {
         assert!(!bare.sandbox);
 
         // `--p` is not a valid flag form.
-        let double_dash_p =
-            AppPaths::app_settings_with_base(&["--p".into()], Some(local.clone()), &base);
-        assert_eq!(
-            double_dash_p.personal_folder,
-            local.join(APP_SETTINGS_FOLDER_NAME)
-        );
+        let double_dash_p = AppPaths::app_settings_with_base(&["--p".into()], Some(local.clone()), &base);
+        assert_eq!(double_dash_p.personal_folder, local.join(APP_SETTINGS_FOLDER_NAME));
         assert!(!double_dash_p.portable);
 
         // A `Portable` directory is ignored; only a file triggers portable mode.
         std::fs::create_dir(base.join("Portable")).unwrap();
         let with_dir = AppPaths::app_settings_with_base(&[], Some(local.clone()), &base);
-        assert_eq!(
-            with_dir.personal_folder,
-            local.join(APP_SETTINGS_FOLDER_NAME)
-        );
+        assert_eq!(with_dir.personal_folder, local.join(APP_SETTINGS_FOLDER_NAME));
         assert!(!with_dir.portable);
         std::fs::remove_dir(base.join("Portable")).unwrap();
 
         // All valid portable CLI flags select <base>/ShareX.
-        for flag in [
-            "-portable",
-            "--portable",
-            "/portable",
-            "-p",
-            "/p",
-            "-PORTABLE",
-            "-P",
-        ] {
+        for flag in ["-portable", "--portable", "/portable", "-p", "/p", "-PORTABLE", "-P"] {
             let p = AppPaths::app_settings_with_base(&[flag.into()], Some(local.clone()), &base);
             assert_eq!(p.personal_folder, base.join("ShareX"), "flag={flag}");
             assert!(p.portable, "flag={flag}");
@@ -2571,17 +2442,11 @@ mod tests {
             assert!(s.sandbox, "flag={flag}");
             assert!(!s.portable, "flag={flag}");
             assert!(s.personal_folder.starts_with(std::env::temp_dir()));
-            assert!(
-                s.personal_folder
-                    .to_string_lossy()
-                    .contains("sharex-canary-sandbox-")
-            );
+            assert!(s.personal_folder.to_string_lossy().contains("sharex-canary-sandbox-"));
         }
 
         // `app_settings_in` anchors portable mode to the launcher base when SHAREX_LAUNCHER_PATH is set.
-        let _guard = ENVIRONMENT
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
+        let _guard = ENVIRONMENT.lock().unwrap_or_else(|error| error.into_inner());
         let launcher_file = base.join(LAUNCHER_FILE_NAME);
         std::fs::write(&launcher_file, b"launcher").unwrap();
         unsafe {

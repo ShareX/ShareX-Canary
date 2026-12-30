@@ -14,29 +14,14 @@ use std::{
 /// Rust module name and what the catalog holds: most began as the RESX catalog of a ShareX project
 /// (`<Project>/Localization/Strings.resx`).
 const CATALOGS: &[(&str, &str)] = &[
-    (
-        "audio_editor",
-        "Strings of the Audio editor, which only the Rust app has",
-    ),
+    ("audio_editor", "Strings of the Audio editor, which only the Rust app has"),
     ("helpers", "Strings of `ShareX.HelpersLib/Localization`"),
     ("history", "Strings of `ShareX.HistoryLib/Localization`"),
-    (
-        "image_editor",
-        "Strings of `ShareX.ImageEditor/Localization`",
-    ),
-    (
-        "image_effects",
-        "Strings of `ShareX.ImageEffectsLib/Localization`",
-    ),
+    ("image_editor", "Strings of `ShareX.ImageEditor/Localization`"),
+    ("image_effects", "Strings of `ShareX.ImageEffectsLib/Localization`"),
     ("main", "Strings of `ShareX/Localization`"),
-    (
-        "photo_editor",
-        "Strings of `ShareX.PhotoEditor/Localization`",
-    ),
-    (
-        "screen_capture",
-        "Strings of `ShareX.ScreenCaptureLib/Localization`",
-    ),
+    ("photo_editor", "Strings of `ShareX.PhotoEditor/Localization`"),
+    ("screen_capture", "Strings of `ShareX.ScreenCaptureLib/Localization`"),
     ("tools", "Strings of `ShareX.Tools/Localization`"),
     (
         "ui",
@@ -44,10 +29,7 @@ const CATALOGS: &[(&str, &str)] = &[
          the C# app's own catalog (`ShareX.Avalonia/Localization`)",
     ),
     ("uploaders", "Strings of `ShareX.UploadersLib/Localization`"),
-    (
-        "video_editor",
-        "Strings of the Video editor, which only the Rust app has",
-    ),
+    ("video_editor", "Strings of the Video editor, which only the Rust app has"),
 ];
 
 /// The `{0}`, `{1:N2}` ... placeholders of a string: a translation must have the same ones as English, or
@@ -103,23 +85,15 @@ fn main() {
         let path = entry.unwrap().path();
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
         if !path.is_dir() || !catalog_names.contains(name.as_str()) {
-            panic!(
-                "{}: locales/ holds only one folder per catalog, named as in CATALOGS",
-                path.display()
-            );
+            panic!("{}: locales/ holds only one folder per catalog, named as in CATALOGS", path.display());
         }
         println!("cargo:rerun-if-changed={}", path.display());
         for file in fs::read_dir(&path).unwrap() {
             let file = file.unwrap().path();
             let file_name = file.file_name().unwrap().to_string_lossy().into_owned();
-            let ok = file_name
-                .strip_suffix(".yml")
-                .is_some_and(|lang| !lang.is_empty() && !lang.contains('.'));
+            let ok = file_name.strip_suffix(".yml").is_some_and(|lang| !lang.is_empty() && !lang.contains('.'));
             if !file.is_file() || !ok {
-                panic!(
-                    "{}: only <lang>.yml files are read from locales/<catalog>/",
-                    file.display()
-                );
+                panic!("{}: only <lang>.yml files are read from locales/<catalog>/", file.display());
             }
         }
     }
@@ -133,18 +107,15 @@ fn main() {
         for file in fs::read_dir(&dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
             let file = file.unwrap().path();
             let lang = file.file_stem().unwrap().to_string_lossy().into_owned();
-            let text =
-                fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+            let text = fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
             let mut parsed: BTreeMap<String, BTreeMap<String, String>> =
-                serde_saphyr::from_str(&text)
-                    .unwrap_or_else(|e| panic!("locales/{catalog}/{lang}.yml: {e}"));
+                serde_saphyr::from_str(&text).unwrap_or_else(|e| panic!("locales/{catalog}/{lang}.yml: {e}"));
             let names = parsed.remove(*catalog).unwrap_or_default();
             if let Some(other) = parsed.keys().next() {
                 panic!("locales/{catalog}/{lang}.yml: {other:?} is not the {catalog:?} key");
             }
             for name in names.keys() {
-                if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-                {
+                if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
                     panic!("locales/{catalog}/{lang}.yml: {name:?} is not a RESX-style name");
                 }
             }
@@ -160,20 +131,14 @@ fn main() {
     }
     let languages: Vec<&String> = main.keys().filter(|l| *l != "en").collect();
     for (catalog, by_lang) in &catalogs {
-        let Some(english) = by_lang.get("en") else {
-            panic!("locales/{catalog}/en.yml is missing")
-        };
+        let Some(english) = by_lang.get("en") else { panic!("locales/{catalog}/en.yml is missing") };
         for (lang, names) in by_lang.iter().filter(|(l, _)| *l != "en") {
             if !main.contains_key(lang) {
-                panic!(
-                    "locales/{catalog}/{lang}.yml: ShareX has no {lang:?} language; name the file after one in locales/main/"
-                );
+                panic!("locales/{catalog}/{lang}.yml: ShareX has no {lang:?} language; name the file after one in locales/main/");
             }
             for (name, text) in names {
                 let Some(en) = english.get(name) else {
-                    panic!(
-                        "locales/{catalog}/{lang}.yml: {name:?} is not a key of locales/{catalog}/en.yml"
-                    );
+                    panic!("locales/{catalog}/{lang}.yml: {name:?} is not a key of locales/{catalog}/en.yml");
                 };
                 if !text.is_empty() && placeholders(text) != placeholders(en) {
                     panic!(
@@ -236,12 +201,7 @@ fn main() {
         catalog_key_counts.push(en.len());
         catalog_name_offsets.push(name_slot_offset);
         for name in en.keys() {
-            push_slot(
-                &mut names_blob,
-                &mut names_pool,
-                &mut names_slots,
-                Some(name.as_str()),
-            );
+            push_slot(&mut names_blob, &mut names_pool, &mut names_slots, Some(name.as_str()));
         }
         name_slot_offset += en.len();
     }
@@ -260,40 +220,21 @@ fn main() {
         let en = english[catalog];
         catalog_slot_offsets.push(slot_offset);
         for value in en.values() {
-            push_slot(
-                &mut strings_blob,
-                &mut strings_pool,
-                &mut strings_slots,
-                Some(value.as_str()),
-            );
+            push_slot(&mut strings_blob, &mut strings_pool, &mut strings_slots, Some(value.as_str()));
         }
         for lang_map in translated.values() {
             let names = lang_map.get(catalog);
             for name in en.keys() {
-                let value = names
-                    .and_then(|m| m.get(name))
-                    .filter(|v| !v.is_empty())
-                    .map(String::as_str);
-                push_slot(
-                    &mut strings_blob,
-                    &mut strings_pool,
-                    &mut strings_slots,
-                    value,
-                );
+                let value = names.and_then(|m| m.get(name)).filter(|v| !v.is_empty()).map(String::as_str);
+                push_slot(&mut strings_blob, &mut strings_pool, &mut strings_slots, value);
             }
         }
         slot_offset += lang_count * en.len();
     }
 
-    out.push_str(&format!(
-        "pub(crate) const CATALOG_KEY_COUNTS: &[usize] = &{catalog_key_counts:?};\n"
-    ));
-    out.push_str(&format!(
-        "pub(crate) const CATALOG_SLOT_OFFSETS: &[usize] = &{catalog_slot_offsets:?};\n"
-    ));
-    out.push_str(&format!(
-        "pub(crate) const CATALOG_NAME_OFFSETS: &[usize] = &{catalog_name_offsets:?};\n"
-    ));
+    out.push_str(&format!("pub(crate) const CATALOG_KEY_COUNTS: &[usize] = &{catalog_key_counts:?};\n"));
+    out.push_str(&format!("pub(crate) const CATALOG_SLOT_OFFSETS: &[usize] = &{catalog_slot_offsets:?};\n"));
+    out.push_str(&format!("pub(crate) const CATALOG_NAME_OFFSETS: &[usize] = &{catalog_name_offsets:?};\n"));
     out.push_str("pub(crate) static STRINGS_BLOB: &str = include_str!(concat!(env!(\"OUT_DIR\"), \"/strings.txt\"));\n");
     out.push_str("pub(crate) static STRINGS_SLOTS: &[u8] = include_bytes!(concat!(env!(\"OUT_DIR\"), \"/strings_slots.bin\"));\n");
     out.push_str("pub(crate) static NAMES_BLOB: &str = include_str!(concat!(env!(\"OUT_DIR\"), \"/names.txt\"));\n");

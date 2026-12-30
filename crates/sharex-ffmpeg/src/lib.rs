@@ -18,20 +18,14 @@ mod resample;
 mod scale;
 
 /// The bindings, generated from FFmpeg's headers (`README.md`).
-#[allow(
-    non_camel_case_types,
-    non_snake_case,
-    non_upper_case_globals,
-    missing_docs,
-    dead_code
-)]
+#[allow(non_camel_case_types, non_snake_case, non_upper_case_globals, missing_docs, dead_code)]
 #[allow(clippy::all)]
 pub mod sys {
     include!("bindings.rs");
 }
 
 pub use decode::{DecodeOptions, Decoder};
-pub use encode::{AudioSettings, Encoder, Output, VideoSettings};
+pub use encode::{Encoder, Output, VideoSettings, AudioSettings};
 pub use error::{Error, Result};
 pub use filter::FilterGraph;
 pub use frame::{Frame, Packet};
@@ -61,36 +55,23 @@ impl Rational {
     }
 
     pub fn as_f64(self) -> f64 {
-        if self.den == 0 {
-            0.0
-        } else {
-            f64::from(self.num) / f64::from(self.den)
-        }
+        if self.den == 0 { 0.0 } else { f64::from(self.num) / f64::from(self.den) }
     }
 
     pub fn inverse(self) -> Self {
-        Self {
-            num: self.den,
-            den: self.num,
-        }
+        Self { num: self.den, den: self.num }
     }
 }
 
 impl From<sys::AVRational> for Rational {
     fn from(r: sys::AVRational) -> Self {
-        Self {
-            num: r.num,
-            den: r.den,
-        }
+        Self { num: r.num, den: r.den }
     }
 }
 
 impl From<Rational> for sys::AVRational {
     fn from(r: Rational) -> Self {
-        Self {
-            num: r.num,
-            den: r.den,
-        }
+        Self { num: r.num, den: r.den }
     }
 }
 
@@ -101,11 +82,7 @@ pub fn rescale(value: i64, from: Rational, to: Rational) -> i64 {
     if den <= 0 {
         return 0;
     }
-    let rounded = if num >= 0 {
-        (num + den / 2) / den
-    } else {
-        -((-num + den / 2) / den)
-    };
+    let rounded = if num >= 0 { (num + den / 2) / den } else { -((-num + den / 2) / den) };
     rounded.clamp(i128::from(i64::MIN + 1), i128::from(i64::MAX)) as i64
 }
 

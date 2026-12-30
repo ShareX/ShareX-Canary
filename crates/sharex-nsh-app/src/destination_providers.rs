@@ -6,9 +6,7 @@ use std::collections::{HashMap, HashSet};
 use nsh_base::button;
 use nsh_core::{geometry::px, prelude::*};
 use sharex_l10n::{tr, uploaders as s};
-use sharex_nsh_ui::{
-    ActionVariant, ShareXTheme, action_button, card, choice_chip, section_heading,
-};
+use sharex_nsh_ui::{ActionVariant, ShareXTheme, action_button, card, choice_chip, section_heading};
 use sharex_uploaders::{
     box_storage,
     config::{BoxFileEntry, ImgurAlbumData, MegaFolderInfo, OneDriveFileInfo},
@@ -19,8 +17,7 @@ use sharex_uploaders::{
 
 use crate::{
     destination_accounts::{
-        DestUi, MegaTreeState, RemoteFolderItem, RemoteFolderState, sanitize_status_error,
-        sanitize_status_text,
+        DestUi, MegaTreeState, RemoteFolderItem, RemoteFolderState, sanitize_status_error, sanitize_status_text,
     },
     settings_task::hint_text,
 };
@@ -50,17 +47,11 @@ impl RemoteProvider {
         match self {
             Self::OneDrive => {
                 let root = OneDriveFileInfo::default();
-                RemoteFolderItem {
-                    id: root.id,
-                    name: root.name,
-                }
+                RemoteFolderItem { id: root.id, name: root.name }
             }
             Self::Box => {
                 let root = BoxFileEntry::default();
-                RemoteFolderItem {
-                    id: root.id,
-                    name: root.name,
-                }
+                RemoteFolderItem { id: root.id, name: root.name }
             }
         }
     }
@@ -74,11 +65,7 @@ impl RemoteProvider {
 }
 
 fn non_empty_folder_name(raw: &str, fallback: sharex_l10n::Key) -> String {
-    if raw.trim().is_empty() {
-        tr(fallback).into()
-    } else {
-        raw.to_string()
-    }
+    if raw.trim().is_empty() { tr(fallback).into() } else { raw.to_string() }
 }
 
 pub(crate) fn folder_count_status(count: usize) -> String {
@@ -149,11 +136,7 @@ fn imgur_albums_card(t: ShareXTheme, ui: DestUi) -> View {
                 },
                 move || {
                     ui.update_config(|cfg| {
-                        cfg.imgur_selected_album = cfg
-                            .imgur_album_list
-                            .as_deref()
-                            .and_then(|list| list.get(idx))
-                            .cloned();
+                        cfg.imgur_selected_album = cfg.imgur_album_list.as_deref().and_then(|list| list.get(idx)).cloned();
                     });
                 },
             )
@@ -161,13 +144,9 @@ fn imgur_albums_card(t: ShareXTheme, ui: DestUi) -> View {
     );
 
     let status_text = move || {
-        ui.imgur_status.get().unwrap_or_else(|| {
-            album_status_text(ui.config.with(|c| {
-                c.imgur_album_list
-                    .as_deref()
-                    .map_or(0, <[ImgurAlbumData]>::len)
-            }))
-        })
+        ui.imgur_status
+            .get()
+            .unwrap_or_else(|| album_status_text(ui.config.with(|c| c.imgur_album_list.as_deref().map_or(0, <[ImgurAlbumData]>::len))))
     };
 
     card(t)
@@ -179,13 +158,7 @@ fn imgur_albums_card(t: ShareXTheme, ui: DestUi) -> View {
                 .items_center()
                 .justify_between()
                 .gap_3()
-                .child(
-                    view().w(px(210.0)).flex_shrink_0().child(
-                        text(tr(s::DestinationSettings_Upload_to_album))
-                            .text_size(px(13.0))
-                            .text_color(move || t.text()),
-                    ),
-                )
+                .child(view().w(px(210.0)).flex_shrink_0().child(text(tr(s::DestinationSettings_Upload_to_album)).text_size(px(13.0)).text_color(move || t.text())))
                 .child(view().flex_1().flex_row().flex_wrap().gap_1().child(chips)),
         )
         .child(
@@ -194,90 +167,58 @@ fn imgur_albums_card(t: ShareXTheme, ui: DestUi) -> View {
                 .items_center()
                 .justify_between()
                 .gap_3()
-                .child(
-                    view().w(px(210.0)).flex_shrink_0().child(
-                        text(tr(s::DestinationSettings_Status))
-                            .text_size(px(13.0))
-                            .text_color(move || t.text()),
-                    ),
-                )
+                .child(view().w(px(210.0)).flex_shrink_0().child(text(tr(s::DestinationSettings_Status)).text_size(px(13.0)).text_color(move || t.text())))
                 .child(view().flex_1().child(hint_text(t, status_text))),
         )
-        .child(view().flex_row().gap_2().child(action_button(
-            t,
-            tr(s::DestinationSettings_Refresh_albums),
-            ActionVariant::Secondary,
-            move || {
-                let Some(mut info) = ui
-                    .config
-                    .with_untracked(|c| c.imgur_oauth2_info.clone())
-                    .filter(|i| oauth_ready(Some(i)))
-                else {
-                    ui.imgur_status.set(Some(
-                        tr(s::DestinationSettings_Connect_Imgur_account_first).into(),
-                    ));
+        .child(view().flex_row().gap_2().child(action_button(t, tr(s::DestinationSettings_Refresh_albums), ActionVariant::Secondary, move || {
+            let Some(mut info) = ui.config.with_untracked(|c| c.imgur_oauth2_info.clone()).filter(|i| oauth_ready(Some(i))) else {
+                ui.imgur_status.set(Some(tr(s::DestinationSettings_Connect_Imgur_account_first).into()));
+                return;
+            };
+            let gen_id = ui.restart("imgur-albums");
+            let job = ui.job("imgur-albums");
+            let initial_token = info.token.clone();
+            let handle = blocking(move || {
+                let mut errors = Vec::new();
+                let albums = imgur::get_albums(&job, &mut errors, &mut info, 10, 50);
+                (albums, errors, info)
+            });
+            spawn(async move {
+                let Ok((albums, errors, info)) = handle.await else { return };
+                ui.update_config(|cfg| {
+                    let _ = sharex_uploaders::oauth::store_refreshed_token(&mut cfg.imgur_oauth2_info, &initial_token, info.token.clone());
+                });
+                if !ui.is_current("imgur-albums", gen_id) {
                     return;
-                };
-                let gen_id = ui.restart("imgur-albums");
-                let job = ui.job("imgur-albums");
-                let initial_token = info.token.clone();
-                let handle = blocking(move || {
-                    let mut errors = Vec::new();
-                    let albums = imgur::get_albums(&job, &mut errors, &mut info, 10, 50);
-                    (albums, errors, info)
+                }
+                if !errors.is_empty() {
+                    let msg = errors
+                        .iter()
+                        .find_map(|e| sanitize_status_text(e))
+                        .unwrap_or_else(|| sanitize_status_error("", s::DestinationSettings_No_albums_loaded));
+                    ui.imgur_status.set(Some(msg));
+                    return;
+                }
+                let count = albums.len();
+                ui.update_config(|cfg| {
+                    let selected_id = cfg.imgur_selected_album.as_ref().and_then(|s| s.id.as_deref());
+                    cfg.imgur_selected_album = selected_id.and_then(|id| albums.iter().find(|a| a.id.as_deref() == Some(id)).cloned());
+                    cfg.imgur_album_list = Some(albums);
                 });
-                spawn(async move {
-                    let Ok((albums, errors, info)) = handle.await else {
-                        return;
-                    };
-                    ui.update_config(|cfg| {
-                        let _ = sharex_uploaders::oauth::store_refreshed_token(
-                            &mut cfg.imgur_oauth2_info,
-                            &initial_token,
-                            info.token.clone(),
-                        );
-                    });
-                    if !ui.is_current("imgur-albums", gen_id) {
-                        return;
-                    }
-                    if !errors.is_empty() {
-                        let msg = errors
-                            .iter()
-                            .find_map(|e| sanitize_status_text(e))
-                            .unwrap_or_else(|| {
-                                sanitize_status_error("", s::DestinationSettings_No_albums_loaded)
-                            });
-                        ui.imgur_status.set(Some(msg));
-                        return;
-                    }
-                    let count = albums.len();
-                    ui.update_config(|cfg| {
-                        let selected_id = cfg
-                            .imgur_selected_album
-                            .as_ref()
-                            .and_then(|s| s.id.as_deref());
-                        cfg.imgur_selected_album = selected_id.and_then(|id| {
-                            albums.iter().find(|a| a.id.as_deref() == Some(id)).cloned()
-                        });
-                        cfg.imgur_album_list = Some(albums);
-                    });
-                    ui.imgur_status.set(Some(album_status_text(count)));
-                });
-            },
-        )))
+                ui.imgur_status.set(Some(album_status_text(count)));
+            });
+        })))
 }
 
 fn ensure_remote(ui: DestUi, provider: RemoteProvider) -> RemoteFolderState {
     ui.remote_folders.with(|m| {
-        m.get(provider.page_id())
-            .cloned()
-            .unwrap_or_else(|| RemoteFolderState {
-                stack: vec![provider.root_item()],
-                children: Vec::new(),
-                selected: None,
-                status: tr(s::DestinationSettings_Select_Refresh_to_load_folders).into(),
-                loading: false,
-            })
+        m.get(provider.page_id()).cloned().unwrap_or_else(|| RemoteFolderState {
+            stack: vec![provider.root_item()],
+            children: Vec::new(),
+            selected: None,
+            status: tr(s::DestinationSettings_Select_Refresh_to_load_folders).into(),
+            loading: false,
+        })
     })
 }
 
@@ -288,16 +229,13 @@ fn load_remote_folder(ui: DestUi, provider: RemoteProvider, folder_id: String) {
     });
     let Some(mut auth) = oauth_info.filter(|i| oauth_ready(Some(i))) else {
         ui.remote_folders.update(|m| {
-            let mut st = m
-                .get(provider.page_id())
-                .cloned()
-                .unwrap_or_else(|| RemoteFolderState {
-                    stack: vec![provider.root_item()],
-                    children: Vec::new(),
-                    selected: None,
-                    status: String::new(),
-                    loading: false,
-                });
+            let mut st = m.get(provider.page_id()).cloned().unwrap_or_else(|| RemoteFolderState {
+                stack: vec![provider.root_item()],
+                children: Vec::new(),
+                selected: None,
+                status: String::new(),
+                loading: false,
+            });
             st.loading = false;
             st.status = tr(s::DestinationSettings_Not_connected).into();
             m.insert(provider.page_id(), st);
@@ -305,16 +243,13 @@ fn load_remote_folder(ui: DestUi, provider: RemoteProvider, folder_id: String) {
         return;
     };
     ui.remote_folders.update(|m| {
-        let mut st = m
-            .get(provider.page_id())
-            .cloned()
-            .unwrap_or_else(|| RemoteFolderState {
-                stack: vec![provider.root_item()],
-                children: Vec::new(),
-                selected: None,
-                status: String::new(),
-                loading: false,
-            });
+        let mut st = m.get(provider.page_id()).cloned().unwrap_or_else(|| RemoteFolderState {
+            stack: vec![provider.root_item()],
+            children: Vec::new(),
+            selected: None,
+            status: String::new(),
+            loading: false,
+        });
         st.loading = true;
         m.insert(provider.page_id(), st);
     });
@@ -325,28 +260,16 @@ fn load_remote_folder(ui: DestUi, provider: RemoteProvider, folder_id: String) {
     let handle = blocking(move || {
         let mut errors = Vec::new();
         let items = match provider {
-            RemoteProvider::OneDrive => {
-                onedrive::get_path_info(&job, &mut errors, &mut auth, &folder_id).map(|l| {
-                    l.value
-                        .into_iter()
-                        .map(|item| RemoteFolderItem {
-                            id: item.id,
-                            name: non_empty_folder_name(
-                                &item.name,
-                                s::DestinationSettings_Unnamed_folder,
-                            ),
-                        })
-                        .collect::<Vec<_>>()
-                })
-            }
-            RemoteProvider::Box => box_storage::get_files_with_coordinator(
-                &job,
-                &mut errors,
-                &mut auth,
-                &folder_id,
-                Some(&coordinator),
-            )
-            .map(|info| {
+            RemoteProvider::OneDrive => onedrive::get_path_info(&job, &mut errors, &mut auth, &folder_id).map(|l| {
+                l.value
+                    .into_iter()
+                    .map(|item| RemoteFolderItem {
+                        id: item.id,
+                        name: non_empty_folder_name(&item.name, s::DestinationSettings_Unnamed_folder),
+                    })
+                    .collect::<Vec<_>>()
+            }),
+            RemoteProvider::Box => box_storage::get_files_with_coordinator(&job, &mut errors, &mut auth, &folder_id, Some(&coordinator)).map(|info| {
                 info.entries
                     .into_iter()
                     .filter(|e| e.entry_type == "folder")
@@ -360,38 +283,27 @@ fn load_remote_folder(ui: DestUi, provider: RemoteProvider, folder_id: String) {
         (items, errors, auth)
     });
     spawn(async move {
-        let Ok((items, errors, auth)) = handle.await else {
-            return;
-        };
+        let Ok((items, errors, auth)) = handle.await else { return };
         ui.update_config(|cfg| {
             let stored = match provider {
                 RemoteProvider::OneDrive => &mut cfg.onedrive_v2_oauth2_info,
                 RemoteProvider::Box => &mut cfg.box_oauth2_info,
             };
-            let _ = sharex_uploaders::oauth::store_refreshed_token(
-                stored,
-                &initial_token,
-                auth.token.clone(),
-            );
+            let _ = sharex_uploaders::oauth::store_refreshed_token(stored, &initial_token, auth.token.clone());
         });
         if !ui.is_current(provider.request_key(), gen_id) {
             return;
         }
         ui.remote_folders.update(|m| {
-            let mut st = m
-                .get(provider.page_id())
-                .cloned()
-                .unwrap_or_else(|| RemoteFolderState {
-                    stack: vec![provider.root_item()],
-                    children: Vec::new(),
-                    selected: None,
-                    status: String::new(),
-                    loading: false,
-                });
+            let mut st = m.get(provider.page_id()).cloned().unwrap_or_else(|| RemoteFolderState {
+                stack: vec![provider.root_item()],
+                children: Vec::new(),
+                selected: None,
+                status: String::new(),
+                loading: false,
+            });
             st.loading = false;
-            if let Some(items) = items
-                && errors.is_empty()
-            {
+            if let Some(items) = items && errors.is_empty() {
                 st.selected = None;
                 st.status = folder_count_status(items.len());
                 st.children = items;
@@ -399,12 +311,7 @@ fn load_remote_folder(ui: DestUi, provider: RemoteProvider, folder_id: String) {
                 st.status = errors
                     .iter()
                     .find_map(|e| sanitize_status_text(e))
-                    .unwrap_or_else(|| {
-                        sanitize_status_error(
-                            "",
-                            s::DestinationSettings_Select_Refresh_to_load_folders,
-                        )
-                    });
+                    .unwrap_or_else(|| sanitize_status_error("", s::DestinationSettings_Select_Refresh_to_load_folders));
             }
             m.insert(provider.page_id(), st);
         });
@@ -418,11 +325,7 @@ fn remote_folder_card(t: ShareXTheme, provider: RemoteProvider, ui: DestUi) -> V
                 RemoteProvider::OneDrive => &cfg.onedrive_v2_selected_folder.name,
                 RemoteProvider::Box => &cfg.box_selected_folder.name,
             };
-            if raw.trim().is_empty() {
-                provider.root_label().into()
-            } else {
-                raw.clone()
-            }
+            if raw.trim().is_empty() { provider.root_label().into() } else { raw.clone() }
         })
     };
 
@@ -439,19 +342,14 @@ fn remote_folder_card(t: ShareXTheme, provider: RemoteProvider, ui: DestUi) -> V
                 .on_press(move || {
                     let chosen = selected_item.clone();
                     ui.remote_folders.update(|m| {
-                        let st = m
-                            .entry(provider.page_id())
-                            .or_insert_with(|| ensure_remote(ui, provider));
+                        let st = m.entry(provider.page_id()).or_insert_with(|| ensure_remote(ui, provider));
                         st.selected = Some(idx);
                     });
                     ui.update_config(|cfg| match provider {
                         RemoteProvider::OneDrive => {
                             cfg.onedrive_v2_selected_folder = OneDriveFileInfo {
                                 id: chosen.id,
-                                name: non_empty_folder_name(
-                                    &chosen.name,
-                                    s::DestinationSettings_Unnamed_folder,
-                                ),
+                                name: non_empty_folder_name(&chosen.name, s::DestinationSettings_Unnamed_folder),
                                 web_url: None,
                             };
                         }
@@ -459,10 +357,7 @@ fn remote_folder_card(t: ShareXTheme, provider: RemoteProvider, ui: DestUi) -> V
                             cfg.box_selected_folder = BoxFileEntry {
                                 entry_type: "folder".into(),
                                 id: chosen.id,
-                                name: non_empty_folder_name(
-                                    &chosen.name,
-                                    s::DestinationSettings_Unnamed_folder,
-                                ),
+                                name: non_empty_folder_name(&chosen.name, s::DestinationSettings_Unnamed_folder),
                                 ..Default::default()
                             };
                         }
@@ -479,11 +374,7 @@ fn remote_folder_card(t: ShareXTheme, provider: RemoteProvider, ui: DestUi) -> V
                         Hsla::transparent_black()
                     }
                 })
-                .child(
-                    text(item.name)
-                        .text_size(px(13.0))
-                        .text_color(move || t.text()),
-                )
+                .child(text(item.name).text_size(px(13.0)).text_color(move || t.text()))
         },
     );
 
@@ -491,11 +382,7 @@ fn remote_folder_card(t: ShareXTheme, provider: RemoteProvider, ui: DestUi) -> V
         .gap_2()
         .child(section_heading(t, tr(s::DestinationSettings_Upload_folder)))
         .child(hint_text(t, move || {
-            format!(
-                "{}: {}",
-                tr(s::DestinationSettings_Selected_folder),
-                selected_text()
-            )
+            format!("{}: {}", tr(s::DestinationSettings_Selected_folder), selected_text())
         }))
         .child(
             view()
@@ -516,109 +403,74 @@ fn remote_folder_card(t: ShareXTheme, provider: RemoteProvider, ui: DestUi) -> V
                 .flex_row()
                 .flex_wrap()
                 .gap_2()
-                .child(action_button(
-                    t,
-                    tr(s::DestinationSettings_Refresh),
-                    ActionVariant::Secondary,
-                    move || {
-                        let current_id = ensure_remote(ui, provider)
-                            .stack
-                            .last()
-                            .map(|r| r.id.clone())
-                            .unwrap_or_default();
-                        load_remote_folder(ui, provider, current_id);
-                    },
-                ))
-                .child(action_button(
-                    t,
-                    tr(s::DestinationSettings_Open_folder),
-                    ActionVariant::Secondary,
-                    move || {
-                        let st = ensure_remote(ui, provider);
-                        if let Some(child) = st.selected.and_then(|i| st.children.get(i)).cloned() {
-                            let next_id = child.id.clone();
-                            ui.remote_folders.update(|m| {
-                                let mut next = m.get(provider.page_id()).cloned().unwrap_or(st);
-                                next.stack.push(child);
-                                next.children.clear();
-                                next.selected = None;
-                                m.insert(provider.page_id(), next);
-                            });
-                            load_remote_folder(ui, provider, next_id);
-                        }
-                    },
-                ))
-                .child(action_button(
-                    t,
-                    tr(s::DestinationSettings_Back),
-                    ActionVariant::Secondary,
-                    move || {
-                        let mut st = ensure_remote(ui, provider);
-                        if st.stack.len() > 1 {
-                            st.stack.pop();
-                            st.children.clear();
-                            st.selected = None;
-                            let target_id =
-                                st.stack.last().map(|r| r.id.clone()).unwrap_or_default();
-                            ui.remote_folders.update(|m| {
-                                m.insert(provider.page_id(), st);
-                            });
-                            load_remote_folder(ui, provider, target_id);
-                        }
-                    },
-                ))
-                .child(action_button(
-                    t,
-                    tr(s::DestinationSettings_Root),
-                    ActionVariant::Secondary,
-                    move || {
-                        let root = provider.root_item();
-                        let target_id = root.id.clone();
+                .child(action_button(t, tr(s::DestinationSettings_Refresh), ActionVariant::Secondary, move || {
+                    let current_id = ensure_remote(ui, provider).stack.last().map(|r| r.id.clone()).unwrap_or_default();
+                    load_remote_folder(ui, provider, current_id);
+                }))
+                .child(action_button(t, tr(s::DestinationSettings_Open_folder), ActionVariant::Secondary, move || {
+                    let st = ensure_remote(ui, provider);
+                    if let Some(child) = st.selected.and_then(|i| st.children.get(i)).cloned() {
+                        let next_id = child.id.clone();
                         ui.remote_folders.update(|m| {
-                            m.insert(
-                                provider.page_id(),
-                                RemoteFolderState {
-                                    stack: vec![root.clone()],
-                                    children: Vec::new(),
-                                    selected: None,
-                                    status: String::new(),
-                                    loading: false,
-                                },
-                            );
+                            let mut next = m.get(provider.page_id()).cloned().unwrap_or(st);
+                            next.stack.push(child);
+                            next.children.clear();
+                            next.selected = None;
+                            m.insert(provider.page_id(), next);
                         });
-                        ui.update_config(|cfg| match provider {
-                            RemoteProvider::OneDrive => {
-                                cfg.onedrive_v2_selected_folder = OneDriveFileInfo {
-                                    id: root.id,
-                                    name: non_empty_folder_name(
-                                        &root.name,
-                                        s::DestinationSettings_Unnamed_folder,
-                                    ),
-                                    web_url: None,
-                                };
-                            }
-                            RemoteProvider::Box => {
-                                cfg.box_selected_folder = BoxFileEntry {
-                                    entry_type: "folder".into(),
-                                    id: root.id,
-                                    name: non_empty_folder_name(
-                                        &root.name,
-                                        s::DestinationSettings_Unnamed_folder,
-                                    ),
-                                    ..Default::default()
-                                };
-                            }
+                        load_remote_folder(ui, provider, next_id);
+                    }
+                }))
+                .child(action_button(t, tr(s::DestinationSettings_Back), ActionVariant::Secondary, move || {
+                    let mut st = ensure_remote(ui, provider);
+                    if st.stack.len() > 1 {
+                        st.stack.pop();
+                        st.children.clear();
+                        st.selected = None;
+                        let target_id = st.stack.last().map(|r| r.id.clone()).unwrap_or_default();
+                        ui.remote_folders.update(|m| {
+                            m.insert(provider.page_id(), st);
                         });
                         load_remote_folder(ui, provider, target_id);
-                    },
-                )),
+                    }
+                }))
+                .child(action_button(t, tr(s::DestinationSettings_Root), ActionVariant::Secondary, move || {
+                    let root = provider.root_item();
+                    let target_id = root.id.clone();
+                    ui.remote_folders.update(|m| {
+                        m.insert(
+                            provider.page_id(),
+                            RemoteFolderState {
+                                stack: vec![root.clone()],
+                                children: Vec::new(),
+                                selected: None,
+                                status: String::new(),
+                                loading: false,
+                            },
+                        );
+                    });
+                    ui.update_config(|cfg| match provider {
+                        RemoteProvider::OneDrive => {
+                            cfg.onedrive_v2_selected_folder = OneDriveFileInfo {
+                                id: root.id,
+                                name: non_empty_folder_name(&root.name, s::DestinationSettings_Unnamed_folder),
+                                web_url: None,
+                            };
+                        }
+                        RemoteProvider::Box => {
+                            cfg.box_selected_folder = BoxFileEntry {
+                                entry_type: "folder".into(),
+                                id: root.id,
+                                name: non_empty_folder_name(&root.name, s::DestinationSettings_Unnamed_folder),
+                                ..Default::default()
+                            };
+                        }
+                    });
+                    load_remote_folder(ui, provider, target_id);
+                })),
         )
         .child(hint_text(t, move || {
-            format!(
-                "{}: {}",
-                tr(s::DestinationSettings_Browser_status),
-                ensure_remote(ui, provider).status
-            )
+            format!("{}: {}", tr(s::DestinationSettings_Browser_status), ensure_remote(ui, provider).status)
         }))
 }
 
@@ -641,9 +493,7 @@ fn flatten_mega_tree(state: &MegaTreeState) -> Vec<FlatMegaNode> {
         out: &mut Vec<FlatMegaNode>,
         visited: &mut HashSet<String>,
     ) {
-        let Some(children) = nodes.get(parent) else {
-            return;
-        };
+        let Some(children) = nodes.get(parent) else { return };
         for child in children {
             let h = child.id.clone();
             if h.is_empty() || !visited.insert(h.clone()) {
@@ -666,9 +516,7 @@ fn flatten_mega_tree(state: &MegaTreeState) -> Vec<FlatMegaNode> {
 }
 
 fn load_mega_nodes(ui: DestUi, parent_id: Option<String>) {
-    let (session_id, master_key) = ui
-        .config
-        .with_untracked(|c| (c.mega_session_id.clone(), c.mega_master_key.clone()));
+    let (session_id, master_key) = ui.config.with_untracked(|c| (c.mega_session_id.clone(), c.mega_master_key.clone()));
     if session_id.trim().is_empty() || master_key.trim().is_empty() {
         ui.mega_tree.update(|m| {
             m.loading = false;
@@ -683,8 +531,7 @@ fn load_mega_nodes(ui: DestUi, parent_id: Option<String>) {
     let gen_id = ui.restart("mega-folders");
     let job = ui.job("mega-folders");
     let parent_key = parent_id.clone().unwrap_or_default();
-    let handle =
-        blocking(move || mega::get_folders(&job, &session_id, &master_key, parent_id.as_deref()));
+    let handle = blocking(move || mega::get_folders(&job, &session_id, &master_key, parent_id.as_deref()));
     spawn(async move {
         let Ok(result) = handle.await else { return };
         if !ui.is_current("mega-folders", gen_id) {
@@ -713,11 +560,7 @@ fn mega_folder_tree_card(t: ShareXTheme, ui: DestUi) -> View {
     let selected_label = move || {
         ui.config.with(|cfg| {
             let name = cfg.mega_selected_folder.name.trim();
-            if name.is_empty() {
-                tr(s::DestinationSettings_Root_folder).into()
-            } else {
-                name.to_string()
-            }
+            if name.is_empty() { tr(s::DestinationSettings_Root_folder).into() } else { name.to_string() }
         })
     };
 
@@ -737,30 +580,15 @@ fn mega_folder_tree_card(t: ShareXTheme, ui: DestUi) -> View {
                 .items_center()
                 .gap_1()
                 .pl(px(indent))
-                .child(
-                    button()
-                        .on_press(move || {
-                            let expanding = !ui.mega_tree.with_untracked(|m| {
-                                m.expanded.get(&h_toggle).copied().unwrap_or(false)
-                            });
-                            ui.mega_tree.update(|m| {
-                                m.expanded.insert(h_toggle.clone(), expanding);
-                            });
-                            if expanding
-                                && !ui
-                                    .mega_tree
-                                    .with_untracked(|m| m.nodes.contains_key(&h_toggle))
-                            {
-                                load_mega_nodes(ui, Some(h_toggle.clone()));
-                            }
-                        })
-                        .px_1()
-                        .child(
-                            text(prefix)
-                                .text_size(px(11.0))
-                                .text_color(move || t.text_secondary()),
-                        ),
-                )
+                .child(button().on_press(move || {
+                    let expanding = !ui.mega_tree.with_untracked(|m| m.expanded.get(&h_toggle).copied().unwrap_or(false));
+                    ui.mega_tree.update(|m| {
+                        m.expanded.insert(h_toggle.clone(), expanding);
+                    });
+                    if expanding && !ui.mega_tree.with_untracked(|m| m.nodes.contains_key(&h_toggle)) {
+                        load_mega_nodes(ui, Some(h_toggle.clone()));
+                    }
+                }).px_1().child(text(prefix).text_size(px(11.0)).text_color(move || t.text_secondary())))
                 .child(
                     button()
                         .on_press(move || {
@@ -782,11 +610,7 @@ fn mega_folder_tree_card(t: ShareXTheme, ui: DestUi) -> View {
                                 Hsla::transparent_black()
                             }
                         })
-                        .child(
-                            text(node.name)
-                                .text_size(px(13.0))
-                                .text_color(move || t.text()),
-                        ),
+                        .child(text(node.name).text_size(px(13.0)).text_color(move || t.text())),
                 )
         },
     );
@@ -809,21 +633,17 @@ fn mega_folder_tree_card(t: ShareXTheme, ui: DestUi) -> View {
                     move || {
                         hint_text(t, move || {
                             let st = ui.mega_tree.with(|m| m.status.clone());
-                            if st.is_empty() {
-                                tr(s::DestinationSettings_Select_Refresh_to_load_folders).into()
-                            } else {
-                                st
-                            }
+                            if st.is_empty() { tr(s::DestinationSettings_Select_Refresh_to_load_folders).into() } else { st }
                         })
                     },
                 )),
         )
-        .child(view().flex_row().gap_2().child(action_button(
-            t,
-            tr(s::DestinationSettings_Refresh),
-            ActionVariant::Secondary,
-            move || {
-                load_mega_nodes(ui, None);
-            },
-        )))
+        .child(
+            view()
+                .flex_row()
+                .gap_2()
+                .child(action_button(t, tr(s::DestinationSettings_Refresh), ActionVariant::Secondary, move || {
+                    load_mega_nodes(ui, None);
+                })),
+        )
 }

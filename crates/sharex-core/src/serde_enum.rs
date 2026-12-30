@@ -73,9 +73,7 @@ pub fn unknown_name(name: &str) -> bool {
 /// The error of a name read in [`strict`] mode, worded as Json.NET's.
 #[doc(hidden)]
 pub fn unknown_name_error<E: serde::de::Error>(name: &str, type_name: &str) -> E {
-    E::custom(format!(
-        "Error converting value {name:?} to type '{type_name}'"
-    ))
+    E::custom(format!("Error converting value {name:?} to type '{type_name}'"))
 }
 
 /// Defines an enum written by name. The first variant is the default (C#'s `default(T)`).
@@ -258,41 +256,15 @@ mod tests {
     fn unknown_names_are_noted_while_recording_and_refused_when_strict() {
         let read = |s: &str| serde_json::from_value::<Shape>(serde_json::json!(s));
         let flags = |s: &str| serde_json::from_value::<Marks>(serde_json::json!(s));
-        assert_eq!(
-            read("Hexagon").unwrap(),
-            Shape::Square,
-            "lenient outside the settings loader"
-        );
+        assert_eq!(read("Hexagon").unwrap(), Shape::Square, "lenient outside the settings loader");
         assert_eq!(flags("Dot, Arrow").unwrap(), Marks::Dot);
 
-        let (results, names) = recording(|| {
-            (
-                read("Hexagon").unwrap(),
-                read("circle").unwrap(),
-                read("Hexagon").unwrap(),
-                flags("Dot, Arrow").unwrap(),
-                flags("None").unwrap(),
-                flags("Line, 1, ").unwrap(),
-            )
-        });
-        assert_eq!(
-            results,
-            (
-                Shape::Square,
-                Shape::Circle,
-                Shape::Square,
-                Marks::Dot,
-                Marks::None,
-                Marks::Line | Marks::Dot
-            )
-        );
+        let (results, names) = recording(|| (read("Hexagon").unwrap(), read("circle").unwrap(), read("Hexagon").unwrap(), flags("Dot, Arrow").unwrap(), flags("None").unwrap(), flags("Line, 1, ").unwrap()));
+        assert_eq!(results, (Shape::Square, Shape::Circle, Shape::Square, Marks::Dot, Marks::None, Marks::Line | Marks::Dot));
         assert_eq!(names, ["Hexagon", "Dot, Arrow"]);
 
         let error = strict(|| read("Hexagon")).unwrap_err().to_string();
-        assert!(
-            error.contains("Error converting value \"Hexagon\""),
-            "{error}"
-        );
+        assert!(error.contains("Error converting value \"Hexagon\""), "{error}");
         assert!(strict(|| flags("Dot, Arrow")).is_err());
         assert_eq!(strict(|| read(" Circle ")).unwrap(), Shape::Circle);
         // A number in a string is no unknown name.

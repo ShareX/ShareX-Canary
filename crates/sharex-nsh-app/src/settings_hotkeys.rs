@@ -16,15 +16,10 @@ use nsh_core::{
     keymap::Modifiers,
     prelude::*,
 };
-use sharex_core::{
-    HotkeyCategory, HotkeyInfo, HotkeyType, InputKey, settings::HotkeySettings,
-    text::hotkey_type_description,
-};
+use sharex_core::{HotkeyCategory, HotkeyInfo, HotkeyType, InputKey, settings::HotkeySettings, text::hotkey_type_description};
 use sharex_icons::app as i;
 use sharex_l10n::{helpers as h, main as m, tr};
-use sharex_nsh_ui::{
-    ActionVariant, Rgba8Ext, action_button, card, check_item, choice_chip, icon, section_heading,
-};
+use sharex_nsh_ui::{ActionVariant, Rgba8Ext, action_button, card, check_item, choice_chip, icon, section_heading};
 use sharex_session::{Compositor, SessionProfile, SessionType};
 
 use crate::{
@@ -81,11 +76,7 @@ fn row_status(
         }
         if let Some(k) = hotkey_info_to_nsh_keystroke(&item.hotkey_info) {
             if idx == index {
-                return if seen.contains(&keystroke) {
-                    HotkeyStatus::Failed
-                } else {
-                    HotkeyStatus::Registered
-                };
+                return if seen.contains(&keystroke) { HotkeyStatus::Failed } else { HotkeyStatus::Registered };
             }
             seen.insert(k);
         }
@@ -142,16 +133,11 @@ fn compositor_label(compositor: &Compositor) -> &str {
 
 fn is_compositor_safe_workflow_name(desc: &str) -> bool {
     !desc.trim().is_empty()
-        && !desc
-            .chars()
-            .any(|c| c.is_control() || matches!(c, ';' | ',' | '#' | '$' | '`' | '"' | '\\'))
+        && !desc.chars().any(|c| c.is_control() || matches!(c, ';' | ',' | '#' | '$' | '`' | '"' | '\\'))
 }
 
 fn shell_quote(s: &str) -> String {
-    if !s.is_empty()
-        && s.chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '/'))
-    {
+    if !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '/')) {
         s.to_string()
     } else {
         format!("'{}'", s.replace('\'', "'\\''"))
@@ -201,19 +187,14 @@ fn sway_combo(info: &HotkeyInfo) -> Option<String> {
 fn build_compositor_snippet(hotkeys: &[HotkeySettings], compositor: &Compositor) -> String {
     let entries: Vec<&HotkeySettings> = hotkeys
         .iter()
-        .filter(|hk| {
-            hk.task_settings.job != HotkeyType::None
-                && hk.hotkey_info.is_valid()
-                && hotkeys_protocol::xkb_keysym(hk.hotkey_info.hotkey.key_code()).is_some()
-        })
+        .filter(|hk| hk.task_settings.job != HotkeyType::None && hk.hotkey_info.is_valid() && hotkeys_protocol::xkb_keysym(hk.hotkey_info.hotkey.key_code()).is_some())
         .collect();
     let mut lines = Vec::new();
     match compositor {
         Compositor::Sway => {
             lines.push("# Add to ~/.config/sway/config and run: swaymsg reload".into());
             if entries.is_empty() {
-                lines
-                    .push("# bindsym Ctrl+Shift+Print exec sharex-trigger -RectangleRegion".into());
+                lines.push("# bindsym Ctrl+Shift+Print exec sharex-trigger -RectangleRegion".into());
             } else {
                 for hk in entries {
                     if let Some(combo) = sway_combo(&hk.hotkey_info) {
@@ -225,28 +206,18 @@ fn build_compositor_snippet(hotkeys: &[HotkeySettings], compositor: &Compositor)
         Compositor::Hyprland => {
             lines.push("# Add to ~/.config/hypr/hyprland.conf".into());
             if entries.is_empty() {
-                lines.push(
-                    "# bind = CTRL SHIFT, Print, exec, sharex-trigger -RectangleRegion".into(),
-                );
+                lines.push("# bind = CTRL SHIFT, Print, exec, sharex-trigger -RectangleRegion".into());
             } else {
                 for hk in entries {
-                    if let Some(key) =
-                        hotkeys_protocol::xkb_keysym(hk.hotkey_info.hotkey.key_code())
-                    {
+                    if let Some(key) = hotkeys_protocol::xkb_keysym(hk.hotkey_info.hotkey.key_code()) {
                         let mods = hotkeys_protocol::hypr_mods_string(&hk.hotkey_info);
-                        lines.push(format!(
-                            "bind = {mods}, {key}, exec, {}",
-                            trigger_command(hk)
-                        ));
+                        lines.push(format!("bind = {mods}, {key}, exec, {}", trigger_command(hk)));
                     }
                 }
             }
         }
         Compositor::Gnome | Compositor::Kde => {
-            lines.push(format!(
-                "# {} Custom Shortcuts",
-                compositor_label(compositor)
-            ));
+            lines.push(format!("# {} Custom Shortcuts", compositor_label(compositor)));
             for hk in entries {
                 lines.push(String::new());
                 lines.push(format!("Name:     {}", display_label(hk)));
@@ -255,16 +226,9 @@ fn build_compositor_snippet(hotkeys: &[HotkeySettings], compositor: &Compositor)
             }
         }
         other => {
-            lines.push(format!(
-                "# Compositor keybindings for {}",
-                compositor_label(other)
-            ));
+            lines.push(format!("# Compositor keybindings for {}", compositor_label(other)));
             for hk in entries {
-                lines.push(format!(
-                    "{}  ->  {}",
-                    hk.hotkey_info.display(),
-                    trigger_command(hk)
-                ));
+                lines.push(format!("{}  ->  {}", hk.hotkey_info.display(), trigger_command(hk)));
             }
         }
     }
@@ -485,154 +449,92 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
     let compositor = profile.compositor;
 
     let count = move || store.hotkeys.with(Vec::len);
-    let has_selection = move || {
-        selected
-            .get_untracked()
-            .is_some_and(|s| s < store.hotkeys.with_untracked(Vec::len))
-    };
+    let has_selection = move || selected.get_untracked().is_some_and(|s| s < store.hotkeys.with_untracked(Vec::len));
 
     let toolbar = view()
         .flex_row()
         .flex_wrap()
         .items_center()
         .gap_2()
-        .child(action_button(
-            t,
-            tr(m::HotkeySettingsWindow_Add),
-            ActionVariant::Primary,
-            move || {
-                stop_capture();
-                selected.set(Some(store.add_hotkey()));
-            },
-        ))
-        .child(action_button(
-            t,
-            tr(m::HotkeySettingsWindow_Remove),
-            ActionVariant::Secondary,
-            move || {
-                stop_capture();
-                job_menu.set(None);
-                if let Some(s) = selected.get_untracked().filter(|_| has_selection()) {
-                    selected.set(store.remove_hotkey(s));
-                }
-            },
-        ))
+        .child(action_button(t, tr(m::HotkeySettingsWindow_Add), ActionVariant::Primary, move || {
+            stop_capture();
+            selected.set(Some(store.add_hotkey()));
+        }))
+        .child(action_button(t, tr(m::HotkeySettingsWindow_Remove), ActionVariant::Secondary, move || {
+            stop_capture();
+            job_menu.set(None);
+            if let Some(s) = selected.get_untracked().filter(|_| has_selection()) {
+                selected.set(store.remove_hotkey(s));
+            }
+        }))
         .child(
             view()
-                .tooltip(sharex_nsh_ui::styled_tooltip(
-                    t,
-                    tr(m::HotkeySettingsWindow_EditTaskSettings),
-                ))
-                .child(action_button(
-                    t,
-                    tr(m::HotkeySettingsWindow_EditTask),
-                    ActionVariant::Secondary,
-                    move || {
-                        stop_capture();
-                        if let Some(s) = selected.get_untracked().filter(|_| has_selection()) {
-                            editing.set(Some(s));
-                        }
-                    },
-                )),
+                .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(m::HotkeySettingsWindow_EditTaskSettings)))
+                .child(action_button(t, tr(m::HotkeySettingsWindow_EditTask), ActionVariant::Secondary, move || {
+                    stop_capture();
+                    if let Some(s) = selected.get_untracked().filter(|_| has_selection()) {
+                        editing.set(Some(s));
+                    }
+                })),
         )
-        .child(action_button(
-            t,
-            tr(m::MainWindow_RunAction),
-            ActionVariant::Secondary,
-            move || {
-                stop_capture();
-                if let Some(s) = selected.get_untracked().filter(|_| has_selection()) {
-                    store.run_workflow(s);
+        .child(action_button(t, tr(m::MainWindow_RunAction), ActionVariant::Secondary, move || {
+            stop_capture();
+            if let Some(s) = selected.get_untracked().filter(|_| has_selection()) {
+                store.run_workflow(s);
+            }
+        }))
+        .child(action_button(t, tr(m::HotkeySettingsWindow_Duplicate), ActionVariant::Secondary, move || {
+            stop_capture();
+            if let Some(s) = selected.get_untracked().filter(|_| has_selection()) {
+                if let Some(next) = store.duplicate_hotkey(s) {
+                    selected.set(Some(next));
                 }
-            },
-        ))
-        .child(action_button(
-            t,
-            tr(m::HotkeySettingsWindow_Duplicate),
-            ActionVariant::Secondary,
-            move || {
-                stop_capture();
-                if let Some(s) = selected.get_untracked().filter(|_| has_selection()) {
-                    if let Some(next) = store.duplicate_hotkey(s) {
-                        selected.set(Some(next));
-                    }
+            }
+        }))
+        .child(action_button(t, tr(m::HotkeySettingsWindow_MoveUp), ActionVariant::Secondary, move || {
+            stop_capture();
+            if let Some(s) = selected.get_untracked().filter(|_| has_selection()) {
+                if let Some(next) = store.move_hotkey(s, -1) {
+                    selected.set(Some(next));
                 }
-            },
-        ))
-        .child(action_button(
-            t,
-            tr(m::HotkeySettingsWindow_MoveUp),
-            ActionVariant::Secondary,
-            move || {
-                stop_capture();
-                if let Some(s) = selected.get_untracked().filter(|_| has_selection()) {
-                    if let Some(next) = store.move_hotkey(s, -1) {
-                        selected.set(Some(next));
-                    }
+            }
+        }))
+        .child(action_button(t, tr(m::HotkeySettingsWindow_MoveDown), ActionVariant::Secondary, move || {
+            stop_capture();
+            if let Some(s) = selected.get_untracked().filter(|_| has_selection()) {
+                if let Some(next) = store.move_hotkey(s, 1) {
+                    selected.set(Some(next));
                 }
-            },
-        ))
-        .child(action_button(
-            t,
-            tr(m::HotkeySettingsWindow_MoveDown),
-            ActionVariant::Secondary,
-            move || {
-                stop_capture();
-                if let Some(s) = selected.get_untracked().filter(|_| has_selection()) {
-                    if let Some(next) = store.move_hotkey(s, 1) {
-                        selected.set(Some(next));
-                    }
-                }
-            },
-        ))
+            }
+        }))
         .child(view().flex_1())
-        .child(when(
-            move || is_wayland,
-            move || {
-                action_button(
-                    t,
-                    tr(m::HotkeySettingsWindow_Snippet),
-                    ActionVariant::Secondary,
-                    move || {
-                        stop_capture();
-                        snippet_copied.set(false);
-                        show_snippet.set(!show_snippet.get_untracked());
-                    },
-                )
-            },
-        ))
-        .child(action_button(
-            t,
-            tr(m::HotkeySettingsWindow_ResetWithEllipsis),
-            ActionVariant::Ghost,
-            move || {
+        .child(when(move || is_wayland, move || {
+            action_button(t, tr(m::HotkeySettingsWindow_Snippet), ActionVariant::Secondary, move || {
                 stop_capture();
-                confirm_reset.set(true);
-            },
-        ));
+                snippet_copied.set(false);
+                show_snippet.set(!show_snippet.get_untracked());
+            })
+        }))
+        .child(action_button(t, tr(m::HotkeySettingsWindow_ResetWithEllipsis), ActionVariant::Ghost, move || {
+            stop_capture();
+            confirm_reset.set(true);
+        }));
 
     let banner = move || {
         card(t)
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .child(
-                text(tr(
-                    m::HotkeySettingsWindow_GlobalHotkeysAreCurrentlyDisabled,
-                ))
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .child(
+            text(tr(m::HotkeySettingsWindow_GlobalHotkeysAreCurrentlyDisabled))
                 .text_size(px(13.0))
                 .text_color(move || t.text()),
-            )
-            .child(action_button(
-                t,
-                tr(m::HotkeySettingsWindow_EnableHotkeys),
-                ActionVariant::Primary,
-                move || {
-                    stop_capture();
-                    update_app_config(|cfg| cfg.disable_hotkeys = false);
-                    disabled.set(false);
-                },
-            ))
+        )
+        .child(action_button(t, tr(m::HotkeySettingsWindow_EnableHotkeys), ActionVariant::Primary, move || {
+            stop_capture();
+            update_app_config(|cfg| cfg.disable_hotkeys = false);
+            disabled.set(false);
+        }))
     };
 
     let wayland_compositor = compositor.clone();
@@ -643,40 +545,26 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
             .justify_between()
             .gap_3()
             .child(
-                text(
-                    tr(m::HotkeySettingsWindow_GlobalShortcutsUseCompositorBindings)
-                        .replace("{0}", wayland_compositor.name()),
-                )
-                .text_size(px(13.0))
-                .text_color(move || t.text()),
+                text(tr(m::HotkeySettingsWindow_GlobalShortcutsUseCompositorBindings).replace("{0}", wayland_compositor.name()))
+                    .text_size(px(13.0))
+                    .text_color(move || t.text()),
             )
             .child(
                 view()
-                    .tooltip(sharex_nsh_ui::styled_tooltip(
-                        t,
-                        tr(m::HotkeySettingsWindow_CompositorHotkeySnippet),
-                    ))
-                    .child(action_button(
-                        t,
-                        tr(m::HotkeySettingsWindow_CompositorSnippet),
-                        ActionVariant::Secondary,
-                        move || {
-                            stop_capture();
-                            snippet_copied.set(false);
-                            show_snippet.set(true);
-                        },
-                    )),
+                    .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(m::HotkeySettingsWindow_CompositorHotkeySnippet)))
+                    .child(action_button(t, tr(m::HotkeySettingsWindow_CompositorSnippet), ActionVariant::Secondary, move || {
+                        stop_capture();
+                        snippet_copied.set(false);
+                        show_snippet.set(true);
+                    })),
             )
     };
 
     let snippet_compositor = compositor.clone();
     let snippet_card = move || {
-        let snippet_text = store
-            .hotkeys
-            .with(|list| build_compositor_snippet(list, &snippet_compositor));
+        let snippet_text = store.hotkeys.with(|list| build_compositor_snippet(list, &snippet_compositor));
         let snippet_for_copy = snippet_text.clone();
-        let title = tr(m::HotkeySettingsWindow_CompositorHotkeySnippetFor)
-            .replace("{0}", compositor_label(&snippet_compositor));
+        let title = tr(m::HotkeySettingsWindow_CompositorHotkeySnippetFor).replace("{0}", compositor_label(&snippet_compositor));
         card(t)
             .gap_2()
             .child(
@@ -685,18 +573,9 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
                     .items_center()
                     .justify_between()
                     .child(section_heading(t, title))
-                    .child(action_button(
-                        t,
-                        tr(m::HotkeySettingsWindow_Close),
-                        ActionVariant::Ghost,
-                        move || show_snippet.set(false),
-                    )),
+                    .child(action_button(t, tr(m::HotkeySettingsWindow_Close), ActionVariant::Ghost, move || show_snippet.set(false))),
             )
-            .child(
-                text(tr(m::HotkeySettingsWindow_CopyTheseBindings))
-                    .text_size(px(12.0))
-                    .text_color(move || t.text_secondary()),
-            )
+            .child(text(tr(m::HotkeySettingsWindow_CopyTheseBindings)).text_size(px(12.0)).text_color(move || t.text_secondary()))
             .child(
                 input()
                     .value(snippet_text)
@@ -718,87 +597,52 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
                     .items_center()
                     .justify_end()
                     .gap_2()
-                    .child(when(
-                        move || snippet_copied.get(),
-                        move || {
-                            text(tr(m::HotkeySettingsWindow_Copied))
-                                .text_size(px(12.0))
-                                .text_color(move || t.text_secondary())
-                        },
-                    ))
-                    .child(action_button(
-                        t,
-                        tr(m::HotkeySettingsWindow_Copy),
-                        ActionVariant::Primary,
-                        move || {
-                            if !crate::store_settings::headless() {
-                                let _ = sharex_core::clipboard::copy_text(&snippet_for_copy);
-                            }
-                            snippet_copied.set(true);
-                        },
-                    ))
-                    .child(action_button(
-                        t,
-                        tr(m::HotkeySettingsWindow_Close),
-                        ActionVariant::Secondary,
-                        move || {
-                            show_snippet.set(false);
-                        },
-                    )),
+                    .child(when(move || snippet_copied.get(), move || {
+                        text(tr(m::HotkeySettingsWindow_Copied)).text_size(px(12.0)).text_color(move || t.text_secondary())
+                    }))
+                    .child(action_button(t, tr(m::HotkeySettingsWindow_Copy), ActionVariant::Primary, move || {
+                        if !crate::store_settings::headless() {
+                            let _ = sharex_core::clipboard::copy_text(&snippet_for_copy);
+                        }
+                        snippet_copied.set(true);
+                    }))
+                    .child(action_button(t, tr(m::HotkeySettingsWindow_Close), ActionVariant::Secondary, move || {
+                        show_snippet.set(false);
+                    })),
             )
     };
 
     let reset_card = move || {
         card(t)
-            .child(section_heading(
-                t,
-                tr(m::HotkeySettingsWindow_ResetHotkeysQuestion),
-            ))
-            .child(
-                text(tr(m::HotkeySettingsWindow_ResetHotkeysDescription))
-                    .text_size(px(13.0))
-                    .text_color(move || t.text_secondary()),
-            )
-            .child(
-                view()
-                    .flex_row()
-                    .gap_2()
-                    .child(action_button(
-                        t,
-                        tr(m::HotkeySettingsWindow_Cancel),
-                        ActionVariant::Secondary,
-                        move || {
-                            confirm_reset.set(false);
-                        },
-                    ))
-                    .child(action_button(
-                        t,
-                        tr(m::HotkeySettingsWindow_Reset),
-                        ActionVariant::Primary,
-                        move || {
-                            stop_capture();
-                            store.reset_hotkeys();
-                            selected.set(None);
-                            job_menu.set(None);
-                            confirm_reset.set(false);
-                        },
-                    )),
-            )
+        .child(section_heading(t, tr(m::HotkeySettingsWindow_ResetHotkeysQuestion)))
+        .child(
+            text(tr(m::HotkeySettingsWindow_ResetHotkeysDescription))
+                .text_size(px(13.0))
+                .text_color(move || t.text_secondary()),
+        )
+        .child(
+            view()
+                .flex_row()
+                .gap_2()
+                .child(action_button(t, tr(m::HotkeySettingsWindow_Cancel), ActionVariant::Secondary, move || {
+                    confirm_reset.set(false);
+                }))
+                .child(action_button(t, tr(m::HotkeySettingsWindow_Reset), ActionVariant::Primary, move || {
+                    stop_capture();
+                    store.reset_hotkeys();
+                    selected.set(None);
+                    job_menu.set(None);
+                    confirm_reset.set(false);
+                })),
+        )
     };
 
     let rows = list(count, move |at: Position| {
         let i = at.index();
         let key_button = element_ref();
         let hk = computed(move || store.hotkeys.with(|v| v.get(i).cloned()));
-        let task_name = move || {
-            hk.get()
-                .map(|h| h.task_settings.display_name())
-                .unwrap_or_default()
-        };
-        let customized = move || {
-            hk.get()
-                .is_some_and(|h| !h.task_settings.is_using_default_settings())
-        };
+        let task_name = move || hk.get().map(|h| h.task_settings.display_name()).unwrap_or_default();
+        let customized = move || hk.get().is_some_and(|h| !h.task_settings.is_using_default_settings());
         let status = computed(move || {
             store.hotkeys.with(|v| {
                 store
@@ -846,11 +690,7 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
                     .on_press(move || {
                         stop_capture();
                         selected.set(Some(i));
-                        job_menu.set(if job_menu.get_untracked() == Some(i) {
-                            None
-                        } else {
-                            Some(i)
-                        });
+                        job_menu.set(if job_menu.get_untracked() == Some(i) { None } else { Some(i) });
                     })
                     .flex_1()
                     .h(px(34.0))
@@ -863,11 +703,7 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
                     .items_center()
                     .justify_between()
                     .gap_2()
-                    .child(
-                        text(task_name)
-                            .text_size(px(13.0))
-                            .text_color(move || t.text()),
-                    )
+                    .child(text(task_name).text_size(px(13.0)).text_color(move || t.text()))
                     .child(when(customized, move || {
                         view()
                             .flex_row()
@@ -991,11 +827,7 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
                                 }
                             })
                             .justify_center()
-                            .child(
-                                text(key_name)
-                                    .text_size(px(13.0))
-                                    .text_color(move || t.text()),
-                            ),
+                            .child(text(key_name).text_size(px(13.0)).text_color(move || t.text())),
                     ),
             )
             .child(
@@ -1005,60 +837,43 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
                     .flex_row()
                     .items_center()
                     .gap_1()
-                    .child(when(
-                        move || status.get() == HotkeyStatus::Registered,
-                        move || {
-                            view()
-                                .flex_row()
-                                .items_center()
-                                .gap_1()
-                                .text_color(move || t.palette().task_continue_border.to_hsla())
-                                .child(icon(i::CIRCLE_CHECK, 15.0))
-                                .child(
-                                    text(tr(m::HotkeySettingsWindow_Registered))
-                                        .text_size(px(12.0))
-                                        .text_color(move || t.text_secondary()),
-                                )
-                        },
-                    ))
-                    .child(when(
-                        move || status.get() == HotkeyStatus::Failed,
-                        move || {
-                            view()
-                                .flex_row()
-                                .items_center()
-                                .gap_1()
-                                .min_w_0()
-                                .accessible(true)
-                                .label(move || SharedString::from(failure_text.get()))
-                                .tooltip(sharex_nsh_ui::styled_tooltip(t, move || {
-                                    SharedString::from(failure_text.get())
-                                }))
-                                .text_color(move || t.palette().task_cancel_border.to_hsla())
-                                .child(icon(i::CIRCLE_X, 15.0))
-                                .child(
-                                    text(move || failure_text.get())
-                                        .text_size(px(12.0))
-                                        .text_color(move || t.text_secondary()),
-                                )
-                        },
-                    ))
-                    .child(when(
-                        move || status.get() == HotkeyStatus::NotConfigured,
-                        move || {
-                            view()
-                                .flex_row()
-                                .items_center()
-                                .gap_1()
-                                .text_color(move || t.text_secondary())
-                                .child(icon(i::CIRCLE_DASHED, 15.0))
-                                .child(
-                                    text(tr(m::HotkeySettingsWindow_NotConfigured))
-                                        .text_size(px(12.0))
-                                        .text_color(move || t.text_secondary()),
-                                )
-                        },
-                    )),
+                    .child(when(move || status.get() == HotkeyStatus::Registered, move || {
+                        view()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
+                            .text_color(move || t.palette().task_continue_border.to_hsla())
+                            .child(icon(i::CIRCLE_CHECK, 15.0))
+                            .child(text(tr(m::HotkeySettingsWindow_Registered)).text_size(px(12.0)).text_color(move || t.text_secondary()))
+                    }))
+                    .child(when(move || status.get() == HotkeyStatus::Failed, move || {
+                        view()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
+                            .min_w_0()
+                            .accessible(true)
+                            .label(move || SharedString::from(failure_text.get()))
+                            .tooltip(sharex_nsh_ui::styled_tooltip(t, move || {
+                                SharedString::from(failure_text.get())
+                            }))
+                            .text_color(move || t.palette().task_cancel_border.to_hsla())
+                            .child(icon(i::CIRCLE_X, 15.0))
+                            .child(
+                                text(move || failure_text.get())
+                                    .text_size(px(12.0))
+                                    .text_color(move || t.text_secondary()),
+                            )
+                    }))
+                    .child(when(move || status.get() == HotkeyStatus::NotConfigured, move || {
+                        view()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
+                            .text_color(move || t.text_secondary())
+                            .child(icon(i::CIRCLE_DASHED, 15.0))
+                            .child(text(tr(m::HotkeySettingsWindow_NotConfigured)).text_size(px(12.0)).text_color(move || t.text_secondary()))
+                    })),
             )
     })
     .keys(move || (0..store.hotkeys.with(Vec::len) as u64).collect::<Vec<u64>>())
@@ -1068,11 +883,9 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
 
     let picker = move || {
         let current = move || {
-            job_menu.get().and_then(|i| {
-                store
-                    .hotkeys
-                    .with(|v| v.get(i).map(|h| h.task_settings.job))
-            })
+            job_menu
+                .get()
+                .and_then(|i| store.hotkeys.with(|v| v.get(i).map(|h| h.task_settings.job)))
         };
         let jobs = computed(move || jobs_in(category.get(), current()));
         let mut chips = view().flex_row().flex_wrap().gap_1();
@@ -1087,12 +900,7 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
             },
         ));
         for c in CATEGORIES {
-            chips = chips.child(choice_chip(
-                t,
-                category_name(c),
-                move || category.get() == c,
-                move || category.set(c),
-            ));
+            chips = chips.child(choice_chip(t, category_name(c), move || category.get() == c, move || category.set(c)));
         }
         card(t)
             .h(px(300.0))
@@ -1126,13 +934,7 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
         .flex_1()
         .w_full()
         .gap_3()
-        .child(section_heading(
-            t,
-            tr(m::MainMenuBuilder_HotkeySettings)
-                .trim_end_matches("...")
-                .trim_end_matches('…')
-                .to_owned(),
-        ))
+        .child(section_heading(t, tr(m::MainMenuBuilder_HotkeySettings).trim_end_matches("...").trim_end_matches('…').to_owned()))
         .child(toolbar)
         .child(when(move || disabled.get(), banner))
         .child(when(move || is_wayland, wayland_banner))
@@ -1161,7 +963,9 @@ pub(crate) fn hotkey_settings_view(store: AppStore) -> impl IntoElement {
                                     .text_color(move || t.text_secondary()),
                             ),
                         )
-                        .child(view().w(px(STATUS_COL)).flex_shrink_0()),
+                        .child(
+                            view().w(px(STATUS_COL)).flex_shrink_0(),
+                        ),
                 )
                 .child(rows)
                 .child(when(
@@ -1183,11 +987,7 @@ fn hotkey_task_window(store: AppStore, editing: Signal<Option<usize>>) -> impl I
     let title = move || {
         let name = editing
             .get()
-            .and_then(|i| {
-                store
-                    .hotkeys
-                    .with(|v| v.get(i).map(|h| h.task_settings.display_name()))
-            })
+            .and_then(|i| store.hotkeys.with(|v| v.get(i).map(|h| h.task_settings.display_name())))
             .unwrap_or_default();
         tr(m::TaskSettingsWindow_ShareXTaskSettingsFor0).replace("{0}", &name)
     };
@@ -1205,10 +1005,7 @@ fn hotkey_task_window(store: AppStore, editing: Signal<Option<usize>>) -> impl I
             let Some(i) = editing.get() else {
                 return view();
             };
-            let name = store
-                .hotkeys
-                .with_untracked(|v| v.get(i).map(|h| h.task_settings.display_name()))
-                .unwrap_or_default();
+            let name = store.hotkeys.with_untracked(|v| v.get(i).map(|h| h.task_settings.display_name())).unwrap_or_default();
             let heading = tr(m::TaskSettingsWindow_ShareXTaskSettingsFor0).replace("{0}", &name);
             view()
                 .flex_1()
@@ -1221,12 +1018,7 @@ fn hotkey_task_window(store: AppStore, editing: Signal<Option<usize>>) -> impl I
                         .items_center()
                         .justify_between()
                         .child(section_heading(t, heading))
-                        .child(action_button(
-                            t,
-                            tr(m::HotkeySettingsWindow_Close),
-                            ActionVariant::Secondary,
-                            move || editing.set(None),
-                        )),
+                        .child(action_button(t, tr(m::HotkeySettingsWindow_Close), ActionVariant::Secondary, move || editing.set(None))),
                 )
                 .child(scroll().flex_1().child(task_page(store, Target::Hotkey(i))))
         })
@@ -1276,10 +1068,7 @@ mod tests {
         assert_eq!(row_status(&list, 0, false, &[]), HotkeyStatus::Registered);
         assert_eq!(row_status(&list, 0, false, &[0]), HotkeyStatus::Failed);
         assert_eq!(row_status(&list, 1, false, &[]), HotkeyStatus::Failed);
-        assert_eq!(
-            row_status(&list, 2, false, &[]),
-            HotkeyStatus::NotConfigured
-        );
+        assert_eq!(row_status(&list, 2, false, &[]), HotkeyStatus::NotConfigured);
         assert_eq!(row_status(&list, 0, true, &[]), HotkeyStatus::NotConfigured);
 
         let hypr = build_compositor_snippet(&list[..1], &Compositor::Hyprland);
@@ -1297,18 +1086,8 @@ mod tests {
         let none = Modifiers::default();
         let alt = Modifiers { alt: true, ..none };
         let ctrl = Modifiers { ctrl: true, ..none };
-        let ctrl_alt = Modifiers {
-            ctrl: true,
-            alt: true,
-            ..none
-        };
-        let all = Modifiers {
-            ctrl: true,
-            alt: true,
-            shift: true,
-            cmd: true,
-            ..none
-        };
+        let ctrl_alt = Modifiers { ctrl: true, alt: true, ..none };
+        let all = Modifiers { ctrl: true, alt: true, shift: true, cmd: true, ..none };
 
         assert_eq!(
             capture_key_event(false, false, "PrintScreen", "PrintScreen", none),
@@ -1364,10 +1143,7 @@ mod tests {
             capture_key_event(true, false, "KeyA", "a", ctrl),
             CaptureAction::Commit(HotkeyInfo::new(InputKey::new(65, true, false, false)))
         );
-        assert_eq!(
-            capture_key_event(false, false, "KeyA", "a", ctrl),
-            CaptureAction::Ignore
-        );
+        assert_eq!(capture_key_event(false, false, "KeyA", "a", ctrl), CaptureAction::Ignore);
         // Modifiers alone update on key-down and are ignored on key-up.
         assert_eq!(
             capture_key_event(true, false, "ControlLeft", "Control", ctrl),
@@ -1378,19 +1154,10 @@ mod tests {
             CaptureAction::Ignore
         );
         // Escape cancels on key-down only.
-        assert_eq!(
-            capture_key_event(true, false, "Escape", "Escape", none),
-            CaptureAction::Cancel
-        );
-        assert_eq!(
-            capture_key_event(false, false, "Escape", "Escape", none),
-            CaptureAction::Ignore
-        );
+        assert_eq!(capture_key_event(true, false, "Escape", "Escape", none), CaptureAction::Cancel);
+        assert_eq!(capture_key_event(false, false, "Escape", "Escape", none), CaptureAction::Ignore);
         // Repeats are ignored.
-        assert_eq!(
-            capture_key_event(true, true, "KeyA", "a", none),
-            CaptureAction::Ignore
-        );
+        assert_eq!(capture_key_event(true, true, "KeyA", "a", none), CaptureAction::Ignore);
         assert_eq!(
             capture_key_event(false, true, "PrintScreen", "PrintScreen", none),
             CaptureAction::Ignore
@@ -1400,8 +1167,8 @@ mod tests {
     #[test]
     fn row_failure_reason_reports_unsupported_duplicate_and_os_errors() {
         use super::row_failure_reason;
-        use sharex_core::{HotkeyInfo, HotkeyType, InputKey, settings::HotkeySettings};
         use std::collections::BTreeMap;
+        use sharex_core::{HotkeyInfo, HotkeyType, InputKey, settings::HotkeySettings};
 
         let mut first = HotkeySettings::default();
         first.task_settings.job = HotkeyType::RectangleRegion;
@@ -1416,10 +1183,7 @@ mod tests {
 
         let list = vec![first, dup, unsupported];
         let mut reasons = BTreeMap::new();
-        reasons.insert(
-            0,
-            "Already in use by another application or hotkey".to_owned(),
-        );
+        reasons.insert(0, "Already in use by another application or hotkey".to_owned());
 
         assert_eq!(
             row_failure_reason(&list, 0, false, &[0], &reasons).as_deref(),
@@ -1433,9 +1197,6 @@ mod tests {
             row_failure_reason(&list, 2, false, &[], &BTreeMap::new()).as_deref(),
             Some("Key is not supported on this platform")
         );
-        assert_eq!(
-            row_failure_reason(&list, 0, false, &[], &BTreeMap::new()),
-            None
-        );
+        assert_eq!(row_failure_reason(&list, 0, false, &[], &BTreeMap::new()), None);
     }
 }

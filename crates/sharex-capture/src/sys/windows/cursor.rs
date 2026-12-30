@@ -4,20 +4,18 @@
 use image::RgbaImage;
 use windows_sys::Win32::Foundation::RECT;
 use windows_sys::Win32::Graphics::Gdi::{
-    BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection,
-    DIB_RGB_COLORS, DeleteDC, DeleteObject, GetObjectW, SelectObject,
+    CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetObjectW, SelectObject, BITMAP, BITMAPINFO,
+    BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CURSOR_SHOWING, CURSORINFO, ClipCursor, CopyIcon, DI_NORMAL, DestroyIcon, DrawIconEx,
-    GetCursorInfo, GetIconInfo, HICON, ICONINFO, LoadCursorW,
+    ClipCursor, CopyIcon, DestroyIcon, DrawIconEx, GetCursorInfo, GetIconInfo, LoadCursorW, CURSORINFO, CURSOR_SHOWING, DI_NORMAL,
+    HICON, ICONINFO,
 };
 
 /// The visible cursor's image and the desktop pixel where its top left goes (the position minus the hotspot).
 /// `background` gives the screen's color at a desktop pixel, for the parts of monochrome cursors that invert what is
 /// under them.
-pub fn cursor_image(
-    background: &dyn Fn(i32, i32) -> Option<[u8; 3]>,
-) -> Option<(RgbaImage, (i32, i32))> {
+pub fn cursor_image(background: &dyn Fn(i32, i32) -> Option<[u8; 3]>) -> Option<(RgbaImage, (i32, i32))> {
     unsafe {
         let mut info: CURSORINFO = std::mem::zeroed();
         info.cbSize = std::mem::size_of::<CURSORINFO>() as u32;
@@ -28,16 +26,7 @@ pub fn cursor_image(
         if icon.is_null() {
             return None;
         }
-        let result = icon_image(
-            icon,
-            |hotspot| {
-                (
-                    info.ptScreenPos.x - hotspot.0,
-                    info.ptScreenPos.y - hotspot.1,
-                )
-            },
-            background,
-        );
+        let result = icon_image(icon, |hotspot| (info.ptScreenPos.x - hotspot.0, info.ptScreenPos.y - hotspot.1), background);
         DestroyIcon(icon);
         result
     }
@@ -58,21 +47,13 @@ pub fn system_cursor_image(id: u32) -> Option<RgbaImage> {
 
 /// Draws an icon or cursor with alpha: drawn over black and over white, the difference is the alpha; inverting
 /// (XOR) pixels are drawn over `background` instead. `place` turns the hotspot into the desktop position.
-unsafe fn icon_image(
-    icon: HICON,
-    place: impl Fn((i32, i32)) -> (i32, i32),
-    background: &dyn Fn(i32, i32) -> Option<[u8; 3]>,
-) -> Option<(RgbaImage, (i32, i32))> {
+unsafe fn icon_image(icon: HICON, place: impl Fn((i32, i32)) -> (i32, i32), background: &dyn Fn(i32, i32) -> Option<[u8; 3]>) -> Option<(RgbaImage, (i32, i32))> {
     unsafe {
         let mut ii: ICONINFO = std::mem::zeroed();
         if GetIconInfo(icon, &mut ii) == 0 {
             return None;
         }
-        let size = bitmap_size(if ii.hbmColor.is_null() {
-            ii.hbmMask
-        } else {
-            ii.hbmColor
-        });
+        let size = bitmap_size(if ii.hbmColor.is_null() { ii.hbmMask } else { ii.hbmColor });
         let has_color = !ii.hbmColor.is_null();
         if !ii.hbmColor.is_null() {
             DeleteObject(ii.hbmColor);
@@ -89,9 +70,7 @@ unsafe fn icon_image(
         let at = place((ii.xHotspot as i32, ii.yHotspot as i32));
         let black = draw(icon, w, h, |_, _| [0, 0, 0])?;
         let white = draw(icon, w, h, |_, _| [255, 255, 255])?;
-        let over_screen = draw(icon, w, h, |x, y| {
-            background(at.0 + x, at.1 + y).unwrap_or([0, 0, 0])
-        })?;
+        let over_screen = draw(icon, w, h, |x, y| background(at.0 + x, at.1 + y).unwrap_or([0, 0, 0]))?;
         let mut out = RgbaImage::new(w as u32, h as u32);
         for (i, px) in out.pixels_mut().enumerate() {
             let d = black[i];
@@ -119,23 +98,12 @@ unsafe fn bitmap_size(bitmap: windows_sys::Win32::Graphics::Gdi::HBITMAP) -> Opt
         return None;
     }
     let mut bm: BITMAP = unsafe { std::mem::zeroed() };
-    let n = unsafe {
-        GetObjectW(
-            bitmap as _,
-            std::mem::size_of::<BITMAP>() as i32,
-            &mut bm as *mut _ as *mut _,
-        )
-    };
+    let n = unsafe { GetObjectW(bitmap as _, std::mem::size_of::<BITMAP>() as i32, &mut bm as *mut _ as *mut _) };
     (n != 0).then_some((bm.bmWidth, bm.bmHeight))
 }
 
 /// Draws the icon over a background and returns the RGB pixels, top row first.
-unsafe fn draw(
-    icon: HICON,
-    w: i32,
-    h: i32,
-    background: impl Fn(i32, i32) -> [u8; 3],
-) -> Option<Vec<[u8; 3]>> {
+unsafe fn draw(icon: HICON, w: i32, h: i32, background: impl Fn(i32, i32) -> [u8; 3]) -> Option<Vec<[u8; 3]>> {
     unsafe {
         let dc = CreateCompatibleDC(std::ptr::null_mut());
         if dc.is_null() {
@@ -177,15 +145,11 @@ pub fn clip_cursor(rect: Option<(i32, i32, i32, i32)>) -> bool {
     unsafe {
         match rect {
             Some((x, y, w, h)) => {
-                let r = RECT {
-                    left: x,
-                    top: y,
-                    right: x + w,
-                    bottom: y + h,
-                };
+                let r = RECT { left: x, top: y, right: x + w, bottom: y + h };
                 ClipCursor(&r) != 0
             }
             None => ClipCursor(std::ptr::null()) != 0,
         }
     }
 }
+

@@ -9,9 +9,7 @@ use std::ops::{Add, AddAssign, Sub, SubAssign};
 pub const TICKS: i64 = 705_600_000;
 
 /// A point on the timeline or a length of it.
-#[derive(
-    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Time(pub i64);
 
@@ -20,11 +18,7 @@ impl Time {
     pub const MAX: Time = Time(i64::MAX / 4);
 
     pub fn from_seconds(seconds: f64) -> Self {
-        if seconds.is_finite() {
-            Self((seconds * TICKS as f64).round() as i64)
-        } else {
-            Self::ZERO
-        }
+        if seconds.is_finite() { Self((seconds * TICKS as f64).round() as i64) } else { Self::ZERO }
     }
 
     pub fn seconds(self) -> f64 {
@@ -33,11 +27,7 @@ impl Time {
 
     /// `value` counted in `base` (a stream's time base).
     pub fn from_base(value: i64, base: Rational) -> Self {
-        Self(sharex_ffmpeg::rescale(
-            value,
-            base,
-            Rational::new(1, TICKS as i32),
-        ))
+        Self(sharex_ffmpeg::rescale(value, base, Rational::new(1, TICKS as i32)))
     }
 
     pub fn to_base(self, base: Rational) -> i64 {
@@ -108,8 +98,7 @@ impl FrameRate {
 
     /// `None` for a rate below 1 or above 240, which no project has.
     pub fn new(num: i32, den: i32) -> Option<Self> {
-        (num > 0 && den > 0 && num >= den && i64::from(num) <= i64::from(den) * 240)
-            .then_some(Self { num, den })
+        (num > 0 && den > 0 && num >= den && i64::from(num) <= i64::from(den) * 240).then_some(Self { num, den })
     }
 
     pub fn rational(self) -> Rational {
@@ -128,11 +117,7 @@ impl FrameRate {
     /// The frame shown at `time`: the last one that starts at or before it.
     pub fn frame_at(self, time: Time) -> i64 {
         let near = time.to_base(self.rational().inverse());
-        if self.time_of(near) > time {
-            near - 1
-        } else {
-            near
-        }
+        if self.time_of(near) > time { near - 1 } else { near }
     }
 
     /// The frame start nearest to `time`.
@@ -163,11 +148,7 @@ pub fn format_time(time: Time) -> String {
     let hundredths = (time.0.max(0) as i128 * 100 / i128::from(TICKS)) as u64;
     let (s, c) = (hundredths / 100, hundredths % 100);
     let (h, m, s) = (s / 3600, s / 60 % 60, s % 60);
-    if h > 0 {
-        format!("{h}:{m:02}:{s:02}.{c:02}")
-    } else {
-        format!("{m:02}:{s:02}.{c:02}")
-    }
+    if h > 0 { format!("{h}:{m:02}:{s:02}.{c:02}") } else { format!("{m:02}:{s:02}.{c:02}") }
 }
 
 #[cfg(test)]
@@ -176,17 +157,7 @@ mod tests {
 
     #[test]
     fn frames_are_exact() {
-        for (num, den) in [
-            (24, 1),
-            (25, 1),
-            (30, 1),
-            (50, 1),
-            (60, 1),
-            (120, 1),
-            (144, 1),
-            (30000, 1001),
-            (60000, 1001),
-        ] {
+        for (num, den) in [(24, 1), (25, 1), (30, 1), (50, 1), (60, 1), (120, 1), (144, 1), (30000, 1001), (60000, 1001)] {
             let r = FrameRate::new(num, den).unwrap();
             for n in [0, 1, 2, 999, 123_457] {
                 assert_eq!(r.frame_at(r.time_of(n)), n, "{num}/{den}");

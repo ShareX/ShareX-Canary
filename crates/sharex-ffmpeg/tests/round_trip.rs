@@ -1,9 +1,6 @@
 //! Writes a small video with sound and reads it back.
 
-use sharex_ffmpeg::{
-    AudioSettings, DecodeOptions, Decoder, Encoder, FilterGraph, Frame, Input, Kind, Output,
-    Packet, Rational, Resampler, Scaler, VideoSettings, sys,
-};
+use sharex_ffmpeg::{sys, AudioSettings, DecodeOptions, Decoder, Encoder, FilterGraph, Frame, Input, Kind, Output, Packet, Rational, Resampler, Scaler, VideoSettings};
 use std::path::{Path, PathBuf};
 
 const FRAMES: i64 = 45;
@@ -35,17 +32,7 @@ fn write(path: &Path) {
         options: &[("preset", "ultrafast".to_owned()), ("crf", "10".to_owned())],
     };
     let mut video = Encoder::video("libx264", &output, &settings).unwrap();
-    let mut audio = Encoder::audio(
-        "aac",
-        &output,
-        sys::AV_SAMPLE_FMT_FLTP,
-        AudioSettings {
-            sample_rate: RATE,
-            bit_rate: 128_000,
-            ..Default::default()
-        },
-    )
-    .unwrap();
+    let mut audio = Encoder::audio("aac", &output, sys::AV_SAMPLE_FMT_FLTP, AudioSettings { sample_rate: RATE, bit_rate: 128_000, ..Default::default() }).unwrap();
     let (v, a) = (output.add(&video).unwrap(), output.add(&audio).unwrap());
     output.begin(&[("movflags", "+faststart")]).unwrap();
     for n in 0..FRAMES {
@@ -61,14 +48,7 @@ fn write(path: &Path) {
     let mut graph = FilterGraph::audio(RATE, "anull").unwrap();
     for block in 0..(RATE as usize * 3 / 2 / size) {
         let mut frame = Frame::audio(sys::AV_SAMPLE_FMT_FLT, RATE, size).unwrap();
-        for (i, s) in frame
-            .stereo_mut()
-            .unwrap()
-            .as_chunks_mut::<2>()
-            .0
-            .iter_mut()
-            .enumerate()
-        {
+        for (i, s) in frame.stereo_mut().unwrap().as_chunks_mut::<2>().0.iter_mut().enumerate() {
             let t = (block * size + i) as f32 / RATE as f32;
             *s = [(t * 440.0 * std::f32::consts::TAU).sin() * 0.5; 2];
         }
@@ -116,42 +96,21 @@ fn a_written_file_reads_back() {
     let mut input = Input::open(&path).unwrap();
     let video = input.best(Kind::Video).unwrap().clone();
     let audio = input.best(Kind::Audio).unwrap().clone();
-    assert_eq!(
-        (
-            video.width,
-            video.height,
-            video.rotation,
-            video.codec.as_str()
-        ),
-        (320, 180, 0, "h264")
-    );
+    assert_eq!((video.width, video.height, video.rotation, video.codec.as_str()), (320, 180, 0, "h264"));
     assert_eq!(video.frame_rate, Some(Rational::new(30, 1)));
     assert!((video.duration.unwrap() - 1.5).abs() < 0.01);
     assert_eq!((audio.sample_rate, audio.channels), (RATE, 2));
 
     for hardware in [false, true] {
         let mut input = Input::open(&path).unwrap();
-        let frames = decode_from(
-            &mut input,
-            video.index,
-            DecodeOptions {
-                threads: 2,
-                hardware,
-            },
-        );
+        let frames = decode_from(&mut input, video.index, DecodeOptions { threads: 2, hardware });
         assert_eq!(frames.len() as i64, FRAMES, "hardware {hardware}");
         for (n, frame) in frames.iter().enumerate() {
             let expected = 20 + n as i32 * 4;
             let grey = i32::from(frame.plane(0, 180).unwrap()[90 * frame.stride(0) as usize + 160]);
-            assert!(
-                (grey - expected).abs() <= 3,
-                "frame {n} is {grey}, not {expected}"
-            );
+            assert!((grey - expected).abs() <= 3, "frame {n} is {grey}, not {expected}");
             let seconds = (frame.timestamp() - video.start) as f64 * video.time_base.as_f64();
-            assert!(
-                (seconds - n as f64 / 30.0).abs() < 0.001,
-                "frame {n} is at {seconds}"
-            );
+            assert!((seconds - n as f64 / 30.0).abs() < 0.001, "frame {n} is at {seconds}");
         }
     }
 
@@ -159,25 +118,14 @@ fn a_written_file_reads_back() {
     let target = video.start + sharex_ffmpeg::rescale(20, Rational::new(1, 30), video.time_base);
     input.seek(video.index, target).unwrap();
     let first = &decode_from(&mut input, video.index, DecodeOptions::default())[0];
-    let n = sharex_ffmpeg::rescale(
-        first.timestamp() - video.start,
-        video.time_base,
-        Rational::new(1, 30),
-    );
+    let n = sharex_ffmpeg::rescale(first.timestamp() - video.start, video.time_base, Rational::new(1, 30));
     assert_eq!(n, 15);
 
     // To RGB: a grey stays a grey, of the brightness the limited range means.
-    let rgb = Scaler::default()
-        .convert(first, sys::AV_PIX_FMT_BGRA, 160, 90)
-        .unwrap();
+    let rgb = Scaler::default().convert(first, sys::AV_PIX_FMT_BGRA, 160, 90).unwrap();
     let pixel = &rgb.plane(0, 90).unwrap()[45 * rgb.stride(0) as usize + 80 * 4..][..4];
     let expected = (f64::from(20 + 15 * 4 - 16) * 255.0 / 219.0).round() as i32;
-    assert!(
-        pixel[..3]
-            .iter()
-            .all(|&c| (i32::from(c) - expected).abs() <= 4),
-        "{pixel:?}, not {expected}"
-    );
+    assert!(pixel[..3].iter().all(|&c| (i32::from(c) - expected).abs() <= 4), "{pixel:?}, not {expected}");
     assert_eq!(pixel[3], 255);
 
     // The sound, at another rate.

@@ -9,16 +9,9 @@ fn mitchell(t: f32) -> f32 {
     const C: f32 = 1.0 / 3.0;
     let t = t.abs();
     if t < 1.0 {
-        ((12.0 - 9.0 * B - 6.0 * C) * t * t * t
-            + (-18.0 + 12.0 * B + 6.0 * C) * t * t
-            + (6.0 - 2.0 * B))
-            / 6.0
+        ((12.0 - 9.0 * B - 6.0 * C) * t * t * t + (-18.0 + 12.0 * B + 6.0 * C) * t * t + (6.0 - 2.0 * B)) / 6.0
     } else if t < 2.0 {
-        ((-B - 6.0 * C) * t * t * t
-            + (6.0 * B + 30.0 * C) * t * t
-            + (-12.0 * B - 48.0 * C) * t
-            + (8.0 * B + 24.0 * C))
-            / 6.0
+        ((-B - 6.0 * C) * t * t * t + (6.0 * B + 30.0 * C) * t * t + (-12.0 * B - 48.0 * C) * t + (8.0 * B + 24.0 * C)) / 6.0
     } else {
         0.0
     }
@@ -33,15 +26,7 @@ fn taps(src: u32, dst: u32) -> Vec<(i64, [f32; 4])> {
             let x = (d as f32 + 0.5) * scale - 0.5;
             let first = x.floor();
             let f = x - first;
-            (
-                first as i64 - 1,
-                [
-                    mitchell(f + 1.0),
-                    mitchell(f),
-                    mitchell(1.0 - f),
-                    mitchell(2.0 - f),
-                ],
-            )
+            (first as i64 - 1, [mitchell(f + 1.0), mitchell(f), mitchell(1.0 - f), mitchell(2.0 - f)])
         })
         .collect()
 }
@@ -62,13 +47,7 @@ pub fn resize_mitchell(image: &image::RgbaImage, width: u32, height: u32) -> ima
     for p in out.pixels_mut() {
         let [r, g, b, a] = p.0;
         // A cubic can overshoot, so a colour is never more than its alpha before it is divided back.
-        let d = |c: u8| {
-            if a == 0 {
-                0
-            } else {
-                ((c.min(a) as u32 * 255 + a as u32 / 2) / a as u32) as u8
-            }
-        };
+        let d = |c: u8| if a == 0 { 0 } else { ((c.min(a) as u32 * 255 + a as u32 / 2) / a as u32) as u8 };
         p.0 = [d(r), d(g), d(b), a];
     }
     out
@@ -108,11 +87,7 @@ fn resize_straight(image: &image::RgbaImage, width: u32, height: u32) -> image::
                     sum[c] += w * px[c];
                 }
             }
-            out.put_pixel(
-                x,
-                y as u32,
-                image::Rgba(sum.map(|v| v.round().clamp(0.0, 255.0) as u8)),
-            );
+            out.put_pixel(x, y as u32, image::Rgba(sum.map(|v| v.round().clamp(0.0, 255.0) as u8)));
         }
     }
     out
@@ -125,12 +100,7 @@ mod tests {
     #[test]
     fn the_weights_add_up_to_one() {
         for f in [0.0, 0.25, 0.5, 0.75, 0.99] {
-            let w = [
-                mitchell(f + 1.0),
-                mitchell(f),
-                mitchell(1.0 - f),
-                mitchell(2.0 - f),
-            ];
+            let w = [mitchell(f + 1.0), mitchell(f), mitchell(1.0 - f), mitchell(2.0 - f)];
             assert!((w.iter().sum::<f32>() - 1.0).abs() < 1e-5, "{f}: {w:?}");
         }
         // Mitchell does not interpolate: the pixel itself weighs 8/9 and each neighbour 1/18.
@@ -150,13 +120,7 @@ mod tests {
     #[test]
     fn an_edge_is_softened_without_moving() {
         // Black left half, white right half, 8 px wide, halved: the edge stays between target pixels 1 and 2.
-        let image = image::RgbaImage::from_fn(8, 1, |x, _| {
-            if x < 4 {
-                image::Rgba([0, 0, 0, 255])
-            } else {
-                image::Rgba([255, 255, 255, 255])
-            }
-        });
+        let image = image::RgbaImage::from_fn(8, 1, |x, _| if x < 4 { image::Rgba([0, 0, 0, 255]) } else { image::Rgba([255, 255, 255, 255]) });
         let out = resize_mitchell(&image, 4, 1);
         let row: Vec<u8> = out.pixels().map(|p| p.0[0]).collect();
         assert_eq!(row[0], 0);
@@ -168,13 +132,7 @@ mod tests {
     #[test]
     fn transparent_pixels_do_not_bleed_their_colour() {
         // Opaque red beside fully transparent green, halved: the transparent green never tints the red.
-        let image = image::RgbaImage::from_fn(8, 1, |x, _| {
-            if x < 4 {
-                image::Rgba([255, 0, 0, 255])
-            } else {
-                image::Rgba([0, 255, 0, 0])
-            }
-        });
+        let image = image::RgbaImage::from_fn(8, 1, |x, _| if x < 4 { image::Rgba([255, 0, 0, 255]) } else { image::Rgba([0, 255, 0, 0]) });
         let out = resize_mitchell(&image, 4, 1);
         for p in out.pixels().filter(|p| p.0[3] > 0) {
             assert_eq!((p.0[0], p.0[1], p.0[2]), (255, 0, 0), "{:?}", out);
@@ -185,13 +143,7 @@ mod tests {
 
     #[test]
     fn empty_sizes_give_an_empty_image() {
-        assert_eq!(
-            resize_mitchell(&image::RgbaImage::new(0, 0), 5, 5).dimensions(),
-            (5, 5)
-        );
-        assert_eq!(
-            resize_mitchell(&image::RgbaImage::new(5, 5), 0, 3).dimensions(),
-            (0, 3)
-        );
+        assert_eq!(resize_mitchell(&image::RgbaImage::new(0, 0), 5, 5).dimensions(), (5, 5));
+        assert_eq!(resize_mitchell(&image::RgbaImage::new(5, 5), 0, 3).dimensions(), (0, 3));
     }
 }

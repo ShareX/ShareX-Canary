@@ -81,24 +81,10 @@ impl DColor {
         let t = s.trim();
         let parts: Vec<&str> = t.split(',').map(str::trim).collect();
         if parts.len() >= 3 {
-            let n: Vec<u8> = parts
-                .iter()
-                .filter_map(|p| p.parse::<i32>().ok())
-                .map(|v| v.clamp(0, 255) as u8)
-                .collect();
+            let n: Vec<u8> = parts.iter().filter_map(|p| p.parse::<i32>().ok()).map(|v| v.clamp(0, 255) as u8).collect();
             return match n.as_slice() {
-                [r, g, b] => Some(DColor(Rgba8 {
-                    r: *r,
-                    g: *g,
-                    b: *b,
-                    a: 255,
-                })),
-                [a, r, g, b] => Some(DColor(Rgba8 {
-                    r: *r,
-                    g: *g,
-                    b: *b,
-                    a: *a,
-                })),
+                [r, g, b] => Some(DColor(Rgba8 { r: *r, g: *g, b: *b, a: 255 })),
+                [a, r, g, b] => Some(DColor(Rgba8 { r: *r, g: *g, b: *b, a: *a })),
                 _ => None,
             };
         }
@@ -111,12 +97,7 @@ impl DColor {
             "blue" => Rgba8::rgb(0x0000FF),
             "yellow" => Rgba8::rgb(0xFFFF00),
             "cornflowerblue" => Rgba8::rgb(0x6495ED),
-            _ => {
-                return Rgba8::from_known_name(t)
-                    .or_else(|| system_color(t))
-                    .or_else(|| Rgba8::parse(t))
-                    .map(DColor);
-            }
+            _ => return Rgba8::from_known_name(t).or_else(|| system_color(t)).or_else(|| Rgba8::parse(t)).map(DColor),
         };
         Some(DColor(named))
     }
@@ -163,9 +144,7 @@ const SYSTEM_COLORS: [(&str, i32, u32); 33] = [
 /// A system colour name, such as `Highlight`, read as `ColorConverter` reads it (`Color.FromKnownColor`): the
 /// system's colour on Windows, .NET's fixed one elsewhere. Any case, like the converter.
 fn system_color(name: &str) -> Option<sharex_annotate::Rgba8> {
-    let &(_, index, fallback) = SYSTEM_COLORS
-        .iter()
-        .find(|(n, _, _)| n.eq_ignore_ascii_case(name))?;
+    let &(_, index, fallback) = SYSTEM_COLORS.iter().find(|(n, _, _)| n.eq_ignore_ascii_case(name))?;
     let argb = crate::sys::system_color(index).unwrap_or(fallback);
     let [a, r, g, b] = argb.to_be_bytes();
     Some(sharex_annotate::Rgba8 { r, g, b, a })
@@ -174,11 +153,7 @@ fn system_color(name: &str) -> Option<sharex_annotate::Rgba8> {
 impl Serialize for DColor {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         let c = self.0;
-        let text = if c.a == 255 {
-            format!("{}, {}, {}", c.r, c.g, c.b)
-        } else {
-            format!("{}, {}, {}, {}", c.a, c.r, c.g, c.b)
-        };
+        let text = if c.a == 255 { format!("{}, {}, {}", c.r, c.g, c.b) } else { format!("{}, {}, {}, {}", c.a, c.r, c.g, c.b) };
         s.serialize_str(&text)
     }
 }
@@ -200,41 +175,22 @@ mod color_tests {
 
     #[test]
     fn drawing_colors_round_trip() {
-        let c: Vec<DColor> =
-            serde_json::from_str(r##"["255, 0, 0", "128, 1, 2, 3", "Transparent", "#FF00FF00"]"##)
-                .unwrap();
+        let c: Vec<DColor> = serde_json::from_str(r##"["255, 0, 0", "128, 1, 2, 3", "Transparent", "#FF00FF00"]"##).unwrap();
         assert_eq!(c[0].0, Rgba8::rgb(0xFF0000));
-        assert_eq!(
-            c[1].0,
-            Rgba8 {
-                r: 1,
-                g: 2,
-                b: 3,
-                a: 128
-            }
-        );
+        assert_eq!(c[1].0, Rgba8 { r: 1, g: 2, b: 3, a: 128 });
         assert_eq!(c[2].0, Rgba8::TRANSPARENT);
         assert_eq!(c[3].0, Rgba8::rgb(0x00FF00));
         // Any `KnownColor` web color name.
-        assert_eq!(
-            DColor::parse("LightGray").map(|c| c.0),
-            Some(Rgba8::rgb(0xD3D3D3))
-        );
-        assert_eq!(
-            serde_json::to_string(&c[..2]).unwrap(),
-            r#"["255, 0, 0","128, 1, 2, 3"]"#
-        );
+        assert_eq!(DColor::parse("LightGray").map(|c| c.0), Some(Rgba8::rgb(0xD3D3D3)));
+        assert_eq!(serde_json::to_string(&c[..2]).unwrap(), r#"["255, 0, 0","128, 1, 2, 3"]"#);
     }
 
     #[test]
     fn system_color_names_read_as_dotnet_reads_them() {
-        let c: Vec<DColor> =
-            serde_json::from_str(r#"["Highlight", "buttonface", " WindowText "]"#).unwrap();
+        let c: Vec<DColor> = serde_json::from_str(r#"["Highlight", "buttonface", " WindowText "]"#).unwrap();
         // .NET's fixed colours outside Windows; the system's (`GetSysColor`) on Windows.
         let expected = |index: i32, fallback: u32| {
-            let [a, r, g, b] = crate::sys::system_color(index)
-                .unwrap_or(fallback)
-                .to_be_bytes();
+            let [a, r, g, b] = crate::sys::system_color(index).unwrap_or(fallback).to_be_bytes();
             Rgba8 { r, g, b, a }
         };
         assert_eq!(c[0].0, expected(13, 0xFF316AC5));

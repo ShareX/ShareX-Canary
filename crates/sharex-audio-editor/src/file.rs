@@ -1,7 +1,7 @@
 //! The project file ([`sharex_media::project_file`]).
 
 use crate::model::Project;
-use anyhow::{Result, bail};
+use anyhow::{bail, Result};
 use std::path::{Path, PathBuf};
 
 pub use sharex_media::project_file::Newer;
@@ -28,13 +28,7 @@ pub fn open(path: &Path) -> Result<Project> {
         bail!("the project is damaged");
     }
     // Numbers are never given out twice, also when the file says otherwise.
-    let used = project
-        .sources
-        .iter()
-        .map(|s| s.id)
-        .chain(project.tracks.iter().map(|t| t.id))
-        .chain(project.clips().map(|c| c.id))
-        .chain(project.markers.iter().map(|m| m.id));
+    let used = project.sources.iter().map(|s| s.id).chain(project.tracks.iter().map(|t| t.id)).chain(project.clips().map(|c| c.id)).chain(project.markers.iter().map(|m| m.id));
     project.last_id = used.map(|id| id.0).max().unwrap_or(0).max(project.last_id);
     Ok(project)
 }
@@ -49,12 +43,7 @@ mod tests {
     fn a_project_reads_back() {
         let folder = sharex_test_support::temp_dir("audio-project");
         let mut p = Project::default();
-        let source = p.add_source(Source {
-            id: Id(0),
-            path: folder.join("a.wav"),
-            duration: Time::from_seconds(3.0),
-            channels: 1,
-        });
+        let source = p.add_source(Source { id: Id(0), path: folder.join("a.wav"), duration: Time::from_seconds(3.0), channels: 1 });
         let track = p.add_track("Voice".into());
         let mut clip = p.new_clip(source).unwrap();
         (clip.speed, clip.volume) = (1.5, -3.0);
@@ -65,12 +54,7 @@ mod tests {
         assert_eq!(open(&path).unwrap(), p);
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains("\"a.wav\""));
-        for damage in [
-            text.replace("\"speed\": 1.5", "\"speed\": 0"),
-            text.replace("\"rate\": 48000", "\"rate\": 7"),
-            text.replace("\"source\": 1", "\"source\": 9"),
-            text.replace("\"volume\": -3.0", "\"volume\": 999"),
-        ] {
+        for damage in [text.replace("\"speed\": 1.5", "\"speed\": 0"), text.replace("\"rate\": 48000", "\"rate\": 7"), text.replace("\"source\": 1", "\"source\": 9"), text.replace("\"volume\": -3.0", "\"volume\": 999")] {
             assert_ne!(damage, text);
             std::fs::write(&path, damage).unwrap();
             assert!(open(&path).is_err());

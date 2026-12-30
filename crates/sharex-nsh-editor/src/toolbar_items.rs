@@ -108,21 +108,14 @@ impl LayoutItem {
     }
 
     pub fn spacer_margin(&self) -> (i32, i32) {
-        (
-            self.spacer_width / 2,
-            self.spacer_width - self.spacer_width / 2,
-        )
+        (self.spacer_width / 2, self.spacer_width - self.spacer_width / 2)
     }
 
     pub fn to_options(&self) -> ToolbarItemOptions {
         ToolbarItemOptions {
             id: self.id.clone(),
             begin_group: Some(self.begin_group),
-            spacer_width: if self.begin_group {
-                self.spacer_width
-            } else {
-                0
-            },
+            spacer_width: if self.begin_group { self.spacer_width } else { 0 },
             hide_spacer_line: self.begin_group && !self.show_spacer_line,
             is_visible: !self.visibility_editable || self.visible,
             hotkey: if self.hotkey_editable {
@@ -311,29 +304,24 @@ impl ToolbarLayout {
     }
 
     pub fn item_for_key(&self, key: &str, modifiers: HotkeyModifiers) -> Option<&LayoutItem> {
-        self.items.iter().find(|i| {
-            i.hotkeys()
-                .into_iter()
-                .any(|h| hotkey_matches(h, key, modifiers))
-        })
+        self.items
+            .iter()
+            .find(|i| i.hotkeys().into_iter().any(|h| hotkey_matches(h, key, modifiers)))
     }
 
-    pub fn item_for_nsh_key(
-        &self,
-        key: &str,
-        code: &str,
-        modifiers: &Modifiers,
-    ) -> Option<&LayoutItem> {
+    pub fn item_for_nsh_key(&self, key: &str, code: &str, modifiers: &Modifiers) -> Option<&LayoutItem> {
         let macos = cfg!(target_os = "macos");
         let as_pressed = HotkeyModifiers::from(modifiers);
         let as_ctrl = HotkeyModifiers::cmd_as_ctrl_on(modifiers, macos);
         let pad = code_is_numpad(code);
-        self.items.iter().find(|i| {
-            i.hotkeys().into_iter().any(|h| {
-                hotkey_matches_with(h, key, as_pressed, pad)
-                    || (as_ctrl != as_pressed && hotkey_matches_with(h, key, as_ctrl, pad))
+        self.items
+            .iter()
+            .find(|i| {
+                i.hotkeys().into_iter().any(|h| {
+                    hotkey_matches_with(h, key, as_pressed, pad)
+                        || (as_ctrl != as_pressed && hotkey_matches_with(h, key, as_ctrl, pad))
+                })
             })
-        })
     }
 
     pub fn to_options(&self) -> Vec<ToolbarItemOptions> {
@@ -438,10 +426,7 @@ impl Hotkey {
         if shifted {
             modifiers.shift = true;
         }
-        Some(Hotkey {
-            key: name,
-            modifiers,
-        })
+        Some(Hotkey { key: name, modifiers })
     }
 }
 
@@ -527,11 +512,7 @@ fn canonical_key(name: &str) -> Option<String> {
             if lower.len() == 1 && lower.as_bytes()[0].is_ascii_digit() {
                 return Some(format!("D{lower}"));
             }
-            if lower.starts_with('f')
-                && lower[1..]
-                    .parse::<u8>()
-                    .is_ok_and(|n| (1..=24).contains(&n))
-            {
+            if lower.starts_with('f') && lower[1..].parse::<u8>().is_ok_and(|n| (1..=24).contains(&n)) {
                 return Some(lower.to_ascii_uppercase());
             }
             let mut c = lower.chars();

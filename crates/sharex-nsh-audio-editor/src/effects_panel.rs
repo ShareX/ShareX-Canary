@@ -6,15 +6,10 @@ use nsh_core::element::{View, canvas};
 use nsh_core::geometry::{Bounds, Points, px};
 use nsh_core::prelude::*;
 use sharex_audio_editor::edit::{Selection, Target};
-use sharex_audio_editor::effects::{
-    BANDS, Effect, Kind, NoiseSample, Param, PresetName, Unit, response,
-};
+use sharex_audio_editor::effects::{BANDS, Effect, Kind, NoiseSample, Param, PresetName, Unit, response};
 use sharex_audio_editor::model::{Clip, Id};
 use sharex_icons::{app as i, audio_editor as ai};
-use sharex_l10n::{
-    Key, audio_editor as a, image_effects as fx, main as mn, photo_editor as ph,
-    screen_capture as sc, tr, video_editor as v,
-};
+use sharex_l10n::{Key, audio_editor as a, image_effects as fx, main as mn, photo_editor as ph, screen_capture as sc, tr, video_editor as v};
 use sharex_nsh_media_ui::controls::{Tool, choice, dragging, icon, label, row, slide, text_button};
 use sharex_nsh_media_ui::timeline::font;
 use sharex_nsh_ui::{Rgba8Ext, ShareXTheme};
@@ -116,28 +111,11 @@ fn value_text(param: &Param, value: f64) -> String {
     let whole = |v: f64| format!("{:.0}", v.round() + 0.0);
     let fill = |key: Key, number: String| tr(key).replace("{0}", &number);
     match param.unit {
-        Unit::Decibels => fill(
-            a::Decibels,
-            format!("{:.1}", (value * 10.0).round() / 10.0 + 0.0),
-        ),
+        Unit::Decibels => fill(a::Decibels, format!("{:.1}", (value * 10.0).round() / 10.0 + 0.0)),
         Unit::Loudness => fill(a::LoudnessUnits, whole(value)),
         Unit::Percent => format!("{}%", whole(value)),
-        Unit::Hertz => fill(
-            a::Hertz,
-            if param.max <= 10.0 {
-                format!("{value:.1}")
-            } else {
-                whole(value)
-            },
-        ),
-        Unit::Milliseconds => fill(
-            a::Milliseconds,
-            if value < 10.0 {
-                format!("{value:.1}")
-            } else {
-                whole(value)
-            },
-        ),
+        Unit::Hertz => fill(a::Hertz, if param.max <= 10.0 { format!("{value:.1}") } else { whole(value) }),
+        Unit::Milliseconds => fill(a::Milliseconds, if value < 10.0 { format!("{value:.1}") } else { whole(value) }),
         Unit::Seconds => seconds_text(value, 1),
         Unit::Ratio => format!("{value:.1}:1"),
         Unit::Count => whole(value),
@@ -179,16 +157,10 @@ impl AudioEditor {
                 let id = p.add_effect(&Target::Clips(clips.clone()), kind);
                 (clips, id)
             });
-            self.select(if clips.is_empty() {
-                Selection::None
-            } else {
-                Selection::Clips(clips)
-            });
+            self.select(if clips.is_empty() { Selection::None } else { Selection::Clips(clips) });
             id
         } else {
-            let Some(target) = target.or_else(|| self.effect_target()) else {
-                return;
-            };
+            let Some(target) = target.or_else(|| self.effect_target()) else { return };
             self.edit(|p| p.add_effect(&target, kind))
         };
         self.open_effect = Some(made);
@@ -199,45 +171,23 @@ impl AudioEditor {
         let selection = self.selection.clone();
         let clips = self.edit(|p| {
             let clips = p.take_clips(&selection);
-            clips.iter().for_each(|&c| {
-                p.clip_mut(c)
-                    .into_iter()
-                    .for_each(|c| c.reversed = !c.reversed)
-            });
+            clips.iter().for_each(|&c| p.clip_mut(c).into_iter().for_each(|c| c.reversed = !c.reversed));
             clips
         });
-        self.select(if clips.is_empty() {
-            Selection::None
-        } else {
-            Selection::Clips(clips)
-        });
+        self.select(if clips.is_empty() { Selection::None } else { Selection::Clips(clips) });
     }
 
     /// The first clip that the selected part of the time is in.
     pub fn clip_in_range(&self) -> Option<&Clip> {
-        let Selection::Range { from, to, tracks } = &self.selection else {
-            return None;
-        };
-        self.project()
-            .tracks
-            .iter()
-            .filter(|t| tracks.contains(&t.id))
-            .flat_map(|t| &t.clips)
-            .find(|c| c.start < *to && c.end() > *from)
+        let Selection::Range { from, to, tracks } = &self.selection else { return None };
+        self.project().tracks.iter().filter(|t| tracks.contains(&t.id)).flat_map(|t| &t.clips).find(|c| c.start < *to && c.end() > *from)
     }
 
     /// The selected part of the time as a part of the file that is played there.
     pub fn selected_noise(&self) -> Option<NoiseSample> {
         let ((from, to), clip) = (self.selection.range()?, self.clip_in_range()?);
-        let (x, y) = (
-            clip.source_time(from.max(clip.start)),
-            clip.source_time(to.min(clip.end())),
-        );
-        (x != y).then(|| NoiseSample {
-            source: clip.source,
-            from: x.min(y),
-            to: x.max(y),
-        })
+        let (x, y) = (clip.source_time(from.max(clip.start)), clip.source_time(to.min(clip.end())));
+        (x != y).then(|| NoiseSample { source: clip.source, from: x.min(y), to: x.max(y) })
     }
 }
 
@@ -247,8 +197,7 @@ pub(crate) fn effect_entries(h: Handle, target: Option<Target>) -> Vec<MenuItem>
         .into_iter()
         .map(|kind| {
             let target = target.clone();
-            MenuItem::new(kind_name(kind))
-                .on_select(move || h.run(|e| e.add_effect(kind, target.clone())))
+            MenuItem::new(kind_name(kind)).on_select(move || h.run(|e| e.add_effect(kind, target.clone())))
         })
         .collect()
 }
@@ -277,12 +226,7 @@ pub(crate) fn add_effect_button(h: Handle, target: Option<Target>) -> View {
 
 /// The effects of `target`, and the settings of the open one.
 pub(crate) fn effect_rows(h: Handle, target: Target) -> Vec<View> {
-    let (effects, open) = h.edit(|e| {
-        (
-            e.project().effects(&target).cloned().unwrap_or_default(),
-            e.open_effect,
-        )
-    });
+    let (effects, open) = h.edit(|e| (e.project().effects(&target).cloned().unwrap_or_default(), e.open_effect));
     let last = effects.len().saturating_sub(1);
     let mut all = Vec::new();
     for (n, effect) in effects.iter().enumerate() {
@@ -296,13 +240,7 @@ pub(crate) fn effect_rows(h: Handle, target: Target) -> Vec<View> {
     all
 }
 
-fn effect_head(
-    h: Handle,
-    target: &Target,
-    effect: &Effect,
-    shown: bool,
-    (up, down): (bool, bool),
-) -> View {
+fn effect_head(h: Handle, target: &Target, effect: &Effect, shown: bool, (up, down): (bool, bool)) -> View {
     let (id, on, name) = (effect.id, effect.on, kind_name(effect.kind));
     let (switched, removed, menu) = (target.clone(), target.clone(), target.clone());
     let open = nsh_base::button()
@@ -320,18 +258,9 @@ fn effect_head(
         .items_center()
         .justify_start()
         .gap(px(5.0))
-        .child(icon(
-            if shown {
-                i::CHEVRON_DOWN
-            } else {
-                i::CHEVRON_RIGHT
-            },
-            12.0,
-            c::TEXT_DIM,
-        ))
+        .child(icon(if shown { i::CHEVRON_DOWN } else { i::CHEVRON_RIGHT }, 12.0, c::TEXT_DIM))
         .child(label(name, if on { c::TEXT } else { c::TEXT_DISABLED }));
-    let remove =
-        move |e: &mut AudioEditor, target: &Target| e.edit(|p| p.remove_effect(target, id));
+    let remove = move |e: &mut AudioEditor, target: &Target| e.edit(|p| p.remove_effect(target, id));
     view()
         .test_id(&format!("effect-{}", id.0))
         .h(px(26.0))
@@ -343,35 +272,19 @@ fn effect_head(
         .on_context_menu(move |_: &ContextMenuEvent| {
             let item = |key, enabled: bool, by: isize| {
                 let target = menu.clone();
-                MenuItem::new(tr(key))
-                    .disabled(!enabled)
-                    .on_select(move || h.run(|e| e.edit(|p| p.move_effect(&target, id, by))))
+                MenuItem::new(tr(key)).disabled(!enabled).on_select(move || h.run(|e| e.edit(|p| p.move_effect(&target, id, by))))
             };
             let target = menu.clone();
             h.popup(vec![
                 item(mn::HotkeySettingsWindow_MoveUp, up, -1),
                 item(mn::HotkeySettingsWindow_MoveDown, down, 1),
                 MenuItem::separator(),
-                MenuItem::new(tr(mn::AccessibleName_Remove))
-                    .on_select(move || h.run(|e| remove(e, &target))),
+                MenuItem::new(tr(mn::AccessibleName_Remove)).on_select(move || h.run(|e| remove(e, &target))),
             ]);
         })
         .child(open)
-        .child(
-            Tool::new(ai::POWER, tr(if on { a::TurnOff } else { a::TurnOn }))
-                .size(22.0, 22.0, 13.0)
-                .active(
-                    h,
-                    |_| true,
-                    move |_| on,
-                    move |e| e.edit(|p| p.change_effect(&switched, id, |e| e.on = !on)),
-                ),
-        )
-        .child(
-            Tool::new(i::CLOSE, tr(mn::AccessibleName_Remove))
-                .size(22.0, 22.0, 12.0)
-                .build(h, |_| true, move |e| remove(e, &removed)),
-        )
+        .child(Tool::new(ai::POWER, tr(if on { a::TurnOff } else { a::TurnOn })).size(22.0, 22.0, 13.0).active(h, |_| true, move |_| on, move |e| e.edit(|p| p.change_effect(&switched, id, |e| e.on = !on))))
+        .child(Tool::new(i::CLOSE, tr(mn::AccessibleName_Remove)).size(22.0, 22.0, 12.0).build(h, |_| true, move |e| remove(e, &removed)))
 }
 
 /// The effect as it is now.
@@ -392,21 +305,11 @@ fn settings(h: Handle, target: &Target, effect: &Effect) -> View {
         let (shown, set) = (target.clone(), target.clone());
         all = all.child(row(
             name,
-            choice(
-                h,
-                name,
-                names,
-                move |e| {
-                    effect_now(e, &shown, id)
-                        .and_then(Effect::preset)
-                        .unwrap_or(presets.len())
-                },
-                move |e, n| {
-                    if let Some(preset) = presets.get(n) {
-                        e.edit(|p| p.change_effect(&set, id, |e| e.values = preset.1.to_vec()));
-                    }
-                },
-            ),
+            choice(h, name, names, move |e| effect_now(e, &shown, id).and_then(Effect::preset).unwrap_or(presets.len()), move |e, n| {
+                if let Some(preset) = presets.get(n) {
+                    e.edit(|p| p.change_effect(&set, id, |e| e.values = preset.1.to_vec()));
+                }
+            }),
         ));
     }
     if kind == Kind::Equalizer {
@@ -416,31 +319,13 @@ fn settings(h: Handle, target: &Target, effect: &Effect) -> View {
             let (shown, set) = (target.clone(), target.clone());
             let doubles = param.is_by_doublings();
             let to = move |value: f64| if doubles { value.log2() } else { value };
-            let from = move |place: f64| {
-                (if doubles { place.exp2() } else { place }).clamp(param.min, param.max)
-            };
-            all = all.child(
-                slide(
-                    param_name(param.key),
-                    (to(param.min), to(param.max)),
-                    step(param),
-                    to(param.usual),
-                )
-                .build(
-                    h,
-                    move |e| {
-                        effect_now(e, &shown, id)
-                            .and_then(|e| e.values.get(n))
-                            .map(|&value| to(value))
-                    },
-                    move |place| value_text(param, from(place)),
-                    move |e, place| {
-                        e.edit_open(&format!("effect-{}-{n}", id.0), |p| {
-                            p.change_effect(&set, id, |e| e.values[n] = from(place))
-                        })
-                    },
-                ),
-            );
+            let from = move |place: f64| (if doubles { place.exp2() } else { place }).clamp(param.min, param.max);
+            all = all.child(slide(param_name(param.key), (to(param.min), to(param.max)), step(param), to(param.usual)).build(
+                h,
+                move |e| effect_now(e, &shown, id).and_then(|e| e.values.get(n)).map(|&value| to(value)),
+                move |place| value_text(param, from(place)),
+                move |e, place| e.edit_open(&format!("effect-{}-{n}", id.0), |p| p.change_effect(&set, id, |e| e.values[n] = from(place))),
+            ));
         }
     }
     if kind == Kind::NoiseReduction {
@@ -450,49 +335,27 @@ fn settings(h: Handle, target: &Target, effect: &Effect) -> View {
     }
     if effect.on && kind.asks().is_some() {
         let busy = h.memo(|e| e.player.measures().is_busy());
-        all = all.child(h.region(move |_| {
-            if busy.get() {
-                hint(tr(a::Analyzing))
-            } else {
-                view()
-            }
-        }));
+        all = all.child(h.region(move |_| if busy.get() { hint(tr(a::Analyzing)) } else { view() }));
     }
     all
 }
 
 pub(crate) fn hint(line: &'static str) -> View {
-    view().child(
-        text(line)
-            .text_size(px(11.0))
-            .text_color(c::TEXT_DIM.to_hsla()),
-    )
+    view().child(text(line).text_size(px(11.0)).text_color(c::TEXT_DIM.to_hsla()))
 }
 
 /// Where the noise is learned from.
 fn noise(h: Handle, target: &Target, effect: &Effect) -> Vec<View> {
     let (id, target) = (effect.id, target.clone());
     if effect.noise.is_some() {
-        let reset = text_button(
-            h,
-            tr(ph::ColorPickerDialog_Reset),
-            false,
-            |_| true,
-            move |e| e.edit(|p| p.change_effect(&target, id, |e| e.noise = None)),
-        );
+        let reset = text_button(h, tr(ph::ColorPickerDialog_Reset), false, |_| true, move |e| e.edit(|p| p.change_effect(&target, id, |e| e.noise = None)));
         return vec![hint(tr(a::NoiseLearned)), view().flex_row().child(reset)];
     }
-    let learn = text_button(
-        h,
-        tr(a::LearnNoise),
-        false,
-        |e| e.selected_noise().is_some(),
-        move |e| {
-            if let Some(noise) = e.selected_noise() {
-                e.edit(|p| p.change_effect(&target, id, |e| e.noise = Some(noise)));
-            }
-        },
-    );
+    let learn = text_button(h, tr(a::LearnNoise), false, |e| e.selected_noise().is_some(), move |e| {
+        if let Some(noise) = e.selected_noise() {
+            e.edit(|p| p.change_effect(&target, id, |e| e.noise = Some(noise)));
+        }
+    });
     vec![hint(tr(a::NoiseHint)), view().flex_row().child(learn)]
 }
 
@@ -507,9 +370,7 @@ fn curve(h: Handle, target: Target, id: Id) -> View {
     let shown = target.clone();
     let set = move |band: usize, db: f64| {
         h.run(|e| {
-            e.edit_open(&format!("effect-{}-{band}", id.0), |p| {
-                p.change_effect(&target, id, |e| e.values[band] = db)
-            });
+            e.edit_open(&format!("effect-{}-{band}", id.0), |p| p.change_effect(&target, id, |e| e.values[band] = db));
         });
     };
     let put = set.clone();
@@ -528,14 +389,7 @@ fn curve(h: Handle, target: Target, id: Id) -> View {
                 let width = width.get();
                 h.see(|e| {
                     let rate = e.project().rate;
-                    draw_curve(
-                        effect_now(e, &shown, id)
-                            .map(|e| e.values.clone())
-                            .unwrap_or_default(),
-                        rate,
-                        (width, height),
-                        h.t,
-                    )
+                    draw_curve(effect_now(e, &shown, id).map(|e| e.values.clone()).unwrap_or_default(), rate, (width, height), h.t)
                 })
             })
             .absolute()
@@ -549,9 +403,7 @@ fn curve(h: Handle, target: Target, id: Id) -> View {
             // The panel is made anew after each change, so the editor remembers the press before.
             let twice = h.edit(|e| {
                 let before = e.band_press.replace((std::time::Instant::now(), id, band));
-                before.is_some_and(|(when, effect, last)| {
-                    (effect, last) == (id, band) && when.elapsed() < DOUBLE_CLICK
-                })
+                before.is_some_and(|(when, effect, last)| (effect, last) == (id, band) && when.elapsed() < DOUBLE_CLICK)
             });
             held.set(if twice { None } else { Some(band) });
             set(band, if twice { 0.0 } else { curve_db(at.1, height) });
@@ -568,30 +420,20 @@ fn curve(h: Handle, target: Target, id: Id) -> View {
     )
 }
 
-fn draw_curve(
-    gains: Vec<f64>,
-    rate: u32,
-    (width, height): (f32, f32),
-    theme: ShareXTheme,
-) -> Painter {
+fn draw_curve(gains: Vec<f64>, rate: u32, (width, height): (f32, f32), theme: ShareXTheme) -> Painter {
     let mut p = Painter::new();
     if gains.len() != BANDS.len() {
         return p;
     }
     for db in [-12.0, -6.0, 0.0, 6.0, 12.0] {
         let color = c::TEXT.with_alpha(if db == 0.0 { 0x40 } else { 0x18 });
-        p = p
-            .fill_color(color.to_hsla())
-            .fill_rect(0.0, curve_y(db, height), width, 1.0);
+        p = p.fill_color(color.to_hsla()).fill_rect(0.0, curve_y(db, height), width, 1.0);
     }
     let accent = theme.palette().accent_icon;
     let points: Vec<(f32, f32)> = (0..=100)
         .map(|n| {
             let x = width * n as f32 / 100.0;
-            (
-                x,
-                curve_y(response(&gains, curve_hertz(x, width), rate), height),
-            )
+            (x, curve_y(response(&gains, curve_hertz(x, width), rate), height))
         })
         .collect();
     let middle = curve_y(0.0, height);
@@ -599,45 +441,19 @@ fn draw_curve(
     for &(x, y) in &points {
         p = p.line_to(x, y);
     }
-    p = p
-        .line_to(width, middle)
-        .close_path()
-        .fill_color(accent.with_alpha(0x30).to_hsla())
-        .fill();
+    p = p.line_to(width, middle).close_path().fill_color(accent.with_alpha(0x30).to_hsla()).fill();
     p = p.begin_path().move_to(points[0].0, points[0].1);
     for &(x, y) in &points[1..] {
         p = p.line_to(x, y);
     }
-    p = p
-        .stroke_color(accent.to_hsla())
-        .line_width(px(1.8))
-        .stroke();
+    p = p.stroke_color(accent.to_hsla()).line_width(px(1.8)).stroke();
     for (band, (&gain, &hertz)) in gains.iter().zip(&BANDS).enumerate() {
         let (x, y) = (band_x(band, width), curve_y(gain, height));
         let dot = sharex_nsh_media_ui::timeline::rect(x - 4.5, y - 4.5, 9.0, 9.0);
-        p = p
-            .begin_path()
-            .round_rect(dot, px(4.5))
-            .fill_color(c::WHITE.to_hsla())
-            .fill()
-            .stroke_color(accent.to_hsla())
-            .line_width(px(1.5))
-            .stroke();
-        let name = if hertz >= 1000.0 {
-            format!("{:.0}k", hertz / 1000.0)
-        } else {
-            format!("{hertz:.0}")
-        };
+        p = p.begin_path().round_rect(dot, px(4.5)).fill_color(c::WHITE.to_hsla()).fill().stroke_color(accent.to_hsla()).line_width(px(1.5)).stroke();
+        let name = if hertz >= 1000.0 { format!("{:.0}k", hertz / 1000.0) } else { format!("{hertz:.0}") };
         let wide = nsh_core::element::measure_text(&font(9.0, 400), &name).0;
-        p = sharex_nsh_media_ui::timeline::write(
-            p,
-            &name,
-            (x - wide / 2.0, height),
-            CURVE_NAMES,
-            9.0,
-            400,
-            c::TEXT_DIM,
-        );
+        p = sharex_nsh_media_ui::timeline::write(p, &name, (x - wide / 2.0, height), CURVE_NAMES, 9.0, 400, c::TEXT_DIM);
     }
     p
 }
@@ -674,11 +490,7 @@ mod tests {
         for kind in Kind::ALL {
             assert!(!kind_name(kind).is_empty());
             for param in kind.params().iter().filter(|_| kind != Kind::Equalizer) {
-                assert!(
-                    param.key == "frequency" || param_name(param.key) != tr(a::Param_frequency),
-                    "{}",
-                    param.key
-                );
+                assert!(param.key == "frequency" || param_name(param.key) != tr(a::Param_frequency), "{}", param.key);
                 assert!(!value_text(param, param.usual).contains('{'));
             }
             assert!(kind.presets().iter().all(|p| !preset_name(p.0).is_empty()));
@@ -706,9 +518,6 @@ mod tests {
             assert_eq!(nearest_band(band_x(n, 250.0), 250.0), n);
             assert!((curve_hertz(band_x(n, 250.0), 250.0) / hz - 1.0).abs() < 0.05);
         }
-        assert_eq!(
-            (nearest_band(-5.0, 250.0), nearest_band(900.0, 250.0)),
-            (0, 9)
-        );
+        assert_eq!((nearest_band(-5.0, 250.0), nearest_band(900.0, 250.0)), (0, 9));
     }
 }

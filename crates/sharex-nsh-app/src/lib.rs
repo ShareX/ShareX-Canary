@@ -5,44 +5,50 @@
 
 mod about_details;
 mod about_window;
-mod audio_editor;
-mod capture_service;
-pub mod cli_dispatch;
-mod code_menu;
 mod components;
-pub mod csharp_takeover;
+mod audio_editor;
+pub mod cli_dispatch;
+mod capture_service;
+mod sound_service;
+mod update_fx;
+mod watch_folders_service;
+mod code_menu;
 mod custom_uploader_settings;
+pub mod csharp_takeover;
 mod debug_menu;
 mod desktop_integration;
-mod destination_accounts;
-mod destination_catalog;
-#[allow(dead_code)]
-pub(crate) mod destination_fields;
-#[allow(dead_code)]
-pub(crate) mod destination_form;
-mod destination_ftp_view;
-mod destination_import;
-#[allow(dead_code)]
-pub(crate) mod destination_pages;
-mod destination_providers;
-mod destination_routes;
-mod destination_s3_view;
-mod destination_settings;
-mod destinations_menu;
 mod file_dialog_compat;
 mod flow_capture_upload;
 mod flow_diagnostics;
 mod flow_quick_actions;
 mod flow_upload_dialogs;
 mod main_recent_tasks;
+mod notification;
+mod omasnap;
 mod main_start_screen;
 mod main_task_menu;
 mod main_tasks_view;
-mod notification;
-mod oauth_listener_window;
-mod omasnap;
 mod pointer_log;
+#[allow(dead_code)]
+pub(crate) mod destination_fields;
+#[allow(dead_code)]
+pub(crate) mod destination_form;
+#[allow(dead_code)]
+pub(crate) mod destination_pages;
+mod destination_accounts;
+mod destination_catalog;
+mod destination_ftp_view;
+mod destination_import;
+mod destination_providers;
+mod destination_routes;
+mod destination_s3_view;
+mod destination_settings;
+mod destinations_menu;
+mod oauth_listener_window;
 mod screen_recording;
+#[cfg(test)]
+#[allow(dead_code)]
+pub(crate) mod test_support;
 mod settings_app;
 mod settings_backup;
 mod settings_clipboard_formats;
@@ -56,22 +62,16 @@ mod settings_task_recorder;
 mod settings_views;
 pub mod share_logs;
 mod shell;
-mod sound_service;
 mod store;
 mod store_settings;
-#[cfg(test)]
-#[allow(dead_code)]
-pub(crate) mod test_support;
-mod update_fx;
-mod watch_folders_service;
 pub use store_settings::set_headless_for_tests;
-mod image_effects_browser;
 mod tool_background_remover;
 mod tool_clipboard_viewer;
 mod tool_color_picker;
 mod tool_hash_checker;
 mod tool_image_batch;
 mod tool_image_compose;
+mod image_effects_browser;
 mod tool_image_effects;
 mod tool_metadata_viewer;
 mod tool_network_analyze;
@@ -202,11 +202,9 @@ pub fn AppWithStagedUpdateForTests() -> impl IntoElement {
 pub fn AppWithRateLimitedUpdateCheckForTests() -> impl IntoElement {
     let state = store::AppStore::with_history(false);
     state.main_view.set(store::MainView::About);
-    state
-        .update_ui_state
-        .set(store::UpdateUiState::RateLimited {
-            until: chrono::DateTime::UNIX_EPOCH,
-        });
+    state.update_ui_state.set(store::UpdateUiState::RateLimited {
+        until: chrono::DateTime::UNIX_EPOCH,
+    });
     app_root(state)
 }
 
@@ -247,125 +245,38 @@ fn app_root(state: store::AppStore) -> impl IntoElement {
                 })
                 .content(content),
         )
-        .child(tool_windows::lazy_window(
-            move || state.update_dialog_open.get(),
-            move || shell::update_message_dialog(state),
-        ))
-        .child(tool_windows::lazy_window(
-            move || state.recording_exit_confirm_open.get(),
-            move || shell::recording_exit_confirm_dialog(state),
-        ))
+        .child(tool_windows::lazy_window(move || state.update_dialog_open.get(), move || shell::update_message_dialog(state)))
+        .child(tool_windows::lazy_window(move || state.recording_exit_confirm_open.get(), move || shell::recording_exit_confirm_dialog(state)))
         .child(csharp_takeover::takeover_dialog(state))
         .child(shell::sxcu_import_dialog(state))
-        .child(tool_windows::lazy_window(
-            move || state.start_screen_open.get(),
-            move || main_start_screen::start_screen_window(state),
-        ))
-        .child(tool_windows::lazy_window(
-            move || !state.pending_clear.with(Vec::is_empty),
-            move || main_tasks_view::clear_view_dialog(state),
-        ))
-        .child(tool_windows::lazy_window(
-            move || main_tasks_view::delete_confirm_open(state, false),
-            move || main_tasks_view::delete_confirm_dialog(state, false),
-        ))
-        .child(tool_windows::lazy_window(
-            move || main_tasks_view::delete_confirm_open(state, true),
-            move || main_tasks_view::delete_confirm_dialog(state, true),
-        ))
-        .child(tool_windows::lazy_window(
-            move || state.delete_remote_confirm_open.get(),
-            move || main_tasks_view::delete_remote_confirm_dialog(state),
-        ))
-        .child(tool_windows::lazy_window(
-            move || state.flow.after_capture_open.get(),
-            move || flow_capture_upload::after_capture_window(state),
-        ))
-        .child(tool_windows::lazy_window(
-            move || state.flow.before_upload_open.get(),
-            move || flow_capture_upload::before_upload_window(state),
-        ))
-        .child(tool_windows::lazy_window(
-            move || state.flow.after_upload_open.get(),
-            move || flow_capture_upload::after_upload_window(state),
-        ))
-        .child(tool_windows::lazy_window(
-            move || state.flow.file_exist_open.get(),
-            move || flow_capture_upload::file_exist_window(state),
-        ))
-        .child(tool_windows::lazy_window(
-            move || state.flow.confirm_open.get(),
-            move || flow_upload_dialogs::upload_confirmation_window(state),
-        ))
-        .child(tool_windows::lazy_window(
-            move || state.flow.dialog_open.get(),
-            move || flow_upload_dialogs::upload_dialogs_window(state),
-        ))
-        .child(tool_windows::lazy_window(
-            move || state.flow.prompt_open.get(),
-            move || flow_upload_dialogs::prompt_box_window(state),
-        ))
-        .child(tool_windows::lazy_window(
-            move || state.flow.drag_drop_open.get(),
-            move || flow_upload_dialogs::drag_drop_upload_window(state),
-        ))
-        .child(tool_windows::lazy_window(
-            move || state.flow.response_open.get(),
-            move || flow_diagnostics::response_window(state),
-        ))
-        .child(tool_windows::lazy_window(
-            move || state.flow.error_open.get(),
-            move || flow_diagnostics::error_window(state),
-        ))
-        .child(tool_windows::lazy_window(
-            move || state.flow.toast_open.get(),
-            move || notification::toast_notification_window(state),
-        ))
+        .child(tool_windows::lazy_window(move || state.start_screen_open.get(), move || main_start_screen::start_screen_window(state)))
+        .child(tool_windows::lazy_window(move || !state.pending_clear.with(Vec::is_empty), move || main_tasks_view::clear_view_dialog(state)))
+        .child(tool_windows::lazy_window(move || main_tasks_view::delete_confirm_open(state, false), move || main_tasks_view::delete_confirm_dialog(state, false)))
+        .child(tool_windows::lazy_window(move || main_tasks_view::delete_confirm_open(state, true), move || main_tasks_view::delete_confirm_dialog(state, true)))
+        .child(tool_windows::lazy_window(move || state.delete_remote_confirm_open.get(), move || main_tasks_view::delete_remote_confirm_dialog(state)))
+        .child(tool_windows::lazy_window(move || state.flow.after_capture_open.get(), move || flow_capture_upload::after_capture_window(state)))
+        .child(tool_windows::lazy_window(move || state.flow.before_upload_open.get(), move || flow_capture_upload::before_upload_window(state)))
+        .child(tool_windows::lazy_window(move || state.flow.after_upload_open.get(), move || flow_capture_upload::after_upload_window(state)))
+        .child(tool_windows::lazy_window(move || state.flow.file_exist_open.get(), move || flow_capture_upload::file_exist_window(state)))
+        .child(tool_windows::lazy_window(move || state.flow.confirm_open.get(), move || flow_upload_dialogs::upload_confirmation_window(state)))
+        .child(tool_windows::lazy_window(move || state.flow.dialog_open.get(), move || flow_upload_dialogs::upload_dialogs_window(state)))
+        .child(tool_windows::lazy_window(move || state.flow.prompt_open.get(), move || flow_upload_dialogs::prompt_box_window(state)))
+        .child(tool_windows::lazy_window(move || state.flow.drag_drop_open.get(), move || flow_upload_dialogs::drag_drop_upload_window(state)))
+        .child(tool_windows::lazy_window(move || state.flow.response_open.get(), move || flow_diagnostics::response_window(state)))
+        .child(tool_windows::lazy_window(move || state.flow.error_open.get(), move || flow_diagnostics::error_window(state)))
+        .child(tool_windows::lazy_window(move || state.flow.toast_open.get(), move || notification::toast_notification_window(state)))
         .child(flow_diagnostics::debug_log_window(state))
-        .child(tool_windows::lazy_window(
-            move || state.quick.share_logs_open.get(),
-            move || share_logs::share_logs_window(state),
-        ))
-        .child(tool_windows::lazy_window(
-            move || state.quick.quick_menu_open.get(),
-            move || flow_quick_actions::quick_task_menu_window(state),
-        ))
-        .child(tool_windows::lazy_window(
-            move || state.quick.quick_editor_open.get(),
-            move || flow_quick_actions::quick_task_menu_editor_window(state),
-        ))
-        .child(tool_windows::lazy_window(
-            move || state.quick.toolbar_open.get(),
-            move || flow_quick_actions::actions_toolbar_window(state),
-        ))
-        .child(tool_windows::lazy_window(
-            move || state.quick.toolbar_editor_open.get(),
-            move || flow_quick_actions::actions_toolbar_editor_window(state),
-        ))
-        .child(tool_windows::lazy_window(
-            move || state.quick.pin_startup_open.get(),
-            move || flow_quick_actions::pin_startup_window(state),
-        ))
-        .child(tool_windows::lazy_window(
-            move || state.quick.pin_ids.with(|ids| !ids.is_empty()),
-            move || flow_quick_actions::pin_to_screen_window(state),
-        ))
-        .child(tool_windows::lazy_window(
-            move || state.quick.pin_options_open.get(),
-            move || flow_quick_actions::pin_to_screen_options_window(state),
-        ))
-        .child(tool_windows::lazy_window(
-            move || state.quick.print_open.get(),
-            move || flow_quick_actions::print_options_window(state),
-        ))
-        .child(tool_windows::lazy_window(
-            move || state.quick.migration_open.get(),
-            move || flow_quick_actions::migration_report_window(state),
-        ))
-        .child(tool_windows::lazy_window(
-            move || state.quick.icon_pack_open.get(),
-            move || flow_quick_actions::icon_pack_prompt_window(state),
-        ))
+        .child(tool_windows::lazy_window(move || state.quick.share_logs_open.get(), move || share_logs::share_logs_window(state)))
+        .child(tool_windows::lazy_window(move || state.quick.quick_menu_open.get(), move || flow_quick_actions::quick_task_menu_window(state)))
+        .child(tool_windows::lazy_window(move || state.quick.quick_editor_open.get(), move || flow_quick_actions::quick_task_menu_editor_window(state)))
+        .child(tool_windows::lazy_window(move || state.quick.toolbar_open.get(), move || flow_quick_actions::actions_toolbar_window(state)))
+        .child(tool_windows::lazy_window(move || state.quick.toolbar_editor_open.get(), move || flow_quick_actions::actions_toolbar_editor_window(state)))
+        .child(tool_windows::lazy_window(move || state.quick.pin_startup_open.get(), move || flow_quick_actions::pin_startup_window(state)))
+        .child(tool_windows::lazy_window(move || state.quick.pin_ids.with(|ids| !ids.is_empty()), move || flow_quick_actions::pin_to_screen_window(state)))
+        .child(tool_windows::lazy_window(move || state.quick.pin_options_open.get(), move || flow_quick_actions::pin_to_screen_options_window(state)))
+        .child(tool_windows::lazy_window(move || state.quick.print_open.get(), move || flow_quick_actions::print_options_window(state)))
+        .child(tool_windows::lazy_window(move || state.quick.migration_open.get(), move || flow_quick_actions::migration_report_window(state)))
+        .child(tool_windows::lazy_window(move || state.quick.icon_pack_open.get(), move || flow_quick_actions::icon_pack_prompt_window(state)))
         .child(tool_windows::all_tool_windows(state))
         .child(screen_recording::screen_recorder_bar_window(state))
         .child(screen_recording::screen_record_window(state))
@@ -385,32 +296,26 @@ fn app_root(state: store::AppStore) -> impl IntoElement {
                 state.schedule_memory_reclaim();
             },
         ))
-        .child(tool_windows::lazy_window(
-            move || state.editor_open.get(),
-            move || {
-                sharex_nsh_editor::editor_window(
-                    state.theme,
-                    state.editor_open,
-                    state.editor_session,
-                    state.editor_rendered,
-                    state.editor_tool,
-                    move |img| state.save_edited_image(img),
-                    move || state.editor_open.set(false),
-                )
-            },
-        ))
-        .child(tool_windows::lazy_window(
-            move || state.photo_open.get(),
-            move || {
-                sharex_nsh_photo_editor::photo_editor_window(
-                    state.theme,
-                    state.photo_open,
-                    state.photo_session,
-                    state.photo_rendered,
-                    state.photo_layers,
-                    move |img| state.save_edited_image(img),
-                    move || state.photo_open.set(false),
-                )
-            },
-        ))
+        .child(tool_windows::lazy_window(move || state.editor_open.get(), move || {
+            sharex_nsh_editor::editor_window(
+                state.theme,
+                state.editor_open,
+                state.editor_session,
+                state.editor_rendered,
+                state.editor_tool,
+                move |img| state.save_edited_image(img),
+                move || state.editor_open.set(false),
+            )
+        }))
+        .child(tool_windows::lazy_window(move || state.photo_open.get(), move || {
+            sharex_nsh_photo_editor::photo_editor_window(
+                state.theme,
+                state.photo_open,
+                state.photo_session,
+                state.photo_rendered,
+                state.photo_layers,
+                move |img| state.save_edited_image(img),
+                move || state.photo_open.set(false),
+            )
+        }))
 }

@@ -58,22 +58,10 @@ fn append_info(out: &mut String, name: &str, value: &str) {
 
 pub fn build_result_text(result: &UploadResult) -> String {
     let mut text = String::new();
-    append_info(
-        &mut text,
-        tr(u::ResponseWindow_Shortened_URL),
-        &result.shortened_url,
-    );
+    append_info(&mut text, tr(u::ResponseWindow_Shortened_URL), &result.shortened_url);
     append_info(&mut text, tr(u::ResponseWindow_URL), &result.url);
-    append_info(
-        &mut text,
-        tr(u::ResponseWindow_Thumbnail_URL),
-        &result.thumbnail_url,
-    );
-    append_info(
-        &mut text,
-        tr(u::ResponseWindow_Deletion_URL),
-        &result.deletion_url,
-    );
+    append_info(&mut text, tr(u::ResponseWindow_Thumbnail_URL), &result.thumbnail_url);
+    append_info(&mut text, tr(u::ResponseWindow_Deletion_URL), &result.deletion_url);
     if result.is_error() {
         append_info(&mut text, tr(u::Common_Error), &result.errors_text());
     }
@@ -112,7 +100,8 @@ pub fn raw_response_text(result: &UploadResult) -> &str {
 }
 
 pub fn format_json(input_text: &str) -> Result<String, String> {
-    let parsed: serde_json::Value = serde_json::from_str(input_text).map_err(|e| e.to_string())?;
+    let parsed: serde_json::Value =
+        serde_json::from_str(input_text).map_err(|e| e.to_string())?;
     serde_json::to_string_pretty(&parsed).map_err(|e| e.to_string())
 }
 
@@ -210,10 +199,7 @@ pub fn response_window(store: AppStore) -> impl IntoElement {
     attrs.min_size = Some(Some(size(px(640.0), px(440.0))));
     app_window()
         .id("response-window")
-        .title(move || {
-            let _ = store.theme.language.get();
-            tr(u::ResponseWindow_ShareX_Response)
-        })
+        .title(move || { let _ = store.theme.language.get(); tr(u::ResponseWindow_ShareX_Response) })
         .default_size(size(px(820.0), px(600.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -578,11 +564,7 @@ pub fn open_error_window(store: AppStore, session: ErrorSession) {
 
 /// What `FileHelpers.OpenFile` says of a file that is gone: "File does not exist:" and the path below it.
 pub(crate) fn file_not_exist_text(path: &Path) -> String {
-    format!(
-        "{}\n{}",
-        tr(h::Helpers_OpenFile_File_not_exist_),
-        path.display()
-    )
+    format!("{}\n{}", tr(h::Helpers_OpenFile_File_not_exist_), path.display())
 }
 
 /// `FileHelpers.OpenFile`: opens `path` when the file is there, else says it is not, in a window captioned "ShareX".
@@ -636,10 +618,7 @@ pub fn error_window(store: AppStore) -> impl IntoElement {
     };
     app_window()
         .id("error-window")
-        .title(move || {
-            let _ = store.theme.language.get();
-            tr(h::ErrorWindow_Title)
-        })
+        .title(move || { let _ = store.theme.language.get(); tr(h::ErrorWindow_Title) })
         .default_size(size(px(760.0), px(560.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -732,9 +711,7 @@ pub fn error_window(store: AppStore) -> impl IntoElement {
                                                     true,
                                                     move || {
                                                         if !headless() {
-                                                            sharex_core::shell::open_path(
-                                                                &log_path,
-                                                            );
+                                                            sharex_core::shell::open_path(&log_path);
                                                         }
                                                     },
                                                 )
@@ -847,16 +824,14 @@ pub fn debug_log_window(store: AppStore) -> impl IntoElement {
                 }
                 timer(Duration::from_millis(100)).await;
             }
+
         });
     });
     let mut attrs = WindowAttributes::default();
     attrs.min_size = Some(Some(size(px(600.0), px(420.0))));
     app_window()
         .id("debug-log")
-        .title(move || {
-            let _ = store.theme.language.get();
-            tr(m::DebugLogWindow_Title)
-        })
+        .title(move || { let _ = store.theme.language.get(); tr(m::DebugLogWindow_Title) })
         .default_size(size(px(850.0), px(600.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -867,7 +842,9 @@ pub fn debug_log_window(store: AppStore) -> impl IntoElement {
         })
         .content(move || {
             let _ = q.debug_log_rev.get();
-            let log_file = sharex_core::debug_log::get().file_path().map(PathBuf::from);
+            let log_file = sharex_core::debug_log::get()
+                .file_path()
+                .map(PathBuf::from);
             let has_log_file = log_file.is_some();
             let startup_path = sharex_core::paths::application_folder();
             let startup_label = crate::debug_menu::display_folder(&startup_path);
@@ -1040,26 +1017,29 @@ pub fn debug_log_window(store: AppStore) -> impl IntoElement {
                             }
                         })
                         .child(
-                            scroll().element_ref(&log_scroll).flex_1().child(
-                                input()
-                                    .element_ref(&log_input)
-                                    .test_id("debug-log-body")
-                                    .multiline(true)
-                                    .readonly(true)
-                                    .value(move || q.debug_log_text.get())
-                                    .on_selection_change(
-                                        move |sel: &nsh_core::element::Selection| {
-                                            log_selection.set((sel.start, sel.end));
-                                        },
-                                    )
-                                    .flex_1()
-                                    .p_2()
-                                    .rounded(px(4.0))
-                                    .bg(move || t.control_bg())
-                                    .border_1()
-                                    .border_color(move || t.control_border())
-                                    .text_color(move || t.text()),
-                            ),
+                            scroll()
+                                .element_ref(&log_scroll)
+                                .flex_1()
+                                .child(
+                                    input()
+                                        .element_ref(&log_input)
+                                        .test_id("debug-log-body")
+                                        .multiline(true)
+                                        .readonly(true)
+                                        .value(move || q.debug_log_text.get())
+                                        .on_selection_change(
+                                            move |sel: &nsh_core::element::Selection| {
+                                                log_selection.set((sel.start, sel.end));
+                                            },
+                                        )
+                                        .flex_1()
+                                        .p_2()
+                                        .rounded(px(4.0))
+                                        .bg(move || t.control_bg())
+                                        .border_1()
+                                        .border_color(move || t.control_border())
+                                        .text_color(move || t.text()),
+                                ),
                         ),
                 )
                 .child(
@@ -1158,11 +1138,7 @@ mod tests {
             let mut seen = Vec::new();
             for path in [&there, &gone] {
                 let opened = open_existing_file(store, path);
-                let window = store
-                    .flow
-                    .error_slot
-                    .get_untracked()
-                    .map(|e| (e.title, e.message));
+                let window = store.flow.error_slot.get_untracked().map(|e| (e.title, e.message));
                 seen.push((opened, window));
                 store.flow.error_slot.set(None);
             }
@@ -1172,11 +1148,7 @@ mod tests {
         }
 
         crate::store_settings::set_headless_for_tests(true);
-        let mut app =
-            nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<
-                OpenProbe,
-            >()))
-            .unwrap();
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<OpenProbe>())).unwrap();
         app.wait_for("open-probe-ready").unwrap();
         drop(app);
         let seen = SEEN.lock().unwrap().clone();

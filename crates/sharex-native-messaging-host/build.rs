@@ -23,10 +23,7 @@ fn main() {
     for profile_dir in profile_dirs() {
         for name in MANIFESTS {
             // Copied again when the copy is deleted.
-            println!(
-                "cargo:rerun-if-changed={}",
-                profile_dir.join(name).display()
-            );
+            println!("cargo:rerun-if-changed={}", profile_dir.join(name).display());
             if let Err(e) = std::fs::copy(format!("assets/{name}"), profile_dir.join(name)) {
                 println!("cargo:warning={name} could not be copied next to the executable: {e}");
             }

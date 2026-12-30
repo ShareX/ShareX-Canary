@@ -7,7 +7,7 @@
 //! it is the list's one entry. In a longer list it is an ordinary suffix, so `any;none;dir;` offered the action for
 //! folders and files without an extension only, and never for `shot.png` (checked with Nemo 6.4.5, 4 Dec 2026).
 
-use super::{Action, desktop_quote_with, exec_line_with, header};
+use super::{desktop_quote_with, exec_line_with, header, Action};
 use std::path::Path;
 
 pub fn file_name(action: Action) -> String {
@@ -23,11 +23,7 @@ pub fn build(exe: &Path, action: Action, label: &str) -> String {
         "{header}[Nemo Action]\nName={name}\nComment={name}\nExec={exec}\nQuote=double\nSelection={selection}\n{filter}",
         header = header(&[action]),
         name = super::desktop_value(label),
-        exec = exec_line_with(
-            &desktop_quote_with(&exe.to_string_lossy(), false),
-            action,
-            "%F"
-        ),
+        exec = exec_line_with(&desktop_quote_with(&exe.to_string_lossy(), false), action, "%F"),
     )
 }
 
@@ -38,11 +34,7 @@ mod tests {
     #[test]
     fn the_upload_action_is_written_exactly() {
         assert_eq!(
-            build(
-                Path::new("/opt/Share X/sharex"),
-                Action::Upload,
-                "Upload with ShareX"
-            ),
+            build(Path::new("/opt/Share X/sharex"), Action::Upload, "Upload with ShareX"),
             "# Created by ShareX\n# ShareX-Action: upload\n[Nemo Action]\nName=Upload with ShareX\nComment=Upload with ShareX\nExec=\"/opt/Share X/sharex\" %F\nQuote=double\nSelection=notnone\nExtensions=any;\n"
         );
         assert_eq!(file_name(Action::Upload), "sharex-upload.nemo_action");
@@ -50,10 +42,7 @@ mod tests {
 
     #[test]
     fn a_percent_sign_is_not_doubled() {
-        assert!(
-            build(Path::new("/100%/sharex"), Action::Upload, "U")
-                .contains("Exec=\"/100%/sharex\" %F\n")
-        );
+        assert!(build(Path::new("/100%/sharex"), Action::Upload, "U").contains("Exec=\"/100%/sharex\" %F\n"));
     }
 
     #[test]

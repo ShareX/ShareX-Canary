@@ -1,6 +1,6 @@
 //! Effects made of filters: the equalizer, low and high cuts, hum and voice removal.
 
-use super::{BANDS, Glide, Processor};
+use super::{Glide, Processor, BANDS};
 use crate::measure::Answer;
 use std::f64::consts::{FRAC_1_SQRT_2, PI, TAU};
 
@@ -12,16 +12,10 @@ struct Shape {
 }
 
 impl Shape {
-    const FLAT: Shape = Shape {
-        b: [1.0, 0.0, 0.0],
-        a: [0.0, 0.0],
-    };
+    const FLAT: Shape = Shape { b: [1.0, 0.0, 0.0], a: [0.0, 0.0] };
 
     fn new(b: [f64; 3], a: [f64; 3]) -> Self {
-        Self {
-            b: b.map(|v| v / a[0]),
-            a: [a[1] / a[0], a[2] / a[0]],
-        }
+        Self { b: b.map(|v| v / a[0]), a: [a[1] / a[0], a[2] / a[0]] }
     }
 
     /// The angle of a frequency, its cosine, and the width of the filter.
@@ -32,18 +26,12 @@ impl Shape {
 
     fn low_cut(hz: f64, q: f64, rate: f64) -> Self {
         let (c, alpha) = Self::at(hz, q, rate);
-        Self::new(
-            [(1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0],
-            [1.0 + alpha, -2.0 * c, 1.0 - alpha],
-        )
+        Self::new([(1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0], [1.0 + alpha, -2.0 * c, 1.0 - alpha])
     }
 
     fn high_cut(hz: f64, q: f64, rate: f64) -> Self {
         let (c, alpha) = Self::at(hz, q, rate);
-        Self::new(
-            [(1.0 - c) / 2.0, 1.0 - c, (1.0 - c) / 2.0],
-            [1.0 + alpha, -2.0 * c, 1.0 - alpha],
-        )
+        Self::new([(1.0 - c) / 2.0, 1.0 - c, (1.0 - c) / 2.0], [1.0 + alpha, -2.0 * c, 1.0 - alpha])
     }
 
     fn notch(hz: f64, q: f64, rate: f64) -> Self {
@@ -55,10 +43,7 @@ impl Shape {
     fn bell(hz: f64, q: f64, db: f64, rate: f64) -> Self {
         let (c, alpha) = Self::at(hz, q, rate);
         let a = 10f64.powf(db / 40.0);
-        Self::new(
-            [1.0 + alpha * a, -2.0 * c, 1.0 - alpha * a],
-            [1.0 + alpha / a, -2.0 * c, 1.0 - alpha / a],
-        )
+        Self::new([1.0 + alpha * a, -2.0 * c, 1.0 - alpha * a], [1.0 + alpha / a, -2.0 * c, 1.0 - alpha / a])
     }
 
     /// Louder or quieter below a frequency, or above it.
@@ -69,16 +54,8 @@ impl Shape {
         let (up, down, root) = (a + 1.0, a - 1.0, 2.0 * a.sqrt() * alpha);
         let turn = if above { -1.0 } else { 1.0 };
         Self::new(
-            [
-                a * (up - down * c + root),
-                turn * 2.0 * a * (down - up * c),
-                a * (up - down * c - root),
-            ],
-            [
-                up + down * c + root,
-                turn * -2.0 * (down + up * c),
-                up + down * c - root,
-            ],
+            [a * (up - down * c + root), turn * 2.0 * a * (down - up * c), a * (up - down * c - root)],
+            [up + down * c + root, turn * -2.0 * (down + up * c), up + down * c - root],
         )
     }
 
@@ -86,10 +63,7 @@ impl Shape {
     fn response(&self, hz: f64, rate: f64) -> f64 {
         let w = TAU * hz / rate;
         let at = |c: [f64; 3]| {
-            let (re, im) = (
-                c[0] + c[1] * w.cos() + c[2] * (2.0 * w).cos(),
-                c[1] * w.sin() + c[2] * (2.0 * w).sin(),
-            );
+            let (re, im) = (c[0] + c[1] * w.cos() + c[2] * (2.0 * w).cos(), c[1] * w.sin() + c[2] * (2.0 * w).sin());
             re * re + im * im
         };
         10.0 * (at(self.b) / at([1.0, self.a[0], self.a[1]])).log10()
@@ -105,10 +79,7 @@ pub(super) struct Biquad {
 
 impl Biquad {
     fn new(shape: Shape) -> Self {
-        Self {
-            shape,
-            state: [[0.0; 2]; 2],
-        }
+        Self { shape, state: [[0.0; 2]; 2] }
     }
 
     fn step(&mut self, side: usize, x: f64) -> f64 {
@@ -139,31 +110,17 @@ impl Biquad {
 pub fn weighting(rate: f64) -> [Weighting; 2] {
     let head = {
         // A shelf of 4 dB above 1.7 kHz, for what a head does to sound.
-        let (hz, db, q) = (
-            1_681.974_450_955_533,
-            3.999_843_853_973_347,
-            0.707_175_236_955_419_6,
-        );
+        let (hz, db, q) = (1_681.974_450_955_533, 3.999_843_853_973_347, 0.707_175_236_955_419_6);
         let k = (PI * hz / rate).tan();
         let (vh, a0) = (10f64.powf(db / 20.0), 1.0 + k / q + k * k);
         let vb = vh.powf(0.499_666_774_154_541_6);
-        Shape {
-            b: [
-                (vh + vb * k / q + k * k) / a0,
-                2.0 * (k * k - vh) / a0,
-                (vh - vb * k / q + k * k) / a0,
-            ],
-            a: [2.0 * (k * k - 1.0) / a0, (1.0 - k / q + k * k) / a0],
-        }
+        Shape { b: [(vh + vb * k / q + k * k) / a0, 2.0 * (k * k - vh) / a0, (vh - vb * k / q + k * k) / a0], a: [2.0 * (k * k - 1.0) / a0, (1.0 - k / q + k * k) / a0] }
     };
     let low = {
         let (hz, q) = (38.135_470_876_024_44, 0.500_327_037_323_877_3);
         let k = (PI * hz / rate).tan();
         let a0 = 1.0 + k / q + k * k;
-        Shape {
-            b: [1.0, -2.0, 1.0],
-            a: [2.0 * (k * k - 1.0) / a0, (1.0 - k / q + k * k) / a0],
-        }
+        Shape { b: [1.0, -2.0, 1.0], a: [2.0 * (k * k - 1.0) / a0, (1.0 - k / q + k * k) / a0] }
     };
     [head, low].map(|s| Weighting(Biquad::new(s)))
 }
@@ -191,11 +148,7 @@ fn equalizer(gains: &[f64], rate: f64) -> [Shape; 10] {
 /// How much louder the equalizer makes a frequency with these gains, in decibels.
 pub fn response(gains: &[f64], hz: f64, rate: u32) -> f64 {
     let rate = f64::from(rate);
-    equalizer(gains, rate)
-        .iter()
-        .filter(|s| **s != Shape::FLAT)
-        .map(|s| s.response(hz, rate))
-        .sum()
+    equalizer(gains, rate).iter().filter(|s| **s != Shape::FLAT).map(|s| s.response(hz, rate)).sum()
 }
 
 pub(super) struct Equalizer {
@@ -205,10 +158,7 @@ pub(super) struct Equalizer {
 
 impl Equalizer {
     pub fn new(rate: f64) -> Self {
-        Self {
-            rate,
-            bands: [Biquad::new(Shape::FLAT); 10],
-        }
+        Self { rate, bands: [Biquad::new(Shape::FLAT); 10] }
     }
 }
 
@@ -232,10 +182,7 @@ pub(super) struct Cut {
 
 impl Cut {
     pub fn new(rate: f64) -> Self {
-        Self {
-            rate,
-            filters: [Biquad::new(Shape::FLAT); 4],
-        }
+        Self { rate, filters: [Biquad::new(Shape::FLAT); 4] }
     }
 }
 
@@ -246,16 +193,8 @@ impl Processor for Cut {
     fn set(&mut self, values: &[f64], _: Option<&Answer>) {
         for (n, q) in HALVES.into_iter().enumerate() {
             // All the way down or up they are off.
-            self.filters[n].shape = if values[0] <= 20.0 {
-                Shape::FLAT
-            } else {
-                Shape::low_cut(values[0], q, self.rate)
-            };
-            self.filters[n + 2].shape = if values[1] >= 20_000.0 {
-                Shape::FLAT
-            } else {
-                Shape::high_cut(values[1], q, self.rate)
-            };
+            self.filters[n].shape = if values[0] <= 20.0 { Shape::FLAT } else { Shape::low_cut(values[0], q, self.rate) };
+            self.filters[n + 2].shape = if values[1] >= 20_000.0 { Shape::FLAT } else { Shape::high_cut(values[1], q, self.rate) };
         }
     }
 
@@ -272,10 +211,7 @@ pub(super) struct Hum {
 
 impl Hum {
     pub fn new(rate: f64) -> Self {
-        Self {
-            rate,
-            notches: [Biquad::new(Shape::FLAT); 12],
-        }
+        Self { rate, notches: [Biquad::new(Shape::FLAT); 12] }
     }
 }
 
@@ -285,11 +221,7 @@ impl Processor for Hum {
         for (n, notch) in self.notches.iter_mut().enumerate() {
             let hz = values[0] * (n + 1) as f64;
             // Each is as narrow as the first in hertz, so little is lost.
-            notch.shape = if n < count {
-                Shape::notch(hz, 18.0 * (n + 1) as f64, self.rate)
-            } else {
-                Shape::FLAT
-            };
+            notch.shape = if n < count { Shape::notch(hz, 18.0 * (n + 1) as f64, self.rate) } else { Shape::FLAT };
         }
     }
 
@@ -306,10 +238,7 @@ pub(super) struct VocalRemover {
 
 impl VocalRemover {
     pub fn new(rate: f64) -> Self {
-        Self {
-            amount: Glide::default(),
-            low: HALVES.map(|q| Biquad::new(Shape::high_cut(140.0, q, rate))),
-        }
+        Self { amount: Glide::default(), low: HALVES.map(|q| Biquad::new(Shape::high_cut(140.0, q, rate))) }
     }
 }
 
@@ -322,10 +251,7 @@ impl Processor for VocalRemover {
         let amount = self.amount.over(sound.len() / 2);
         for (i, s) in sound.as_chunks_mut::<2>().0.iter_mut().enumerate() {
             let middle = (s[0] + s[1]) / 2.0;
-            let bass = self
-                .low
-                .iter_mut()
-                .fold(f64::from(middle), |x, f| f.step(0, x)) as f32;
+            let bass = self.low.iter_mut().fold(f64::from(middle), |x, f| f.step(0, x)) as f32;
             let gone = (middle - bass) * amount(i);
             *s = [s[0] - gone, s[1] - gone];
         }
@@ -334,8 +260,8 @@ impl Processor for VocalRemover {
 
 #[cfg(test)]
 mod tests {
+    use super::super::tests::{db, hiss, loudness, run, tone, usual, RATE};
     use super::super::Kind;
-    use super::super::tests::{RATE, db, hiss, loudness, run, tone, usual};
     use super::*;
 
     /// How much louder an effect makes a tone.
@@ -350,45 +276,22 @@ mod tests {
             for gain in [-12.0, 6.0] {
                 let mut values = usual(Kind::Equalizer);
                 values[n] = gain;
-                assert!(
-                    (f64::from(heard(Kind::Equalizer, &values, *hz)) - gain).abs() < 0.3,
-                    "{hz} {gain}"
-                );
+                assert!((f64::from(heard(Kind::Equalizer, &values, *hz)) - gain).abs() < 0.3, "{hz} {gain}");
                 assert!(heard(Kind::Equalizer, &values, hz * 8.0 % 20_000.0 + 20.0).abs() < 3.0);
             }
         }
         let values = [6.0, 5.0, 2.0, 0.0, 0.0, -3.0, 0.0, 2.0, 4.0, 6.0];
         for hz in [25.0, 90.0, 1000.0, 3000.0, 17_000.0] {
-            assert!(
-                (f64::from(heard(Kind::Equalizer, &values, hz))
-                    - response(&values, hz, RATE as u32))
-                .abs()
-                    < 0.3,
-                "{hz}"
-            );
+            assert!((f64::from(heard(Kind::Equalizer, &values, hz)) - response(&values, hz, RATE as u32)).abs() < 0.3, "{hz}");
         }
-        assert_eq!(
-            run(
-                Kind::Equalizer,
-                &usual(Kind::Equalizer),
-                None,
-                &tone(440.0, 0.3, 0.1),
-                512
-            ),
-            tone(440.0, 0.3, 0.1),
-            "flat changes nothing"
-        );
+        assert_eq!(run(Kind::Equalizer, &usual(Kind::Equalizer), None, &tone(440.0, 0.3, 0.1), 512), tone(440.0, 0.3, 0.1), "flat changes nothing");
     }
 
     #[test]
     fn cuts_are_steep() {
         let values = [200.0, 5000.0];
         assert!((heard(Kind::Filter, &values, 200.0) + 3.0).abs() < 0.3);
-        assert!(
-            heard(Kind::Filter, &values, 50.0) < -40.0
-                && heard(Kind::Filter, &values, 1000.0).abs() < 0.1
-                && heard(Kind::Filter, &values, 15_000.0) < -35.0
-        );
+        assert!(heard(Kind::Filter, &values, 50.0) < -40.0 && heard(Kind::Filter, &values, 1000.0).abs() < 0.1 && heard(Kind::Filter, &values, 15_000.0) < -35.0);
         assert_eq!(heard(Kind::Filter, &[20.0, 20_000.0], 25.0), 0.0);
     }
 
@@ -406,27 +309,10 @@ mod tests {
     #[test]
     fn the_middle_goes_and_the_sides_stay() {
         let values = usual(Kind::VocalRemover);
-        assert!(
-            heard(Kind::VocalRemover, &values, 1000.0) < -35.0,
-            "a voice in the middle"
-        );
+        assert!(heard(Kind::VocalRemover, &values, 1000.0) < -35.0, "a voice in the middle");
         assert!(heard(Kind::VocalRemover, &values, 50.0) > -1.0, "the bass");
-        let sides: Vec<f32> = tone(1000.0, 0.2, 1.0)
-            .chunks(2)
-            .flat_map(|s| [s[0], -s[1]])
-            .collect();
-        assert!(
-            db(loudness(
-                &run(Kind::VocalRemover, &values, None, &sides, 512),
-                0.5,
-                1.0
-            ) / loudness(&sides, 0.5, 1.0))
-            .abs()
-                < 0.1
-        );
-        assert_eq!(
-            run(Kind::VocalRemover, &[0.0], None, &hiss(0.1, 0.1), 512),
-            hiss(0.1, 0.1)
-        );
+        let sides: Vec<f32> = tone(1000.0, 0.2, 1.0).chunks(2).flat_map(|s| [s[0], -s[1]]).collect();
+        assert!(db(loudness(&run(Kind::VocalRemover, &values, None, &sides, 512), 0.5, 1.0) / loudness(&sides, 0.5, 1.0)).abs() < 0.1);
+        assert_eq!(run(Kind::VocalRemover, &[0.0], None, &hiss(0.1, 0.1), 512), hiss(0.1, 0.1));
     }
 }

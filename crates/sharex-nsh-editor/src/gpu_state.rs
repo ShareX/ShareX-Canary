@@ -80,9 +80,7 @@ impl TiledBase {
             };
         }
 
-        let src_stride = (width as usize)
-            .checked_mul(4)
-            .expect("source stride overflow");
+        let src_stride = (width as usize).checked_mul(4).expect("source stride overflow");
         let mut coords = Vec::new();
         let mut y = 0u32;
         while y < height {
@@ -99,18 +97,12 @@ impl TiledBase {
         let tiles: Vec<TileData> = coords
             .into_par_iter()
             .map(|(tx, ty, tw, th)| {
-                let row_bytes = (tw as usize)
-                    .checked_mul(4)
-                    .expect("tile row bytes overflow");
-                let len = row_bytes
-                    .checked_mul(th as usize)
-                    .expect("tile byte length overflow");
+                let row_bytes = (tw as usize).checked_mul(4).expect("tile row bytes overflow");
+                let len = row_bytes.checked_mul(th as usize).expect("tile byte length overflow");
                 let mut buf: Vec<u8> = Vec::with_capacity(len);
                 if len > 0 {
                     let spare = &mut buf.spare_capacity_mut()[..len];
-                    let x_off = (tx as usize)
-                        .checked_mul(4)
-                        .expect("tile x offset overflow");
+                    let x_off = (tx as usize).checked_mul(4).expect("tile x offset overflow");
                     let copy_row = |(dy, dst_row): (usize, &mut [MaybeUninit<u8>])| {
                         let start = (ty as usize + dy) * src_stride + x_off;
                         let src_row = &raw[start..start + row_bytes];
@@ -774,10 +766,7 @@ mod tests {
 
     #[test]
     fn uniforms_are_16_byte_aligned_and_serialize_little_endian() {
-        assert_eq!(
-            std::mem::size_of::<CameraUniform>(),
-            CameraUniform::BYTE_SIZE
-        );
+        assert_eq!(std::mem::size_of::<CameraUniform>(), CameraUniform::BYTE_SIZE);
         assert_eq!(CameraUniform::BYTE_SIZE % 16, 0);
         assert_eq!(
             std::mem::size_of::<BackgroundPreviewUniform>(),
@@ -823,10 +812,7 @@ mod tests {
         let bg_bytes = bg.to_bytes();
         assert_eq!(u32::from_le_bytes(bg_bytes[0..4].try_into().unwrap()), 1);
         assert_eq!(u32::from_le_bytes(bg_bytes[4..8].try_into().unwrap()), 1);
-        assert_eq!(
-            f32::from_le_bytes(bg_bytes[8..12].try_into().unwrap()),
-            32.0
-        );
+        assert_eq!(f32::from_le_bytes(bg_bytes[8..12].try_into().unwrap()), 32.0);
 
         let fx = ImageEffectPreviewUniform {
             enabled: 1,
@@ -841,10 +827,7 @@ mod tests {
         let fx_bytes = fx.to_bytes();
         assert_eq!(u32::from_le_bytes(fx_bytes[0..4].try_into().unwrap()), 1);
         assert_eq!(f32::from_le_bytes(fx_bytes[4..8].try_into().unwrap()), 0.25);
-        assert_eq!(
-            f32::from_le_bytes(fx_bytes[28..32].try_into().unwrap()),
-            3.0
-        );
+        assert_eq!(f32::from_le_bytes(fx_bytes[28..32].try_into().unwrap()), 3.0);
     }
 
     #[test]

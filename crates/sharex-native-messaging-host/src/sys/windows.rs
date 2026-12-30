@@ -8,12 +8,8 @@ use std::ffi::{OsStr, OsString};
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 use windows_sys::Win32::Foundation::CloseHandle;
-use windows_sys::Win32::System::Threading::{
-    CREATE_BREAKAWAY_FROM_JOB, CreateProcessW, PROCESS_INFORMATION, STARTUPINFOW,
-};
-use windows_sys::Win32::UI::WindowsAndMessaging::{
-    MB_ICONERROR, MB_ICONINFORMATION, MB_OK, MessageBoxW,
-};
+use windows_sys::Win32::System::Threading::{CreateProcessW, CREATE_BREAKAWAY_FROM_JOB, PROCESS_INFORMATION, STARTUPINFOW};
+use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_ICONINFORMATION, MB_OK};
 
 fn wide(s: &OsStr) -> Vec<u16> {
     s.encode_wide().chain(std::iter::once(0)).collect()
@@ -28,9 +24,7 @@ pub fn restrict_dll_search_path() {
     };
 
     unsafe {
-        SetDefaultDllDirectories(
-            LOAD_LIBRARY_SEARCH_SYSTEM32 | LOAD_LIBRARY_SEARCH_APPLICATION_DIR,
-        );
+        SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32 | LOAD_LIBRARY_SEARCH_APPLICATION_DIR);
     }
 }
 
@@ -78,12 +72,7 @@ pub fn start_sharex(sharex: &Path, file: &Path) -> bool {
 }
 
 pub fn show_message(text: &str, title: &str, icon: Icon) {
-    let style = MB_OK
-        | if icon == Icon::Error {
-            MB_ICONERROR
-        } else {
-            MB_ICONINFORMATION
-        };
+    let style = MB_OK | if icon == Icon::Error { MB_ICONERROR } else { MB_ICONINFORMATION };
     let (text, title) = (wide(OsStr::new(text)), wide(OsStr::new(title)));
     // SAFETY: NUL-terminated strings that outlive the call; no owner window.
     unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), style) };
@@ -95,23 +84,12 @@ mod tests {
 
     #[test]
     fn the_command_line_quotes_both_paths() {
-        let line = command_line(
-            Path::new(r"C:\Program Files\ShareX\sharex.exe"),
-            Path::new(r"C:\Users\Me Too\AppData\Local\Temp\x.json"),
-        );
-        assert_eq!(
-            line,
-            OsString::from(
-                r#""C:\Program Files\ShareX\sharex.exe" -NativeMessagingInput "C:\Users\Me Too\AppData\Local\Temp\x.json""#
-            )
-        );
+        let line = command_line(Path::new(r"C:\Program Files\ShareX\sharex.exe"), Path::new(r"C:\Users\Me Too\AppData\Local\Temp\x.json"));
+        assert_eq!(line, OsString::from(r#""C:\Program Files\ShareX\sharex.exe" -NativeMessagingInput "C:\Users\Me Too\AppData\Local\Temp\x.json""#));
     }
 
     #[test]
     fn a_missing_executable_is_not_started() {
-        assert!(!start_sharex(
-            Path::new(r"C:\does-not-exist\sharex.exe"),
-            Path::new(r"C:\x.json")
-        ));
+        assert!(!start_sharex(Path::new(r"C:\does-not-exist\sharex.exe"), Path::new(r"C:\x.json")));
     }
 }

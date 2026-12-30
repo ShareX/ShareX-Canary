@@ -214,8 +214,10 @@ impl Camera {
         if (next - self.zoom).abs() < f32::EPSILON {
             return;
         }
-        let anchor =
-            anchor_viewport_pts.unwrap_or((self.viewport_pts.0 * 0.5, self.viewport_pts.1 * 0.5));
+        let anchor = anchor_viewport_pts.unwrap_or((
+            self.viewport_pts.0 * 0.5,
+            self.viewport_pts.1 * 0.5,
+        ));
         let image_pt = self.screen_to_image(anchor);
         self.zoom = next;
         let z = self.effective_zoom();
@@ -523,14 +525,8 @@ mod tests {
         cam.set_zoom_at(2.5, Some(anchor));
         let after = cam.screen_to_image(anchor);
 
-        assert!(
-            (before.x - after.x).abs() < 1.0,
-            "x drifted: {before:?} -> {after:?}"
-        );
-        assert!(
-            (before.y - after.y).abs() < 1.0,
-            "y drifted: {before:?} -> {after:?}"
-        );
+        assert!((before.x - after.x).abs() < 1.0, "x drifted: {before:?} -> {after:?}");
+        assert!((before.y - after.y).abs() < 1.0, "y drifted: {before:?} -> {after:?}");
 
         // Round-trip screen -> image -> screen.
         let round = cam.image_to_screen(after);
@@ -588,11 +584,7 @@ mod tests {
         let mut cam_4k = Camera::new((3840, 2160), (1120.0, 740.0), 1.0);
         cam_4k.zoom_to_fit_with_insets(1.0, FIT_MARGIN, 184.0);
         let expected_4k = (740.0 - 184.0) / 2160.0;
-        assert!(
-            (cam_4k.zoom - expected_4k).abs() < 1e-4,
-            "got {}",
-            cam_4k.zoom
-        );
+        assert!((cam_4k.zoom - expected_4k).abs() < 1e-4, "got {}", cam_4k.zoom);
         assert_eq!(cam_4k.scroll, (0.0, 0.0));
 
         // 5K image fits below 0.25 now that FIT_MIN_ZOOM == MIN_ZOOM (0.1).
@@ -604,10 +596,7 @@ mod tests {
 
         // Extreme capture clamps at FIT_MIN_ZOOM (0.1).
         let huge = Camera::new((10_000, 10_000), (500.0, 500.0), 1.0);
-        assert_eq!(
-            huge.fit_zoom_in_insets(1.0, FIT_MARGIN, 184.0),
-            FIT_MIN_ZOOM
-        );
+        assert_eq!(huge.fit_zoom_in_insets(1.0, FIT_MARGIN, 184.0), FIT_MIN_ZOOM);
         assert_eq!(FIT_MIN_ZOOM, MIN_ZOOM);
     }
 
@@ -621,13 +610,8 @@ mod tests {
         assert!((h.thumb_len - 183.0).abs() < 0.01);
         assert_eq!(h.thumb_pos, 0.0);
 
-        let v = ScrollBar::new(
-            ScrollAxis::Vertical,
-            (400.0, 300.0),
-            (400.0, 600.0),
-            (0.0, 150.0),
-        )
-        .unwrap();
+        let v = ScrollBar::new(ScrollAxis::Vertical, (400.0, 300.0), (400.0, 600.0), (0.0, 150.0))
+            .unwrap();
         let x = 400.0 - 5.0;
         assert!(v.hit_test((x, 100.0)));
         assert!(!v.hit_test((400.0 - 17.0, 100.0)));
@@ -638,13 +622,8 @@ mod tests {
         assert_eq!(v.part_at((x, 295.0)), ScrollPart::LineForward);
 
         // Dragging halfway along free track (133pt) scrolls halfway across 300pt overflow.
-        let v0 = ScrollBar::new(
-            ScrollAxis::Vertical,
-            (400.0, 300.0),
-            (400.0, 600.0),
-            (0.0, 0.0),
-        )
-        .unwrap();
+        let v0 = ScrollBar::new(ScrollAxis::Vertical, (400.0, 300.0), (400.0, 600.0), (0.0, 0.0))
+            .unwrap();
         assert!((v0.drag(0.0, (x, 40.0), (x, 40.0 + 66.5)) - 150.0).abs() < 0.01);
         assert_eq!(v0.drag(0.0, (x, 40.0), (x, 1000.0)), 300.0);
         assert_eq!(v0.drag(100.0, (x, 40.0), (x, -1000.0)), 0.0);
@@ -664,13 +643,8 @@ mod tests {
         assert_eq!(h2.step(ScrollPart::LineBack, 10.0), 0.0);
 
         // Held track repeat stops once thumb covers pointer.
-        let vr = ScrollBar::new(
-            ScrollAxis::Vertical,
-            (400.0, 300.0),
-            (400.0, 1200.0),
-            (0.0, 0.0),
-        )
-        .unwrap();
+        let vr = ScrollBar::new(ScrollAxis::Vertical, (400.0, 300.0), (400.0, 1200.0), (0.0, 0.0))
+            .unwrap();
         assert!(vr.repeats(ScrollPart::PageForward, (395.0, 250.0)));
         let vr2 = ScrollBar::new(
             ScrollAxis::Vertical,

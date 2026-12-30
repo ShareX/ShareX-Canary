@@ -10,12 +10,7 @@ pub enum EffectGroup {
 }
 
 impl EffectGroup {
-    pub const ALL: [EffectGroup; 4] = [
-        Self::Drawings,
-        Self::Manipulations,
-        Self::Adjustments,
-        Self::Filters,
-    ];
+    pub const ALL: [EffectGroup; 4] = [Self::Drawings, Self::Manipulations, Self::Adjustments, Self::Filters];
 
     /// The suffix of its `ImageEffectCategory_` string.
     pub fn key(self) -> &'static str {
@@ -43,25 +38,12 @@ pub struct EnumValue {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PropKind {
     Bool,
-    Int {
-        min: Option<f64>,
-        max: Option<f64>,
-    },
-    Byte {
-        min: Option<f64>,
-        max: Option<f64>,
-    },
-    Float {
-        min: Option<f64>,
-        max: Option<f64>,
-    },
+    Int { min: Option<f64>, max: Option<f64> },
+    Byte { min: Option<f64>, max: Option<f64> },
+    Float { min: Option<f64>, max: Option<f64> },
     /// An enum; `resource` is the type part of its `ImageEffectEnum_{resource}_{name}` string. A flags enum is saved as
     /// its names joined with ", " and edited with a check box per value.
-    Enum {
-        resource: &'static str,
-        flags: bool,
-        values: &'static [EnumValue],
-    },
+    Enum { resource: &'static str, flags: bool, values: &'static [EnumValue] },
     /// `System.Drawing.Color`.
     Color,
     /// `System.Drawing.Point`, `"x, y"`.

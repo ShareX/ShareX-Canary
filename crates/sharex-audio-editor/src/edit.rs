@@ -2,7 +2,7 @@
 //! window needs to know.
 
 use crate::effects::{Effect, Kind, NoiseSample};
-use crate::model::{COLORS, Clip, Id, Marker, Project, SPEEDS, Source, Track};
+use crate::model::{Clip, Id, Marker, Project, Source, Track, COLORS, SPEEDS};
 use sharex_media::time::Time;
 
 /// Which end of something.
@@ -19,11 +19,7 @@ pub enum Selection {
     None,
     Clips(Vec<Id>),
     /// The time from the first up to the second on some tracks.
-    Range {
-        from: Time,
-        to: Time,
-        tracks: Vec<Id>,
-    },
+    Range { from: Time, to: Time, tracks: Vec<Id> },
 }
 
 impl Selection {
@@ -33,19 +29,11 @@ impl Selection {
 
     /// The selected clips; none for a range.
     pub fn clips(&self) -> &[Id] {
-        if let Selection::Clips(clips) = self {
-            clips
-        } else {
-            &[]
-        }
+        if let Selection::Clips(clips) = self { clips } else { &[] }
     }
 
     pub fn range(&self) -> Option<(Time, Time)> {
-        if let Selection::Range { from, to, .. } = self {
-            Some((*from, *to))
-        } else {
-            None
-        }
+        if let Selection::Range { from, to, .. } = self { Some((*from, *to)) } else { None }
     }
 
     /// Leaves out what is not in the project any more.
@@ -106,23 +94,8 @@ impl Project {
     fn insert_track(&mut self, at: usize, name: String) -> Id {
         let id = self.new_id();
         // The colour that the fewest tracks have.
-        let color = (0..COLORS)
-            .min_by_key(|&c| self.tracks.iter().filter(|t| t.color == c).count())
-            .unwrap_or(0);
-        self.tracks.insert(
-            at,
-            Track {
-                id,
-                name,
-                color,
-                volume: 0.0,
-                pan: 0.0,
-                muted: false,
-                solo: false,
-                effects: Vec::new(),
-                clips: Vec::new(),
-            },
-        );
+        let color = (0..COLORS).min_by_key(|&c| self.tracks.iter().filter(|t| t.color == c).count()).unwrap_or(0);
+        self.tracks.insert(at, Track { id, name, color, volume: 0.0, pan: 0.0, muted: false, solo: false, effects: Vec::new(), clips: Vec::new() });
         id
     }
 
@@ -144,11 +117,7 @@ impl Project {
     pub fn duplicate_track(&mut self, id: Id) -> Option<Id> {
         let at = self.tracks.iter().position(|t| t.id == id)?;
         let new = self.insert_track(at + 1, String::new());
-        let mut copy = Track {
-            id: new,
-            color: self.tracks[at + 1].color,
-            ..self.tracks[at].clone()
-        };
+        let mut copy = Track { id: new, color: self.tracks[at + 1].color, ..self.tracks[at].clone() };
         for clip in &mut copy.clips {
             clip.id = self.new_id();
         }
@@ -159,11 +128,7 @@ impl Project {
     /// Lets go of the files that no clip plays and no effect has its noise from. Those of a recording stay on the disk all
     /// the same.
     fn forget_sources(&mut self) {
-        let lists = self
-            .clips()
-            .map(|c| &c.effects)
-            .chain(self.tracks.iter().map(|t| &t.effects))
-            .chain([&self.effects]);
+        let lists = self.clips().map(|c| &c.effects).chain(self.tracks.iter().map(|t| &t.effects)).chain([&self.effects]);
         let noise = lists.flatten().filter_map(|e| e.noise).map(|n| n.source);
         let used: Vec<Id> = self.clips().map(|c| c.source).chain(noise).collect();
         self.sources.retain(|s| used.contains(&s.id));
@@ -190,26 +155,16 @@ impl Project {
 
     /// A clip of the whole of a file, not on any track yet.
     pub fn new_clip(&mut self, source: Id) -> Option<Clip> {
-        let length = self
-            .snap(self.source(source)?.duration)
-            .max(self.shortest());
+        let length = self.snap(self.source(source)?.duration).max(self.shortest());
         Some(Clip::new(self.new_id(), source, length))
     }
 
     /// Puts a clip on a track, in the free space nearest to `time`; [`Time::MAX`] is right after the last clip. Gives where
     /// it starts.
     pub fn insert(&mut self, track: Id, mut clip: Clip, time: Time) -> Option<Time> {
-        let time = if time == Time::MAX {
-            self.track(track)?.end()
-        } else {
-            self.snap(time.max(Time::ZERO))
-        };
+        let time = if time == Time::MAX { self.track(track)?.end() } else { self.snap(time.max(Time::ZERO)) };
         let clips = &mut self.track_mut(track)?.clips;
-        clip.start = sharex_media::time::free_place(
-            clips.iter().map(|c| (c.start, c.end())),
-            time,
-            clip.length,
-        );
+        clip.start = sharex_media::time::free_place(clips.iter().map(|c| (c.start, c.end())), time, clip.length);
         let start = clip.start;
         let at = clips.partition_point(|c| c.start < start);
         clips.insert(at, clip);
@@ -219,19 +174,13 @@ impl Project {
     /// The clips that `time` is inside of: those of `only`, or of every track when it is empty.
     pub fn clips_across(&self, time: Time, only: &[Id]) -> Vec<Id> {
         let time = self.snap(time);
-        self.clips()
-            .filter(|c| c.is_across(time) && (only.is_empty() || only.contains(&c.id)))
-            .map(|c| c.id)
-            .collect()
+        self.clips().filter(|c| c.is_across(time) && (only.is_empty() || only.contains(&c.id))).map(|c| c.id).collect()
     }
 
     /// Cuts the clips at `time`: those of `only`, or of every track when it is empty. Gives the new right halves.
     pub fn split(&mut self, time: Time, only: &[Id]) -> Vec<Id> {
         let time = self.snap(time);
-        self.clips_across(time, only)
-            .into_iter()
-            .filter_map(|clip| self.split_clip(clip, time))
-            .collect()
+        self.clips_across(time, only).into_iter().filter_map(|clip| self.split_clip(clip, time)).collect()
     }
 
     fn split_clip(&mut self, clip: Id, time: Time) -> Option<Id> {
@@ -242,11 +191,7 @@ impl Project {
         let cut = left.source_time(time);
         let (start, end) = (left.start, left.end());
         // Each half plays its part of the file: the later one the earlier part when it goes back.
-        if left.reversed {
-            left.offset = cut
-        } else {
-            right.offset = cut
-        }
+        if left.reversed { left.offset = cut } else { right.offset = cut }
         (right.id, right.start, right.length) = (id, time, end - time);
         left.length = time - start;
         // The fades stay at the outer ends.
@@ -262,25 +207,12 @@ impl Project {
     pub fn isolate(&mut self, from: Time, to: Time, tracks: &[Id]) -> Vec<Id> {
         let (from, to) = (self.snap(from), self.snap(to));
         for time in [from, to] {
-            let across: Vec<Id> = self
-                .tracks
-                .iter()
-                .filter(|t| tracks.contains(&t.id))
-                .flat_map(|t| &t.clips)
-                .filter(|c| c.is_across(time))
-                .map(|c| c.id)
-                .collect();
+            let across: Vec<Id> = self.tracks.iter().filter(|t| tracks.contains(&t.id)).flat_map(|t| &t.clips).filter(|c| c.is_across(time)).map(|c| c.id).collect();
             for clip in across {
                 self.split_clip(clip, time);
             }
         }
-        self.tracks
-            .iter()
-            .filter(|t| tracks.contains(&t.id))
-            .flat_map(|t| &t.clips)
-            .filter(|c| c.start >= from && c.end() <= to)
-            .map(|c| c.id)
-            .collect()
+        self.tracks.iter().filter(|t| tracks.contains(&t.id)).flat_map(|t| &t.clips).filter(|c| c.start >= from && c.end() <= to).map(|c| c.id).collect()
     }
 
     /// The clips an edit of `selection` is for. A range is cut out of the clips it goes through.
@@ -294,9 +226,7 @@ impl Project {
 
     /// Whether `tracks` are all that have clips, so that an edit of their times is one of the whole project's.
     fn are_all(&self, tracks: &[Id]) -> bool {
-        self.tracks
-            .iter()
-            .all(|t| t.clips.is_empty() || tracks.contains(&t.id))
+        self.tracks.iter().all(|t| t.clips.is_empty() || tracks.contains(&t.id))
     }
 
     /// Takes the selection away. What comes after it on its tracks closes up when `close`, and otherwise stays, with
@@ -307,12 +237,8 @@ impl Project {
             && self.are_all(tracks)
         {
             let (from, length) = (*from, *to - *from);
-            self.markers
-                .retain(|m| m.time < from || m.time >= from + length);
-            self.markers
-                .iter_mut()
-                .filter(|m| m.time >= from)
-                .for_each(|m| m.time -= length);
+            self.markers.retain(|m| m.time < from || m.time >= from + length);
+            self.markers.iter_mut().filter(|m| m.time >= from).for_each(|m| m.time -= length);
         }
         let gone = self.take_clips(selection);
         for track in &mut self.tracks {
@@ -321,11 +247,7 @@ impl Project {
             if let Selection::Range { from, to, tracks } = selection {
                 track.clips.retain(|c| !gone.contains(&c.id));
                 if close && tracks.contains(&track.id) {
-                    track
-                        .clips
-                        .iter_mut()
-                        .filter(|c| c.start >= *to)
-                        .for_each(|c| c.start -= *to - *from);
+                    track.clips.iter_mut().filter(|c| c.start >= *to).for_each(|c| c.start -= *to - *from);
                 }
                 continue;
             }
@@ -345,38 +267,18 @@ impl Project {
 
     /// Takes times out of a clip, given from its file, sorted and apart. What comes after closes up.
     pub fn take_out(&mut self, clip: Id, times: &[(Time, Time)]) {
-        let Some(c) = self.clip(clip).cloned() else {
-            return;
-        };
-        let Some(track) = self.find(clip).map(|(t, _)| self.tracks[t].id) else {
-            return;
-        };
+        let Some(c) = self.clip(clip).cloned() else { return };
+        let Some(track) = self.find(clip).map(|(t, _)| self.tracks[t].id) else { return };
         // Where in the file it is, the other way round.
         let place = |t: Time| {
             let into = (t - c.offset).scale(1.0 / c.speed);
-            if c.reversed {
-                c.end() - into
-            } else {
-                c.start + into
-            }
+            if c.reversed { c.end() - into } else { c.start + into }
         };
-        let mut spans: Vec<(Time, Time)> = times
-            .iter()
-            .map(|&(a, b)| (place(a).min(place(b)), place(a).max(place(b))))
-            .map(|(a, b)| (a.max(c.start), b.min(c.end())))
-            .filter(|(a, b)| a < b)
-            .collect();
+        let mut spans: Vec<(Time, Time)> = times.iter().map(|&(a, b)| (place(a).min(place(b)), place(a).max(place(b)))).map(|(a, b)| (a.max(c.start), b.min(c.end()))).filter(|(a, b)| a < b).collect();
         // From the last, so the others stay where they are.
         spans.sort_by_key(|s| std::cmp::Reverse(s.0));
         for (from, to) in spans {
-            self.delete(
-                &Selection::Range {
-                    from,
-                    to,
-                    tracks: vec![track],
-                },
-                true,
-            );
+            self.delete(&Selection::Range { from, to, tracks: vec![track] }, true);
         }
     }
 
@@ -403,20 +305,11 @@ impl Project {
         let (time, length) = (self.snap(time), self.snap(length));
         let all = self.are_all(tracks);
         self.isolate(time, time, tracks);
-        for clip in self
-            .tracks
-            .iter_mut()
-            .filter(|t| tracks.contains(&t.id))
-            .flat_map(|t| &mut t.clips)
-            .filter(|c| c.start >= time)
-        {
+        for clip in self.tracks.iter_mut().filter(|t| tracks.contains(&t.id)).flat_map(|t| &mut t.clips).filter(|c| c.start >= time) {
             clip.start += length;
         }
         if all {
-            self.markers
-                .iter_mut()
-                .filter(|m| m.time >= time)
-                .for_each(|m| m.time += length);
+            self.markers.iter_mut().filter(|m| m.time >= time).for_each(|m| m.time += length);
         }
     }
 
@@ -427,56 +320,25 @@ impl Project {
         // On a copy of the project, which is small, the parts of the clips can be cut out.
         let mut p = self.clone();
         let clips = p.take_clips(selection);
-        let rows: Vec<Vec<Clip>> = p
-            .tracks
-            .iter()
-            .map(|t| {
-                t.clips
-                    .iter()
-                    .filter(|c| clips.contains(&c.id))
-                    .cloned()
-                    .collect()
-            })
-            .collect();
+        let rows: Vec<Vec<Clip>> = p.tracks.iter().map(|t| t.clips.iter().filter(|c| clips.contains(&c.id)).cloned().collect()).collect();
         // The rows from the first with something in it to the last.
         let used = |row: &Vec<Clip>| !row.is_empty();
         let (first, last) = (rows.iter().position(used)?, rows.iter().rposition(used)?);
         let mut rows = rows[first..=last].to_vec();
         let all = || rows.iter().flatten();
-        let start = selection.range().map_or_else(
-            || all().map(|c| c.start).min().unwrap_or_default(),
-            |r| self.snap(r.0),
-        );
-        let end = selection.range().map_or_else(
-            || all().map(Clip::end).max().unwrap_or_default(),
-            |r| self.snap(r.1),
-        );
-        let sources = p
-            .sources
-            .iter()
-            .filter(|s| all().any(|c| c.source == s.id))
-            .cloned()
-            .collect();
+        let start = selection.range().map_or_else(|| all().map(|c| c.start).min().unwrap_or_default(), |r| self.snap(r.0));
+        let end = selection.range().map_or_else(|| all().map(Clip::end).max().unwrap_or_default(), |r| self.snap(r.1));
+        let sources = p.sources.iter().filter(|s| all().any(|c| c.source == s.id)).cloned().collect();
         rows.iter_mut().flatten().for_each(|c| c.start -= start);
-        Some(Piece {
-            sources,
-            rows,
-            length: end - start,
-        })
+        Some(Piece { sources, rows, length: end - start })
     }
 
     /// Puts a copy at `time` on `track` and those under it. A clip that is there is cut, and what comes after makes as much
     /// room as is needed. Gives the new clips.
     pub fn paste(&mut self, piece: &Piece, track: Option<Id>, time: Time) -> Vec<Id> {
         let time = self.snap(time.max(Time::ZERO));
-        let first = track
-            .and_then(|id| self.tracks.iter().position(|t| t.id == id))
-            .unwrap_or(0);
-        let ids: Vec<(Id, Id)> = piece
-            .sources
-            .iter()
-            .map(|s| (s.id, self.add_source(s.clone())))
-            .collect();
+        let first = track.and_then(|id| self.tracks.iter().position(|t| t.id == id)).unwrap_or(0);
+        let ids: Vec<(Id, Id)> = piece.sources.iter().map(|s| (s.id, self.add_source(s.clone()))).collect();
         let mut made = Vec::new();
         for (n, row) in piece.rows.iter().enumerate() {
             if first + n >= self.tracks.len() {
@@ -490,21 +352,10 @@ impl Project {
             let mut row = row.clone();
             for clip in &mut row {
                 clip.id = self.new_id();
-                let known = |source: Id| {
-                    ids.iter()
-                        .find(|(from, _)| *from == source)
-                        .map(|(_, to)| *to)
-                };
+                let known = |source: Id| ids.iter().find(|(from, _)| *from == source).map(|(_, to)| *to);
                 clip.source = known(clip.source).unwrap_or(clip.source);
                 // Noise from a file that isn't copied along is found in the sound again.
-                clip.effects.iter_mut().for_each(|e| {
-                    e.noise = e.noise.and_then(|n| {
-                        Some(NoiseSample {
-                            source: known(n.source)?,
-                            ..n
-                        })
-                    })
-                });
+                clip.effects.iter_mut().for_each(|e| e.noise = e.noise.and_then(|n| Some(NoiseSample { source: known(n.source)?, ..n })));
                 // It can come from a project with another sample rate.
                 let end = self.snap(clip.end());
                 clip.start = self.snap(clip.start);
@@ -527,17 +378,9 @@ impl Project {
 
     /// Puts copies of clips right after them. Gives the copies.
     pub fn duplicate(&mut self, clips: &[Id]) -> Vec<Id> {
-        let Some(piece) = self.copy(&Selection::Clips(clips.to_vec())) else {
-            return Vec::new();
-        };
-        let own = || {
-            self.tracks
-                .iter()
-                .map(|t| t.clips.iter().filter(|c| clips.contains(&c.id)))
-        };
-        let track = own()
-            .position(|mut c| c.next().is_some())
-            .map(|t| self.tracks[t].id);
+        let Some(piece) = self.copy(&Selection::Clips(clips.to_vec())) else { return Vec::new() };
+        let own = || self.tracks.iter().map(|t| t.clips.iter().filter(|c| clips.contains(&c.id)));
+        let track = own().position(|mut c| c.next().is_some()).map(|t| self.tracks[t].id);
         let end = own().flatten().map(Clip::end).max().unwrap_or_default();
         self.paste(&piece, track, end)
     }
@@ -546,36 +389,25 @@ impl Project {
 
     /// Drags one end of a clip to `time`. It stops at the ends of its file and at its neighbours.
     pub fn trim(&mut self, clip: Id, edge: Edge, time: Time) -> bool {
-        let Some((t, c)) = self.find(clip) else {
-            return false;
-        };
+        let Some((t, c)) = self.find(clip) else { return false };
         let time = self.snap(time);
         let clips = &self.tracks[t].clips;
         let old = clips[c].clone();
         let duration = self.source(old.source).map_or(Time::ZERO, |s| s.duration);
         // What the file has before the part that is played, and after it.
-        let (before, after) = (
-            old.offset,
-            (duration - old.offset - old.span()).max(Time::ZERO),
-        );
-        let (at_start, at_end) = if old.reversed {
-            (after, before)
-        } else {
-            (before, after)
-        };
+        let (before, after) = (old.offset, (duration - old.offset - old.span()).max(Time::ZERO));
+        let (at_start, at_end) = if old.reversed { (after, before) } else { (before, after) };
         let whole = |t: Time| Time(t.0.div_euclid(self.sample().0) * self.sample().0);
         let shortest = self.shortest().min(old.length);
         let mut new = old.clone();
         match edge {
             Edge::Start => {
                 let room = whole(at_start.scale(1.0 / old.speed));
-                let least =
-                    (old.start - room).max(c.checked_sub(1).map_or(Time::ZERO, |p| clips[p].end()));
+                let least = (old.start - room).max(c.checked_sub(1).map_or(Time::ZERO, |p| clips[p].end()));
                 new.start = time.clamp(least, old.end() - shortest);
                 new.length = old.end() - new.start;
                 if !old.reversed {
-                    new.offset =
-                        (old.offset + (new.start - old.start).scale(old.speed)).max(Time::ZERO);
+                    new.offset = (old.offset + (new.start - old.start).scale(old.speed)).max(Time::ZERO);
                 }
             }
             Edge::End => {
@@ -583,8 +415,7 @@ impl Project {
                 let most = (old.end() + room).min(clips.get(c + 1).map_or(Time::MAX, |n| n.start));
                 new.length = time.clamp(old.start + shortest, most) - old.start;
                 if old.reversed {
-                    new.offset =
-                        (old.offset + (old.length - new.length).scale(old.speed)).max(Time::ZERO);
+                    new.offset = (old.offset + (old.length - new.length).scale(old.speed)).max(Time::ZERO);
                 }
             }
         }
@@ -605,69 +436,32 @@ impl Project {
     pub fn move_clips(&mut self, clips: &[Id], by: Time, down: isize) {
         let mut moving: Vec<(usize, Clip)> = Vec::new();
         for (t, track) in self.tracks.iter_mut().enumerate() {
-            moving.extend(
-                track
-                    .clips
-                    .extract_if(.., |c| clips.contains(&c.id))
-                    .map(|c| (t, c)),
-            );
+            moving.extend(track.clips.extract_if(.., |c| clips.contains(&c.id)).map(|c| (t, c)));
         }
-        let (Some(top), Some(bottom), Some(first)) = (
-            moving.iter().map(|m| m.0).min(),
-            moving.iter().map(|m| m.0).max(),
-            moving.iter().map(|m| m.1.start).min(),
-        ) else {
-            return;
-        };
+        let (Some(top), Some(bottom), Some(first)) = (moving.iter().map(|m| m.0).min(), moving.iter().map(|m| m.0).max(), moving.iter().map(|m| m.1.start).min()) else { return };
         // The lowest of them can go one below the last track.
-        let down = down.clamp(
-            -(top as isize),
-            self.tracks.len() as isize - bottom as isize,
-        );
+        let down = down.clamp(-(top as isize), self.tracks.len() as isize - bottom as isize);
         while self.tracks.len() <= bottom.saturating_add_signed(down) {
             self.add_track(String::new());
         }
-        moving
-            .iter_mut()
-            .for_each(|m| m.0 = m.0.saturating_add_signed(down));
+        moving.iter_mut().for_each(|m| m.0 = m.0.saturating_add_signed(down));
         let by = self.snap(by).max(Time::ZERO - first);
-        let fits = |by: Time| {
-            first + by >= Time::ZERO
-                && moving.iter().all(|(t, c)| {
-                    self.tracks[*t]
-                        .clips
-                        .iter()
-                        .all(|o| c.end() + by <= o.start || c.start + by >= o.end())
-                })
-        };
+        let fits = |by: Time| first + by >= Time::ZERO && moving.iter().all(|(t, c)| self.tracks[*t].clips.iter().all(|o| c.end() + by <= o.start || c.start + by >= o.end()));
         // Where one of them touches what is there.
-        let touching = moving.iter().flat_map(|(t, c)| {
-            self.tracks[*t]
-                .clips
-                .iter()
-                .flat_map(move |o| [o.start - c.end(), o.end() - c.start])
-        });
-        let nearest = [by, Time::ZERO - first]
-            .into_iter()
-            .chain(touching)
-            .filter(|&b| fits(b))
-            .min_by_key(|b| (b.0 - by.0).abs());
+        let touching = moving.iter().flat_map(|(t, c)| self.tracks[*t].clips.iter().flat_map(move |o| [o.start - c.end(), o.end() - c.start]));
+        let nearest = [by, Time::ZERO - first].into_iter().chain(touching).filter(|&b| fits(b)).min_by_key(|b| (b.0 - by.0).abs());
         // After everything there is always room.
         let by = nearest.unwrap_or_else(|| self.duration() - first);
         for (t, mut clip) in moving {
             clip.start += by;
-            let at = self.tracks[t]
-                .clips
-                .partition_point(|c| c.start < clip.start);
+            let at = self.tracks[t].clips.partition_point(|c| c.start < clip.start);
             self.tracks[t].clips.insert(at, clip);
         }
     }
 
     /// Plays a clip faster or slower. It gets shorter or longer, and what comes after it makes the room it needs.
     pub fn set_speed(&mut self, clip: Id, speed: f64) {
-        let Some((t, c)) = self.find(clip) else {
-            return;
-        };
+        let Some((t, c)) = self.find(clip) else { return };
         let (sample, shortest) = (self.sample(), self.shortest());
         let clips = &mut self.tracks[t].clips;
         let clip = &mut clips[c];
@@ -676,10 +470,7 @@ impl Project {
         let to_sample = |t: Time| Time((t.0 as f64 / sample.0 as f64).round() as i64 * sample.0);
         clip.speed = speed;
         clip.length = to_sample(clip.length.scale(scale)).max(shortest.min(clip.length));
-        (clip.fade_in, clip.fade_out) = (
-            to_sample(clip.fade_in.scale(scale)),
-            to_sample(clip.fade_out.scale(scale)),
-        );
+        (clip.fade_in, clip.fade_out) = (to_sample(clip.fade_in.scale(scale)), to_sample(clip.fade_out.scale(scale)));
         clip.settle_fades();
         let end = clip.end();
         if let Some(next) = clips.get(c + 1).map(|n| n.start) {
@@ -698,27 +489,13 @@ impl Project {
                 let cut = if edge == Edge::Start { *from } else { *to };
                 self.isolate(cut, cut, tracks);
                 let (from, to) = (self.snap(*from), self.snap(*to));
-                self.tracks
-                    .iter()
-                    .filter(|t| tracks.contains(&t.id))
-                    .flat_map(|t| &t.clips)
-                    .filter(|c| {
-                        if edge == Edge::Start {
-                            c.start >= from && c.start < to
-                        } else {
-                            c.end() <= to && c.end() > from
-                        }
-                    })
-                    .map(|c| c.id)
-                    .collect()
+                self.tracks.iter().filter(|t| tracks.contains(&t.id)).flat_map(|t| &t.clips).filter(|c| if edge == Edge::Start { c.start >= from && c.start < to } else { c.end() <= to && c.end() > from }).map(|c| c.id).collect()
             }
         };
         let sample = self.sample().0;
         for id in clips {
             let range = selection.range();
-            let Some(clip) = self.clip_mut(id) else {
-                continue;
-            };
+            let Some(clip) = self.clip_mut(id) else { continue };
             let length = match (range, edge) {
                 (None, _) => usual.min(Time(clip.length.0 / 2 / sample * sample)),
                 (Some((_, to)), Edge::Start) => to.min(clip.end()) - clip.start,
@@ -740,21 +517,14 @@ impl Project {
     /// The clips of `only` that go on in the one right after them, which is one of them too.
     pub fn joinable(&self, only: &[Id]) -> Vec<Id> {
         let pairs = self.tracks.iter().flat_map(|t| t.clips.windows(2));
-        pairs
-            .filter(|p| {
-                only.contains(&p[0].id) && only.contains(&p[1].id) && p[0].continues_in(&p[1])
-            })
-            .map(|p| p[0].id)
-            .collect()
+        pairs.filter(|p| only.contains(&p[0].id) && only.contains(&p[1].id) && p[0].continues_in(&p[1])).map(|p| p[0].id).collect()
     }
 
     /// Makes one clip again of those that were split.
     pub fn join(&mut self, clips: &[Id]) {
         // From the last, so each takes in what the ones after it have become.
         for id in self.joinable(clips).into_iter().rev() {
-            let Some((t, c)) = self.find(id) else {
-                continue;
-            };
+            let Some((t, c)) = self.find(id) else { continue };
             let next = self.tracks[t].clips.remove(c + 1);
             let clip = &mut self.tracks[t].clips[c];
             clip.length += next.length;
@@ -772,10 +542,7 @@ impl Project {
         match target {
             Target::Clips(clips) => {
                 let first = &self.clip(*clips.first()?)?.effects;
-                clips
-                    .iter()
-                    .all(|&c| self.clip(c).is_some_and(|c| c.effects == *first))
-                    .then_some(first)
+                clips.iter().all(|&c| self.clip(c).is_some_and(|c| c.effects == *first)).then_some(first)
             }
             Target::Track(id) => self.track(*id).map(|t| &t.effects),
             Target::Project => Some(&self.effects),
@@ -785,15 +552,8 @@ impl Project {
     /// Changes the effects of a target: those of every clip alike.
     pub fn change_effects(&mut self, target: &Target, change: impl Fn(&mut Vec<Effect>)) {
         match target {
-            Target::Clips(clips) => clips.iter().for_each(|&c| {
-                self.clip_mut(c)
-                    .into_iter()
-                    .for_each(|c| change(&mut c.effects))
-            }),
-            Target::Track(id) => self
-                .track_mut(*id)
-                .into_iter()
-                .for_each(|t| change(&mut t.effects)),
+            Target::Clips(clips) => clips.iter().for_each(|&c| self.clip_mut(c).into_iter().for_each(|c| change(&mut c.effects))),
+            Target::Track(id) => self.track_mut(*id).into_iter().for_each(|t| change(&mut t.effects)),
             Target::Project => change(&mut self.effects),
         }
     }
@@ -807,9 +567,7 @@ impl Project {
 
     /// Changes one effect of a target.
     pub fn change_effect(&mut self, target: &Target, effect: Id, change: impl Fn(&mut Effect)) {
-        self.change_effects(target, |list| {
-            list.iter_mut().filter(|e| e.id == effect).for_each(&change)
-        });
+        self.change_effects(target, |list| list.iter_mut().filter(|e| e.id == effect).for_each(&change));
     }
 
     pub fn remove_effect(&mut self, target: &Target, effect: Id) {
@@ -836,14 +594,7 @@ impl Project {
         }
         let id = self.new_id();
         let at = self.markers.partition_point(|m| m.time < time);
-        self.markers.insert(
-            at,
-            Marker {
-                id,
-                time,
-                name: String::new(),
-            },
-        );
+        self.markers.insert(at, Marker { id, time, name: String::new() });
         id
     }
 
@@ -869,12 +620,7 @@ mod tests {
     }
 
     fn source(name: &str, seconds: f64) -> Source {
-        Source {
-            id: Id(0),
-            path: name.into(),
-            duration: s(seconds),
-            channels: 2,
-        }
+        Source { id: Id(0), path: name.into(), duration: s(seconds), channels: 2 }
     }
 
     /// A 10 s file on a track of its own, for each of the names.
@@ -896,19 +642,11 @@ mod tests {
     fn spans(p: &Project, t: usize) -> Vec<(f64, f64, f64)> {
         assert!(p.is_valid());
         let round = |t: Time| (t.seconds() * 1000.0).round() / 1000.0;
-        p.tracks[t]
-            .clips
-            .iter()
-            .map(|c| (round(c.start), round(c.length), round(c.offset)))
-            .collect()
+        p.tracks[t].clips.iter().map(|c| (round(c.start), round(c.length), round(c.offset))).collect()
     }
 
     fn range(from: f64, to: f64, tracks: &[Id]) -> Selection {
-        Selection::Range {
-            from: s(from),
-            to: s(to),
-            tracks: tracks.to_vec(),
-        }
+        Selection::Range { from: s(from), to: s(to), tracks: tracks.to_vec() }
     }
 
     #[test]
@@ -919,11 +657,7 @@ mod tests {
         q.add_marker(s(6.0));
         q.delete(&range(2.0, 5.0, &tracks), true);
         assert_eq!(spans(&q, 0), [(0.0, 2.0, 0.0), (2.0, 5.0, 5.0)]);
-        assert_eq!(
-            q.markers.iter().map(|m| m.time).collect::<Vec<_>>(),
-            [s(3.0)],
-            "one goes with its sound, and the other stays with its own"
-        );
+        assert_eq!(q.markers.iter().map(|m| m.time).collect::<Vec<_>>(), [s(3.0)], "one goes with its sound, and the other stays with its own");
         let mut q = p.clone();
         q.delete(&range(2.0, 5.0, &tracks), false);
         assert_eq!(spans(&q, 0), [(0.0, 2.0, 0.0), (5.0, 5.0, 5.0)]);
@@ -958,11 +692,7 @@ mod tests {
             assert!(p.is_valid());
             let length = p.duration().seconds() * speed;
             assert!((length - 7.5).abs() < 1e-3, "{reversed} {speed}: {length}");
-            assert_eq!(
-                p.clips().count(),
-                if reversed { 3 } else { 4 },
-                "one of them is at the end of what is played backwards"
-            );
+            assert_eq!(p.clips().count(), if reversed { 3 } else { 4 }, "one of them is at the end of what is played backwards");
             assert_eq!(left.len(), 1);
         }
     }
@@ -972,17 +702,11 @@ mod tests {
         let (p, tracks, _) = project(&["a", "b"]);
         let mut q = p.clone();
         q.keep(s(2.0), s(5.0), &tracks);
-        assert_eq!(
-            (spans(&q, 0), spans(&q, 1)),
-            (vec![(0.0, 3.0, 2.0)], vec![(0.0, 3.0, 2.0)])
-        );
+        assert_eq!((spans(&q, 0), spans(&q, 1)), (vec![(0.0, 3.0, 2.0)], vec![(0.0, 3.0, 2.0)]));
         // With other tracks around it stays in step with them.
         let mut q = p;
         q.keep(s(2.0), s(5.0), &tracks[..1]);
-        assert_eq!(
-            (spans(&q, 0), spans(&q, 1)),
-            (vec![(2.0, 3.0, 2.0)], vec![(0.0, 10.0, 0.0)])
-        );
+        assert_eq!((spans(&q, 0), spans(&q, 1)), (vec![(2.0, 3.0, 2.0)], vec![(0.0, 10.0, 0.0)]));
     }
 
     #[test]
@@ -993,25 +717,16 @@ mod tests {
         assert_eq!(spans(&p, 0).len(), 1, "a copy changes nothing");
         let made = p.paste(&piece, Some(tracks[1]), s(4.0));
         assert_eq!(made.len(), 1);
-        assert_eq!(
-            spans(&p, 1),
-            [(0.0, 4.0, 0.0), (4.0, 2.0, 1.0), (6.0, 6.0, 4.0)]
-        );
+        assert_eq!(spans(&p, 1), [(0.0, 4.0, 0.0), (4.0, 2.0, 1.0), (6.0, 6.0, 4.0)]);
         // Where there is room nothing moves.
         p.delete(&Selection::Clips(made), false);
         p.paste(&piece, Some(tracks[1]), s(4.0));
-        assert_eq!(
-            spans(&p, 1),
-            [(0.0, 4.0, 0.0), (4.0, 2.0, 1.0), (6.0, 6.0, 4.0)]
-        );
+        assert_eq!(spans(&p, 1), [(0.0, 4.0, 0.0), (4.0, 2.0, 1.0), (6.0, 6.0, 4.0)]);
         // Into another project, with its file, and below its last track.
         let mut q = Project::default();
         let both = p.copy(&range(0.0, 1.0, &tracks)).unwrap();
         q.paste(&both, None, s(0.5));
-        assert_eq!(
-            (q.sources.len(), spans(&q, 0), spans(&q, 1)),
-            (2, vec![(0.5, 1.0, 0.0)], vec![(0.5, 1.0, 0.0)])
-        );
+        assert_eq!((q.sources.len(), spans(&q, 0), spans(&q, 1)), (2, vec![(0.5, 1.0, 0.0)], vec![(0.5, 1.0, 0.0)]));
         assert_eq!(p.copy(&Selection::None), None);
         assert_eq!(p.copy(&range(50.0, 60.0, &tracks)), None);
     }
@@ -1069,14 +784,8 @@ mod tests {
                 let right = p.split(s(2.0), &[])[0];
                 assert!(p.is_valid());
                 let (l, r) = (p.clip(clips[0]).unwrap(), p.clip(right).unwrap());
-                assert_eq!(
-                    (l.source_time(s(1.0)), r.source_time(s(3.0))),
-                    (whole.source_time(s(1.0)), whole.source_time(s(3.0)))
-                );
-                assert_eq!(
-                    (l.fade_in, l.fade_out, r.fade_in, r.fade_out),
-                    (s(1.0), Time::ZERO, Time::ZERO, s(1.0))
-                );
+                assert_eq!((l.source_time(s(1.0)), r.source_time(s(3.0))), (whole.source_time(s(1.0)), whole.source_time(s(3.0))));
+                assert_eq!((l.fade_in, l.fade_out, r.fade_in, r.fade_out), (s(1.0), Time::ZERO, Time::ZERO, s(1.0)));
                 assert!(l.continues_in(r));
                 p.join(&[clips[0], right]);
                 assert_eq!(*p.clip(clips[0]).unwrap(), whole);
@@ -1094,16 +803,10 @@ mod tests {
         p.clip_mut(all[2]).unwrap().volume = -3.0;
         assert_eq!(p.joinable(&all), [all[0]]);
         p.join(&all);
-        assert_eq!(
-            spans(&p, 0),
-            [(0.0, 4.0, 0.0), (4.0, 2.0, 4.0), (6.0, 4.0, 6.0)]
-        );
+        assert_eq!(spans(&p, 0), [(0.0, 4.0, 0.0), (4.0, 2.0, 4.0), (6.0, 4.0, 6.0)]);
         p.delete(&range(1.0, 2.0, &tracks), true);
         let ids: Vec<Id> = p.clips().map(|c| c.id).collect();
-        assert!(
-            p.joinable(&ids).is_empty(),
-            "something is missing between them"
-        );
+        assert!(p.joinable(&ids).is_empty(), "something is missing between them");
     }
 
     #[test]
@@ -1140,11 +843,7 @@ mod tests {
     #[test]
     fn fades_are_as_long_as_what_is_selected() {
         let (p, tracks, clips) = project(&["a"]);
-        let fades = |p: &Project| {
-            p.clips()
-                .map(|c| (c.fade_in.seconds(), c.fade_out.seconds()))
-                .collect::<Vec<_>>()
-        };
+        let fades = |p: &Project| p.clips().map(|c| (c.fade_in.seconds(), c.fade_out.seconds())).collect::<Vec<_>>();
         let mut q = p.clone();
         q.fade(&range(0.0, 2.0, &tracks), Edge::Start, s(1.0));
         q.fade(&range(7.0, 10.0, &tracks), Edge::End, s(1.0));
@@ -1152,22 +851,10 @@ mod tests {
         // In the middle the rest stays as loud as it was.
         let mut q = p.clone();
         q.fade(&range(4.0, 6.0, &tracks), Edge::End, s(1.0));
-        assert_eq!(
-            (fades(&q), spans(&q, 0)),
-            (
-                vec![(0.0, 2.0), (0.0, 0.0)],
-                vec![(0.0, 6.0, 0.0), (6.0, 4.0, 6.0)]
-            )
-        );
+        assert_eq!((fades(&q), spans(&q, 0)), (vec![(0.0, 2.0), (0.0, 0.0)], vec![(0.0, 6.0, 0.0), (6.0, 4.0, 6.0)]));
         let mut q = p.clone();
         q.fade(&range(4.0, 6.0, &tracks), Edge::Start, s(1.0));
-        assert_eq!(
-            (fades(&q), spans(&q, 0)),
-            (
-                vec![(0.0, 0.0), (2.0, 0.0)],
-                vec![(0.0, 4.0, 0.0), (4.0, 6.0, 4.0)]
-            )
-        );
+        assert_eq!((fades(&q), spans(&q, 0)), (vec![(0.0, 0.0), (2.0, 0.0)], vec![(0.0, 4.0, 0.0), (4.0, 6.0, 4.0)]));
         let mut q = p;
         q.fade(&Selection::Clips(clips), Edge::Start, s(1.0));
         assert_eq!(fades(&q), [(1.0, 0.0)]);
@@ -1201,10 +888,7 @@ mod tests {
         p.track_mut(tracks[0]).unwrap().volume = -6.0;
         let copy = p.duplicate_track(tracks[0]).unwrap();
         assert!(p.is_valid());
-        assert_eq!(
-            (p.tracks.len(), p.tracks[1].id, p.tracks[1].volume),
-            (3, copy, -6.0)
-        );
+        assert_eq!((p.tracks.len(), p.tracks[1].id, p.tracks[1].volume), (3, copy, -6.0));
         assert_ne!(p.tracks[0].color, p.tracks[1].color);
         p.move_track(copy, 9);
         assert_eq!(p.tracks[2].id, copy);
@@ -1221,14 +905,7 @@ mod tests {
         let one = Target::Clips(parts.clone());
         let echo = p.add_effect(&one, Kind::Echo);
         let all: Vec<Id> = p.clips().map(|c| c.id).collect();
-        assert_eq!(
-            (
-                p.effects(&one).map(Vec::len),
-                p.effects(&Target::Clips(all.clone()))
-            ),
-            (Some(1), None),
-            "the clips differ"
-        );
+        assert_eq!((p.effects(&one).map(Vec::len), p.effects(&Target::Clips(all.clone()))), (Some(1), None), "the clips differ");
         // A split clip has its effects in both halves, and is joined again as long as they are the same.
         let half = p.split(s(3.0), &[])[0];
         let both = Target::Clips(vec![parts[0], half]);
@@ -1237,10 +914,7 @@ mod tests {
         p.change_effect(&both, echo, |e| e.values[0] = 500.0);
         let list = p.effects(&both).unwrap();
         assert_eq!((list[0].kind, list[1].values[0]), (Kind::Limiter, 500.0));
-        assert_eq!(
-            p.joinable(&all.iter().copied().chain([half]).collect::<Vec<_>>()),
-            [parts[0]]
-        );
+        assert_eq!(p.joinable(&all.iter().copied().chain([half]).collect::<Vec<_>>()), [parts[0]]);
         p.remove_effect(&Target::Clips(vec![half]), echo);
         assert!(p.joinable(&[parts[0], half]).is_empty());
         assert_eq!(p.effects(&Target::Track(tracks[0])).map(Vec::len), Some(0));

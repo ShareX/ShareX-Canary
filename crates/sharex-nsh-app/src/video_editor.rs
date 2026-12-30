@@ -28,10 +28,7 @@ pub(crate) fn is_video(path: &Path) -> bool {
 fn services(store: AppStore) -> VideoEditorServices {
     let task = store.default_task_settings();
     VideoEditorServices {
-        default_folder: Some(crate::screen_recording::resolve_recording_output_dir(
-            &load_app_config(),
-            &task,
-        )),
+        default_folder: Some(crate::screen_recording::resolve_recording_output_dir(&load_app_config(), &task)),
         import_folder: Some(Rc::new(|| {
             let folder = load_app_config().video_editor_import_directory;
             (!folder.is_empty()).then(|| PathBuf::from(folder))
@@ -41,9 +38,7 @@ fn services(store: AppStore) -> VideoEditorServices {
             update_app_config(|c| c.video_editor_import_directory = folder);
         })),
         pointer_folder: crate::pointer_log::folder(),
-        on_exported: Some(Rc::new(move |_| {
-            crate::sound_service::play(sharex_core::NotificationSound::ActionCompleted, &task)
-        })),
+        on_exported: Some(Rc::new(move |_| crate::sound_service::play(sharex_core::NotificationSound::ActionCompleted, &task))),
         file_actions: file_actions(store),
     }
 }
@@ -52,9 +47,7 @@ fn services(store: AppStore) -> VideoEditorServices {
 pub(crate) fn file_actions(store: AppStore) -> FileActions {
     let task = store.default_task_settings();
     FileActions {
-        upload_file: Some(Rc::new(move |path| {
-            store.upload_file_path(path, task.clone())
-        })),
+        upload_file: Some(Rc::new(move |path| store.upload_file_path(path, task.clone()))),
         show_file: Some(Rc::new(|path: PathBuf| {
             if !headless() {
                 sharex_core::shell::show_in_explorer(&path);
@@ -68,11 +61,5 @@ pub(crate) fn file_actions(store: AppStore) -> FileActions {
 
 pub(crate) fn window(store: AppStore) -> impl IntoElement {
     let open = store.tools.video_editor_open;
-    video_editor_window(
-        store.theme,
-        open,
-        store.tools.video_editor_files,
-        services(store),
-        move || open.set(false),
-    )
+    video_editor_window(store.theme, open, store.tools.video_editor_files, services(store), move || open.set(false))
 }

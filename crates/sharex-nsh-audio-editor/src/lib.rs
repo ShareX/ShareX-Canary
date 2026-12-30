@@ -42,11 +42,8 @@ pub struct AudioEditorServices {
 
 /// Whether the editor opens files of this kind.
 pub fn opens(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|extension| {
-            let extension = extension.to_ascii_lowercase();
-            extension == sharex_audio_editor::file::EXTENSION
-                || window::extensions().contains(&extension.as_str())
-        })
+    path.extension().and_then(|e| e.to_str()).is_some_and(|extension| {
+        let extension = extension.to_ascii_lowercase();
+        extension == sharex_audio_editor::file::EXTENSION || window::extensions().contains(&extension.as_str())
+    })
 }

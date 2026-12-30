@@ -1,5 +1,5 @@
 use crate::sys;
-use std::ffi::{CStr, c_int};
+use std::ffi::{c_int, CStr};
 use std::fmt;
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -25,17 +25,11 @@ const fn tag(name: [u8; 4]) -> c_int {
 
 impl Error {
     pub(crate) fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-            missing: false,
-        }
+        Self { message: message.into(), missing: false }
     }
 
     pub(crate) fn missing(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-            missing: true,
-        }
+        Self { message: message.into(), missing: true }
     }
 
     pub(crate) fn code(doing: &str, code: c_int) -> Self {
@@ -43,14 +37,9 @@ impl Error {
         // SAFETY: the buffer's own length is given, and FFmpeg always ends the text with a NUL.
         let reason = unsafe {
             sys::av_strerror(code, buffer.as_mut_ptr().cast(), buffer.len());
-            CStr::from_ptr(buffer.as_ptr().cast())
-                .to_string_lossy()
-                .into_owned()
+            CStr::from_ptr(buffer.as_ptr().cast()).to_string_lossy().into_owned()
         };
-        Self {
-            message: format!("{doing}: {reason}"),
-            missing: false,
-        }
+        Self { message: format!("{doing}: {reason}"), missing: false }
     }
 
     /// Whether FFmpeg's libraries themselves could not be loaded.
@@ -69,9 +58,5 @@ impl std::error::Error for Error {}
 
 /// `code` as a result: FFmpeg's functions give a negative number on failure.
 pub(crate) fn check(doing: &str, code: c_int) -> Result<c_int> {
-    if code < 0 {
-        Err(Error::code(doing, code))
-    } else {
-        Ok(code)
-    }
+    if code < 0 { Err(Error::code(doing, code)) } else { Ok(code) }
 }

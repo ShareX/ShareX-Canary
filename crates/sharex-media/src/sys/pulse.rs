@@ -86,49 +86,23 @@ struct Lib {
     mainloop_iterate: unsafe extern "C" fn(m: Ptr, block: c_int, retval: *mut c_int) -> c_int,
     mainloop_free: unsafe extern "C" fn(m: Ptr),
     context_new: unsafe extern "C" fn(api: Ptr, name: *const c_char) -> Ptr,
-    context_connect: unsafe extern "C" fn(
-        c: Ptr,
-        server: *const c_char,
-        flags: c_int,
-        api: *const c_void,
-    ) -> c_int,
+    context_connect: unsafe extern "C" fn(c: Ptr, server: *const c_char, flags: c_int, api: *const c_void) -> c_int,
     context_get_state: unsafe extern "C" fn(c: Ptr) -> c_int,
     context_errno: unsafe extern "C" fn(c: Ptr) -> c_int,
     context_disconnect: unsafe extern "C" fn(c: Ptr),
     context_unref: unsafe extern "C" fn(c: Ptr),
-    stream_new: unsafe extern "C" fn(
-        c: Ptr,
-        name: *const c_char,
-        ss: *const SampleSpec,
-        map: *const c_void,
-    ) -> Ptr,
-    stream_connect_playback: unsafe extern "C" fn(
-        s: Ptr,
-        dev: *const c_char,
-        attr: *const BufferAttr,
-        flags: c_int,
-        volume: *const c_void,
-        sync: Ptr,
-    ) -> c_int,
+    stream_new: unsafe extern "C" fn(c: Ptr, name: *const c_char, ss: *const SampleSpec, map: *const c_void) -> Ptr,
+    stream_connect_playback:
+        unsafe extern "C" fn(s: Ptr, dev: *const c_char, attr: *const BufferAttr, flags: c_int, volume: *const c_void, sync: Ptr) -> c_int,
     stream_get_state: unsafe extern "C" fn(s: Ptr) -> c_int,
     stream_writable_size: unsafe extern "C" fn(s: Ptr) -> usize,
-    stream_write: unsafe extern "C" fn(
-        s: Ptr,
-        data: *const c_void,
-        bytes: usize,
-        free_cb: *const c_void,
-        offset: i64,
-        seek: c_int,
-    ) -> c_int,
+    stream_write: unsafe extern "C" fn(s: Ptr, data: *const c_void, bytes: usize, free_cb: *const c_void, offset: i64, seek: c_int) -> c_int,
     stream_get_timing_info: unsafe extern "C" fn(s: Ptr) -> *const TimingInfo,
     stream_disconnect: unsafe extern "C" fn(s: Ptr) -> c_int,
     stream_unref: unsafe extern "C" fn(s: Ptr),
 }
 
-#[expect(
-    clippy::missing_transmute_annotations,
-    reason = "each symbol becomes the type its `Lib` field declares"
-)]
+#[expect(clippy::missing_transmute_annotations, reason = "each symbol becomes the type its `Lib` field declares")]
 fn lib() -> Option<&'static Lib> {
     static LIB: OnceLock<Option<Lib>> = OnceLock::new();
     LIB.get_or_init(|| {
@@ -196,18 +170,12 @@ struct Timing {
 /// takes, so the time until a sample written now is heard (`written` less this) holds before the sound starts too.
 /// `None` for a report that makes no sense.
 fn heard_from(t: Timing, written: f64) -> Option<f64> {
-    let age = if t.age.is_finite() {
-        t.age.clamp(0.0, MAX_EXTRAPOLATION)
-    } else {
-        0.0
-    };
+    let age = if t.age.is_finite() { t.age.clamp(0.0, MAX_EXTRAPOLATION) } else { 0.0 };
     let heard = match t.dry {
         _ if t.playing => t.read + age - t.sink,
         // The stream ran dry: the output goes on playing what the server had taken, and no more. (PulseAudio also stops
         // a stream while it moves to another output; the next report, which libpulse asks for at once, corrects that.)
-        Some(dry) if t.read > 0.0 && dry.is_finite() && dry >= 0.0 => {
-            (t.read - t.sink + dry + age).min(t.read)
-        }
+        Some(dry) if t.read > 0.0 && dry.is_finite() && dry >= 0.0 => (t.read - t.sink + dry + age).min(t.read),
         _ => t.read - t.sink,
     };
     (heard.is_finite() && t.sink >= 0.0).then(|| heard.min(written))
@@ -251,27 +219,15 @@ impl Output {
             written: 0,
             heard: None,
         };
-        let spec = SampleSpec {
-            format: PA_SAMPLE_FLOAT32LE,
-            rate,
-            channels,
-        };
+        let spec = SampleSpec { format: PA_SAMPLE_FLOAT32LE, rate, channels };
         let target = ((rate as f64 * frame as f64 * buffer) as u32).max(4096);
-        let attr = BufferAttr {
-            maxlength: u32::MAX,
-            tlength: target,
-            prebuf: u32::MAX,
-            minreq: u32::MAX,
-            fragsize: u32::MAX,
-        };
+        let attr = BufferAttr { maxlength: u32::MAX, tlength: target, prebuf: u32::MAX, minreq: u32::MAX, fragsize: u32::MAX };
         let name = CString::new(stream_name).unwrap_or_default();
         // SAFETY: every pointer is valid for its call or null where libpulse allows it; the context and stream are
         // kept in `out` as soon as they exist, so its drop releases them.
         unsafe {
             out.context = (lib.context_new)((lib.mainloop_get_api)(mainloop), c"ShareX".as_ptr());
-            if out.context.is_null()
-                || (lib.context_connect)(out.context, std::ptr::null(), 0, std::ptr::null()) < 0
-            {
+            if out.context.is_null() || (lib.context_connect)(out.context, std::ptr::null(), 0, std::ptr::null()) < 0 {
                 out.log_failure("connecting");
                 return None;
             }
@@ -286,14 +242,7 @@ impl Output {
             out.stream = (lib.stream_new)(out.context, name.as_ptr(), &spec, std::ptr::null());
             let flags = PA_STREAM_ADJUST_LATENCY | PA_STREAM_AUTO_TIMING_UPDATE;
             if out.stream.is_null()
-                || (lib.stream_connect_playback)(
-                    out.stream,
-                    std::ptr::null(),
-                    &attr,
-                    flags,
-                    std::ptr::null(),
-                    std::ptr::null_mut(),
-                ) < 0
+                || (lib.stream_connect_playback)(out.stream, std::ptr::null(), &attr, flags, std::ptr::null(), std::ptr::null_mut()) < 0
                 || !out.wait_until(|_, o| o.stream_state())
             {
                 out.log_failure("opening a stream");
@@ -305,14 +254,8 @@ impl Output {
 
     fn log_failure(&self, doing: &str) {
         // SAFETY: a live context, or none.
-        let error = if self.context.is_null() {
-            -1
-        } else {
-            unsafe { (self.lib.context_errno)(self.context) }
-        };
-        log::info!(
-            "no PulseAudio server to play sound on ({doing}: error {error}): the video plays without sound"
-        );
+        let error = if self.context.is_null() { -1 } else { unsafe { (self.lib.context_errno)(self.context) } };
+        log::info!("no PulseAudio server to play sound on ({doing}: error {error}): the video plays without sound");
     }
 
     /// Whether the stream is ready (`Some(true)`), gone (`Some(false)`) or still connecting.
@@ -363,25 +306,13 @@ impl Output {
             let n = room.min(bytes.len()) / self.frame * self.frame;
             if n == 0 {
                 // SAFETY: as in `wait_until`; the server's request for more wakes it.
-                if unsafe { (self.lib.mainloop_iterate)(self.mainloop, 1, std::ptr::null_mut()) }
-                    < 0
-                {
+                if unsafe { (self.lib.mainloop_iterate)(self.mainloop, 1, std::ptr::null_mut()) } < 0 {
                     return false;
                 }
                 continue;
             }
             // SAFETY: `bytes` is valid for `n` bytes; without a free callback libpulse copies them.
-            if unsafe {
-                (self.lib.stream_write)(
-                    self.stream,
-                    bytes.as_ptr().cast(),
-                    n,
-                    std::ptr::null(),
-                    0,
-                    PA_SEEK_RELATIVE,
-                )
-            } < 0
-            {
+            if unsafe { (self.lib.stream_write)(self.stream, bytes.as_ptr().cast(), n, std::ptr::null(), 0, PA_SEEK_RELATIVE) } < 0 {
                 return false;
             }
             self.written += n as u64;
@@ -402,15 +333,12 @@ impl Output {
             && i.read_index_corrupt == 0
         {
             let reported = i.timestamp.sec as f64 + i.timestamp.usec as f64 / 1_000_000.0;
-            let now = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_or(reported, |d| d.as_secs_f64());
+            let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(reported, |d| d.as_secs_f64());
             let timing = Timing {
                 read: i.read_index.max(0) as f64 / self.bytes_per_second,
                 sink: i.sink_usec as f64 / 1_000_000.0,
                 playing: i.playing != 0,
-                dry: (i.since_underrun >= 0)
-                    .then(|| i.since_underrun as f64 / self.bytes_per_second),
+                dry: (i.since_underrun >= 0).then(|| i.since_underrun as f64 / self.bytes_per_second),
                 age: now - reported,
             };
             self.heard = heard_from(timing, written).or(self.heard);
@@ -447,27 +375,11 @@ mod tests {
     use super::*;
 
     fn heard(read: f64, sink: f64, playing: bool, age: f64, written: f64) -> f64 {
-        heard_from(
-            Timing {
-                read,
-                sink,
-                playing,
-                dry: None,
-                age,
-            },
-            written,
-        )
-        .unwrap()
+        heard_from(Timing { read, sink, playing, dry: None, age }, written).unwrap()
     }
 
     fn timing(read: f64, sink: f64, age: f64) -> Timing {
-        Timing {
-            read,
-            sink,
-            playing: true,
-            dry: None,
-            age,
-        }
+        Timing { read, sink, playing: true, dry: None, age }
     }
 
     fn close(a: f64, b: f64) -> bool {
@@ -504,54 +416,20 @@ mod tests {
         assert!(close(heard(0.5, 0.03, false, 1.0, 0.6), 0.47));
         // A clock that went back counts as no time; a stalled server as at most a couple of seconds.
         assert!(close(heard(0.5, 0.03, true, -3.0, 0.6), 0.47));
-        assert!(close(
-            heard(10.0, 0.03, true, 60.0, 100.0),
-            10.0 + MAX_EXTRAPOLATION - 0.03
-        ));
+        assert!(close(heard(10.0, 0.03, true, 60.0, 100.0), 10.0 + MAX_EXTRAPOLATION - 0.03));
     }
 
     #[test]
     fn a_stream_that_ran_dry_is_heard_to_its_end() {
         // A 2 s output: the server took 3 s, then had nothing to play for 0.5 s. What it took goes on being heard.
-        let dry = |dry: f64, age: f64| {
-            heard_from(
-                Timing {
-                    read: 3.0,
-                    sink: 2.0,
-                    playing: false,
-                    dry: Some(dry),
-                    age,
-                },
-                3.0,
-            )
-            .unwrap()
-        };
+        let dry = |dry: f64, age: f64| heard_from(Timing { read: 3.0, sink: 2.0, playing: false, dry: Some(dry), age }, 3.0).unwrap();
         assert!(close(dry(0.5, 0.0), 1.5));
         assert!(close(dry(0.5, 0.3), 1.8));
         // ...until all of it is heard, and no further.
         assert!(close(dry(1.9, 0.5), 3.0));
         // Nothing taken yet (the buffer is filling): the whole latency is still ahead, whatever the server says.
-        assert!(close(
-            heard_from(
-                Timing {
-                    read: 0.0,
-                    sink: 2.0,
-                    playing: false,
-                    dry: Some(5.0),
-                    age: 1.0
-                },
-                0.1
-            )
-            .unwrap(),
-            -2.0
-        ));
-        let nonsense = Timing {
-            read: 3.0,
-            sink: 2.0,
-            playing: false,
-            dry: Some(f64::NAN),
-            age: 0.0,
-        };
+        assert!(close(heard_from(Timing { read: 0.0, sink: 2.0, playing: false, dry: Some(5.0), age: 1.0 }, 0.1).unwrap(), -2.0));
+        let nonsense = Timing { read: 3.0, sink: 2.0, playing: false, dry: Some(f64::NAN), age: 0.0 };
         assert!(close(heard_from(nonsense, 3.0).unwrap(), 1.0));
     }
 

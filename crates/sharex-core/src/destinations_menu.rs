@@ -7,7 +7,7 @@
 
 use crate::destinations::{self, DestinationList};
 use crate::settings::TaskSettings;
-use sharex_l10n::{Key, main as m, tr};
+use sharex_l10n::{main as m, tr, Key};
 
 /// One of the five destination categories of the Destinations menu, in menu order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,11 +59,7 @@ pub fn destinations_overridden(is_default: bool, use_default_destinations: bool)
 /// starts from the current defaults (C# `SetDefaultSettings` copies the seven destination fields while
 /// `UseDefaultDestinations` is true), so the effective destinations do not change; going off keeps the
 /// stored values.
-pub fn set_destinations_overridden(
-    task: &mut TaskSettings,
-    overridden: bool,
-    defaults: &TaskSettings,
-) {
+pub fn set_destinations_overridden(task: &mut TaskSettings, overridden: bool, defaults: &TaskSettings) {
     if overridden && task.use_default_destinations {
         task.image_destination = defaults.image_destination.clone();
         task.image_file_destination = defaults.image_file_destination.clone();
@@ -184,19 +180,12 @@ fn file_items(selected: &str) -> Vec<DestinationMenuItem> {
 mod tests {
     use super::*;
 
-    fn find_section<'a>(
-        model: &'a DestinationsMenuModel,
-        kind: DestinationSectionKind,
-    ) -> &'a DestinationSection {
+    fn find_section<'a>(model: &'a DestinationsMenuModel, kind: DestinationSectionKind) -> &'a DestinationSection {
         model.sections.iter().find(|s| s.kind == kind).unwrap()
     }
 
     fn selected_values(items: &[DestinationMenuItem]) -> Vec<&str> {
-        items
-            .iter()
-            .filter(|i| i.selected)
-            .map(|i| i.value.as_str())
-            .collect()
+        items.iter().filter(|i| i.selected).map(|i| i.value.as_str()).collect()
     }
 
     /// `tr` reads the generated catalogs directly (English until `set_language` runs), so the tests assert
@@ -204,37 +193,14 @@ mod tests {
     #[test]
     fn headers_replace_the_placeholder_with_the_selected_destination() {
         let model = destinations_menu_model(&TaskSettings::default());
-        assert_eq!(
-            find_section(&model, DestinationSectionKind::Image).header,
-            "Image uploader: Imgur"
-        );
-        assert_eq!(
-            find_section(&model, DestinationSectionKind::Text).header,
-            "Text uploader: Pastebin"
-        );
-        assert_eq!(
-            find_section(&model, DestinationSectionKind::File).header,
-            "File uploader: Dropbox"
-        );
-        assert_eq!(
-            find_section(&model, DestinationSectionKind::UrlShortener).header,
-            "URL shortener: bit.ly"
-        );
-        assert_eq!(
-            find_section(&model, DestinationSectionKind::UrlSharing).header,
-            "URL sharing service: Email"
-        );
+        assert_eq!(find_section(&model, DestinationSectionKind::Image).header, "Image uploader: Imgur");
+        assert_eq!(find_section(&model, DestinationSectionKind::Text).header, "Text uploader: Pastebin");
+        assert_eq!(find_section(&model, DestinationSectionKind::File).header, "File uploader: Dropbox");
+        assert_eq!(find_section(&model, DestinationSectionKind::UrlShortener).header, "URL shortener: bit.ly");
+        assert_eq!(find_section(&model, DestinationSectionKind::UrlSharing).header, "URL sharing service: Email");
         for s in &model.sections {
-            assert!(
-                !s.header.contains("{0}"),
-                "placeholder left in {}",
-                s.header
-            );
-            assert!(
-                s.header.contains(s.accent.as_str()),
-                "header does not show the accent {}",
-                s.accent
-            );
+            assert!(!s.header.contains("{0}"), "placeholder left in {}", s.header);
+            assert!(s.header.contains(s.accent.as_str()), "header does not show the accent {}", s.accent);
         }
     }
 
@@ -242,20 +208,10 @@ mod tests {
     fn exactly_one_selected_item_per_category() {
         let model = destinations_menu_model(&TaskSettings::default());
         for s in &model.sections {
-            assert_eq!(
-                selected_values(&s.items).len(),
-                1,
-                "{:?} has one selected destination",
-                s.kind
-            );
+            assert_eq!(selected_values(&s.items).len(), 1, "{:?} has one selected destination", s.kind);
             for item in &s.items {
                 if !item.children.is_empty() {
-                    assert_eq!(
-                        selected_values(&item.children).len(),
-                        1,
-                        "{:?}'s File uploader children have one selected destination",
-                        s.kind
-                    );
+                    assert_eq!(selected_values(&item.children).len(), 1, "{:?}'s File uploader children have one selected destination", s.kind);
                 }
             }
         }
@@ -297,33 +253,17 @@ mod tests {
         let image = find_section(&model, DestinationSectionKind::Image);
         assert_eq!(image.header, "Image uploader: Amazon S3");
         assert_eq!(image.accent, "Amazon S3");
-        let file_uploader = image
-            .items
-            .iter()
-            .find(|i| i.value == "FileUploader")
-            .unwrap();
+        let file_uploader = image.items.iter().find(|i| i.value == "FileUploader").unwrap();
         assert_eq!(file_uploader.label, "File uploader");
         assert!(file_uploader.selected);
         assert_eq!(selected_values(&file_uploader.children), vec!["AmazonS3"]);
-        assert_eq!(
-            file_uploader
-                .children
-                .iter()
-                .find(|c| c.value == "AmazonS3")
-                .unwrap()
-                .label,
-            "Amazon S3"
-        );
+        assert_eq!(file_uploader.children.iter().find(|c| c.value == "AmazonS3").unwrap().label, "Amazon S3");
 
         // The text section's "File uploader" is unselected (Pastebin is) but still carries the children,
         // with the task's text file destination marked.
         let text = find_section(&model, DestinationSectionKind::Text);
         assert_eq!(text.header, "Text uploader: Pastebin");
-        let text_file_uploader = text
-            .items
-            .iter()
-            .find(|i| i.value == "FileUploader")
-            .unwrap();
+        let text_file_uploader = text.items.iter().find(|i| i.value == "FileUploader").unwrap();
         assert!(!text_file_uploader.selected);
         assert_eq!(selected_values(&text_file_uploader.children), vec!["FTP"]);
     }
@@ -338,70 +278,27 @@ mod tests {
     fn every_destination_appears_exactly_once() {
         let model = destinations_menu_model(&TaskSettings::default());
         let lists = [
-            (
-                DestinationSectionKind::Image,
-                &destinations::IMAGE_DESTINATIONS,
-            ),
-            (
-                DestinationSectionKind::Text,
-                &destinations::TEXT_DESTINATIONS,
-            ),
-            (
-                DestinationSectionKind::File,
-                &destinations::FILE_DESTINATIONS,
-            ),
-            (
-                DestinationSectionKind::UrlShortener,
-                &destinations::URL_SHORTENERS,
-            ),
-            (
-                DestinationSectionKind::UrlSharing,
-                &destinations::URL_SHARING_SERVICES,
-            ),
+            (DestinationSectionKind::Image, &destinations::IMAGE_DESTINATIONS),
+            (DestinationSectionKind::Text, &destinations::TEXT_DESTINATIONS),
+            (DestinationSectionKind::File, &destinations::FILE_DESTINATIONS),
+            (DestinationSectionKind::UrlShortener, &destinations::URL_SHORTENERS),
+            (DestinationSectionKind::UrlSharing, &destinations::URL_SHARING_SERVICES),
         ];
         for (kind, list) in lists {
             let s = find_section(&model, kind);
-            assert_eq!(
-                s.items.len(),
-                list.values.len(),
-                "{kind:?} lists every value"
-            );
+            assert_eq!(s.items.len(), list.values.len(), "{kind:?} lists every value");
             for name in list.names() {
-                assert_eq!(
-                    s.items.iter().filter(|i| i.value == name).count(),
-                    1,
-                    "{kind:?} lists {name} once"
-                );
-                assert_eq!(
-                    s.items.iter().find(|i| i.value == name).unwrap().label,
-                    list.describe(name),
-                    "{kind:?} labels {name}"
-                );
+                assert_eq!(s.items.iter().filter(|i| i.value == name).count(), 1, "{kind:?} lists {name} once");
+                assert_eq!(s.items.iter().find(|i| i.value == name).unwrap().label, list.describe(name), "{kind:?} labels {name}");
             }
         }
         // The file destinations also appear exactly once as the children of "File uploader" in the image
         // and text sections.
         for kind in [DestinationSectionKind::Image, DestinationSectionKind::Text] {
-            let file_uploader = find_section(&model, kind)
-                .items
-                .iter()
-                .find(|i| i.value == "FileUploader")
-                .unwrap();
-            assert_eq!(
-                file_uploader.children.len(),
-                destinations::FILE_DESTINATIONS.values.len(),
-                "{kind:?}'s File uploader lists every file destination"
-            );
+            let file_uploader = find_section(&model, kind).items.iter().find(|i| i.value == "FileUploader").unwrap();
+            assert_eq!(file_uploader.children.len(), destinations::FILE_DESTINATIONS.values.len(), "{kind:?}'s File uploader lists every file destination");
             for name in destinations::FILE_DESTINATIONS.names() {
-                assert_eq!(
-                    file_uploader
-                        .children
-                        .iter()
-                        .filter(|c| c.value == name)
-                        .count(),
-                    1,
-                    "{kind:?}'s File uploader lists {name} once"
-                );
+                assert_eq!(file_uploader.children.iter().filter(|c| c.value == name).count(), 1, "{kind:?}'s File uploader lists {name} once");
             }
         }
     }
@@ -420,10 +317,7 @@ mod tests {
         assert!(task.use_default_destinations);
         set_destinations_overridden(&mut task, true, &defaults);
         assert!(!task.use_default_destinations);
-        assert!(destinations_overridden(
-            false,
-            task.use_default_destinations
-        ));
+        assert!(destinations_overridden(false, task.use_default_destinations));
         set_destinations_overridden(&mut task, false, &defaults);
         assert!(task.use_default_destinations);
     }

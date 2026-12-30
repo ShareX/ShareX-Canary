@@ -6,10 +6,7 @@
 use nsh_base::{button, input};
 use nsh_core::{geometry::px, prelude::*};
 use serde_json::{Map, Value};
-use sharex_nsh_ui::{
-    ActionVariant, ShareXTheme, action_button, card, choice_chip, section_heading,
-    setting_toggle_row,
-};
+use sharex_nsh_ui::{ActionVariant, ShareXTheme, action_button, card, choice_chip, section_heading, setting_toggle_row};
 use sharex_uploaders::{
     config::{AmazonS3Settings, AmazonS3StorageClass},
     s3::{S3_ENDPOINTS, s3_endpoint_for, s3_preview_url_at},
@@ -74,18 +71,11 @@ pub(crate) fn strip_seeded(settings: &mut Value, added: &[(String, Value)]) {
 
 pub(crate) fn endpoint_index(endpoint: &str) -> Option<usize> {
     let found = s3_endpoint_for(endpoint)?;
-    S3_ENDPOINTS
-        .iter()
-        .position(|e| e.endpoint == found.endpoint)
+    S3_ENDPOINTS.iter().position(|e| e.endpoint == found.endpoint)
 }
 
 pub(crate) fn preview_url_for(obj: &Value) -> String {
-    let s = |k: &str| {
-        obj.get(k)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned()
-    };
+    let s = |k: &str| obj.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
     let b = |k: &str| obj.get(k).and_then(Value::as_bool).unwrap_or(false);
     let settings = AmazonS3Settings {
         endpoint: Some(s("Endpoint")),
@@ -110,21 +100,8 @@ fn s3_row(t: ShareXTheme, label: impl Into<SharedString>, right: impl IntoElemen
         .justify_between()
         .gap_3()
         .min_w_0()
-        .child(
-            view().w(px(210.0)).flex_shrink_0().child(
-                text(label.into())
-                    .text_size(px(13.0))
-                    .text_color(move || t.text()),
-            ),
-        )
-        .child(
-            view()
-                .flex_1()
-                .min_w_0()
-                .flex_row()
-                .justify_end()
-                .child(right),
-        )
+        .child(view().w(px(210.0)).flex_shrink_0().child(text(label.into()).text_size(px(13.0)).text_color(move || t.text())))
+        .child(view().flex_1().min_w_0().flex_row().justify_end().child(right))
 }
 
 /// Renders the Amazon S3 `Settings` and `Advanced` cards over a settings object signal `s3`.
@@ -147,21 +124,10 @@ pub(crate) fn s3_cards(
         }
     };
 
-    let read_str = move |key: &'static str| {
-        s3.with(|o| {
-            o.get(key)
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned()
-        })
-    };
-    let read_bool =
-        move |key: &'static str| s3.with(|o| o.get(key).and_then(Value::as_bool).unwrap_or(false));
+    let read_str = move |key: &'static str| s3.with(|o| o.get(key).and_then(Value::as_str).unwrap_or_default().to_owned());
+    let read_bool = move |key: &'static str| s3.with(|o| o.get(key).and_then(Value::as_bool).unwrap_or(false));
 
-    let text_with_link = move |key: &'static str,
-                               password: bool,
-                               link: Option<(&'static str, &'static str)>,
-                               enabled: fn(Value) -> bool| {
+    let text_with_link = move |key: &'static str, password: bool, link: Option<(&'static str, &'static str)>, enabled: fn(Value) -> bool| {
         let box_el = if password {
             input()
                 .value(move || read_str(key))
@@ -199,28 +165,18 @@ pub(crate) fn s3_cards(
                 .items_center()
                 .gap_2()
                 .child(box_el)
-                .child(action_button(t, btn, ActionVariant::Secondary, move || {
-                    open_browser_url(url)
-                })),
+                .child(action_button(t, btn, ActionVariant::Secondary, move || open_browser_url(url))),
             None => view().flex_row().child(box_el),
         };
         view()
-            .opacity(move || {
-                if s3.with(|o| enabled(o.clone())) {
-                    1.0_f32
-                } else {
-                    0.45_f32
-                }
-            })
+            .opacity(move || if s3.with(|o| enabled(o.clone())) { 1.0_f32 } else { 0.45_f32 })
             .child(s3_row(t, format_label(key), row_body))
     };
 
     let endpoints_open = signal(false);
     let endpoints_row = {
         let current_label = move || {
-            let idx = endpoint_choice
-                .get()
-                .or_else(|| endpoint_index(&read_str("Endpoint")));
+            let idx = endpoint_choice.get().or_else(|| endpoint_index(&read_str("Endpoint")));
             idx.and_then(|i| S3_ENDPOINTS.get(i))
                 .map(|ep| ep.name)
                 .unwrap_or_else(|| S3_ENDPOINTS.first().map_or("", |ep| ep.name))
@@ -234,109 +190,63 @@ pub(crate) fn s3_cards(
                     endpoints_open.set(!endpoints_open.get_untracked());
                 }),
             ))
-            .child(when(
-                move || endpoints_open.get(),
-                move || {
-                    let mut items = view()
-                        .flex_row()
-                        .flex_wrap()
-                        .gap_1()
-                        .p_2()
-                        .rounded(px(4.0))
-                        .bg(move || t.bg_main());
-                    for (idx, ep) in S3_ENDPOINTS.iter().enumerate() {
-                        items = items.child(
-                            button()
-                                .on_press(move || {
-                                    endpoint_choice.set(Some(idx));
-                                    endpoints_open.set(false);
-                                    let mut snap = None;
-                                    s3.update(|obj| {
-                                        if let Some(map) = obj.as_object_mut() {
-                                            map.insert(
-                                                "Endpoint".into(),
-                                                Value::String(ep.endpoint.into()),
-                                            );
-                                            map.insert(
-                                                "Region".into(),
-                                                Value::String(ep.region.into()),
-                                            );
-                                        }
-                                        snap = Some(obj.clone());
-                                    });
-                                    if let Some(val) = snap {
-                                        on_edit(&val);
+            .child(when(move || endpoints_open.get(), move || {
+                let mut items = view().flex_row().flex_wrap().gap_1().p_2().rounded(px(4.0)).bg(move || t.bg_main());
+                for (idx, ep) in S3_ENDPOINTS.iter().enumerate() {
+                    items = items.child(
+                        button()
+                            .on_press(move || {
+                                endpoint_choice.set(Some(idx));
+                                endpoints_open.set(false);
+                                let mut snap = None;
+                                s3.update(|obj| {
+                                    if let Some(map) = obj.as_object_mut() {
+                                        map.insert("Endpoint".into(), Value::String(ep.endpoint.into()));
+                                        map.insert("Region".into(), Value::String(ep.region.into()));
                                     }
-                                })
-                                .px_2()
-                                .py_1()
-                                .rounded(px(4.0))
-                                .bg(move || t.control_bg())
-                                .border_1()
-                                .border_color(move || t.control_border())
-                                .child(
-                                    text(ep.name)
-                                        .text_size(px(12.0))
-                                        .text_color(move || t.text()),
-                                ),
-                        );
-                    }
-                    items
-                },
-            ))
+                                    snap = Some(obj.clone());
+                                });
+                                if let Some(val) = snap {
+                                    on_edit(&val);
+                                }
+                            })
+                            .px_2()
+                            .py_1()
+                            .rounded(px(4.0))
+                            .bg(move || t.control_bg())
+                            .border_1()
+                            .border_color(move || t.control_border())
+                            .child(text(ep.name).text_size(px(12.0)).text_color(move || t.text())),
+                    );
+                }
+                items
+            }))
     };
 
     let check_row = move |key: &'static str| {
-        setting_toggle_row(
-            t,
-            format_label(key),
-            move || read_bool(key),
-            move |v| {
-                write_key(key, Value::Bool(v));
-            },
-        )
+        setting_toggle_row(t, format_label(key), move || read_bool(key), move |v| {
+            write_key(key, Value::Bool(v));
+        })
     };
 
     let settings_card = card(t)
         .gap_2()
         .child(section_heading(t, "Settings"))
-        .child(text_with_link(
-            "AccessKeyID",
-            false,
-            Some(("...", IAM_URL)),
-            |_| true,
-        ))
+        .child(text_with_link("AccessKeyID", false, Some(("...", IAM_URL)), |_| true))
         .child(text_with_link("SecretAccessKey", true, None, |_| true))
         .child(endpoints_row)
         .child(text_with_link("Endpoint", false, None, |_| true))
         .child(text_with_link("Region", false, None, |_| true))
-        .child(text_with_link(
-            "Bucket",
-            false,
-            Some(("...", S3_CONSOLE_URL)),
-            |_| true,
-        ))
+        .child(text_with_link("Bucket", false, Some(("...", S3_CONSOLE_URL)), |_| true))
         .child(text_with_link("ObjectPrefix", false, None, |_| true))
         .child(check_row("UseCustomCNAME"))
         .child(text_with_link("CustomDomain", false, None, |o| {
-            o.get("UseCustomCNAME")
-                .and_then(Value::as_bool)
-                .unwrap_or(false)
+            o.get("UseCustomCNAME").and_then(Value::as_bool).unwrap_or(false)
         }))
-        .child(s3_row(
-            t,
-            format_label("URLPreview"),
-            hint_text(t, move || s3.with(|o| preview_url_for(o))),
-        ));
+        .child(s3_row(t, format_label("URLPreview"), hint_text(t, move || s3.with(|o| preview_url_for(o)))));
 
     let storage_class_row = {
-        let mut chips = view()
-            .flex_1()
-            .min_w_0()
-            .flex_row()
-            .flex_wrap()
-            .gap_1()
-            .justify_end();
+        let mut chips = view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end();
         for class in AmazonS3StorageClass::ALL {
             let name = class.name();
             let label = sharex_l10n::enum_description("AmazonS3StorageClass", name, name);
@@ -357,45 +267,31 @@ pub(crate) fn s3_cards(
                 .items_center()
                 .gap_2()
                 .child(chips)
-                .child(view().flex_shrink_0().child(action_button(
-                    t,
-                    "?",
-                    ActionVariant::Secondary,
-                    || open_browser_url(STORAGE_CLASSES_URL),
-                ))),
+                .child(
+                    view().flex_shrink_0().child(action_button(
+                        t,
+                        "?",
+                        ActionVariant::Secondary,
+                        || open_browser_url(STORAGE_CLASSES_URL),
+                    )),
+                ),
         )
     };
 
     let concurrency_row = {
         let draft = signal(format_number(s3.with_untracked(|o| {
-            o.get("MultipartConcurrency")
-                .and_then(Value::as_f64)
-                .unwrap_or(4.0)
+            o.get("MultipartConcurrency").and_then(Value::as_f64).unwrap_or(4.0)
         })));
-        let box_el = text_box(
-            t,
-            Some(120.0),
-            move || draft.get(),
-            move |v| {
-                draft.set(v.clone());
-                if s3.with_untracked(|o| {
-                    o.get("UseMultipartUpload")
-                        .and_then(Value::as_bool)
-                        .unwrap_or(false)
-                }) && let Ok(n) = v.trim().parse::<i64>()
-                {
-                    write_key("MultipartConcurrency", Value::from(clamp_concurrency(n)));
-                }
-            },
-        );
+        let box_el = text_box(t, Some(120.0), move || draft.get(), move |v| {
+            draft.set(v.clone());
+            if s3.with_untracked(|o| o.get("UseMultipartUpload").and_then(Value::as_bool).unwrap_or(false))
+                && let Ok(n) = v.trim().parse::<i64>()
+            {
+                write_key("MultipartConcurrency", Value::from(clamp_concurrency(n)));
+            }
+        });
         view()
-            .opacity(move || {
-                if read_bool("UseMultipartUpload") {
-                    1.0_f32
-                } else {
-                    0.45_f32
-                }
-            })
+            .opacity(move || if read_bool("UseMultipartUpload") { 1.0_f32 } else { 0.45_f32 })
             .child(s3_row(t, format_label("MultipartConcurrency"), box_el))
     };
 

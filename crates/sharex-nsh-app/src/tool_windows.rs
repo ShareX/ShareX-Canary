@@ -53,8 +53,7 @@ pub struct ToolHub {
     pub image_effects_initial_image: Signal<Option<Arc<RgbaImage>>>,
     pub image_effects_browser_open: Signal<bool>,
     pub image_effects_packager_open: Signal<bool>,
-    pub image_effects_packager_preset:
-        Signal<Option<sharex_core::image_effects::ImageEffectPreset>>,
+    pub image_effects_packager_preset: Signal<Option<sharex_core::image_effects::ImageEffectPreset>>,
     // Slice 1b: batch image tools, metadata, and image viewer
     pub image_resizer_open: Signal<bool>,
     pub image_resizer_rev: Signal<u64>,
@@ -462,183 +461,56 @@ pub(crate) fn lazy_window<E: IntoElement + 'static>(
 pub(crate) fn all_tool_windows(store: AppStore) -> impl IntoElement {
     let t = store.tools;
     view()
-        .child(lazy_window(
-            move || t.color_picker_open.get(),
-            move || crate::tool_color_picker::color_picker_window(store),
-        ))
-        .child(lazy_window(
-            move || t.qr_code_open.get(),
-            move || crate::tool_qr_code::qr_code_window(store),
-        ))
-        .child(lazy_window(
-            move || t.hash_checker_open.get(),
-            move || crate::tool_hash_checker::hash_checker_window(store),
-        ))
-        .child(lazy_window(
-            move || t.ocr_open.get(),
-            move || crate::tool_ocr::ocr_window(store),
-        ))
-        .child(lazy_window(
-            move || t.bg_remover_open.get(),
-            move || crate::tool_background_remover::background_remover_window(store),
-        ))
-        .child(lazy_window(
-            move || t.clipboard_viewer_open.get(),
-            move || crate::tool_clipboard_viewer::clipboard_viewer_window(store),
-        ))
-        .child(lazy_window(
-            move || t.image_effects_open.get(),
-            move || crate::tool_image_effects::image_effects_window(store),
-        ))
-        .child(lazy_window(
-            move || t.image_effects_browser_open.get(),
-            move || crate::image_effects_browser::image_effects_browser_window(store),
-        ))
-        .child(lazy_window(
-            move || t.image_effects_packager_open.get(),
-            move || crate::tool_image_effects::image_effects_packager_window(store),
-        ))
-        .child(lazy_window(
-            move || t.image_resizer_open.get(),
-            move || crate::tool_image_batch::image_resizer_window(store),
-        ))
-        .child(lazy_window(
-            move || t.image_converter_open.get(),
-            move || crate::tool_image_batch::image_converter_window(store),
-        ))
-        .child(lazy_window(
-            move || t.image_thumbnailer_open.get(),
-            move || crate::tool_image_batch::image_thumbnailer_window(store),
-        ))
-        .child(lazy_window(
-            move || t.image_watermark_open.get(),
-            move || crate::tool_image_batch::image_watermark_window(store),
-        ))
-        .child(lazy_window(
-            move || t.image_combiner_open.get(),
-            move || crate::tool_image_compose::image_combiner_window(store),
-        ))
-        .child(lazy_window(
-            move || t.image_splitter_open.get(),
-            move || crate::tool_image_compose::image_splitter_window(store),
-        ))
-        .child(lazy_window(
-            move || t.image_comparer_open.get(),
-            move || crate::tool_image_compose::image_comparer_window(store),
-        ))
-        .child(lazy_window(
-            move || t.icon_converter_open.get(),
-            move || crate::tool_image_compose::icon_converter_window(store),
-        ))
-        .child(lazy_window(
-            move || t.metadata_open.get(),
-            move || crate::tool_metadata_viewer::metadata_window(store),
-        ))
-        .child(lazy_window(
-            move || t.image_viewer_open.get(),
-            move || crate::tool_metadata_viewer::image_viewer_window(store),
-        ))
-        .child(lazy_window(
-            move || t.directory_indexer_open.get(),
-            move || crate::tool_system_tools::directory_indexer_window(store),
-        ))
-        .child(lazy_window(
-            move || t.inspect_window_open.get(),
-            move || crate::tool_system_tools::inspect_window(store),
-        ))
-        .child(lazy_window(
-            move || t.monitor_test_open.get(),
-            move || crate::tool_system_tools::monitor_test_window(store),
-        ))
-        .child(lazy_window(
-            move || t.display_diagnostics_open.get(),
-            move || crate::tool_system_tools::display_diagnostics_window(store),
-        ))
-        .child(lazy_window(
-            move || t.borderless_window_open.get(),
-            move || crate::tool_system_tools::borderless_window_window(store),
-        ))
-        .child(lazy_window(
-            move || t.network_monitor_open.get(),
-            move || crate::tool_network_analyze::network_monitor_window(store),
-        ))
-        .child(lazy_window(
-            move || t.analyze_image_open.get(),
-            move || crate::tool_network_analyze::analyze_image_window(store),
-        ))
-        .child(lazy_window(
-            move || t.analyze_image_options_open.get(),
-            move || crate::tool_network_analyze::analyze_image_options_window(store),
-        ))
-        .child(lazy_window(
-            move || t.gif_maker_open.get(),
-            move || crate::tool_video_gif::animated_gif_maker_window(store),
-        ))
-        .child(lazy_window(
-            move || t.gif_trimmer_open.get(),
-            move || crate::tool_video_gif::animated_gif_trimmer_window(store),
-        ))
-        .child(lazy_window(
-            move || t.video_converter_open.get(),
-            move || crate::tool_video_tools::video_converter_window(store),
-        ))
-        .child(lazy_window(
-            move || t.video_player_open.get(),
-            move || crate::tool_video_tools::video_player_window(store),
-        ))
-        .child(lazy_window(
-            move || t.video_thumbnailer_open.get(),
-            move || crate::tool_video_tools::video_thumbnailer_window(store),
-        ))
-        .child(lazy_window(
-            move || t.video_editor_open.get(),
-            move || crate::video_editor::window(store),
-        ))
-        .child(lazy_window(
-            move || t.audio_editor_open.get(),
-            move || crate::audio_editor::window(store),
-        ))
-        .child(lazy_window(
-            move || t.video_trimmer_open.get(),
-            move || {
-                sharex_nsh_video_trimmer::video_editor_window(
-                    sharex_nsh_video_trimmer::VideoEditorProps {
-                        theme: store.theme,
-                        open: t.video_trimmer_open,
-                        rev: t.video_trimmer_rev,
-                        initial_file: t.video_trimmer_initial_file,
-                        ffmpeg_path: std::sync::Arc::new(
-                            crate::tool_video_tools::resolved_ffmpeg_path,
-                        ),
-                        headless: crate::store_settings::headless(),
-                    },
-                )
-            },
-        ))
-        .child(lazy_window(
-            move || t.auto_capture_open.get() || t.auto_capture_autostart.get(),
-            move || crate::tool_screen_tools::auto_capture_window(store),
-        ))
-        .child(lazy_window(
-            move || t.scrolling_capture_open.get(),
-            move || crate::tool_screen_tools::scrolling_capture_window(store),
-        ))
-        .child(lazy_window(
-            move || t.ruler_open.get(),
-            move || crate::tool_screen_tools::ruler_window(store),
-        ))
-        .child(lazy_window(
-            move || t.mouse_highlighter_open.get(),
-            move || crate::tool_screen_tools::mouse_highlighter_settings_window(store),
-        ))
-        .child(lazy_window(
-            move || t.screen_color_picker_open.get(),
-            move || crate::tool_screen_tools::screen_color_picker_window(store),
-        ))
-        .child(lazy_window(
-            move || t.remote_storage_open.get(),
-            move || crate::tool_remote_browser::remote_storage_browser_window(store),
-        ))
+        .child(lazy_window(move || t.color_picker_open.get(), move || crate::tool_color_picker::color_picker_window(store)))
+        .child(lazy_window(move || t.qr_code_open.get(), move || crate::tool_qr_code::qr_code_window(store)))
+        .child(lazy_window(move || t.hash_checker_open.get(), move || crate::tool_hash_checker::hash_checker_window(store)))
+        .child(lazy_window(move || t.ocr_open.get(), move || crate::tool_ocr::ocr_window(store)))
+        .child(lazy_window(move || t.bg_remover_open.get(), move || crate::tool_background_remover::background_remover_window(store)))
+        .child(lazy_window(move || t.clipboard_viewer_open.get(), move || crate::tool_clipboard_viewer::clipboard_viewer_window(store)))
+        .child(lazy_window(move || t.image_effects_open.get(), move || crate::tool_image_effects::image_effects_window(store)))
+        .child(lazy_window(move || t.image_effects_browser_open.get(), move || crate::image_effects_browser::image_effects_browser_window(store)))
+        .child(lazy_window(move || t.image_effects_packager_open.get(), move || crate::tool_image_effects::image_effects_packager_window(store)))
+        .child(lazy_window(move || t.image_resizer_open.get(), move || crate::tool_image_batch::image_resizer_window(store)))
+        .child(lazy_window(move || t.image_converter_open.get(), move || crate::tool_image_batch::image_converter_window(store)))
+        .child(lazy_window(move || t.image_thumbnailer_open.get(), move || crate::tool_image_batch::image_thumbnailer_window(store)))
+        .child(lazy_window(move || t.image_watermark_open.get(), move || crate::tool_image_batch::image_watermark_window(store)))
+        .child(lazy_window(move || t.image_combiner_open.get(), move || crate::tool_image_compose::image_combiner_window(store)))
+        .child(lazy_window(move || t.image_splitter_open.get(), move || crate::tool_image_compose::image_splitter_window(store)))
+        .child(lazy_window(move || t.image_comparer_open.get(), move || crate::tool_image_compose::image_comparer_window(store)))
+        .child(lazy_window(move || t.icon_converter_open.get(), move || crate::tool_image_compose::icon_converter_window(store)))
+        .child(lazy_window(move || t.metadata_open.get(), move || crate::tool_metadata_viewer::metadata_window(store)))
+        .child(lazy_window(move || t.image_viewer_open.get(), move || crate::tool_metadata_viewer::image_viewer_window(store)))
+        .child(lazy_window(move || t.directory_indexer_open.get(), move || crate::tool_system_tools::directory_indexer_window(store)))
+        .child(lazy_window(move || t.inspect_window_open.get(), move || crate::tool_system_tools::inspect_window(store)))
+        .child(lazy_window(move || t.monitor_test_open.get(), move || crate::tool_system_tools::monitor_test_window(store)))
+        .child(lazy_window(move || t.display_diagnostics_open.get(), move || crate::tool_system_tools::display_diagnostics_window(store)))
+        .child(lazy_window(move || t.borderless_window_open.get(), move || crate::tool_system_tools::borderless_window_window(store)))
+        .child(lazy_window(move || t.network_monitor_open.get(), move || crate::tool_network_analyze::network_monitor_window(store)))
+        .child(lazy_window(move || t.analyze_image_open.get(), move || crate::tool_network_analyze::analyze_image_window(store)))
+        .child(lazy_window(move || t.analyze_image_options_open.get(), move || crate::tool_network_analyze::analyze_image_options_window(store)))
+        .child(lazy_window(move || t.gif_maker_open.get(), move || crate::tool_video_gif::animated_gif_maker_window(store)))
+        .child(lazy_window(move || t.gif_trimmer_open.get(), move || crate::tool_video_gif::animated_gif_trimmer_window(store)))
+        .child(lazy_window(move || t.video_converter_open.get(), move || crate::tool_video_tools::video_converter_window(store)))
+        .child(lazy_window(move || t.video_player_open.get(), move || crate::tool_video_tools::video_player_window(store)))
+        .child(lazy_window(move || t.video_thumbnailer_open.get(), move || crate::tool_video_tools::video_thumbnailer_window(store)))
+        .child(lazy_window(move || t.video_editor_open.get(), move || crate::video_editor::window(store)))
+        .child(lazy_window(move || t.audio_editor_open.get(), move || crate::audio_editor::window(store)))
+        .child(lazy_window(move || t.video_trimmer_open.get(), move || {
+            sharex_nsh_video_trimmer::video_editor_window(sharex_nsh_video_trimmer::VideoEditorProps {
+                theme: store.theme,
+                open: t.video_trimmer_open,
+                rev: t.video_trimmer_rev,
+                initial_file: t.video_trimmer_initial_file,
+                ffmpeg_path: std::sync::Arc::new(crate::tool_video_tools::resolved_ffmpeg_path),
+                headless: crate::store_settings::headless(),
+            })
+        }))
+        .child(lazy_window(move || t.auto_capture_open.get() || t.auto_capture_autostart.get(), move || crate::tool_screen_tools::auto_capture_window(store)))
+        .child(lazy_window(move || t.scrolling_capture_open.get(), move || crate::tool_screen_tools::scrolling_capture_window(store)))
+        .child(lazy_window(move || t.ruler_open.get(), move || crate::tool_screen_tools::ruler_window(store)))
+        .child(lazy_window(move || t.mouse_highlighter_open.get(), move || crate::tool_screen_tools::mouse_highlighter_settings_window(store)))
+        .child(lazy_window(move || t.screen_color_picker_open.get(), move || crate::tool_screen_tools::screen_color_picker_window(store)))
+        .child(lazy_window(move || t.remote_storage_open.get(), move || crate::tool_remote_browser::remote_storage_browser_window(store)))
 }
 
 /// Helper to create a standard centered NSH tool window.
@@ -752,11 +624,7 @@ pub(crate) fn tool_icon_btn(
         .border_color(move || t.control_border())
         .active(|s| s.opacity(0.78))
         .disabled_style(|s| s.opacity(0.45))
-        .child(
-            view()
-                .text_color(move || t.text())
-                .child(icon(icon_key, 15.0)),
-        )
+        .child(view().text_color(move || t.text()).child(icon(icon_key, 15.0)))
 }
 
 /// Single-line input box in ShareX style.
@@ -820,13 +688,7 @@ pub(crate) fn tool_checkbox(
                 .w(px(36.0))
                 .h(px(20.0))
                 .rounded(px(10.0))
-                .bg(move || {
-                    if checked() {
-                        t.accent()
-                    } else {
-                        t.control_bg()
-                    }
-                })
+                .bg(move || if checked() { t.accent() } else { t.control_bg() })
                 .border_1()
                 .border_color(move || {
                     if checked() {
@@ -839,13 +701,7 @@ pub(crate) fn tool_checkbox(
                     view()
                         .size(px(14.0))
                         .rounded(px(7.0))
-                        .bg(move || {
-                            if checked() {
-                                t.accent_fg()
-                            } else {
-                                t.text_secondary()
-                            }
-                        })
+                        .bg(move || if checked() { t.accent_fg() } else { t.text_secondary() })
                         .ml(move || if checked() { px(18.0) } else { px(2.0) }),
                 ),
         )
@@ -881,9 +737,7 @@ pub(crate) fn panel_heading(
 pub(crate) fn image_filter() -> FileFilter {
     FileFilter::new(
         tr(m::MainWindow_FilterImages),
-        [
-            "png", "jpg", "jpeg", "bmp", "gif", "webp", "tif", "tiff", "ico",
-        ],
+        ["png", "jpg", "jpeg", "bmp", "gif", "webp", "tif", "tiff", "ico"],
     )
 }
 
@@ -898,9 +752,7 @@ pub(crate) fn css_file_filter() -> FileFilter {
 pub(crate) fn video_animation_filter() -> FileFilter {
     FileFilter::new(
         tr(tl::VideoConverterWindow_Video_animation_files),
-        [
-            "mp4", "mkv", "webm", "mov", "avi", "flv", "wmv", "m4v", "gif", "webp", "apng",
-        ],
+        ["mp4", "mkv", "webm", "mov", "avi", "flv", "wmv", "m4v", "gif", "webp", "apng"],
     )
 }
 
@@ -992,11 +844,7 @@ pub(crate) fn read_clipboard_image() -> Option<RgbaImage> {
         return None;
     }
     let data = arboard::Clipboard::new().ok()?.get_image().ok()?;
-    RgbaImage::from_raw(
-        data.width as u32,
-        data.height as u32,
-        data.bytes.into_owned(),
-    )
+    RgbaImage::from_raw(data.width as u32, data.height as u32, data.bytes.into_owned())
 }
 
 pub(crate) fn rgba_to_src(img: &RgbaImage) -> ImageSrc {
@@ -1030,9 +878,7 @@ pub(crate) fn comparison_slider_view(
         let pos = split.get().clamp(0.0, 1.0);
         match (l, r) {
             (None, None) => None,
-            (Some(img), None) | (None, Some(img)) => {
-                Some((rgba_to_src(&img), img.width(), img.height()))
-            }
+            (Some(img), None) | (None, Some(img)) => Some((rgba_to_src(&img), img.width(), img.height())),
             (Some(li), Some(ri)) => {
                 let w = li.width().max(ri.width());
                 let h = li.height().max(ri.height());
@@ -1042,11 +888,7 @@ pub(crate) fn comparison_slider_view(
                     for x in 0..w {
                         // Draw checkerboard behind transparent pixels.
                         let light = ((x / 10) + (y / 10)) % 2 == 0;
-                        let bg = if light {
-                            [220u8, 220, 220, 255]
-                        } else {
-                            [180u8, 180, 180, 255]
-                        };
+                        let bg = if light { [220u8, 220, 220, 255] } else { [180u8, 180, 180, 255] };
                         let src_px = if x < split_x {
                             if x < li.width() && y < li.height() {
                                 li.get_pixel(x, y).0
@@ -1059,18 +901,11 @@ pub(crate) fn comparison_slider_view(
                             [0, 0, 0, 0]
                         };
                         let a = src_px[3] as f32 / 255.0;
-                        let blend = |fg: u8, b: u8| {
-                            ((fg as f32 * a) + (b as f32 * (1.0 - a))).round() as u8
-                        };
+                        let blend = |fg: u8, b: u8| ((fg as f32 * a) + (b as f32 * (1.0 - a))).round() as u8;
                         let px_out = if x == split_x && w > 2 {
                             [30, 144, 255, 255]
                         } else {
-                            [
-                                blend(src_px[0], bg[0]),
-                                blend(src_px[1], bg[1]),
-                                blend(src_px[2], bg[2]),
-                                255,
-                            ]
+                            [blend(src_px[0], bg[0]), blend(src_px[1], bg[1]), blend(src_px[2], bg[2]), 255]
                         };
                         out.put_pixel(x, y, image::Rgba(px_out));
                     }
@@ -1097,12 +932,8 @@ pub(crate) fn comparison_slider_view(
                         canvas(move || {
                             let mut p = Painter::new();
                             if let Some((ref src, iw, ih)) = composite.get() {
-                                let (ox, oy, dw, dh) =
-                                    fit_rect(iw as f32, ih as f32, width, height);
-                                p = p.draw_image_src(
-                                    src,
-                                    bounds(point(px(ox), px(oy)), size(px(dw), px(dh))),
-                                );
+                                let (ox, oy, dw, dh) = fit_rect(iw as f32, ih as f32, width, height);
+                                p = p.draw_image_src(src, bounds(point(px(ox), px(oy)), size(px(dw), px(dh))));
                             }
                             p
                         })
@@ -1122,29 +953,23 @@ pub(crate) fn comparison_slider_view(
                     .flex_row()
                     .items_center()
                     .gap_2()
-                    .child(caption(t, move || {
-                        format!("{}%", (split.get() * 100.0).round() as i32)
-                    }))
-                    .child(view().flex_1().child(setting_slider(
-                        t,
-                        "Split",
-                        0.0,
-                        100.0,
-                        1.0,
-                        move || split.get() * 100.0,
-                        move |v| split.set((v / 100.0).clamp(0.0, 1.0)),
-                    )))
+                    .child(caption(t, move || format!("{}%", (split.get() * 100.0).round() as i32)))
+                    .child(
+                        view().flex_1().child(setting_slider(
+                            t,
+                            "Split",
+                            0.0,
+                            100.0,
+                            1.0,
+                            move || split.get() * 100.0,
+                            move |v| split.set((v / 100.0).clamp(0.0, 1.0)),
+                        )),
+                    )
             },
         ))
 }
 
 /// Converts `[u8; 4]` RGBA to `Hsla` for NSH backgrounds.
 pub(crate) fn rgba_array_hsla(c: [u8; 4]) -> Hsla {
-    Rgba8 {
-        r: c[0],
-        g: c[1],
-        b: c[2],
-        a: c[3],
-    }
-    .to_hsla()
+    Rgba8 { r: c[0], g: c[1], b: c[2], a: c[3] }.to_hsla()
 }

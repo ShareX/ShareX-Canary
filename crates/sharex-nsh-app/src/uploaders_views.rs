@@ -3,7 +3,8 @@
 use nsh_core::prelude::*;
 use sharex_core::{AfterUploadTasks, settings::TaskSettings};
 use sharex_uploaders::{
-    DataKind, Destinations, Job, NoInteraction, UploadResult, config::UploadersConfig,
+    DataKind, Destinations, Job, NoInteraction, UploadResult,
+    config::UploadersConfig,
 };
 use std::sync::Arc;
 
@@ -178,7 +179,16 @@ fn rewrite_manual_result_url(
     }
 }
 
-fn apply_upload_result(store: AppStore, label: &str, mut result: UploadResult) {
+fn apply_upload_result(store: AppStore, label: &str, result: UploadResult) {
+    apply_manual_result(store, label, result, false);
+}
+
+/// Shorten-only jobs keep the shortener link exactly as returned, matching the task path.
+fn apply_shortened_result(store: AppStore, label: &str, result: UploadResult) {
+    apply_manual_result(store, label, result, true);
+}
+
+fn apply_manual_result(store: AppStore, label: &str, mut result: UploadResult, shorten_only: bool) {
     if !result.errors.is_empty() {
         let summary = upload_error_summary(&result.errors);
         store.status_line.set(format!("{label} failed: {summary}"));
@@ -188,20 +198,27 @@ fn apply_upload_result(store: AppStore, label: &str, mut result: UploadResult) {
     // task settings like the other manual upload handling. Only the result URL is rewritten, never a
     // shortened link (as in C# ShareX).
     let upload = store.default_task_settings().upload();
-    let _ = rewrite_manual_result_url(&mut result, &upload);
-    // Same order as the task path: regex first, then ResultForceHTTPS.
-    if store.default_task_settings().advanced().result_force_https {
-        result.force_https();
-    }
-    let url = if !result.shortened_url.is_empty() {
-        result.shortened_url.clone()
+    let url = if shorten_only {
+        if !result.shortened_url.is_empty() {
+            result.shortened_url.clone()
+        } else {
+            result.url.clone()
+        }
     } else {
-        result.url.clone()
+        let _ = rewrite_manual_result_url(&mut result, &upload);
+        // Same order as the task path: regex first, then ResultForceHTTPS on all four
+        // upload result URL fields.
+        if store.default_task_settings().advanced().result_force_https {
+            result.force_https();
+        }
+        if !result.shortened_url.is_empty() {
+            result.shortened_url.clone()
+        } else {
+            result.url.clone()
+        }
     };
     if url.is_empty() {
-        store
-            .status_line
-            .set(format!("{label} completed (no URL returned)."));
+        store.status_line.set(format!("{label} completed (no URL returned)."));
         return;
     }
     if store
@@ -229,9 +246,7 @@ pub fn upload_latest_capture(store: AppStore) {
         .entries
         .with_untracked(|entries| entries.first().and_then(|e| e.path.clone()));
     let Some(path) = latest_path else {
-        store
-            .status_line
-            .set("No captured file to upload yet.".to_owned());
+        store.status_line.set("No captured file to upload yet.".to_owned());
         return;
     };
     if crate::store_settings::headless() {
@@ -282,9 +297,7 @@ pub fn upload_clipboard_text(store: AppStore) {
         .and_then(|mut cb| cb.get_text().ok())
         .unwrap_or_default();
     if text.trim().is_empty() {
-        store
-            .status_line
-            .set("Clipboard has no text to upload.".to_owned());
+        store.status_line.set("Clipboard has no text to upload.".to_owned());
         return;
     }
     let cfg = load_uploaders_config();
@@ -331,7 +344,7 @@ pub fn shorten_clipboard_url(store: AppStore) {
     let job = Job::default();
     let interaction: Arc<dyn sharex_uploaders::Interaction> = Arc::new(NoInteraction);
     let result = sharex_uploaders::shorten_url(&job, &cfg, &dests, url, &interaction);
-    apply_upload_result(store, "URL shortened", result);
+    apply_shortened_result(store, "URL shortened", result);
 }
 
 /// Custom Uploader settings view (`MainView::CustomUploaderSettings`).
@@ -358,21 +371,14 @@ mod tests {
                 "{}\nResponse status code does not indicate success: 429 (Too Many Requests).\n\nHeaders:\nx-header: value\n",
                 sharex_l10n::tr(sharex_l10n::uploaders::Uploader_Error_message)
             );
-            let result = UploadResult {
-                errors: vec![report],
-                ..Default::default()
-            };
+            let result = UploadResult { errors: vec![report], ..Default::default() };
             apply_upload_result(store, "Image upload", result);
             *SEEN.lock().unwrap() = store.status_line.get_untracked();
             text("upload-probe-ready")
         }
 
         crate::store_settings::set_headless_for_tests(true);
-        let mut app =
-            nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<
-                UploadProbe,
-            >()))
-            .unwrap();
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<UploadProbe>())).unwrap();
         app.wait_for("upload-probe-ready").unwrap();
         assert_eq!(
             *SEEN.lock().unwrap(),

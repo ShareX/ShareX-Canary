@@ -25,40 +25,14 @@ pub(crate) fn icon_button(
         .h(px(40.0))
         .px_4()
         .rounded(px(4.0))
-        .bg(move || {
-            if primary {
-                theme.accent()
-            } else {
-                theme.control_bg()
-            }
-        })
+        .bg(move || if primary { theme.accent() } else { theme.control_bg() })
         .border_1()
-        .border_color(move || {
-            if primary {
-                theme.accent_border()
-            } else {
-                theme.control_border()
-            }
-        })
+        .border_color(move || if primary { theme.accent_border() } else { theme.control_border() })
         .active(|s| s.opacity(0.78))
         .disabled_style(|s| s.opacity(0.45))
-        .child(
-            view()
-                .text_color(move || {
-                    if primary {
-                        theme.accent_fg()
-                    } else {
-                        theme.text()
-                    }
-                })
-                .child(icon(icon_key, 16.0)),
-        )
+        .child(view().text_color(move || if primary { theme.accent_fg() } else { theme.text() }).child(icon(icon_key, 16.0)))
         .child(text(label).text_size(px(13.0)).text_color(move || {
-            if primary {
-                theme.accent_fg()
-            } else {
-                theme.text()
-            }
+            if primary { theme.accent_fg() } else { theme.text() }
         }))
 }
 
@@ -78,18 +52,8 @@ pub(crate) fn empty_state(
         .gap_3()
         .child(
             view()
-                .text_color(move || {
-                    if accent {
-                        theme.accent()
-                    } else {
-                        theme.text_secondary()
-                    }
-                })
+                .text_color(move || if accent { theme.accent() } else { theme.text_secondary() })
                 .child(icon(icon_key, size)),
         )
-        .child(
-            text(msg)
-                .text_size(px(13.0))
-                .text_color(move || theme.text_secondary()),
-        )
+        .child(text(msg).text_size(px(13.0)).text_color(move || theme.text_secondary()))
 }

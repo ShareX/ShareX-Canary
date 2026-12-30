@@ -1,7 +1,7 @@
 //! Sound going through a list of effects. Some give it back later than they get it: the chain reads that much ahead, so
 //! what comes out is in time with everything else.
 
-use crate::effects::{Effect, Processor, processor};
+use crate::effects::{processor, Effect, Processor};
 use crate::measure::Answer;
 use crate::model::Id;
 
@@ -35,13 +35,7 @@ pub struct Chain {
 
 /// How long the sound of effects goes on after what goes in has ended, in samples.
 pub fn tail(effects: &[Effect], rate: u32) -> i64 {
-    (effects
-        .iter()
-        .filter(|e| e.on)
-        .map(Effect::tail)
-        .sum::<f64>()
-        * f64::from(rate))
-    .ceil() as i64
+    (effects.iter().filter(|e| e.on).map(Effect::tail).sum::<f64>() * f64::from(rate)).ceil() as i64
 }
 
 impl Chain {
@@ -53,42 +47,20 @@ impl Chain {
 
     /// Fills `out` with what comes out of the effects from sample `at` on. `source` gives the sound that goes in from one
     /// of its samples on, and `answer` what an effect asks.
-    pub fn read<E>(
-        &mut self,
-        rate: u32,
-        effects: &[Effect],
-        answer: impl Fn(Id) -> Option<Answer>,
-        at: i64,
-        out: &mut [f32],
-        mut source: impl FnMut(i64, &mut [f32]) -> Result<(), E>,
-    ) -> Result<(), E> {
+    pub fn read<E>(&mut self, rate: u32, effects: &[Effect], answer: impl Fn(Id) -> Option<Answer>, at: i64, out: &mut [f32], mut source: impl FnMut(i64, &mut [f32]) -> Result<(), E>) -> Result<(), E> {
         let on: Vec<&Effect> = effects.iter().filter(|e| e.on).collect();
         if on.is_empty() {
             *self = Self::default();
             return source(at, out);
         }
-        let same = self.nodes.len() == on.len()
-            && self
-                .nodes
-                .iter()
-                .zip(&self.kinds)
-                .zip(&on)
-                .all(|((n, k), e)| n.id == e.id && *k == e.kind);
+        let same = self.nodes.len() == on.len() && self.nodes.iter().zip(&self.kinds).zip(&on).all(|((n, k), e)| n.id == e.id && *k == e.kind);
         if !same {
             // Those that were there go on, wherever they are now, as long as nothing comes later than before by it.
             let before = self.latency();
-            let mut old: Vec<(Node, crate::effects::Kind)> = std::mem::take(&mut self.nodes)
-                .into_iter()
-                .zip(std::mem::take(&mut self.kinds))
-                .collect();
+            let mut old: Vec<(Node, crate::effects::Kind)> = std::mem::take(&mut self.nodes).into_iter().zip(std::mem::take(&mut self.kinds)).collect();
             for e in &on {
                 let there = old.iter().position(|(n, k)| n.id == e.id && *k == e.kind);
-                let node = there.map(|i| old.swap_remove(i).0).unwrap_or_else(|| Node {
-                    id: e.id,
-                    processor: processor(e.kind, rate),
-                    values: Vec::new(),
-                    answer: None,
-                });
+                let node = there.map(|i| old.swap_remove(i).0).unwrap_or_else(|| Node { id: e.id, processor: processor(e.kind, rate), values: Vec::new(), answer: None });
                 self.nodes.push(node);
                 self.kinds.push(e.kind);
             }
@@ -97,12 +69,7 @@ impl Chain {
         if !self.runs || self.next != at {
             // From the start, with nothing left of another place.
             for (node, e) in self.nodes.iter_mut().zip(&on) {
-                *node = Node {
-                    id: e.id,
-                    processor: processor(e.kind, rate),
-                    values: Vec::new(),
-                    answer: None,
-                };
+                *node = Node { id: e.id, processor: processor(e.kind, rate), values: Vec::new(), answer: None };
             }
             self.ahead.clear();
             self.runs = true;
@@ -120,19 +87,13 @@ impl Chain {
         }
         while self.ahead.len() < out.len() {
             // As much as there is to catch up with, or as is asked for.
-            let frames = if self.skip > 0 {
-                self.skip.min(4096)
-            } else {
-                (out.len() - self.ahead.len()) / 2
-            };
+            let frames = if self.skip > 0 { self.skip.min(4096) } else { (out.len() - self.ahead.len()) / 2 };
             let start = self.ahead.len();
             self.ahead.resize(start + frames * 2, 0.0);
             let block = &mut self.ahead[start..];
             source(self.fed, block)?;
             self.fed += frames as i64;
-            self.nodes
-                .iter_mut()
-                .for_each(|n| n.processor.process(block));
+            self.nodes.iter_mut().for_each(|n| n.processor.process(block));
             let skip = self.skip.min(frames);
             self.ahead.drain(start..start + skip * 2);
             self.skip -= skip;
@@ -162,35 +123,24 @@ mod tests {
 
     fn read(chain: &mut Chain, effects: &[Effect], at: i64, frames: usize) -> Vec<f32> {
         let mut out = vec![0.0; frames * 2];
-        chain
-            .read(48_000, effects, |_| None, at, &mut out, ramp)
-            .unwrap();
+        chain.read(48_000, effects, |_| None, at, &mut out, ramp).unwrap();
         out
     }
 
     #[test]
     fn what_comes_out_is_in_time() {
         // Neither changes sound like this, but both give it back later.
-        let effects = [
-            Effect::new(Id(1), Kind::Limiter),
-            Effect::new(Id(2), Kind::NoiseReduction),
-        ];
+        let effects = [Effect::new(Id(1), Kind::Limiter), Effect::new(Id(2), Kind::NoiseReduction)];
         let mut wanted = vec![0.0; 1000];
         for at in [0, 777, 100_000] {
             let mut chain = Chain::default();
             for n in 0..5 {
                 ramp(at + n * 500, &mut wanted).unwrap();
                 let out = read(&mut chain, &effects, at + n * 500, 500);
-                assert!(
-                    out.iter().zip(&wanted).all(|(a, b)| (a - b).abs() < 1e-4),
-                    "{at} {n}"
-                );
+                assert!(out.iter().zip(&wanted).all(|(a, b)| (a - b).abs() < 1e-4), "{at} {n}");
             }
             // Without effects it is the sound itself.
-            assert_eq!(read(&mut chain, &[], at + 7, 500), {
-                ramp(at + 7, &mut wanted).unwrap();
-                wanted.clone()
-            });
+            assert_eq!(read(&mut chain, &[], at + 7, 500), { ramp(at + 7, &mut wanted).unwrap(); wanted.clone() });
         }
     }
 
@@ -202,16 +152,7 @@ mod tests {
         let (mut a, mut b) = (Chain::default(), Chain::default());
         for n in 0..40 {
             let one = read(&mut a, std::slice::from_ref(&echo), n * 480, 480);
-            let two = read(
-                &mut b,
-                if n % 7 < 3 {
-                    std::slice::from_ref(&echo)
-                } else {
-                    &both
-                },
-                n * 480,
-                480,
-            );
+            let two = read(&mut b, if n % 7 < 3 { std::slice::from_ref(&echo) } else { &both }, n * 480, 480);
             assert_eq!(one, two, "{n}");
         }
         assert_eq!(tail(&both, 48_000), tail(&both[..1], 48_000));

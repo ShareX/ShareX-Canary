@@ -12,9 +12,7 @@ use nsh_core::{
     prelude::*,
 };
 use sharex_l10n::{main as m, tr, uploaders as s};
-use sharex_nsh_ui::{
-    ActionVariant, ShareXTheme, action_button, card, choice_chip, section_heading,
-};
+use sharex_nsh_ui::{ActionVariant, ShareXTheme, action_button, card, choice_chip, section_heading};
 use sharex_uploaders::{UploaderService, instances::DestinationInstance};
 
 use crate::{
@@ -83,10 +81,7 @@ pub(crate) fn catalog_items() -> Vec<CatalogItem> {
 
     for svc in UploaderService::all() {
         let id = svc.identifier().to_string();
-        if seen_ids
-            .iter()
-            .any(|existing| existing.eq_ignore_ascii_case(&id))
-        {
+        if seen_ids.iter().any(|existing| existing.eq_ignore_ascii_case(&id)) {
             continue;
         }
         seen_ids.push(id.clone());
@@ -124,36 +119,24 @@ pub(crate) fn catalog_items() -> Vec<CatalogItem> {
 
     for ext in sharex_uploaders::extensions::list_providers() {
         let id = sharex_uploaders::extensions::ext_uploader_id(&ext.id);
-        if seen_ids
-            .iter()
-            .any(|existing| existing.eq_ignore_ascii_case(&id))
-        {
+        if seen_ids.iter().any(|existing| existing.eq_ignore_ascii_case(&id)) {
             continue;
         }
         seen_ids.push(id.clone());
-        let category = if ext
-            .categories
-            .contains(&sharex_uploaders::extensions::ExtensionCategory::File)
+        let category = if ext.categories.contains(&sharex_uploaders::extensions::ExtensionCategory::File)
             || ext.categories.is_empty()
         {
             CatalogCategory::File
-        } else if ext
-            .categories
-            .contains(&sharex_uploaders::extensions::ExtensionCategory::Image)
-        {
+        } else if ext.categories.contains(&sharex_uploaders::extensions::ExtensionCategory::Image) {
             CatalogCategory::Image
-        } else if ext
-            .categories
-            .contains(&sharex_uploaders::extensions::ExtensionCategory::Text)
-        {
+        } else if ext.categories.contains(&sharex_uploaders::extensions::ExtensionCategory::Text) {
             CatalogCategory::Text
         } else {
             CatalogCategory::UrlShortener
         };
         let category_label = category.label().to_string();
         let title = ext.name.clone();
-        let search_key =
-            format!("{} {} {} extension", title, ext.id, category_label).to_ascii_lowercase();
+        let search_key = format!("{} {} {} extension", title, ext.id, category_label).to_ascii_lowercase();
         items.push(CatalogItem {
             kind: CatalogItemKind::Uploader { id },
             title,
@@ -167,8 +150,7 @@ pub(crate) fn catalog_items() -> Vec<CatalogItem> {
     let custom_cat = tr(m::DestinationCatalog_CategoryCustom).to_string();
     items.push(CatalogItem {
         kind: CatalogItemKind::CustomUploader,
-        search_key: format!("{} customuploader sxcu {}", custom_title, custom_cat)
-            .to_ascii_lowercase(),
+        search_key: format!("{} customuploader sxcu {}", custom_title, custom_cat).to_ascii_lowercase(),
         title: custom_title,
         category: CatalogCategory::Custom,
         category_label: custom_cat,
@@ -202,10 +184,7 @@ pub(crate) fn unique_instance_name(existing: &[DestinationInstance], base: &str)
     let mut n = 2usize;
     loop {
         let candidate = format!("{base} ({n})");
-        if !existing
-            .iter()
-            .any(|i| i.name.eq_ignore_ascii_case(&candidate))
-        {
+        if !existing.iter().any(|i| i.name.eq_ignore_ascii_case(&candidate)) {
             return candidate;
         }
         n += 1;
@@ -240,9 +219,7 @@ pub(crate) fn destination_catalog_window(
                 open.set(false);
             }
         })
-        .content(move || {
-            destination_catalog_content(t, open, ui, on_instance_added, on_add_shortener)
-        })
+        .content(move || destination_catalog_content(t, open, ui, on_instance_added, on_add_shortener))
 }
 
 fn destination_catalog_content(
@@ -343,22 +320,10 @@ fn destination_catalog_content(
                             ActionVariant::Primary,
                             move || match &kind {
                                 CatalogItemKind::Uploader { id } => {
-                                    add_uploader_instance(
-                                        ui,
-                                        open,
-                                        id,
-                                        &title_for_add,
-                                        on_instance_added,
-                                    );
+                                    add_uploader_instance(ui, open, id, &title_for_add, on_instance_added);
                                 }
                                 CatalogItemKind::CustomUploader => {
-                                    add_uploader_instance(
-                                        ui,
-                                        open,
-                                        "CustomUploader",
-                                        &title_for_add,
-                                        on_instance_added,
-                                    );
+                                    add_uploader_instance(ui, open, "CustomUploader", &title_for_add, on_instance_added);
                                 }
                                 CatalogItemKind::UrlShortener { page_id } => {
                                     on_add_shortener(*page_id, title_for_add.clone());
@@ -396,10 +361,7 @@ fn add_uploader_instance(
     on_instance_added: impl Fn(),
 ) {
     let Some(sec) = secret_store() else {
-        ui.status.set((
-            StatusKind::Error,
-            tr(s::DestinationInstance_No_secure_store).to_owned(),
-        ));
+        ui.status.set((StatusKind::Error, tr(s::DestinationInstance_No_secure_store).to_owned()));
         return;
     };
     let uploaders = ui.uploaders.get_untracked();
@@ -413,10 +375,7 @@ fn add_uploader_instance(
             on_instance_added();
             ui.status.set((
                 StatusKind::Success,
-                fill(
-                    m::DestinationRoutesWindow_AddedInstance,
-                    &[&inst.name, &inst.uploader],
-                ),
+                fill(m::DestinationRoutesWindow_AddedInstance, &[&inst.name, &inst.uploader]),
             ));
             open.set(false);
         }
@@ -432,24 +391,10 @@ mod tests {
     #[test]
     fn catalog_includes_s3_imgfish_shorteners_and_custom() {
         let items = catalog_items();
-        assert!(
-            items
-                .iter()
-                .any(|i| matches!(&i.kind, CatalogItemKind::Uploader { id } if id == "AmazonS3"))
-        );
-        assert!(
-            items
-                .iter()
-                .any(|i| matches!(&i.kind, CatalogItemKind::Uploader { id } if id == "ImgFish"))
-        );
-        assert!(items.iter().any(
-            |i| matches!(&i.kind, CatalogItemKind::UrlShortener { page_id } if *page_id == "bitly")
-        ));
-        assert!(
-            items
-                .iter()
-                .any(|i| i.kind == CatalogItemKind::CustomUploader)
-        );
+        assert!(items.iter().any(|i| matches!(&i.kind, CatalogItemKind::Uploader { id } if id == "AmazonS3")));
+        assert!(items.iter().any(|i| matches!(&i.kind, CatalogItemKind::Uploader { id } if id == "ImgFish")));
+        assert!(items.iter().any(|i| matches!(&i.kind, CatalogItemKind::UrlShortener { page_id } if *page_id == "bitly")));
+        assert!(items.iter().any(|i| i.kind == CatalogItemKind::CustomUploader));
     }
 
     #[test]
@@ -461,11 +406,7 @@ mod tests {
 
         let shorteners = filter_catalog(&items, CatalogCategory::UrlShortener, "");
         assert!(shorteners.len() >= 5);
-        assert!(
-            shorteners
-                .iter()
-                .all(|i| i.category == CatalogCategory::UrlShortener)
-        );
+        assert!(shorteners.iter().all(|i| i.category == CatalogCategory::UrlShortener));
 
         let none = filter_catalog(&items, CatalogCategory::Image, "amazon s3");
         assert!(none.is_empty());

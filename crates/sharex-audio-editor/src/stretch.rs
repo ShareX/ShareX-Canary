@@ -1,7 +1,7 @@
 //! Plays sound faster or slower and higher or lower.
 
 use anyhow::{Context, Result};
-use sharex_ffmpeg::{FilterGraph, Frame, sys};
+use sharex_ffmpeg::{sys, FilterGraph, Frame};
 use sharex_media::sound::tempo_filters;
 
 /// How far sound is read ahead of where it begins, so that what needs a moment to get going has it behind it.
@@ -23,29 +23,10 @@ pub struct Stretch {
 impl Stretch {
     /// From sample `from` of the source on, `tempo` times as fast and at `pitch` times the frequency.
     pub fn new(rate: u32, tempo: f64, pitch: f64, from: i64) -> Result<Self> {
-        let graph = FilterGraph::audio(
-            rate,
-            &format!("rubberband=tempo={tempo:.6}:pitch={pitch:.6}:pitchq=quality"),
-        )
-        // An FFmpeg that the user installed may be without it.
-        .or_else(|_| {
-            FilterGraph::audio(
-                rate,
-                &format!(
-                    "asetrate={:.0},aresample={rate},{}",
-                    f64::from(rate) * pitch,
-                    tempo_filters(tempo / pitch)
-                ),
-            )
-        })?;
-        Ok(Self {
-            rate,
-            graph,
-            next: from - RUN_UP,
-            fed: 0,
-            ahead: Vec::new(),
-            skip: (RUN_UP as f64 / tempo).round() as usize,
-        })
+        let graph = FilterGraph::audio(rate, &format!("rubberband=tempo={tempo:.6}:pitch={pitch:.6}:pitchq=quality"))
+            // An FFmpeg that the user installed may be without it.
+            .or_else(|_| FilterGraph::audio(rate, &format!("asetrate={:.0},aresample={rate},{}", f64::from(rate) * pitch, tempo_filters(tempo / pitch))))?;
+        Ok(Self { rate, graph, next: from - RUN_UP, fed: 0, ahead: Vec::new(), skip: (RUN_UP as f64 / tempo).round() as usize })
     }
 
     /// From now on the source's samples are counted from its sample `zero`.
@@ -77,13 +58,7 @@ impl Stretch {
 
 /// Plays `source` at `speed` as a tape does, its pitch going with it, from the place `from` of it on. Every sample is
 /// worked out from those around its place, so it can begin anywhere.
-pub fn resample(
-    speed: f64,
-    from: f64,
-    out: &mut [f32],
-    scratch: &mut Vec<f32>,
-    source: impl FnOnce(i64, &mut [f32]),
-) {
+pub fn resample(speed: f64, from: f64, out: &mut [f32], scratch: &mut Vec<f32>, source: impl FnOnce(i64, &mut [f32])) {
     /// Samples to each side that count, at a speed of up to 1.
     const REACH: f64 = 16.0;
     // Faster, what would be too high to hear has to go.
@@ -101,21 +76,11 @@ pub fn resample(
         // sin(pi * cutoff * d) and the window's cosine for each step of d, by turning instead of asking for each.
         let d = low as f64 - at;
         let turn = |angle: f64| (angle.sin(), angle.cos());
-        let ((mut s, mut c), (step_s, step_c)) = (
-            turn(std::f64::consts::PI * cutoff * d),
-            turn(std::f64::consts::PI * cutoff),
-        );
-        let ((mut ws, mut wc), (wstep_s, wstep_c)) = (
-            turn(std::f64::consts::PI * d / reach),
-            turn(std::f64::consts::PI / reach),
-        );
+        let ((mut s, mut c), (step_s, step_c)) = (turn(std::f64::consts::PI * cutoff * d), turn(std::f64::consts::PI * cutoff));
+        let ((mut ws, mut wc), (wstep_s, wstep_c)) = (turn(std::f64::consts::PI * d / reach), turn(std::f64::consts::PI / reach));
         for n in low..=high {
             let d = n as f64 - at;
-            let sinc = if d.abs() < 1e-9 {
-                cutoff
-            } else {
-                s / (std::f64::consts::PI * d)
-            };
+            let sinc = if d.abs() < 1e-9 { cutoff } else { s / (std::f64::consts::PI * d) };
             let weight = sinc * (0.5 + 0.5 * wc);
             let k = (n - first) as usize * 2;
             left += f64::from(scratch[k]) * weight;
@@ -137,8 +102,7 @@ mod tests {
     fn tone(hz: f64) -> impl Fn(i64, &mut [f32]) {
         move |from, out| {
             for (i, s) in out.as_chunks_mut::<2>().0.iter_mut().enumerate() {
-                *s = [((from + i as i64) as f64 / RATE * hz * std::f64::consts::TAU).sin() as f32
-                    * 0.5; 2];
+                *s = [((from + i as i64) as f64 / RATE * hz * std::f64::consts::TAU).sin() as f32 * 0.5; 2];
             }
         }
     }
@@ -146,14 +110,8 @@ mod tests {
     /// The frequency, by how often it goes up through zero, and the loudest sample.
     fn heard(samples: &[f32]) -> (f64, f32) {
         let left: Vec<f32> = samples.iter().step_by(2).copied().collect();
-        let rises = left
-            .windows(2)
-            .filter(|w| w[0] < 0.0 && w[1] >= 0.0)
-            .count();
-        (
-            rises as f64 * RATE / left.len() as f64,
-            left.iter().fold(0.0, |m, s| m.max(s.abs())),
-        )
+        let rises = left.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count();
+        (rises as f64 * RATE / left.len() as f64, left.iter().fold(0.0, |m, s| m.max(s.abs())))
     }
 
     #[test]
@@ -162,32 +120,15 @@ mod tests {
             let mut out = vec![0.0; RATE as usize];
             let mut scratch = Vec::new();
             for (n, part) in out.chunks_mut(2000).enumerate() {
-                resample(
-                    speed,
-                    100.0 + n as f64 * 1000.0 * speed,
-                    part,
-                    &mut scratch,
-                    tone(1000.0),
-                );
+                resample(speed, 100.0 + n as f64 * 1000.0 * speed, part, &mut scratch, tone(1000.0));
             }
             let (hz, peak) = heard(&out);
-            assert!(
-                (hz - 1000.0 * speed).abs() < 5.0 && (0.49..0.51).contains(&peak),
-                "{speed}: {hz} Hz, {peak}"
-            );
+            assert!((hz - 1000.0 * speed).abs() < 5.0 && (0.49..0.51).contains(&peak), "{speed}: {hz} Hz, {peak}");
             // Exactly the tone, also where one part goes over into the next.
             let mut wanted = vec![0.0; out.len()];
             tone(1000.0 * speed)(0, &mut wanted);
             let shift = 100.0 / RATE * 1000.0 * std::f64::consts::TAU;
-            let off = (0..out.len() / 2)
-                .map(|i| {
-                    (f64::from(out[i * 2])
-                        - ((i as f64 / RATE * 1000.0 * speed * std::f64::consts::TAU + shift)
-                            .sin()
-                            * 0.5))
-                        .abs()
-                })
-                .fold(0.0, f64::max);
+            let off = (0..out.len() / 2).map(|i| (f64::from(out[i * 2]) - ((i as f64 / RATE * 1000.0 * speed * std::f64::consts::TAU + shift).sin() * 0.5)).abs()).fold(0.0, f64::max);
             assert!(off < 0.002, "{speed}: {off}");
         }
         // What is too high for the new speed is gone rather than heard as something else.
@@ -211,14 +152,7 @@ mod tests {
                 }
             }
         };
-        for (tempo, pitch) in [
-            (1.0, 1.0),
-            (2.0, 1.0),
-            (0.5, 1.0),
-            (1.0, 1.5),
-            (1.0, 0.75),
-            (1.25, 0.8),
-        ] {
+        for (tempo, pitch) in [(1.0, 1.0), (2.0, 1.0), (0.5, 1.0), (1.0, 1.5), (1.0, 0.75), (1.25, 0.8)] {
             let mut stretch = Stretch::new(48_000, tempo, pitch, 0).unwrap();
             let mut out = vec![0.0; 96_000 * 2];
             for part in out.chunks_mut(960) {
@@ -226,25 +160,15 @@ mod tests {
             }
             let peaks: Vec<usize> = (0..96_000).filter(|&i| out[i * 2].abs() > 0.68).collect();
             // The first click after half a second of the source.
-            let first = peaks
-                .iter()
-                .find(|&&p| p as f64 > 12_000.0 / tempo)
-                .copied()
-                .unwrap_or(0) as f64;
+            let first = peaks.iter().find(|&&p| p as f64 > 12_000.0 / tempo).copied().unwrap_or(0) as f64;
             let wanted = 24_000.0 / tempo;
             println!("{tempo} {pitch}: a click at {first}, wanted at {wanted}");
-            assert!(
-                (first - wanted).abs() < 1500.0,
-                "{tempo} {pitch}: {first} and not {wanted}"
-            );
+            assert!((first - wanted).abs() < 1500.0, "{tempo} {pitch}: {first} and not {wanted}");
             let mut stretch = Stretch::new(48_000, tempo, pitch, 0).unwrap();
             let mut out = vec![0.0; 48_000 * 2];
             stretch.read(&mut out, tone(500.0)).unwrap();
             let (hz, peak) = heard(&out[20_000..80_000]);
-            assert!(
-                (hz - 500.0 * pitch).abs() < 6.0 && (0.4..0.6).contains(&peak),
-                "{tempo} {pitch}: {hz} Hz, {peak}"
-            );
+            assert!((hz - 500.0 * pitch).abs() < 6.0 && (0.4..0.6).contains(&peak), "{tempo} {pitch}: {hz} Hz, {peak}");
         }
     }
 }

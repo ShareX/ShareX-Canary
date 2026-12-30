@@ -1,5 +1,5 @@
 use crate::error::check;
-use crate::{Error, NO_PTS, Result, sys};
+use crate::{sys, Error, Result, NO_PTS};
 use std::ptr::NonNull;
 
 /// A decoded picture or block of sound (`AVFrame`). Its data is reference counted by FFmpeg.
@@ -12,9 +12,7 @@ unsafe impl Sync for Frame {}
 impl Frame {
     pub fn new() -> Result<Self> {
         // SAFETY: allocates, or gives null.
-        NonNull::new(unsafe { sys::av_frame_alloc() })
-            .map(Self)
-            .ok_or_else(|| Error::new("out of memory"))
+        NonNull::new(unsafe { sys::av_frame_alloc() }).map(Self).ok_or_else(|| Error::new("out of memory"))
     }
 
     /// A picture with its own buffer, for a caller that writes it.
@@ -37,12 +35,7 @@ impl Frame {
     }
 
     /// A block of `samples` samples of `channels` channels with its own buffer.
-    pub fn sound(
-        format: sys::AVSampleFormat,
-        rate: u32,
-        channels: u8,
-        samples: usize,
-    ) -> Result<Self> {
+    pub fn sound(format: sys::AVSampleFormat, rate: u32, channels: u8, samples: usize) -> Result<Self> {
         let frame = Self::new()?;
         // SAFETY: as in `video`.
         unsafe {
@@ -105,11 +98,7 @@ impl Frame {
     /// The best known timestamp in the stream's time base ([`NO_PTS`] when there is none).
     pub fn timestamp(&self) -> i64 {
         let f = self.raw();
-        if f.best_effort_timestamp == NO_PTS {
-            f.pts
-        } else {
-            f.best_effort_timestamp
-        }
+        if f.best_effort_timestamp == NO_PTS { f.pts } else { f.best_effort_timestamp }
     }
 
     pub fn set_pts(&mut self, pts: i64) {
@@ -149,8 +138,7 @@ impl Frame {
     /// Interleaved 32-bit float stereo samples (`AV_SAMPLE_FMT_FLT`), `None` for any other sound.
     pub fn stereo(&self) -> Option<&[f32]> {
         let f = self.raw();
-        if f.format != sys::AV_SAMPLE_FMT_FLT || f.ch_layout.nb_channels != 2 || f.data[0].is_null()
-        {
+        if f.format != sys::AV_SAMPLE_FMT_FLT || f.ch_layout.nb_channels != 2 || f.data[0].is_null() {
             return None;
         }
         // SAFETY: packed float stereo holds two floats a sample, aligned by FFmpeg's allocator.
@@ -172,16 +160,9 @@ impl Frame {
     /// 32-bit or float, interleaved or in planes. Whole numbers stop at the loudest there is.
     pub fn fill(&mut self, interleaved: &[f32]) {
         let f = self.raw();
-        let (format, count, channels) = (
-            f.format,
-            self.samples(),
-            f.ch_layout.nb_channels.max(1) as usize,
-        );
+        let (format, count, channels) = (f.format, self.samples(), f.ch_layout.nb_channels.max(1) as usize);
         assert_eq!(interleaved.len(), count * channels);
-        let planar = matches!(
-            format,
-            sys::AV_SAMPLE_FMT_FLTP | sys::AV_SAMPLE_FMT_S16P | sys::AV_SAMPLE_FMT_S32P
-        );
+        let planar = matches!(format, sys::AV_SAMPLE_FMT_FLTP | sys::AV_SAMPLE_FMT_S16P | sys::AV_SAMPLE_FMT_S32P);
         let planes = if planar { channels } else { 1 };
         for (plane, &data) in f.data.iter().enumerate().take(planes) {
             let samples = interleaved.iter().skip(plane).step_by(planes).copied();
@@ -189,29 +170,10 @@ impl Frame {
             // SAFETY: the frame's buffer is its own and holds `length` samples of its format in each of its planes.
             unsafe {
                 match format {
-                    sys::AV_SAMPLE_FMT_FLT | sys::AV_SAMPLE_FMT_FLTP => {
-                        std::slice::from_raw_parts_mut(data.cast::<f32>(), length)
-                            .iter_mut()
-                            .zip(samples)
-                            .for_each(|(to, s)| *to = s)
-                    }
-                    sys::AV_SAMPLE_FMT_S16 | sys::AV_SAMPLE_FMT_S16P => {
-                        std::slice::from_raw_parts_mut(data.cast::<i16>(), length)
-                            .iter_mut()
-                            .zip(samples)
-                            .for_each(|(to, s)| *to = (s * 32_768.0).round() as i16)
-                    }
+                    sys::AV_SAMPLE_FMT_FLT | sys::AV_SAMPLE_FMT_FLTP => std::slice::from_raw_parts_mut(data.cast::<f32>(), length).iter_mut().zip(samples).for_each(|(to, s)| *to = s),
+                    sys::AV_SAMPLE_FMT_S16 | sys::AV_SAMPLE_FMT_S16P => std::slice::from_raw_parts_mut(data.cast::<i16>(), length).iter_mut().zip(samples).for_each(|(to, s)| *to = (s * 32_768.0).round() as i16),
                     // Of 24 bits, which is what a float has.
-                    sys::AV_SAMPLE_FMT_S32 | sys::AV_SAMPLE_FMT_S32P => {
-                        std::slice::from_raw_parts_mut(data.cast::<i32>(), length)
-                            .iter_mut()
-                            .zip(samples)
-                            .for_each(|(to, s)| {
-                                *to = ((f64::from(s) * 8_388_608.0).round() as i32)
-                                    .clamp(-8_388_608, 8_388_607)
-                                    << 8
-                            })
-                    }
+                    sys::AV_SAMPLE_FMT_S32 | sys::AV_SAMPLE_FMT_S32P => std::slice::from_raw_parts_mut(data.cast::<i32>(), length).iter_mut().zip(samples).for_each(|(to, s)| *to = ((f64::from(s) * 8_388_608.0).round() as i32).clamp(-8_388_608, 8_388_607) << 8),
                     _ => panic!("sound in format {format} can't be filled"),
                 }
             }
@@ -221,17 +183,10 @@ impl Frame {
     /// Fills planar float stereo (`AV_SAMPLE_FMT_FLTP`, each channel in a plane of its own) from interleaved samples.
     pub fn fill_planar(&mut self, interleaved: &[f32]) {
         let f = self.raw();
-        assert!(
-            f.format == sys::AV_SAMPLE_FMT_FLTP
-                && f.ch_layout.nb_channels == 2
-                && interleaved.len() == self.samples() * 2
-        );
+        assert!(f.format == sys::AV_SAMPLE_FMT_FLTP && f.ch_layout.nb_channels == 2 && interleaved.len() == self.samples() * 2);
         // SAFETY: each plane has `samples` floats, and the frame's buffer is its own (`Frame::audio`).
         let (left, right) = unsafe {
-            (
-                std::slice::from_raw_parts_mut(f.data[0].cast::<f32>(), self.samples()),
-                std::slice::from_raw_parts_mut(f.data[1].cast::<f32>(), self.samples()),
-            )
+            (std::slice::from_raw_parts_mut(f.data[0].cast::<f32>(), self.samples()), std::slice::from_raw_parts_mut(f.data[1].cast::<f32>(), self.samples()))
         };
         for (i, pair) in interleaved.as_chunks::<2>().0.iter().enumerate() {
             left[i] = pair[0];
@@ -257,9 +212,7 @@ unsafe impl Send for Packet {}
 impl Packet {
     pub fn new() -> Result<Self> {
         // SAFETY: allocates, or gives null.
-        NonNull::new(unsafe { sys::av_packet_alloc() })
-            .map(Self)
-            .ok_or_else(|| Error::new("out of memory"))
+        NonNull::new(unsafe { sys::av_packet_alloc() }).map(Self).ok_or_else(|| Error::new("out of memory"))
     }
 
     pub(crate) fn as_ptr(&self) -> *mut sys::AVPacket {

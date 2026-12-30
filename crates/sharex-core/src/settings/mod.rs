@@ -40,13 +40,8 @@ pub fn load<T: DeserializeOwned + Default>(path: &Path, backup_folder: Option<&P
 }
 
 /// [`load`], also saying whether the file itself could be read.
-pub fn load_reported<T: DeserializeOwned + Default>(
-    path: &Path,
-    backup_folder: Option<&Path>,
-) -> (T, LoadReport) {
-    load_candidates(path, backup_folder, &mut |value| {
-        Ok(serde_json::from_value(value)?)
-    })
+pub fn load_reported<T: DeserializeOwned + Default>(path: &Path, backup_folder: Option<&Path>) -> (T, LoadReport) {
+    load_candidates(path, backup_folder, &mut |value| Ok(serde_json::from_value(value)?))
 }
 
 /// [`load_reported`], building the settings from each candidate's JSON value with `parse`, which may change the value
@@ -101,12 +96,7 @@ pub enum NullStep {
 
 /// The paths of every text value in `value` that is one of `names`, at any depth: object members and array items.
 fn text_values(value: &serde_json::Value, names: &[String]) -> Vec<Vec<NullStep>> {
-    fn walk(
-        value: &serde_json::Value,
-        names: &[String],
-        path: &mut Vec<NullStep>,
-        out: &mut Vec<Vec<NullStep>>,
-    ) {
+    fn walk(value: &serde_json::Value, names: &[String], path: &mut Vec<NullStep>, out: &mut Vec<Vec<NullStep>>) {
         match value {
             serde_json::Value::String(s) if names.contains(s) => out.push(path.clone()),
             serde_json::Value::Object(map) => {
@@ -135,13 +125,8 @@ fn text_values(value: &serde_json::Value, names: &[String]) -> Vec<Vec<NullStep>
 /// is removed too, and the items after it move up; the paths are applied last first, so each still points at its
 /// item.
 fn without_members(value: &serde_json::Value, paths: &[&Vec<NullStep>]) -> serde_json::Value {
-    fn parent<'a>(
-        node: &'a mut serde_json::Value,
-        steps: &[NullStep],
-    ) -> Option<&'a mut serde_json::Value> {
-        let Some((step, rest)) = steps.split_first() else {
-            return Some(node);
-        };
+    fn parent<'a>(node: &'a mut serde_json::Value, steps: &[NullStep]) -> Option<&'a mut serde_json::Value> {
+        let Some((step, rest)) = steps.split_first() else { return Some(node) };
         let child = match (step, node) {
             (NullStep::Key(k), serde_json::Value::Object(m)) => m.get_mut(k)?,
             (NullStep::Index(i), serde_json::Value::Array(a)) => a.get_mut(*i)?,
@@ -153,11 +138,7 @@ fn without_members(value: &serde_json::Value, paths: &[&Vec<NullStep>]) -> serde
     let mut paths = paths.to_vec();
     paths.sort_unstable_by(|a, b| b.cmp(a));
     for path in paths {
-        match (
-            path.split_last(),
-            path.split_last()
-                .and_then(|(_, parents)| parent(&mut out, parents)),
-        ) {
+        match (path.split_last(), path.split_last().and_then(|(_, parents)| parent(&mut out, parents))) {
             (Some((NullStep::Key(last), _)), Some(serde_json::Value::Object(m))) => {
                 m.remove(last);
             }
@@ -175,9 +156,7 @@ fn without_members(value: &serde_json::Value, paths: &[&Vec<NullStep>]) -> serde
 /// object is left without it. The settings structs fill everything else with their defaults.
 fn skeleton(path: &[NullStep], with_null: bool) -> serde_json::Value {
     use serde_json::Value;
-    let Some((NullStep::Key(last), parents)) = path.split_last() else {
-        return Value::Null;
-    };
+    let Some((NullStep::Key(last), parents)) = path.split_last() else { return Value::Null };
     let mut node = serde_json::Map::new();
     if with_null {
         node.insert(last.clone(), Value::Null);
@@ -204,18 +183,10 @@ fn refused_nulls<'a, T>(
     let all: Vec<&Vec<NullStep>> = fixed.iter().chain(&candidates).copied().collect();
     parse(without_members(value, &all)).ok()?;
     let mut refused = fixed;
-    let mut pending = if candidates.is_empty() {
-        Vec::new()
-    } else {
-        vec![candidates]
-    };
+    let mut pending = if candidates.is_empty() { Vec::new() } else { vec![candidates] };
     // Invariant: removing `refused` and every pending group parses.
     while let Some(group) = pending.pop() {
-        let others: Vec<&Vec<NullStep>> = refused
-            .iter()
-            .copied()
-            .chain(pending.iter().flatten().copied())
-            .collect();
+        let others: Vec<&Vec<NullStep>> = refused.iter().copied().chain(pending.iter().flatten().copied()).collect();
         if parse(without_members(value, &others)).is_ok() {
             continue;
         }
@@ -262,9 +233,7 @@ pub fn parse_value<T>(
     // order), so the names are also noted while the `null`s are repaired.
     let (result, unknown, nulls) = match first {
         Err(strict) => {
-            let (result, more) = crate::serde_enum::recording(|| {
-                without_refused_nulls_after(value.clone(), strict, parse)
-            });
+            let (result, more) = crate::serde_enum::recording(|| without_refused_nulls_after(value.clone(), strict, parse));
             let mut unknown = unknown;
             for name in more {
                 if !unknown.contains(&name) {
@@ -294,23 +263,12 @@ fn without_unknown_names<T>(
     parse: &mut dyn FnMut(serde_json::Value) -> anyhow::Result<T>,
 ) -> Option<serde_json::Value> {
     let candidates = text_values(value, unknown);
-    let mut read = |v: serde_json::Value| {
-        if nulls {
-            without_refused_nulls(v, parse)
-        } else {
-            parse(v)
-        }
-    };
-    let found = crate::serde_enum::strict(|| {
-        refused_nulls(value, Vec::new(), candidates.iter().collect(), &mut read)
-    })?;
+    let mut read = |v: serde_json::Value| if nulls { without_refused_nulls(v, parse) } else { parse(v) };
+    let found = crate::serde_enum::strict(|| refused_nulls(value, Vec::new(), candidates.iter().collect(), &mut read))?;
     if found.is_empty() {
         return None;
     }
-    log::warn!(
-        "settings read with {} unknown enum value(s) as their member's default: {unknown:?}",
-        found.len()
-    );
+    log::warn!("settings read with {} unknown enum value(s) as their member's default: {unknown:?}", found.len());
     Some(without_members(value, &found))
 }
 
@@ -345,15 +303,10 @@ fn without_refused_nulls_after<T>(
     }
     let found = refused_nulls(&value, refused, unknown, parse)
         .or_else(|| refused_nulls(&value, Vec::new(), nulls.iter().collect(), parse));
-    let Some(found) = found else {
-        return Err(strict);
-    };
+    let Some(found) = found else { return Err(strict) };
     let result = parse(without_members(&value, &found));
     if result.is_ok() {
-        log::warn!(
-            "settings read without {} null value(s) the settings refuse: {strict:#}",
-            found.len()
-        );
+        log::warn!("settings read without {} null value(s) the settings refuse: {strict:#}", found.len());
     }
     result.map_err(|_| strict)
 }
@@ -378,19 +331,12 @@ pub fn preserve_unreadable(path: &Path, folder: &Path) -> anyhow::Result<PathBuf
             }
         }
     }
-    crate::sys::create_dir_all_owner_only(folder)
-        .with_context(|| format!("creating {}", folder.display()))?;
-    let mut target = folder.join(format!(
-        "{prefix}{}",
-        chrono::Local::now().format("%Y-%m-%d-%H%M%S")
-    ));
+    crate::sys::create_dir_all_owner_only(folder).with_context(|| format!("creating {}", folder.display()))?;
+    let mut target = folder.join(format!("{prefix}{}", chrono::Local::now().format("%Y-%m-%d-%H%M%S")));
     let mut n = 1;
     while target.exists() {
         n += 1;
-        target = folder.join(format!(
-            "{prefix}{}-{n}",
-            chrono::Local::now().format("%Y-%m-%d-%H%M%S")
-        ));
+        target = folder.join(format!("{prefix}{}-{n}", chrono::Local::now().format("%Y-%m-%d-%H%M%S")));
     }
     copy_owner_only(path, &target).with_context(|| format!("writing {}", target.display()))?;
     Ok(target)
@@ -402,8 +348,7 @@ pub fn preserve_unreadable(path: &Path, folder: &Path) -> anyhow::Result<PathBuf
 fn load_log_level(path: &Path, source: Option<&Path>) -> log::Level {
     use std::collections::HashMap;
     use std::sync::{LazyLock, Mutex};
-    static LAST: LazyLock<Mutex<HashMap<PathBuf, Option<PathBuf>>>> =
-        LazyLock::new(Default::default);
+    static LAST: LazyLock<Mutex<HashMap<PathBuf, Option<PathBuf>>>> = LazyLock::new(Default::default);
     let source = source.map(Path::to_path_buf);
     let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
     if last.get(path) == Some(&source) {
@@ -422,20 +367,14 @@ fn load_candidates<T: Default>(
     let mut candidates = vec![path.to_path_buf(), with_suffix(path, ".temp")];
     if let (Some(folder), Some(name)) = (backup_folder, path.file_name()) {
         candidates.push(folder.join(name));
-        if let (Some(stem), Some(ext)) = (
-            path.file_stem().map(|s| s.to_string_lossy().into_owned()),
-            path.extension().map(|e| e.to_string_lossy().into_owned()),
-        ) {
+        if let (Some(stem), Some(ext)) = (path.file_stem().map(|s| s.to_string_lossy().into_owned()), path.extension().map(|e| e.to_string_lossy().into_owned())) {
             if let Ok(entries) = std::fs::read_dir(folder) {
                 // `GetFiles(backupFolder, name + "-*")`, kept to the weekly backups' own names: the prefix alone also
                 // took another file's backups (`UploadersConfig-mypc.json`, which sorts after every date) and a
                 // `.temp` cut short.
                 let mut weekly: Vec<PathBuf> = entries
                     .filter_map(|e| e.ok().map(|e| e.path()))
-                    .filter(|p| {
-                        p.file_name()
-                            .is_some_and(|n| is_weekly_backup(&n.to_string_lossy(), &stem, &ext))
-                    })
+                    .filter(|p| p.file_name().is_some_and(|n| is_weekly_backup(&n.to_string_lossy(), &stem, &ext)))
                     .collect();
                 weekly.sort();
                 candidates.extend(weekly.pop());
@@ -445,42 +384,26 @@ fn load_candidates<T: Default>(
     for (i, candidate) in candidates.into_iter().enumerate() {
         match read(&candidate, parse) {
             Ok(Some(v)) => {
-                log::log!(
-                    load_log_level(path, Some(&candidate)),
-                    "settings loaded: {}",
-                    candidate.display()
-                );
+                log::log!(load_log_level(path, Some(&candidate)), "settings loaded: {}", candidate.display());
                 return (v, report);
             }
             Ok(None) => {}
             Err(e) => {
                 log::warn!("settings load failed: {}: {e:#}", candidate.display());
                 // An empty file (a save cut short) holds nothing to lose.
-                if i == 0
-                    && std::fs::read_to_string(&candidate)
-                        .map_or(true, |t| !strip_bom(&t).trim().is_empty())
-                {
+                if i == 0 && std::fs::read_to_string(&candidate).map_or(true, |t| !strip_bom(&t).trim().is_empty()) {
                     report.unreadable = Some(format!("{e:#}"));
                 }
             }
         }
     }
-    log::log!(
-        load_log_level(path, None),
-        "settings not found, using defaults: {}",
-        path.display()
-    );
+    log::log!(load_log_level(path, None), "settings not found, using defaults: {}", path.display());
     (T::default(), report)
 }
 
 /// Whether `name` is a weekly backup of `stem`.`ext` ([`backup_weekly`]): `{stem}-YYYY-MM-Www.{ext}`.
 fn is_weekly_backup(name: &str, stem: &str, ext: &str) -> bool {
-    let Some(date) = name
-        .strip_prefix(stem)
-        .and_then(|n| n.strip_prefix('-'))
-        .and_then(|n| n.strip_suffix(ext))
-        .and_then(|n| n.strip_suffix('.'))
-    else {
+    let Some(date) = name.strip_prefix(stem).and_then(|n| n.strip_prefix('-')).and_then(|n| n.strip_suffix(ext)).and_then(|n| n.strip_suffix('.')) else {
         return false;
     };
     let b = date.as_bytes();
@@ -493,10 +416,7 @@ fn is_weekly_backup(name: &str, stem: &str, ext: &str) -> bool {
         })
 }
 
-fn read<T>(
-    path: &Path,
-    parse: &mut dyn FnMut(serde_json::Value) -> anyhow::Result<T>,
-) -> anyhow::Result<Option<T>> {
+fn read<T>(path: &Path, parse: &mut dyn FnMut(serde_json::Value) -> anyhow::Result<T>) -> anyhow::Result<Option<T>> {
     if !path.exists() {
         return Ok(None);
     }
@@ -582,15 +502,8 @@ fn save_with<T: Serialize>(
 /// settings are saved by now. Once per file and run: the backups made after it are owner-only from the start, and a
 /// save (three files after every task, with Save settings after task completed) need not list the folder again.
 fn tighten_backups(path: &Path, folder: &Path) {
-    static TIGHTENED: std::sync::OnceLock<
-        std::sync::Mutex<std::collections::HashSet<(PathBuf, PathBuf)>>,
-    > = std::sync::OnceLock::new();
-    if !TIGHTENED
-        .get_or_init(Default::default)
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert((path.to_path_buf(), folder.to_path_buf()))
-    {
+    static TIGHTENED: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<(PathBuf, PathBuf)>>> = std::sync::OnceLock::new();
+    if !TIGHTENED.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner()).insert((path.to_path_buf(), folder.to_path_buf())) {
         return;
     }
     let (Some(stem), Some(ext)) = (path.file_stem(), path.extension()) else {
@@ -679,34 +592,15 @@ mod tests {
         assert_eq!(load_log_level(path, Some(path)), Debug);
         assert_eq!(load_log_level(path, Some(backup)), Info);
         assert_eq!(load_log_level(path, Some(path)), Info);
-        assert_eq!(
-            load_log_level(Path::new("/load-log-level-test/HotkeysConfig.json"), None),
-            Info
-        );
+        assert_eq!(load_log_level(Path::new("/load-log-level-test/HotkeysConfig.json"), None), Info);
     }
 
     #[test]
     fn only_dated_backups_count_as_weekly() {
-        assert!(is_weekly_backup(
-            "UploadersConfig-2026-12-W50.json",
-            "UploadersConfig",
-            "json"
-        ));
-        assert!(!is_weekly_backup(
-            "UploadersConfig-mypc.json",
-            "UploadersConfig",
-            "json"
-        ));
-        assert!(!is_weekly_backup(
-            "UploadersConfig-mypc-2026-12-W50.json",
-            "UploadersConfig",
-            "json"
-        ));
-        assert!(!is_weekly_backup(
-            "UploadersConfig-2026-12-W50.json.temp",
-            "UploadersConfig",
-            "json"
-        ));
+        assert!(is_weekly_backup("UploadersConfig-2026-12-W50.json", "UploadersConfig", "json"));
+        assert!(!is_weekly_backup("UploadersConfig-mypc.json", "UploadersConfig", "json"));
+        assert!(!is_weekly_backup("UploadersConfig-mypc-2026-12-W50.json", "UploadersConfig", "json"));
+        assert!(!is_weekly_backup("UploadersConfig-2026-12-W50.json.temp", "UploadersConfig", "json"));
     }
 
     #[test]
@@ -714,14 +608,11 @@ mod tests {
         use super::application::update_check_disabled;
         assert!(!update_check_disabled(false, || false));
         assert!(update_check_disabled(false, || true));
-        assert!(update_check_disabled(true, || panic!(
-            "the policy is not needed"
-        )));
+        assert!(update_check_disabled(true, || panic!("the policy is not needed")));
         // Off Windows there is no policy, so the JSON key alone decides.
         if !cfg!(windows) {
             assert!(!ApplicationConfig::default().disable_update_check());
-            let on: ApplicationConfig =
-                serde_json::from_str(r#"{"DisableUpdateCheck":true}"#).unwrap();
+            let on: ApplicationConfig = serde_json::from_str(r#"{"DisableUpdateCheck":true}"#).unwrap();
             assert!(on.disable_update_check());
         }
     }
@@ -729,56 +620,29 @@ mod tests {
     #[test]
     fn disable_update_check_is_read_and_kept_from_a_legacy_file() {
         assert!(!ApplicationConfig::default().disable_update_check_key());
-        let on: ApplicationConfig =
-            serde_json::from_str(r#"{"AutoCheckUpdate":true,"DisableUpdateCheck":true}"#).unwrap();
+        let on: ApplicationConfig = serde_json::from_str(r#"{"AutoCheckUpdate":true,"DisableUpdateCheck":true}"#).unwrap();
         assert!(on.disable_update_check_key());
         let written = serde_json::to_value(&on).unwrap();
         assert_eq!(written["DisableUpdateCheck"], serde_json::json!(true));
         let again: ApplicationConfig = serde_json::from_value(written).unwrap();
         assert!(again.disable_update_check_key());
-        let off: ApplicationConfig =
-            serde_json::from_str(r#"{"DisableUpdateCheck":false}"#).unwrap();
+        let off: ApplicationConfig = serde_json::from_str(r#"{"DisableUpdateCheck":false}"#).unwrap();
         assert!(!off.disable_update_check_key());
     }
 
     #[test]
     fn disable_update_check_reads_values_like_convert_to_boolean() {
         let read = |v: &str| {
-            let c: ApplicationConfig =
-                serde_json::from_str(&format!(r#"{{"DisableUpdateCheck":{v}}}"#)).unwrap();
+            let c: ApplicationConfig = serde_json::from_str(&format!(r#"{{"DisableUpdateCheck":{v}}}"#)).unwrap();
             c.disable_update_check_key()
         };
-        for on in [
-            "true",
-            "1",
-            "2",
-            "-1",
-            "1.5",
-            r#""true""#,
-            r#""TRUE""#,
-            r#""True""#,
-        ] {
+        for on in ["true", "1", "2", "-1", "1.5", r#""true""#, r#""TRUE""#, r#""True""#] {
             assert!(read(on), "{on}");
         }
-        for off in [
-            "false",
-            "0",
-            "0.0",
-            "null",
-            r#""false""#,
-            r#""0""#,
-            r#""""#,
-            r#""yes""#,
-            "[]",
-            "{}",
-        ] {
+        for off in ["false", "0", "0.0", "null", r#""false""#, r#""0""#, r#""""#, r#""yes""#, "[]", "{}"] {
             assert!(!read(off), "{off}");
         }
-        assert!(
-            !serde_json::from_str::<ApplicationConfig>("{}")
-                .unwrap()
-                .disable_update_check_key()
-        );
+        assert!(!serde_json::from_str::<ApplicationConfig>("{}").unwrap().disable_update_check_key());
     }
 
     #[test]
@@ -823,18 +687,11 @@ mod tests {
         let k = |s: &str| NullStep::Key(s.into());
         assert_eq!(
             null_members(&v),
-            vec![
-                vec![k("A")],
-                vec![k("B"), k("C")],
-                vec![k("B"), k("D"), NullStep::Index(2), k("E")]
-            ]
+            vec![vec![k("A")], vec![k("B"), k("C")], vec![k("B"), k("D"), NullStep::Index(2), k("E")]]
         );
         let all = null_members(&v);
         let refs: Vec<_> = all.iter().collect();
-        assert_eq!(
-            without_members(&v, &refs),
-            serde_json::json!({"B": {"D": [1, null, {"F": 2}]}, "G": "x"})
-        );
+        assert_eq!(without_members(&v, &refs), serde_json::json!({"B": {"D": [1, null, {"F": 2}]}, "G": "x"}));
     }
 
     /// Only the `null`s a type refuses go: an `Option` member's `null` and an unmodelled member's stay.
@@ -859,22 +716,11 @@ mod tests {
         .unwrap();
         assert_eq!(parsed.text, "");
         assert!(parsed.maybe.is_none());
-        assert_eq!(
-            parsed.other.get("keep"),
-            Some(&serde_json::Value::Null),
-            "an unmodelled null is kept"
-        );
+        assert_eq!(parsed.other.get("keep"), Some(&serde_json::Value::Null), "an unmodelled null is kept");
         assert_eq!(parsed.list.len(), 2, "no item removed");
         assert!(parsed.list[0].maybe.is_none() && parsed.list[1].maybe == Some(vec![1]));
-        assert_eq!(
-            parsed.list[1].other.get("keep2"),
-            Some(&serde_json::Value::Null)
-        );
-        assert_eq!(
-            parses,
-            1 + 2 * 6 + 2,
-            "the strict parse, six nulls each tried alone with and without, the check and the result"
-        );
+        assert_eq!(parsed.list[1].other.get("keep2"), Some(&serde_json::Value::Null));
+        assert_eq!(parses, 1 + 2 * 6 + 2, "the strict parse, six nulls each tried alone with and without, the check and the result");
         // A null array item the type refuses is not removed, so the file is refused, not shifted.
         let items = serde_json::json!({"list": [null, {"text": "a"}]});
         assert!(parse_value(items, &mut |v| Ok(serde_json::from_value::<S>(v)?)).is_err());
@@ -890,25 +736,12 @@ mod tests {
         let (config, report): (ApplicationConfig, _) = load_reported(&path, None);
         assert_eq!(report.unreadable, None);
         assert!(!config.show_tray, "the values beside the nulls are read");
-        assert!(
-            serde_json::from_str::<ApplicationConfig>(&std::fs::read_to_string(&path).unwrap())
-                .is_err(),
-            "the strict read refuses it"
-        );
+        assert!(serde_json::from_str::<ApplicationConfig>(&std::fs::read_to_string(&path).unwrap()).is_err(), "the strict read refuses it");
         // Without a refused null, the strict read keeps every value, a null in an unmodelled member too.
         std::fs::write(&path, r#"{"ShowTray":false,"FutureField":null}"#).unwrap();
         let (config, _): (ApplicationConfig, _) = load_reported(&path, None);
-        assert_eq!(
-            serde_json::to_value(&config).unwrap()["FutureField"],
-            serde_json::Value::Null
-        );
-        assert!(
-            serde_json::to_value(&config)
-                .unwrap()
-                .as_object()
-                .unwrap()
-                .contains_key("FutureField")
-        );
+        assert_eq!(serde_json::to_value(&config).unwrap()["FutureField"], serde_json::Value::Null);
+        assert!(serde_json::to_value(&config).unwrap().as_object().unwrap().contains_key("FutureField"));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -918,23 +751,13 @@ mod tests {
     fn a_null_section_stays_none_beside_a_refused_null() {
         let json = serde_json::json!({"Hotkeys": [{"HotkeyInfo": {"Hotkey": "PrintScreen, Control", "Win": false},
             "TaskSettings": {"Description": null, "Job": "RectangleRegion", "UseDefaultImageSettings": false, "ImageSettings": null}}]});
-        assert!(
-            serde_json::from_value::<HotkeysConfig>(json.clone()).is_err(),
-            "the strict read refuses the Description"
-        );
-        let hotkeys: HotkeysConfig =
-            parse_value(json, &mut |v| Ok(serde_json::from_value(v)?)).unwrap();
+        assert!(serde_json::from_value::<HotkeysConfig>(json.clone()).is_err(), "the strict read refuses the Description");
+        let hotkeys: HotkeysConfig = parse_value(json, &mut |v| Ok(serde_json::from_value(v)?)).unwrap();
         let task = &hotkeys.hotkeys[0].task_settings;
         assert_eq!(task.description, "");
-        assert!(
-            task.image_settings.is_none(),
-            "the section still follows the defaults"
-        );
+        assert!(task.image_settings.is_none(), "the section still follows the defaults");
         let mut defaults = TaskSettings::default();
-        defaults
-            .image_settings
-            .get_or_insert_with(Default::default)
-            .image_jpeg_quality = 42;
+        defaults.image_settings.get_or_insert_with(Default::default).image_jpeg_quality = 42;
         assert_eq!(task.resolved(&defaults).image().image_jpeg_quality, 42);
     }
 
@@ -958,54 +781,33 @@ mod tests {
         }
         impl Default for S {
             fn default() -> Self {
-                S {
-                    shape: Shape::Circle,
-                    other_shape: Shape::Star,
-                    shapes: vec![Shape::Star],
-                    text: String::new(),
-                    inner: None,
-                }
+                S { shape: Shape::Circle, other_shape: Shape::Star, shapes: vec![Shape::Star], text: String::new(), inner: None }
             }
         }
         let json = serde_json::json!({"shape": "Hexagon", "other_shape": "square", "shapes": ["Circle", "Hexagon", "Star"],
             "text": "Hexagon", "inner": {"shape": "Hexagon", "text": null}});
         let plain = serde_json::json!({"shape": "Hexagon"});
-        assert_eq!(
-            serde_json::from_value::<S>(plain).unwrap().shape,
-            Shape::Square,
-            "a plain read takes the first value"
-        );
+        assert_eq!(serde_json::from_value::<S>(plain).unwrap().shape, Shape::Square, "a plain read takes the first value");
         let s: S = parse_value(json, &mut |v| Ok(serde_json::from_value(v)?)).unwrap();
         assert_eq!(s.shape, Shape::Circle);
         assert_eq!(s.other_shape, Shape::Square);
         assert_eq!(s.shapes, [Shape::Circle, Shape::Star]);
         assert_eq!(s.text, "Hexagon");
         let inner = s.inner.unwrap();
-        assert_eq!(
-            (inner.shape, inner.text.as_str()),
-            (Shape::Circle, ""),
-            "beside a refused null too"
-        );
+        assert_eq!((inner.shape, inner.text.as_str()), (Shape::Circle, ""), "beside a refused null too");
         // A refused null read before the unknown name (keys are read in order) stops the first read before the name.
-        let s: S = parse_value(
-            serde_json::json!({"inner": {"text": null}, "shape": "Hexagon"}),
-            &mut |v| Ok(serde_json::from_value(v)?),
-        )
+        let s: S = parse_value(serde_json::json!({"inner": {"text": null}, "shape": "Hexagon"}), &mut |v| {
+            Ok(serde_json::from_value(v)?)
+        })
         .unwrap();
-        assert_eq!(
-            (s.shape, s.other_shape, s.inner.unwrap().text.as_str()),
-            (Shape::Circle, Shape::Star, "")
-        );
+        assert_eq!((s.shape, s.other_shape, s.inner.unwrap().text.as_str()), (Shape::Circle, Shape::Star, ""));
         // Without refused nulls, the search is plain reads: the first read, the check without the name, putting it back,
         // and the result.
         let mut parses = 0;
-        let s: S = parse_value(
-            serde_json::json!({"shape": "Hexagon", "inner": null}),
-            &mut |v| {
-                parses += 1;
-                Ok(serde_json::from_value(v)?)
-            },
-        )
+        let s: S = parse_value(serde_json::json!({"shape": "Hexagon", "inner": null}), &mut |v| {
+            parses += 1;
+            Ok(serde_json::from_value(v)?)
+        })
         .unwrap();
         assert_eq!((s.shape, parses), (Shape::Circle, 4));
         // Different unknown names before and after the refused null.
@@ -1018,37 +820,20 @@ mod tests {
             Ok(serde_json::from_value(v)?)
         })
         .unwrap();
-        assert_eq!(
-            (s.shape, s.inner.unwrap().other_shape),
-            (Shape::Circle, Shape::Star)
-        );
+        assert_eq!((s.shape, s.inner.unwrap().other_shape), (Shape::Circle, Shape::Star));
 
         // A `[Flags]` member with an unknown flag keeps its default too: a hotkey's after capture tasks.
         let json = serde_json::json!({"Hotkeys": [{"TaskSettings": {"Description": "Mine",
             "UseDefaultAfterCaptureJob": false, "AfterCaptureJob": "SaveImageToFile, UploadToTheFuture"}}]});
-        let hotkeys: HotkeysConfig =
-            parse_value(json, &mut |v| Ok(serde_json::from_value(v)?)).unwrap();
+        let hotkeys: HotkeysConfig = parse_value(json, &mut |v| Ok(serde_json::from_value(v)?)).unwrap();
         let task = &hotkeys.hotkeys[0].task_settings;
-        assert_eq!(
-            task.after_capture_job,
-            TaskSettings::default().after_capture_job
-        );
-        assert_eq!(
-            (
-                task.description.as_str(),
-                task.use_default_after_capture_job
-            ),
-            ("Mine", false)
-        );
+        assert_eq!(task.after_capture_job, TaskSettings::default().after_capture_job);
+        assert_eq!((task.description.as_str(), task.use_default_after_capture_job), ("Mine", false));
         // The same beside refused nulls read before it.
         let json = serde_json::json!({"Hotkeys": [{"HotkeyInfo": null, "TaskSettings": {"Description": null,
             "UseDefaultAfterCaptureJob": false, "AfterCaptureJob": "SaveImageToFile, UploadToTheFuture"}}]});
-        let hotkeys: HotkeysConfig =
-            parse_value(json, &mut |v| Ok(serde_json::from_value(v)?)).unwrap();
-        assert_eq!(
-            hotkeys.hotkeys[0].task_settings.after_capture_job,
-            TaskSettings::default().after_capture_job
-        );
+        let hotkeys: HotkeysConfig = parse_value(json, &mut |v| Ok(serde_json::from_value(v)?)).unwrap();
+        assert_eq!(hotkeys.hotkeys[0].task_settings.after_capture_job, TaskSettings::default().after_capture_job);
     }
 
     /// Hundreds of refused `null`s cost two parses of the whole file, not one per `null`.
@@ -1069,12 +854,7 @@ mod tests {
         })
         .unwrap();
         assert_eq!(hotkeys.hotkeys.len(), 500);
-        assert!(
-            hotkeys
-                .hotkeys
-                .iter()
-                .all(|h| h.task_settings.image_settings.is_none())
-        );
+        assert!(hotkeys.hotkeys.iter().all(|h| h.task_settings.image_settings.is_none()));
         assert_eq!(whole, 3, "the strict parse, the check and the result");
         assert_eq!(small, 2 * 1000);
     }
@@ -1094,14 +874,7 @@ mod tests {
         assert!(report.unreadable.is_some());
         let kept = preserve_unreadable(&path, &backup).unwrap();
         assert!(kept.starts_with(&backup));
-        assert!(
-            !kept
-                .file_name()
-                .unwrap()
-                .to_string_lossy()
-                .starts_with("HotkeysConfig-"),
-            "never a weekly backup"
-        );
+        assert!(!kept.file_name().unwrap().to_string_lossy().starts_with("HotkeysConfig-"), "never a weekly backup");
         // Another unreadable content is kept beside the first.
         std::fs::write(&path, r#"{"Hotkeys": 7}"#).unwrap();
         let second = preserve_unreadable(&path, &backup).unwrap();
@@ -1165,27 +938,15 @@ mod tests {
         // If an old backup had 0644, saving again replaces its inode rather than streaming secrets into 0644.
         std::fs::set_permissions(&backup_file, std::fs::Permissions::from_mode(0o644)).unwrap();
         let old_backup_ino = std::fs::metadata(&backup_file).unwrap().ino();
-        save_private(
-            &serde_json::json!({"MegaPassword": "secret2"}),
-            &path,
-            Some(&backup),
-        )
-        .unwrap();
+        save_private(&serde_json::json!({"MegaPassword": "secret2"}), &path, Some(&backup)).unwrap();
         assert_eq!(mode(&backup_file), 0o600);
-        assert_ne!(
-            std::fs::metadata(&backup_file).unwrap().ino(),
-            old_backup_ino
-        );
+        assert_ne!(std::fs::metadata(&backup_file).unwrap().ino(), old_backup_ino);
 
         // The weekly backup.
         let weekly: Vec<_> = std::fs::read_dir(&backup)
             .unwrap()
             .flatten()
-            .filter(|e| {
-                e.file_name()
-                    .to_string_lossy()
-                    .starts_with("UploadersConfig-")
-            })
+            .filter(|e| e.file_name().to_string_lossy().starts_with("UploadersConfig-"))
             .collect();
         assert_eq!(weekly.len(), 1, "the weekly backup is missing");
         assert_eq!(mode(&weekly[0].path()), 0o600);
@@ -1208,11 +969,7 @@ mod backup_permission_tests {
 
     #[test]
     fn an_existing_backup_folder_and_its_old_weekly_backups_are_tightened() {
-        let dir = std::env::temp_dir().join(format!(
-            "sharex-core-tighten-{}-{}",
-            std::process::id(),
-            fastrand::u64(..)
-        ));
+        let dir = std::env::temp_dir().join(format!("sharex-core-tighten-{}-{}", std::process::id(), fastrand::u64(..)));
         let backup = dir.join("Backup");
         std::fs::create_dir_all(&backup).unwrap();
         set_mode(&backup, 0o755);
@@ -1225,20 +982,11 @@ mod backup_permission_tests {
         }
         std::os::unix::fs::symlink(&target, backup.join("UploadersConfig-link.json")).unwrap();
 
-        save_private(
-            &serde_json::json!({}),
-            &dir.join("UploadersConfig.json"),
-            Some(&backup),
-        )
-        .unwrap();
+        save_private(&serde_json::json!({}), &dir.join("UploadersConfig.json"), Some(&backup)).unwrap();
 
         assert_eq!(mode(&backup), 0o700);
         assert_eq!(mode(&old), 0o600);
-        assert_eq!(
-            mode(&other),
-            0o644,
-            "another file's backups are tightened when it is saved"
-        );
+        assert_eq!(mode(&other), 0o644, "another file's backups are tightened when it is saved");
         assert_eq!(mode(&target), 0o644, "links are not followed");
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -1255,8 +1003,10 @@ mod reference_files {
             return;
         };
         let text = std::fs::read_to_string(path).unwrap();
-        let original: serde_json::Value = serde_json::from_str(strip_bom(&text)).unwrap();
-        let config: ApplicationConfig = serde_json::from_str(strip_bom(&text)).unwrap();
+        let original: serde_json::Value =
+            serde_json::from_str(strip_bom(&text)).unwrap();
+        let config: ApplicationConfig =
+            serde_json::from_str(strip_bom(&text)).unwrap();
         let written = serde_json::to_value(&config).unwrap();
         let mut diffs = Vec::new();
         diff("", &original, &written, &mut diffs);

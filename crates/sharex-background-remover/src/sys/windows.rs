@@ -6,19 +6,14 @@ use std::sync::OnceLock;
 
 use ort::ep::DirectML;
 use ort::session::Session;
-use windows::Win32::Graphics::Dxgi::{
-    CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIFactory1,
-};
+use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE};
 
 struct Adapter {
     device_id: i32,
     name: String,
 }
 
-pub(crate) fn gpu_session(
-    environment: &ort::environment::Environment,
-    path: &Path,
-) -> anyhow::Result<(Session, String)> {
+pub(crate) fn gpu_session(environment: &ort::environment::Environment, path: &Path) -> anyhow::Result<(Session, String)> {
     let adapter = preferred_adapter();
     // A builder error holds the builder, which is not `Send`; its message is what matters.
     let message = |e: ort::Error<ort::session::builder::SessionBuilder>| anyhow::anyhow!("{e}");
@@ -27,10 +22,7 @@ pub(crate) fn gpu_session(
         .map_err(message)?
         .with_parallel_execution(false)
         .map_err(message)?
-        .with_execution_providers([DirectML::default()
-            .with_device_id(adapter.device_id)
-            .build()
-            .error_on_failure()])
+        .with_execution_providers([DirectML::default().with_device_id(adapter.device_id).build().error_on_failure()])
         .map_err(message)?
         .commit_from_file(path)?;
     Ok((session, adapter.name.clone()))
@@ -39,12 +31,7 @@ pub(crate) fn gpu_session(
 /// Found once per process, as `Lazy<DirectMLAdapter>`; adapter 0 when DXGI can't say.
 fn preferred_adapter() -> &'static Adapter {
     static ADAPTER: OnceLock<Adapter> = OnceLock::new();
-    ADAPTER.get_or_init(|| {
-        find_adapter().unwrap_or(Adapter {
-            device_id: 0,
-            name: "GPU 0".to_owned(),
-        })
-    })
+    ADAPTER.get_or_init(|| find_adapter().unwrap_or(Adapter { device_id: 0, name: "GPU 0".to_owned() }))
 }
 
 fn find_adapter() -> Option<Adapter> {
@@ -59,19 +46,9 @@ fn find_adapter() -> Option<Adapter> {
             {
                 let memory = desc.DedicatedVideoMemory;
                 if best.as_ref().is_none_or(|(_, m)| memory > *m) {
-                    let len = desc
-                        .Description
-                        .iter()
-                        .position(|&c| c == 0)
-                        .unwrap_or(desc.Description.len());
+                    let len = desc.Description.iter().position(|&c| c == 0).unwrap_or(desc.Description.len());
                     let name = String::from_utf16_lossy(&desc.Description[..len]);
-                    best = Some((
-                        Adapter {
-                            device_id: index as i32,
-                            name,
-                        },
-                        memory,
-                    ));
+                    best = Some((Adapter { device_id: index as i32, name }, memory));
                 }
             }
             index += 1;

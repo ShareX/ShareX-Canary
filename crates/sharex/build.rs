@@ -13,14 +13,7 @@ fn main() {
         println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
         // FFmpeg's DLLs are linked but loaded on the first call into them, after `sharex_ffmpeg::init` has loaded them by
         // path from the executable's folder: ShareX starts without reading their 190 MB, and also when they are missing.
-        for library in [
-            "avutil-61",
-            "swresample-7",
-            "swscale-10",
-            "avcodec-63",
-            "avformat-63",
-            "avfilter-12",
-        ] {
+        for library in ["avutil-61", "swresample-7", "swscale-10", "avcodec-63", "avformat-63", "avfilter-12"] {
             println!("cargo:rustc-link-arg-bins=/DELAYLOAD:{library}.dll");
         }
         println!("cargo:rustc-link-arg-bins=delayimp.lib");
@@ -58,14 +51,9 @@ fn copy_file_icon() {
     }
     for profile_dir in profile_dirs() {
         // Copied again when the copy is deleted.
-        println!(
-            "cargo:rerun-if-changed={}",
-            profile_dir.join("ShareX_File_Icon.ico").display()
-        );
+        println!("cargo:rerun-if-changed={}", profile_dir.join("ShareX_File_Icon.ico").display());
         if let Err(e) = std::fs::copy(icon, profile_dir.join("ShareX_File_Icon.ico")) {
-            println!(
-                "cargo:warning=ShareX_File_Icon.ico could not be copied next to the executable: {e}"
-            );
+            println!("cargo:warning=ShareX_File_Icon.ico could not be copied next to the executable: {e}");
         }
     }
 }

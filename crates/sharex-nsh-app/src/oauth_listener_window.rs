@@ -33,11 +33,7 @@ impl OAuthListenerState {
         }
     }
 
-    pub(crate) fn begin(
-        &self,
-        cancel: Arc<AtomicBool>,
-        on_cancel: impl Fn() + Send + Sync + 'static,
-    ) {
+    pub(crate) fn begin(&self, cancel: Arc<AtomicBool>, on_cancel: impl Fn() + Send + Sync + 'static) {
         self.inner.set((cancel, Some(Arc::new(on_cancel))));
         self.open.set(true);
     }

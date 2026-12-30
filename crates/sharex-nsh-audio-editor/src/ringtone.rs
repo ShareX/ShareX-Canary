@@ -63,16 +63,7 @@ pub(crate) struct Search {
 
 impl Default for Search {
     fn default() -> Self {
-        Self {
-            limit: LIMITS[0],
-            run: 0,
-            running: None,
-            found: Vec::new(),
-            chosen: 0,
-            note: None,
-            before: Selection::None,
-            known: Vec::new(),
-        }
+        Self { limit: LIMITS[0], run: 0, running: None, found: Vec::new(), chosen: 0, note: None, before: Selection::None, known: Vec::new() }
     }
 }
 
@@ -82,18 +73,12 @@ impl Search {
     }
 
     fn progress(&self) -> f64 {
-        self.running
-            .as_ref()
-            .map_or(0.0, |r| f64::from_bits(r.progress.load(Ordering::Relaxed)))
+        self.running.as_ref().map_or(0.0, |r| f64::from_bits(r.progress.load(Ordering::Relaxed)))
     }
 
     /// Stops the search and forgets what was found; the limit stays.
     fn reset(&mut self) {
-        *self = Self {
-            limit: self.limit,
-            run: self.run + 1,
-            ..Self::default()
-        };
+        *self = Self { limit: self.limit, run: self.run + 1, ..Self::default() };
     }
 }
 
@@ -105,10 +90,7 @@ fn bare(project: &Project) -> Project {
 
 impl AudioEditor {
     pub fn can_find_ringtone(&self) -> bool {
-        !self.project().is_empty()
-            && !self.is_importing()
-            && self.recording.is_none()
-            && !self.ringtone.is_running()
+        !self.project().is_empty() && !self.is_importing() && self.recording.is_none() && !self.ringtone.is_running()
     }
 
     /// Looks for the best part on a thread of its own.
@@ -119,35 +101,16 @@ impl AudioEditor {
         self.ringtone.reset();
         let searched = bare(self.project());
         self.ringtone.known = vec![searched.clone()];
-        let (cancel, progress) = (
-            Arc::new(AtomicBool::new(false)),
-            Arc::new(AtomicU64::new(0)),
-        );
-        self.ringtone.running = Some(Running {
-            cancel: cancel.clone(),
-            progress: progress.clone(),
-        });
+        let (cancel, progress) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicU64::new(0)));
+        self.ringtone.running = Some(Running { cancel: cancel.clone(), progress: progress.clone() });
         self.rebuild = true;
-        let (project, library, measures, send) = (
-            Arc::new(searched),
-            self.library.clone(),
-            self.player.measures().clone(),
-            self.send.clone(),
-        );
+        let (project, library, measures, send) = (Arc::new(searched), self.library.clone(), self.player.measures().clone(), self.send.clone());
         let (run, most) = (self.ringtone.run, longest(self.ringtone.limit));
         thread("audio-editor-ringtone", move || {
-            let find = || {
-                ringtone::find(&project, &library, &measures, most, &cancel, |done| {
-                    progress.store(done.to_bits(), Ordering::Relaxed)
-                })
-            };
+            let find = || ringtone::find(&project, &library, &measures, most, &cancel, |done| progress.store(done.to_bits(), Ordering::Relaxed));
             // The panel must not stay busy for good when something goes badly wrong.
-            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(find))
-                .unwrap_or_else(|_| Err(anyhow::anyhow!("the search stopped unexpectedly")));
-            let _ = send.try_send(Event::Found {
-                run,
-                found: found.map_err(|e| format!("{e:#}")),
-            });
+            let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(find)).unwrap_or_else(|_| Err(anyhow::anyhow!("the search stopped unexpectedly")));
+            let _ = send.try_send(Event::Found { run, found: found.map_err(|e| format!("{e:#}")) });
         });
     }
 
@@ -181,9 +144,7 @@ impl AudioEditor {
 
     /// Selects a part that was found, with the fades it needs, as one step to undo.
     pub fn use_ringtone(&mut self, n: usize) {
-        let Some(part) = self.ringtone.found.get(n).cloned() else {
-            return;
-        };
+        let Some(part) = self.ringtone.found.get(n).cloned() else { return };
         self.ringtone.chosen = n;
         self.history.edit(|p| p.use_ringtone(&part));
         let now = bare(self.project());
@@ -206,19 +167,10 @@ impl AudioEditor {
             before.retain(self.project());
             return self.select(before);
         };
-        if let Some(n) = self
-            .ringtone
-            .found
-            .iter()
-            .position(|p| (p.from, p.to) == (from, to))
-        {
+        if let Some(n) = self.ringtone.found.iter().position(|p| (p.from, p.to) == (from, to)) {
             self.ringtone.chosen = n;
         }
-        self.select(Selection::Range {
-            from,
-            to,
-            tracks: self.all_tracks(),
-        });
+        self.select(Selection::Range { from, to, tracks: self.all_tracks() });
         self.seek(from);
     }
 
@@ -253,20 +205,14 @@ impl AudioEditor {
         if let Selection::Range { from, to, tracks } = self.selection.clone()
             && to - from > most
         {
-            self.select(Selection::Range {
-                from,
-                to: from + most,
-                tracks,
-            });
+            self.select(Selection::Range { from, to: from + most, tracks });
             self.rebuild = true;
         }
     }
 
     /// Plays the range over and over, from its start.
     pub fn play_ringtone(&mut self) {
-        let Some((from, _)) = self.selection.range() else {
-            return;
-        };
+        let Some((from, _)) = self.selection.range() else { return };
         self.player.set_looping(true);
         self.sync_range();
         self.seek(from);
@@ -288,34 +234,12 @@ fn hint(text: impl Into<SharedString>) -> View {
 /// The panel. It is there for every project, because a ringtone can be made from any of them.
 pub(crate) fn ringtone_section(h: Handle) -> View {
     let palette = h.t.palette();
-    let (running, found, chosen, note, limit, has_range) = h.edit(|e| {
-        (
-            e.ringtone.is_running(),
-            e.ringtone.found.clone(),
-            e.ringtone.chosen,
-            e.ringtone.note.clone(),
-            e.ringtone.limit,
-            e.selection.range().is_some(),
-        )
-    });
-    let limits = LIMITS
-        .iter()
-        .map(|s| tr(v::SecondsShort).replace("{0}", &s.to_string()))
-        .collect();
+    let (running, found, chosen, note, limit, has_range) =
+        h.edit(|e| (e.ringtone.is_running(), e.ringtone.found.clone(), e.ringtone.chosen, e.ringtone.note.clone(), e.ringtone.limit, e.selection.range().is_some()));
+    let limits = LIMITS.iter().map(|s| tr(v::SecondsShort).replace("{0}", &s.to_string())).collect();
     let mut body = vec![row(
         tr(a::RingtoneLongest),
-        choice(
-            h,
-            tr(a::RingtoneLongest),
-            limits,
-            |e| {
-                LIMITS
-                    .iter()
-                    .position(|&l| l == e.ringtone.limit)
-                    .unwrap_or(0)
-            },
-            |e, n| e.set_ringtone_limit(LIMITS[n]),
-        ),
+        choice(h, tr(a::RingtoneLongest), limits, |e| LIMITS.iter().position(|&l| l == e.ringtone.limit).unwrap_or(0), |e, n| e.set_ringtone_limit(LIMITS[n])),
     )];
     if running {
         let done = h.memo(|e| (e.ringtone.progress() * 100.0).round() as i32);
@@ -324,62 +248,25 @@ pub(crate) fn ringtone_section(h: Handle) -> View {
                 .flex_row()
                 .items_center()
                 .justify_between()
-                .child(label(
-                    move || {
-                        SharedString::from(
-                            tr(a::RingtoneFinding).replace("{0}", &done.get().to_string()),
-                        )
-                    },
-                    c::TEXT,
-                ))
-                .child(text_button(
-                    h,
-                    tr(ph::DialogBuilder_Cancel),
-                    false,
-                    |_| true,
-                    AudioEditor::cancel_ringtone,
-                )),
+                .child(label(move || SharedString::from(tr(a::RingtoneFinding).replace("{0}", &done.get().to_string())), c::TEXT))
+                .child(text_button(h, tr(ph::DialogBuilder_Cancel), false, |_| true, AudioEditor::cancel_ringtone)),
         );
     } else {
-        body.push(text_button(
-            h,
-            tr(a::RingtoneFind),
-            !has_range,
-            |e| e.can_find_ringtone(),
-            AudioEditor::find_ringtone,
-        ));
+        body.push(text_button(h, tr(a::RingtoneFind), !has_range, |e| e.can_find_ringtone(), AudioEditor::find_ringtone));
     }
     if found.len() > 1 {
         let mut parts = view().flex_row().items_center().gap(px(6.0));
         for n in 0..found.len() {
-            parts = parts.child(text_button(
-                h,
-                tr(a::RingtonePart).replace("{0}", &(n + 1).to_string()),
-                n == chosen,
-                |e| e.recording.is_none(),
-                move |e| e.use_ringtone(n),
-            ));
+            parts = parts.child(text_button(h, tr(a::RingtonePart).replace("{0}", &(n + 1).to_string()), n == chosen, |e| e.recording.is_none(), move |e| e.use_ringtone(n)));
         }
         body.push(parts);
     }
     if found.get(chosen).is_some_and(|p| !p.loops) {
-        body.push(message(
-            i::WARNING,
-            WARNING,
-            tr(a::RingtoneNoLoop).to_owned(),
-        ));
+        body.push(message(i::WARNING, WARNING, tr(a::RingtoneNoLoop).to_owned()));
     }
     match note {
-        Some(Note::Silent) => body.push(message(
-            i::WARNING,
-            WARNING,
-            tr(a::RingtoneSilent).to_owned(),
-        )),
-        Some(Note::TooShort) => body.push(message(
-            i::WARNING,
-            WARNING,
-            tr(a::RingtoneTooShort).to_owned(),
-        )),
+        Some(Note::Silent) => body.push(message(i::WARNING, WARNING, tr(a::RingtoneSilent).to_owned())),
+        Some(Note::TooShort) => body.push(message(i::WARNING, WARNING, tr(a::RingtoneTooShort).to_owned())),
         Some(Note::Failed(why)) => body.push(message(i::CIRCLE_X, palette.status_error, why)),
         None => {}
     }
@@ -387,31 +274,14 @@ pub(crate) fn ringtone_section(h: Handle) -> View {
         // Follows the range while it is dragged.
         let long = h.memo(|e| {
             let length = e.range_length().unwrap_or_default();
-            (
-                length > longest(e.ringtone.limit),
-                length > Time::from_seconds(f64::from(e.ringtone.limit)),
-            )
+            (length > longest(e.ringtone.limit), length > Time::from_seconds(f64::from(e.ringtone.limit)))
         });
         body.push(view().child(h.region(move |h| match long.get() {
             (false, _) => hint(tr(a::RingtoneFits)),
             (true, over) => {
-                let shorten = text_button(
-                    h,
-                    tr(a::ShortenTo).replace("{0}", &(limit - 1).to_string()),
-                    false,
-                    |_| true,
-                    AudioEditor::shorten_ringtone,
-                );
+                let shorten = text_button(h, tr(a::ShortenTo).replace("{0}", &(limit - 1).to_string()), false, |_| true, AudioEditor::shorten_ringtone);
                 let all = view().flex_col().gap(px(6.0));
-                let all = if over {
-                    all.child(message(
-                        i::WARNING,
-                        WARNING,
-                        tr(a::RingtoneTooLong).replace("{0}", &limit.to_string()),
-                    ))
-                } else {
-                    all
-                };
+                let all = if over { all.child(message(i::WARNING, WARNING, tr(a::RingtoneTooLong).replace("{0}", &limit.to_string()))) } else { all };
                 all.child(shorten)
             }
         })));
@@ -421,20 +291,8 @@ pub(crate) fn ringtone_section(h: Handle) -> View {
                 .flex_wrap()
                 .items_center()
                 .gap(px(6.0))
-                .child(text_button(
-                    h,
-                    tr(a::RingtonePlay),
-                    false,
-                    |e| e.recording.is_none(),
-                    AudioEditor::play_ringtone,
-                ))
-                .child(text_button(
-                    h,
-                    tr(a::RingtoneSave),
-                    true,
-                    |e| e.recording.is_none(),
-                    AudioEditor::save_ringtone,
-                )),
+                .child(text_button(h, tr(a::RingtonePlay), false, |e| e.recording.is_none(), AudioEditor::play_ringtone))
+                .child(text_button(h, tr(a::RingtoneSave), true, |e| e.recording.is_none(), AudioEditor::save_ringtone)),
         );
     }
     section(h, "audio-ringtone", tr(a::Ringtone), None, body)

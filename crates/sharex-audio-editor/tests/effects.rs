@@ -3,14 +3,14 @@
 use sharex_audio_editor::edit::Target;
 use sharex_audio_editor::effects::{Kind, NoiseSample};
 use sharex_audio_editor::engine::Engine;
-use sharex_audio_editor::export::{Depth, ExportSettings, Format, export};
+use sharex_audio_editor::export::{export, Depth, ExportSettings, Format};
 use sharex_audio_editor::library::{Library, Sound};
 use sharex_audio_editor::measure::Measures;
 use sharex_audio_editor::model::{Id, Project, Source};
 use sharex_audio_editor::player::Player;
 use sharex_audio_editor::time::Time;
-use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const RATE: usize = 48_000;
@@ -35,26 +35,14 @@ fn edited(sound: &[f32]) -> Edited {
     decoded.push(sound).unwrap();
     decoded.finish(Ok(()));
     let mut project = Project::default();
-    let source = Source {
-        id: Id(0),
-        path: "made.wav".into(),
-        duration: project.time_of(sound.len() as i64 / 2),
-        channels: 2,
-    };
+    let source = Source { id: Id(0), path: "made.wav".into(), duration: project.time_of(sound.len() as i64 / 2), channels: 2 };
     library.insert(&source.path, project.rate, Arc::new(decoded));
     let source = project.add_source(source);
     let track = project.add_track(String::new());
     let clip = project.new_clip(source).unwrap();
     let id = clip.id;
     project.insert(track, clip, Time::ZERO);
-    Edited {
-        library,
-        measures: Arc::default(),
-        project,
-        track,
-        clip: id,
-        source,
-    }
+    Edited { library, measures: Arc::default(), project, track, clip: id, source }
 }
 
 impl Edited {
@@ -72,11 +60,7 @@ impl Edited {
 }
 
 fn tone(hz: f64, volume: f32, seconds: f64) -> Vec<f32> {
-    (0..(seconds * RATE as f64) as usize)
-        .flat_map(|i| {
-            [(i as f64 * hz / RATE as f64 * std::f64::consts::TAU).sin() as f32 * volume; 2]
-        })
-        .collect()
+    (0..(seconds * RATE as f64) as usize).flat_map(|i| [(i as f64 * hz / RATE as f64 * std::f64::consts::TAU).sin() as f32 * volume; 2]).collect()
 }
 
 fn hiss(volume: f32, seconds: f64) -> Vec<f32> {
@@ -108,24 +92,13 @@ fn normalizing_knows_the_loudest_sample_wherever_it_is() {
     // Quiet, and once loud near the end.
     let mut sound = tone(300.0, 0.1, 2.0);
     sound[RATE * 3] = 0.5;
-    for target in [
-        |e: &Edited| Target::Clips(vec![e.clip]),
-        |e: &Edited| Target::Track(e.track),
-        |_: &Edited| Target::Project,
-    ] {
+    for target in [|e: &Edited| Target::Clips(vec![e.clip]), |e: &Edited| Target::Track(e.track), |_: &Edited| Target::Project] {
         let mut e = edited(&sound);
         let target = target(&e);
         e.project.add_effect(&target, Kind::Normalize);
         let out = e.heard(512);
-        assert!(
-            (peak(&out) - 0.8913).abs() < 1e-3,
-            "{target:?}: {}",
-            peak(&out)
-        );
-        assert!(
-            loudness(&out, 0.0, 0.5) / loudness(&sound, 0.0, 0.5) > 1.7,
-            "from the first sample on"
-        );
+        assert!((peak(&out) - 0.8913).abs() < 1e-3, "{target:?}: {}", peak(&out));
+        assert!(loudness(&out, 0.0, 0.5) / loudness(&sound, 0.0, 0.5) > 1.7, "from the first sample on");
         // What comes before it counts: after an echo it is another.
         let echo = e.project.add_effect(&target, Kind::Echo);
         e.project.move_effect(&target, echo, -1);
@@ -149,20 +122,12 @@ fn effects_that_need_to_look_ahead_stay_in_time() {
     sound[RATE..RATE + 200].fill(0.8);
     for kind in [Kind::Limiter, Kind::NoiseReduction] {
         let mut e = edited(&sound);
-        for target in [
-            Target::Clips(vec![e.clip]),
-            Target::Track(e.track),
-            Target::Project,
-        ] {
+        for target in [Target::Clips(vec![e.clip]), Target::Track(e.track), Target::Project] {
             let id = e.project.add_effect(&target, kind);
             e.project.change_effect(&target, id, |e| e.values[0] = 0.0);
         }
         let out = e.heard(480);
-        assert!(
-            furthest(&out, &sound) < 1e-3,
-            "{kind:?}: {}",
-            furthest(&out, &sound)
-        );
+        assert!(furthest(&out, &sound) < 1e-3, "{kind:?}: {}", furthest(&out, &sound));
     }
 }
 
@@ -171,8 +136,7 @@ fn an_echo_goes_on_after_its_clip() {
     let mut e = edited(&tone(500.0, 0.5, 1.0));
     let target = Target::Clips(vec![e.clip]);
     let echo = e.project.add_effect(&target, Kind::Echo);
-    e.project
-        .change_effect(&target, echo, |e| e.values = vec![500.0, 40.0, 50.0]);
+    e.project.change_effect(&target, echo, |e| e.values = vec![500.0, 40.0, 50.0]);
     let out = e.heard(512);
     assert!(out.len() > RATE * 2 * 2);
     assert!(loudness(&out, 1.1, 1.4) > 0.2 && loudness(&out, 1.6, 1.9) > 0.05);
@@ -183,23 +147,10 @@ fn an_echo_goes_on_after_its_clip() {
 
 #[test]
 fn a_split_is_not_heard_through_effects() {
-    for kind in [
-        Kind::Reverb,
-        Kind::Limiter,
-        Kind::NoiseReduction,
-        Kind::Compressor,
-    ] {
-        let sound: Vec<f32> = tone(300.0, 0.4, 2.0)
-            .iter()
-            .zip(hiss(0.05, 2.0))
-            .map(|(a, b)| a + b)
-            .collect();
+    for kind in [Kind::Reverb, Kind::Limiter, Kind::NoiseReduction, Kind::Compressor] {
+        let sound: Vec<f32> = tone(300.0, 0.4, 2.0).iter().zip(hiss(0.05, 2.0)).map(|(a, b)| a + b).collect();
         // Another speed is FFmpeg's work, which macOS may be without.
-        let speeds: &[f64] = if sharex_ffmpeg::init().is_ok() {
-            &[1.0, 1.25]
-        } else {
-            &[1.0]
-        };
+        let speeds: &[f64] = if sharex_ffmpeg::init().is_ok() { &[1.0, 1.25] } else { &[1.0] };
         for &speed in speeds {
             let mut e = edited(&sound);
             e.project.set_speed(e.clip, speed);
@@ -210,15 +161,9 @@ fn a_split_is_not_heard_through_effects() {
             let split = e.heard(512);
             if kind == Kind::NoiseReduction {
                 // Each part finds the noise in its own pauses, so they are only alike.
-                assert!(
-                    (loudness(&whole, 0.2, 1.4) / loudness(&split, 0.2, 1.4) - 1.0).abs() < 0.05
-                );
+                assert!((loudness(&whole, 0.2, 1.4) / loudness(&split, 0.2, 1.4) - 1.0).abs() < 0.05);
             } else {
-                assert!(
-                    furthest(&whole, &split) < 1e-3,
-                    "{kind:?} {speed}: {}",
-                    furthest(&whole, &split)
-                );
+                assert!(furthest(&whole, &split) < 1e-3, "{kind:?} {speed}: {}", furthest(&whole, &split));
             }
         }
     }
@@ -228,32 +173,17 @@ fn a_split_is_not_heard_through_effects() {
 fn noise_can_be_shown() {
     // All of it is the tone and the hiss, but for a second of hiss at the start.
     let noise = hiss(0.03, 4.0);
-    let voice: Vec<f32> = tone(700.0, 0.3, 4.0)
-        .iter()
-        .enumerate()
-        .map(|(i, s)| if i < RATE * 2 { 0.0 } else { *s })
-        .collect();
+    let voice: Vec<f32> = tone(700.0, 0.3, 4.0).iter().enumerate().map(|(i, s)| if i < RATE * 2 { 0.0 } else { *s }).collect();
     let sound: Vec<f32> = noise.iter().zip(&voice).map(|(a, b)| a + b).collect();
     let mut e = edited(&sound);
     let target = Target::Clips(vec![e.clip]);
     let id = e.project.add_effect(&target, Kind::NoiseReduction);
-    let sample = NoiseSample {
-        source: e.source,
-        from: s(0.0),
-        to: s(1.0),
-    };
-    e.project.change_effect(&target, id, |e| {
-        (e.noise, e.values) = (Some(sample), vec![24.0, 50.0])
-    });
+    let sample = NoiseSample { source: e.source, from: s(0.0), to: s(1.0) };
+    e.project.change_effect(&target, id, |e| (e.noise, e.values) = (Some(sample), vec![24.0, 50.0]));
     let out = e.heard(512);
     assert!(loudness(&out, 0.2, 0.9) < loudness(&sound, 0.2, 0.9) * 0.15);
     let left: Vec<f32> = out.iter().zip(&voice).map(|(a, b)| a - b).collect();
-    assert!(
-        loudness(&left, 2.0, 3.5) < loudness(&noise, 2.0, 3.5) * 0.6,
-        "{} of {}",
-        loudness(&left, 2.0, 3.5),
-        loudness(&noise, 2.0, 3.5)
-    );
+    assert!(loudness(&left, 2.0, 3.5) < loudness(&noise, 2.0, 3.5) * 0.6, "{} of {}", loudness(&left, 2.0, 3.5), loudness(&noise, 2.0, 3.5));
 }
 
 #[test]
@@ -296,41 +226,18 @@ fn what_is_exported_is_what_is_heard() {
         return;
     }
     let mut e = edited(&tone(300.0, 0.2, 1.0));
-    e.project
-        .add_effect(&Target::Clips(vec![e.clip]), Kind::Reverb);
-    e.project
-        .add_effect(&Target::Track(e.track), Kind::Compressor);
+    e.project.add_effect(&Target::Clips(vec![e.clip]), Kind::Reverb);
+    e.project.add_effect(&Target::Track(e.track), Kind::Compressor);
     e.project.add_effect(&Target::Project, Kind::Loudness);
     let path = sharex_test_support::temp_dir("audio-effects-export").join("a.wav");
-    let settings = ExportSettings {
-        format: Format::Wav,
-        depth: Depth::Float,
-        ..Default::default()
-    };
-    export(
-        &Arc::new(e.project.clone()),
-        &e.library,
-        &e.measures,
-        &settings,
-        &path,
-        &AtomicBool::new(false),
-        |_| {},
-    )
-    .unwrap();
+    let settings = ExportSettings { format: Format::Wav, depth: Depth::Float, ..Default::default() };
+    export(&Arc::new(e.project.clone()), &e.library, &e.measures, &settings, &path, &AtomicBool::new(false), |_| {}).unwrap();
     let (source, _) = sharex_audio_editor::library::probe(&path).unwrap();
     let saved = e.library.get(&source, RATE as u32);
     saved.wait().unwrap();
     let heard = e.heard(4096);
     let mut back = vec![0.0; heard.len()];
     saved.read(0, &mut back);
-    assert_eq!(
-        saved.frames() as usize * 2,
-        heard.len(),
-        "with the end of the reverb"
-    );
-    assert!(
-        furthest(&back, &heard) < 1e-3,
-        "{}",
-        furthest(&back, &heard)
-    );
+    assert_eq!(saved.frames() as usize * 2, heard.len(), "with the end of the reverb");
+    assert!(furthest(&back, &heard) < 1e-3, "{}", furthest(&back, &heard));
 }

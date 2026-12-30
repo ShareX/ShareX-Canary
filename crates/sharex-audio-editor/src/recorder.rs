@@ -3,7 +3,7 @@
 use crate::library::Sound;
 use crate::model::Source;
 use anyhow::{Context, Result};
-use sharex_ffmpeg::{AudioSettings, Output, sys};
+use sharex_ffmpeg::{sys, AudioSettings, Output};
 use sharex_media::sound::SoundWriter;
 use sharex_media::time::Time;
 use sharex_record::sound::SoundCapture;
@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-pub use sharex_record::sound::{SoundSources, can_record_system_audio};
+pub use sharex_record::sound::{can_record_system_audio, SoundSources};
 
 /// Samples a second of a recording.
 pub const RATE: u32 = SoundCapture::RATE;
@@ -50,45 +50,21 @@ impl Recorder {
     /// Starts to record `sources` into the new file `path`. `notify` runs on the recorder's thread whenever something is
     /// new.
     pub fn start(sources: SoundSources, path: PathBuf, notify: impl Fn() + Send + 'static) -> Self {
-        Self::run(
-            path,
-            move || SoundCapture::start(&sources).map(|c| Box::new(c) as Box<dyn Capture>),
-            notify,
-        )
+        Self::run(path, move || SoundCapture::start(&sources).map(|c| Box::new(c) as Box<dyn Capture>), notify)
     }
 
-    fn run(
-        path: PathBuf,
-        open: impl FnOnce() -> Result<Box<dyn Capture>> + Send + 'static,
-        notify: impl Fn() + Send + 'static,
-    ) -> Self {
-        let shared = Arc::new(Shared {
-            phase: Mutex::new(Phase::Starting),
-            stop: AtomicBool::new(false),
-            sound: Arc::new(Sound::new(2)),
-            level: Mutex::default(),
-        });
+    fn run(path: PathBuf, open: impl FnOnce() -> Result<Box<dyn Capture>> + Send + 'static, notify: impl Fn() + Send + 'static) -> Self {
+        let shared = Arc::new(Shared { phase: Mutex::new(Phase::Starting), stop: AtomicBool::new(false), sound: Arc::new(Sound::new(2)), level: Mutex::default() });
         let thread = shared.clone();
         let work = move || {
             let result = record(&thread, &path, open, &notify);
             thread.sound.finish(Ok(()));
             *lock(&thread.phase) = match result {
                 Ok(reason) if thread.sound.frames() > 0 => {
-                    let duration =
-                        Time(thread.sound.frames() * (sharex_media::time::TICKS / i64::from(RATE)));
-                    Phase::Done(
-                        Source {
-                            id: Default::default(),
-                            path,
-                            duration,
-                            channels: 2,
-                        },
-                        reason,
-                    )
+                    let duration = Time(thread.sound.frames() * (sharex_media::time::TICKS / i64::from(RATE)));
+                    Phase::Done(Source { id: Default::default(), path, duration, channels: 2 }, reason)
                 }
-                Ok(reason) => {
-                    Phase::Failed(reason.unwrap_or_else(|| "nothing was recorded".into()))
-                }
+                Ok(reason) => Phase::Failed(reason.unwrap_or_else(|| "nothing was recorded".into())),
                 Err(e) => {
                     log::warn!("recording sound failed: {e:#}");
                     Phase::Failed(format!("{e:#}"))
@@ -96,11 +72,7 @@ impl Recorder {
             };
             notify();
         };
-        if let Err(e) = std::thread::Builder::new()
-            .name("audio-editor-record".into())
-            .stack_size(8 << 20)
-            .spawn(work)
-        {
+        if let Err(e) = std::thread::Builder::new().name("audio-editor-record".into()).stack_size(8 << 20).spawn(work) {
             *lock(&shared.phase) = Phase::Failed(e.to_string());
         }
         Self { shared }
@@ -109,17 +81,7 @@ impl Recorder {
     /// One that records a tone for so many tenths of a second and then stops by itself, for tests.
     #[doc(hidden)]
     pub fn test_tone(path: PathBuf, tenths: usize) -> Self {
-        Self::run(
-            path,
-            move || {
-                Ok(Box::new(Tone {
-                    given: 0,
-                    most: Some(tenths),
-                    reason: None,
-                }))
-            },
-            || {},
-        )
+        Self::run(path, move || Ok(Box::new(Tone { given: 0, most: Some(tenths), reason: None })), || {})
     }
 
     pub fn phase(&self) -> Phase {
@@ -182,10 +144,7 @@ struct Tone {
 
 impl Capture for Tone {
     fn read(&mut self, out: &mut Vec<f32>) {
-        out.extend(
-            (self.given * 4800..(self.given + 1) * 4800)
-                .flat_map(|i| [(i as f32 * 0.05).sin() * 1.5; 2]),
-        );
+        out.extend((self.given * 4800..(self.given + 1) * 4800).flat_map(|i| [(i as f32 * 0.05).sin() * 1.5; 2]));
         self.given += 1;
     }
 
@@ -203,23 +162,12 @@ impl Capture for Tone {
 }
 
 /// Records until it is stopped. Gives why it stopped by itself, if it did.
-fn record(
-    shared: &Shared,
-    path: &Path,
-    open: impl FnOnce() -> Result<Box<dyn Capture>>,
-    notify: &dyn Fn(),
-) -> Result<Option<String>> {
+fn record(shared: &Shared, path: &Path, open: impl FnOnce() -> Result<Box<dyn Capture>>, notify: &dyn Fn()) -> Result<Option<String>> {
     if let Some(folder) = path.parent() {
-        std::fs::create_dir_all(folder)
-            .with_context(|| format!("{} can't be made", folder.display()))?;
+        std::fs::create_dir_all(folder).with_context(|| format!("{} can't be made", folder.display()))?;
     }
     let mut output = Output::create(path, EXTENSION)?;
-    let settings = AudioSettings {
-        sample_rate: RATE,
-        bit_rate: 0,
-        channels: 2,
-        bits: 24,
-    };
+    let settings = AudioSettings { sample_rate: RATE, bit_rate: 0, channels: 2, bits: 24 };
     let mut writer = SoundWriter::open("flac", sys::AV_SAMPLE_FMT_S32, settings, &mut output)?;
     output.begin(&[])?;
     let result = (|| {
@@ -230,9 +178,7 @@ fn record(
         let mut keep = |samples: &mut Vec<f32>| -> Result<()> {
             // The file has nothing louder than 1.
             samples.iter_mut().for_each(|s| *s = s.clamp(-1.0, 1.0));
-            *lock(&shared.level) = samples.as_chunks::<2>().0.iter().fold([0.0; 2], |m, s| {
-                [m[0].max(s[0].abs()), m[1].max(s[1].abs())]
-            });
+            *lock(&shared.level) = samples.as_chunks::<2>().0.iter().fold([0.0; 2], |m, s| [m[0].max(s[0].abs()), m[1].max(s[1].abs())]);
             writer.write(samples, &mut output)?;
             shared.sound.push(samples)?;
             samples.clear();
@@ -255,9 +201,7 @@ fn record(
     })();
     // What was recorded before something went wrong is still good.
     let written = shared.sound.frames() > 0;
-    let finished = writer
-        .finish(&mut output)
-        .and_then(|()| Ok(output.finish()?));
+    let finished = writer.finish(&mut output).and_then(|()| Ok(output.finish()?));
     match (result, written) {
         (Err(e), true) => finished.map(|()| Some(format!("{e:#}"))),
         (Err(e), false) => {
@@ -295,23 +239,11 @@ mod tests {
         }
         let folder = sharex_test_support::temp_dir("audio-record");
         let path = folder.join("new").join("a.flac");
-        let recorder = Recorder::run(
-            path.clone(),
-            || {
-                Ok(Box::new(Tone {
-                    given: 0,
-                    most: None,
-                    reason: None,
-                }))
-            },
-            || {},
-        );
+        let recorder = Recorder::run(path.clone(), || Ok(Box::new(Tone { given: 0, most: None, reason: None })), || {});
         wait(&recorder, |_| recorder.sound().frames() >= 9600);
         assert!(recorder.level()[0] > 0.9);
         recorder.stop();
-        let Phase::Done(source, None) = wait(&recorder, ended) else {
-            panic!("{:?}", recorder.phase())
-        };
+        let Phase::Done(source, None) = wait(&recorder, ended) else { panic!("{:?}", recorder.phase()) };
         assert!(source.duration.seconds() >= 0.3);
         let read = crate::library::Library::new(|| {}).get(&source, RATE);
         read.wait().unwrap();
@@ -328,29 +260,10 @@ mod tests {
             return;
         }
         let folder = sharex_test_support::temp_dir("audio-record-lost");
-        let recorder = Recorder::run(
-            folder.join("a.flac"),
-            || {
-                Ok(Box::new(Tone {
-                    given: 0,
-                    most: Some(2),
-                    reason: Some("unplugged"),
-                }))
-            },
-            || {},
-        );
-        assert!(
-            matches!(wait(&recorder, ended), Phase::Done(_, Some(reason)) if reason == "unplugged")
-        );
-        let recorder = Recorder::run(
-            folder.join("b.flac"),
-            || anyhow::bail!("no microphone"),
-            || {},
-        );
-        assert_eq!(
-            wait(&recorder, ended),
-            Phase::Failed("no microphone".into())
-        );
+        let recorder = Recorder::run(folder.join("a.flac"), || Ok(Box::new(Tone { given: 0, most: Some(2), reason: Some("unplugged") })), || {});
+        assert!(matches!(wait(&recorder, ended), Phase::Done(_, Some(reason)) if reason == "unplugged"));
+        let recorder = Recorder::run(folder.join("b.flac"), || anyhow::bail!("no microphone"), || {});
+        assert_eq!(wait(&recorder, ended), Phase::Failed("no microphone".into()));
         assert!(!folder.join("b.flac").exists());
     }
 }

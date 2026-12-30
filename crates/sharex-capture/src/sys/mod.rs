@@ -25,6 +25,9 @@ pub(crate) fn unpremultiply_channel(c: u32, a: u32) -> u8 {
     ((c * 255 + a / 2) / a).min(255) as u8
 }
 
+/// Running a desktop's settings tools, for the wallpaper lookups.
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
+pub(crate) mod process;
 /// The wallpaper lookups for Linux and macOS. Their parsers are plain text handling, so they are also built for the
 /// tests on every system.
 #[cfg(any(target_os = "linux", test))]
@@ -37,9 +40,6 @@ pub(crate) mod macos_wallpaper;
 #[cfg(any(target_os = "macos", test))]
 #[path = "macos/windows.rs"]
 pub(crate) mod macos_windows;
-/// Running a desktop's settings tools, for the wallpaper lookups.
-#[cfg(any(target_os = "linux", target_os = "macos", test))]
-pub(crate) mod process;
 
 /// The cursor's conversion from XFixes pixels (X11, #1594); on Linux it is `linux::x11::cursor`, built here for the
 /// tests on every other system.
@@ -76,10 +76,7 @@ pub(crate) fn app_window_ids() -> Option<std::collections::HashSet<u32>> {
 /// as Fill, as ShareX does there.
 #[cfg(target_os = "windows")]
 pub(crate) fn desktop_wallpaper() -> Option<crate::DesktopWallpaper> {
-    windows::desktop_wallpaper().map(|path| crate::DesktopWallpaper {
-        path,
-        layout: crate::WallpaperLayout::Fill,
-    })
+    windows::desktop_wallpaper().map(|path| crate::DesktopWallpaper { path, layout: crate::WallpaperLayout::Fill })
 }
 
 /// The monitors' friendly names by device name (`Screen.DisplayName`); Windows only, empty elsewhere.
@@ -128,10 +125,7 @@ pub(crate) fn pointer_state() -> Option<((i32, i32), u8)> {
 
 #[cfg(target_os = "macos")]
 pub(crate) fn pointer_state() -> Option<((i32, i32), u8)> {
-    Some((
-        macos::pointer::cursor_position()?,
-        macos::pointer::pressed_buttons(),
-    ))
+    Some((macos::pointer::cursor_position()?, macos::pointer::pressed_buttons()))
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
@@ -174,13 +168,7 @@ pub(crate) fn desktop_wallpaper_supported() -> bool {
 /// its own, and keeps the answer for [`desktop_wallpaper`]: Linux (as ShareX does) and macOS.
 #[cfg(target_os = "linux")]
 pub(crate) fn prewarm_desktop_wallpaper() {
-    WALLPAPER.refresh(|| {
-        if linux_wallpaper::supported() {
-            linux_wallpaper::lookup()
-        } else {
-            None
-        }
-    });
+    WALLPAPER.refresh(|| if linux_wallpaper::supported() { linux_wallpaper::lookup() } else { None });
 }
 
 #[cfg(target_os = "macos")]
@@ -193,10 +181,7 @@ pub(crate) fn prewarm_desktop_wallpaper() {}
 
 /// [`linux::direct_capture`]; the other systems always capture through xcap.
 #[cfg(not(target_os = "linux"))]
-pub(crate) fn direct_capture(
-    _monitors: &[crate::MonitorInfo],
-    _include_cursor: bool,
-) -> Option<crate::DirectCapture> {
+pub(crate) fn direct_capture(_monitors: &[crate::MonitorInfo], _include_cursor: bool) -> Option<crate::DirectCapture> {
     None
 }
 
@@ -205,10 +190,7 @@ pub(crate) use linux::direct_capture;
 
 /// [`linux::direct_capture_required`]; the other systems always have xcap's list to capture with.
 #[cfg(not(target_os = "linux"))]
-pub(crate) fn direct_capture_required(
-    _monitors: &[crate::MonitorInfo],
-    _include_cursor: bool,
-) -> anyhow::Result<crate::DirectCapture> {
+pub(crate) fn direct_capture_required(_monitors: &[crate::MonitorInfo], _include_cursor: bool) -> anyhow::Result<crate::DirectCapture> {
     anyhow::bail!("this system captures through xcap only")
 }
 
@@ -244,10 +226,7 @@ pub(crate) enum NoWindowList {}
 
 #[cfg(not(target_os = "linux"))]
 impl NoWindowList {
-    pub(crate) fn collect(
-        self,
-        _monitors: &[crate::MonitorInfo],
-    ) -> Option<Vec<crate::WindowInfo>> {
+    pub(crate) fn collect(self, _monitors: &[crate::MonitorInfo]) -> Option<Vec<crate::WindowInfo>> {
         match self {}
     }
 }
@@ -308,10 +287,7 @@ pub(crate) use linux::window_rects;
 
 /// [`windows::grab_monitors`]; elsewhere xcap grabs one monitor after another, on macOS without the pointer's window.
 #[cfg(not(target_os = "windows"))]
-pub(crate) fn grab_monitors(
-    list: &[xcap::Monitor],
-    infos: &[crate::MonitorInfo],
-) -> anyhow::Result<Vec<image::RgbaImage>> {
+pub(crate) fn grab_monitors(list: &[xcap::Monitor], infos: &[crate::MonitorInfo]) -> anyhow::Result<Vec<image::RgbaImage>> {
     crate::grab_monitors_in_turn(list, infos)
 }
 
@@ -328,4 +304,4 @@ pub(crate) fn open_animation_off() -> OpenAnimationOff {
 }
 
 #[cfg(target_os = "windows")]
-pub(crate) use windows::{OpenAnimationOff, open_animation_off};
+pub(crate) use windows::{open_animation_off, OpenAnimationOff};

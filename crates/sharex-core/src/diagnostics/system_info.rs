@@ -10,10 +10,8 @@ use std::sync::LazyLock;
 static FFMPEG_VERSION_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"ffmpeg version (\S+)").unwrap());
 static HW_ENCODER_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?im)^\s*V\S*\s+(\S*(?:nvenc|qsv|amf|vaapi|videotoolbox|_mf|v4l2m2m|vulkan|d3d12va)\S*)",
-    )
-    .unwrap()
+    Regex::new(r"(?im)^\s*V\S*\s+(\S*(?:nvenc|qsv|amf|vaapi|videotoolbox|_mf|v4l2m2m|vulkan|d3d12va)\S*)")
+        .unwrap()
 });
 
 pub fn collect_os() -> OsInfo {

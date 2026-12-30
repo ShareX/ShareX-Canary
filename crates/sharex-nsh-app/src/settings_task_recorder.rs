@@ -13,24 +13,19 @@ use nsh_core::{
 };
 use sharex_core::{
     enums::{
-        CameraCaptureResolution, CameraOverlayPosition, CameraOverlayShape, FFmpegAMFQuality,
-        FFmpegAMFUsage, FFmpegAudioCodec, FFmpegNVENCPreset, FFmpegNVENCTune,
-        FFmpegPaletteGenStatsMode, FFmpegPaletteUseDither, FFmpegPreset, FFmpegQSVPreset,
-        FFmpegVideoCodec,
+        CameraCaptureResolution, CameraOverlayPosition, CameraOverlayShape, FFmpegAMFQuality, FFmpegAMFUsage,
+        FFmpegAudioCodec, FFmpegNVENCPreset, FFmpegNVENCTune, FFmpegPaletteGenStatsMode, FFmpegPaletteUseDither,
+        FFmpegPreset, FFmpegQSVPreset, FFmpegVideoCodec,
     },
     settings::{FFmpegOptions, TaskSettingsCapture},
 };
 use sharex_l10n::{Key, main as m, screen_capture as sc, tr};
-use sharex_nsh_ui::{
-    ActionVariant, ShareXTheme, action_button, card, choice_chip, section_heading,
-    setting_toggle_row,
-};
+use sharex_nsh_ui::{ActionVariant, ShareXTheme, action_button, card, choice_chip, section_heading, setting_toggle_row};
 use sharex_record::{
     PixelRect,
     ffmpeg::{
-        CapturePlatform, FfmpegCaptureDevice, FfmpegCommandOptions, FfmpegDevices,
-        build_ffmpeg_command_preview, build_ffmpeg_custom_template, build_source_lists,
-        effective_video_source, list_ffmpeg_devices, resolve_ffmpeg_path,
+        CapturePlatform, FfmpegCommandOptions, FfmpegCaptureDevice, FfmpegDevices, build_ffmpeg_command_preview,
+        build_ffmpeg_custom_template, build_source_lists, effective_video_source, list_ffmpeg_devices, resolve_ffmpeg_path,
     },
 };
 
@@ -39,8 +34,7 @@ use crate::{
     store_settings::{headless, load_app_config},
 };
 
-const RECORDER_DEVICES_URL: &str =
-    "https://github.com/ShareX/RecorderDevices/releases/tag/v0.12.10";
+const RECORDER_DEVICES_URL: &str = "https://github.com/ShareX/RecorderDevices/releases/tag/v0.12.10";
 
 const CAMERA_RESOLUTIONS: [CameraCaptureResolution; 3] = [
     CameraCaptureResolution::Size640x480,
@@ -48,8 +42,7 @@ const CAMERA_RESOLUTIONS: [CameraCaptureResolution; 3] = [
     CameraCaptureResolution::Size1920x1080,
 ];
 
-const CAMERA_SHAPES: [CameraOverlayShape; 2] =
-    [CameraOverlayShape::Rectangle, CameraOverlayShape::Circle];
+const CAMERA_SHAPES: [CameraOverlayShape; 2] = [CameraOverlayShape::Rectangle, CameraOverlayShape::Circle];
 
 const CAMERA_POSITIONS: [CameraOverlayPosition; 4] = [
     CameraOverlayPosition::TopLeft,
@@ -59,9 +52,7 @@ const CAMERA_POSITIONS: [CameraOverlayPosition; 4] = [
 ];
 
 const AAC_BITRATES: [i32; 9] = [64, 96, 128, 160, 192, 224, 256, 288, 320];
-const OPUS_BITRATES: [i32; 16] = [
-    32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 480, 512,
-];
+const OPUS_BITRATES: [i32; 16] = [32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 480, 512];
 const VORBIS_QUALITIES: [i32; 11] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const MP3_QUALITIES: [i32; 10] = [9, 8, 7, 6, 5, 4, 3, 2, 1, 0];
 
@@ -134,23 +125,12 @@ pub(crate) fn build_device_choices(
     unavailable_label: &str,
     empty_label: Option<&str>,
 ) -> Vec<DeviceChoice> {
-    let mut items = vec![DeviceChoice {
-        id: String::new(),
-        label: default_label.to_owned(),
-    }];
+    let mut items = vec![DeviceChoice { id: String::new(), label: default_label.to_owned() }];
     if let Ok(devices) = available {
         let mut sorted: Vec<&(String, String)> = devices.iter().collect();
-        sorted.sort_by(|a, b| {
-            a.1.to_lowercase()
-                .cmp(&b.1.to_lowercase())
-                .then_with(|| a.1.cmp(&b.1))
-                .then_with(|| a.0.cmp(&b.0))
-        });
+        sorted.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()).then_with(|| a.1.cmp(&b.1)).then_with(|| a.0.cmp(&b.0)));
         for (id, name) in &sorted {
-            items.push(DeviceChoice {
-                id: id.clone(),
-                label: name.clone(),
-            });
+            items.push(DeviceChoice { id: id.clone(), label: name.clone() });
         }
         if sorted.is_empty()
             && let Some(empty) = empty_label
@@ -159,10 +139,7 @@ pub(crate) fn build_device_choices(
         }
     }
     if !items.iter().any(|item| item.id == saved_id) {
-        items.push(DeviceChoice {
-            id: saved_id.to_owned(),
-            label: unavailable_label.to_owned(),
-        });
+        items.push(DeviceChoice { id: saved_id.to_owned(), label: unavailable_label.to_owned() });
     }
     items
 }
@@ -172,13 +149,9 @@ fn query_devices(kind: DeviceKind) -> Result<Vec<(String, String)>, String> {
         return Ok(Vec::new());
     }
     let res = match kind {
-        DeviceKind::SystemAudio => sharex_record::list_system_audio_devices()
-            .map(|v| v.into_iter().map(|d| (d.id, d.name)).collect()),
-        DeviceKind::Microphone => sharex_record::list_microphones()
-            .map(|v| v.into_iter().map(|d| (d.id, d.name)).collect()),
-        DeviceKind::Camera => {
-            sharex_record::list_cameras().map(|v| v.into_iter().map(|d| (d.id, d.name)).collect())
-        }
+        DeviceKind::SystemAudio => sharex_record::list_system_audio_devices().map(|v| v.into_iter().map(|d| (d.id, d.name)).collect()),
+        DeviceKind::Microphone => sharex_record::list_microphones().map(|v| v.into_iter().map(|d| (d.id, d.name)).collect()),
+        DeviceKind::Camera => sharex_record::list_cameras().map(|v| v.into_iter().map(|d| (d.id, d.name)).collect()),
     };
     res.map_err(|e| e.to_string())
 }
@@ -212,11 +185,7 @@ fn read_capture(ts: Ctx) -> TaskSettingsCapture {
     serde_json::from_value(v).unwrap_or_default()
 }
 
-fn update_capture_field(
-    ts: Ctx,
-    cap_sig: Signal<TaskSettingsCapture>,
-    edit: impl FnOnce(&mut TaskSettingsCapture),
-) {
+fn update_capture_field(ts: Ctx, cap_sig: Signal<TaskSettingsCapture>, edit: impl FnOnce(&mut TaskSettingsCapture)) {
     let mut updated = None;
     cap_sig.update(|c| {
         edit(c);
@@ -268,11 +237,7 @@ impl Enablement {
 }
 
 /// Screen recorder tab view, plus the FFmpeg options window opened by `Screen recording options...`.
-pub(crate) fn screen_recorder_view(
-    t: ShareXTheme,
-    ts: Ctx,
-    ok: impl Fn() -> bool + Copy + 'static,
-) -> View {
+pub(crate) fn screen_recorder_view(t: ShareXTheme, ts: Ctx, ok: impl Fn() -> bool + Copy + 'static) -> View {
     let cap = signal(read_capture(ts));
     let ffmpeg_open = signal(false);
     let en = move || Enablement::from_capture(ok(), &cap.get());
@@ -306,23 +271,16 @@ pub(crate) fn screen_recorder_view(
                         set: fn(&mut TaskSettingsCapture, i32),
                         gate: fn(Enablement) -> bool| {
         let draft = signal(get(&cap.get_untracked()).to_string());
-        let control = text_box(
-            t,
-            Some(120.0),
-            move || draft.get(),
-            move |v| {
-                draft.set(v.clone());
-                if gate(en())
-                    && let Ok(n) = v.trim().parse::<f64>()
-                {
-                    let clamped = (n.trunc() as i64).clamp(min, max) as i32;
-                    update_capture_field(ts, cap, move |c| set(c, clamped));
-                }
-            },
-        );
-        view()
-            .opacity(move || if gate(en()) { 1.0_f32 } else { 0.45_f32 })
-            .child(labelled(t, Some(label), control))
+        let control = text_box(t, Some(120.0), move || draft.get(), move |v| {
+            draft.set(v.clone());
+            if gate(en())
+                && let Ok(n) = v.trim().parse::<f64>()
+            {
+                let clamped = (n.trunc() as i64).clamp(min, max) as i32;
+                update_capture_field(ts, cap, move |c| set(c, clamped));
+            }
+        });
+        view().opacity(move || if gate(en()) { 1.0_f32 } else { 0.45_f32 }).child(labelled(t, Some(label), control))
     };
 
     let cap_float = move |label: Key,
@@ -332,29 +290,20 @@ pub(crate) fn screen_recorder_view(
                           set: fn(&mut TaskSettingsCapture, f32),
                           gate: fn(Enablement) -> bool| {
         let draft = signal(format_number(get(&cap.get_untracked()) as f64));
-        let control = text_box(
-            t,
-            Some(120.0),
-            move || draft.get(),
-            move |v| {
-                draft.set(v.clone());
-                if gate(en())
-                    && let Ok(n) = v.trim().parse::<f64>()
-                    && n.is_finite()
-                {
-                    let clamped = n.clamp(min, max) as f32;
-                    update_capture_field(ts, cap, move |c| set(c, clamped));
-                }
-            },
-        );
-        view()
-            .opacity(move || if gate(en()) { 1.0_f32 } else { 0.45_f32 })
-            .child(labelled(t, Some(label), control))
+        let control = text_box(t, Some(120.0), move || draft.get(), move |v| {
+            draft.set(v.clone());
+            if gate(en())
+                && let Ok(n) = v.trim().parse::<f64>()
+                && n.is_finite()
+            {
+                let clamped = n.clamp(min, max) as f32;
+                update_capture_field(ts, cap, move |c| set(c, clamped));
+            }
+        });
+        view().opacity(move || if gate(en()) { 1.0_f32 } else { 0.45_f32 }).child(labelled(t, Some(label), control))
     };
 
-    let device_combo = move |kind: DeviceKind,
-                             devs: Signal<Result<Vec<(String, String)>, String>>,
-                             gate: fn(Enablement) -> bool| {
+    let device_combo = move |kind: DeviceKind, devs: Signal<Result<Vec<(String, String)>, String>>, gate: fn(Enablement) -> bool| {
         let choices = move || {
             let list = devs.get();
             let avail = list.as_deref().map_err(String::as_str);
@@ -367,31 +316,24 @@ pub(crate) fn screen_recorder_view(
                 kind.empty_label_key().map(tr),
             )
         };
-        let group = view()
-            .flex_1()
-            .min_w_0()
-            .flex_row()
-            .flex_wrap()
-            .gap_1()
-            .justify_end()
-            .child(each(
-                choices,
-                |d| format!("{}:{}", d.id, d.label),
-                move |item, _| {
-                    let label = item.get_untracked().label;
-                    choice_chip(
-                        t,
-                        label,
-                        move || cap.with(|c| item.with(|d| kind.saved_id(c) == d.id)),
-                        move || {
-                            if gate(en()) {
-                                let id = item.with(|d| d.id.clone());
-                                update_capture_field(ts, cap, move |c| kind.set_saved_id(c, id));
-                            }
-                        },
-                    )
-                },
-            ));
+        let group = view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end().child(each(
+            choices,
+            |d| format!("{}:{}", d.id, d.label),
+            move |item, _| {
+                let label = item.get_untracked().label;
+                choice_chip(
+                    t,
+                    label,
+                    move || cap.with(|c| item.with(|d| kind.saved_id(c) == d.id)),
+                    move || {
+                        if gate(en()) {
+                            let id = item.with(|d| d.id.clone());
+                            update_capture_field(ts, cap, move |c| kind.set_saved_id(c, id));
+                        }
+                    },
+                )
+            },
+        ));
         view()
             .opacity(move || if gate(en()) { 1.0_f32 } else { 0.45_f32 })
             .child(labelled(t, Some(kind.label_key()), group))
@@ -411,18 +353,14 @@ pub(crate) fn screen_recorder_view(
             |c, v| c.screen_record_system_audio = v,
             |e| e.native_controls,
         ))
-        .child(device_combo(DeviceKind::SystemAudio, sys_audio_devs, |e| {
-            e.system_audio_device
-        }))
+        .child(device_combo(DeviceKind::SystemAudio, sys_audio_devs, |e| e.system_audio_device))
         .child(cap_check(
             m::TaskSettingsWindow_NativeRecorderMicrophone,
             |c| c.screen_record_microphone,
             |c, v| c.screen_record_microphone = v,
             |e| e.native_controls,
         ))
-        .child(device_combo(DeviceKind::Microphone, mic_devs, |e| {
-            e.microphone_device
-        }))
+        .child(device_combo(DeviceKind::Microphone, mic_devs, |e| e.microphone_device))
         .child(cap_check(
             m::TaskSettingsWindow_NativeRecorderHardware,
             |c| c.screen_record_require_hardware_encoder,
@@ -445,13 +383,7 @@ pub(crate) fn screen_recorder_view(
         ));
 
     let res_chips = {
-        let mut group = view()
-            .flex_1()
-            .min_w_0()
-            .flex_row()
-            .flex_wrap()
-            .gap_1()
-            .justify_end();
+        let mut group = view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end();
         for res in CAMERA_RESOLUTIONS {
             group = group.child(choice_chip(
                 t,
@@ -459,36 +391,16 @@ pub(crate) fn screen_recorder_view(
                 move || cap.with(|c| c.screen_record_camera_resolution == res),
                 move || {
                     if en().camera_controls {
-                        update_capture_field(ts, cap, move |c| {
-                            c.screen_record_camera_resolution = res
-                        });
+                        update_capture_field(ts, cap, move |c| c.screen_record_camera_resolution = res);
                     }
                 },
             ));
         }
-        view()
-            .opacity(move || {
-                if en().camera_controls {
-                    1.0_f32
-                } else {
-                    0.45_f32
-                }
-            })
-            .child(labelled(
-                t,
-                Some(m::TaskSettingsWindow_NativeRecorderCamera_Resolution),
-                group,
-            ))
+        view().opacity(move || if en().camera_controls { 1.0_f32 } else { 0.45_f32 }).child(labelled(t, Some(m::TaskSettingsWindow_NativeRecorderCamera_Resolution), group))
     };
 
     let shape_chips = {
-        let mut group = view()
-            .flex_1()
-            .min_w_0()
-            .flex_row()
-            .flex_wrap()
-            .gap_1()
-            .justify_end();
+        let mut group = view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end();
         for shape in CAMERA_SHAPES {
             group = group.child(choice_chip(
                 t,
@@ -496,36 +408,16 @@ pub(crate) fn screen_recorder_view(
                 move || cap.with(|c| c.screen_record_camera_shape == shape),
                 move || {
                     if en().camera_controls {
-                        update_capture_field(ts, cap, move |c| {
-                            c.screen_record_camera_shape = shape
-                        });
+                        update_capture_field(ts, cap, move |c| c.screen_record_camera_shape = shape);
                     }
                 },
             ));
         }
-        view()
-            .opacity(move || {
-                if en().camera_controls {
-                    1.0_f32
-                } else {
-                    0.45_f32
-                }
-            })
-            .child(labelled(
-                t,
-                Some(m::TaskSettingsWindow_NativeRecorderCamera_Shape),
-                group,
-            ))
+        view().opacity(move || if en().camera_controls { 1.0_f32 } else { 0.45_f32 }).child(labelled(t, Some(m::TaskSettingsWindow_NativeRecorderCamera_Shape), group))
     };
 
     let pos_chips = {
-        let mut group = view()
-            .flex_1()
-            .min_w_0()
-            .flex_row()
-            .flex_wrap()
-            .gap_1()
-            .justify_end();
+        let mut group = view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end();
         for pos in CAMERA_POSITIONS {
             group = group.child(choice_chip(
                 t,
@@ -533,38 +425,23 @@ pub(crate) fn screen_recorder_view(
                 move || cap.with(|c| c.screen_record_camera_position == pos),
                 move || {
                     if en().camera_controls {
-                        update_capture_field(ts, cap, move |c| {
-                            c.screen_record_camera_position = pos
-                        });
+                        update_capture_field(ts, cap, move |c| c.screen_record_camera_position = pos);
                     }
                 },
             ));
         }
-        view()
-            .opacity(move || {
-                if en().camera_controls {
-                    1.0_f32
-                } else {
-                    0.45_f32
-                }
-            })
-            .child(labelled(t, Some(m::TaskSettingsWindow_Placement), group))
+        view().opacity(move || if en().camera_controls { 1.0_f32 } else { 0.45_f32 }).child(labelled(t, Some(m::TaskSettingsWindow_Placement), group))
     };
 
     let camera_card = card(t)
-        .child(section_heading(
-            t,
-            tr(m::TaskSettingsWindow_NativeRecorderCamera),
-        ))
+        .child(section_heading(t, tr(m::TaskSettingsWindow_NativeRecorderCamera)))
         .child(cap_check(
             m::TaskSettingsWindow_NativeRecorderCamera_Enabled,
             |c| c.screen_record_camera,
             |c, v| c.screen_record_camera = v,
             |e| e.camera_toggle,
         ))
-        .child(device_combo(DeviceKind::Camera, cam_devs, |e| {
-            e.camera_controls
-        }))
+        .child(device_combo(DeviceKind::Camera, cam_devs, |e| e.camera_controls))
         .child(res_chips)
         .child(cap_int(
             m::TaskSettingsWindow_NativeRecorderCamera_FPS,
@@ -633,15 +510,17 @@ pub(crate) fn screen_recorder_view(
                 |c, v| c.screen_record_mouse_highlighter = v,
                 |e| e.recording_controls,
             ))
-            .child(view().flex_row().py_1().child(action_button(
-                t,
-                tr(m::TaskSettingsWindow_MouseHighlighterOptions),
-                ActionVariant::Secondary,
-                move || {
-                    ts.store
-                        .open_tool(crate::tools_views::ActiveTool::MouseHighlighter)
-                },
-            )));
+            .child(
+                view()
+                    .flex_row()
+                    .py_1()
+                    .child(action_button(
+                        t,
+                        tr(m::TaskSettingsWindow_MouseHighlighterOptions),
+                        ActionVariant::Secondary,
+                        move || ts.store.open_tool(crate::tools_views::ActiveTool::MouseHighlighter),
+                    )),
+            );
     }
 
     recording_card = recording_card
@@ -687,40 +566,21 @@ pub(crate) fn screen_recorder_view(
         ));
 
     let encoding_card = card(t)
-        .child(section_heading(
-            t,
-            tr(m::TaskSettingsWindow_EncodingAndCapture),
-        ))
+        .child(section_heading(t, tr(m::TaskSettingsWindow_EncodingAndCapture)))
         .child(
             view()
                 .flex_row()
                 .items_center()
                 .gap_3()
-                .opacity(move || {
+                .opacity(move || if en().ffmpeg_options { 1.0_f32 } else { 0.45_f32 })
+                .child(action_button(t, tr(m::TaskSettingsWindow_ScreenRecordingOptionsWithEllipsis), ActionVariant::Secondary, move || {
                     if en().ffmpeg_options {
-                        1.0_f32
-                    } else {
-                        0.45_f32
+                        ffmpeg_open.set(true);
                     }
-                })
-                .child(action_button(
-                    t,
-                    tr(m::TaskSettingsWindow_ScreenRecordingOptionsWithEllipsis),
-                    ActionVariant::Secondary,
-                    move || {
-                        if en().ffmpeg_options {
-                            ffmpeg_open.set(true);
-                        }
-                    },
-                ))
-                .child(when(
-                    move || cap.with(|c| c.screen_record_use_native),
-                    move || {
-                        hint_text(t, || {
-                            tr(m::TaskSettingsWindow_FFmpegRecorderOnly).to_owned()
-                        })
-                    },
-                )),
+                }))
+                .child(when(move || cap.with(|c| c.screen_record_use_native), move || {
+                    hint_text(t, || tr(m::TaskSettingsWindow_FFmpegRecorderOnly).to_owned())
+                })),
         )
         .child(cap_check(
             m::TaskSettingsWindow_RecordLosslesslyFirstThenApplyEncodingOptions,
@@ -786,62 +646,20 @@ pub(crate) fn video_codec_label(codec: FFmpegVideoCodec) -> &'static str {
 
 pub(crate) fn video_codec_description(codec: FFmpegVideoCodec) -> (&'static str, &'static str) {
     match codec {
-        FFmpegVideoCodec::libx264 => (
-            tr(sc::FFmpegOptionsWindow_Codec_H264_software),
-            tr(sc::FFmpegOptionsWindow_Codec_H264_software_hint),
-        ),
-        FFmpegVideoCodec::libx265 => (
-            tr(sc::FFmpegOptionsWindow_Codec_H265_software),
-            tr(sc::FFmpegOptionsWindow_Codec_H265_software_hint),
-        ),
-        FFmpegVideoCodec::libvpx => (
-            tr(sc::FFmpegOptionsWindow_Codec_VP8_software),
-            tr(sc::FFmpegOptionsWindow_Codec_VP8_software_hint),
-        ),
-        FFmpegVideoCodec::libvpx_vp9 => (
-            tr(sc::FFmpegOptionsWindow_Codec_VP9_software),
-            tr(sc::FFmpegOptionsWindow_Codec_VP9_software_hint),
-        ),
-        FFmpegVideoCodec::libxvid => (
-            tr(sc::FFmpegOptionsWindow_Codec_MPEG4_Xvid),
-            tr(sc::FFmpegOptionsWindow_Codec_MPEG4_Xvid_hint),
-        ),
-        FFmpegVideoCodec::h264_nvenc => (
-            tr(sc::FFmpegOptionsWindow_Codec_H264_NVIDIA),
-            tr(sc::FFmpegOptionsWindow_Codec_H264_NVIDIA_hint),
-        ),
-        FFmpegVideoCodec::hevc_nvenc => (
-            tr(sc::FFmpegOptionsWindow_Codec_HEVC_NVIDIA),
-            tr(sc::FFmpegOptionsWindow_Codec_HEVC_NVIDIA_hint),
-        ),
-        FFmpegVideoCodec::h264_amf => (
-            tr(sc::FFmpegOptionsWindow_Codec_H264_AMD),
-            tr(sc::FFmpegOptionsWindow_Codec_H264_AMD_hint),
-        ),
-        FFmpegVideoCodec::hevc_amf => (
-            tr(sc::FFmpegOptionsWindow_Codec_HEVC_AMD),
-            tr(sc::FFmpegOptionsWindow_Codec_HEVC_AMD_hint),
-        ),
-        FFmpegVideoCodec::h264_qsv => (
-            tr(sc::FFmpegOptionsWindow_Codec_H264_Intel_Quick_Sync),
-            tr(sc::FFmpegOptionsWindow_Codec_H264_Intel_Quick_Sync_hint),
-        ),
-        FFmpegVideoCodec::hevc_qsv => (
-            tr(sc::FFmpegOptionsWindow_Codec_HEVC_Intel_Quick_Sync),
-            tr(sc::FFmpegOptionsWindow_Codec_HEVC_Intel_Quick_Sync_hint),
-        ),
-        FFmpegVideoCodec::gif => (
-            tr(sc::FFmpegOptionsWindow_Codec_animated_GIF),
-            tr(sc::FFmpegOptionsWindow_Codec_animated_GIF_hint),
-        ),
-        FFmpegVideoCodec::libwebp => (
-            tr(sc::FFmpegOptionsWindow_Codec_animated_WebP),
-            tr(sc::FFmpegOptionsWindow_Codec_animated_WebP_hint),
-        ),
-        FFmpegVideoCodec::apng => (
-            tr(sc::FFmpegOptionsWindow_Codec_animated_PNG),
-            tr(sc::FFmpegOptionsWindow_Codec_animated_PNG_hint),
-        ),
+        FFmpegVideoCodec::libx264 => (tr(sc::FFmpegOptionsWindow_Codec_H264_software), tr(sc::FFmpegOptionsWindow_Codec_H264_software_hint)),
+        FFmpegVideoCodec::libx265 => (tr(sc::FFmpegOptionsWindow_Codec_H265_software), tr(sc::FFmpegOptionsWindow_Codec_H265_software_hint)),
+        FFmpegVideoCodec::libvpx => (tr(sc::FFmpegOptionsWindow_Codec_VP8_software), tr(sc::FFmpegOptionsWindow_Codec_VP8_software_hint)),
+        FFmpegVideoCodec::libvpx_vp9 => (tr(sc::FFmpegOptionsWindow_Codec_VP9_software), tr(sc::FFmpegOptionsWindow_Codec_VP9_software_hint)),
+        FFmpegVideoCodec::libxvid => (tr(sc::FFmpegOptionsWindow_Codec_MPEG4_Xvid), tr(sc::FFmpegOptionsWindow_Codec_MPEG4_Xvid_hint)),
+        FFmpegVideoCodec::h264_nvenc => (tr(sc::FFmpegOptionsWindow_Codec_H264_NVIDIA), tr(sc::FFmpegOptionsWindow_Codec_H264_NVIDIA_hint)),
+        FFmpegVideoCodec::hevc_nvenc => (tr(sc::FFmpegOptionsWindow_Codec_HEVC_NVIDIA), tr(sc::FFmpegOptionsWindow_Codec_HEVC_NVIDIA_hint)),
+        FFmpegVideoCodec::h264_amf => (tr(sc::FFmpegOptionsWindow_Codec_H264_AMD), tr(sc::FFmpegOptionsWindow_Codec_H264_AMD_hint)),
+        FFmpegVideoCodec::hevc_amf => (tr(sc::FFmpegOptionsWindow_Codec_HEVC_AMD), tr(sc::FFmpegOptionsWindow_Codec_HEVC_AMD_hint)),
+        FFmpegVideoCodec::h264_qsv => (tr(sc::FFmpegOptionsWindow_Codec_H264_Intel_Quick_Sync), tr(sc::FFmpegOptionsWindow_Codec_H264_Intel_Quick_Sync_hint)),
+        FFmpegVideoCodec::hevc_qsv => (tr(sc::FFmpegOptionsWindow_Codec_HEVC_Intel_Quick_Sync), tr(sc::FFmpegOptionsWindow_Codec_HEVC_Intel_Quick_Sync_hint)),
+        FFmpegVideoCodec::gif => (tr(sc::FFmpegOptionsWindow_Codec_animated_GIF), tr(sc::FFmpegOptionsWindow_Codec_animated_GIF_hint)),
+        FFmpegVideoCodec::libwebp => (tr(sc::FFmpegOptionsWindow_Codec_animated_WebP), tr(sc::FFmpegOptionsWindow_Codec_animated_WebP_hint)),
+        FFmpegVideoCodec::apng => (tr(sc::FFmpegOptionsWindow_Codec_animated_PNG), tr(sc::FFmpegOptionsWindow_Codec_animated_PNG_hint)),
     }
 }
 
@@ -908,15 +726,11 @@ fn gif_dither_label(dither: FFmpegPaletteUseDither) -> &'static str {
 fn amf_usage_label(usage: FFmpegAMFUsage) -> &'static str {
     tr(match usage {
         FFmpegAMFUsage::transcoding => sc::FFmpegOptionsWindow_AMF_generic_transcoding,
-        FFmpegAMFUsage::ultralowlatency => {
-            sc::FFmpegOptionsWindow_AMF_ultra_low_latency_transcoding
-        }
+        FFmpegAMFUsage::ultralowlatency => sc::FFmpegOptionsWindow_AMF_ultra_low_latency_transcoding,
         FFmpegAMFUsage::lowlatency => sc::FFmpegOptionsWindow_AMF_low_latency_transcoding,
         FFmpegAMFUsage::webcam => sc::FFmpegOptionsWindow_AMF_webcam,
         FFmpegAMFUsage::high_quality => sc::FFmpegOptionsWindow_AMF_high_quality_transcoding,
-        FFmpegAMFUsage::lowlatency_high_quality => {
-            sc::FFmpegOptionsWindow_AMF_low_latency_high_quality_transcoding
-        }
+        FFmpegAMFUsage::lowlatency_high_quality => sc::FFmpegOptionsWindow_AMF_low_latency_high_quality_transcoding,
     })
 }
 
@@ -941,23 +755,11 @@ fn qsv_preset_label(preset: FFmpegQSVPreset) -> &'static str {
 }
 
 fn ffmpeg_text(platform: CapturePlatform, windows: Key, unix: Key) -> &'static str {
-    tr(if platform == CapturePlatform::Windows {
-        windows
-    } else {
-        unix
-    })
+    tr(if platform == CapturePlatform::Windows { windows } else { unix })
 }
 
-pub(crate) fn command_preview_for(
-    opts: &FFmpegOptions,
-    cap: &TaskSettingsCapture,
-    platform: CapturePlatform,
-) -> String {
-    let duration = if cap.screen_record_fixed_duration {
-        cap.screen_record_duration.max(0.0)
-    } else {
-        0.0
-    };
+pub(crate) fn command_preview_for(opts: &FFmpegOptions, cap: &TaskSettingsCapture, platform: CapturePlatform) -> String {
+    let duration = if cap.screen_record_fixed_duration { cap.screen_record_duration.max(0.0) } else { 0.0 };
     let cmd = FfmpegCommandOptions {
         is_recording: true,
         is_lossless: false,
@@ -977,16 +779,8 @@ pub(crate) fn command_preview_for(
     build_ffmpeg_command_preview(&cmd)
 }
 
-fn custom_template_for(
-    opts: &FFmpegOptions,
-    cap: &TaskSettingsCapture,
-    platform: CapturePlatform,
-) -> String {
-    let duration = if cap.screen_record_fixed_duration {
-        cap.screen_record_duration.max(0.0)
-    } else {
-        0.0
-    };
+fn custom_template_for(opts: &FFmpegOptions, cap: &TaskSettingsCapture, platform: CapturePlatform) -> String {
+    let duration = if cap.screen_record_fixed_duration { cap.screen_record_duration.max(0.0) } else { 0.0 };
     let cmd = FfmpegCommandOptions {
         is_recording: true,
         is_lossless: false,
@@ -1065,8 +859,7 @@ fn ffmpeg_options_content(
             return;
         }
         let o = opts.get_untracked();
-        let personal = crate::store_settings::config_dir()
-            .unwrap_or_else(sharex_core::paths::default_personal_folder);
+        let personal = crate::store_settings::config_dir().unwrap_or_else(sharex_core::paths::default_personal_folder);
         let app = sharex_core::paths::application_folder();
         let ffmpeg_path = resolve_ffmpeg_path(&o, Some(&personal), Some(&app));
         let result = list_ffmpeg_devices(&ffmpeg_path, platform);
@@ -1086,29 +879,18 @@ fn ffmpeg_options_content(
                 let msg = match extra {
                     0 if windows => tr(sc::FFmpegOptionsWindow_No_devices_found).to_owned(),
                     0 => tr(sc::FFmpegOptionsWindow_No_devices_found_Unix).to_owned(),
-                    1 if windows => {
-                        tr(sc::FFmpegOptionsWindow_One_device_found).replace("{0}", "1")
-                    }
+                    1 if windows => tr(sc::FFmpegOptionsWindow_One_device_found).replace("{0}", "1"),
                     1 => tr(sc::FFmpegOptionsWindow_One_device_found_Unix).replace("{0}", "1"),
-                    n if windows => tr(sc::FFmpegOptionsWindow_Multiple_devices_found)
-                        .replace("{0}", &n.to_string()),
-                    n => tr(sc::FFmpegOptionsWindow_Multiple_devices_found_Unix)
-                        .replace("{0}", &n.to_string()),
+                    n if windows => tr(sc::FFmpegOptionsWindow_Multiple_devices_found).replace("{0}", &n.to_string()),
+                    n => tr(sc::FFmpegOptionsWindow_Multiple_devices_found_Unix).replace("{0}", &n.to_string()),
                 };
                 device_status.set(msg);
             }
             Err(err) => {
                 if !ffmpeg_path.is_file() {
-                    device_status.set(
-                        tr(sc::FFmpegOptionsWindow_FFmpeg_not_found)
-                            .replace("{0}", &ffmpeg_path.display().to_string()),
-                    );
+                    device_status.set(tr(sc::FFmpegOptionsWindow_FFmpeg_not_found).replace("{0}", &ffmpeg_path.display().to_string()));
                 } else {
-                    let failed = ffmpeg_text(
-                        platform,
-                        sc::FFmpegOptionsWindow_Device_enumeration_failed,
-                        sc::FFmpegOptionsWindow_Device_enumeration_failed_Unix,
-                    );
+                    let failed = ffmpeg_text(platform, sc::FFmpegOptionsWindow_Device_enumeration_failed, sc::FFmpegOptionsWindow_Device_enumeration_failed_Unix);
                     device_status.set(format!("{failed} ({err})"));
                 }
             }
@@ -1122,34 +904,19 @@ fn ffmpeg_options_content(
         .child(
             view()
                 .gap_1()
-                .child(section_heading(
-                    t,
-                    tr(sc::FFmpegOptionsWindow_Screen_recording),
-                ))
-                .child(hint_text(t, || {
-                    tr(sc::FFmpegOptionsWindow_Description).to_owned()
-                })),
+                .child(section_heading(t, tr(sc::FFmpegOptionsWindow_Screen_recording)))
+                .child(hint_text(t, || tr(sc::FFmpegOptionsWindow_Description).to_owned())),
         )
         .child(
             view()
                 .flex_row()
                 .gap_2()
-                .child(action_button(
-                    t,
-                    tr(sc::FFmpegOptionsWindow_Reset_options),
-                    ActionVariant::Secondary,
-                    move || {
-                        reset_confirm.set(true);
-                    },
-                ))
-                .child(action_button(
-                    t,
-                    tr(m::HotkeySettingsWindow_Close),
-                    ActionVariant::Primary,
-                    move || {
-                        open.set(false);
-                    },
-                )),
+                .child(action_button(t, tr(sc::FFmpegOptionsWindow_Reset_options), ActionVariant::Secondary, move || {
+                    reset_confirm.set(true);
+                }))
+                .child(action_button(t, tr(m::HotkeySettingsWindow_Close), ActionVariant::Primary, move || {
+                    open.set(false);
+                })),
         );
 
     let confirm_bar = move || {
@@ -1160,73 +927,38 @@ fn ffmpeg_options_content(
             .child(
                 view()
                     .gap_1()
-                    .child(section_heading(
-                        t,
-                        tr(sc::FFmpegOptionsWindow_Reset_all_options),
-                    ))
-                    .child(hint_text(t, || {
-                        tr(sc::FFmpegOptionsWindow_Reset_encoding_options).to_owned()
-                    })),
+                    .child(section_heading(t, tr(sc::FFmpegOptionsWindow_Reset_all_options)))
+                    .child(hint_text(t, || tr(sc::FFmpegOptionsWindow_Reset_encoding_options).to_owned())),
             )
             .child(
                 view()
                     .flex_row()
                     .gap_2()
-                    .child(action_button(
-                        t,
-                        tr(sc::FFmpegOptionsWindow_Cancel),
-                        ActionVariant::Secondary,
-                        move || {
-                            reset_confirm.set(false);
-                        },
-                    ))
-                    .child(action_button(
-                        t,
-                        tr(sc::FFmpegOptionsWindow_Reset),
-                        ActionVariant::Primary,
-                        move || {
-                            let cur = opts.get_untracked();
-                            let reset = FFmpegOptions {
-                                override_cli_path: cur.override_cli_path,
-                                cli_path: cur.cli_path,
-                                ..FFmpegOptions::default()
-                            };
-                            opts.set(reset.clone());
-                            update_capture_field(ts, cap_sig, move |c| c.ffmpeg_options = reset);
-                            reset_confirm.set(false);
-                        },
-                    )),
+                    .child(action_button(t, tr(sc::FFmpegOptionsWindow_Cancel), ActionVariant::Secondary, move || {
+                        reset_confirm.set(false);
+                    }))
+                    .child(action_button(t, tr(sc::FFmpegOptionsWindow_Reset), ActionVariant::Primary, move || {
+                        let cur = opts.get_untracked();
+                        let reset = FFmpegOptions { override_cli_path: cur.override_cli_path, cli_path: cur.cli_path, ..FFmpegOptions::default() };
+                        opts.set(reset.clone());
+                        update_capture_field(ts, cap_sig, move |c| c.ffmpeg_options = reset);
+                        reset_confirm.set(false);
+                    })),
             )
     };
 
     let mut tab_bar = view().flex_row().gap_1();
     for item in FfmpegTab::ALL {
-        tab_bar = tab_bar.child(choice_chip(
-            t,
-            item.label(),
-            move || tab.get() == item,
-            move || tab.set(item),
-        ));
+        tab_bar = tab_bar.child(choice_chip(t, item.label(), move || tab.get() == item, move || tab.set(item)));
     }
 
     let sources_tab = move || {
         let cli_draft = signal(opts.get_untracked().cli_path);
-        let path_label = ffmpeg_text(
-            platform,
-            sc::FFmpegOptionsWindow_Path_to_ffmpeg,
-            sc::FFmpegOptionsWindow_Path_to_ffmpeg_Unix,
-        );
-        let browse_tip = ffmpeg_text(
-            platform,
-            sc::FFmpegOptionsWindow_Browse_for_ffmpeg,
-            sc::FFmpegOptionsWindow_Browse_for_ffmpeg_Unix,
-        );
+        let path_label = ffmpeg_text(platform, sc::FFmpegOptionsWindow_Path_to_ffmpeg, sc::FFmpegOptionsWindow_Path_to_ffmpeg_Unix);
+        let browse_tip = ffmpeg_text(platform, sc::FFmpegOptionsWindow_Browse_for_ffmpeg, sc::FFmpegOptionsWindow_Browse_for_ffmpeg_Unix);
 
         let path_card = card(t)
-            .child(section_heading(
-                t,
-                tr(sc::FFmpegOptionsWindow_FFmpeg_executable),
-            ))
+            .child(section_heading(t, tr(sc::FFmpegOptionsWindow_FFmpeg_executable)))
             .child(setting_toggle_row(
                 t,
                 tr(sc::FFmpegOptionsWindow_Use_custom_path),
@@ -1238,111 +970,73 @@ fn ffmpeg_options_content(
                     .flex_row()
                     .items_center()
                     .gap_2()
-                    .opacity(move || {
-                        if opts.with(|o| o.override_cli_path) {
-                            1.0_f32
-                        } else {
-                            0.45_f32
+                    .opacity(move || if opts.with(|o| o.override_cli_path) { 1.0_f32 } else { 0.45_f32 })
+                    .child(text_box_with(t, None, path_label, move || cli_draft.get(), move |v| {
+                        cli_draft.set(v.clone());
+                        if opts.with_untracked(|o| o.override_cli_path) {
+                            save_opts(Box::new(move |o| o.cli_path = v));
                         }
-                    })
-                    .child(text_box_with(
-                        t,
-                        None,
-                        path_label,
-                        move || cli_draft.get(),
-                        move |v| {
-                            cli_draft.set(v.clone());
-                            if opts.with_untracked(|o| o.override_cli_path) {
-                                save_opts(Box::new(move |o| o.cli_path = v));
+                    }))
+                    .child(action_button(t, browse_tip, ActionVariant::Secondary, move || {
+                        if !opts.with_untracked(|o| o.override_cli_path) || headless() {
+                            return;
+                        }
+                        let picked = pick_paths(OpenDialog::files().title(browse_tip).filter(FileFilter::new("FFmpeg", ["exe", "*"])));
+                        spawn(async move {
+                            if let Ok(Some(paths)) = picked.await
+                                && let Some(p) = paths.into_iter().next()
+                            {
+                                let s = p.display().to_string();
+                                cli_draft.set(s.clone());
+                                save_opts(Box::new(move |o| o.cli_path = s));
                             }
-                        },
-                    ))
-                    .child(action_button(
-                        t,
-                        browse_tip,
-                        ActionVariant::Secondary,
-                        move || {
-                            if !opts.with_untracked(|o| o.override_cli_path) || headless() {
-                                return;
-                            }
-                            let picked = pick_paths(
-                                OpenDialog::files()
-                                    .title(browse_tip)
-                                    .filter(FileFilter::new("FFmpeg", ["exe", "*"])),
-                            );
-                            spawn(async move {
-                                if let Ok(Some(paths)) = picked.await
-                                    && let Some(p) = paths.into_iter().next()
-                                {
-                                    let s = p.display().to_string();
-                                    cli_draft.set(s.clone());
-                                    save_opts(Box::new(move |o| o.cli_path = s));
-                                }
-                            });
-                        },
-                    )),
+                        });
+                    })),
             );
 
         let v_chips = view()
-            .tooltip(sharex_nsh_ui::styled_tooltip(
-                t,
-                tr(sc::FFmpegOptionsWindow_Choose_video_source),
-            ))
+            .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(sc::FFmpegOptionsWindow_Choose_video_source)))
             .flex_row()
             .flex_wrap()
             .gap_1()
             .child(each(
-                move || video_sources.get(),
-                |d| format!("{}:{}", d.value, d.title),
-                move |item, _| {
-                    let title = item.get_untracked().title;
-                    choice_chip(
-                        t,
-                        title,
-                        move || {
-                            opts.with(|o| {
-                                item.with(|d| {
-                                    effective_video_source(platform, &o.video_source)
-                                        .eq_ignore_ascii_case(&d.value)
-                                })
-                            })
-                        },
-                        move || {
-                            let v = item.with(|d| d.value.clone());
-                            save_opts(Box::new(move |o| o.video_source = v));
-                        },
-                    )
-                },
-            ));
+            move || video_sources.get(),
+            |d| format!("{}:{}", d.value, d.title),
+            move |item, _| {
+                let title = item.get_untracked().title;
+                choice_chip(
+                    t,
+                    title,
+                    move || opts.with(|o| item.with(|d| effective_video_source(platform, &o.video_source).eq_ignore_ascii_case(&d.value))),
+                    move || {
+                        let v = item.with(|d| d.value.clone());
+                        save_opts(Box::new(move |o| o.video_source = v));
+                    },
+                )
+            },
+        ));
 
         let a_chips = view()
-            .tooltip(sharex_nsh_ui::styled_tooltip(
-                t,
-                tr(sc::FFmpegOptionsWindow_Choose_audio_source),
-            ))
+            .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(sc::FFmpegOptionsWindow_Choose_audio_source)))
             .flex_row()
             .flex_wrap()
             .gap_1()
             .child(each(
-                move || audio_sources.get(),
-                |d| format!("{}:{}", d.value, d.title),
-                move |item, _| {
-                    let title = item.get_untracked().title;
-                    choice_chip(
-                        t,
-                        title,
-                        move || {
-                            opts.with(|o| {
-                                item.with(|d| o.audio_source.eq_ignore_ascii_case(&d.value))
-                            })
-                        },
-                        move || {
-                            let v = item.with(|d| d.value.clone());
-                            save_opts(Box::new(move |o| o.audio_source = v));
-                        },
-                    )
-                },
-            ));
+            move || audio_sources.get(),
+            |d| format!("{}:{}", d.value, d.title),
+            move |item, _| {
+                let title = item.get_untracked().title;
+                choice_chip(
+                    t,
+                    title,
+                    move || opts.with(|o| item.with(|d| o.audio_source.eq_ignore_ascii_case(&d.value))),
+                    move || {
+                        let v = item.with(|d| d.value.clone());
+                        save_opts(Box::new(move |o| o.audio_source = v));
+                    },
+                )
+            },
+        ));
 
         let mut sources_card = card(t)
             .child(
@@ -1350,40 +1044,19 @@ fn ffmpeg_options_content(
                     .flex_row()
                     .items_center()
                     .justify_between()
-                    .child(section_heading(
-                        t,
-                        tr(sc::FFmpegOptionsWindow_Capture_sources),
-                    ))
-                    .child(action_button(
-                        t,
-                        tr(sc::FFmpegOptionsWindow_Refresh_devices),
-                        ActionVariant::Secondary,
-                        refresh_devices,
-                    )),
+                    .child(section_heading(t, tr(sc::FFmpegOptionsWindow_Capture_sources)))
+                    .child(action_button(t, tr(sc::FFmpegOptionsWindow_Refresh_devices), ActionVariant::Secondary, refresh_devices)),
             )
-            .child(
-                text(tr(sc::FFmpegOptionsWindow_Video_source))
-                    .text_size(px(12.0))
-                    .text_color(move || t.text_secondary()),
-            )
+            .child(text(tr(sc::FFmpegOptionsWindow_Video_source)).text_size(px(12.0)).text_color(move || t.text_secondary()))
             .child(v_chips)
-            .child(
-                text(tr(sc::FFmpegOptionsWindow_Audio_source))
-                    .text_size(px(12.0))
-                    .text_color(move || t.text_secondary()),
-            )
+            .child(text(tr(sc::FFmpegOptionsWindow_Audio_source)).text_size(px(12.0)).text_color(move || t.text_secondary()))
             .child(a_chips)
             .child(hint_text(t, move || device_status.get()));
 
         if platform == CapturePlatform::Windows {
-            sources_card = sources_card.child(action_button(
-                t,
-                tr(sc::FFmpegOptionsWindow_Get_recorder_devices),
-                ActionVariant::Secondary,
-                || {
-                    sharex_core::shell::open_url(RECORDER_DEVICES_URL);
-                },
-            ));
+            sources_card = sources_card.child(action_button(t, tr(sc::FFmpegOptionsWindow_Get_recorder_devices), ActionVariant::Secondary, || {
+                sharex_core::shell::open_url(RECORDER_DEVICES_URL);
+            }));
         }
 
         view().gap_3().child(path_card).child(sources_card)
@@ -1395,20 +1068,15 @@ fn ffmpeg_options_content(
                           get: fn(&FFmpegOptions) -> i32,
                           set: fn(&mut FFmpegOptions, i32)| {
         let draft = signal(get(&opts.get_untracked()).to_string());
-        let box_el = text_box(
-            t,
-            Some(140.0),
-            move || draft.get(),
-            move |v| {
-                draft.set(v.clone());
-                if let Ok(n) = v.trim().parse::<f64>()
-                    && n.is_finite()
-                {
-                    let clamped = (n.round() as i64).clamp(min as i64, max as i64) as i32;
-                    save_opts(Box::new(move |o| set(o, clamped)));
-                }
-            },
-        );
+        let box_el = text_box(t, Some(140.0), move || draft.get(), move |v| {
+            draft.set(v.clone());
+            if let Ok(n) = v.trim().parse::<f64>()
+                && n.is_finite()
+            {
+                let clamped = (n.round() as i64).clamp(min as i64, max as i64) as i32;
+                save_opts(Box::new(move |o| set(o, clamped)));
+            }
+        });
         labelled(t, Some(label), box_el)
     };
 
@@ -1423,34 +1091,15 @@ fn ffmpeg_options_content(
             ));
         }
         let codec_card = card(t)
-            .child(section_heading(
-                t,
-                tr(sc::FFmpegOptionsWindow_Video_encoder),
-            ))
+            .child(section_heading(t, tr(sc::FFmpegOptionsWindow_Video_encoder)))
             .child(codec_chips)
-            .child(
-                text(move || video_codec_description(opts.with(|o| o.video_codec)).0)
-                    .text_size(px(13.0))
-                    .text_color(move || t.text()),
-            )
-            .child(hint_text(t, move || {
-                video_codec_description(opts.with(|o| o.video_codec))
-                    .1
-                    .to_owned()
-            }));
+            .child(text(move || video_codec_description(opts.with(|o| o.video_codec)).0).text_size(px(13.0)).text_color(move || t.text()))
+            .child(hint_text(t, move || video_codec_description(opts.with(|o| o.video_codec)).1.to_owned()));
 
         let encoder_card = card(t)
-            .child(section_heading(
-                t,
-                tr(sc::FFmpegOptionsWindow_Encoder_settings),
-            ))
+            .child(section_heading(t, tr(sc::FFmpegOptionsWindow_Encoder_settings)))
             .child(when(
-                move || {
-                    matches!(
-                        opts.with(|o| o.video_codec),
-                        FFmpegVideoCodec::libx264 | FFmpegVideoCodec::libx265
-                    )
-                },
+                move || matches!(opts.with(|o| o.video_codec), FFmpegVideoCodec::libx264 | FFmpegVideoCodec::libx265),
                 move || {
                     let mut preset_chips = view().flex_row().flex_wrap().gap_1();
                     for &p in FFmpegPreset::ALL {
@@ -1463,30 +1112,14 @@ fn ffmpeg_options_content(
                     }
                     view()
                         .gap_2()
-                        .child(labelled(
-                            t,
-                            Some(sc::FFmpegOptionsWindow_Preset),
-                            preset_chips,
+                        .child(labelled(t, Some(sc::FFmpegOptionsWindow_Preset), preset_chips))
+                        .child(when(
+                            move || opts.with(|o| o.x264_preset.index() < FFmpegPreset::fast.index()),
+                            move || hint_text(t, || tr(sc::FFmpegOptionsWindow_Faster_presets_hint).to_owned()),
                         ))
                         .child(when(
-                            move || {
-                                opts.with(|o| o.x264_preset.index() < FFmpegPreset::fast.index())
-                            },
-                            move || {
-                                hint_text(t, || {
-                                    tr(sc::FFmpegOptionsWindow_Faster_presets_hint).to_owned()
-                                })
-                            },
-                        ))
-                        .child(when(
-                            move || {
-                                opts.with(|o| o.x264_preset.index() > FFmpegPreset::fast.index())
-                            },
-                            move || {
-                                hint_text(t, || {
-                                    tr(sc::FFmpegOptionsWindow_Slow_presets_warning).to_owned()
-                                })
-                            },
+                            move || opts.with(|o| o.x264_preset.index() > FFmpegPreset::fast.index()),
+                            move || hint_text(t, || tr(sc::FFmpegOptionsWindow_Slow_presets_warning).to_owned()),
                         ))
                         .child(setting_toggle_row(
                             t,
@@ -1496,76 +1129,34 @@ fn ffmpeg_options_content(
                         ))
                         .child(when(
                             move || opts.with(|o| o.x264_use_bitrate),
-                            move || {
-                                num_field(
-                                    sc::FFmpegOptionsWindow_Target_bitrate,
-                                    100,
-                                    100_000,
-                                    |o| o.x264_bitrate,
-                                    |o, v| o.x264_bitrate = v,
-                                )
-                            },
+                            move || num_field(sc::FFmpegOptionsWindow_Target_bitrate, 100, 100_000, |o| o.x264_bitrate, |o, v| o.x264_bitrate = v),
                         ))
                         .child(when(
                             move || opts.with(|o| !o.x264_use_bitrate),
                             move || {
                                 view()
                                     .gap_1()
-                                    .child(num_field(
-                                        sc::FFmpegOptionsWindow_Constant_rate_factor,
-                                        0,
-                                        51,
-                                        |o| o.x264_crf,
-                                        |o, v| o.x264_crf = v,
-                                    ))
-                                    .child(hint_text(t, || {
-                                        tr(sc::FFmpegOptionsWindow_CRF_hint).to_owned()
-                                    }))
+                                    .child(num_field(sc::FFmpegOptionsWindow_Constant_rate_factor, 0, 51, |o| o.x264_crf, |o, v| o.x264_crf = v))
+                                    .child(hint_text(t, || tr(sc::FFmpegOptionsWindow_CRF_hint).to_owned()))
                             },
                         ))
                 },
             ))
             .child(when(
-                move || {
-                    matches!(
-                        opts.with(|o| o.video_codec),
-                        FFmpegVideoCodec::libvpx | FFmpegVideoCodec::libvpx_vp9
-                    )
-                },
-                move || {
-                    num_field(
-                        sc::FFmpegOptionsWindow_Target_bitrate,
-                        100,
-                        100_000,
-                        |o| o.vpx_bitrate,
-                        |o, v| o.vpx_bitrate = v,
-                    )
-                },
+                move || matches!(opts.with(|o| o.video_codec), FFmpegVideoCodec::libvpx | FFmpegVideoCodec::libvpx_vp9),
+                move || num_field(sc::FFmpegOptionsWindow_Target_bitrate, 100, 100_000, |o| o.vpx_bitrate, |o, v| o.vpx_bitrate = v),
             ))
             .child(when(
                 move || opts.with(|o| o.video_codec == FFmpegVideoCodec::libxvid),
                 move || {
                     view()
                         .gap_1()
-                        .child(num_field(
-                            sc::FFmpegOptionsWindow_Variable_bitrate_quality,
-                            1,
-                            31,
-                            |o| o.xvid_qscale,
-                            |o, v| o.xvid_qscale = v,
-                        ))
-                        .child(hint_text(t, || {
-                            tr(sc::FFmpegOptionsWindow_Variable_bitrate_hint).to_owned()
-                        }))
+                        .child(num_field(sc::FFmpegOptionsWindow_Variable_bitrate_quality, 1, 31, |o| o.xvid_qscale, |o, v| o.xvid_qscale = v))
+                        .child(hint_text(t, || tr(sc::FFmpegOptionsWindow_Variable_bitrate_hint).to_owned()))
                 },
             ))
             .child(when(
-                move || {
-                    matches!(
-                        opts.with(|o| o.video_codec),
-                        FFmpegVideoCodec::h264_nvenc | FFmpegVideoCodec::hevc_nvenc
-                    )
-                },
+                move || matches!(opts.with(|o| o.video_codec), FFmpegVideoCodec::h264_nvenc | FFmpegVideoCodec::hevc_nvenc),
                 move || {
                     let mut p_chips = view().flex_row().flex_wrap().gap_1();
                     for &p in FFmpegNVENCPreset::ALL {
@@ -1589,13 +1180,7 @@ fn ffmpeg_options_content(
                         .gap_2()
                         .child(labelled(t, Some(sc::FFmpegOptionsWindow_Preset), p_chips))
                         .child(labelled(t, Some(sc::FFmpegOptionsWindow_Tune), t_chips))
-                        .child(num_field(
-                            sc::FFmpegOptionsWindow_Target_bitrate,
-                            100,
-                            100_000,
-                            |o| o.nvenc_bitrate,
-                            |o, v| o.nvenc_bitrate = v,
-                        ))
+                        .child(num_field(sc::FFmpegOptionsWindow_Target_bitrate, 100, 100_000, |o| o.nvenc_bitrate, |o, v| o.nvenc_bitrate = v))
                 },
             ))
             .child(when(
@@ -1621,42 +1206,21 @@ fn ffmpeg_options_content(
                     }
                     view()
                         .gap_2()
-                        .child(labelled(
-                            t,
-                            Some(sc::FFmpegOptionsWindow_Palette_mode),
-                            s_chips,
-                        ))
-                        .child(labelled(
-                            t,
-                            Some(sc::FFmpegOptionsWindow_Dithering_mode),
-                            d_chips,
-                        ))
+                        .child(labelled(t, Some(sc::FFmpegOptionsWindow_Palette_mode), s_chips))
+                        .child(labelled(t, Some(sc::FFmpegOptionsWindow_Dithering_mode), d_chips))
                         .child(when(
                             move || opts.with(|o| o.gif_dither == FFmpegPaletteUseDither::bayer),
                             move || {
                                 view()
                                     .gap_1()
-                                    .child(num_field(
-                                        sc::FFmpegOptionsWindow_Bayer_scale,
-                                        0,
-                                        5,
-                                        |o| o.gif_bayer_scale,
-                                        |o, v| o.gif_bayer_scale = v,
-                                    ))
-                                    .child(hint_text(t, || {
-                                        tr(sc::FFmpegOptionsWindow_Bayer_scale_hint).to_owned()
-                                    }))
+                                    .child(num_field(sc::FFmpegOptionsWindow_Bayer_scale, 0, 5, |o| o.gif_bayer_scale, |o, v| o.gif_bayer_scale = v))
+                                    .child(hint_text(t, || tr(sc::FFmpegOptionsWindow_Bayer_scale_hint).to_owned()))
                             },
                         ))
                 },
             ))
             .child(when(
-                move || {
-                    matches!(
-                        opts.with(|o| o.video_codec),
-                        FFmpegVideoCodec::h264_amf | FFmpegVideoCodec::hevc_amf
-                    )
-                },
+                move || matches!(opts.with(|o| o.video_codec), FFmpegVideoCodec::h264_amf | FFmpegVideoCodec::hevc_amf),
                 move || {
                     let mut u_chips = view().flex_row().flex_wrap().gap_1();
                     for &u in FFmpegAMFUsage::ALL {
@@ -1680,22 +1244,11 @@ fn ffmpeg_options_content(
                         .gap_2()
                         .child(labelled(t, Some(sc::FFmpegOptionsWindow_Usage), u_chips))
                         .child(labelled(t, Some(sc::FFmpegOptionsWindow_Quality), q_chips))
-                        .child(num_field(
-                            sc::FFmpegOptionsWindow_Target_bitrate,
-                            100,
-                            100_000,
-                            |o| o.amf_bitrate,
-                            |o, v| o.amf_bitrate = v,
-                        ))
+                        .child(num_field(sc::FFmpegOptionsWindow_Target_bitrate, 100, 100_000, |o| o.amf_bitrate, |o, v| o.amf_bitrate = v))
                 },
             ))
             .child(when(
-                move || {
-                    matches!(
-                        opts.with(|o| o.video_codec),
-                        FFmpegVideoCodec::h264_qsv | FFmpegVideoCodec::hevc_qsv
-                    )
-                },
+                move || matches!(opts.with(|o| o.video_codec), FFmpegVideoCodec::h264_qsv | FFmpegVideoCodec::hevc_qsv),
                 move || {
                     let mut q_chips = view().flex_row().flex_wrap().gap_1();
                     for &p in FFmpegQSVPreset::ALL {
@@ -1709,27 +1262,12 @@ fn ffmpeg_options_content(
                     view()
                         .gap_2()
                         .child(labelled(t, Some(sc::FFmpegOptionsWindow_Preset), q_chips))
-                        .child(num_field(
-                            sc::FFmpegOptionsWindow_Target_bitrate,
-                            100,
-                            100_000,
-                            |o| o.qsv_bitrate,
-                            |o, v| o.qsv_bitrate = v,
-                        ))
+                        .child(num_field(sc::FFmpegOptionsWindow_Target_bitrate, 100, 100_000, |o| o.qsv_bitrate, |o, v| o.qsv_bitrate = v))
                 },
             ))
             .child(when(
-                move || {
-                    matches!(
-                        opts.with(|o| o.video_codec),
-                        FFmpegVideoCodec::libwebp | FFmpegVideoCodec::apng
-                    )
-                },
-                move || {
-                    hint_text(t, || {
-                        tr(sc::FFmpegOptionsWindow_No_additional_settings).to_owned()
-                    })
-                },
+                move || matches!(opts.with(|o| o.video_codec), FFmpegVideoCodec::libwebp | FFmpegVideoCodec::apng),
+                move || hint_text(t, || tr(sc::FFmpegOptionsWindow_No_additional_settings).to_owned()),
             ));
 
         view().gap_3().child(codec_card).child(encoder_card)
@@ -1752,28 +1290,14 @@ fn ffmpeg_options_content(
         }
 
         let codec_card = card(t)
-            .child(section_heading(
-                t,
-                tr(sc::FFmpegOptionsWindow_Audio_encoder),
-            ))
-            .child(
-                view()
-                    .opacity(move || if enabled() { 1.0_f32 } else { 0.45_f32 })
-                    .child(a_chips),
-            )
+            .child(section_heading(t, tr(sc::FFmpegOptionsWindow_Audio_encoder)))
+            .child(view().opacity(move || if enabled() { 1.0_f32 } else { 0.45_f32 }).child(a_chips))
             .child(when(
                 move || !enabled(),
-                move || {
-                    hint_text(t, || {
-                        tr(sc::FFmpegOptionsWindow_Animated_formats_no_audio).to_owned()
-                    })
-                },
+                move || hint_text(t, || tr(sc::FFmpegOptionsWindow_Animated_formats_no_audio).to_owned()),
             ));
 
-        let pick_num_chips = move |label: Key,
-                                   values: &'static [i32],
-                                   get: fn(&FFmpegOptions) -> i32,
-                                   set: fn(&mut FFmpegOptions, i32)| {
+        let pick_num_chips = move |label: Key, values: &'static [i32], get: fn(&FFmpegOptions) -> i32, set: fn(&mut FFmpegOptions, i32)| {
             let mut row = view().flex_row().flex_wrap().gap_1();
             for &v in values {
                 row = row.child(choice_chip(
@@ -1792,57 +1316,26 @@ fn ffmpeg_options_content(
 
         let settings_card = card(t)
             .opacity(move || if enabled() { 1.0_f32 } else { 0.45_f32 })
-            .child(section_heading(
-                t,
-                tr(sc::FFmpegOptionsWindow_Encoder_settings),
-            ))
+            .child(section_heading(t, tr(sc::FFmpegOptionsWindow_Encoder_settings)))
             .child(when(
                 move || opts.with(|o| o.audio_codec == FFmpegAudioCodec::libvoaacenc),
-                move || {
-                    pick_num_chips(
-                        sc::FFmpegOptionsWindow_Bitrate,
-                        &AAC_BITRATES,
-                        |o| o.aac_bitrate,
-                        |o, v| o.aac_bitrate = v,
-                    )
-                },
+                move || pick_num_chips(sc::FFmpegOptionsWindow_Bitrate, &AAC_BITRATES, |o| o.aac_bitrate, |o, v| o.aac_bitrate = v),
             ))
             .child(when(
                 move || opts.with(|o| o.audio_codec == FFmpegAudioCodec::libopus),
-                move || {
-                    pick_num_chips(
-                        sc::FFmpegOptionsWindow_Bitrate,
-                        &OPUS_BITRATES,
-                        |o| o.opus_bitrate,
-                        |o, v| o.opus_bitrate = v,
-                    )
-                },
+                move || pick_num_chips(sc::FFmpegOptionsWindow_Bitrate, &OPUS_BITRATES, |o| o.opus_bitrate, |o, v| o.opus_bitrate = v),
             ))
             .child(when(
                 move || opts.with(|o| o.audio_codec == FFmpegAudioCodec::libvorbis),
-                move || {
-                    pick_num_chips(
-                        sc::FFmpegOptionsWindow_Quality,
-                        &VORBIS_QUALITIES,
-                        |o| o.vorbis_qscale,
-                        |o, v| o.vorbis_qscale = v,
-                    )
-                },
+                move || pick_num_chips(sc::FFmpegOptionsWindow_Quality, &VORBIS_QUALITIES, |o| o.vorbis_qscale, |o, v| o.vorbis_qscale = v),
             ))
             .child(when(
                 move || opts.with(|o| o.audio_codec == FFmpegAudioCodec::libmp3lame),
                 move || {
                     view()
                         .gap_1()
-                        .child(pick_num_chips(
-                            sc::FFmpegOptionsWindow_Quality,
-                            &MP3_QUALITIES,
-                            |o| o.mp3_qscale,
-                            |o, v| o.mp3_qscale = v,
-                        ))
-                        .child(hint_text(t, || {
-                            tr(sc::FFmpegOptionsWindow_Lower_values_higher_quality).to_owned()
-                        }))
+                        .child(pick_num_chips(sc::FFmpegOptionsWindow_Quality, &MP3_QUALITIES, |o| o.mp3_qscale, |o, v| o.mp3_qscale = v))
+                        .child(hint_text(t, || tr(sc::FFmpegOptionsWindow_Lower_values_higher_quality).to_owned()))
                 },
             ));
 
@@ -1861,28 +1354,15 @@ fn ffmpeg_options_content(
         });
 
         let args_card = card(t)
-            .child(section_heading(
-                t,
-                tr(sc::FFmpegOptionsWindow_Additional_arguments),
-            ))
-            .child(text_box_with(
-                t,
-                None,
-                tr(sc::FFmpegOptionsWindow_Arguments_example),
-                move || user_args_draft.get(),
-                move |v| {
-                    user_args_draft.set(v.clone());
-                    save_opts(Box::new(move |o| o.user_args = v));
-                    let next = opts.get_untracked();
-                    if !next.use_custom_commands {
-                        cmd_draft.set(command_preview_for(
-                            &next,
-                            &cap_sig.get_untracked(),
-                            platform,
-                        ));
-                    }
-                },
-            ));
+            .child(section_heading(t, tr(sc::FFmpegOptionsWindow_Additional_arguments)))
+            .child(text_box_with(t, None, tr(sc::FFmpegOptionsWindow_Arguments_example), move || user_args_draft.get(), move |v| {
+                user_args_draft.set(v.clone());
+                save_opts(Box::new(move |o| o.user_args = v));
+                let next = opts.get_untracked();
+                if !next.use_custom_commands {
+                    cmd_draft.set(command_preview_for(&next, &cap_sig.get_untracked(), platform));
+                }
+            }));
 
         let cmd_card = card(t)
             .child(
@@ -1890,10 +1370,7 @@ fn ffmpeg_options_content(
                     .flex_row()
                     .items_center()
                     .justify_between()
-                    .child(section_heading(
-                        t,
-                        tr(sc::FFmpegOptionsWindow_FFmpeg_command),
-                    ))
+                    .child(section_heading(t, tr(sc::FFmpegOptionsWindow_FFmpeg_command)))
                     .child(setting_toggle_row(
                         t,
                         tr(sc::FFmpegOptionsWindow_Use_custom_commands),
@@ -1902,8 +1379,7 @@ fn ffmpeg_options_content(
                             save_opts(Box::new(move |o| {
                                 o.use_custom_commands = enabled;
                                 if enabled && o.custom_commands.trim().is_empty() {
-                                    o.custom_commands =
-                                        custom_template_for(o, &cap_sig.get_untracked(), platform);
+                                    o.custom_commands = custom_template_for(o, &cap_sig.get_untracked(), platform);
                                 }
                             }));
                             let o = opts.get_untracked();
@@ -1915,9 +1391,7 @@ fn ffmpeg_options_content(
                         },
                     )),
             )
-            .child(hint_text(t, || {
-                tr(sc::FFmpegOptionsWindow_Custom_command_placeholders).to_owned()
-            }))
+            .child(hint_text(t, || tr(sc::FFmpegOptionsWindow_Custom_command_placeholders).to_owned()))
             .child(
                 input()
                     .multiline(true)

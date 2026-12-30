@@ -100,12 +100,10 @@ fn field_value(field: ColorField, c: [u8; 4]) -> String {
 
 fn parse_num(text: &str, max: i64) -> Option<i64> {
     let t = text.trim();
-    let v = t.parse::<i64>().ok().or_else(|| {
-        t.parse::<f64>()
-            .ok()
-            .filter(|v| v.is_finite())
-            .map(|v| v.round_ties_even() as i64)
-    })?;
+    let v = t
+        .parse::<i64>()
+        .ok()
+        .or_else(|| t.parse::<f64>().ok().filter(|v| v.is_finite()).map(|v| v.round_ties_even() as i64))?;
     Some(v.clamp(0, max))
 }
 
@@ -124,62 +122,26 @@ fn apply_field_edit(field: ColorField, text: &str, current: [u8; 4]) -> Option<[
         ColorField::Name => None,
         ColorField::Hex => parse_hex(text),
         ColorField::Decimal => parse_num(text, 16_777_215).map(|v| cc::from_decimal(v as i32)),
-        ColorField::Red => {
-            parse_num(text, 255).map(|v| [v as u8, current[1], current[2], current[3]])
-        }
-        ColorField::Green => {
-            parse_num(text, 255).map(|v| [current[0], v as u8, current[2], current[3]])
-        }
-        ColorField::Blue => {
-            parse_num(text, 255).map(|v| [current[0], current[1], v as u8, current[3]])
-        }
-        ColorField::Alpha => {
-            parse_num(text, 255).map(|v| [current[0], current[1], current[2], v as u8])
-        }
+        ColorField::Red => parse_num(text, 255).map(|v| [v as u8, current[1], current[2], current[3]]),
+        ColorField::Green => parse_num(text, 255).map(|v| [current[0], v as u8, current[2], current[3]]),
+        ColorField::Blue => parse_num(text, 255).map(|v| [current[0], current[1], v as u8, current[3]]),
+        ColorField::Alpha => parse_num(text, 255).map(|v| [current[0], current[1], current[2], v as u8]),
         ColorField::Hue | ColorField::Saturation | ColorField::Brightness => {
             let max = field.maximum()?;
             let v = parse_num(text, max)? as i32;
             let hsb = Hsb::from_rgba(current);
-            let h = if field == ColorField::Hue {
-                v
-            } else {
-                hsb.hue360().round_ties_even() as i32
-            };
-            let s = if field == ColorField::Saturation {
-                v
-            } else {
-                hsb.saturation100().round_ties_even() as i32
-            };
-            let b = if field == ColorField::Brightness {
-                v
-            } else {
-                hsb.brightness100().round_ties_even() as i32
-            };
+            let h = if field == ColorField::Hue { v } else { hsb.hue360().round_ties_even() as i32 };
+            let s = if field == ColorField::Saturation { v } else { hsb.saturation100().round_ties_even() as i32 };
+            let b = if field == ColorField::Brightness { v } else { hsb.brightness100().round_ties_even() as i32 };
             Some(Hsb::from_degrees(h, s, b, current[3]).to_rgba())
         }
         ColorField::Cyan | ColorField::Magenta | ColorField::Yellow | ColorField::Key => {
             let v = parse_num(text, 100)? as i32;
             let cmyk = Cmyk::from_rgba(current).percent();
-            let c = if field == ColorField::Cyan {
-                v
-            } else {
-                cmyk[0].round_ties_even() as i32
-            };
-            let m = if field == ColorField::Magenta {
-                v
-            } else {
-                cmyk[1].round_ties_even() as i32
-            };
-            let y = if field == ColorField::Yellow {
-                v
-            } else {
-                cmyk[2].round_ties_even() as i32
-            };
-            let k = if field == ColorField::Key {
-                v
-            } else {
-                cmyk[3].round_ties_even() as i32
-            };
+            let c = if field == ColorField::Cyan { v } else { cmyk[0].round_ties_even() as i32 };
+            let m = if field == ColorField::Magenta { v } else { cmyk[1].round_ties_even() as i32 };
+            let y = if field == ColorField::Yellow { v } else { cmyk[2].round_ties_even() as i32 };
+            let k = if field == ColorField::Key { v } else { cmyk[3].round_ties_even() as i32 };
             Some(Cmyk::from_percent(c, m, y, k, current[3]).to_rgba())
         }
     }
@@ -213,19 +175,8 @@ fn copy_format_text(idx: usize, c: [u8; 4]) -> String {
         0 => cc::all_details(c),
         1 => format!("{}, {}, {}", c[0], c[1], c[2]),
         2 => format!("#{}", cc::to_hex(c, ColorFormat::Rgb)),
-        3 => format!(
-            "{}°, {}%, {}%",
-            d(hsb.hue360()),
-            d(hsb.saturation100()),
-            d(hsb.brightness100())
-        ),
-        4 => format!(
-            "{}%, {}%, {}%, {}%",
-            d(cmyk[0]),
-            d(cmyk[1]),
-            d(cmyk[2]),
-            d(cmyk[3])
-        ),
+        3 => format!("{}°, {}%, {}%", d(hsb.hue360()), d(hsb.saturation100()), d(hsb.brightness100())),
+        4 => format!("{}%, {}%, {}%, {}%", d(cmyk[0]), d(cmyk[1]), d(cmyk[2]), d(cmyk[3])),
         _ => cc::to_decimal(c, ColorFormat::Rgb).to_string(),
     }
 }
@@ -290,29 +241,31 @@ pub(crate) fn color_picker_window(store: AppStore) -> impl IntoElement {
                     .items_center()
                     .gap_2()
                     .child(view().w(px(92.0)).child(caption(t, field.label())))
-                    .child(view().flex_1().child(tool_input_fn(
-                        t,
-                        move || {
-                            if field == ColorField::Hex {
-                                hex_draft.get()
-                            } else {
-                                field_value(field, color.get())
-                            }
-                        },
-                        move |v| {
-                            if field == ColorField::Hex {
-                                hex_draft.set(v.to_owned());
-                            }
-                            if let Some(next) = apply_field_edit(field, v, color.get_untracked()) {
-                                color.set(next);
-                                if field != ColorField::Hex {
-                                    hex_draft.set(field_value(ColorField::Hex, next));
+                    .child(
+                        view().flex_1().child(tool_input_fn(
+                            t,
+                            move || {
+                                if field == ColorField::Hex {
+                                    hex_draft.get()
+                                } else {
+                                    field_value(field, color.get())
                                 }
-                            }
-                        },
-                        field.label(),
-                        move || readonly,
-                    )))
+                            },
+                            move |v| {
+                                if field == ColorField::Hex {
+                                    hex_draft.set(v.to_owned());
+                                }
+                                if let Some(next) = apply_field_edit(field, v, color.get_untracked()) {
+                                    color.set(next);
+                                    if field != ColorField::Hex {
+                                        hex_draft.set(field_value(ColorField::Hex, next));
+                                    }
+                                }
+                            },
+                            field.label(),
+                            move || readonly,
+                        )),
+                    )
             };
 
             let mode_bar = {
@@ -353,8 +306,7 @@ pub(crate) fn color_picker_window(store: AppStore) -> impl IntoElement {
                                 let src = box_src.get();
                                 let c = color.get();
                                 let s = style.get();
-                                let (bx, by) =
-                                    model::box_point(s, (BOX_SIZE as f64, BOX_SIZE as f64), c);
+                                let (bx, by) = model::box_point(s, (BOX_SIZE as f64, BOX_SIZE as f64), c);
                                 Painter::new()
                                     .draw_image_src(
                                         &src,
@@ -366,10 +318,7 @@ pub(crate) fn color_picker_window(store: AppStore) -> impl IntoElement {
                                     .stroke_color(Hsla::white())
                                     .line_width(2.0)
                                     .stroke_rect(bounds(
-                                        point(
-                                            px((bx as f32 - 5.0).max(0.0)),
-                                            px((by as f32 - 5.0).max(0.0)),
-                                        ),
+                                        point(px((bx as f32 - 5.0).max(0.0)), px((by as f32 - 5.0).max(0.0))),
                                         size(px(10.0), px(10.0)),
                                     ))
                             })
@@ -497,20 +446,10 @@ pub(crate) fn color_picker_window(store: AppStore) -> impl IntoElement {
                                     let cy = shot.image.height() / 2;
                                     let px_c = shot.image.get_pixel(cx, cy).0;
                                     pick_color([px_c[0], px_c[1], px_c[2], 255]);
-                                    recent_colors.update(|list| {
-                                        model::add_recent_color(
-                                            list,
-                                            [px_c[0], px_c[1], px_c[2], 255],
-                                        )
-                                    });
-                                    status.set(field_value(
-                                        ColorField::Hex,
-                                        [px_c[0], px_c[1], px_c[2], 255],
-                                    ));
+                                    recent_colors.update(|list| model::add_recent_color(list, [px_c[0], px_c[1], px_c[2], 255]));
+                                    status.set(field_value(ColorField::Hex, [px_c[0], px_c[1], px_c[2], 255]));
                                 } else {
-                                    status.set(
-                                        "Screen capture unavailable in this session.".to_owned(),
-                                    );
+                                    status.set("Screen capture unavailable in this session.".to_owned());
                                 }
                             },
                         ))
@@ -521,9 +460,7 @@ pub(crate) fn color_picker_window(store: AppStore) -> impl IntoElement {
                             ActionVariant::Secondary,
                             || true,
                             move || {
-                                if let Some(c) =
-                                    read_clipboard_text().and_then(|txt| cc::parse_color(&txt))
-                                {
+                                if let Some(c) = read_clipboard_text().and_then(|txt| cc::parse_color(&txt)) {
                                     pick_color(c);
                                     status.set(field_value(ColorField::Hex, c));
                                 } else {
@@ -633,11 +570,7 @@ pub(crate) fn color_picker_window(store: AppStore) -> impl IntoElement {
                                 .flex_row()
                                 .items_center()
                                 .gap_2()
-                                .child(
-                                    view()
-                                        .text_color(move || t.accent())
-                                        .child(icon(i::PALETTE, 16.0)),
-                                )
+                                .child(view().text_color(move || t.accent()).child(icon(i::PALETTE, 16.0)))
                                 .child(panel_heading(t, tr(h::ColorPickerWindow_Title))),
                         )
                         .child(mode_bar)

@@ -4,12 +4,12 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use nsh_base::{ScrollbarLook, ScrollbarMode, ScrollbarTheme, SliderValue};
-use nsh_core::Checked;
 use nsh_core::element::desktop::MenuItem;
 use nsh_core::element::{ImageSrc, View};
 use nsh_core::geometry::px;
 use nsh_core::keymap::Modifiers;
 use nsh_core::prelude::*;
+use nsh_core::Checked;
 use sharex_l10n::{tr, video_editor as v};
 use sharex_nsh_ui::{Rgba8Ext, styled_tooltip};
 use sharex_theme::Rgba8;
@@ -35,10 +35,7 @@ pub fn icon(key: &'static str, size: f32, color: Rgba8) -> impl IntoElement {
 
 /// Text on one line, cut where it doesn't fit.
 pub fn label(label: impl IntoReactive<SharedString> + 'static, color: Rgba8) -> Text {
-    text(label)
-        .text_size(px(12.0))
-        .number_of_lines(1)
-        .text_color(color.to_hsla())
+    text(label).text_size(px(12.0)).number_of_lines(1).text_color(color.to_hsla())
 }
 
 pub fn heading(name: impl IntoReactive<SharedString> + 'static, color: Rgba8) -> Text {
@@ -55,12 +52,7 @@ pub struct Tool {
 
 impl Tool {
     pub fn new(icon: &'static str, tip: &'static str) -> Self {
-        Self {
-            icon,
-            tip,
-            size: (28.0, 24.0),
-            icon_size: 16.0,
-        }
+        Self { icon, tip, size: (28.0, 24.0), icon_size: 16.0 }
     }
 
     pub fn size(mut self, width: f32, height: f32, icon: f32) -> Self {
@@ -68,12 +60,7 @@ impl Tool {
         self
     }
 
-    pub fn build<E: Editor>(
-        self,
-        h: Handle<E>,
-        enabled: impl Fn(&mut E) -> bool + 'static,
-        on_press: impl Fn(&mut E) + 'static,
-    ) -> View {
+    pub fn build<E: Editor>(self, h: Handle<E>, enabled: impl Fn(&mut E) -> bool + 'static, on_press: impl Fn(&mut E) + 'static) -> View {
         self.active(h, enabled, |_| false, on_press)
     }
 
@@ -103,13 +90,7 @@ impl Tool {
             .items_center()
             .justify_center()
             .rounded(px(3.0))
-            .bg(move || {
-                if state.get() == (true, true) {
-                    c::SELECTED.to_hsla()
-                } else {
-                    Hsla::transparent_black()
-                }
-            })
+            .bg(move || if state.get() == (true, true) { c::SELECTED.to_hsla() } else { Hsla::transparent_black() })
             .hover(|s| s.bg(c::HOVER.to_hsla()))
             .active(|s| s.bg(c::PRESSED.to_hsla()))
             .child(svg(move || themed_icon_source(key, color())).size(px(size)));
@@ -118,13 +99,7 @@ impl Tool {
 }
 
 /// A button with a name, in the accent when it is what the window is for.
-pub fn text_button<E: Editor>(
-    h: Handle<E>,
-    name: impl Into<SharedString>,
-    accent: bool,
-    enabled: impl Fn(&mut E) -> bool + 'static,
-    on_press: impl Fn(&mut E) + 'static,
-) -> View {
+pub fn text_button<E: Editor>(h: Handle<E>, name: impl Into<SharedString>, accent: bool, enabled: impl Fn(&mut E) -> bool + 'static, on_press: impl Fn(&mut E) + 'static) -> View {
     let name: SharedString = name.into();
     let enabled = h.memo(enabled);
     let button = nsh_base::button()
@@ -137,34 +112,11 @@ pub fn text_button<E: Editor>(
         .justify_center()
         .rounded(px(3.0))
         .border_1()
-        .border_color(move || {
-            if accent {
-                h.t.accent_border()
-            } else {
-                c::BUTTON_BORDER.to_hsla()
-            }
-        })
-        .bg(move || {
-            if accent {
-                h.t.accent()
-            } else {
-                c::CHROME.to_hsla()
-            }
-        })
+        .border_color(move || if accent { h.t.accent_border() } else { c::BUTTON_BORDER.to_hsla() })
+        .bg(move || if accent { h.t.accent() } else { c::CHROME.to_hsla() })
         .opacity(move || if enabled.get() { 1.0_f32 } else { 0.35 })
         .hover(|s| s.opacity(0.88))
-        .child(
-            text(name)
-                .text_size(px(12.0))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(move || {
-                    if accent {
-                        h.t.accent_fg()
-                    } else {
-                        c::TEXT.to_hsla()
-                    }
-                }),
-        );
+        .child(text(name).text_size(px(12.0)).font_weight(FontWeight::SEMIBOLD).text_color(move || if accent { h.t.accent_fg() } else { c::TEXT.to_hsla() }));
     view().flex_shrink_0().child(button)
 }
 
@@ -176,14 +128,7 @@ pub fn panel_strip(title: &'static str, trailing: Option<View>) -> View {
         .items_center()
         .h(px(STRIP_HEIGHT))
         .bg(STRIP.to_hsla())
-        .child(
-            view()
-                .h_full()
-                .px(px(10.0))
-                .justify_center()
-                .bg(c::CHROME.to_hsla())
-                .child(heading(title, c::WHITE)),
-        )
+        .child(view().h_full().px(px(10.0)).justify_center().bg(c::CHROME.to_hsla()).child(heading(title, c::WHITE)))
         .child(view().flex_1());
     match trailing {
         Some(trailing) => strip.child(trailing),
@@ -196,25 +141,14 @@ pub fn scrolled(content: impl IntoElement) -> View {
     let mut look = ScrollbarLook::default();
     look.class = Some("absolute inset-y-0 right-0 w-2 p-0.5".into());
     look.thumb_class = Some("rounded-full".into());
-    look.thumb_style = nsh_core::element::StyleRefinement::default()
-        .bg(c::TEXT_DISABLED.to_hsla())
-        .into();
+    look.thumb_style = nsh_core::element::StyleRefinement::default().bg(c::TEXT_DISABLED.to_hsla()).into();
     let mut bar = ScrollbarTheme::default();
     (bar.mode, bar.min_thumb_length, bar.vertical) = (ScrollbarMode::Always, px(24.0), Some(look));
-    view()
-        .flex_1()
-        .min_h(px(0.0))
-        .child(scroll().flex_1().scrollbar(bar).child(content))
+    view().flex_1().min_h(px(0.0)).child(scroll().flex_1().scrollbar(bar).child(content))
 }
 
 /// A group of properties under a header that folds it. `id` keeps it folded when the panel is built again.
-pub fn section<E: Editor>(
-    h: Handle<E>,
-    id: &'static str,
-    title: impl Into<SharedString>,
-    trailing: Option<View>,
-    body: Vec<View>,
-) -> View {
+pub fn section<E: Editor>(h: Handle<E>, id: &'static str, title: impl Into<SharedString>, trailing: Option<View>, body: Vec<View>) -> View {
     let title: SharedString = title.into();
     let open = !h.edit(|e| e.folded().contains(id));
     let header = nsh_base::button()
@@ -234,38 +168,15 @@ pub fn section<E: Editor>(
         .items_center()
         .gap(px(4.0))
         .hover(|s| s.bg(Rgba8::rgb(0x373737).to_hsla()))
-        .child(icon(
-            if open {
-                sharex_icons::app::CHEVRON_DOWN
-            } else {
-                sharex_icons::app::CHEVRON_RIGHT
-            },
-            12.0,
-            c::TEXT_DIM,
-        ))
+        .child(icon(if open { sharex_icons::app::CHEVRON_DOWN } else { sharex_icons::app::CHEVRON_RIGHT }, 12.0, c::TEXT_DIM))
         .child(heading(title, c::HEADER_TEXT));
-    let mut head = view()
-        .flex_row()
-        .items_center()
-        .h(px(STRIP_HEIGHT + 2.0))
-        .pr(px(6.0))
-        .child(header);
+    let mut head = view().flex_row().items_center().h(px(STRIP_HEIGHT + 2.0)).pr(px(6.0)).child(header);
     if let Some(trailing) = trailing {
         head = head.child(trailing);
     }
-    let mut all = view()
-        .flex_col()
-        .flex_shrink_0()
-        .border_b_1()
-        .border_color(c::GUTTER.to_hsla())
-        .child(head);
+    let mut all = view().flex_col().flex_shrink_0().border_b_1().border_color(c::GUTTER.to_hsla()).child(head);
     if open && !body.is_empty() {
-        let mut inside = view()
-            .flex_col()
-            .px(px(10.0))
-            .pt(px(2.0))
-            .pb(px(10.0))
-            .gap(px(4.0));
+        let mut inside = view().flex_col().px(px(10.0)).pt(px(2.0)).pb(px(10.0)).gap(px(4.0));
         for part in body {
             inside = inside.child(part);
         }
@@ -287,29 +198,13 @@ pub struct Slide {
 }
 
 pub fn slide(label: &'static str, range: (f64, f64), step: f64, rest: f64) -> Slide {
-    Slide {
-        label,
-        range,
-        step,
-        rest,
-    }
+    Slide { label, range, step, rest }
 }
 
 impl Slide {
     /// On one line: the name, the slider and the value as `show` writes it. `get` gives nothing when what it is about is gone.
-    pub fn build<E: Editor>(
-        self,
-        h: Handle<E>,
-        get: impl Fn(&mut E) -> Option<f64> + 'static,
-        show: impl Fn(f64) -> String + 'static,
-        set: impl Fn(&mut E, f64) + 'static,
-    ) -> View {
-        let Self {
-            label: name,
-            range,
-            step,
-            rest,
-        } = self;
+    pub fn build<E: Editor>(self, h: Handle<E>, get: impl Fn(&mut E) -> Option<f64> + 'static, show: impl Fn(f64) -> String + 'static, set: impl Fn(&mut E, f64) + 'static) -> View {
+        let Self { label: name, range, step, rest } = self;
         let value = h.memo(move |e| get(e).unwrap_or(rest));
         let set = Rc::new(set);
         let reset = set.clone();
@@ -318,50 +213,22 @@ impl Slide {
             .w(px(LABEL_WIDTH))
             .flex_shrink_0()
             .overflow_hidden()
-            .tooltip(styled_tooltip(h.t, move || {
-                SharedString::from(if changed() {
-                    format!("{name}\n{}", tr(v::DoubleClickToReset))
-                } else {
-                    name.to_owned()
-                })
-            }))
+            .tooltip(styled_tooltip(h.t, move || SharedString::from(if changed() { format!("{name}\n{}", tr(v::DoubleClickToReset)) } else { name.to_owned() })))
             .on_press(move |e: &PressEvent| {
                 if e.clicks == 2 && (value.get_untracked() - rest).abs() > 1e-9 {
                     h.run(|e| reset(e, rest));
                     h.commit();
                 }
             })
-            .child(
-                text(name)
-                    .text_size(px(12.0))
-                    .number_of_lines(1)
-                    .text_color(move || {
-                        if changed() {
-                            c::TEXT.to_hsla()
-                        } else {
-                            c::TEXT_DIM.to_hsla()
-                        }
-                    }),
-            );
+            .child(text(name).text_size(px(12.0)).number_of_lines(1).text_color(move || if changed() { c::TEXT.to_hsla() } else { c::TEXT_DIM.to_hsla() }));
         view()
             .flex_row()
             .items_center()
             .h(px(24.0))
             .gap(px(6.0))
             .child(title)
-            .child(view().flex_1().min_w(px(0.0)).child(slider(
-                h,
-                name,
-                range,
-                step,
-                move || value.get(),
-                move |e, v| set(e, v),
-                Handle::commit,
-            )))
-            .child(view().w(px(46.0)).flex_shrink_0().items_end().child(label(
-                move || SharedString::from(show(value.get())),
-                c::TEXT,
-            )))
+            .child(view().flex_1().min_w(px(0.0)).child(slider(h, name, range, step, move || value.get(), move |e, v| set(e, v), Handle::commit)))
+            .child(view().w(px(46.0)).flex_shrink_0().items_end().child(label(move || SharedString::from(show(value.get())), c::TEXT)))
     }
 }
 
@@ -401,45 +268,19 @@ pub fn row(name: impl IntoReactive<SharedString> + 'static, control: impl IntoEl
         .justify_between()
         .min_h(px(24.0))
         .gap(px(8.0))
-        .child(
-            view()
-                .flex_1()
-                .min_w(px(0.0))
-                .child(label(name, c::TEXT_DIM)),
-        )
+        .child(view().flex_1().min_w(px(0.0)).child(label(name, c::TEXT_DIM)))
         .child(control)
 }
 
 /// A check box with its name.
-pub fn check_row<E: Editor>(
-    h: Handle<E>,
-    name: &'static str,
-    on: impl Fn(&mut E) -> bool + 'static,
-    enabled: impl Fn(&mut E) -> bool + 'static,
-    toggle: impl Fn(&mut E) + 'static,
-) -> View {
+pub fn check_row<E: Editor>(h: Handle<E>, name: &'static str, on: impl Fn(&mut E) -> bool + 'static, enabled: impl Fn(&mut E) -> bool + 'static, toggle: impl Fn(&mut E) + 'static) -> View {
     let state = h.memo(move |e| (on(e), enabled(e)));
-    let mark = move || {
-        if state.get().0 {
-            themed_icon_source(sharex_icons::app::CHECK, c::WHITE)
-        } else {
-            ImageSrc::svg_markup(
-                "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'></svg>",
-            )
-        }
-    };
+    let mark = move || if state.get().0 { themed_icon_source(sharex_icons::app::CHECK, c::WHITE) } else { ImageSrc::svg_markup("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'></svg>") };
     view().min_h(px(24.0)).flex_row().items_center().child(
         view()
             .role(AccessibilityRole::Checkbox)
             .label(name)
-            .accessibility_state(move || AccessibilityState {
-                checked: Some(if state.get().0 {
-                    Checked::True
-                } else {
-                    Checked::False
-                }),
-                ..Default::default()
-            })
+            .accessibility_state(move || AccessibilityState { checked: Some(if state.get().0 { Checked::True } else { Checked::False }), ..Default::default() })
             .disabled(move || !state.get().1)
             .on_press(move || h.run(&toggle))
             .flex_row()
@@ -453,20 +294,8 @@ pub fn check_row<E: Editor>(
                     .justify_center()
                     .rounded(px(2.0))
                     .border_1()
-                    .border_color(move || {
-                        if state.get().0 {
-                            h.t.accent_border()
-                        } else {
-                            c::BUTTON_BORDER.to_hsla()
-                        }
-                    })
-                    .bg(move || {
-                        if state.get().0 {
-                            h.t.accent()
-                        } else {
-                            c::FIELD.to_hsla()
-                        }
-                    })
+                    .border_color(move || if state.get().0 { h.t.accent_border() } else { c::BUTTON_BORDER.to_hsla() })
+                    .bg(move || if state.get().0 { h.t.accent() } else { c::FIELD.to_hsla() })
                     .child(svg(mark).size(px(10.0))),
             )
             .child(label(name, c::TEXT)),
@@ -474,13 +303,7 @@ pub fn check_row<E: Editor>(
 }
 
 /// A list of choices, shown by the name of the one that is on.
-pub fn choice<E: Editor>(
-    h: Handle<E>,
-    name: &'static str,
-    items: Vec<String>,
-    current: impl Fn(&mut E) -> usize + 'static,
-    set: impl Fn(&mut E, usize) + 'static,
-) -> View {
+pub fn choice<E: Editor>(h: Handle<E>, name: &'static str, items: Vec<String>, current: impl Fn(&mut E) -> usize + 'static, set: impl Fn(&mut E, usize) + 'static) -> View {
     let current = h.memo(current);
     let shown: Rc<Vec<String>> = Rc::new(items);
     let names = shown.clone();
@@ -491,9 +314,7 @@ pub fn choice<E: Editor>(
             .on_press(move || {
                 let items = names.iter().enumerate().map(|(i, name)| {
                     let set = set.clone();
-                    MenuItem::new(name.clone())
-                        .checked(current.get_untracked() == i)
-                        .on_select(move || h.run(|e| set(e, i)))
+                    MenuItem::new(name.clone()).checked(current.get_untracked() == i).on_select(move || h.run(|e| set(e, i)))
                 });
                 h.popup(items.collect());
             })
@@ -509,10 +330,7 @@ pub fn choice<E: Editor>(
             .border_color(c::FIELD_BORDER.to_hsla())
             .bg(c::FIELD.to_hsla())
             .hover(|s| s.bg(c::HOVER.to_hsla()))
-            .child(label(
-                move || SharedString::from(shown.get(current.get()).cloned().unwrap_or_default()),
-                c::TEXT,
-            ))
+            .child(label(move || SharedString::from(shown.get(current.get()).cloned().unwrap_or_default()), c::TEXT))
             .child(icon(sharex_icons::app::CHEVRON_DOWN, 10.0, c::TEXT_DIM)),
     )
 }
@@ -522,12 +340,7 @@ pub fn place(point: Point<Points>) -> Place {
 }
 
 /// Makes `over` take presses of the left button and follow them until they are let go, also outside it.
-pub fn dragging(
-    over: View,
-    down: impl Fn(Place, Modifiers) + 'static,
-    moved: impl Fn(Place) + 'static,
-    up: impl Fn() + 'static,
-) -> View {
+pub fn dragging(over: View, down: impl Fn(Place, Modifiers) + 'static, moved: impl Fn(Place) + 'static, up: impl Fn() + 'static) -> View {
     let from = stored(Cell::new((0.0, 0.0)));
     let up = Rc::new(up);
     let ended = up.clone();

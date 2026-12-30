@@ -2,9 +2,7 @@
 //! format and, when given, `HTML Format`, the formats `System.Windows.Forms.Clipboard.SetImage` wrote.
 
 use windows_sys::Win32::Foundation::{GlobalFree, HANDLE};
-use windows_sys::Win32::System::DataExchange::{
-    CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
-};
+use windows_sys::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW, SetClipboardData};
 use windows_sys::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
 
 const CF_DIB: u32 = 8;

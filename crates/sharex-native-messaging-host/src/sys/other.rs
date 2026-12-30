@@ -10,14 +10,7 @@ pub fn restrict_dll_search_path() {}
 
 /// Starts ShareX with `-NativeMessagingInput <file>`. Returns whether it started.
 pub fn start_sharex(sharex: &Path, file: &Path) -> bool {
-    Command::new(sharex)
-        .arg("-NativeMessagingInput")
-        .arg(file)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .is_ok()
+    Command::new(sharex).arg("-NativeMessagingInput").arg(file).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().is_ok()
 }
 
 pub fn show_message(text: &str, title: &str, _icon: Icon) {

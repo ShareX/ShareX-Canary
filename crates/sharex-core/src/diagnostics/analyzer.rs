@@ -68,10 +68,8 @@ static DISPLAY_NAME_RE: LazyLock<Regex> =
 static WINDOWS_PATH_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"[A-Za-z]:\\[^\s"'|,;)\]]+"#).unwrap());
 static UNIX_PATH_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r#"/(?:home|Users|usr|tmp|opt|var|run|etc|mnt|media|srv|proc|dev|nix)/[^\s"',;)\]]*"#,
-    )
-    .unwrap()
+    Regex::new(r#"/(?:home|Users|usr|tmp|opt|var|run|etc|mnt|media|srv|proc|dev|nix)/[^\s"',;)\]]*"#)
+        .unwrap()
 });
 static GUID_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
@@ -83,9 +81,8 @@ static HEX_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b0x[0-9a-fA-F]+\
 static NUMBER_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b\d+(?:\.\d+)*\b").unwrap());
 static WHITESPACE_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+").unwrap());
 
-static PANIC_HEADER_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^thread '([^']+)' panicked(?: at ([^:]+:\d+:\d+))?:(.*)$").unwrap()
-});
+static PANIC_HEADER_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^thread '([^']+)' panicked(?: at ([^:]+:\d+:\d+))?:(.*)$").unwrap());
 static RUST_FRAME_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\s*\d+:\s+(.+?)\s*$").unwrap());
 static ERROR_WORDS_RE: LazyLock<Regex> = LazyLock::new(|| {
@@ -233,10 +230,8 @@ fn scrub_ipv4(text: &str) -> String {
         let start = m.start();
         let end = m.end();
         let val = m.as_str();
-        let prev_is_num_or_dot =
-            start > 0 && (bytes[start - 1].is_ascii_digit() || bytes[start - 1] == b'.');
-        let next_is_num_or_dot =
-            end < bytes.len() && (bytes[end].is_ascii_digit() || bytes[end] == b'.');
+        let prev_is_num_or_dot = start > 0 && (bytes[start - 1].is_ascii_digit() || bytes[start - 1] == b'.');
+        let next_is_num_or_dot = end < bytes.len() && (bytes[end].is_ascii_digit() || bytes[end] == b'.');
         let preceded_by_v = start > 0
             && bytes[start - 1].eq_ignore_ascii_case(&b'v')
             && (start == 1 || !bytes[start - 2].is_ascii_alphanumeric());
@@ -359,8 +354,8 @@ pub fn normalize_template(text: &str) -> String {
 fn find_panic_or_exception(entry: &LogEntry) -> Option<(String, String, Vec<String>)> {
     let is_unhandled = entry.message.contains("Unhandled exception");
     let mut panic_line: Option<(&str, Option<&str>, &str)> = None;
-    for candidate in
-        std::iter::once(entry.message.as_str()).chain(entry.details.iter().map(String::as_str))
+    for candidate in std::iter::once(entry.message.as_str())
+        .chain(entry.details.iter().map(String::as_str))
     {
         if let Some(caps) = PANIC_HEADER_RE.captures(candidate.trim()) {
             let thread = caps.get(1).map_or("", |m| m.as_str());
@@ -413,10 +408,7 @@ fn parse_version(value: Option<&str>) -> Option<(u32, u32, u32)> {
     let caps = PARSE_VERSION_RE.captures(value?.trim())?;
     let maj = caps[1].parse().ok()?;
     let min = caps[2].parse().ok()?;
-    let pat = caps
-        .get(3)
-        .and_then(|m| m.as_str().parse().ok())
-        .unwrap_or(0);
+    let pat = caps.get(3).and_then(|m| m.as_str().parse().ok()).unwrap_or(0);
     Some((maj, min, pat))
 }
 
@@ -522,10 +514,18 @@ fn extract_events(sessions: &[SessionSummary]) -> Vec<EventSummary> {
         );
         if let Some(existing) = by_key.get_mut(&key) {
             existing.occurrences = existing.occurrences.saturating_add(1);
-            if existing.first_at.as_deref().is_none_or(|f| at < f) {
+            if existing
+                .first_at
+                .as_deref()
+                .is_none_or(|f| at < f)
+            {
                 existing.first_at = Some(at.to_owned());
             }
-            if existing.last_at.as_deref().is_none_or(|l| at > l) {
+            if existing
+                .last_at
+                .as_deref()
+                .is_none_or(|l| at > l)
+            {
                 existing.last_at = Some(at.to_owned());
             }
         } else {
@@ -662,7 +662,8 @@ pub fn analyze(
     let mut entries = Vec::new();
     let mut logs = Vec::new();
     for (raw_name, content) in &sorted_files {
-        let mut file_name = scrub(raw_name, &identifiers).replace(['\\', '/'], "_");
+        let mut file_name = scrub(raw_name, &identifiers)
+            .replace(['\\', '/'], "_");
         if file_name.len() > 128 {
             file_name = file_name.chars().take(128).collect();
         }
@@ -744,10 +745,7 @@ mod tests {
         assert!(out.contains("/home/<user>/pics"), "{out}");
         assert!(out.contains("Email <email>"), "{out}");
         assert!(out.contains("token=<redacted>"), "{out}");
-        assert!(
-            out.contains("https://api.github.com/repos/ShareX/ShareX-Canary/releases"),
-            "{out}"
-        );
+        assert!(out.contains("https://api.github.com/repos/ShareX/ShareX-Canary/releases"), "{out}");
         assert!(!out.contains("page=1"), "{out}");
         assert!(out.contains("https://private.example.net/<path>"), "{out}");
         assert!(out.contains("Version: 0.7.0.1"), "{out}");
@@ -780,11 +778,7 @@ mod tests {
         assert_eq!(res.sessions.len(), 2);
         assert_eq!(res.sessions[0].exit_kind, "abnormal");
         assert_eq!(res.sessions[1].exit_kind, "clean");
-        assert!(
-            res.events
-                .iter()
-                .any(|e| e.kind == "exception" && e.exception_type.as_deref() == Some("RustPanic"))
-        );
+        assert!(res.events.iter().any(|e| e.kind == "exception" && e.exception_type.as_deref() == Some("RustPanic")));
         assert!(res.events.iter().any(|e| e.kind == "abnormal_exit"));
     }
 }

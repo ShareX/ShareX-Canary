@@ -23,15 +23,9 @@ use std::rc::Rc;
 /// branch switch) counts as none, or the tests would find no class and compare nothing.
 pub fn legacy_root(manifest_dir: &str) -> Option<PathBuf> {
     let root = Path::new(manifest_dir).join("../../legacy");
-    let present = root.join("ShareX.sln").is_file()
-        && root
-            .join("ShareX.UploadersLib/UploadersConfig.cs")
-            .is_file();
+    let present = root.join("ShareX.sln").is_file() && root.join("ShareX.UploadersLib/UploadersConfig.cs").is_file();
     if !present && std::env::var_os("SHAREX_REQUIRE_LEGACY").is_some() {
-        panic!(
-            "{}: no C# sources (run scripts/fetch-legacy.sh)",
-            root.display()
-        );
+        panic!("{}: no C# sources (run scripts/fetch-legacy.sh)", root.display());
     }
     present.then_some(root)
 }
@@ -46,23 +40,7 @@ fn mask(src: &str) -> String {
     let b = src.as_bytes();
     let mut o = b.to_vec();
     let n = b.len();
-    let special = |c: u8| {
-        matches!(
-            c,
-            b'{' | b'}'
-                | b'['
-                | b']'
-                | b'('
-                | b')'
-                | b';'
-                | b'='
-                | b'<'
-                | b'>'
-                | b','
-                | b':'
-                | b'?'
-        )
-    };
+    let special = |c: u8| matches!(c, b'{' | b'}' | b'[' | b']' | b'(' | b')' | b';' | b'=' | b'<' | b'>' | b',' | b':' | b'?');
     let mut i = 0;
     let mut line_start = true;
     while i < n {
@@ -109,8 +87,7 @@ fn mask(src: &str) -> String {
             }
             b'"' => {
                 // Verbatim when preceded by `@` (also `$@"` and `@$"`).
-                let verbatim =
-                    i > 0 && (b[i - 1] == b'@' || (i > 1 && b[i - 1] == b'$' && b[i - 2] == b'@'));
+                let verbatim = i > 0 && (b[i - 1] == b'@' || (i > 1 && b[i - 1] == b'$' && b[i - 2] == b'@'));
                 let mut j = i + 1;
                 while j < n {
                     if verbatim {
@@ -203,24 +180,8 @@ pub struct ClassInfo {
 }
 
 const MODIFIERS: &[&str] = &[
-    "public",
-    "private",
-    "protected",
-    "internal",
-    "static",
-    "readonly",
-    "const",
-    "new",
-    "virtual",
-    "override",
-    "abstract",
-    "sealed",
-    "volatile",
-    "unsafe",
-    "extern",
-    "required",
-    "partial",
-    "event",
+    "public", "private", "protected", "internal", "static", "readonly", "const", "new", "virtual", "override",
+    "abstract", "sealed", "volatile", "unsafe", "extern", "required", "partial", "event",
 ];
 
 fn is_ident(c: u8) -> bool {
@@ -302,16 +263,12 @@ fn split_decl(head: &str) -> Option<(Vec<String>, String, String)> {
 }
 
 fn has_word(text: &str, word: &str) -> bool {
-    text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-        .any(|w| w == word)
+    text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).any(|w| w == word)
 }
 
 /// True when the accessor block has a setter that is public (no `private`/`protected`/`internal` before it).
 fn has_public_setter(block: &str) -> bool {
-    let words: Vec<&str> = block
-        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-        .filter(|w| !w.is_empty())
-        .collect();
+    let words: Vec<&str> = block.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).filter(|w| !w.is_empty()).collect();
     for (i, w) in words.iter().enumerate() {
         if *w == "set" || *w == "init" {
             let prev = i.checked_sub(1).map(|p| words[p]).unwrap_or("");
@@ -347,38 +304,24 @@ fn read_members(body: &str, out: &mut Vec<Member>) {
         if head.contains('(') || head.contains('[') || head.contains("this") && head.contains(']') {
             return; // a method without a body, a delegate, an indexer
         }
-        let Some((mods, ty, name)) = split_decl(head) else {
-            return;
-        };
+        let Some((mods, ty, name)) = split_decl(head) else { return };
         let has = |m: &str| mods.iter().any(|x| x == m);
         // CommunityToolkit's `[ObservableProperty] private T _name;` generates the public property `Name`.
         if has_word(&attrs, "ObservableProperty") && !has("static") {
             let bare = name.trim_start_matches("m_").trim_start_matches('_');
             let mut chars = bare.chars();
             if let Some(first) = chars.next() {
-                out.push(Member {
-                    name: first.to_uppercase().chain(chars).collect(),
-                    ty,
-                });
+                out.push(Member { name: first.to_uppercase().chain(chars).collect(), ty });
             }
             return;
         }
-        if !has("public")
-            || has("static")
-            || has("const")
-            || has("readonly")
-            || has("event")
-            || has("abstract")
-        {
+        if !has("public") || has("static") || has("const") || has("readonly") || has("event") || has("abstract") {
             return;
         }
         if has_word(&attrs, "JsonIgnore") {
             return;
         }
-        out.push(Member {
-            name: json_property_name(&attrs).unwrap_or(name),
-            ty,
-        });
+        out.push(Member { name: json_property_name(&attrs).unwrap_or(name), ty });
     };
     while i < n {
         let c = b[i];
@@ -388,18 +331,9 @@ fn read_members(body: &str, out: &mut Vec<Member>) {
                 let block = &body[i + 1..end.saturating_sub(1).max(i + 1)];
                 let (attrs, head) = strip_attributes(&buf);
                 let has_eq = head.contains('=');
-                let kw_type = [
-                    "class",
-                    "struct",
-                    "enum",
-                    "interface",
-                    "record",
-                    "namespace",
-                    "delegate",
-                    "event",
-                ]
-                .iter()
-                .any(|k| has_word(head, k));
+                let kw_type = ["class", "struct", "enum", "interface", "record", "namespace", "delegate", "event"]
+                    .iter()
+                    .any(|k| has_word(head, k));
                 if has_eq {
                     // An object or collection initialiser inside a field: part of the same statement.
                     buf.push_str(" {} ");
@@ -421,10 +355,7 @@ fn read_members(body: &str, out: &mut Vec<Member>) {
                         && !has_word(&attrs, "JsonIgnore")
                         && has_public_setter(block)
                     {
-                        pending = Some(Member {
-                            name: json_property_name(&attrs).unwrap_or(name),
-                            ty,
-                        });
+                        pending = Some(Member { name: json_property_name(&attrs).unwrap_or(name), ty });
                     }
                 }
                 buf.clear();
@@ -495,31 +426,15 @@ pub struct CsIndex {
     root: PathBuf,
 }
 
-const DECL_WORDS: &[&str] = &[
-    "public",
-    "internal",
-    "private",
-    "protected",
-    "abstract",
-    "sealed",
-    "partial",
-    "static",
-    "unsafe",
-    "new",
-];
+const DECL_WORDS: &[&str] = &["public", "internal", "private", "protected", "abstract", "sealed", "partial", "static", "unsafe", "new"];
 
 fn collect_cs(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else {
-        return;
-    };
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
     for e in rd.flatten() {
         let p = e.path();
         let name = e.file_name().to_string_lossy().into_owned();
         if p.is_dir() {
-            if matches!(
-                name.as_str(),
-                "obj" | "bin" | "Resources" | "Localization" | "Properties" | "Licenses"
-            ) {
+            if matches!(name.as_str(), "obj" | "bin" | "Resources" | "Localization" | "Properties" | "Licenses") {
                 continue;
             }
             collect_cs(&p, out);
@@ -536,9 +451,7 @@ impl CsIndex {
         files.sort();
         let mut by_name: HashMap<String, Vec<Decl>> = HashMap::new();
         for (fi, path) in files.iter().enumerate() {
-            let Ok(text) = std::fs::read_to_string(path) else {
-                continue;
-            };
+            let Ok(text) = std::fs::read_to_string(path) else { continue };
             if !text.contains("class ") {
                 continue;
             }
@@ -572,17 +485,9 @@ impl CsIndex {
                     }
                     if ok && toks.next() == Some("class") {
                         if let Some(name) = toks.next() {
-                            let name: String = name
-                                .chars()
-                                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-                                .collect();
+                            let name: String = name.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
                             if !name.is_empty() {
-                                by_name.entry(name).or_default().push(Decl {
-                                    file: fi,
-                                    offset,
-                                    project: project.clone(),
-                                    partial,
-                                });
+                                by_name.entry(name).or_default().push(Decl { file: fi, offset, project: project.clone(), partial });
                             }
                         }
                     }
@@ -590,13 +495,7 @@ impl CsIndex {
                 offset += line.len();
             }
         }
-        Self {
-            files,
-            by_name,
-            masked: HashMap::new(),
-            classes: HashMap::new(),
-            root: root.to_path_buf(),
-        }
+        Self { files, by_name, masked: HashMap::new(), classes: HashMap::new(), root: root.to_path_buf() }
     }
 
     pub fn root(&self) -> &Path {
@@ -613,49 +512,24 @@ impl CsIndex {
 
     /// Finds `name`, preferring a declaration in `hint_project`. Partial declarations are merged.
     pub fn class(&mut self, name: &str, hint_project: &str) -> Lookup {
-        if let Some(c) = self
-            .classes
-            .get(&(name.to_string(), hint_project.to_string()))
-        {
+        if let Some(c) = self.classes.get(&(name.to_string(), hint_project.to_string())) {
             return Lookup::Found(c.clone());
         }
-        let Some(all) = self.by_name.get(name).cloned() else {
-            return Lookup::NotFound;
-        };
-        let near: Vec<Decl> = all
-            .iter()
-            .filter(|d| d.project == hint_project)
-            .cloned()
-            .collect();
+        let Some(all) = self.by_name.get(name).cloned() else { return Lookup::NotFound };
+        let near: Vec<Decl> = all.iter().filter(|d| d.project == hint_project).cloned().collect();
         let cands = if near.is_empty() { all } else { near };
         if cands.len() > 1 && !cands.iter().all(|d| d.partial) {
-            let places: Vec<String> = cands
-                .iter()
-                .map(|d| {
-                    format!(
-                        "{}/{}",
-                        d.project,
-                        self.files[d.file].file_name().unwrap().to_string_lossy()
-                    )
-                })
-                .collect();
-            return Lookup::Ambiguous(format!(
-                "class {name} is declared more than once ({})",
-                places.join(", ")
-            ));
+            let places: Vec<String> = cands.iter().map(|d| format!("{}/{}", d.project, self.files[d.file].file_name().unwrap().to_string_lossy())).collect();
+            return Lookup::Ambiguous(format!("class {name} is declared more than once ({})", places.join(", ")));
         }
         let mut members = Vec::new();
         let mut base = None;
         for d in &cands {
             let text = self.masked(d.file).to_string();
             let from = &text[d.offset..];
-            let Some(kw) = from.find("class ") else {
-                return Lookup::Ambiguous(format!("class {name}: declaration not found"));
-            };
+            let Some(kw) = from.find("class ") else { return Lookup::Ambiguous(format!("class {name}: declaration not found")) };
             let after = &from[kw + 6..];
-            let Some(open) = after.find('{') else {
-                return Lookup::Ambiguous(format!("class {name}: no body"));
-            };
+            let Some(open) = after.find('{') else { return Lookup::Ambiguous(format!("class {name}: no body")) };
             let header = &after[..open];
             let abs_open = d.offset + kw + 6 + open;
             let Some(end) = match_brace(text.as_bytes(), abs_open) else {
@@ -663,14 +537,8 @@ impl CsIndex {
             };
             let body = &text[abs_open + 1..end - 1];
             if let Some(colon) = header.find(':') {
-                let first = header[colon + 1..]
-                    .split([',', ' '])
-                    .find(|s| !s.is_empty() && *s != "where")
-                    .unwrap_or("");
-                let first: String = first
-                    .chars()
-                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '.')
-                    .collect();
+                let first = header[colon + 1..].split([',', ' ']).find(|s| !s.is_empty() && *s != "where").unwrap_or("");
+                let first: String = first.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '.').collect();
                 let first = first.rsplit('.').next().unwrap_or("").to_string();
                 if !first.is_empty() && base.is_none() {
                     base = Some(first);
@@ -679,14 +547,8 @@ impl CsIndex {
             read_members(body, &mut members);
         }
         let project = cands[0].project.clone();
-        let info = Rc::new(ClassInfo {
-            name: name.to_string(),
-            project,
-            base,
-            members,
-        });
-        self.classes
-            .insert((name.to_string(), hint_project.to_string()), info.clone());
+        let info = Rc::new(ClassInfo { name: name.to_string(), project, base, members });
+        self.classes.insert((name.to_string(), hint_project.to_string()), info.clone());
         Lookup::Found(info)
     }
 
@@ -775,14 +637,7 @@ fn element_type(ty: &str) -> Option<String> {
     if let Some(s) = t.strip_suffix("[]") {
         t = s.trim().to_string();
     }
-    for wrapper in [
-        "List<",
-        "IList<",
-        "ObservableCollection<",
-        "BindingList<",
-        "Collection<",
-        "IEnumerable<",
-    ] {
+    for wrapper in ["List<", "IList<", "ObservableCollection<", "BindingList<", "Collection<", "IEnumerable<"] {
         if let Some(inner) = t.strip_prefix(wrapper).and_then(|s| s.strip_suffix('>')) {
             t = inner.trim().trim_end_matches('?').to_string();
             break;
@@ -807,23 +662,9 @@ fn concrete_type(value: &Value, declared: &str) -> String {
     }
 }
 
-pub fn compare(
-    index: &mut CsIndex,
-    class: &str,
-    hint_project: &str,
-    rust: &Value,
-    report: &mut Report,
-) {
+pub fn compare(index: &mut CsIndex, class: &str, hint_project: &str, rust: &Value, report: &mut Report) {
     let mut stack = Vec::new();
-    compare_at(
-        index,
-        class,
-        hint_project,
-        rust,
-        Vec::new(),
-        &mut stack,
-        report,
-    );
+    compare_at(index, class, hint_project, rust, Vec::new(), &mut stack, report);
 }
 
 fn compare_at(
@@ -838,9 +679,7 @@ fn compare_at(
     let info = match index.class(class, hint) {
         Lookup::Found(i) => i,
         Lookup::NotFound => {
-            report
-                .skips
-                .push(format!("class {class} not found under legacy/"));
+            report.skips.push(format!("class {class} not found under legacy/"));
             return;
         }
         Lookup::Ambiguous(msg) => {
@@ -849,10 +688,7 @@ fn compare_at(
         }
     };
     let Some(obj) = rust.as_object() else {
-        report.skips.push(format!(
-            "{class} at {}: the Rust value is not a JSON object",
-            show_path(&path)
-        ));
+        report.skips.push(format!("{class} at {}: the Rust value is not a JSON object", show_path(&path)));
         return;
     };
     if stack.iter().any(|c| c == class) || stack.len() > 8 {
@@ -866,76 +702,40 @@ fn compare_at(
         report
             .diffs
             .entry((class.to_string(), field.to_string(), kind.clone()))
-            .or_insert_with(|| Diff {
-                class: class.to_string(),
-                field: field.to_string(),
-                kind,
-                path: path.clone(),
-                root: report.current_root,
-            });
+            .or_insert_with(|| Diff { class: class.to_string(), field: field.to_string(), kind, path: path.clone(), root: report.current_root });
     };
     for m in &members {
         let Some(value) = obj.get(&m.name) else {
             add(report, &m.name, Kind::CsharpOnly);
             continue;
         };
-        let Some(inner) = element_type(&m.ty) else {
-            continue;
-        };
+        let Some(inner) = element_type(&m.ty) else { continue };
         // Only a nested legacy class is compared; enums and framework types are not in the index.
-        if !matches!(
-            index.class(&inner, &info.project),
-            Lookup::Found(_) | Lookup::Ambiguous(_)
-        ) {
+        if !matches!(index.class(&inner, &info.project), Lookup::Found(_) | Lookup::Ambiguous(_)) {
             continue;
         }
         let mut child_path = path.clone();
         child_path.push(Seg::Key(m.name.clone()));
         match value {
-            Value::Object(_) => compare_at(
-                index,
-                &concrete_type(value, &inner),
-                &info.project,
-                value,
-                child_path,
-                stack,
-                report,
-            ),
+            Value::Object(_) => compare_at(index, &concrete_type(value, &inner), &info.project, value, child_path, stack, report),
             Value::Array(items) => match items.first() {
                 Some(first @ Value::Object(_)) => {
                     child_path.push(Seg::First);
-                    compare_at(
-                        index,
-                        &concrete_type(first, &inner),
-                        &info.project,
-                        first,
-                        child_path,
-                        stack,
-                        report,
-                    )
+                    compare_at(index, &concrete_type(first, &inner), &info.project, first, child_path, stack, report)
                 }
                 _ => {
-                    report.unchecked.insert((
-                        format!("{class}.{} ({inner}: empty list in the Rust JSON)", m.name),
-                        inner.clone(),
-                    ));
+                    report.unchecked.insert((format!("{class}.{} ({inner}: empty list in the Rust JSON)", m.name), inner.clone()));
                 }
             },
             Value::Null => {
-                report.unchecked.insert((
-                    format!("{class}.{} ({inner}: null in the Rust JSON)", m.name),
-                    inner.clone(),
-                ));
+                report.unchecked.insert((format!("{class}.{} ({inner}: null in the Rust JSON)", m.name), inner.clone()));
             }
             _ => {}
         }
     }
     let ignore_rust_only = report.ignore_rust_only;
     // `$type` is Json.NET's type name of a polymorphic item (`TypeNameHandling.Auto`), not a member.
-    for key in obj
-        .keys()
-        .filter(|k| !ignore_rust_only && k.as_str() != "$type")
-    {
+    for key in obj.keys().filter(|k| !ignore_rust_only && k.as_str() != "$type") {
         if !names.contains(key.as_str()) {
             add(report, key, Kind::RustOnly);
         }
@@ -970,8 +770,7 @@ pub fn parse_allowlist(text: &str) -> Allowlist {
                 "csharp-only" => "csharp-only",
                 "known-sc01-gap" => "known-sc01-gap",
                 other => {
-                    list.errors
-                        .push(format!("line {}: unknown section [{other}]", n + 1));
+                    list.errors.push(format!("line {}: unknown section [{other}]", n + 1));
                     ""
                 }
             };
@@ -982,26 +781,22 @@ pub fn parse_allowlist(text: &str) -> Allowlist {
             None => (line, ""),
         };
         if reason.is_empty() {
-            list.errors
-                .push(format!("line {}: '{entry}' has no '# reason'", n + 1));
+            list.errors.push(format!("line {}: '{entry}' has no '# reason'", n + 1));
         }
         if !entry.contains('.') {
-            list.errors
-                .push(format!("line {}: '{entry}' is not Struct.Field", n + 1));
+            list.errors.push(format!("line {}: '{entry}' is not Struct.Field", n + 1));
         }
         let map = match section {
             "rust-only" => &mut list.rust_only,
             "csharp-only" => &mut list.csharp_only,
             "known-sc01-gap" => &mut list.known_gap,
             _ => {
-                list.errors
-                    .push(format!("line {}: '{entry}' is outside a section", n + 1));
+                list.errors.push(format!("line {}: '{entry}' is outside a section", n + 1));
                 continue;
             }
         };
         if map.insert(entry.to_string(), reason.to_string()).is_some() {
-            list.errors
-                .push(format!("line {}: '{entry}' is listed twice", n + 1));
+            list.errors.push(format!("line {}: '{entry}' is listed twice", n + 1));
         }
     }
     list
@@ -1036,11 +831,7 @@ pub enum Probe {
 
 /// Adds a field the Rust struct does not model to its default JSON, runs it through `roundtrip` (deserialise,
 /// serialise) and checks the field comes back unchanged.
-pub fn probe_keeps_unknown(
-    base: &Value,
-    diff: &Diff,
-    roundtrip: &dyn Fn(Value) -> Result<Value, String>,
-) -> Probe {
+pub fn probe_keeps_unknown(base: &Value, diff: &Diff, roundtrip: &dyn Fn(Value) -> Result<Value, String>) -> Probe {
     let mut input = base.clone();
     let Some(Value::Object(obj)) = walk(&mut input, &diff.path) else {
         return Probe::Lost("cannot place the probe: the path is missing in the Rust JSON".into());
@@ -1079,22 +870,9 @@ pub fn check(
         compare(&mut index, class, project, json, &mut report);
     }
     let allow = parse_allowlist(allowlist);
-    let mut problems: Vec<String> = allow
-        .errors
-        .iter()
-        .map(|e| format!("allowlist: {e}"))
-        .collect();
+    let mut problems: Vec<String> = allow.errors.iter().map(|e| format!("allowlist: {e}")).collect();
 
-    eprintln!(
-        "legacy_fields: compared {} legacy classes: {}",
-        report.classes.len(),
-        report
-            .classes
-            .iter()
-            .cloned()
-            .collect::<Vec<_>>()
-            .join(", ")
-    );
+    eprintln!("legacy_fields: compared {} legacy classes: {}", report.classes.len(), report.classes.iter().cloned().collect::<Vec<_>>().join(", "));
     for s in &report.skips {
         eprintln!("legacy_fields: SKIPPED {s}");
     }
@@ -1129,8 +907,7 @@ pub fn check(
                     matched.insert(format!("known-sc01-gap {key}"));
                 }
                 // Not modelled: the Rust struct must still keep the field through its `other` map (SC-01).
-                let kept =
-                    probe_keeps_unknown(&roots[diff.root].2, diff, &|v| roundtrip(diff.root, v));
+                let kept = probe_keeps_unknown(&roots[diff.root].2, diff, &|v| roundtrip(diff.root, v));
                 match (&kept, listed, gap) {
                     (Probe::Kept | Probe::Typed(_), true, _) => {}
                     (Probe::Kept | Probe::Typed(_), false, true) => problems.push(format!("[known-sc01-gap] {key} no longer loses data: move it to [csharp-only] with a reason")),
@@ -1145,17 +922,11 @@ pub fn check(
         }
     }
     // Entries that no longer match anything, for classes this run compared.
-    for (section, map) in [
-        ("rust-only", &allow.rust_only),
-        ("csharp-only", &allow.csharp_only),
-        ("known-sc01-gap", &allow.known_gap),
-    ] {
+    for (section, map) in [("rust-only", &allow.rust_only), ("csharp-only", &allow.csharp_only), ("known-sc01-gap", &allow.known_gap)] {
         for entry in map.keys() {
             let class = entry.split('.').next().unwrap_or("");
             if report.classes.contains(class) && !matched.contains(&format!("{section} {entry}")) {
-                problems.push(format!(
-                    "stale [{section}] entry '{entry}': no such difference any more, remove it"
-                ));
+                problems.push(format!("stale [{section}] entry '{entry}': no such difference any more, remove it"));
             }
         }
     }
@@ -1185,10 +956,7 @@ pub fn check(
 
 /// Reads a legacy fixture, runs it through `roundtrip` (a Rust load and save) and returns the JSON: a Rust value
 /// with the lists and optional objects populated, to compare the nested classes the default leaves empty.
-pub fn fixture_json(
-    path: &Path,
-    roundtrip: &dyn Fn(Value) -> Result<Value, String>,
-) -> Option<Value> {
+pub fn fixture_json(path: &Path, roundtrip: &dyn Fn(Value) -> Result<Value, String>) -> Option<Value> {
     let text = std::fs::read_to_string(path).ok()?;
     let v: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
     roundtrip(v).ok()

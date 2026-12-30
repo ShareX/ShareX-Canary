@@ -87,12 +87,7 @@ impl RecentTask {
     }
 
     pub fn from_json(v: &Value) -> Option<RecentTask> {
-        let s = |k: &str| {
-            v.get(k)
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string()
-        };
+        let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
         v.is_object().then(|| RecentTask {
             file_path: s("FilePath"),
             url: s("URL"),
@@ -203,12 +198,7 @@ pub fn load_from_config(config: &ApplicationConfig) -> Vec<RecentTask> {
         .other
         .get(KEY)
         .and_then(Value::as_array)
-        .map(|a| {
-            a.iter()
-                .filter_map(RecentTask::from_json)
-                .take(max)
-                .collect()
-        })
+        .map(|a| a.iter().filter_map(RecentTask::from_json).take(max).collect())
         .unwrap_or_default()
 }
 
@@ -255,10 +245,7 @@ mod tests {
         let long = task(&format!("C:/Shots/{}", "x".repeat(60)), "");
         assert_eq!(
             long.tray_menu_text_in(&plus_one()),
-            format!(
-                "[14:05:06] ...{}",
-                &long.file_path[long.file_path.len() - 47..]
-            )
+            format!("[14:05:06] ...{}", &long.file_path[long.file_path.len() - 47..])
         );
         assert_eq!(
             task("", "https://e.example/dir/file.txt").file_name(),

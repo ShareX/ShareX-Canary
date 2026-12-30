@@ -5,17 +5,14 @@
 
 use super::wide;
 use crate::{PixelRect, WindowInfo, WindowKind};
+use windows_sys::core::BOOL;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
-use windows_sys::Win32::Graphics::Dwm::{
-    DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
-};
+use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS};
 use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    EnumChildWindows, EnumWindows, GWL_EXSTYLE, GetClassNameW, GetClientRect, GetWindowLongPtrW,
-    GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    EnumChildWindows, EnumWindows, GetClassNameW, GetClientRect, GetWindowLongPtrW, GetWindowRect, GetWindowTextW,
+    GetWindowThreadProcessId, IsIconic, IsWindowVisible, GWL_EXSTYLE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
-use windows_sys::core::BOOL;
 
 struct State {
     out: Vec<WindowInfo>,
@@ -23,12 +20,7 @@ struct State {
 }
 
 fn rect(r: RECT) -> PixelRect {
-    PixelRect {
-        x: r.left,
-        y: r.top,
-        width: (r.right - r.left).max(0) as u32,
-        height: (r.bottom - r.top).max(0) as u32,
-    }
+    PixelRect { x: r.left, y: r.top, width: (r.right - r.left).max(0) as u32, height: (r.bottom - r.top).max(0) as u32 }
 }
 
 fn text(hwnd: HWND) -> String {
@@ -51,19 +43,9 @@ fn pid(hwnd: HWND) -> u32 {
 
 /// `CaptureHelpers.GetWindowRectangle`: the DWM frame bounds (without invisible resize borders).
 fn window_rect(hwnd: HWND) -> PixelRect {
-    let mut r = RECT {
-        left: 0,
-        top: 0,
-        right: 0,
-        bottom: 0,
-    };
+    let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
     let ok = unsafe {
-        DwmGetWindowAttribute(
-            hwnd,
-            DWMWA_EXTENDED_FRAME_BOUNDS as u32,
-            &mut r as *mut RECT as *mut _,
-            std::mem::size_of::<RECT>() as u32,
-        )
+        DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS as u32, &mut r as *mut RECT as *mut _, std::mem::size_of::<RECT>() as u32)
     } == 0;
     if !ok || r.right <= r.left {
         unsafe { GetWindowRect(hwnd, &mut r) };
@@ -72,12 +54,7 @@ fn window_rect(hwnd: HWND) -> PixelRect {
 }
 
 fn client_rect(hwnd: HWND) -> Option<PixelRect> {
-    let mut r = RECT {
-        left: 0,
-        top: 0,
-        right: 0,
-        bottom: 0,
-    };
+    let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
     if unsafe { GetClientRect(hwnd, &mut r) } == 0 {
         return None;
     }
@@ -90,12 +67,7 @@ fn client_rect(hwnd: HWND) -> Option<PixelRect> {
 fn same_as_window(client: &PixelRect, window: &PixelRect) -> bool {
     const TOLERANCE: i32 = 8;
     match client.intersect(window) {
-        Some(v) => {
-            v.x - window.x <= TOLERANCE
-                && v.y - window.y <= TOLERANCE
-                && window.right() - v.right() <= TOLERANCE
-                && window.bottom() - v.bottom() <= TOLERANCE
-        }
+        Some(v) => v.x - window.x <= TOLERANCE && v.y - window.y <= TOLERANCE && window.right() - v.right() <= TOLERANCE && window.bottom() - v.bottom() <= TOLERANCE,
         None => false,
     }
 }
@@ -106,14 +78,7 @@ unsafe extern "system" fn enum_window(hwnd: HWND, lparam: LPARAM) -> BOOL {
         return 1;
     }
     let mut cloaked = 0u32;
-    unsafe {
-        DwmGetWindowAttribute(
-            hwnd,
-            DWMWA_CLOAKED as u32,
-            &mut cloaked as *mut u32 as *mut _,
-            4,
-        )
-    };
+    unsafe { DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED as u32, &mut cloaked as *mut u32 as *mut _, 4) };
     if cloaked != 0 {
         return 1;
     }
@@ -133,18 +98,8 @@ unsafe extern "system" fn enum_window(hwnd: HWND, lparam: LPARAM) -> BOOL {
     let title = text(hwnd);
 
     if state.include_controls {
-        let mut controls = ControlState {
-            clip: bounds,
-            out: Vec::new(),
-            pid: window_pid,
-        };
-        unsafe {
-            EnumChildWindows(
-                hwnd,
-                Some(enum_control),
-                &mut controls as *mut ControlState as LPARAM,
-            )
-        };
+        let mut controls = ControlState { clip: bounds, out: Vec::new(), pid: window_pid };
+        unsafe { EnumChildWindows(hwnd, Some(enum_control), &mut controls as *mut ControlState as LPARAM) };
         // A control hidden inside a rectangle found before it is not reachable (`GetWindowInfoList`).
         for c in controls.out {
             if !state.out.iter().any(|w| w.bounds.contains_rect(&c.bounds)) {
@@ -154,24 +109,10 @@ unsafe extern "system" fn enum_window(hwnd: HWND, lparam: LPARAM) -> BOOL {
     }
     if let Some(client) = client_rect(hwnd) {
         if !same_as_window(&client, &bounds) {
-            state.out.push(WindowInfo {
-                title: title.clone(),
-                app_name: String::new(),
-                pid: window_pid,
-                bounds: client,
-                handle: hwnd as u64,
-                kind: WindowKind::ClientArea,
-            });
+            state.out.push(WindowInfo { title: title.clone(), app_name: String::new(), pid: window_pid, bounds: client, handle: hwnd as u64, kind: WindowKind::ClientArea });
         }
     }
-    state.out.push(WindowInfo {
-        title,
-        app_name: String::new(),
-        pid: window_pid,
-        bounds,
-        handle: hwnd as u64,
-        kind: WindowKind::Window,
-    });
+    state.out.push(WindowInfo { title, app_name: String::new(), pid: window_pid, bounds, handle: hwnd as u64, kind: WindowKind::Window });
     1
 }
 
@@ -186,32 +127,17 @@ unsafe extern "system" fn enum_control(hwnd: HWND, lparam: LPARAM) -> BOOL {
     if unsafe { IsWindowVisible(hwnd) } == 0 {
         return 1;
     }
-    let mut r = RECT {
-        left: 0,
-        top: 0,
-        right: 0,
-        bottom: 0,
-    };
+    let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
     unsafe { GetWindowRect(hwnd, &mut r) };
     if let Some(bounds) = rect(r).intersect(&state.clip) {
-        state.out.push(WindowInfo {
-            title: text(hwnd),
-            app_name: String::new(),
-            pid: state.pid,
-            bounds,
-            handle: hwnd as u64,
-            kind: WindowKind::Control,
-        });
+        state.out.push(WindowInfo { title: text(hwnd), app_name: String::new(), pid: state.pid, bounds, handle: hwnd as u64, kind: WindowKind::Control });
     }
     1
 }
 
 /// Window and control rectangles under which the pointer can select, topmost first.
 pub fn window_rectangles(include_controls: bool) -> Vec<WindowInfo> {
-    let mut state = State {
-        out: Vec::new(),
-        include_controls,
-    };
+    let mut state = State { out: Vec::new(), include_controls };
     unsafe { EnumWindows(Some(enum_window), &mut state as *mut State as LPARAM) };
     state.out
 }
@@ -219,9 +145,7 @@ pub fn window_rectangles(include_controls: bool) -> Vec<WindowInfo> {
 /// The executable name of a process without extension (`Process.ProcessName`).
 pub fn process_name(pid: u32) -> String {
     use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::System::Threading::{
-        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
-    };
+    use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
     unsafe {
         let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if handle.is_null() {
@@ -235,10 +159,7 @@ pub fn process_name(pid: u32) -> String {
             return String::new();
         }
         let path = String::from_utf16_lossy(&buf[..len as usize]);
-        std::path::Path::new(&path)
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default()
+        std::path::Path::new(&path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
     }
 }
 
@@ -252,17 +173,7 @@ pub fn foreground_window() -> Option<(WindowInfo, PixelRect)> {
     let bounds = window_rect(hwnd);
     let client = client_rect(hwnd).unwrap_or(bounds);
     let window_pid = pid(hwnd);
-    Some((
-        WindowInfo {
-            title: text(hwnd),
-            app_name: process_name(window_pid),
-            pid: window_pid,
-            bounds,
-            handle: hwnd as u64,
-            kind: WindowKind::Window,
-        },
-        client,
-    ))
+    Some((WindowInfo { title: text(hwnd), app_name: process_name(window_pid), pid: window_pid, bounds, handle: hwnd as u64, kind: WindowKind::Window }, client))
 }
 
 /// The pointer position in desktop pixels.
@@ -274,11 +185,8 @@ pub fn cursor_position() -> Option<(i32, i32)> {
 
 /// The mouse buttons that are down: 1 the left, 2 the right, 4 the middle one, as they are on the mouse.
 pub fn pressed_buttons() -> u8 {
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
-    };
-    let down =
-        |key: u16| u8::from((unsafe { GetAsyncKeyState(i32::from(key)) } as u16 & 0x8000) != 0);
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON};
+    let down = |key: u16| u8::from((unsafe { GetAsyncKeyState(i32::from(key)) } as u16 & 0x8000) != 0);
     down(VK_LBUTTON) | down(VK_RBUTTON) << 1 | down(VK_MBUTTON) << 2
 }
 
@@ -298,23 +206,13 @@ pub fn window_info(handle: u64) -> Option<(WindowInfo, PixelRect)> {
     let bounds = window_rect(hwnd);
     let client = client_rect(hwnd).unwrap_or(bounds);
     let window_pid = pid(hwnd);
-    Some((
-        WindowInfo {
-            title: text(hwnd),
-            app_name: process_name(window_pid),
-            pid: window_pid,
-            bounds,
-            handle,
-            kind: WindowKind::Window,
-        },
-        client,
-    ))
+    Some((WindowInfo { title: text(hwnd), app_name: process_name(window_pid), pid: window_pid, bounds, handle, kind: WindowKind::Window }, client))
 }
 
 /// `NativeMethods.SetTaskbarVisibilityIfIntersect(false, rect)`: hides the taskbar (`Shell_TrayWnd`) when it overlaps
 /// `rect`. Whether it was hidden, for [`show_taskbar`] afterwards.
 pub fn hide_taskbar_if_intersects(rect: PixelRect) -> bool {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, SW_HIDE, ShowWindow};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, ShowWindow, SW_HIDE};
     let class = wide("Shell_TrayWnd");
     let hwnd = unsafe { FindWindowW(class.as_ptr(), std::ptr::null()) };
     if hwnd.is_null() {
@@ -330,7 +228,7 @@ pub fn hide_taskbar_if_intersects(rect: PixelRect) -> bool {
 
 /// `NativeMethods.SetTaskbarVisibility(true)`.
 pub fn show_taskbar() {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, SW_SHOW, ShowWindow};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, ShowWindow, SW_SHOW};
     let class = wide("Shell_TrayWnd");
     let hwnd = unsafe { FindWindowW(class.as_ptr(), std::ptr::null()) };
     if !hwnd.is_null() {
@@ -350,18 +248,13 @@ pub fn find_window(title: &str) -> Option<u64> {
     }
     let needle = title.to_lowercase();
     // Minimized windows count: the capture restores them.
-    visible_windows()
-        .into_iter()
-        .find(|w| w.title.to_lowercase().contains(&needle))
-        .map(|w| w.handle)
+    visible_windows().into_iter().find(|w| w.title.to_lowercase().contains(&needle)).map(|w| w.handle)
 }
 
 /// `WindowInfo.IsMinimized`, `Restore`, `IsActive` and `Activate`: restores a minimized window and brings it to the
 /// front. Returns (was minimized, was active).
 pub fn restore_and_activate(handle: u64) -> (bool, bool) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, IsIconic, SW_RESTORE, SetForegroundWindow, ShowWindow,
-    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE};
     let hwnd = handle as HWND;
     unsafe {
         let minimized = IsIconic(hwnd) != 0;
@@ -380,8 +273,8 @@ pub fn restore_and_activate(handle: u64) -> (bool, bool) {
 /// there was a window.
 pub fn toggle_foreground_topmost() -> bool {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GWL_EXSTYLE, GetForegroundWindow, GetWindowLongPtrW, HWND_NOTOPMOST, HWND_TOPMOST,
-        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, WS_EX_TOPMOST,
+        GetForegroundWindow, GetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        WS_EX_TOPMOST,
     };
     unsafe {
         let hwnd = GetForegroundWindow();
@@ -389,20 +282,8 @@ pub fn toggle_foreground_topmost() -> bool {
             return false;
         }
         let topmost = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0;
-        let after = if topmost {
-            HWND_NOTOPMOST
-        } else {
-            HWND_TOPMOST
-        };
-        SetWindowPos(
-            hwnd,
-            after,
-            0,
-            0,
-            0,
-            0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-        ) != 0
+        let after = if topmost { HWND_NOTOPMOST } else { HWND_TOPMOST };
+        SetWindowPos(hwnd, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) != 0
     }
 }
 
@@ -412,41 +293,16 @@ unsafe extern "system" fn enum_visible(hwnd: HWND, lparam: LPARAM) -> BOOL {
         return 1;
     }
     let mut cloaked = 0u32;
-    unsafe {
-        DwmGetWindowAttribute(
-            hwnd,
-            DWMWA_CLOAKED as u32,
-            &mut cloaked as *mut u32 as *mut _,
-            4,
-        )
-    };
+    unsafe { DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED as u32, &mut cloaked as *mut u32 as *mut _, 4) };
     let title = text(hwnd);
     let class = class_name(hwnd);
-    let mut r = RECT {
-        left: 0,
-        top: 0,
-        right: 0,
-        bottom: 0,
-    };
+    let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
     unsafe { GetWindowRect(hwnd, &mut r) };
     let bounds = rect(r);
-    if cloaked != 0
-        || title.is_empty()
-        || class.eq_ignore_ascii_case("Progman")
-        || class.eq_ignore_ascii_case("Button")
-        || bounds.width == 0
-        || bounds.height == 0
-    {
+    if cloaked != 0 || title.is_empty() || class.eq_ignore_ascii_case("Progman") || class.eq_ignore_ascii_case("Button") || bounds.width == 0 || bounds.height == 0 {
         return 1;
     }
-    out.push(WindowInfo {
-        title,
-        app_name: String::new(),
-        pid: pid(hwnd),
-        bounds,
-        handle: hwnd as u64,
-        kind: WindowKind::Window,
-    });
+    out.push(WindowInfo { title, app_name: String::new(), pid: pid(hwnd), bounds, handle: hwnd as u64, kind: WindowKind::Window });
     1
 }
 
@@ -454,12 +310,7 @@ unsafe extern "system" fn enum_visible(hwnd: HWND, lparam: LPARAM) -> BOOL {
 /// and ShareX's own included, without the desktop (`Progman`) and `Button` windows.
 pub fn visible_windows() -> Vec<WindowInfo> {
     let mut out: Vec<WindowInfo> = Vec::new();
-    unsafe {
-        EnumWindows(
-            Some(enum_visible),
-            &mut out as *mut Vec<WindowInfo> as LPARAM,
-        )
-    };
+    unsafe { EnumWindows(Some(enum_visible), &mut out as *mut Vec<WindowInfo> as LPARAM) };
     out
 }
 
@@ -467,8 +318,7 @@ pub fn visible_windows() -> Vec<WindowInfo> {
 mod tests {
     use super::*;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, SW_SHOWNOACTIVATE, ShowWindow, WS_EX_NOACTIVATE,
-        WS_OVERLAPPEDWINDOW,
+        CreateWindowExW, DestroyWindow, ShowWindow, SW_SHOWNOACTIVATE, WS_EX_NOACTIVATE, WS_OVERLAPPEDWINDOW,
     };
 
     /// A visible window of this process far off every monitor, so nothing on the desktop flashes or loses focus.
@@ -479,20 +329,7 @@ mod tests {
             let class = wide("STATIC");
             let title = wide("sharex-capture own window test");
             let hwnd = unsafe {
-                CreateWindowExW(
-                    WS_EX_NOACTIVATE,
-                    class.as_ptr(),
-                    title.as_ptr(),
-                    WS_OVERLAPPEDWINDOW,
-                    -20000,
-                    -20000,
-                    300,
-                    200,
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    std::ptr::null(),
-                )
+                CreateWindowExW(WS_EX_NOACTIVATE, class.as_ptr(), title.as_ptr(), WS_OVERLAPPEDWINDOW, -20000, -20000, 300, 200, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null())
             };
             assert!(!hwnd.is_null(), "CreateWindowExW failed");
             unsafe { ShowWindow(hwnd, SW_SHOWNOACTIVATE) };
@@ -510,10 +347,7 @@ mod tests {
     fn sharex_own_windows_can_be_selected() {
         let own = OwnWindow::open();
         let list = window_rectangles(false);
-        let found = list
-            .iter()
-            .find(|w| w.handle == own.0 as u64)
-            .expect("ShareX's own window is in the list");
+        let found = list.iter().find(|w| w.handle == own.0 as u64).expect("ShareX's own window is in the list");
         assert_eq!(found.pid, std::process::id());
         assert_eq!(found.title, "sharex-capture own window test");
     }

@@ -1,5 +1,5 @@
-use crate::error::{AGAIN, END, check};
-use crate::{Error, Frame, Rational, Result, sys};
+use crate::error::{check, AGAIN, END};
+use crate::{sys, Error, Frame, Rational, Result};
 use std::ffi::CString;
 use std::ptr;
 
@@ -16,52 +16,23 @@ unsafe impl Send for FilterGraph {}
 impl FilterGraph {
     /// Filters of interleaved 32-bit float stereo sound at `rate`; what comes out has the same format.
     pub fn audio(rate: u32, filters: &str) -> Result<Self> {
-        let source =
-            format!("time_base=1/{rate}:sample_rate={rate}:sample_fmt=flt:channel_layout=stereo");
-        Self::build(
-            c"abuffer",
-            &source,
-            c"abuffersink",
-            &format!(
-                "{filters},aformat=sample_fmts=flt:sample_rates={rate}:channel_layouts=stereo"
-            ),
-        )
+        let source = format!("time_base=1/{rate}:sample_rate={rate}:sample_fmt=flt:channel_layout=stereo");
+        Self::build(c"abuffer", &source, c"abuffersink", &format!("{filters},aformat=sample_fmts=flt:sample_rates={rate}:channel_layouts=stereo"))
     }
 
     /// Filters of `width` x `height` pictures in `format`.
-    pub fn video(
-        format: sys::AVPixelFormat,
-        width: u32,
-        height: u32,
-        frame_rate: Rational,
-        filters: &str,
-    ) -> Result<Self> {
-        let source = format!(
-            "video_size={width}x{height}:pix_fmt={format}:time_base={}/{}:pixel_aspect=1/1",
-            frame_rate.den, frame_rate.num
-        );
+    pub fn video(format: sys::AVPixelFormat, width: u32, height: u32, frame_rate: Rational, filters: &str) -> Result<Self> {
+        let source = format!("video_size={width}x{height}:pix_fmt={format}:time_base={}/{}:pixel_aspect=1/1", frame_rate.den, frame_rate.num);
         Self::build(c"buffer", &source, c"buffersink", filters)
     }
 
-    fn build(
-        source_name: &std::ffi::CStr,
-        source_args: &str,
-        sink_name: &std::ffi::CStr,
-        filters: &str,
-    ) -> Result<Self> {
+    fn build(source_name: &std::ffi::CStr, source_args: &str, sink_name: &std::ffi::CStr, filters: &str) -> Result<Self> {
         crate::init()?;
         let nul = |_| Error::new("a filter has a NUL character");
-        let (source_args, filters) = (
-            CString::new(source_args).map_err(nul)?,
-            CString::new(filters).map_err(nul)?,
-        );
+        let (source_args, filters) = (CString::new(source_args).map_err(nul)?, CString::new(filters).map_err(nul)?);
         // SAFETY: every pointer FFmpeg gives is checked, names are NUL-terminated, and `graph` frees its filters.
         unsafe {
-            let mut graph = Self {
-                graph: sys::avfilter_graph_alloc(),
-                source: ptr::null_mut(),
-                sink: ptr::null_mut(),
-            };
+            let mut graph = Self { graph: sys::avfilter_graph_alloc(), source: ptr::null_mut(), sink: ptr::null_mut() };
             if graph.graph.is_null() {
                 return Err(Error::new("out of memory"));
             }
@@ -69,42 +40,16 @@ impl FilterGraph {
             (*graph.graph).nb_threads = 2;
             check(
                 "making a filter",
-                sys::avfilter_graph_create_filter(
-                    &mut graph.source,
-                    sys::avfilter_get_by_name(source_name.as_ptr()),
-                    c"in".as_ptr(),
-                    source_args.as_ptr(),
-                    ptr::null_mut(),
-                    graph.graph,
-                ),
+                sys::avfilter_graph_create_filter(&mut graph.source, sys::avfilter_get_by_name(source_name.as_ptr()), c"in".as_ptr(), source_args.as_ptr(), ptr::null_mut(), graph.graph),
             )?;
             check(
                 "making a filter",
-                sys::avfilter_graph_create_filter(
-                    &mut graph.sink,
-                    sys::avfilter_get_by_name(sink_name.as_ptr()),
-                    c"out".as_ptr(),
-                    ptr::null(),
-                    ptr::null_mut(),
-                    graph.graph,
-                ),
+                sys::avfilter_graph_create_filter(&mut graph.sink, sys::avfilter_get_by_name(sink_name.as_ptr()), c"out".as_ptr(), ptr::null(), ptr::null_mut(), graph.graph),
             )?;
             let mut outputs = Ends::new(c"in", graph.source)?;
             let mut inputs = Ends::new(c"out", graph.sink)?;
-            check(
-                "reading the filters",
-                sys::avfilter_graph_parse_ptr(
-                    graph.graph,
-                    filters.as_ptr(),
-                    &mut inputs.0,
-                    &mut outputs.0,
-                    ptr::null_mut(),
-                ),
-            )?;
-            check(
-                "joining the filters",
-                sys::avfilter_graph_config(graph.graph, ptr::null_mut()),
-            )?;
+            check("reading the filters", sys::avfilter_graph_parse_ptr(graph.graph, filters.as_ptr(), &mut inputs.0, &mut outputs.0, ptr::null_mut()))?;
+            check("joining the filters", sys::avfilter_graph_config(graph.graph, ptr::null_mut()))?;
             Ok(graph)
         }
     }
@@ -113,10 +58,7 @@ impl FilterGraph {
     pub fn push(&mut self, frame: Option<&Frame>) -> Result<()> {
         let frame = frame.map_or(ptr::null_mut(), Frame::as_ptr);
         // SAFETY: a built graph, and a valid frame (which FFmpeg takes its own reference to) or null.
-        check("filtering", unsafe {
-            sys::av_buffersrc_add_frame_flags(self.source, frame, sys::AV_BUFFERSRC_FLAG_KEEP_REF)
-        })
-        .map(|_| ())
+        check("filtering", unsafe { sys::av_buffersrc_add_frame_flags(self.source, frame, sys::AV_BUFFERSRC_FLAG_KEEP_REF) }).map(|_| ())
     }
 
     /// The next filtered frame, or `None` when the graph wants more or has ended.

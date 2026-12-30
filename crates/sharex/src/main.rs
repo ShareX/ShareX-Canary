@@ -97,11 +97,7 @@ fn check_early_exit(args: &[String]) -> Option<i32> {
         || (matches!(first, "instance" | "route" | "upload")
             && rest.get(1).is_some_and(|next| is_help_request(next)))
     {
-        println!(
-            "{HELP_HEAD}{}\n  {}",
-            cli_routes::usage_text(),
-            cli_ringtone::USAGE.lines().next().unwrap_or_default()
-        );
+        println!("{HELP_HEAD}{}\n  {}", cli_routes::usage_text(), cli_ringtone::USAGE.lines().next().unwrap_or_default());
         return Some(0);
     }
     if is_version_request(first) {
@@ -200,9 +196,7 @@ fn main() -> impl std::process::Termination {
     .join("extensions")
     .join("destinations");
     let _destination_extensions =
-        match sharex_destination_extensions::DestinationExtensionRuntime::start_default(Some(
-            &extra_ext_dir,
-        )) {
+        match sharex_destination_extensions::DestinationExtensionRuntime::start_default(Some(&extra_ext_dir)) {
             Ok(rt) => {
                 rt.install_global();
                 Some(rt)
@@ -212,8 +206,7 @@ fn main() -> impl std::process::Termination {
                 None
             }
         };
-    if let Some(code) = cli_ringtone::try_run(&raw_args).or_else(|| cli_routes::try_run(&raw_args))
-    {
+    if let Some(code) = cli_ringtone::try_run(&raw_args).or_else(|| cli_routes::try_run(&raw_args)) {
         std::process::exit(code);
     }
 
@@ -233,9 +226,9 @@ fn main() -> impl std::process::Termination {
                     &single_instance::strip_location_flags(&raw_args),
                     &cwd,
                 );
-                let token = single_instance::activation_token_from_env(std::env::var_os(
-                    "XDG_ACTIVATION_TOKEN",
-                ));
+                let token = single_instance::activation_token_from_env(
+                    std::env::var_os("XDG_ACTIVATION_TOKEN"),
+                );
                 match single_instance::acquire(&loc, &forward_args, token.as_deref()) {
                     Ok(single_instance::Outcome::First(listener)) => {
                         _socket_cleanup = Some(listener.cleanup());

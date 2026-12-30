@@ -9,12 +9,12 @@
 //! Flatpak, Snap) remain notify-only.
 
 use chrono::{DateTime, Utc};
-use sharex_core::UpdateChannel;
 use sharex_core::settings::ApplicationConfig;
+use sharex_core::UpdateChannel;
 use sharex_l10n::{helpers as h, main as m, tr};
 use sharex_updater::extract::{self, ArchiveFormat, Budget};
 use sharex_updater::manifest::{self, Artifact, ArtifactKind, Channel, Digest, ParsedManifest};
-use sharex_updater::mode::{InstallMode, detect_install_mode};
+use sharex_updater::mode::{detect_install_mode, InstallMode};
 use sharex_updater::slots::{Slot, SlotStore};
 use sharex_updater::swap;
 pub use sharex_updater::version::Version;
@@ -280,11 +280,7 @@ fn rate_limit_reset(response: &http::ResponseInfo, now: DateTime<Utc>) -> Option
     if !matches!(response.status, 403 | 429) {
         return None;
     }
-    let number = |name| {
-        response
-            .header(name)
-            .and_then(|v| v.trim().parse::<i64>().ok())
-    };
+    let number = |name| response.header(name).and_then(|v| v.trim().parse::<i64>().ok());
     let wait = if let Some(seconds) = number("retry-after") {
         chrono::TimeDelta::try_seconds(seconds).unwrap_or(MAX_RATE_LIMIT_WAIT)
     } else if number("x-ratelimit-remaining") == Some(0) {
@@ -331,12 +327,17 @@ pub fn check_for_update(config: &ApplicationConfig) -> UpdateStatus {
         "Accept".to_string(),
         "application/vnd.github+json".to_string(),
     )];
-    let response =
-        match http::send_with_timeout(&job, Method::Get, &url, &headers, Body::None, Some(TIMEOUT))
-        {
-            Ok(resp) => resp,
-            Err(e) => return UpdateStatus::Failed(format!("{e:#}")),
-        };
+    let response = match http::send_with_timeout(
+        &job,
+        Method::Get,
+        &url,
+        &headers,
+        Body::None,
+        Some(TIMEOUT),
+    ) {
+        Ok(resp) => resp,
+        Err(e) => return UpdateStatus::Failed(format!("{e:#}")),
+    };
     if let Some(until) = rate_limit_reset(&response, Utc::now()) {
         *RATE_LIMITED_UNTIL.lock().unwrap_or_else(|e| e.into_inner()) = Some(until);
         return UpdateStatus::RateLimited(until);
@@ -430,9 +431,14 @@ fn download_file(job: &Job, tag: &str, file: &str, max_bytes: usize) -> Result<V
     Ok(response.bytes)
 }
 
-fn read_manifest(job: &Job, tag: &str, now: DateTime<Utc>) -> Result<ParsedManifest, String> {
+fn read_manifest(
+    job: &Job,
+    tag: &str,
+    now: DateTime<Utc>,
+) -> Result<ParsedManifest, String> {
     let bytes = download_file(job, tag, MANIFEST_FILE, MAX_MANIFEST_BYTES)?;
-    manifest::parse_at(&bytes, now, manifest::running_version()).map_err(|e| e.to_string())
+    manifest::parse_at(&bytes, now, manifest::running_version())
+        .map_err(|e| e.to_string())
 }
 
 fn stage_macos_bundle(artifact: &Artifact, bytes: &[u8], bundle: &Path) -> Result<PathBuf, String> {
@@ -496,7 +502,8 @@ where
     };
 
     let bytes = download_artifact(artifact)?;
-    extract::verify_download(&bytes, artifact.size, &artifact.sha256).map_err(|e| e.to_string())?;
+    extract::verify_download(&bytes, artifact.size, &artifact.sha256)
+        .map_err(|e| e.to_string())?;
 
     match mode {
         InstallMode::AbSlot { .. } => {
@@ -572,9 +579,7 @@ pub fn stage_release(
         log::warn!(
             "the manifest of {} expired at {}",
             manifest.version,
-            parsed
-                .expires_at
-                .map_or_else(String::new, |at| at.to_rfc3339())
+            parsed.expires_at.map_or_else(String::new, |at| at.to_rfc3339())
         );
     }
     let found = Version::parse(&manifest.version)
@@ -597,9 +602,13 @@ pub fn stage_release(
     }
     manifest::check_channel(manifest, channel).map_err(|e| e.to_string())?;
 
-    let artifact =
-        manifest::select_artifact(manifest, std::env::consts::OS, std::env::consts::ARCH, kind)
-            .map_err(|e| e.to_string())?;
+    let artifact = manifest::select_artifact(
+        manifest,
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+        kind,
+    )
+    .map_err(|e| e.to_string())?;
     if artifact.size > MAX_ARTIFACT_BYTES as u64 {
         return Err(format!(
             "{} exceeds {MAX_ARTIFACT_BYTES} byte limit",
@@ -614,8 +623,13 @@ pub fn stage_release(
         artifact,
         release.tag_name.clone(),
         |artifact| {
-            http::download_bytes_with_timeout(&job, &url, artifact.size as usize, DOWNLOAD_TIMEOUT)
-                .map_err(|e| format!("{e:#}"))
+            http::download_bytes_with_timeout(
+                &job,
+                &url,
+                artifact.size as usize,
+                DOWNLOAD_TIMEOUT,
+            )
+            .map_err(|e| format!("{e:#}"))
         },
     )
 }
@@ -671,11 +685,7 @@ fn restart_via_launcher_or_nsh() -> Result<(), String> {
                 args.push(arg);
             }
         }
-        if std::process::Command::new(&path)
-            .args(&args)
-            .spawn()
-            .is_ok()
-        {
+        if std::process::Command::new(&path).args(&args).spawn().is_ok() {
             std::process::exit(0);
         }
     }
@@ -725,10 +735,7 @@ mod tests {
             status,
             status_text: String::new(),
             url: String::new(),
-            headers: headers
-                .iter()
-                .map(|(k, v)| (k.to_string(), v.to_string()))
-                .collect(),
+            headers: headers.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
             text: String::new(),
             bytes: Vec::new(),
         }
@@ -739,10 +746,7 @@ mod tests {
         let now = DateTime::from_timestamp(1_797_990_000, 0).unwrap();
         let after = |seconds| Some(now + chrono::TimeDelta::seconds(seconds));
         let used_up = |reset| {
-            response(
-                403,
-                &[("X-RateLimit-Remaining", "0"), ("X-RateLimit-Reset", reset)],
-            )
+            response(403, &[("X-RateLimit-Remaining", "0"), ("X-RateLimit-Reset", reset)])
         };
 
         assert_eq!(rate_limit_reset(&used_up("1797991800"), now), after(1800));
@@ -751,29 +755,17 @@ mod tests {
         assert_eq!(rate_limit_reset(&used_up("1897990000"), now), after(3600));
         assert_eq!(rate_limit_reset(&used_up("soon"), now), after(60));
 
+        assert_eq!(rate_limit_reset(&response(403, &[("Retry-After", "90")]), now), after(90));
         assert_eq!(
-            rate_limit_reset(&response(403, &[("Retry-After", "90")]), now),
-            after(90)
-        );
-        assert_eq!(
-            rate_limit_reset(
-                &response(429, &[("Retry-After", "9223372036854775807")]),
-                now
-            ),
+            rate_limit_reset(&response(429, &[("Retry-After", "9223372036854775807")]), now),
             after(3600)
         );
         assert_eq!(rate_limit_reset(&response(429, &[]), now), after(60));
 
         // An ordinary refusal and a success that used the last request are not rate limits.
-        let left = [
-            ("X-RateLimit-Remaining", "12"),
-            ("X-RateLimit-Reset", "1797991800"),
-        ];
+        let left = [("X-RateLimit-Remaining", "12"), ("X-RateLimit-Reset", "1797991800")];
         assert_eq!(rate_limit_reset(&response(403, &left), now), None);
-        assert_eq!(
-            rate_limit_reset(&response(200, &[("X-RateLimit-Remaining", "0")]), now),
-            None
-        );
+        assert_eq!(rate_limit_reset(&response(200, &[("X-RateLimit-Remaining", "0")]), now), None);
     }
 
     #[test]
@@ -825,8 +817,7 @@ mod tests {
 
     #[test]
     fn confirm_slot_healthy_promotes_matching_pending_slot() {
-        let base =
-            std::fs::canonicalize(std::env::temp_dir()).unwrap_or_else(|_| std::env::temp_dir());
+        let base = std::fs::canonicalize(std::env::temp_dir()).unwrap_or_else(|_| std::env::temp_dir());
         let root = base.join(format!("sharex-nsh-slot-healthy-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
@@ -941,10 +932,7 @@ mod tests {
             Ok(Vec::new())
         })
         .expect_err("stale seq must be rejected");
-        assert!(
-            !downloaded,
-            "artifact download must not start when seq <= last_seq"
-        );
+        assert!(!downloaded, "artifact download must not start when seq <= last_seq");
         assert!(err.contains("manifest seq 9 is not newer than 9"), "{err}");
 
         // Failed version skiplist must also fail before invoking the downloader.
@@ -955,10 +943,7 @@ mod tests {
             Ok(Vec::new())
         })
         .expect_err("failed version must be rejected");
-        assert!(
-            !downloaded,
-            "artifact download must not start for failed_versions"
-        );
+        assert!(!downloaded, "artifact download must not start for failed_versions");
         assert!(err.contains("0.7.1"), "{err}");
 
         let _ = std::fs::remove_dir_all(&root);

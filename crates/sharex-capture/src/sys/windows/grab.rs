@@ -18,10 +18,7 @@ impl Monitor<'_> {
 
 /// [`crate::grab_monitors_in_turn`] with one thread per monitor: the same images in the same order, and the error of
 /// the first monitor that failed, in monitor order.
-pub(crate) fn grab_monitors(
-    list: &[xcap::Monitor],
-    infos: &[MonitorInfo],
-) -> anyhow::Result<Vec<RgbaImage>> {
+pub(crate) fn grab_monitors(list: &[xcap::Monitor], infos: &[MonitorInfo]) -> anyhow::Result<Vec<RgbaImage>> {
     if list.len() < 2 {
         return crate::grab_monitors_in_turn(list, infos);
     }
@@ -34,12 +31,6 @@ pub(crate) fn grab_monitors(
                 s.spawn(move || monitor.grab())
             })
             .collect();
-        grabs
-            .into_iter()
-            .map(|g| {
-                g.join()
-                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-            })
-            .collect()
+        grabs.into_iter().map(|g| g.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))).collect()
     })
 }

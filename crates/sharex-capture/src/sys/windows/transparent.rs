@@ -3,31 +3,25 @@
 //! z-order and filled white, black and white again, with the screen captured after each.
 
 use crate::PixelRect;
-use anyhow::{Result, bail};
+use anyhow::{bail, Result};
 use image::RgbaImage;
 use std::sync::OnceLock;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, SIZE, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::DwmFlush;
 use windows_sys::Win32::Graphics::Gdi::{
-    AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
-    CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, SelectObject,
+    CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, SelectObject, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER,
+    BI_RGB, BLENDFUNCTION, DIB_RGB_COLORS,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
+use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, IsZoomed, RegisterClassExW, SW_SHOWNOACTIVATE,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, ShowWindow, ULW_ALPHA,
-    UpdateLayeredWindow, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, IsZoomed, RegisterClassExW, SetWindowPos, ShowWindow, UpdateLayeredWindow, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SW_SHOWNOACTIVATE, ULW_ALPHA, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 
 use super::{from_wide, wide};
 
-unsafe extern "system" fn window_proc(
-    hwnd: HWND,
-    msg: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> LRESULT {
+unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
 }
 
@@ -96,55 +90,23 @@ impl Background {
                 ..std::mem::zeroed()
             };
             let mut bits = std::ptr::null_mut();
-            let dib = CreateDIBSection(
-                dc,
-                &info,
-                DIB_RGB_COLORS,
-                &mut bits,
-                std::ptr::null_mut(),
-                0,
-            );
+            let dib = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
             let result = if dc.is_null() || dib.is_null() || bits.is_null() {
-                Err(anyhow::anyhow!(
-                    "the background bitmap could not be created"
-                ))
+                Err(anyhow::anyhow!("the background bitmap could not be created"))
             } else {
                 let previous = SelectObject(dc, dib);
                 // SAFETY: the DIB holds w * h BGRA pixels.
-                let pixels =
-                    std::slice::from_raw_parts_mut(bits as *mut u8, w as usize * h as usize * 4);
+                let pixels = std::slice::from_raw_parts_mut(bits as *mut u8, w as usize * h as usize * 4);
                 for px in pixels.as_chunks_mut::<4>().0 {
                     px.copy_from_slice(&[rgb[2], rgb[1], rgb[0], 255]);
                 }
-                let destination = POINT {
-                    x: self.rect.x,
-                    y: self.rect.y,
-                };
+                let destination = POINT { x: self.rect.x, y: self.rect.y };
                 let size = SIZE { cx: w, cy: h };
                 let origin = POINT { x: 0, y: 0 };
-                let blend = BLENDFUNCTION {
-                    BlendOp: AC_SRC_OVER as u8,
-                    BlendFlags: 0,
-                    SourceConstantAlpha: 255,
-                    AlphaFormat: AC_SRC_ALPHA as u8,
-                };
-                let ok = UpdateLayeredWindow(
-                    self.hwnd,
-                    std::ptr::null_mut(),
-                    &destination,
-                    &size,
-                    dc,
-                    &origin,
-                    0,
-                    &blend,
-                    ULW_ALPHA,
-                ) != 0;
+                let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
+                let ok = UpdateLayeredWindow(self.hwnd, std::ptr::null_mut(), &destination, &size, dc, &origin, 0, &blend, ULW_ALPHA) != 0;
                 SelectObject(dc, previous);
-                if ok {
-                    Ok(())
-                } else {
-                    Err(anyhow::anyhow!("UpdateLayeredWindow failed"))
-                }
+                if ok { Ok(()) } else { Err(anyhow::anyhow!("UpdateLayeredWindow failed")) }
             };
             if !dib.is_null() {
                 DeleteObject(dib);
@@ -171,27 +133,12 @@ fn flush() {
 
 /// The rectangle captured over white, black and white again with the background right under `window`. `None` when
 /// the background could not be put under it (`SetWindowPos` failed), as ShareX then captures the window plainly.
-pub fn capture_over_backgrounds(
-    window: u64,
-    rect: PixelRect,
-    capture: &dyn Fn(PixelRect) -> Result<RgbaImage>,
-) -> Result<Option<[RgbaImage; 3]>> {
+pub fn capture_over_backgrounds(window: u64, rect: PixelRect, capture: &dyn Fn(PixelRect) -> Result<RgbaImage>) -> Result<Option<[RgbaImage; 3]>> {
     let background = Background::new(rect)?;
     background.fill([255, 255, 255])?;
     unsafe { ShowWindow(background.hwnd, SW_SHOWNOACTIVATE) };
     // Right under the captured window: `hWndInsertAfter` is the window the background goes behind.
-    if unsafe {
-        SetWindowPos(
-            background.hwnd,
-            window as HWND,
-            0,
-            0,
-            0,
-            0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-        )
-    } == 0
-    {
+    if unsafe { SetWindowPos(background.hwnd, window as HWND, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) } == 0 {
         return Ok(None);
     }
     flush();
@@ -217,21 +164,10 @@ pub fn is_windows_11() -> bool {
     let mut buf = [0u16; 32];
     let mut size = (buf.len() * 2) as u32;
     let status = unsafe {
-        RegGetValueW(
-            HKEY_LOCAL_MACHINE,
-            key.as_ptr(),
-            value.as_ptr(),
-            RRF_RT_REG_SZ,
-            std::ptr::null_mut(),
-            buf.as_mut_ptr().cast(),
-            &mut size,
-        )
+        RegGetValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), value.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr().cast(), &mut size)
     };
     if status != 0 {
         return false;
     }
-    from_wide(&buf)
-        .trim()
-        .parse::<u32>()
-        .is_ok_and(|b| b >= 22000)
+    from_wide(&buf).trim().parse::<u32>().is_ok_and(|b| b >= 22000)
 }

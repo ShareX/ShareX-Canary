@@ -21,12 +21,7 @@ pub struct DebugLog {
 
 impl DebugLog {
     pub const fn new() -> Self {
-        Self {
-            text: String::new(),
-            file: None,
-            listeners: Vec::new(),
-            next_id: 0,
-        }
+        Self { text: String::new(), file: None, listeners: Vec::new(), next_id: 0 }
     }
 
     /// `Logger.WriteLine`: `message` with the time in front (`Logger.MessageFormat`) and a line break.
@@ -128,12 +123,7 @@ pub fn log_panics() {
             std::backtrace::Backtrace::capture()
         };
         let thread = std::thread::current();
-        let text = panic_message(
-            thread.name(),
-            info.payload_as_str().unwrap_or("Box<dyn Any>"),
-            info.location(),
-            &backtrace.to_string(),
-        );
+        let text = panic_message(thread.name(), info.payload_as_str().unwrap_or("Box<dyn Any>"), info.location(), &backtrace.to_string());
         // Another thread may hold the log for a moment (a file write, the Debug log window's listener), so the lock is
         // tried for up to 100 ms. A panic while this thread holds it (inside a listener or the file write) never gets
         // it, and goes to the console after that instead of waiting for ever.
@@ -141,9 +131,7 @@ pub fn log_panics() {
         for _ in 0..50 {
             match LOG.try_lock() {
                 Ok(mut log) => log.write_line(Local::now(), &text),
-                Err(std::sync::TryLockError::Poisoned(e)) => {
-                    e.into_inner().write_line(Local::now(), &text)
-                }
+                Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner().write_line(Local::now(), &text),
                 Err(std::sync::TryLockError::WouldBlock) => {
                     std::thread::sleep(std::time::Duration::from_millis(2));
                     continue;
@@ -161,25 +149,14 @@ pub fn log_panics() {
 
 /// The log message for a panic: `ERROR: Unhandled exception:`, as an error that reaches `DebugHelper.WriteException`
 /// is written, then the thread, the message, where it happened and the backtrace when there is one.
-fn panic_message(
-    thread: Option<&str>,
-    message: &str,
-    location: Option<&std::panic::Location>,
-    backtrace: &str,
-) -> String {
-    let mut text = format!(
-        "ERROR: Unhandled exception:\nthread '{}' panicked",
-        thread.unwrap_or("<unnamed>")
-    );
+fn panic_message(thread: Option<&str>, message: &str, location: Option<&std::panic::Location>, backtrace: &str) -> String {
+    let mut text = format!("ERROR: Unhandled exception:\nthread '{}' panicked", thread.unwrap_or("<unnamed>"));
     if let Some(l) = location {
         text.push_str(&format!(" at {}:{}:{}", l.file(), l.line(), l.column()));
     }
     text.push_str(&format!(":\n{message}"));
     let backtrace = backtrace.trim_end();
-    if !backtrace.is_empty()
-        && backtrace != "disabled backtrace"
-        && backtrace != "unsupported backtrace"
-    {
+    if !backtrace.is_empty() && backtrace != "disabled backtrace" && backtrace != "unsupported backtrace" {
         text.push_str(&format!("\n{backtrace}"));
     }
     text
@@ -198,63 +175,31 @@ mod tests {
     #[test]
     fn a_panic_is_written_as_an_unhandled_exception() {
         let location = std::panic::Location::caller();
-        let text = panic_message(
-            Some("main"),
-            "index out of bounds",
-            Some(location),
-            "disabled backtrace",
-        );
-        assert_eq!(
-            text,
-            format!(
-                "ERROR: Unhandled exception:\nthread 'main' panicked at {}:{}:{}:\nindex out of bounds",
-                location.file(),
-                location.line(),
-                location.column()
-            )
-        );
+        let text = panic_message(Some("main"), "index out of bounds", Some(location), "disabled backtrace");
+        assert_eq!(text, format!("ERROR: Unhandled exception:\nthread 'main' panicked at {}:{}:{}:\nindex out of bounds", location.file(), location.line(), location.column()));
         let text = panic_message(None, "boom", None, "   0: sharex::main\n");
-        assert_eq!(
-            text,
-            "ERROR: Unhandled exception:\nthread '<unnamed>' panicked:\nboom\n   0: sharex::main"
-        );
+        assert_eq!(text, "ERROR: Unhandled exception:\nthread '<unnamed>' panicked:\nboom\n   0: sharex::main");
     }
 
     #[test]
     fn a_panic_on_another_thread_reaches_the_log() {
         log_panics();
-        let _ = std::thread::Builder::new()
-            .name("panic-log-test".into())
-            .spawn(|| panic!("panic-log-test marker"))
-            .unwrap()
-            .join();
+        let _ = std::thread::Builder::new().name("panic-log-test".into()).spawn(|| panic!("panic-log-test marker")).unwrap().join();
         let text = get().text().to_string();
-        assert!(
-            text.contains("thread 'panic-log-test' panicked at "),
-            "{text}"
-        );
+        assert!(text.contains("thread 'panic-log-test' panicked at "), "{text}");
         assert!(text.contains("panic-log-test marker"), "{text}");
     }
 
     #[test]
     fn lines_have_the_time_in_front() {
-        assert_eq!(
-            format_line(time(), "Hello"),
-            "2026-11-23 09:05:07.042 - Hello\n"
-        );
+        assert_eq!(format_line(time(), "Hello"), "2026-11-23 09:05:07.042 - Hello\n");
         assert_eq!(file_name(time()), "ShareX-Log-2026-11.txt");
     }
 
     #[test]
     fn records_show_the_level_unless_information() {
-        let info = log::Record::builder()
-            .level(log::Level::Info)
-            .args(format_args!("started"))
-            .build();
-        let error = log::Record::builder()
-            .level(log::Level::Error)
-            .args(format_args!("failed"))
-            .build();
+        let info = log::Record::builder().level(log::Level::Info).args(format_args!("started")).build();
+        let error = log::Record::builder().level(log::Level::Error).args(format_args!("failed")).build();
         assert_eq!(record_message(&info), "started");
         assert_eq!(record_message(&error), "ERROR: failed");
     }

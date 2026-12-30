@@ -7,15 +7,15 @@
 //! Without `--output` it only says what it found.
 
 use serde_json::json;
-use sharex_audio_editor::export::{ExportSettings, Format, Outcome, export};
-use sharex_audio_editor::library::{Library, probe};
+use sharex_audio_editor::export::{export, ExportSettings, Format, Outcome};
+use sharex_audio_editor::library::{probe, Library};
 use sharex_audio_editor::measure::Measures;
 use sharex_audio_editor::model::Project;
-use sharex_audio_editor::ringtone::{Found, LIMITS, Part, find, longest};
+use sharex_audio_editor::ringtone::{find, longest, Found, Part, LIMITS};
 use sharex_audio_editor::time::Time;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 
 pub(crate) const USAGE: &str = "sharex ringtone <file> [--limit <30|40>] [--pick <1-3>] [--output <file.m4r>] [--json]
 
@@ -36,26 +36,13 @@ struct Options {
 
 impl Options {
     fn read(args: &[String]) -> Result<Self, String> {
-        let (mut file, mut limit, mut pick, mut output, mut json) =
-            (None, LIMITS[0], 1, None, false);
+        let (mut file, mut limit, mut pick, mut output, mut json) = (None, LIMITS[0], 1, None, false);
         let mut args = args.iter();
         while let Some(arg) = args.next() {
             let mut value = || args.next().ok_or_else(|| format!("{arg} needs a value"));
             match arg.as_str() {
-                "--limit" => {
-                    limit = value()?
-                        .parse()
-                        .ok()
-                        .filter(|l| LIMITS.contains(l))
-                        .ok_or("--limit is 30 or 40")?
-                }
-                "--pick" => {
-                    pick = value()?
-                        .parse()
-                        .ok()
-                        .filter(|p| *p >= 1)
-                        .ok_or("--pick is a number from 1")?
-                }
+                "--limit" => limit = value()?.parse().ok().filter(|l| LIMITS.contains(l)).ok_or("--limit is 30 or 40")?,
+                "--pick" => pick = value()?.parse().ok().filter(|p| *p >= 1).ok_or("--pick is a number from 1")?,
                 "--output" | "-o" => output = Some(PathBuf::from(value()?)),
                 "--json" => json = true,
                 a if a.starts_with('-') => return Err(format!("unknown option {a}")),
@@ -64,19 +51,10 @@ impl Options {
             }
         }
         let file = file.ok_or("no file was given")?;
-        if output
-            .as_ref()
-            .is_some_and(|o| !o.extension().is_some_and(|e| e.eq_ignore_ascii_case("m4r")))
-        {
+        if output.as_ref().is_some_and(|o| !o.extension().is_some_and(|e| e.eq_ignore_ascii_case("m4r"))) {
             return Err("--output has to end in .m4r".into());
         }
-        Ok(Self {
-            file,
-            limit,
-            pick,
-            output,
-            json,
-        })
+        Ok(Self { file, limit, pick, output, json })
     }
 }
 
@@ -123,41 +101,19 @@ fn run(options: &Options) -> Result<i32, Box<dyn std::error::Error>> {
         eprintln!("{text}");
         Ok(2)
     };
-    let parts = match find(
-        &project,
-        &library,
-        &measures,
-        longest(options.limit),
-        &never,
-        |_| {},
-    )? {
+    let parts = match find(&project, &library, &measures, longest(options.limit), &never, |_| {})? {
         Found::Parts(parts) => parts,
         Found::Silent => return nothing("silent", "The file is silent."),
-        Found::TooShort | Found::Cancelled => {
-            return nothing("too-short", "The file is too short for a ringtone.");
-        }
+        Found::TooShort | Found::Cancelled => return nothing("too-short", "The file is too short for a ringtone."),
     };
-    let part = parts
-        .get(options.pick - 1)
-        .ok_or_else(|| format!("only {} found", parts.len()))?;
+    let part = parts.get(options.pick - 1).ok_or_else(|| format!("only {} found", parts.len()))?;
     let status = if parts[0].loops { "loop" } else { "phrase" };
     if !options.json {
         if status == "phrase" {
-            println!(
-                "No clean loop was found. This is a good part between two quiet places, with short fades."
-            );
+            println!("No clean loop was found. This is a good part between two quiet places, with short fades.");
         }
         for (n, p) in parts.iter().enumerate() {
-            println!(
-                "{}: {:.3} s to {:.3} s, {:.3} s long (join {:.0}%, quiet cuts {:.0}%, strength {:.0}%)",
-                n + 1,
-                p.from.seconds(),
-                p.to.seconds(),
-                p.length().seconds(),
-                p.join * 100.0,
-                p.quiet * 100.0,
-                p.strength * 100.0
-            );
+            println!("{}: {:.3} s to {:.3} s, {:.3} s long (join {:.0}%, quiet cuts {:.0}%, strength {:.0}%)", n + 1, p.from.seconds(), p.to.seconds(), p.length().seconds(), p.join * 100.0, p.quiet * 100.0, p.strength * 100.0);
         }
     }
     let mut saved = None;
@@ -165,30 +121,14 @@ fn run(options: &Options) -> Result<i32, Box<dyn std::error::Error>> {
         let mut project = (*project).clone();
         project.use_ringtone(part);
         let range = project.ringtone.map(|r| (r.from, r.to));
-        let settings = ExportSettings {
-            format: Format::M4r,
-            range,
-            ..Default::default()
-        };
-        if export(
-            &Arc::new(project),
-            &library,
-            &measures,
-            &settings,
-            output,
-            &never,
-            |_| {},
-        )? == Outcome::Saved
-        {
+        let settings = ExportSettings { format: Format::M4r, range, ..Default::default() };
+        if export(&Arc::new(project), &library, &measures, &settings, output, &never, |_| {})? == Outcome::Saved {
             saved = Some(output);
         }
     }
     // Only now is it known whether the file was saved.
     if options.json {
-        println!(
-            "{}",
-            json!({ "status": status, "parts": parts.iter().map(describe).collect::<Vec<_>>(), "saved": saved })
-        );
+        println!("{}", json!({ "status": status, "parts": parts.iter().map(describe).collect::<Vec<_>>(), "saved": saved }));
     } else if let Some(output) = saved {
         println!("Saved part {} to {}", options.pick, output.display());
     }
@@ -209,60 +149,21 @@ mod tests {
     use super::*;
 
     fn read(args: &str) -> Result<Options, String> {
-        Options::read(
-            &args
-                .split_whitespace()
-                .map(String::from)
-                .collect::<Vec<_>>(),
-        )
+        Options::read(&args.split_whitespace().map(String::from).collect::<Vec<_>>())
     }
 
     #[test]
     fn the_options_are_read() {
-        assert_eq!(
-            read("a.mp3").unwrap(),
-            Options {
-                file: "a.mp3".into(),
-                limit: 30,
-                pick: 1,
-                output: None,
-                json: false
-            }
-        );
-        assert_eq!(
-            read("--json a.mp3 --limit 40 --pick 2 -o b.m4r").unwrap(),
-            Options {
-                file: "a.mp3".into(),
-                limit: 40,
-                pick: 2,
-                output: Some("b.m4r".into()),
-                json: true
-            }
-        );
-        for wrong in [
-            "",
-            "a.mp3 b.mp3",
-            "a.mp3 --limit 35",
-            "a.mp3 --pick 0",
-            "a.mp3 -o b.mp3",
-            "a.mp3 --limit",
-            "a.mp3 --loud",
-            "-x",
-        ] {
+        assert_eq!(read("a.mp3").unwrap(), Options { file: "a.mp3".into(), limit: 30, pick: 1, output: None, json: false });
+        assert_eq!(read("--json a.mp3 --limit 40 --pick 2 -o b.m4r").unwrap(), Options { file: "a.mp3".into(), limit: 40, pick: 2, output: Some("b.m4r".into()), json: true });
+        for wrong in ["", "a.mp3 b.mp3", "a.mp3 --limit 35", "a.mp3 --pick 0", "a.mp3 -o b.mp3", "a.mp3 --limit", "a.mp3 --loud", "-x"] {
             assert!(read(wrong).is_err(), "{wrong}");
         }
     }
 
     #[test]
     fn only_its_own_verb_is_taken() {
-        let run = |args: &str| {
-            try_run(
-                &args
-                    .split_whitespace()
-                    .map(String::from)
-                    .collect::<Vec<_>>(),
-            )
-        };
+        let run = |args: &str| try_run(&args.split_whitespace().map(String::from).collect::<Vec<_>>());
         assert_eq!(run("ringtone.mp3"), None);
         assert_eq!(run("-task ringtone"), None);
         assert_eq!(run("ringtone --help"), Some(0));

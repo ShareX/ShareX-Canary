@@ -13,9 +13,7 @@ pub const VIDEO_EXTENSIONS: &[&str] = &[
     "mp2", "mpeg", "mpe", "mpv", "m2v", "m4v", "flv", "f4v",
 ];
 /// What the Audio editor opens; not in ShareX.
-pub const AUDIO_EXTENSIONS: &[&str] = &[
-    "mp3", "wav", "m4a", "m4r", "aac", "ogg", "opus", "flac", "wma",
-];
+pub const AUDIO_EXTENSIONS: &[&str] = &["mp3", "wav", "m4a", "m4r", "aac", "ogg", "opus", "flac", "wma"];
 
 fn has_extension(path: &Path, list: &[&str]) -> bool {
     path.extension()
@@ -49,19 +47,13 @@ pub fn is_audio_file(path: &Path) -> bool {
 /// `Path.GetFileName`, as text: the last part of the path, or empty when it has none. A name that is not Unicode keeps
 /// replacement characters.
 pub fn file_name(path: impl AsRef<Path>) -> String {
-    path.as_ref()
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default()
+    path.as_ref().file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 /// `Path.GetFileNameWithoutExtension`, as text: the file name without its last extension, or empty when the path has
 /// no file name.
 pub fn file_stem(path: impl AsRef<Path>) -> String {
-    path.as_ref()
-        .file_stem()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default()
+    path.as_ref().file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 /// `FileHelpers.GetFileNameExtension(filePath, includeDot: false, checkSecondExtension: true)`:
@@ -104,12 +96,7 @@ pub fn mark_downloaded(path: &Path, url: Option<&str>) {
 /// properties. Line breaks and other control characters are dropped so the URL stays on its own line.
 pub fn zone_identifier(url: Option<&str>) -> String {
     let mut text = String::from("[ZoneTransfer]\r\nZoneId=3\r\n");
-    let url: String = url
-        .map(without_userinfo)
-        .unwrap_or_default()
-        .chars()
-        .filter(|c| !c.is_control())
-        .collect();
+    let url: String = url.map(without_userinfo).unwrap_or_default().chars().filter(|c| !c.is_control()).collect();
     let url = url.trim();
     if !url.is_empty() {
         text.push_str("HostUrl=");
@@ -173,44 +160,25 @@ mod tests {
             zone_identifier(Some("https://example.com/files/a.exe?x=1#top")),
             "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://example.com/files/a.exe?x=1#top\r\n"
         );
-        assert_eq!(
-            zone_identifier(Some(" https://user:secret@example.com:8080/a.zip ")),
-            "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://example.com:8080/a.zip\r\n"
-        );
+        assert_eq!(zone_identifier(Some(" https://user:secret@example.com:8080/a.zip ")), "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://example.com:8080/a.zip\r\n");
         // An `@` after the authority is part of the path or query, not a user name.
-        assert_eq!(
-            zone_identifier(Some("https://example.com/@me/a.png?to=a@b")),
-            "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://example.com/@me/a.png?to=a@b\r\n"
-        );
+        assert_eq!(zone_identifier(Some("https://example.com/@me/a.png?to=a@b")), "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://example.com/@me/a.png?to=a@b\r\n");
         // A line break can't add a key of its own.
-        assert_eq!(
-            zone_identifier(Some("https://example.com/a\r\nZoneId=0")),
-            "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://example.com/aZoneId=0\r\n"
-        );
+        assert_eq!(zone_identifier(Some("https://example.com/a\r\nZoneId=0")), "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://example.com/aZoneId=0\r\n");
         assert_eq!(zone_identifier(None), "[ZoneTransfer]\r\nZoneId=3\r\n");
-        assert_eq!(
-            zone_identifier(Some("  ")),
-            "[ZoneTransfer]\r\nZoneId=3\r\n"
-        );
+        assert_eq!(zone_identifier(Some("  ")), "[ZoneTransfer]\r\nZoneId=3\r\n");
     }
 
     #[cfg(windows)]
     #[test]
     fn mark_downloaded_writes_the_zone_identifier_stream() {
-        let dir = std::env::temp_dir().join(format!(
-            "sharex-motw-{}-{}",
-            std::process::id(),
-            fastrand::u64(..)
-        ));
+        let dir = std::env::temp_dir().join(format!("sharex-motw-{}-{}", std::process::id(), fastrand::u64(..)));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("download.bin");
         std::fs::write(&file, b"data").unwrap();
         mark_downloaded(&file, Some("https://user:pw@example.com/download.bin"));
         let stream = std::fs::read_to_string(with_suffix(&file, ":Zone.Identifier"));
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(
-            stream.unwrap(),
-            "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://example.com/download.bin\r\n"
-        );
+        assert_eq!(stream.unwrap(), "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://example.com/download.bin\r\n");
     }
 }

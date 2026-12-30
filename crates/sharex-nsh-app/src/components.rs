@@ -156,8 +156,9 @@ fn display_backend() -> &'static str {
         return linux_backend(None);
     }
     // SAFETY: a display is a GObject, and a type name is a static NUL-terminated string.
-    let name =
-        unsafe { std::ffi::CStr::from_ptr(gobject_sys::g_type_name_from_instance(display.cast())) };
+    let name = unsafe {
+        std::ffi::CStr::from_ptr(gobject_sys::g_type_name_from_instance(display.cast()))
+    };
     linux_backend(name.to_str().ok())
 }
 

@@ -183,9 +183,12 @@ pub(crate) fn image_effects_window(store: AppStore) -> impl IntoElement {
         let presets = st.presets.clone();
         let sel = st.selected_preset.unwrap_or(0) as i32;
         store.selected_image_effect_preset.set(sel);
-        store
-            .image_effect_presets
-            .set(presets.iter().map(|p| preset_display_name(p)).collect());
+        store.image_effect_presets.set(
+            presets
+                .iter()
+                .map(|p| preset_display_name(p))
+                .collect(),
+        );
         crate::store_settings::update_app_config(move |cfg| {
             let mut img = cfg.default_task_settings.image();
             img.image_effect_presets = presets;
@@ -230,7 +233,8 @@ pub(crate) fn image_effects_window(store: AppStore) -> impl IntoElement {
         if presets.is_empty() {
             presets.push(ImageEffectPreset::default());
         }
-        let sel = (img_cfg.selected_image_effect_preset.max(0) as usize).min(presets.len() - 1);
+        let sel = (img_cfg.selected_image_effect_preset.max(0) as usize)
+            .min(presets.len() - 1);
         let eff = (!presets[sel].effects.is_empty()).then_some(0);
         state.set(EffectsState {
             presets,
@@ -275,488 +279,475 @@ pub(crate) fn image_effects_window(store: AppStore) -> impl IntoElement {
             });
 
             dynamic(move || {
-                let st = state.get();
-                let has_preset = st.selected_preset.is_some();
-                let has_effect = st.effect().is_some();
-                let has_effects_list = st.preset().is_some_and(|p| !p.effects.is_empty());
+            let st = state.get();
+            let has_preset = st.selected_preset.is_some();
+            let has_effect = st.effect().is_some();
+            let has_effects_list = st.preset().is_some_and(|p| !p.effects.is_empty());
 
-                // --- Presets panel ---
-                let mut preset_chips = view().flex_row().flex_wrap().gap_1();
-                for (idx, p) in st.presets.iter().enumerate() {
-                    let lbl = preset_display_name(p);
-                    preset_chips = preset_chips.child(choice_chip(
-                        t,
-                        lbl,
-                        move || state.with(|s| s.selected_preset == Some(idx)),
-                        move || {
-                            open_gradient_prop.set(None);
-                            validation_error.set(String::new());
-                            mutate(Box::new(move |m| m.select_preset(idx)));
-                        },
-                    ));
-                }
-                let cur_preset_name = st.preset().map(|p| p.name.clone()).unwrap_or_default();
+            // --- Presets panel ---
+            let mut preset_chips = view().flex_row().flex_wrap().gap_1();
+            for (idx, p) in st.presets.iter().enumerate() {
+                let lbl = preset_display_name(p);
+                preset_chips = preset_chips.child(choice_chip(
+                    t,
+                    lbl,
+                    move || state.with(|s| s.selected_preset == Some(idx)),
+                    move || {
+                        open_gradient_prop.set(None);
+                        validation_error.set(String::new());
+                        mutate(Box::new(move |m| m.select_preset(idx)));
+                    },
+                ));
+            }
+            let cur_preset_name = st.preset().map(|p| p.name.clone()).unwrap_or_default();
 
-                let presets_panel = card(t)
-                    .gap_2()
-                    .child(
-                        view()
-                            .flex_row()
-                            .items_center()
-                            .justify_between()
-                            .gap_1()
-                            .child(panel_heading(t, tr(s::ImageEffectsWindow_Presets)))
-                            .child(
-                                view()
-                                    .flex_row()
-                                    .gap_1()
-                                    .child(tool_icon_btn(
-                                        t,
-                                        i::PLUS,
-                                        tr(s::ImageEffectsWindow_New_preset),
-                                        || true,
-                                        move || {
-                                            mutate(Box::new(|m| {
-                                                m.presets.push(ImageEffectPreset::default());
-                                                let last = m.presets.len() - 1;
-                                                m.select_preset(last);
-                                            }));
-                                        },
-                                    ))
-                                    .child(tool_icon_btn(
-                                        t,
-                                        i::MINUS,
-                                        tr(s::ImageEffectsWindow_Remove_preset),
-                                        move || has_preset,
-                                        move || {
-                                            mutate(Box::new(|m| {
-                                                if let Some(idx) = m.selected_preset {
-                                                    m.presets.remove(idx);
-                                                    if m.presets.is_empty() {
-                                                        m.presets
-                                                            .push(ImageEffectPreset::default());
-                                                    }
-                                                    let next = idx.min(m.presets.len() - 1);
-                                                    m.select_preset(next);
-                                                }
-                                            }));
-                                        },
-                                    ))
-                                    .child(tool_icon_btn(
-                                        t,
-                                        i::COPY,
-                                        tr(s::ImageEffectsWindow_Duplicate_preset),
-                                        move || has_preset,
-                                        move || {
-                                            mutate(Box::new(|m| {
-                                                if let Some(copy) = m.preset().cloned() {
-                                                    m.presets.push(copy);
-                                                    let last = m.presets.len() - 1;
-                                                    m.select_preset(last);
-                                                }
-                                            }));
-                                        },
-                                    ))
-                                    .child(tool_icon_btn(
-                                        t,
-                                        i::ARROW_UP,
-                                        tr(s::ImageEffectsWindow_Move_up),
-                                        move || has_preset,
-                                        move || {
-                                            mutate(Box::new(|m| {
-                                                if let Some(idx) = m.selected_preset
-                                                    && idx > 0
-                                                {
-                                                    m.presets.swap(idx, idx - 1);
-                                                    m.select_preset(idx - 1);
-                                                }
-                                            }));
-                                        },
-                                    ))
-                                    .child(tool_icon_btn(
-                                        t,
-                                        i::ARROW_DOWN,
-                                        tr(s::ImageEffectsWindow_Move_down),
-                                        move || has_preset,
-                                        move || {
-                                            mutate(Box::new(|m| {
-                                                if let Some(idx) = m.selected_preset
-                                                    && idx + 1 < m.presets.len()
-                                                {
-                                                    m.presets.swap(idx, idx + 1);
-                                                    m.select_preset(idx + 1);
-                                                }
-                                            }));
-                                        },
-                                    )),
-                            ),
-                    )
-                    .child(preset_chips)
-                    .child(tool_input_fn(
-                        t,
-                        move || cur_preset_name.clone(),
-                        move |val| {
-                            let owned = val.to_owned();
-                            mutate(Box::new(move |m| {
-                                if let Some(p) = m.preset_mut() {
-                                    p.name = owned;
-                                }
-                            }));
-                        },
-                        tr(s::ImageEffectsWindow_Preset_name),
-                        move || !has_preset,
-                    ));
-
-                // --- Effects list panel ---
-                let cur_custom_name = st
-                    .effect()
-                    .map(|e| e.custom_name().to_owned())
-                    .unwrap_or_default();
-                let mut effects_rows = view().gap_1();
-                if let Some(preset) = st.preset() {
-                    for (idx, eff) in preset.effects.iter().enumerate() {
-                        let is_sel = st.selected_effect == Some(idx);
-                        let enabled = eff.enabled();
-                        let label = eff.display_name();
-                        effects_rows = effects_rows.child(
+            let presets_panel = card(t)
+                .gap_2()
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .gap_1()
+                        .child(panel_heading(t, tr(s::ImageEffectsWindow_Presets)))
+                        .child(
                             view()
                                 .flex_row()
-                                .items_center()
-                                .gap_2()
-                                .px_2()
-                                .py_1()
-                                .rounded(px(4.0))
-                                .bg(move || {
-                                    if is_sel {
-                                        t.control_bg_hover()
-                                    } else {
-                                        t.control_bg()
-                                    }
-                                })
-                                .child(tool_checkbox(
+                                .gap_1()
+                                .child(tool_icon_btn(
                                     t,
-                                    "",
-                                    move || enabled,
-                                    move |on| {
-                                        mutate(Box::new(move |m| {
-                                            if let Some(p) = m.preset_mut()
-                                                && let Some(e) = p.effects.get_mut(idx)
-                                            {
-                                                e.set_enabled(on);
+                                    i::PLUS,
+                                    tr(s::ImageEffectsWindow_New_preset),
+                                    || true,
+                                    move || {
+                                        mutate(Box::new(|m| {
+                                            m.presets.push(ImageEffectPreset::default());
+                                            let last = m.presets.len() - 1;
+                                            m.select_preset(last);
+                                        }));
+                                    },
+                                ))
+                                .child(tool_icon_btn(
+                                    t,
+                                    i::MINUS,
+                                    tr(s::ImageEffectsWindow_Remove_preset),
+                                    move || has_preset,
+                                    move || {
+                                        mutate(Box::new(|m| {
+                                            if let Some(idx) = m.selected_preset {
+                                                m.presets.remove(idx);
+                                                if m.presets.is_empty() {
+                                                    m.presets.push(ImageEffectPreset::default());
+                                                }
+                                                let next = idx.min(m.presets.len() - 1);
+                                                m.select_preset(next);
                                             }
                                         }));
                                     },
                                 ))
-                                .child(
-                                    button()
-                                        .flex_1()
-                                        .on_press(move || {
-                                            open_gradient_prop.set(None);
-                                            validation_error.set(String::new());
-                                            state.update(|m| m.selected_effect = Some(idx));
-                                        })
-                                        .child(body_text(t, label)),
-                                ),
-                        );
-                    }
-                }
-
-                let add_picker = when(
-                    move || add_menu_open.get(),
-                    move || {
-                        let active_grp = add_menu_group.get();
-                        let mut group_tabs = view().flex_row().flex_wrap().gap_1();
-                        for g in EffectGroup::ALL {
-                            group_tabs = group_tabs.child(choice_chip(
-                                t,
-                                group_label(g),
-                                move || add_menu_group.get() == g,
-                                move || add_menu_group.set(g),
-                            ));
-                        }
-                        let mut defs_grid = view().flex_row().flex_wrap().gap_1();
-                        for def in EFFECTS.iter().filter(|d| d.group == active_grp) {
-                            let def_ref: &'static EffectDef = def;
-                            defs_grid = defs_grid.child(tool_btn(
-                                t,
-                                None,
-                                fx::effect_name(def_ref),
-                                ActionVariant::Secondary,
-                                || true,
-                                move || {
-                                    add_menu_open.set(false);
-                                    mutate(Box::new(move |m| {
-                                        let insert_at = m.selected_effect.map_or_else(
-                                            || m.preset().map_or(0, |p| p.effects.len()),
-                                            |i| i + 1,
-                                        );
-                                        if let Some(p) = m.preset_mut() {
-                                            p.effects.insert(insert_at, PresetEffect::new(def_ref));
-                                            m.selected_effect = Some(insert_at);
-                                        }
-                                    }));
-                                },
-                            ));
-                        }
-                        card(t).gap_2().child(group_tabs).child(defs_grid)
-                    },
-                );
-
-                let clear_confirm = when(
-                    move || clear_confirm_open.get(),
-                    move || {
-                        card(t)
-                            .gap_2()
-                            .child(panel_heading(
-                                t,
-                                tr(s::ImageEffectsConfirmationWindow_Title),
-                            ))
-                            .child(body_text(t, tr(s::ImageEffectsWindow_Clear_confirmation)))
-                            .child(
-                                view()
-                                    .flex_row()
-                                    .gap_2()
-                                    .child(tool_btn(
-                                        t,
-                                        None,
-                                        tr(s::ImageEffectsWindow_Clear_effects),
-                                        ActionVariant::Primary,
-                                        || true,
-                                        move || {
-                                            clear_confirm_open.set(false);
-                                            open_gradient_prop.set(None);
-                                            mutate(Box::new(|m| {
-                                                if let Some(p) = m.preset_mut() {
-                                                    p.effects.clear();
-                                                }
-                                                m.selected_effect = None;
-                                            }));
-                                        },
-                                    ))
-                                    .child(tool_btn(
-                                        t,
-                                        None,
-                                        tr(s::ImageEffectsWindow_Cancel),
-                                        ActionVariant::Secondary,
-                                        || true,
-                                        move || clear_confirm_open.set(false),
-                                    )),
-                            )
-                    },
-                );
-
-                let effects_panel = card(t)
-                    .flex_1()
-                    .gap_2()
-                    .child(
-                        view()
-                            .flex_row()
-                            .items_center()
-                            .justify_between()
-                            .child(panel_heading(t, tr(s::ImageEffectsWindow_Effects)))
-                            .child(tool_icon_btn(
-                                t,
-                                i::REFRESH,
-                                tr(s::ImageEffectsWindow_Refresh_preview),
-                                || true,
-                                refresh_preview,
-                            )),
-                    )
-                    .child(tool_input_fn(
-                        t,
-                        move || cur_custom_name.clone(),
-                        move |val| {
-                            let owned = val.to_owned();
-                            mutate(Box::new(move |m| {
-                                if let Some(e) = m.effect_mut() {
-                                    e.set_custom_name(&owned);
-                                }
-                            }));
-                        },
-                        tr(s::ImageEffectsWindow_Custom_effect_name),
-                        move || !has_effect,
-                    ))
-                    .child(scroll().flex_1().min_h(px(160.0)).child(effects_rows))
-                    .child(
-                        view()
-                            .flex_row()
-                            .flex_wrap()
-                            .gap_1()
-                            .child(tool_btn(
-                                t,
-                                Some(i::PLUS),
-                                tr(s::ImageEffectsWindow_Add_effect),
-                                ActionVariant::Primary,
-                                move || has_preset,
-                                move || add_menu_open.update(|v| *v = !*v),
-                            ))
-                            .child(tool_icon_btn(
-                                t,
-                                i::MINUS,
-                                tr(s::ImageEffectsWindow_Remove_effect),
-                                move || has_effect,
-                                move || {
-                                    open_gradient_prop.set(None);
-                                    mutate(Box::new(|m| {
-                                        if let Some(idx) = m.selected_effect
-                                            && let Some(p) = m.preset_mut()
-                                            && idx < p.effects.len()
-                                        {
-                                            p.effects.remove(idx);
-                                            let len = p.effects.len();
-                                            m.selected_effect = (len > 0).then(|| idx.min(len - 1));
-                                        }
-                                    }));
-                                },
-                            ))
-                            .child(tool_icon_btn(
-                                t,
-                                i::COPY,
-                                tr(s::ImageEffectsWindow_Duplicate_effect),
-                                move || has_effect,
-                                move || {
-                                    mutate(Box::new(|m| {
-                                        if let Some(copy) = m.effect().cloned() {
-                                            let idx = m.selected_effect.map_or(0, |i| i + 1);
-                                            if let Some(p) = m.preset_mut() {
-                                                p.effects.insert(idx, copy);
-                                                m.selected_effect = Some(idx);
-                                            }
-                                        }
-                                    }));
-                                },
-                            ))
-                            .child(tool_icon_btn(
-                                t,
-                                i::ARROW_UP,
-                                tr(s::ImageEffectsWindow_Move_up),
-                                move || has_effect,
-                                move || {
-                                    mutate(Box::new(|m| {
-                                        if let Some(idx) = m.selected_effect
-                                            && idx > 0
-                                            && let Some(p) = m.preset_mut()
-                                        {
-                                            p.effects.swap(idx, idx - 1);
-                                            m.selected_effect = Some(idx - 1);
-                                        }
-                                    }));
-                                },
-                            ))
-                            .child(tool_icon_btn(
-                                t,
-                                i::ARROW_DOWN,
-                                tr(s::ImageEffectsWindow_Move_down),
-                                move || has_effect,
-                                move || {
-                                    mutate(Box::new(|m| {
-                                        if let Some(idx) = m.selected_effect
-                                            && let Some(p) = m.preset_mut()
-                                            && idx + 1 < p.effects.len()
-                                        {
-                                            p.effects.swap(idx, idx + 1);
-                                            m.selected_effect = Some(idx + 1);
-                                        }
-                                    }));
-                                },
-                            ))
-                            .child(tool_icon_btn(
-                                t,
-                                i::TRASH,
-                                tr(s::ImageEffectsWindow_Clear_effects),
-                                move || has_effects_list,
-                                move || clear_confirm_open.set(true),
-                            )),
-                    )
-                    .child(add_picker)
-                    .child(clear_confirm);
-
-                // --- Dynamic Effect Options Panel ---
-                let options_heading = match st.effect().and_then(PresetEffect::def) {
-                    Some(def) => tr(s::ImageEffectOptionsPanel_Effect_options_format)
-                        .replace("{0}", fx::effect_name(def)),
-                    None => tr(s::ImageEffectOptionsPanel_Effect_options).to_owned(),
-                };
-
-                let mut options_body = view().gap_2();
-                match st.effect() {
-                    None => {
-                        options_body = options_body
-                            .child(caption(t, tr(s::ImageEffectOptionsPanel_Select_an_effect)));
-                    }
-                    Some(eff) => match eff.def() {
-                        Some(def) if !def.props.is_empty() => {
-                            for prop in def.props {
-                                options_body = options_body.child(render_prop_editor(
+                                .child(tool_icon_btn(
                                     t,
-                                    eff,
-                                    prop,
-                                    open_gradient_prop,
-                                    validation_error,
-                                    mutate,
-                                ));
+                                    i::COPY,
+                                    tr(s::ImageEffectsWindow_Duplicate_preset),
+                                    move || has_preset,
+                                    move || {
+                                        mutate(Box::new(|m| {
+                                            if let Some(copy) = m.preset().cloned() {
+                                                m.presets.push(copy);
+                                                let last = m.presets.len() - 1;
+                                                m.select_preset(last);
+                                            }
+                                        }));
+                                    },
+                                ))
+                                .child(tool_icon_btn(
+                                    t,
+                                    i::ARROW_UP,
+                                    tr(s::ImageEffectsWindow_Move_up),
+                                    move || has_preset,
+                                    move || {
+                                        mutate(Box::new(|m| {
+                                            if let Some(idx) = m.selected_preset
+                                                && idx > 0
+                                            {
+                                                m.presets.swap(idx, idx - 1);
+                                                m.select_preset(idx - 1);
+                                            }
+                                        }));
+                                    },
+                                ))
+                                .child(tool_icon_btn(
+                                    t,
+                                    i::ARROW_DOWN,
+                                    tr(s::ImageEffectsWindow_Move_down),
+                                    move || has_preset,
+                                    move || {
+                                        mutate(Box::new(|m| {
+                                            if let Some(idx) = m.selected_preset
+                                                && idx + 1 < m.presets.len()
+                                            {
+                                                m.presets.swap(idx, idx + 1);
+                                                m.select_preset(idx + 1);
+                                            }
+                                        }));
+                                    },
+                                )),
+                        ),
+                )
+                .child(preset_chips)
+                .child(tool_input_fn(
+                    t,
+                    move || cur_preset_name.clone(),
+                    move |val| {
+                        let owned = val.to_owned();
+                        mutate(Box::new(move |m| {
+                            if let Some(p) = m.preset_mut() {
+                                p.name = owned;
                             }
-                        }
-                        _ => {
-                            options_body = options_body.child(caption(
+                        }));
+                    },
+                    tr(s::ImageEffectsWindow_Preset_name),
+                    move || !has_preset,
+                ));
+
+            // --- Effects list panel ---
+            let cur_custom_name = st
+                .effect()
+                .map(|e| e.custom_name().to_owned())
+                .unwrap_or_default();
+            let mut effects_rows = view().gap_1();
+            if let Some(preset) = st.preset() {
+                for (idx, eff) in preset.effects.iter().enumerate() {
+                    let is_sel = st.selected_effect == Some(idx);
+                    let enabled = eff.enabled();
+                    let label = eff.display_name();
+                    effects_rows = effects_rows.child(
+                        view()
+                            .flex_row()
+                            .items_center()
+                            .gap_2()
+                            .px_2()
+                            .py_1()
+                            .rounded(px(4.0))
+                            .bg(move || if is_sel { t.control_bg_hover() } else { t.control_bg() })
+                            .child(tool_checkbox(
                                 t,
-                                tr(s::ImageEffectOptionsPanel_No_configurable_properties),
+                                "",
+                                move || enabled,
+                                move |on| {
+                                    mutate(Box::new(move |m| {
+                                        if let Some(p) = m.preset_mut()
+                                            && let Some(e) = p.effects.get_mut(idx)
+                                        {
+                                            e.set_enabled(on);
+                                        }
+                                    }));
+                                },
+                            ))
+                            .child(
+                                button()
+                                    .flex_1()
+                                    .on_press(move || {
+                                        open_gradient_prop.set(None);
+                                        validation_error.set(String::new());
+                                        state.update(|m| m.selected_effect = Some(idx));
+                                    })
+                                    .child(body_text(t, label)),
+                            ),
+                    );
+                }
+            }
+
+            let add_picker = when(
+                move || add_menu_open.get(),
+                move || {
+                    let active_grp = add_menu_group.get();
+                    let mut group_tabs = view().flex_row().flex_wrap().gap_1();
+                    for g in EffectGroup::ALL {
+                        group_tabs = group_tabs.child(choice_chip(
+                            t,
+                            group_label(g),
+                            move || add_menu_group.get() == g,
+                            move || add_menu_group.set(g),
+                        ));
+                    }
+                    let mut defs_grid = view().flex_row().flex_wrap().gap_1();
+                    for def in EFFECTS.iter().filter(|d| d.group == active_grp) {
+                        let def_ref: &'static EffectDef = def;
+                        defs_grid = defs_grid.child(tool_btn(
+                            t,
+                            None,
+                            fx::effect_name(def_ref),
+                            ActionVariant::Secondary,
+                            || true,
+                            move || {
+                                add_menu_open.set(false);
+                                mutate(Box::new(move |m| {
+                                    let insert_at = m
+                                        .selected_effect
+                                        .map_or_else(|| m.preset().map_or(0, |p| p.effects.len()), |i| i + 1);
+                                    if let Some(p) = m.preset_mut() {
+                                        p.effects.insert(insert_at, PresetEffect::new(def_ref));
+                                        m.selected_effect = Some(insert_at);
+                                    }
+                                }));
+                            },
+                        ));
+                    }
+                    card(t).gap_2().child(group_tabs).child(defs_grid)
+                },
+            );
+
+            let clear_confirm = when(
+                move || clear_confirm_open.get(),
+                move || {
+                    card(t)
+                        .gap_2()
+                        .child(panel_heading(t, tr(s::ImageEffectsConfirmationWindow_Title)))
+                        .child(body_text(t, tr(s::ImageEffectsWindow_Clear_confirmation)))
+                        .child(
+                            view()
+                                .flex_row()
+                                .gap_2()
+                                .child(tool_btn(
+                                    t,
+                                    None,
+                                    tr(s::ImageEffectsWindow_Clear_effects),
+                                    ActionVariant::Primary,
+                                    || true,
+                                    move || {
+                                        clear_confirm_open.set(false);
+                                        open_gradient_prop.set(None);
+                                        mutate(Box::new(|m| {
+                                            if let Some(p) = m.preset_mut() {
+                                                p.effects.clear();
+                                            }
+                                            m.selected_effect = None;
+                                        }));
+                                    },
+                                ))
+                                .child(tool_btn(
+                                    t,
+                                    None,
+                                    tr(s::ImageEffectsWindow_Cancel),
+                                    ActionVariant::Secondary,
+                                    || true,
+                                    move || clear_confirm_open.set(false),
+                                )),
+                        )
+                },
+            );
+
+            let effects_panel = card(t)
+                .flex_1()
+                .gap_2()
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .child(panel_heading(t, tr(s::ImageEffectsWindow_Effects)))
+                        .child(tool_icon_btn(
+                            t,
+                            i::REFRESH,
+                            tr(s::ImageEffectsWindow_Refresh_preview),
+                            || true,
+                            refresh_preview,
+                        )),
+                )
+                .child(tool_input_fn(
+                    t,
+                    move || cur_custom_name.clone(),
+                    move |val| {
+                        let owned = val.to_owned();
+                        mutate(Box::new(move |m| {
+                            if let Some(e) = m.effect_mut() {
+                                e.set_custom_name(&owned);
+                            }
+                        }));
+                    },
+                    tr(s::ImageEffectsWindow_Custom_effect_name),
+                    move || !has_effect,
+                ))
+                .child(scroll().flex_1().min_h(px(160.0)).child(effects_rows))
+                .child(
+                    view()
+                        .flex_row()
+                        .flex_wrap()
+                        .gap_1()
+                        .child(tool_btn(
+                            t,
+                            Some(i::PLUS),
+                            tr(s::ImageEffectsWindow_Add_effect),
+                            ActionVariant::Primary,
+                            move || has_preset,
+                            move || add_menu_open.update(|v| *v = !*v),
+                        ))
+                        .child(tool_icon_btn(
+                            t,
+                            i::MINUS,
+                            tr(s::ImageEffectsWindow_Remove_effect),
+                            move || has_effect,
+                            move || {
+                                open_gradient_prop.set(None);
+                                mutate(Box::new(|m| {
+                                    if let Some(idx) = m.selected_effect
+                                        && let Some(p) = m.preset_mut()
+                                        && idx < p.effects.len()
+                                    {
+                                        p.effects.remove(idx);
+                                        let len = p.effects.len();
+                                        m.selected_effect = (len > 0).then(|| idx.min(len - 1));
+                                    }
+                                }));
+                            },
+                        ))
+                        .child(tool_icon_btn(
+                            t,
+                            i::COPY,
+                            tr(s::ImageEffectsWindow_Duplicate_effect),
+                            move || has_effect,
+                            move || {
+                                mutate(Box::new(|m| {
+                                    if let Some(copy) = m.effect().cloned() {
+                                        let idx = m.selected_effect.map_or(0, |i| i + 1);
+                                        if let Some(p) = m.preset_mut() {
+                                            p.effects.insert(idx, copy);
+                                            m.selected_effect = Some(idx);
+                                        }
+                                    }
+                                }));
+                            },
+                        ))
+                        .child(tool_icon_btn(
+                            t,
+                            i::ARROW_UP,
+                            tr(s::ImageEffectsWindow_Move_up),
+                            move || has_effect,
+                            move || {
+                                mutate(Box::new(|m| {
+                                    if let Some(idx) = m.selected_effect
+                                        && idx > 0
+                                        && let Some(p) = m.preset_mut()
+                                    {
+                                        p.effects.swap(idx, idx - 1);
+                                        m.selected_effect = Some(idx - 1);
+                                    }
+                                }));
+                            },
+                        ))
+                        .child(tool_icon_btn(
+                            t,
+                            i::ARROW_DOWN,
+                            tr(s::ImageEffectsWindow_Move_down),
+                            move || has_effect,
+                            move || {
+                                mutate(Box::new(|m| {
+                                    if let Some(idx) = m.selected_effect
+                                        && let Some(p) = m.preset_mut()
+                                        && idx + 1 < p.effects.len()
+                                    {
+                                        p.effects.swap(idx, idx + 1);
+                                        m.selected_effect = Some(idx + 1);
+                                    }
+                                }));
+                            },
+                        ))
+                        .child(tool_icon_btn(
+                            t,
+                            i::TRASH,
+                            tr(s::ImageEffectsWindow_Clear_effects),
+                            move || has_effects_list,
+                            move || clear_confirm_open.set(true),
+                        )),
+                )
+                .child(add_picker)
+                .child(clear_confirm);
+
+            // --- Dynamic Effect Options Panel ---
+            let options_heading = match st.effect().and_then(PresetEffect::def) {
+                Some(def) => tr(s::ImageEffectOptionsPanel_Effect_options_format)
+                    .replace("{0}", fx::effect_name(def)),
+                None => tr(s::ImageEffectOptionsPanel_Effect_options).to_owned(),
+            };
+
+            let mut options_body = view().gap_2();
+            match st.effect() {
+                None => {
+                    options_body = options_body.child(caption(
+                        t,
+                        tr(s::ImageEffectOptionsPanel_Select_an_effect),
+                    ));
+                }
+                Some(eff) => match eff.def() {
+                    Some(def) if !def.props.is_empty() => {
+                        for prop in def.props {
+                            options_body = options_body.child(render_prop_editor(
+                                t,
+                                eff,
+                                prop,
+                                open_gradient_prop,
+                                validation_error,
+                                mutate,
                             ));
                         }
-                    },
-                }
+                    }
+                    _ => {
+                        options_body = options_body.child(caption(
+                            t,
+                            tr(s::ImageEffectOptionsPanel_No_configurable_properties),
+                        ));
+                    }
+                },
+            }
 
-                let options_panel = card(t)
-                    .w(px(360.0))
-                    .gap_2()
-                    .child(panel_heading(t, options_heading))
-                    .child(scroll().flex_1().child(options_body))
-                    .child(caption(t, move || validation_error.get()));
+            let options_panel = card(t)
+                .w(px(360.0))
+                .gap_2()
+                .child(panel_heading(t, options_heading))
+                .child(scroll().flex_1().child(options_body))
+                .child(caption(t, move || validation_error.get()));
 
-                // --- Preview Panel ---
-                let preview_panel = card(t)
-                    .flex_1()
-                    .gap_2()
-                    .child(panel_heading(t, tr(s::ImageEffectsWindow_Preview_name)))
-                    .child(
-                        view()
-                            .flex_1()
-                            .min_h(px(380.0))
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(4.0))
-                            .bg(move || t.bg_panel())
-                            .child(when(
-                                move || apply_failed.get(),
-                                move || body_text(t, tr(s::ImageEffectsWindow_Apply_failed)),
-                            ))
-                            .child(when(
-                                move || !apply_failed.get() && preview_img.with(|p| p.is_some()),
-                                move || {
-                                    canvas(move || {
-                                        let mut p = Painter::new();
-                                        if let Some((ref img, _)) = preview_img.get() {
-                                            let src = rgba_to_src(img);
-                                            let (ox, oy, dw, dh) = fit_rect(
-                                                img.width() as f32,
-                                                img.height() as f32,
-                                                420.0,
-                                                420.0,
-                                            );
-                                            p = p.draw_image_src(
-                                                &src,
-                                                bounds(point(px(ox), px(oy)), size(px(dw), px(dh))),
-                                            );
-                                        }
-                                        p
-                                    })
-                                    .size(px(420.0))
-                                },
-                            )),
-                    );
+            // --- Preview Panel ---
+            let preview_panel = card(t)
+                .flex_1()
+                .gap_2()
+                .child(panel_heading(t, tr(s::ImageEffectsWindow_Preview_name)))
+                .child(
+                    view()
+                        .flex_1()
+                        .min_h(px(380.0))
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(4.0))
+                        .bg(move || t.bg_panel())
+                        .child(when(
+                            move || apply_failed.get(),
+                            move || body_text(t, tr(s::ImageEffectsWindow_Apply_failed)),
+                        ))
+                        .child(when(
+                            move || !apply_failed.get() && preview_img.with(|p| p.is_some()),
+                            move || {
+                                canvas(move || {
+                                    let mut p = Painter::new();
+                                    if let Some((ref img, _)) = preview_img.get() {
+                                        let src = rgba_to_src(img);
+                                        let (ox, oy, dw, dh) =
+                                            fit_rect(img.width() as f32, img.height() as f32, 420.0, 420.0);
+                                        p = p.draw_image_src(
+                                            &src,
+                                            bounds(point(px(ox), px(oy)), size(px(dw), px(dh))),
+                                        );
+                                    }
+                                    p
+                                })
+                                .size(px(420.0))
+                            },
+                        )),
+                );
 
-                // --- Bottom bar ---
-                let bottom_bar = view()
+            // --- Bottom bar ---
+            let bottom_bar = view()
                 .flex_row()
                 .flex_wrap()
                 .items_center()
@@ -963,29 +954,23 @@ pub(crate) fn image_effects_window(store: AppStore) -> impl IntoElement {
                     },
                 ));
 
-                view()
-                    .flex_1()
-                    .bg(move || t.bg_main())
-                    .p_4()
-                    .gap_3()
-                    .child(
-                        view()
-                            .flex_1()
-                            .flex_row()
-                            .gap_3()
-                            .child(
-                                view()
-                                    .w(px(320.0))
-                                    .gap_3()
-                                    .child(presets_panel)
-                                    .child(effects_panel),
-                            )
-                            .child(options_panel)
-                            .child(preview_panel),
-                    )
-                    .child(caption(t, move || status.get()))
-                    .child(bottom_bar)
-                    .into_element()
+            view()
+                .flex_1()
+                .bg(move || t.bg_main())
+                .p_4()
+                .gap_3()
+                .child(
+                    view()
+                        .flex_1()
+                        .flex_row()
+                        .gap_3()
+                        .child(view().w(px(320.0)).gap_3().child(presets_panel).child(effects_panel))
+                        .child(options_panel)
+                        .child(preview_panel),
+                )
+                .child(caption(t, move || status.get()))
+                .child(bottom_bar)
+                .into_element()
             })
         },
     )
@@ -1006,19 +991,14 @@ fn render_prop_editor(
     match prop.kind {
         PropKind::Bool => {
             let val = eff.bool(prop_name);
-            tool_checkbox(
-                t,
-                label,
-                move || val,
-                move |on| {
-                    validation_error.set(String::new());
-                    mutate(Box::new(move |m| {
-                        if let Some(e) = m.effect_mut() {
-                            e.set_bool(prop_name, on);
-                        }
-                    }));
-                },
-            )
+            tool_checkbox(t, label, move || val, move |on| {
+                validation_error.set(String::new());
+                mutate(Box::new(move |m| {
+                    if let Some(e) = m.effect_mut() {
+                        e.set_bool(prop_name, on);
+                    }
+                }));
+            })
             .into_element()
         }
         PropKind::Int { .. } | PropKind::Byte { .. } => {
@@ -1073,21 +1053,13 @@ fn render_prop_editor(
                 )))
                 .into_element()
         }
-        PropKind::Enum {
-            resource,
-            flags,
-            values,
-        } => {
+        PropKind::Enum { resource, flags, values } => {
             let cur_val = eff.enum_value(prop_name);
             let mut chips = view().flex_row().flex_wrap().gap_1();
             for ev in values {
                 let ev_val = ev.value;
                 let ev_lbl = fx::enum_label(resource, ev);
-                let active = if flags {
-                    (cur_val & ev_val) != 0
-                } else {
-                    cur_val == ev_val
-                };
+                let active = if flags { (cur_val & ev_val) != 0 } else { cur_val == ev_val };
                 chips = chips.child(choice_chip(
                     t,
                     ev_lbl,
@@ -1102,11 +1074,7 @@ fn render_prop_editor(
                     },
                 ));
             }
-            view()
-                .gap_1()
-                .child(caption(t, label))
-                .child(chips)
-                .into_element()
+            view().gap_1().child(caption(t, label)).child(chips).into_element()
         }
         PropKind::Color => {
             let cur = eff.color(prop_name);
@@ -1145,15 +1113,9 @@ fn render_prop_editor(
         PropKind::Point | PropKind::Size => {
             let (a, b) = eff.pair(prop_name);
             let (l1, l2) = if matches!(prop.kind, PropKind::Point) {
-                (
-                    tr(s::ImageEffectOptionsPanel_X_short),
-                    tr(s::ImageEffectOptionsPanel_Y_short),
-                )
+                (tr(s::ImageEffectOptionsPanel_X_short), tr(s::ImageEffectOptionsPanel_Y_short))
             } else {
-                (
-                    tr(s::ImageEffectOptionsPanel_Width_short),
-                    tr(s::ImageEffectOptionsPanel_Height_short),
-                )
+                (tr(s::ImageEffectOptionsPanel_Width_short), tr(s::ImageEffectOptionsPanel_Height_short))
             };
             view()
                 .flex_row()
@@ -1207,30 +1169,28 @@ fn render_prop_editor(
             let mut row = view().flex_row().flex_wrap().items_center().gap_1();
             row = row.child(view().w(px(90.0)).child(caption(t, label)));
             for (short_lbl, val, slot) in parts {
-                row = row
-                    .child(caption(t, short_lbl))
-                    .child(view().w(px(46.0)).child(tool_input_fn(
-                        t,
-                        move || val.to_string(),
-                        move |raw| {
-                            if let Some(nv) = parse_int(raw) {
-                                mutate(Box::new(move |m| {
-                                    if let Some(e) = m.effect_mut() {
-                                        let mut mg: Margins = e.margins(prop_name);
-                                        match slot {
-                                            0 => mg.left = nv,
-                                            1 => mg.top = nv,
-                                            2 => mg.right = nv,
-                                            _ => mg.bottom = nv,
-                                        }
-                                        e.set_margins(prop_name, mg);
+                row = row.child(caption(t, short_lbl)).child(view().w(px(46.0)).child(tool_input_fn(
+                    t,
+                    move || val.to_string(),
+                    move |raw| {
+                        if let Some(nv) = parse_int(raw) {
+                            mutate(Box::new(move |m| {
+                                if let Some(e) = m.effect_mut() {
+                                    let mut mg: Margins = e.margins(prop_name);
+                                    match slot {
+                                        0 => mg.left = nv,
+                                        1 => mg.top = nv,
+                                        2 => mg.right = nv,
+                                        _ => mg.bottom = nv,
                                     }
-                                }));
-                            }
-                        },
-                        short_lbl,
-                        || false,
-                    )));
+                                    e.set_margins(prop_name, mg);
+                                }
+                            }));
+                        }
+                    },
+                    short_lbl,
+                    || false,
+                )));
             }
             row.into_element()
         }
@@ -1527,19 +1487,17 @@ pub(crate) fn image_effects_packager_window(store: AppStore) -> impl IntoElement
                 .child(
                     card(t)
                         .gap_3()
-                        .child(panel_heading(
-                            t,
-                            tr(s::ImageEffectPackagerWindow_Package_preset),
-                        ))
+                        .child(panel_heading(t, tr(s::ImageEffectPackagerWindow_Package_preset)))
                         .child(
                             view()
                                 .flex_row()
                                 .items_center()
                                 .gap_2()
-                                .child(view().w(px(110.0)).child(caption(
-                                    t,
-                                    tr(s::ImageEffectPackagerWindow_Assets_folder),
-                                )))
+                                .child(
+                                    view()
+                                        .w(px(110.0))
+                                        .child(caption(t, tr(s::ImageEffectPackagerWindow_Assets_folder))),
+                                )
                                 .child(view().flex_1().child(tool_input_fn(
                                     t,
                                     move || assets_path.get(),
@@ -1555,8 +1513,7 @@ pub(crate) fn image_effects_packager_window(store: AppStore) -> impl IntoElement
                                     || true,
                                     move || {
                                         pick_folder(
-                                            tr(s::ImageEffectPackagerWindow_Select_assets_folder)
-                                                .to_owned(),
+                                            tr(s::ImageEffectPackagerWindow_Select_assets_folder).to_owned(),
                                             move |p| assets_path.set(p.display().to_string()),
                                         );
                                     },
@@ -1567,10 +1524,11 @@ pub(crate) fn image_effects_packager_window(store: AppStore) -> impl IntoElement
                                 .flex_row()
                                 .items_center()
                                 .gap_2()
-                                .child(view().w(px(110.0)).child(caption(
-                                    t,
-                                    tr(s::ImageEffectPackagerWindow_Package_file),
-                                )))
+                                .child(
+                                    view()
+                                        .w(px(110.0))
+                                        .child(caption(t, tr(s::ImageEffectPackagerWindow_Package_file))),
+                                )
                                 .child(view().flex_1().child(tool_input_fn(
                                     t,
                                     move || package_path.get(),
@@ -1643,27 +1601,18 @@ pub(crate) fn image_effects_packager_window(store: AppStore) -> impl IntoElement
                                 if !assets.is_empty()
                                     && !assets.to_lowercase().starts_with(&prefix.to_lowercase())
                                 {
-                                    status.set(
-                                        tr(s::ImageEffectPackagerWindow_Assets_must_be_inside)
-                                            .to_owned(),
-                                    );
+                                    status.set(tr(s::ImageEffectPackagerWindow_Assets_must_be_inside).to_owned());
                                     return;
                                 }
                                 if output.is_empty() {
-                                    status.set(
-                                        tr(s::ImageEffectPackagerWindow_Choose_package_path)
-                                            .to_owned(),
-                                    );
+                                    status.set(tr(s::ImageEffectPackagerWindow_Choose_package_path).to_owned());
                                     return;
                                 }
                                 if Path::new(&output).exists() && !overwrite.get_untracked() {
-                                    status.set(
-                                        tr(s::ImageEffectPackagerWindow_Already_exists).to_owned(),
-                                    );
+                                    status.set(tr(s::ImageEffectPackagerWindow_Already_exists).to_owned());
                                     return;
                                 }
-                                let assets_opt =
-                                    (!assets.is_empty()).then(|| PathBuf::from(&assets));
+                                let assets_opt = (!assets.is_empty()).then(|| PathBuf::from(&assets));
                                 let json = preset_json.get_untracked();
                                 match sharex_image_effects::package::package(
                                     Path::new(&output),
@@ -1672,10 +1621,7 @@ pub(crate) fn image_effects_packager_window(store: AppStore) -> impl IntoElement
                                 ) {
                                     Ok(()) => {
                                         sharex_core::shell::show_in_explorer(Path::new(&output));
-                                        status.set(
-                                            tr(s::ImageEffectPackagerWindow_Created_successfully)
-                                                .to_owned(),
-                                        );
+                                        status.set(tr(s::ImageEffectPackagerWindow_Created_successfully).to_owned());
                                     }
                                     Err(e) => status.set(e.to_string()),
                                 }

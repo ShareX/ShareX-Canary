@@ -2,7 +2,7 @@
 //! (`EditorCore.ApplyImageOperation` with `transformAnnotations`): rotate, flip, resize image, resize canvas,
 //! auto crop, and image effects (which leave the annotations where they are).
 
-use super::{Changes, Editor, supports_rotation};
+use super::{supports_rotation, Changes, Editor};
 use crate::geometry::Point;
 use crate::model::*;
 use image::RgbaImage;
@@ -20,22 +20,13 @@ pub enum ImageTransform {
     /// Turned clockwise by `angle` degrees about `from`, the old image center, which lands on `to`, the new one.
     Turn { angle: f32, from: Point, to: Point },
     /// Mirrored inside a `width` x `height` image.
-    Flip {
-        horizontal: bool,
-        vertical: bool,
-        width: f32,
-        height: f32,
-    },
+    Flip { horizontal: bool, vertical: bool, width: f32, height: f32 },
 }
 
 impl ImageTransform {
     /// The rotation of an image of `w` x `h` by `angle` degrees into one of `new_w` x `new_h` (centered on it).
     pub fn turn(angle: f32, (w, h): (u32, u32), (new_w, new_h): (u32, u32)) -> Self {
-        Self::Turn {
-            angle,
-            from: Point::new(w as f32 / 2.0, h as f32 / 2.0),
-            to: Point::new(new_w as f32 / 2.0, new_h as f32 / 2.0),
-        }
+        Self::Turn { angle, from: Point::new(w as f32 / 2.0, h as f32 / 2.0), to: Point::new(new_w as f32 / 2.0, new_h as f32 / 2.0) }
     }
 
     fn map(&self, p: Point) -> Point {
@@ -48,15 +39,9 @@ impl ImageTransform {
                 let (dx, dy) = (p.x - from.x, p.y - from.y);
                 Point::new(to.x + dx * cos - dy * sin, to.y + dx * sin + dy * cos)
             }
-            Self::Flip {
-                horizontal,
-                vertical,
-                width,
-                height,
-            } => Point::new(
-                if horizontal { width - p.x } else { p.x },
-                if vertical { height - p.y } else { p.y },
-            ),
+            Self::Flip { horizontal, vertical, width, height } => {
+                Point::new(if horizontal { width - p.x } else { p.x }, if vertical { height - p.y } else { p.y })
+            }
         }
     }
 
@@ -75,12 +60,7 @@ impl ImageTransform {
                     style.font_size *= sy;
                 }
             }
-            Self::Turn { .. } | Self::Flip { .. }
-                if matches!(
-                    a.kind,
-                    Kind::Line { .. } | Kind::Arrow { .. } | Kind::Freehand { .. }
-                ) =>
-            {
+            Self::Turn { .. } | Self::Flip { .. } if matches!(a.kind, Kind::Line { .. } | Kind::Arrow { .. } | Kind::Freehand { .. }) => {
                 a.transform_points(|p| self.map(p));
             }
             Self::Turn { angle, .. } => {
@@ -89,11 +69,7 @@ impl ImageTransform {
                     a.rotation = normalize_angle(a.rotation + angle);
                 }
             }
-            Self::Flip {
-                horizontal,
-                vertical,
-                ..
-            } => {
+            Self::Flip { horizontal, vertical, .. } => {
                 self.move_box(a);
                 if supports_rotation(a) && horizontal != vertical {
                     a.rotation = normalize_angle(-a.rotation);
@@ -122,11 +98,7 @@ fn normalize_angle(angle: f32) -> f32 {
 impl Editor {
     /// Replaces the image with `image` and moves the annotations by `transform`, as one undo step
     /// (`ApplyImageOperation`). An empty image changes nothing.
-    pub fn apply_image_operation(
-        &mut self,
-        image: RgbaImage,
-        transform: ImageTransform,
-    ) -> Changes {
+    pub fn apply_image_operation(&mut self, image: RgbaImage, transform: ImageTransform) -> Changes {
         if image.width() == 0 || image.height() == 0 {
             return Changes::NONE;
         }
@@ -144,8 +116,8 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geometry::Rect;
     use crate::options::EditorOptions;
+    use crate::geometry::Rect;
 
     fn editor_with(a: Annotation, w: u32, h: u32) -> Editor {
         let mut e = Editor::new(RgbaImage::new(w, h), EditorOptions::default());
@@ -154,14 +126,7 @@ mod tests {
     }
 
     fn rect_annotation(r: Rect) -> Annotation {
-        let mut a = Annotation::new(
-            EditorTool::Rectangle,
-            Kind::Rectangle {
-                corner_radius: 0.0,
-                border_style: Default::default(),
-            },
-            r.top_left(),
-        );
+        let mut a = Annotation::new(EditorTool::Rectangle, Kind::Rectangle { corner_radius: 0.0, border_style: Default::default() }, r.top_left());
         a.end = r.bottom_right();
         a
     }
@@ -175,10 +140,7 @@ mod tests {
         // A pixel at (x, y) of a W x H image lands at (H - 1 - x', ...); its corner point (x, y) at (H - y, x).
         let t = ImageTransform::turn(90.0, (100, 50), (50, 100));
         assert!(approx(t.map(Point::new(0.0, 0.0)), Point::new(50.0, 0.0)));
-        assert!(approx(
-            t.map(Point::new(100.0, 50.0)),
-            Point::new(0.0, 100.0)
-        ));
+        assert!(approx(t.map(Point::new(100.0, 50.0)), Point::new(0.0, 100.0)));
         let t = ImageTransform::turn(-90.0, (100, 50), (50, 100));
         assert!(approx(t.map(Point::new(0.0, 0.0)), Point::new(0.0, 100.0)));
     }
@@ -190,11 +152,7 @@ mod tests {
         e.apply_image_operation(image, ImageTransform::turn(90.0, (100, 50), (50, 100)));
         let a = &e.document.annotations[0];
         assert_eq!(a.rotation, 90.0);
-        assert_eq!(
-            (a.rect().width(), a.rect().height()),
-            (40.0, 10.0),
-            "the box keeps its size and turns"
-        );
+        assert_eq!((a.rect().width(), a.rect().height()), (40.0, 10.0), "the box keeps its size and turns");
         assert!(approx(a.rect().center(), Point::new(35.0, 30.0)));
         assert!(e.undo().any());
         assert_eq!(e.document.annotations[0].rotation, 0.0);
@@ -203,20 +161,10 @@ mod tests {
 
     #[test]
     fn a_rotated_image_moves_every_point_of_a_line() {
-        let mut a = Annotation::new(
-            EditorTool::Line,
-            Kind::Line {
-                border_style: Default::default(),
-                curve: Default::default(),
-            },
-            Point::new(0.0, 0.0),
-        );
+        let mut a = Annotation::new(EditorTool::Line, Kind::Line { border_style: Default::default(), curve: Default::default() }, Point::new(0.0, 0.0));
         a.end = Point::new(100.0, 0.0);
         let mut e = editor_with(a, 100, 50);
-        e.apply_image_operation(
-            RgbaImage::new(50, 100),
-            ImageTransform::turn(90.0, (100, 50), (50, 100)),
-        );
+        e.apply_image_operation(RgbaImage::new(50, 100), ImageTransform::turn(90.0, (100, 50), (50, 100)));
         let a = &e.document.annotations[0];
         assert!(approx(a.start, Point::new(50.0, 0.0)) && approx(a.end, Point::new(50.0, 100.0)));
         assert_eq!(a.rotation, 0.0);
@@ -227,15 +175,7 @@ mod tests {
         let mut a = rect_annotation(Rect::new(10.0, 10.0, 30.0, 20.0));
         a.rotation = 30.0;
         let mut e = editor_with(a, 100, 50);
-        e.apply_image_operation(
-            RgbaImage::new(100, 50),
-            ImageTransform::Flip {
-                horizontal: true,
-                vertical: false,
-                width: 100.0,
-                height: 50.0,
-            },
-        );
+        e.apply_image_operation(RgbaImage::new(100, 50), ImageTransform::Flip { horizontal: true, vertical: false, width: 100.0, height: 50.0 });
         let a = &e.document.annotations[0];
         assert!(approx(a.rect().center(), Point::new(80.0, 15.0)));
         assert_eq!(a.rotation, -30.0);
@@ -245,39 +185,21 @@ mod tests {
     fn resize_scales_points_strokes_and_text() {
         let style = EditorOptions::default().text_style_for(EditorTool::Text);
         let size = style.font_size;
-        let mut a = Annotation::new(
-            EditorTool::Text,
-            Kind::Text {
-                text: "a".into(),
-                style,
-            },
-            Point::new(10.0, 10.0),
-        );
+        let mut a = Annotation::new(EditorTool::Text, Kind::Text { text: "a".into(), style }, Point::new(10.0, 10.0));
         a.end = Point::new(20.0, 20.0);
         let mut e = editor_with(a, 100, 100);
-        e.apply_image_operation(
-            RgbaImage::new(200, 50),
-            ImageTransform::Scale { sx: 2.0, sy: 0.5 },
-        );
+        e.apply_image_operation(RgbaImage::new(200, 50), ImageTransform::Scale { sx: 2.0, sy: 0.5 });
         let a = &e.document.annotations[0];
-        assert_eq!(
-            (a.start, a.end),
-            (Point::new(20.0, 5.0), Point::new(40.0, 10.0))
-        );
+        assert_eq!((a.start, a.end), (Point::new(20.0, 5.0), Point::new(40.0, 10.0)));
         assert_eq!(a.stroke_width, 2.0);
-        let Kind::Text { style, .. } = &a.kind else {
-            unreachable!()
-        };
+        let Kind::Text { style, .. } = &a.kind else { unreachable!() };
         assert_eq!(style.font_size, size * 0.5);
     }
 
     #[test]
     fn an_empty_image_changes_nothing() {
         let mut e = editor_with(rect_annotation(Rect::new(0.0, 0.0, 5.0, 5.0)), 10, 10);
-        assert!(
-            !e.apply_image_operation(RgbaImage::new(0, 0), ImageTransform::None)
-                .any()
-        );
+        assert!(!e.apply_image_operation(RgbaImage::new(0, 0), ImageTransform::None).any());
         assert!(!e.can_undo());
     }
 }

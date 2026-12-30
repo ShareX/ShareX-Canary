@@ -16,10 +16,7 @@ pub struct Clock {
 impl Clock {
     /// One that is at `time` now.
     pub fn start(time: Time) -> Self {
-        Self {
-            time,
-            at: Instant::now(),
-        }
+        Self { time, at: Instant::now() }
     }
 
     pub fn now(&self) -> Time {
@@ -29,15 +26,9 @@ impl Clock {
     /// `clock` once the output says that `heard` is heard now. The output reports in steps: following it slowly keeps
     /// what is shown even.
     pub fn follow(clock: Option<Self>, heard: Time) -> Self {
-        let Some(running) = clock.map(|c| c.now()) else {
-            return Self::start(heard);
-        };
+        let Some(running) = clock.map(|c| c.now()) else { return Self::start(heard) };
         let off = heard - running;
-        Self::start(if off.seconds().abs() > JUMP {
-            heard
-        } else {
-            running + off.scale(0.1)
-        })
+        Self::start(if off.seconds().abs() > JUMP { heard } else { running + off.scale(0.1) })
     }
 }
 

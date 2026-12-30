@@ -46,10 +46,7 @@ fn hotkeys_round_trip_keeps_unknown_fields_at_every_level() {
     );
     assert!(!config.hotkeys[0].hotkey_info.win);
     assert!(config.hotkeys[1].hotkey_info.win);
-    assert_eq!(
-        config.hotkeys[0].task_settings.job,
-        HotkeyType::RectangleRegion
-    );
+    assert_eq!(config.hotkeys[0].task_settings.job, HotkeyType::RectangleRegion);
     assert_eq!(config.application_version, "22.4.0");
 
     // The unknown fields land in the flatten maps at their own level.
@@ -63,19 +60,12 @@ fn hotkeys_round_trip_keeps_unknown_fields_at_every_level() {
     let written = serde_json::to_value(&config).unwrap();
     let mut changed = Vec::new();
     diff("", &original, &written, &mut changed);
-    assert!(
-        changed.is_empty(),
-        "fields dropped or changed:\n{}",
-        changed.join("\n")
-    );
+    assert!(changed.is_empty(), "fields dropped or changed:\n{}", changed.join("\n"));
 
     // Spot checks of the unknown fields at each level.
     assert_eq!(written["HotkeysConfigExtra"]["Nested"], true);
     assert_eq!(written["Hotkeys"][0]["HotkeySettingsExtra"], 42);
-    assert_eq!(
-        written["Hotkeys"][0]["HotkeyInfo"]["HotkeyInfoExtra"]["Tag"],
-        7
-    );
+    assert_eq!(written["Hotkeys"][0]["HotkeyInfo"]["HotkeyInfoExtra"]["Tag"], 7);
     assert_eq!(
         written["Hotkeys"][0]["HotkeyInfo"]["HotkeyInfoExtra"]["Nested"]["Deep"],
         true
@@ -100,11 +90,7 @@ fn hotkeys_round_trip_keeps_unknown_fields_at_every_level() {
     let rewritten = serde_json::to_value(&again).unwrap();
     let mut drift = Vec::new();
     diff("", &written, &rewritten, &mut drift);
-    assert!(
-        drift.is_empty(),
-        "second round trip changed fields:\n{}",
-        drift.join("\n")
-    );
+    assert!(drift.is_empty(), "second round trip changed fields:\n{}", drift.join("\n"));
 }
 
 /// A config with no unknown fields serializes with no `other` key at any level.

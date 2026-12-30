@@ -27,9 +27,7 @@ pub fn set_headless_for_tests(on: bool) {
 
 /// The folder that holds `ApplicationConfig.json`, `HotkeysConfig.json`, `UploadersConfig.json`, and `FileTypeRoutes.json`.
 pub(crate) fn config_dir() -> Option<PathBuf> {
-    capture_service::history_db_path()
-        .parent()
-        .map(|p| p.to_path_buf())
+    capture_service::history_db_path().parent().map(|p| p.to_path_buf())
 }
 
 /// The saved uploaders config, or defaults when headless.
@@ -77,14 +75,10 @@ pub(crate) fn open_route_store() -> std::sync::Arc<sharex_uploaders::routes::Rou
 /// Creates a platform secret store (`None` / unavailable errors stay handled by callers).
 pub(crate) fn secret_store() -> Option<Box<dyn sharex_uploaders::oauth::secrets::SecretStore>> {
     if headless() {
-        Some(Box::new(
-            sharex_uploaders::oauth::secrets::MemorySecretStore::new(),
-        ))
+        Some(Box::new(sharex_uploaders::oauth::secrets::MemorySecretStore::new()))
     } else {
         let dir = config_dir().unwrap_or_else(sharex_core::paths::default_personal_folder);
-        Some(Box::new(
-            sharex_uploaders::oauth::secrets::PlatformSecretStore::for_personal_folder(&dir),
-        ))
+        Some(Box::new(sharex_uploaders::oauth::secrets::PlatformSecretStore::for_personal_folder(&dir)))
     }
 }
 
@@ -182,9 +176,7 @@ pub(crate) fn load_app_config() -> ApplicationConfig {
         Some(dir) => {
             let mut cfg: ApplicationConfig =
                 sharex_core::settings::load(&dir.join("ApplicationConfig.json"), None);
-            sharex_core::settings::compat::upgrade_ocr_service_links(
-                &mut cfg.default_task_settings,
-            );
+            sharex_core::settings::compat::upgrade_ocr_service_links(&mut cfg.default_task_settings);
             cfg
         }
         None => ApplicationConfig::default(),
@@ -231,10 +223,7 @@ impl AppStore {
     pub(crate) fn add_hotkey(&self) -> usize {
         let mut index = 0;
         self.edit_hotkeys(|list| {
-            list.push(HotkeySettings::new(
-                sharex_core::HotkeyType::None,
-                InputKey::NONE,
-            ));
+            list.push(HotkeySettings::new(sharex_core::HotkeyType::None, InputKey::NONE));
             index = list.len() - 1;
         });
         index
@@ -259,13 +248,7 @@ impl AppStore {
         let mut made = None;
         self.edit_hotkeys(|list| {
             if let Some(h) = list.get(index).cloned() {
-                list.insert(
-                    index + 1,
-                    HotkeySettings {
-                        hotkey_info: HotkeyInfo::default(),
-                        ..h
-                    },
-                );
+                list.insert(index + 1, HotkeySettings { hotkey_info: HotkeyInfo::default(), ..h });
                 made = Some(index + 1);
             }
         });

@@ -4,13 +4,10 @@
 
 use std::time::Duration;
 use windows::Win32::Media::Audio::{
-    AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
-    AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, IAudioClient, IAudioClock, IAudioRenderClient,
-    IMMDeviceEnumerator, MMDeviceEnumerator, WAVEFORMATEX, eConsole, eRender,
+    eConsole, eRender, IAudioClient, IAudioClock, IAudioRenderClient, IMMDeviceEnumerator, MMDeviceEnumerator, AUDCLNT_SHAREMODE_SHARED,
+    AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, WAVEFORMATEX,
 };
-use windows::Win32::System::Com::{
-    CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
-};
+use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED};
 
 /// `WAVE_FORMAT_IEEE_FLOAT`.
 const FLOAT: u16 = 3;
@@ -37,9 +34,7 @@ impl Output {
     /// A stream on the default output device, or `None` when there is none to play on. `buffer` is how much sound the
     /// stream holds ahead, in seconds: it is also how late the sound is.
     pub(crate) fn open(rate: u32, channels: u8, buffer: f64, _stream_name: &str) -> Option<Output> {
-        Self::try_open(rate, channels, buffer)
-            .inspect_err(|e| log::info!("no sound output: {e}"))
-            .ok()
+        Self::try_open(rate, channels, buffer).inspect_err(|e| log::info!("no sound output: {e}")).ok()
     }
 
     fn try_open(rate: u32, channels: u8, buffer: f64) -> windows::core::Result<Output> {
@@ -47,11 +42,8 @@ impl Output {
         // initialised on the thread, which a second initialisation leaves as it is.
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-            let devices: IMMDeviceEnumerator =
-                CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-            let client: IAudioClient = devices
-                .GetDefaultAudioEndpoint(eRender, eConsole)?
-                .Activate(CLSCTX_ALL, None)?;
+            let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+            let client: IAudioClient = devices.GetDefaultAudioEndpoint(eRender, eConsole)?.Activate(CLSCTX_ALL, None)?;
             let frame = u16::from(channels) * 4;
             let format = WAVEFORMATEX {
                 wFormatTag: FLOAT,
@@ -62,36 +54,17 @@ impl Output {
                 wBitsPerSample: 32,
                 cbSize: 0,
             };
-            let flags =
-                AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
-            client.Initialize(
-                AUDCLNT_SHAREMODE_SHARED,
-                flags,
-                (buffer * UNITS) as i64,
-                0,
-                &format,
-                None,
-            )?;
+            let flags = AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+            client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, (buffer * UNITS) as i64, 0, &format, None)?;
             let (render, clock) = (client.GetService()?, client.GetService()?);
             let capacity = client.GetBufferSize()?;
-            Ok(Output {
-                client,
-                render,
-                clock,
-                rate: f64::from(rate),
-                channels: channels.into(),
-                capacity,
-                written: 0,
-                started: false,
-            })
+            Ok(Output { client, render, clock, rate: f64::from(rate), channels: channels.into(), capacity, written: 0, started: false })
         }
     }
 
     /// Plays `samples`, blocking while the stream is full. False when the stream broke (its device went away).
     pub(crate) fn write(&mut self, samples: &[f32]) -> bool {
-        self.try_write(samples)
-            .inspect_err(|e| log::info!("the sound output stopped: {e}"))
-            .is_ok()
+        self.try_write(samples).inspect_err(|e| log::info!("the sound output stopped: {e}")).is_ok()
     }
 
     fn try_write(&mut self, mut samples: &[f32]) -> windows::core::Result<()> {
@@ -123,14 +96,7 @@ impl Output {
     pub(crate) fn latency(&mut self) -> f64 {
         let mut position = 0;
         // SAFETY: the clock fills the number it is given.
-        let heard = unsafe {
-            self.clock.GetFrequency().and_then(|f| {
-                self.clock
-                    .GetPosition(&mut position, None)
-                    .map(|()| position as f64 / f.max(1) as f64)
-            })
-        }
-        .unwrap_or(0.0);
+        let heard = unsafe { self.clock.GetFrequency().and_then(|f| self.clock.GetPosition(&mut position, None).map(|()| position as f64 / f.max(1) as f64)) }.unwrap_or(0.0);
         (self.written as f64 / self.rate - heard).max(0.0)
     }
 }

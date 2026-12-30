@@ -1,5 +1,5 @@
 use crate::error::check;
-use crate::{Error, Frame, Result, sys};
+use crate::{sys, Error, Frame, Result};
 use std::ptr;
 
 /// Converts pictures between pixel formats and sizes (libswscale). Keeps its tables while the formats and sizes stay.
@@ -19,82 +19,37 @@ unsafe impl Send for Scaler {}
 
 impl Default for Scaler {
     fn default() -> Self {
-        Self {
-            context: ptr::null_mut(),
-            key: None,
-        }
+        Self { context: ptr::null_mut(), key: None }
     }
 }
 
 impl Scaler {
     /// `source` in `format` at `width` x `height`, keeping its time.
-    pub fn convert(
-        &mut self,
-        source: &Frame,
-        format: sys::AVPixelFormat,
-        width: u32,
-        height: u32,
-    ) -> Result<Frame> {
+    pub fn convert(&mut self, source: &Frame, format: sys::AVPixelFormat, width: u32, height: u32) -> Result<Frame> {
         let out = Frame::video(format, width, height)?;
-        let key = (
-            source.format(),
-            source.width(),
-            source.height(),
-            format,
-            width,
-            height,
-            source.color_space(),
-            source.color_range(),
-        );
+        let key = (source.format(), source.width(), source.height(), format, width, height, source.color_space(), source.color_range());
         // SAFETY: every size and format is the frames' own, and FFmpeg gives null for a conversion it can't do.
         unsafe {
             if self.key != Some(key) {
                 self.free();
                 self.context = sys::sws_getContext(
-                    key.1 as i32,
-                    key.2 as i32,
-                    key.0,
-                    key.4 as i32,
-                    key.5 as i32,
-                    key.3,
-                    BILINEAR,
-                    ptr::null_mut(),
-                    ptr::null_mut(),
-                    ptr::null(),
+                    key.1 as i32, key.2 as i32, key.0, key.4 as i32, key.5 as i32, key.3, BILINEAR, ptr::null_mut(), ptr::null_mut(), ptr::null(),
                 );
                 if self.context.is_null() {
                     return Err(Error::new("FFmpeg can't convert this picture format"));
                 }
                 // The matrix and range of the source, which swscale would take for BT.601 limited. A converted picture
                 // keeps the source's matrix; an RGB one has no matrix.
-                let matrix =
-                    sys::sws_getCoefficients(coefficients(source.color_space(), source.height()));
+                let matrix = sys::sws_getCoefficients(coefficients(source.color_space(), source.height()));
                 let full = |f: &Frame| i32::from(f.color_range() == sys::AVCOL_RANGE_JPEG);
-                sys::sws_setColorspaceDetails(
-                    self.context,
-                    matrix,
-                    full(source),
-                    matrix,
-                    full(source),
-                    0,
-                    1 << 16,
-                    1 << 16,
-                );
+                sys::sws_setColorspaceDetails(self.context, matrix, full(source), matrix, full(source), 0, 1 << 16, 1 << 16);
                 self.key = Some(key);
             }
             sys::av_frame_copy_props(out.as_ptr(), source.as_ptr());
             let (s, d) = (&*source.as_ptr(), &*out.as_ptr());
             check(
                 "converting a picture",
-                sys::sws_scale(
-                    self.context,
-                    s.data.as_ptr().cast(),
-                    s.linesize.as_ptr(),
-                    0,
-                    s.height,
-                    d.data.as_ptr(),
-                    d.linesize.as_ptr(),
-                ),
+                sys::sws_scale(self.context, s.data.as_ptr().cast(), s.linesize.as_ptr(), 0, s.height, d.data.as_ptr(), d.linesize.as_ptr()),
             )?;
         }
         Ok(out)

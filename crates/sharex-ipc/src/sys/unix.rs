@@ -29,15 +29,10 @@ pub fn user_id() -> String {
 /// `$XDG_CACHE_HOME/sharex` or `~/.cache/sharex`), in a cache folder that is ours.
 pub fn default_dir() -> io::Result<PathBuf> {
     let uid = euid();
-    let absolute = |name: &str| {
-        std::env::var_os(name)
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-    };
+    let absolute = |name: &str| std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute());
     let owned = |p: &Path| std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir() && m.uid() == uid);
     if let Some(runtime) = absolute("XDG_RUNTIME_DIR")
-        && std::fs::symlink_metadata(&runtime)
-            .is_ok_and(|m| m.is_dir() && check_private(m.uid(), m.mode(), uid, "").is_ok())
+        && std::fs::symlink_metadata(&runtime).is_ok_and(|m| m.is_dir() && check_private(m.uid(), m.mode(), uid, "").is_ok())
     {
         return Ok(runtime.join("sharex"));
     }
@@ -57,20 +52,12 @@ pub fn default_dir() -> io::Result<PathBuf> {
 }
 
 /// Why a directory or socket may not be used: it must belong to this user and nobody else may reach it.
-pub(crate) fn check_private(
-    owner: u32,
-    mode: u32,
-    expected_owner: u32,
-    what: &str,
-) -> Result<(), String> {
+pub(crate) fn check_private(owner: u32, mode: u32, expected_owner: u32, what: &str) -> Result<(), String> {
     if owner != expected_owner {
         return Err(format!("{what} belongs to another user (uid {owner})"));
     }
     if mode & 0o077 != 0 {
-        return Err(format!(
-            "{what} is accessible to other users (mode {:o})",
-            mode & 0o7777
-        ));
+        return Err(format!("{what} is accessible to other users (mode {:o})", mode & 0o7777));
     }
     Ok(())
 }
@@ -90,11 +77,7 @@ fn real_owner(_: &Path, meta: &std::fs::Metadata) -> u32 {
 /// owned by `uid`, closed to others, and holds no lock or socket of this key that belongs to somebody else. An existing
 /// directory is never loosened or tightened: one that is not as expected is not ours to reuse.
 pub(crate) fn check_dir(dir: &Path, uid: u32, key: &str, owner_of: OwnerOf) -> io::Result<()> {
-    match std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(dir)
-    {
+    match std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir) {
         Ok(()) => {}
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
         Err(e) => return Err(e),
@@ -103,22 +86,13 @@ pub(crate) fn check_dir(dir: &Path, uid: u32, key: &str, owner_of: OwnerOf) -> i
     if !meta.is_dir() {
         return Err(denied(format!("{} is not a directory", dir.display())));
     }
-    check_private(
-        owner_of(dir, &meta),
-        meta.mode(),
-        uid,
-        &dir.display().to_string(),
-    )
-    .map_err(denied)?;
+    check_private(owner_of(dir, &meta), meta.mode(), uid, &dir.display().to_string()).map_err(denied)?;
     for extension in ["lock", "sock"] {
         let path = dir.join(format!("{key}.{extension}"));
         if let Ok(meta) = std::fs::symlink_metadata(&path) {
             let owner = owner_of(&path, &meta);
             if owner != uid {
-                return Err(denied(format!(
-                    "{} belongs to another user (uid {owner})",
-                    path.display()
-                )));
+                return Err(denied(format!("{} belongs to another user (uid {owner})", path.display())));
             }
         }
     }
@@ -130,15 +104,10 @@ pub(crate) fn check_dir(dir: &Path, uid: u32, key: &str, owner_of: OwnerOf) -> i
 /// same one.
 pub(crate) fn usable_dir(loc: &Location, uid: u32, owner_of: OwnerOf) -> io::Result<PathBuf> {
     let first = check_dir(&loc.dir, uid, &loc.key, owner_of);
-    let Err(first) = first else {
-        return Ok(loc.dir.clone());
-    };
+    let Err(first) = first else { return Ok(loc.dir.clone()) };
     log::debug!("single instance: not using {}: {first}", loc.dir.display());
-    let (Some(parent), Some(name)) = (loc.dir.parent(), loc.dir.file_name()) else {
-        return Err(first);
-    };
-    let parent_ours =
-        std::fs::symlink_metadata(parent).is_ok_and(|m| m.is_dir() && owner_of(parent, &m) == uid);
+    let (Some(parent), Some(name)) = (loc.dir.parent(), loc.dir.file_name()) else { return Err(first) };
+    let parent_ours = std::fs::symlink_metadata(parent).is_ok_and(|m| m.is_dir() && owner_of(parent, &m) == uid);
     if !parent_ours {
         return Err(first);
     }
@@ -159,12 +128,7 @@ impl Listener {
     /// holds the lock.
     pub fn bind(loc: &Location) -> io::Result<Option<Listener>> {
         let dir = usable_dir(loc, euid(), &real_owner)?;
-        let lock = OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .mode(0o600)
-            .open(dir.join(format!("{}.lock", loc.key)))?;
+        let lock = OpenOptions::new().create(true).truncate(false).write(true).mode(0o600).open(dir.join(format!("{}.lock", loc.key)))?;
         match lock.try_lock() {
             Ok(()) => {}
             Err(TryLockError::WouldBlock) => return Ok(None),
@@ -182,17 +146,12 @@ impl Listener {
         let staging = dir.join(format!("{}.{}.tmp", loc.key, std::process::id()));
         let _ = std::fs::remove_file(&staging);
         let listener = UnixListener::bind(&staging)?;
-        let placed = std::fs::set_permissions(&staging, std::fs::Permissions::from_mode(0o600))
-            .and_then(|()| std::fs::rename(&staging, &path));
+        let placed = std::fs::set_permissions(&staging, std::fs::Permissions::from_mode(0o600)).and_then(|()| std::fs::rename(&staging, &path));
         if let Err(e) = placed {
             let _ = std::fs::remove_file(&staging);
             return Err(e);
         }
-        Ok(Some(Listener {
-            listener,
-            path,
-            _lock: lock,
-        }))
+        Ok(Some(Listener { listener, path, _lock: lock }))
     }
 
     pub fn accept(&mut self) -> io::Result<Stream> {
@@ -230,9 +189,7 @@ pub fn connect(loc: &Location) -> io::Result<Stream> {
     }
     match check_private(meta.uid(), meta.mode(), euid(), &path.display().to_string()) {
         Ok(()) => {}
-        Err(message) if meta.uid() == euid() => {
-            return Err(io::Error::new(io::ErrorKind::WouldBlock, message));
-        }
+        Err(message) if meta.uid() == euid() => return Err(io::Error::new(io::ErrorKind::WouldBlock, message)),
         Err(message) => return Err(denied(message)),
     }
     UnixStream::connect(&path).map(Stream)
@@ -268,10 +225,7 @@ impl Write for Stream {
 
 /// Starts `exe` with `args`. There is no elevation prompt here: ShareX runs as the user, and `as_admin` starts it the same.
 pub fn start_process(exe: &Path, args: &[String], _as_admin: bool) -> io::Result<()> {
-    std::process::Command::new(exe)
-        .args(args)
-        .spawn()
-        .map(|_| ())
+    std::process::Command::new(exe).args(args).spawn().map(|_| ())
 }
 
 /// Waits up to `timeout` for process `pid` to exit (`-restart-after`): `/proc/<pid>` on Linux, `kill -0` elsewhere.
@@ -280,10 +234,7 @@ pub fn wait_for_exit(pid: u32, timeout: Duration) {
         if cfg!(target_os = "linux") {
             Path::new(&format!("/proc/{pid}")).exists()
         } else {
-            std::process::Command::new("kill")
-                .args(["-0", &pid.to_string()])
-                .status()
-                .is_ok_and(|s| s.success())
+            std::process::Command::new("kill").args(["-0", &pid.to_string()]).status().is_ok_and(|s| s.success())
         }
     };
     let end = std::time::Instant::now() + timeout;
@@ -328,22 +279,12 @@ mod tests {
         assert_eq!(std::fs::metadata(&dir).unwrap().mode() & 0o777, 0o700);
         mode(&dir, 0o755);
         assert!(check_dir(&dir, euid(), "k", &real_owner).is_err());
-        assert_eq!(
-            std::fs::metadata(&dir).unwrap().mode() & 0o777,
-            0o755,
-            "not loosened or tightened behind our back"
-        );
+        assert_eq!(std::fs::metadata(&dir).unwrap().mode() & 0o777, 0o755, "not loosened or tightened behind our back");
         mode(&dir, 0o700);
-        assert!(
-            check_dir(&dir, euid().wrapping_add(1), "k", &real_owner).is_err(),
-            "another user's directory"
-        );
+        assert!(check_dir(&dir, euid().wrapping_add(1), "k", &real_owner).is_err(), "another user's directory");
         let link = base.path().join("link");
         std::os::unix::fs::symlink(&dir, &link).unwrap();
-        assert!(
-            check_dir(&link, euid(), "k", &real_owner).is_err(),
-            "a symlink"
-        );
+        assert!(check_dir(&link, euid(), "k", &real_owner).is_err(), "a symlink");
     }
 
     #[test]
@@ -352,10 +293,7 @@ mod tests {
         let wanted = base.path().join("sharex");
         std::fs::create_dir_all(&wanted).unwrap();
         mode(&wanted, 0o755);
-        let loc = Location {
-            dir: wanted.clone(),
-            key: "k".into(),
-        };
+        let loc = Location { dir: wanted.clone(), key: "k".into() };
         let used = usable_dir(&loc, euid(), &real_owner).unwrap();
         assert_eq!(used, base.path().join(format!("sharex-{}", euid())));
         // The same answer every time, so the client finds the first instance's socket.
@@ -370,77 +308,45 @@ mod tests {
     #[test]
     fn a_foreign_lock_file_is_not_reused() {
         let base = test_dir("foreignlock");
-        let loc = Location {
-            dir: base.path().join("sharex"),
-            key: "k".into(),
-        };
+        let loc = Location { dir: base.path().join("sharex"), key: "k".into() };
         drop(Listener::bind(&loc).unwrap().unwrap());
         let lock = loc.dir.join("k.lock");
         assert!(lock.exists());
         // Everything is ours except that lock file, which another user is said to own.
         let other = euid().wrapping_add(1);
-        let owner_of =
-            |path: &Path, meta: &std::fs::Metadata| if path == lock { other } else { meta.uid() };
+        let owner_of = |path: &Path, meta: &std::fs::Metadata| if path == lock { other } else { meta.uid() };
         let e = check_dir(&loc.dir, euid(), "k", &owner_of).unwrap_err();
-        assert!(
-            e.to_string().contains("k.lock") && e.to_string().contains("another user"),
-            "{e}"
-        );
+        assert!(e.to_string().contains("k.lock") && e.to_string().contains("another user"), "{e}");
         // So the launch goes to the per-user sibling instead of failing.
-        assert_eq!(
-            usable_dir(&loc, euid(), &owner_of).unwrap(),
-            base.path().join(format!("sharex-{}", euid()))
-        );
+        assert_eq!(usable_dir(&loc, euid(), &owner_of).unwrap(), base.path().join(format!("sharex-{}", euid())));
         // A sibling is only made inside a folder that is ours.
         let parent = base.path();
-        let parent_foreign = |path: &Path, meta: &std::fs::Metadata| {
-            if path == lock || path == parent {
-                other
-            } else {
-                meta.uid()
-            }
-        };
+        let parent_foreign = |path: &Path, meta: &std::fs::Metadata| if path == lock || path == parent { other } else { meta.uid() };
         assert!(usable_dir(&loc, euid(), &parent_foreign).is_err());
     }
 
     #[test]
     fn connect_refuses_a_non_socket_and_waits_for_a_loose_one() {
         let base = test_dir("perm");
-        let loc = Location {
-            dir: base.path().join("sharex"),
-            key: "k".into(),
-        };
+        let loc = Location { dir: base.path().join("sharex"), key: "k".into() };
         let first = Listener::bind(&loc).unwrap().unwrap();
         mode(&sock(&loc), 0o666);
-        assert_eq!(
-            connect(&loc).err().expect("loose").kind(),
-            io::ErrorKind::WouldBlock
-        );
+        assert_eq!(connect(&loc).err().expect("loose").kind(), io::ErrorKind::WouldBlock);
         mode(&sock(&loc), 0o600);
         assert!(connect(&loc).is_ok());
         drop(first);
 
         std::fs::write(sock(&loc), b"x").unwrap();
-        assert_eq!(
-            connect(&loc).err().unwrap().kind(),
-            io::ErrorKind::PermissionDenied
-        );
+        assert_eq!(connect(&loc).err().unwrap().kind(), io::ErrorKind::PermissionDenied);
     }
 
     #[test]
     fn the_socket_is_never_visible_with_loose_permissions() {
         let base = test_dir("staging");
-        let loc = Location {
-            dir: base.path().join("sharex"),
-            key: "k".into(),
-        };
+        let loc = Location { dir: base.path().join("sharex"), key: "k".into() };
         let first = Listener::bind(&loc).unwrap().unwrap();
         assert_eq!(std::fs::metadata(sock(&loc)).unwrap().mode() & 0o777, 0o600);
-        let leftovers: Vec<_> = std::fs::read_dir(&loc.dir)
-            .unwrap()
-            .filter_map(|e| e.ok())
-            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
-            .collect();
+        let leftovers: Vec<_> = std::fs::read_dir(&loc.dir).unwrap().filter_map(|e| e.ok()).filter(|e| e.file_name().to_string_lossy().ends_with(".tmp")).collect();
         assert!(leftovers.is_empty());
         drop(first);
     }
@@ -448,10 +354,7 @@ mod tests {
     #[test]
     fn a_second_bind_finds_the_lock_taken_and_a_stale_socket_is_replaced() {
         let base = test_dir("stale");
-        let loc = Location {
-            dir: base.path().join("sharex"),
-            key: "k".into(),
-        };
+        let loc = Location { dir: base.path().join("sharex"), key: "k".into() };
         let first = Listener::bind(&loc).unwrap().expect("first instance");
         assert!(Listener::bind(&loc).unwrap().is_none(), "the lock is held");
         drop(first);
@@ -461,13 +364,8 @@ mod tests {
         drop(UnixListener::bind(sock(&loc)).unwrap());
         mode(&sock(&loc), 0o600);
         assert!(sock(&loc).exists());
-        assert_eq!(
-            connect(&loc).err().unwrap().kind(),
-            io::ErrorKind::ConnectionRefused
-        );
-        let again = Listener::bind(&loc)
-            .unwrap()
-            .expect("the stale socket is replaced");
+        assert_eq!(connect(&loc).err().unwrap().kind(), io::ErrorKind::ConnectionRefused);
+        let again = Listener::bind(&loc).unwrap().expect("the stale socket is replaced");
         assert!(connect(&loc).is_ok());
         drop(again);
     }

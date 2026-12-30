@@ -15,6 +15,7 @@ use nsh_core::{
         desktop::{MenuItem, popup_menu, popup_menu_at, window as app_window},
         image as nsh_image, scroll,
     },
+    
     geometry::{px, size},
     prelude::*,
 };
@@ -23,7 +24,8 @@ use sharex_core::{
     drawing::{DColor, DSize},
     settings::{QuickTaskInfo, TaskSettings, task::PinToScreenOptions},
     text::{
-        after_capture_task_description, after_upload_task_description, hotkey_type_description,
+        after_capture_task_description, after_upload_task_description,
+        hotkey_type_description,
     },
 };
 use sharex_icons::{IconPack, app as i};
@@ -279,11 +281,7 @@ impl QuickHub {
     pub fn open_pin_options(&self, pin_id: u64) {
         let opts = self
             .pin_sessions
-            .with(|list| {
-                list.iter()
-                    .find(|s| s.id == pin_id)
-                    .map(|s| s.options.clone())
-            })
+            .with(|list| list.iter().find(|s| s.id == pin_id).map(|s| s.options.clone()))
             .unwrap_or_else(|| self.pin_defaults.get_untracked());
         self.pin_options_target.set(Some(pin_id));
         self.pin_options_slot
@@ -490,10 +488,7 @@ pub fn quick_task_menu_window(store: AppStore) -> impl IntoElement {
     app_window()
         .id("quick-task-menu")
         .kind(WindowKind::Popup)
-        .title(move || {
-            let _ = store.theme.language.get();
-            tr(m::AfterCaptureWindow_Title)
-        })
+        .title(move || { let _ = store.theme.language.get(); tr(m::AfterCaptureWindow_Title) })
         .default_size(size(px(320.0), px(380.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -515,9 +510,7 @@ pub fn quick_task_menu_window(store: AppStore) -> impl IntoElement {
                         let task_c = pending.task.clone();
                         col = col.child(
                             button()
-                                .on_press(move || {
-                                    finish_quick_task_choice(store, Some(task_c.clone()))
-                                })
+                                .on_press(move || finish_quick_task_choice(store, Some(task_c.clone())))
                                 .w_full()
                                 .h(px(32.0))
                                 .px(px(10.0))
@@ -561,13 +554,14 @@ pub fn quick_task_menu_window(store: AppStore) -> impl IntoElement {
                                 .items_center()
                                 .gap(px(8.0))
                                 .child(
-                                    text(label).text_size(px(13.0)).text_color(move || t.text()),
+                                    text(label)
+                                        .text_size(px(13.0))
+                                        .text_color(move || t.text()),
                                 ),
                         );
                     }
                     QuickMenuRow::Separator => {
-                        col =
-                            col.child(view().w_full().h(px(1.0)).my_1().bg(move || t.separator()));
+                        col = col.child(view().w_full().h(px(1.0)).my_1().bg(move || t.separator()));
                     }
                     QuickMenuRow::Edit => {
                         col = col.child(
@@ -723,10 +717,7 @@ pub fn quick_task_menu_editor_window(store: AppStore) -> impl IntoElement {
     attrs.min_size = Some(Some(size(px(540.0), px(460.0))));
     app_window()
         .id("quick-task-menu-editor")
-        .title(move || {
-            let _ = store.theme.language.get();
-            tr(m::QuickTaskMenuEditorWindow_Title)
-        })
+        .title(move || { let _ = store.theme.language.get(); tr(m::QuickTaskMenuEditorWindow_Title) })
         .default_size(size(px(760.0), px(620.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -883,15 +874,13 @@ pub fn quick_task_menu_editor_window(store: AppStore) -> impl IntoElement {
                         .child(when(
                             move || has_sum,
                             move || {
-                                text(summary_str.clone()).text_size(px(11.0)).text_color(
-                                    move || {
-                                        if is_sel {
-                                            t.accent_fg()
-                                        } else {
-                                            t.text_secondary()
-                                        }
-                                    },
-                                )
+                                text(summary_str.clone()).text_size(px(11.0)).text_color(move || {
+                                    if is_sel {
+                                        t.accent_fg()
+                                    } else {
+                                        t.text_secondary()
+                                    }
+                                })
                             },
                         )),
                 );
@@ -1182,10 +1171,7 @@ pub fn actions_toolbar_window(store: AppStore) -> impl IntoElement {
     app_window()
         .id("actions-toolbar")
         .kind(WindowKind::Popup)
-        .title(move || {
-            let _ = store.theme.language.get();
-            tr(m::ActionsToolbarWindow_Title)
-        })
+        .title(move || { let _ = store.theme.language.get(); tr(m::ActionsToolbarWindow_Title) })
         .default_size(size(px(460.0), px(46.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -1241,9 +1227,7 @@ pub fn actions_toolbar_window(store: AppStore) -> impl IntoElement {
                         MenuItem::new(tr(m::ActionsToolbarWindow_OpenAtStartup))
                             .checked(run_startup)
                             .on_select(move || {
-                                update_app_config(|c| {
-                                    c.actions_toolbar_run_at_startup = !run_startup
-                                });
+                                update_app_config(|c| c.actions_toolbar_run_at_startup = !run_startup);
                                 q.toolbar_rev.update(|n| *n += 1);
                             }),
                         MenuItem::separator(),
@@ -1290,21 +1274,19 @@ pub fn actions_toolbar_window(store: AppStore) -> impl IntoElement {
                             .bg(Hsla::transparent_black())
                             .items_center()
                             .justify_center()
-                            .child(
-                                view()
-                                    .text_color(move || t.text())
-                                    .child(icon(icon_key, 17.0)),
-                            ),
+                            .child(view().text_color(move || t.text()).child(icon(icon_key, 17.0))),
                     );
                 }
             }
 
             row.child(
-                view().px(px(6.0)).child(
-                    text(tr(m::ActionsToolbarWindow_DropToUpload))
-                        .text_size(px(11.0))
-                        .text_color(move || t.text_secondary()),
-                ),
+                view()
+                    .px(px(6.0))
+                    .child(
+                        text(tr(m::ActionsToolbarWindow_DropToUpload))
+                            .text_size(px(11.0))
+                            .text_color(move || t.text_secondary()),
+                    ),
             )
             .child(when(
                 move || q.toolbar_hover.get(),
@@ -1337,10 +1319,7 @@ pub fn actions_toolbar_editor_window(store: AppStore) -> impl IntoElement {
     attrs.min_size = Some(Some(size(px(520.0), px(430.0))));
     app_window()
         .id("actions-toolbar-editor")
-        .title(move || {
-            let _ = store.theme.language.get();
-            tr(m::ActionsToolbarEditorWindow_Title)
-        })
+        .title(move || { let _ = store.theme.language.get(); tr(m::ActionsToolbarEditorWindow_Title) })
         .default_size(size(px(620.0), px(570.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -1395,7 +1374,10 @@ pub fn actions_toolbar_editor_window(store: AppStore) -> impl IntoElement {
                                     )
                                 })
                                 .collect();
-                            items.push(MenuItem::submenu(category_name(cat), sub));
+                            items.push(MenuItem::submenu(
+                                category_name(cat),
+                                sub,
+                            ));
                         }
                         let _ = popup_menu(items);
                     },
@@ -1498,13 +1480,18 @@ pub fn actions_toolbar_editor_window(store: AppStore) -> impl IntoElement {
                 .text_color(move || t.text())
                 .child(top_bar)
                 .child(card(t).flex_1().child(scroll().flex_1().child(list_col)))
-                .child(view().flex_row().justify_end().child(flow_action_button(
-                    t,
-                    tr(m::ActionsToolbarEditorWindow_Close),
-                    ActionVariant::Primary,
-                    true,
-                    move || q.toolbar_editor_open.set(false),
-                )))
+                .child(
+                    view()
+                        .flex_row()
+                        .justify_end()
+                        .child(flow_action_button(
+                            t,
+                            tr(m::ActionsToolbarEditorWindow_Close),
+                            ActionVariant::Primary,
+                            true,
+                            move || q.toolbar_editor_open.set(false),
+                        )),
+                )
         })
 }
 
@@ -1927,8 +1914,9 @@ pub fn pin_to_screen_window(store: AppStore) -> impl IntoElement {
                                     });
                                     q.pin_rev.update(|n| *n += 1);
                                 }),
-                                MenuItem::new(tr(t_l10n::PinToScreenWindow_Options))
-                                    .on_select(move || q.open_pin_options(id)),
+                                MenuItem::new(tr(t_l10n::PinToScreenWindow_Options)).on_select(
+                                    move || q.open_pin_options(id),
+                                ),
                                 MenuItem::separator(),
                                 MenuItem::new(tr(t_l10n::PinToScreenWindow_Close))
                                     .on_select(move || q.close_pin(id)),
@@ -2274,34 +2262,17 @@ pub fn open_print_settings_dialog(store: AppStore) {
 }
 
 fn save_print_session_settings(sess: &PrintSession) {
-    let margin = sess
-        .margin
-        .trim()
-        .parse::<i32>()
-        .unwrap_or(5)
-        .clamp(0, 1000);
+    let margin = sess.margin.trim().parse::<i32>().unwrap_or(5).clamp(0, 1000);
     let auto_rotate = sess.auto_rotate;
     let auto_scale = sess.auto_scale;
     let allow_enlarge = sess.allow_enlarge;
     let center_image = sess.center_image;
     update_app_config(move |cfg| {
         cfg.set_other("PrintSettings.Margin", serde_json::Value::from(margin));
-        cfg.set_other(
-            "PrintSettings.AutoRotateImage",
-            serde_json::Value::Bool(auto_rotate),
-        );
-        cfg.set_other(
-            "PrintSettings.AutoScaleImage",
-            serde_json::Value::Bool(auto_scale),
-        );
-        cfg.set_other(
-            "PrintSettings.AllowEnlargeImage",
-            serde_json::Value::Bool(allow_enlarge),
-        );
-        cfg.set_other(
-            "PrintSettings.CenterImage",
-            serde_json::Value::Bool(center_image),
-        );
+        cfg.set_other("PrintSettings.AutoRotateImage", serde_json::Value::Bool(auto_rotate));
+        cfg.set_other("PrintSettings.AutoScaleImage", serde_json::Value::Bool(auto_scale));
+        cfg.set_other("PrintSettings.AllowEnlargeImage", serde_json::Value::Bool(allow_enlarge));
+        cfg.set_other("PrintSettings.CenterImage", serde_json::Value::Bool(center_image));
     });
 }
 
@@ -2313,13 +2284,10 @@ fn execute_system_print(store: AppStore, sess: &PrintSession) {
     if headless() {
         if !show_dialog && !override_printer.trim().is_empty() {
             let title = tr(h::PrintHelper_Invalid_printer_name);
-            let msg =
-                tr(h::PrintHelper_Invalid_printer_message).replace("{0}", override_printer.trim());
+            let msg = tr(h::PrintHelper_Invalid_printer_message).replace("{0}", override_printer.trim());
             store.status_line.set(format!("{title}: {msg}"));
         } else {
-            store
-                .status_line
-                .set("Printed image (headless).".to_owned());
+            store.status_line.set("Printed image (headless).".to_owned());
         }
         return;
     }
@@ -2328,7 +2296,9 @@ fn execute_system_print(store: AppStore, sess: &PrintSession) {
         chrono::Local::now().format("%Y%m%d_%H%M%S_%3f")
     ));
     if let Err(err) = image::DynamicImage::ImageRgba8((*sess.rgba).clone()).save(&tmp) {
-        store.status_line.set(format!("Print encode failed: {err}"));
+        store
+            .status_line
+            .set(format!("Print encode failed: {err}"));
         return;
     }
     #[cfg(target_os = "linux")]
@@ -2344,8 +2314,7 @@ fn execute_system_print(store: AppStore, sess: &PrintSession) {
                 cmd.args(["-P", override_printer.trim()]);
             } else {
                 let title = tr(h::PrintHelper_Invalid_printer_name);
-                let msg = tr(h::PrintHelper_Invalid_printer_message)
-                    .replace("{0}", override_printer.trim());
+                let msg = tr(h::PrintHelper_Invalid_printer_message).replace("{0}", override_printer.trim());
                 store.status_line.set(format!("{title}: {msg}"));
             }
         }
@@ -2376,10 +2345,7 @@ pub fn print_options_window(store: AppStore) -> impl IntoElement {
     attrs.level = Some(WindowLevel::Floating);
     app_window()
         .id("print-options")
-        .title(move || {
-            let _ = store.theme.language.get();
-            tr(h::PrintWindow_Title)
-        })
+        .title(move || { let _ = store.theme.language.get(); tr(h::PrintWindow_Title) })
         .default_size(size(px(640.0), px(500.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -2512,12 +2478,16 @@ pub fn print_options_window(store: AppStore) -> impl IntoElement {
                                 .gap(px(8.0))
                                 .child(section_heading(t, tr(h::PrintWindow_Preview)))
                                 .child(
-                                    view().flex_1().items_center().justify_center().child(
-                                        nsh_image(sess.preview)
-                                            .max_w(px(280.0))
-                                            .max_h(px(260.0))
-                                            .rounded(px(4.0)),
-                                    ),
+                                    view()
+                                        .flex_1()
+                                        .items_center()
+                                        .justify_center()
+                                        .child(
+                                            nsh_image(sess.preview)
+                                                .max_w(px(280.0))
+                                                .max_h(px(260.0))
+                                                .rounded(px(4.0)),
+                                        ),
                                 ),
                         ),
                 )
@@ -2538,7 +2508,9 @@ pub fn print_options_window(store: AppStore) -> impl IntoElement {
                             ActionVariant::Secondary,
                             true,
                             move || {
-                                if preview_only && let Some(cur) = q.print_slot.get_untracked() {
+                                if preview_only
+                                    && let Some(cur) = q.print_slot.get_untracked()
+                                {
                                     save_print_session_settings(&cur);
                                 }
                                 q.print_open.set(false);
@@ -2584,10 +2556,7 @@ pub fn migration_report_window(store: AppStore) -> impl IntoElement {
     attrs.min_size = Some(Some(size(px(420.0), px(240.0))));
     app_window()
         .id("migration-report")
-        .title(move || {
-            let _ = store.theme.language.get();
-            format!("ShareX - {}", tr(m::MigrationReportWindow_Title))
-        })
+        .title(move || { let _ = store.theme.language.get(); format!("ShareX - {}", tr(m::MigrationReportWindow_Title)) })
         .default_size(size(px(640.0), px(440.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -2615,16 +2584,11 @@ pub fn migration_report_window(store: AppStore) -> impl IntoElement {
                 );
             } else {
                 let add_sec = |key: sharex_l10n::Key, rows: &[String]| {
-                    let mut c = card(t).gap(px(4.0)).child(section_heading(
-                        t,
-                        tr(key).replace("{0}", &rows.len().to_string()),
-                    ));
+                    let mut c = card(t)
+                        .gap(px(4.0))
+                        .child(section_heading(t, tr(key).replace("{0}", &rows.len().to_string())));
                     for r in rows {
-                        c = c.child(
-                            text(r.clone())
-                                .text_size(px(12.0))
-                                .text_color(move || t.text()),
-                        );
+                        c = c.child(text(r.clone()).text_size(px(12.0)).text_color(move || t.text()));
                     }
                     c
                 };
@@ -2664,16 +2628,21 @@ pub fn migration_report_window(store: AppStore) -> impl IntoElement {
                     None,
                 ))
                 .child(scroll().flex_1().child(body))
-                .child(view().flex_row().justify_end().child(flow_action_button(
-                    t,
-                    tr(sharex_l10n::helpers::OutputBoxWindow_Close),
-                    ActionVariant::Primary,
-                    true,
-                    move || {
-                        q.migration_open.set(false);
-                        q.migration_slot.set(None);
-                    },
-                )))
+                .child(
+                    view()
+                        .flex_row()
+                        .justify_end()
+                        .child(flow_action_button(
+                            t,
+                            tr(sharex_l10n::helpers::OutputBoxWindow_Close),
+                            ActionVariant::Primary,
+                            true,
+                            move || {
+                                q.migration_open.set(false);
+                                q.migration_slot.set(None);
+                            },
+                        )),
+                )
         })
 }
 
@@ -2703,10 +2672,7 @@ pub fn icon_pack_prompt_window(store: AppStore) -> impl IntoElement {
     app_window()
         .id("icon-pack-prompt")
         .kind(WindowKind::Dialog)
-        .title(move || {
-            let _ = store.theme.language.get();
-            tr(m::IconPackPrompt_Title)
-        })
+        .title(move || { let _ = store.theme.language.get(); tr(m::IconPackPrompt_Title) })
         .default_size(size(px(620.0), px(400.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -2724,9 +2690,7 @@ pub fn icon_pack_prompt_window(store: AppStore) -> impl IntoElement {
                 for k in ICON_PACK_PREVIEW_ICONS {
                     let markup = sharex_icons::svg_source(k, pack, pack == IconPack::Modern)
                         .and_then(|bytes| std::str::from_utf8(bytes).ok())
-                        .unwrap_or(
-                            "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'></svg>",
-                        );
+                        .unwrap_or("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'></svg>");
                     row = row.child(
                         view()
                             .text_color(move || t.text())
@@ -2860,36 +2824,17 @@ mod tests {
         );
         assert!(!placeholder.is_empty());
 
-        let mut list = vec![
-            HotkeyType::PrintScreen,
-            HotkeyType::RectangleRegion,
-            HotkeyType::ColorPicker,
-        ];
+        let mut list = vec![HotkeyType::PrintScreen, HotkeyType::RectangleRegion, HotkeyType::ColorPicker];
         assert_eq!(toolbar_move_item(&mut list, 2, -1), Some(1));
-        assert_eq!(
-            list,
-            vec![
-                HotkeyType::PrintScreen,
-                HotkeyType::ColorPicker,
-                HotkeyType::RectangleRegion
-            ]
-        );
+        assert_eq!(list, vec![HotkeyType::PrintScreen, HotkeyType::ColorPicker, HotkeyType::RectangleRegion]);
         assert_eq!(toolbar_remove_at(&mut list, 1), Some(1));
-        assert_eq!(
-            list,
-            vec![HotkeyType::PrintScreen, HotkeyType::RectangleRegion]
-        );
+        assert_eq!(list, vec![HotkeyType::PrintScreen, HotkeyType::RectangleRegion]);
     }
 
     #[test]
     fn pin_options_draft_round_trips_and_clamps() {
         let mut opts = PinToScreenOptions::default();
-        opts.border_color = DColor(sharex_annotate::Rgba8 {
-            r: 0x11,
-            g: 0x22,
-            b: 0x33,
-            a: 255,
-        });
+        opts.border_color = DColor(sharex_annotate::Rgba8 { r: 0x11, g: 0x22, b: 0x33, a: 255 });
         let mut draft = PinOptionsDraft::from_options(&opts);
         assert_eq!(draft.border_color, "#112233");
         draft.initial_scale = "9999".to_owned();
@@ -2940,11 +2885,10 @@ mod tests {
         }
 
         crate::store_settings::set_headless_for_tests(true);
-        let mut app =
-            nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<
-                PinProbe,
-            >()))
-            .unwrap();
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<PinProbe>(),
+        ))
+        .unwrap();
         app.wait_for("pin-probe-ready").unwrap();
         drop(app);
         let (c0, c3, c2, c_final, ok) = RESULT.lock().unwrap().take().unwrap();
@@ -3003,10 +2947,7 @@ mod tests {
             });
             store.quick.close_pin(pin_a);
             let after_close_clean = store.quick.pin_ids.get_untracked() == vec![pin_b]
-                && store
-                    .quick
-                    .pin_sessions
-                    .with(|l| l.len() == 1 && l[0].id == pin_b);
+                && store.quick.pin_sessions.with(|l| l.len() == 1 && l[0].id == pin_b);
             store.quick.save_pin_options();
 
             let dialog_closed = !store.quick.pin_options_open.get_untracked()
@@ -3047,11 +2988,10 @@ mod tests {
         }
 
         crate::store_settings::set_headless_for_tests(true);
-        let mut app =
-            nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<
-                PinOptionsIsolationProbe,
-            >()))
-            .unwrap();
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<PinOptionsIsolationProbe>(),
+        ))
+        .unwrap();
         app.wait_for("pin-options-isolation-ready").unwrap();
         drop(app);
         let (

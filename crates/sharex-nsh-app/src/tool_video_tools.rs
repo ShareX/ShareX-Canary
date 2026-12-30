@@ -26,17 +26,16 @@ use sharex_nsh_ui::{ActionVariant, Rgba8Ext, card, setting_slider};
 use sharex_theme::Rgba8;
 use sharex_tools::{
     video_converter::{self as vc, Codec, Outcome as ConvertOutcome},
-    video_thumbnailer::{
-        self as vt, Location as ThumbLocation, Options as ThumbOptions, VideoInfo,
-    },
+    video_thumbnailer::{self as vt, Location as ThumbLocation, Options as ThumbOptions, VideoInfo},
 };
 
 use crate::{
     store::AppStore,
-    store_settings::{LocalSlot, headless, load_app_config},
+    store_settings::{headless, load_app_config, LocalSlot},
     tool_windows::{
-        all_files_filter, body_text, caption, fit_rect, panel_heading, pick_folder, tool_btn,
-        tool_checkbox, tool_input, tool_window, video_animation_filter, video_files_filter,
+        all_files_filter, body_text, caption, fit_rect, panel_heading, pick_folder,
+        tool_btn, tool_checkbox, tool_input, tool_window,
+        video_animation_filter, video_files_filter,
     },
 };
 
@@ -55,9 +54,7 @@ pub(crate) fn resolved_ffmpeg_path() -> PathBuf {
 fn video_file_filter() -> FileFilter {
     FileFilter::new(
         tr(tl::VideoTrimmer_VideoFiles),
-        [
-            "mp4", "mkv", "webm", "mov", "avi", "flv", "wmv", "m4v", "gif",
-        ],
+        ["mp4", "mkv", "webm", "mov", "avi", "flv", "wmv", "m4v", "gif"],
     )
 }
 
@@ -136,12 +133,7 @@ pub(crate) fn video_converter_window(store: AppStore) -> impl IntoElement {
             codec: c,
             use_bitrate: use_bitrate.get_untracked(),
             quality: quality.get_untracked(),
-            bitrate: bitrate
-                .get_untracked()
-                .trim()
-                .parse::<i32>()
-                .unwrap_or(3000)
-                .max(1),
+            bitrate: bitrate.get_untracked().trim().parse::<i32>().unwrap_or(3000).max(1),
         };
         let args = vc::build_args(&settings, &out_path);
         let ffmpeg = resolved_ffmpeg_path();
@@ -182,10 +174,7 @@ pub(crate) fn video_converter_window(store: AppStore) -> impl IntoElement {
                     status.set(tr(tl::VideoConverterViewModel_Conversion_stopped).to_owned());
                 }
                 Ok(Ok(ConvertOutcome::Failed(Some(msg)))) => {
-                    status.set(fmt_one(
-                        tl::VideoConverterViewModel_Conversion_failed_message,
-                        &msg,
-                    ));
+                    status.set(fmt_one(tl::VideoConverterViewModel_Conversion_failed_message, &msg));
                 }
                 Ok(Ok(ConvertOutcome::Failed(None))) => {
                     status.set(tr(tl::VideoConverterViewModel_Conversion_failed).to_owned());
@@ -220,11 +209,7 @@ pub(crate) fn video_converter_window(store: AppStore) -> impl IntoElement {
                     None,
                     move || {
                         let lbl = c.display_name();
-                        if codec.get() == c {
-                            format!("\u{2713} {lbl}")
-                        } else {
-                            lbl.to_owned()
-                        }
+                        if codec.get() == c { format!("\u{2713} {lbl}") } else { lbl.to_owned() }
                     },
                     ActionVariant::Secondary,
                     || true,
@@ -567,15 +552,7 @@ pub(crate) fn video_player_window(store: AppStore) -> impl IntoElement {
                 .justify_center()
                 .min_h(px(360.0))
                 .rounded(px(4.0))
-                .bg(move || {
-                    Rgba8 {
-                        r: 10,
-                        g: 10,
-                        b: 12,
-                        a: 255,
-                    }
-                    .to_hsla()
-                })
+                .bg(move || Rgba8 { r: 10, g: 10, b: 12, a: 255 }.to_hsla())
                 .child(when(
                     move || frame_src.with(|f| f.is_some()),
                     move || {
@@ -583,10 +560,7 @@ pub(crate) fn video_player_window(store: AppStore) -> impl IntoElement {
                             let mut p = Painter::new();
                             if let Some((ref src, iw, ih)) = frame_src.get() {
                                 let (ox, oy, dw, dh) = fit_rect(iw as f32, ih as f32, 860.0, 380.0);
-                                p = p.draw_image_src(
-                                    src,
-                                    bounds(point(px(ox), px(oy)), size(px(dw), px(dh))),
-                                );
+                                p = p.draw_image_src(src, bounds(point(px(ox), px(oy)), size(px(dw), px(dh))));
                             }
                             p
                         })
@@ -709,11 +683,7 @@ pub(crate) fn video_player_window(store: AppStore) -> impl IntoElement {
                                             },
                                         ))
                                         .child(caption(t, move || {
-                                            format!(
-                                                "{} / {}",
-                                                format_mm_ss(position.get()),
-                                                format_mm_ss(dur)
-                                            )
+                                            format!("{} / {}", format_mm_ss(position.get()), format_mm_ss(dur))
                                         })),
                                 )
                                 .child(
@@ -783,9 +753,7 @@ pub(crate) fn video_player_window(store: AppStore) -> impl IntoElement {
 
 fn thumb_loc_label(l: ThumbLocation) -> &'static str {
     match l {
-        ThumbLocation::DefaultFolder => {
-            tr(tl::VideoThumbnailerViewModel_Default_screenshots_folder)
-        }
+        ThumbLocation::DefaultFolder => tr(tl::VideoThumbnailerViewModel_Default_screenshots_folder),
         ThumbLocation::ParentFolder => tr(tl::VideoThumbnailerViewModel_Same_folder_as_video),
         ThumbLocation::CustomFolder => tr(tl::VideoThumbnailerViewModel_Custom_folder),
     }
@@ -834,29 +802,15 @@ pub(crate) fn video_thumbnailer_window(store: AppStore) -> impl IntoElement {
             default_folder,
             custom_folder: PathBuf::from(custom_folder.get_untracked().trim()),
             extension: format_ext.get_untracked(),
-            count: count
-                .get_untracked()
-                .trim()
-                .parse::<u32>()
-                .unwrap_or(9)
-                .clamp(1, 100),
+            count: count.get_untracked().trim().parse::<u32>().unwrap_or(9).clamp(1, 100),
             filename_suffix: suffix.get_untracked(),
             random_frame: random_frame.get_untracked(),
             keep_screenshots: keep_individual.get_untracked(),
             max_thumbnail_width: max_width.get_untracked().trim().parse::<u32>().unwrap_or(0),
             combine: combine.get_untracked(),
-            padding: outer_padding
-                .get_untracked()
-                .trim()
-                .parse::<u32>()
-                .unwrap_or(10),
+            padding: outer_padding.get_untracked().trim().parse::<u32>().unwrap_or(10),
             spacing: spacing.get_untracked().trim().parse::<u32>().unwrap_or(10),
-            columns: columns
-                .get_untracked()
-                .trim()
-                .parse::<u32>()
-                .unwrap_or(3)
-                .max(1),
+            columns: columns.get_untracked().trim().parse::<u32>().unwrap_or(3).max(1),
             add_video_info: add_video_info.get_untracked(),
             add_timestamp: show_timestamps.get_untracked(),
             draw_shadow: draw_shadows.get_untracked(),
@@ -866,9 +820,7 @@ pub(crate) fn video_thumbnailer_window(store: AppStore) -> impl IntoElement {
         let do_open = open_folder.get_untracked();
         let do_upload = upload_thumbs.get_untracked();
         busy.set(true);
-        let job = blocking(move || {
-            vt::take_thumbnails(&ffmpeg, &vid, &opts, format_video_info, |_, _| {})
-        });
+        let job = blocking(move || vt::take_thumbnails(&ffmpeg, &vid, &opts, format_video_info, |_, _| {}));
         spawn(async move {
             busy.set(false);
             match job.await {
@@ -908,11 +860,7 @@ pub(crate) fn video_thumbnailer_window(store: AppStore) -> impl IntoElement {
                     None,
                     move || {
                         let up = ext.to_uppercase();
-                        if format_ext.get() == ext {
-                            format!("\u{2713} {up}")
-                        } else {
-                            up
-                        }
+                        if format_ext.get() == ext { format!("\u{2713} {up}") } else { up }
                     },
                     ActionVariant::Secondary,
                     || true,
@@ -931,11 +879,7 @@ pub(crate) fn video_thumbnailer_window(store: AppStore) -> impl IntoElement {
                     None,
                     move || {
                         let lbl = thumb_loc_label(loc);
-                        if location.get() == loc {
-                            format!("\u{2713} {lbl}")
-                        } else {
-                            lbl.to_owned()
-                        }
+                        if location.get() == loc { format!("\u{2713} {lbl}") } else { lbl.to_owned() }
                     },
                     ActionVariant::Secondary,
                     || true,

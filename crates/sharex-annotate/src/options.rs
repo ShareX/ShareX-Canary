@@ -1,8 +1,6 @@
 //! The remembered tool options (`ImageEditorOptions` in ShareX), and how each tool uses them.
 
-use crate::model::{
-    ArrowStyle, BorderStyle, CursorType, EditorTool, Shadow, StepType, TextAlignment,
-};
+use crate::model::{ArrowStyle, BorderStyle, CursorType, EditorTool, Shadow, StepType, TextAlignment};
 use serde::{Deserialize, Serialize};
 use sharex_theme::Rgba8;
 
@@ -43,15 +41,7 @@ pub struct ToolbarItemOptions {
 
 impl Default for ToolbarItemOptions {
     fn default() -> Self {
-        Self {
-            id: String::new(),
-            begin_group: None,
-            spacer_width: 0,
-            hide_spacer_line: false,
-            is_visible: true,
-            hotkey: String::new(),
-            secondary_hotkey: None,
-        }
+        Self { id: String::new(), begin_group: None, spacer_width: 0, hide_spacer_line: false, is_visible: true, hotkey: String::new(), secondary_hotkey: None }
     }
 }
 
@@ -305,10 +295,7 @@ impl Default for EditorOptions {
             recent_image_files: Vec::new(),
             max_recent_image_files: 10,
             recent_effects: Vec::new(),
-            favorite_effects: DEFAULT_FAVORITE_EFFECTS
-                .iter()
-                .map(|s| s.to_string())
-                .collect(),
+            favorite_effects: DEFAULT_FAVORITE_EFFECTS.iter().map(|s| s.to_string()).collect(),
             other: serde_json::Map::new(),
         }
     }
@@ -336,89 +323,12 @@ macro_rules! enum_serde {
     };
 }
 
-enum_serde!(
-    border_style_serde,
-    BorderStyle,
-    [Solid, Dash, Dot, DashDot, DashDotDot]
-);
-enum_serde!(
-    arrow_style_serde,
-    ArrowStyle,
-    [Classic, Modern, Double, Basic, Line]
-);
-enum_serde!(
-    step_type_serde,
-    StepType,
-    [
-        Numeric,
-        UppercaseLetter,
-        LowercaseLetter,
-        UppercaseRoman,
-        LowercaseRoman
-    ]
-);
+enum_serde!(border_style_serde, BorderStyle, [Solid, Dash, Dot, DashDot, DashDotDot]);
+enum_serde!(arrow_style_serde, ArrowStyle, [Classic, Modern, Double, Basic, Line]);
+enum_serde!(step_type_serde, StepType, [Numeric, UppercaseLetter, LowercaseLetter, UppercaseRoman, LowercaseRoman]);
 enum_serde!(text_alignment_serde, TextAlignment, [Left, Center, Right]);
-enum_serde!(
-    cursor_type_serde,
-    CursorType,
-    [
-        AppStarting,
-        Arrow,
-        Cross,
-        Default,
-        Hand,
-        Help,
-        HSplit,
-        IBeam,
-        No,
-        NoMove2D,
-        NoMoveHoriz,
-        NoMoveVert,
-        PanEast,
-        PanNE,
-        PanNorth,
-        PanNW,
-        PanSE,
-        PanSouth,
-        PanSW,
-        PanWest,
-        SizeAll,
-        SizeNESW,
-        SizeNS,
-        SizeNWSE,
-        SizeWE,
-        UpArrow,
-        VSplit,
-        WaitCursor
-    ]
-);
-enum_serde!(
-    tool_serde,
-    EditorTool,
-    [
-        Select,
-        Rectangle,
-        Ellipse,
-        Line,
-        Arrow,
-        Freehand,
-        Text,
-        SpeechBalloon,
-        Step,
-        Image,
-        Clone,
-        Emoji,
-        Cursor,
-        Highlight,
-        SmartEraser,
-        Blur,
-        Pixelate,
-        Magnify,
-        Spotlight,
-        Crop,
-        CutOut
-    ]
-);
+enum_serde!(cursor_type_serde, CursorType, [AppStarting, Arrow, Cross, Default, Hand, Help, HSplit, IBeam, No, NoMove2D, NoMoveHoriz, NoMoveVert, PanEast, PanNE, PanNorth, PanNW, PanSE, PanSouth, PanSW, PanWest, SizeAll, SizeNESW, SizeNS, SizeNWSE, SizeWE, UpArrow, VSplit, WaitCursor]);
+enum_serde!(tool_serde, EditorTool, [Select, Rectangle, Ellipse, Line, Arrow, Freehand, Text, SpeechBalloon, Step, Image, Clone, Emoji, Cursor, Highlight, SmartEraser, Blur, Pixelate, Magnify, Spotlight, Crop, CutOut]);
 
 /// Which option controls a tool shows (`MainViewModel.ToolOptions`: ShowBorderColor, ShowFillColor, ...).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -657,10 +567,7 @@ impl EditorOptions {
     pub fn set_border_style_for(&mut self, tool: EditorTool, style: BorderStyle) {
         match tool {
             EditorTool::Magnify => self.magnifier_border_style = style,
-            EditorTool::Rectangle
-            | EditorTool::Ellipse
-            | EditorTool::Line
-            | EditorTool::Freehand => self.border_style = style,
+            EditorTool::Rectangle | EditorTool::Ellipse | EditorTool::Line | EditorTool::Freehand => self.border_style = style,
             _ => {}
         }
     }
@@ -730,11 +637,7 @@ impl EditorOptions {
     }
 
     /// Changes the remembered text formatting of `tool`.
-    pub fn update_text_style_for(
-        &mut self,
-        tool: EditorTool,
-        f: impl FnOnce(&mut crate::model::TextStyle),
-    ) {
+    pub fn update_text_style_for(&mut self, tool: EditorTool, f: impl FnOnce(&mut crate::model::TextStyle)) {
         let mut s = self.text_style_for(tool);
         f(&mut s);
         match tool {
@@ -771,38 +674,23 @@ mod tests {
     fn magnify_keeps_its_own_border_style() {
         let json = r##"{"BorderStyle":"Dot","MagnifierBorderStyle":"DashDot"}"##;
         let mut o: EditorOptions = serde_json::from_str(json).unwrap();
-        assert_eq!(
-            o.border_style_for(EditorTool::Magnify),
-            BorderStyle::DashDot
-        );
+        assert_eq!(o.border_style_for(EditorTool::Magnify), BorderStyle::DashDot);
         assert_eq!(o.border_style_for(EditorTool::Rectangle), BorderStyle::Dot);
 
         o.set_border_style_for(EditorTool::Magnify, BorderStyle::Dash);
-        assert_eq!(
-            (o.magnifier_border_style, o.border_style),
-            (BorderStyle::Dash, BorderStyle::Dot)
-        );
+        assert_eq!((o.magnifier_border_style, o.border_style), (BorderStyle::Dash, BorderStyle::Dot));
         o.set_border_style_for(EditorTool::Freehand, BorderStyle::DashDotDot);
-        assert_eq!(
-            (o.magnifier_border_style, o.border_style),
-            (BorderStyle::Dash, BorderStyle::DashDotDot)
-        );
+        assert_eq!((o.magnifier_border_style, o.border_style), (BorderStyle::Dash, BorderStyle::DashDotDot));
         // Tools without a border style remember nothing.
         o.set_border_style_for(EditorTool::Arrow, BorderStyle::Solid);
-        assert_eq!(
-            (o.magnifier_border_style, o.border_style),
-            (BorderStyle::Dash, BorderStyle::DashDotDot)
-        );
+        assert_eq!((o.magnifier_border_style, o.border_style), (BorderStyle::Dash, BorderStyle::DashDotDot));
 
         // The saved file keeps both under their ShareX keys.
         let text = serde_json::to_string(&o).unwrap();
         assert!(text.contains(r#""MagnifierBorderStyle":"Dash""#), "{text}");
         assert!(text.contains(r#""BorderStyle":"DashDotDot""#), "{text}");
         let back: EditorOptions = serde_json::from_str(&text).unwrap();
-        assert_eq!(
-            (back.magnifier_border_style, back.border_style),
-            (BorderStyle::Dash, BorderStyle::DashDotDot)
-        );
+        assert_eq!((back.magnifier_border_style, back.border_style), (BorderStyle::Dash, BorderStyle::DashDotDot));
     }
 
     #[test]
@@ -818,18 +706,12 @@ mod tests {
 
     #[test]
     fn a_negative_max_recent_image_files_reads_and_keeps_none() {
-        let o: EditorOptions =
-            serde_json::from_str(r#"{"MaxRecentImageFiles":-3,"RecentImageFiles":["a.png"]}"#)
-                .unwrap();
+        let o: EditorOptions = serde_json::from_str(r#"{"MaxRecentImageFiles":-3,"RecentImageFiles":["a.png"]}"#).unwrap();
         assert_eq!(o.max_recent_image_files, -3);
         assert_eq!(o.max_recent_files(), 0);
         assert_eq!(o.recent_image_files, ["a.png"]);
         // The value is kept as written.
-        assert!(
-            serde_json::to_string(&o)
-                .unwrap()
-                .contains(r#""MaxRecentImageFiles":-3"#)
-        );
+        assert!(serde_json::to_string(&o).unwrap().contains(r#""MaxRecentImageFiles":-3"#));
         assert_eq!(EditorOptions::default().max_recent_files(), 10);
     }
 

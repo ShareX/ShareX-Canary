@@ -14,15 +14,11 @@ fn a_right_click_on_a_text_box_is_left_to_the_platform_edit_menu() {
     let mut app = Headless::start(config).unwrap();
     app.wait_for("ShareX Canary").unwrap();
     app.press("role:button[Application settings...]").unwrap();
-    app.wait_for(tr(m::ApplicationSettingsWindow_Application))
-        .unwrap();
+    app.wait_for(tr(m::ApplicationSettingsWindow_Application)).unwrap();
 
     let search = tr(ui::SettingsNavigation_Search_settings);
     // The platform draws the menu of a text box (Undo, Cut, Copy, Paste, Select All): the right click is taken by it,
     // and the app opens no menu of its own over it.
     app.right_click(search).unwrap();
-    assert!(
-        app.menu().is_none(),
-        "the app must leave the edit menu of a text box to the platform"
-    );
+    assert!(app.menu().is_none(), "the app must leave the edit menu of a text box to the platform");
 }

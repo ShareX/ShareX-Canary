@@ -93,8 +93,9 @@ pub(crate) fn metadata_window(store: AppStore) -> impl IntoElement {
                 tr(tl::MetadataViewModel_Tag_count).replace("{0:N0}", &filtered.len().to_string())
             };
 
-            let can_strip_now =
-                move || file_path.with(|p| p.as_ref().is_some_and(|path| meta::can_strip(path)));
+            let can_strip_now = move || {
+                file_path.with(|p| p.as_ref().is_some_and(|path| meta::can_strip(path)))
+            };
 
             let toolbar = view()
                 .flex_row()
@@ -108,10 +109,7 @@ pub(crate) fn metadata_window(store: AppStore) -> impl IntoElement {
                     ActionVariant::Primary,
                     move || !loading.get(),
                     move || {
-                        pick_any_file(
-                            tr(tl::MetadataWindow_Open_file_dialog).to_owned(),
-                            load_file,
-                        );
+                        pick_any_file(tr(tl::MetadataWindow_Open_file_dialog).to_owned(), load_file);
                     },
                 ))
                 .child(tool_btn(
@@ -198,8 +196,7 @@ pub(crate) fn metadata_window(store: AppStore) -> impl IntoElement {
             } else if all_entries.is_empty() {
                 list_body = list_body.child(caption(t, tr(tl::MetadataViewModel_No_metadata)));
             } else if grouped.is_empty() {
-                list_body =
-                    list_body.child(caption(t, tr(tl::MetadataViewModel_No_search_matches)));
+                list_body = list_body.child(caption(t, tr(tl::MetadataViewModel_No_search_matches)));
             } else {
                 for (group_name, items) in grouped {
                     let mut group_card = card(t).gap_1().child(panel_heading(t, group_name));
@@ -231,9 +228,7 @@ pub(crate) fn metadata_window(store: AppStore) -> impl IntoElement {
                             file_path
                                 .get()
                                 .map(|p| p.display().to_string())
-                                .unwrap_or_else(|| {
-                                    tr(tl::MetadataViewModel_No_file_selected).to_owned()
-                                })
+                                .unwrap_or_else(|| tr(tl::MetadataViewModel_No_file_selected).to_owned())
                         })),
                 )
                 .child(toolbar)
@@ -260,12 +255,7 @@ pub(crate) fn image_viewer_window(store: AppStore) -> impl IntoElement {
 
     let load_image = move |path: PathBuf| match sharex_imaging::load_image(&path) {
         Ok(img) => {
-            status.set(format!(
-                "{} × {} px — {}",
-                img.width(),
-                img.height(),
-                path.display()
-            ));
+            status.set(format!("{} × {} px — {}", img.width(), img.height(), path.display()));
             image_path.set(Some(path));
             image_data.set(Some(Arc::new(img)));
             zoom.set(1.0);
@@ -373,12 +363,7 @@ pub(crate) fn image_viewer_window(store: AppStore) -> impl IntoElement {
                                         let src = rgba_to_src(img);
                                         let (cw, ch) = (860.0f32, 540.0f32);
                                         let (ox, oy, dw, dh) = if fit_mode.get() {
-                                            fit_rect(
-                                                img.width() as f32,
-                                                img.height() as f32,
-                                                cw,
-                                                ch,
-                                            )
+                                            fit_rect(img.width() as f32, img.height() as f32, cw, ch)
                                         } else {
                                             let z = zoom.get();
                                             let w = (img.width() as f32 * z).min(cw);

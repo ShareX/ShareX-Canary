@@ -341,10 +341,7 @@ impl DiagnosticsStateStore {
             return;
         }
         if let Err(e) = std::fs::rename(&tmp_path, &self.path) {
-            log::warn!(
-                "[Diagnostics] Could not replace {}: {e}",
-                self.path.display()
-            );
+            log::warn!("[Diagnostics] Could not replace {}: {e}", self.path.display());
             let _ = std::fs::remove_file(&tmp_path);
         }
     }

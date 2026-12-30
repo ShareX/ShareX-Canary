@@ -18,9 +18,11 @@ use sharex_tools::{
     image_comparer,
     image_converter::{self, ConvertOptions, ImageConverterOutputFormat},
     image_resizer::{self, ImageResizeMode},
-    image_splitter, image_thumbnailer,
+    image_splitter,
+    image_thumbnailer,
     image_watermark::{self, ImageWatermarkOptions},
-    inspect_window, metadata,
+    inspect_window,
+    metadata,
     monitor_test::{self, Pattern},
     network_monitor,
     video_converter::{self, Codec as VideoCodec, Settings as VideoSettings},
@@ -59,7 +61,12 @@ fn latest_capture_or_sample() -> (image::RgbaImage, Option<PathBuf>) {
     }
     let mut img = image::RgbaImage::new(320, 200);
     for (x, y, px_val) in img.enumerate_pixels_mut() {
-        *px_val = image::Rgba([((x * 255) / 320) as u8, ((y * 255) / 200) as u8, 210, 255]);
+        *px_val = image::Rgba([
+            ((x * 255) / 320) as u8,
+            ((y * 255) / 200) as u8,
+            210,
+            255,
+        ]);
     }
     (img, None)
 }
@@ -84,7 +91,10 @@ fn preview_canvas(t: ShareXTheme, img: Signal<Option<(ImageSrc, u32, u32)>>) -> 
                     let dh = ih as f32 * scale;
                     let ox = (360.0 - dw) * 0.5;
                     let oy = (200.0 - dh) * 0.5;
-                    p = p.draw_image_src(src, bounds(point(px(ox), px(oy)), size(px(dw), px(dh))));
+                    p = p.draw_image_src(
+                        src,
+                        bounds(point(px(ox), px(oy)), size(px(dw), px(dh))),
+                    );
                 }
                 p
             })
@@ -97,16 +107,11 @@ fn preview_canvas(t: ShareXTheme, img: Signal<Option<(ImageSrc, u32, u32)>>) -> 
 pub(crate) fn image_resizer_tool(t: ShareXTheme) -> impl IntoElement {
     let width_txt = signal("640".to_owned());
     let height_txt = signal("360".to_owned());
-    let status = signal(
-        "Resize the latest capture (or sample) using Mitchell-Netravali filtering.".to_owned(),
-    );
+    let status = signal("Resize the latest capture (or sample) using Mitchell-Netravali filtering.".to_owned());
     let preview: Signal<Option<(ImageSrc, u32, u32)>> = signal(None);
 
     card(t)
-        .child(section_heading(
-            t,
-            tool_name(m::MainMenuBuilder_ImageResizer),
-        ))
+        .child(section_heading(t, tool_name(m::MainMenuBuilder_ImageResizer)))
         .child(
             view()
                 .flex_row()
@@ -135,39 +140,24 @@ pub(crate) fn image_resizer_tool(t: ShareXTheme) -> impl IntoElement {
                         .border_color(move || t.control_border())
                         .text_color(move || t.text()),
                 )
-                .child(action_button(
-                    t,
-                    "Resize (Fit)",
-                    ActionVariant::Primary,
-                    move || {
-                        let w = width_txt
-                            .get_untracked()
-                            .trim()
-                            .parse::<u32>()
-                            .unwrap_or(640)
-                            .max(1);
-                        let h = height_txt
-                            .get_untracked()
-                            .trim()
-                            .parse::<u32>()
-                            .unwrap_or(360)
-                            .max(1);
-                        let (src, path) = latest_capture_or_sample();
-                        match image_resizer::resize(&src, w, h, ImageResizeMode::Fit) {
-                            Ok(out) => {
-                                let (ow, oh) = out.dimensions();
-                                preview.set(Some((ImageSrc::rgba(ow, oh, out.into_raw()), ow, oh)));
-                                let src_label = path
-                                    .as_ref()
-                                    .and_then(|p| p.file_name())
-                                    .and_then(|n| n.to_str())
-                                    .unwrap_or("sample");
-                                status.set(format!("Resized {src_label} -> {ow}x{oh} (Fit)"));
-                            }
-                            Err(e) => status.set(format!("Resize failed: {e}")),
+                .child(action_button(t, "Resize (Fit)", ActionVariant::Primary, move || {
+                    let w = width_txt.get_untracked().trim().parse::<u32>().unwrap_or(640).max(1);
+                    let h = height_txt.get_untracked().trim().parse::<u32>().unwrap_or(360).max(1);
+                    let (src, path) = latest_capture_or_sample();
+                    match image_resizer::resize(&src, w, h, ImageResizeMode::Fit) {
+                        Ok(out) => {
+                            let (ow, oh) = out.dimensions();
+                            preview.set(Some((ImageSrc::rgba(ow, oh, out.into_raw()), ow, oh)));
+                            let src_label = path
+                                .as_ref()
+                                .and_then(|p| p.file_name())
+                                .and_then(|n| n.to_str())
+                                .unwrap_or("sample");
+                            status.set(format!("Resized {src_label} -> {ow}x{oh} (Fit)"));
                         }
-                    },
-                )),
+                        Err(e) => status.set(format!("Resize failed: {e}")),
+                    }
+                })),
         )
         .child(preview_canvas(t, preview))
         .child(
@@ -200,46 +190,23 @@ pub(crate) fn image_converter_tool(t: ShareXTheme) -> impl IntoElement {
     };
 
     card(t)
-        .child(section_heading(
-            t,
-            tool_name(m::MainMenuBuilder_ImageConverter),
-        ))
+        .child(section_heading(t, tool_name(m::MainMenuBuilder_ImageConverter)))
         .child(
             view()
                 .flex_row()
                 .gap_2()
-                .child(action_button(
-                    t,
-                    "Convert to PNG",
-                    ActionVariant::Secondary,
-                    move || {
-                        run(ImageConverterOutputFormat::Png, "png");
-                    },
-                ))
-                .child(action_button(
-                    t,
-                    "Convert to JPEG",
-                    ActionVariant::Secondary,
-                    move || {
-                        run(ImageConverterOutputFormat::Jpeg, "jpg");
-                    },
-                ))
-                .child(action_button(
-                    t,
-                    "Convert to WebP",
-                    ActionVariant::Secondary,
-                    move || {
-                        run(ImageConverterOutputFormat::Webp, "webp");
-                    },
-                ))
-                .child(action_button(
-                    t,
-                    "Convert to BMP",
-                    ActionVariant::Secondary,
-                    move || {
-                        run(ImageConverterOutputFormat::Bmp, "bmp");
-                    },
-                )),
+                .child(action_button(t, "Convert to PNG", ActionVariant::Secondary, move || {
+                    run(ImageConverterOutputFormat::Png, "png");
+                }))
+                .child(action_button(t, "Convert to JPEG", ActionVariant::Secondary, move || {
+                    run(ImageConverterOutputFormat::Jpeg, "jpg");
+                }))
+                .child(action_button(t, "Convert to WebP", ActionVariant::Secondary, move || {
+                    run(ImageConverterOutputFormat::Webp, "webp");
+                }))
+                .child(action_button(t, "Convert to BMP", ActionVariant::Secondary, move || {
+                    run(ImageConverterOutputFormat::Bmp, "bmp");
+                })),
         )
         .child(
             text(move || status.get())
@@ -251,17 +218,11 @@ pub(crate) fn image_converter_tool(t: ShareXTheme) -> impl IntoElement {
 /// Image Combiner, Splitter, Thumbnailer, Watermark, Comparer & Icon Converter studio.
 pub(crate) fn image_batch_studio_tool(t: ShareXTheme) -> impl IntoElement {
     let watermark_text = signal("ShareX Canary".to_owned());
-    let status = signal(
-        "Run Combine, Split (2x2), Thumbnail (256px), Watermark, Compare, or ICO export."
-            .to_owned(),
-    );
+    let status = signal("Run Combine, Split (2x2), Thumbnail (256px), Watermark, Compare, or ICO export.".to_owned());
     let preview: Signal<Option<(ImageSrc, u32, u32)>> = signal(None);
 
     card(t)
-        .child(section_heading(
-            t,
-            tool_name(m::MainMenuBuilder_ImageCombiner),
-        ))
+        .child(section_heading(t, tool_name(m::MainMenuBuilder_ImageCombiner)))
         .child(
             input()
                 .value(move || watermark_text.get())
@@ -277,119 +238,81 @@ pub(crate) fn image_batch_studio_tool(t: ShareXTheme) -> impl IntoElement {
                 .flex_row()
                 .flex_wrap()
                 .gap_2()
-                .child(action_button(
-                    t,
-                    "Watermark",
-                    ActionVariant::Primary,
-                    move || {
-                        let (src, _) = latest_capture_or_sample();
-                        let mut opts = ImageWatermarkOptions::default();
-                        opts.text = watermark_text.get_untracked();
-                        let out = image_watermark::apply(&src, None, &opts);
+                .child(action_button(t, "Watermark", ActionVariant::Primary, move || {
+                    let (src, _) = latest_capture_or_sample();
+                    let mut opts = ImageWatermarkOptions::default();
+                    opts.text = watermark_text.get_untracked();
+                    let out = image_watermark::apply(&src, None, &opts);
+                    let (w, h) = out.dimensions();
+                    preview.set(Some((ImageSrc::rgba(w, h, out.into_raw()), w, h)));
+                    status.set(format!("Applied watermark '{}' ({w}x{h})", opts.text));
+                }))
+                .child(action_button(t, "Combine 2x", ActionVariant::Secondary, move || {
+                    let (src, _) = latest_capture_or_sample();
+                    let mut opts = CombineOptions::default();
+                    opts.orientation = Orientation::Horizontal;
+                    opts.space = 8;
+                    if let Some(out) = image_combiner::combine(&[src.clone(), src], &opts) {
                         let (w, h) = out.dimensions();
                         preview.set(Some((ImageSrc::rgba(w, h, out.into_raw()), w, h)));
-                        status.set(format!("Applied watermark '{}' ({w}x{h})", opts.text));
-                    },
-                ))
-                .child(action_button(
-                    t,
-                    "Combine 2x",
-                    ActionVariant::Secondary,
-                    move || {
-                        let (src, _) = latest_capture_or_sample();
-                        let mut opts = CombineOptions::default();
-                        opts.orientation = Orientation::Horizontal;
-                        opts.space = 8;
-                        if let Some(out) = image_combiner::combine(&[src.clone(), src], &opts) {
+                        status.set(format!("Combined side-by-side -> {w}x{h}"));
+                    }
+                }))
+                .child(action_button(t, "Split 2x2", ActionVariant::Secondary, move || {
+                    let (src, _) = latest_capture_or_sample();
+                    match image_splitter::split_image(&src, 2, 2) {
+                        Ok(pieces) => {
+                            if let Some(first) = pieces.first() {
+                                let (w, h) = first.image.dimensions();
+                                preview.set(Some((
+                                    ImageSrc::rgba(w, h, first.image.clone().into_raw()),
+                                    w,
+                                    h,
+                                )));
+                            }
+                            status.set(format!("Split into {} tiles (2x2 grid)", pieces.len()));
+                        }
+                        Err(e) => status.set(format!("Split failed: {e}")),
+                    }
+                }))
+                .child(action_button(t, "Thumbnail 256", ActionVariant::Secondary, move || {
+                    let (src, _) = latest_capture_or_sample();
+                    match image_thumbnailer::create_thumbnail(&src, 256, 256) {
+                        Ok(out) => {
                             let (w, h) = out.dimensions();
                             preview.set(Some((ImageSrc::rgba(w, h, out.into_raw()), w, h)));
-                            status.set(format!("Combined side-by-side -> {w}x{h}"));
+                            status.set(format!("Generated {w}x{h} thumbnail"));
                         }
-                    },
-                ))
-                .child(action_button(
-                    t,
-                    "Split 2x2",
-                    ActionVariant::Secondary,
-                    move || {
-                        let (src, _) = latest_capture_or_sample();
-                        match image_splitter::split_image(&src, 2, 2) {
-                            Ok(pieces) => {
-                                if let Some(first) = pieces.first() {
-                                    let (w, h) = first.image.dimensions();
-                                    preview.set(Some((
-                                        ImageSrc::rgba(w, h, first.image.clone().into_raw()),
-                                        w,
-                                        h,
-                                    )));
-                                }
-                                status.set(format!("Split into {} tiles (2x2 grid)", pieces.len()));
+                        Err(e) => status.set(format!("Thumbnail failed: {e}")),
+                    }
+                }))
+                .child(action_button(t, "Compare", ActionVariant::Secondary, move || {
+                    let (src, _) = latest_capture_or_sample();
+                    let cmp = image_comparer::compare(&src, &src, 320);
+                    status.set(format!(
+                        "Compared images: {}/{} matching pixels",
+                        cmp.matching_pixels, cmp.total_pixels
+                    ));
+                }))
+                .child(action_button(t, "Convert to ICO", ActionVariant::Secondary, move || {
+                    let (src, _) = latest_capture_or_sample();
+                    match icon_converter::convert(&src, &[16, 32, 64, 128], IconBitDepth::TrueColor32) {
+                        Ok(ico_bytes) => {
+                            if !crate::store_settings::headless() {
+                                let p = capture_service::screenshots_dir().join("sharex-icon.ico");
+                                let _ = icon_converter::save_icon(&ico_bytes, &p);
+                                status.set(format!(
+                                    "Saved multi-size ICO ({} bytes) -> {}",
+                                    ico_bytes.len(),
+                                    p.display()
+                                ));
+                            } else {
+                                status.set(format!("Generated multi-size ICO ({} bytes)", ico_bytes.len()));
                             }
-                            Err(e) => status.set(format!("Split failed: {e}")),
                         }
-                    },
-                ))
-                .child(action_button(
-                    t,
-                    "Thumbnail 256",
-                    ActionVariant::Secondary,
-                    move || {
-                        let (src, _) = latest_capture_or_sample();
-                        match image_thumbnailer::create_thumbnail(&src, 256, 256) {
-                            Ok(out) => {
-                                let (w, h) = out.dimensions();
-                                preview.set(Some((ImageSrc::rgba(w, h, out.into_raw()), w, h)));
-                                status.set(format!("Generated {w}x{h} thumbnail"));
-                            }
-                            Err(e) => status.set(format!("Thumbnail failed: {e}")),
-                        }
-                    },
-                ))
-                .child(action_button(
-                    t,
-                    "Compare",
-                    ActionVariant::Secondary,
-                    move || {
-                        let (src, _) = latest_capture_or_sample();
-                        let cmp = image_comparer::compare(&src, &src, 320);
-                        status.set(format!(
-                            "Compared images: {}/{} matching pixels",
-                            cmp.matching_pixels, cmp.total_pixels
-                        ));
-                    },
-                ))
-                .child(action_button(
-                    t,
-                    "Convert to ICO",
-                    ActionVariant::Secondary,
-                    move || {
-                        let (src, _) = latest_capture_or_sample();
-                        match icon_converter::convert(
-                            &src,
-                            &[16, 32, 64, 128],
-                            IconBitDepth::TrueColor32,
-                        ) {
-                            Ok(ico_bytes) => {
-                                if !crate::store_settings::headless() {
-                                    let p =
-                                        capture_service::screenshots_dir().join("sharex-icon.ico");
-                                    let _ = icon_converter::save_icon(&ico_bytes, &p);
-                                    status.set(format!(
-                                        "Saved multi-size ICO ({} bytes) -> {}",
-                                        ico_bytes.len(),
-                                        p.display()
-                                    ));
-                                } else {
-                                    status.set(format!(
-                                        "Generated multi-size ICO ({} bytes)",
-                                        ico_bytes.len()
-                                    ));
-                                }
-                            }
-                            Err(e) => status.set(format!("ICO conversion failed: {e}")),
-                        }
-                    },
-                )),
+                        Err(e) => status.set(format!("ICO conversion failed: {e}")),
+                    }
+                })),
         )
         .child(preview_canvas(t, preview))
         .child(
@@ -405,10 +328,7 @@ pub(crate) fn directory_indexer_tool(t: ShareXTheme) -> impl IntoElement {
     let output = signal("Enter a directory path and click Index.".to_owned());
 
     card(t)
-        .child(section_heading(
-            t,
-            tool_name(m::MainMenuBuilder_IndexFolder),
-        ))
+        .child(section_heading(t, tool_name(m::MainMenuBuilder_IndexFolder)))
         .child(
             input()
                 .value(move || folder.get())
@@ -423,36 +343,24 @@ pub(crate) fn directory_indexer_tool(t: ShareXTheme) -> impl IntoElement {
             view()
                 .flex_row()
                 .gap_2()
-                .child(action_button(
-                    t,
-                    "Index as Text",
-                    ActionVariant::Primary,
-                    move || {
-                        let path = folder.get_untracked();
-                        let mut s = IndexerSettings::default();
-                        s.output = IndexerOutput::Txt;
-                        match directory_indexer::index(&path, &s) {
-                            Ok(txt) => output.set(txt.chars().take(1500).collect()),
-                            Err(e) => output.set(format!("Indexer error: {e}")),
-                        }
-                    },
-                ))
-                .child(action_button(
-                    t,
-                    "Index as HTML",
-                    ActionVariant::Secondary,
-                    move || {
-                        let path = folder.get_untracked();
-                        let mut s = IndexerSettings::default();
-                        s.output = IndexerOutput::Html;
-                        match directory_indexer::index(&path, &s) {
-                            Ok(html) => {
-                                output.set(format!("Generated {} bytes of HTML index.", html.len()))
-                            }
-                            Err(e) => output.set(format!("Indexer error: {e}")),
-                        }
-                    },
-                )),
+                .child(action_button(t, "Index as Text", ActionVariant::Primary, move || {
+                    let path = folder.get_untracked();
+                    let mut s = IndexerSettings::default();
+                    s.output = IndexerOutput::Txt;
+                    match directory_indexer::index(&path, &s) {
+                        Ok(txt) => output.set(txt.chars().take(1500).collect()),
+                        Err(e) => output.set(format!("Indexer error: {e}")),
+                    }
+                }))
+                .child(action_button(t, "Index as HTML", ActionVariant::Secondary, move || {
+                    let path = folder.get_untracked();
+                    let mut s = IndexerSettings::default();
+                    s.output = IndexerOutput::Html;
+                    match directory_indexer::index(&path, &s) {
+                        Ok(html) => output.set(format!("Generated {} bytes of HTML index.", html.len())),
+                        Err(e) => output.set(format!("Indexer error: {e}")),
+                    }
+                })),
         )
         .child(
             text(move || output.get())
@@ -464,8 +372,7 @@ pub(crate) fn directory_indexer_tool(t: ShareXTheme) -> impl IntoElement {
 /// Image Metadata Viewer backed by `sharex_tools::metadata`.
 pub(crate) fn metadata_viewer_tool(t: ShareXTheme) -> impl IntoElement {
     let file_path = signal(String::new());
-    let output =
-        signal("Inspect EXIF / PNG / WebP / JPEG metadata of a file or latest capture.".to_owned());
+    let output = signal("Inspect EXIF / PNG / WebP / JPEG metadata of a file or latest capture.".to_owned());
 
     card(t)
         .child(section_heading(t, tool_name(m::MainMenuBuilder_Metadata)))
@@ -479,34 +386,29 @@ pub(crate) fn metadata_viewer_tool(t: ShareXTheme) -> impl IntoElement {
                 .border_color(move || t.control_border())
                 .text_color(move || t.text()),
         )
-        .child(action_button(
-            t,
-            "Read Metadata",
-            ActionVariant::Primary,
-            move || {
-                let raw = file_path.get_untracked();
-                let target = if raw.trim().is_empty() {
-                    latest_capture_or_sample().1
-                } else {
-                    Some(PathBuf::from(raw.trim()))
-                };
-                let Some(path) = target else {
-                    output.set("No file path provided and no captures found yet.".to_owned());
-                    return;
-                };
-                match metadata::read(&path) {
-                    Ok(entries) => {
-                        let text = metadata::build_text(&entries);
-                        if text.is_empty() {
-                            output.set(format!("No metadata tags found in {}", path.display()));
-                        } else {
-                            output.set(text.chars().take(1800).collect());
-                        }
+        .child(action_button(t, "Read Metadata", ActionVariant::Primary, move || {
+            let raw = file_path.get_untracked();
+            let target = if raw.trim().is_empty() {
+                latest_capture_or_sample().1
+            } else {
+                Some(PathBuf::from(raw.trim()))
+            };
+            let Some(path) = target else {
+                output.set("No file path provided and no captures found yet.".to_owned());
+                return;
+            };
+            match metadata::read(&path) {
+                Ok(entries) => {
+                    let text = metadata::build_text(&entries);
+                    if text.is_empty() {
+                        output.set(format!("No metadata tags found in {}", path.display()));
+                    } else {
+                        output.set(text.chars().take(1800).collect());
                     }
-                    Err(e) => output.set(format!("Metadata read error: {e}")),
                 }
-            },
-        ))
+                Err(e) => output.set(format!("Metadata read error: {e}")),
+            }
+        }))
         .child(
             text(move || output.get())
                 .text_size(px(12.0))

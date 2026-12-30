@@ -34,13 +34,7 @@ impl<T: Edited> History<T> {
     /// `present` as a file has it.
     pub fn new(present: T) -> Self {
         let present = Arc::new(present);
-        Self {
-            past: Vec::new(),
-            saved: present.clone(),
-            present,
-            future: Vec::new(),
-            open: None,
-        }
+        Self { past: Vec::new(), saved: present.clone(), present, future: Vec::new(), open: None }
     }
 
     pub fn present(&self) -> &Arc<T> {
@@ -72,10 +66,7 @@ impl<T: Edited> History<T> {
                     self.past.remove(0);
                 }
                 let future = std::mem::take(&mut self.future);
-                self.open = name.map(|name| Open {
-                    name: name.to_owned(),
-                    future,
-                });
+                self.open = name.map(|name| Open { name: name.to_owned(), future });
             }
         }
         result
@@ -88,11 +79,7 @@ impl<T: Edited> History<T> {
 
     /// What there was before the change `name`, for a drag that starts again from there at every move.
     pub fn before_open(&self, name: &str) -> &Arc<T> {
-        if self.is_open(Some(name)) {
-            self.past.last().unwrap_or(&self.present)
-        } else {
-            &self.present
-        }
+        if self.is_open(Some(name)) { self.past.last().unwrap_or(&self.present) } else { &self.present }
     }
 
     /// Ends the change going on: the next one is a step of its own.
@@ -116,18 +103,14 @@ impl<T: Edited> History<T> {
 
     pub fn undo(&mut self) -> bool {
         self.close();
-        let Some(back) = self.past.pop() else {
-            return false;
-        };
+        let Some(back) = self.past.pop() else { return false };
         self.future.push(std::mem::replace(&mut self.present, back));
         true
     }
 
     pub fn redo(&mut self) -> bool {
         self.close();
-        let Some(next) = self.future.pop() else {
-            return false;
-        };
+        let Some(next) = self.future.pop() else { return false };
         self.past.push(std::mem::replace(&mut self.present, next));
         true
     }

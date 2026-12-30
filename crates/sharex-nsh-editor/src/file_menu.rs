@@ -3,8 +3,8 @@
 
 use image::RgbaImage;
 use nsh_base::button;
-use nsh_base::input;
 use nsh_core::element::desktop::MenuItem;
+use nsh_base::input;
 use nsh_core::prelude::*;
 use sharex_annotate::{EditorOptions, Rgba8};
 use sharex_l10n::{image_editor as s, tr};
@@ -70,11 +70,7 @@ pub fn parse_size(text: &str) -> Option<u32> {
 pub fn create_image_from_state(st: &NewImageState) -> RgbaImage {
     let w = parse_size(&st.width).unwrap_or(800);
     let h = parse_size(&st.height).unwrap_or(600);
-    let fill = if st.transparent {
-        Rgba8::TRANSPARENT
-    } else {
-        st.color
-    };
+    let fill = if st.transparent { Rgba8::TRANSPARENT } else { st.color };
     RgbaImage::from_pixel(w, h, image::Rgba(fill.to_array()))
 }
 
@@ -174,11 +170,9 @@ pub fn new_image_dialog_modal(
                     .items_center()
                     .gap_2()
                     .child(
-                        view().w(px(64.0)).child(
-                            text(tr(label))
-                                .text_size(px(13.0))
-                                .text_color(move || t.text()),
-                        ),
+                        view()
+                            .w(px(64.0))
+                            .child(text(tr(label)).text_size(px(13.0)).text_color(move || t.text())),
                     )
                     .child(
                         input()
@@ -250,25 +244,21 @@ pub fn new_image_dialog_modal(
                             .justify_center()
                             .child(when(
                                 move || state.with(|st| st.transparent == is_transparent_opt),
-                                move || view().size(px(10.0)).rounded_full().bg(move || t.accent()),
+                                move || {
+                                    view()
+                                        .size(px(10.0))
+                                        .rounded_full()
+                                        .bg(move || t.accent())
+                                },
                             )),
                     )
-                    .child(
-                        text(tr(label))
-                            .text_size(px(13.0))
-                            .text_color(move || t.text()),
-                    )
+                    .child(text(tr(label)).text_size(px(13.0)).text_color(move || t.text()))
             };
 
             view()
                 .absolute()
                 .inset_0()
-                .bg(Hsla {
-                    h: 0.0,
-                    s: 0.0,
-                    l: 0.0,
-                    a: 0.45,
-                })
+                .bg(Hsla { h: 0.0, s: 0.0, l: 0.0, a: 0.45 })
                 .items_center()
                 .justify_center()
                 .on_key_down(move |e: &KeyEvent| match e.key.as_str() {
@@ -323,14 +313,8 @@ pub fn new_image_dialog_modal(
                                                 .flex_row()
                                                 .items_center()
                                                 .gap_4()
-                                                .child(radio(
-                                                    s::NewImageDialogView_Transparent,
-                                                    true,
-                                                ))
-                                                .child(radio(
-                                                    s::NewImageDialogView_SolidColor,
-                                                    false,
-                                                ))
+                                                .child(radio(s::NewImageDialogView_Transparent, true))
+                                                .child(radio(s::NewImageDialogView_SolidColor, false))
                                                 .child(
                                                     button()
                                                         .on_press(move || {
@@ -351,11 +335,7 @@ pub fn new_image_dialog_modal(
                                                             view()
                                                                 .size(px(18.0))
                                                                 .rounded(px(3.0))
-                                                                .bg(move || {
-                                                                    state.with(|st| {
-                                                                        st.color.to_hsla()
-                                                                    })
-                                                                }),
+                                                                .bg(move || state.with(|st| st.color.to_hsla())),
                                                         ),
                                                 ),
                                         )

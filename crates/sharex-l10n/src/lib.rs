@@ -40,22 +40,14 @@ fn slot_str(blob: &'static str, slots: &[u8], slot: usize) -> Option<&'static st
 /// Traditional. `zh-TW` is a catalog, so [`set_language`] finds it before this is asked.
 fn is_traditional_chinese(code: &str) -> bool {
     let mut parts = code.split(['-', '_']);
-    if !parts
-        .next()
-        .is_some_and(|base| base.eq_ignore_ascii_case("zh"))
-    {
+    if !parts.next().is_some_and(|base| base.eq_ignore_ascii_case("zh")) {
         return false;
     }
     let parts: Vec<&str> = parts.collect();
     // A script is four letters; a four-digit subtag is a variant (`zh-HK-1994`).
-    match parts
-        .iter()
-        .find(|p| p.len() == 4 && p.bytes().all(|b| b.is_ascii_alphabetic()))
-    {
+    match parts.iter().find(|p| p.len() == 4 && p.bytes().all(|b| b.is_ascii_alphabetic())) {
         Some(script) => script.eq_ignore_ascii_case("Hant"),
-        None => parts
-            .iter()
-            .any(|p| p.eq_ignore_ascii_case("HK") || p.eq_ignore_ascii_case("MO")),
+        None => parts.iter().any(|p| p.eq_ignore_ascii_case("HK") || p.eq_ignore_ascii_case("MO")),
     }
 }
 
@@ -66,19 +58,11 @@ fn is_traditional_chinese(code: &str) -> bool {
 pub fn set_language(code: &str) -> &'static str {
     let find = |c: &str| LANGUAGES.iter().position(|l| l.eq_ignore_ascii_case(c));
     let index = find(code)
-        .or_else(|| {
-            is_traditional_chinese(code)
-                .then(|| find("zh-TW"))
-                .flatten()
-        })
+        .or_else(|| is_traditional_chinese(code).then(|| find("zh-TW")).flatten())
         .or_else(|| code.split(['-', '_']).next().and_then(find))
         .or_else(|| {
             let base = code.split(['-', '_']).next()?;
-            LANGUAGES.iter().position(|l| {
-                l.split('-')
-                    .next()
-                    .is_some_and(|b| b.eq_ignore_ascii_case(base))
-            })
+            LANGUAGES.iter().position(|l| l.split('-').next().is_some_and(|b| b.eq_ignore_ascii_case(base)))
         })
         .unwrap_or(0);
     LANGUAGE.store(index, Ordering::Relaxed);
@@ -120,12 +104,7 @@ fn find(catalog: usize, name: &str) -> Option<Key> {
         match mid_name.cmp(name) {
             CmpOrdering::Less => lo = mid + 1,
             CmpOrdering::Greater => hi = mid,
-            CmpOrdering::Equal => {
-                return Some(Key {
-                    catalog,
-                    index: mid,
-                });
-            }
+            CmpOrdering::Equal => return Some(Key { catalog, index: mid }),
         }
     }
     None
@@ -135,11 +114,7 @@ fn find(catalog: usize, name: &str) -> Option<Key> {
 /// empty translation counts as missing; English keeps an empty text.
 fn slot(key: Key, lang: usize) -> Option<&'static str> {
     let key_count = CATALOG_KEY_COUNTS[key.catalog];
-    let text = slot_str(
-        STRINGS_BLOB,
-        STRINGS_SLOTS,
-        CATALOG_SLOT_OFFSETS[key.catalog] + lang * key_count + key.index,
-    );
+    let text = slot_str(STRINGS_BLOB, STRINGS_SLOTS, CATALOG_SLOT_OFFSETS[key.catalog] + lang * key_count + key.index);
     text.or((lang == 0).then_some(""))
 }
 
@@ -147,15 +122,10 @@ fn slot(key: Key, lang: usize) -> Option<&'static str> {
 /// the enum (HelpersLib, ScreenCaptureLib, UploadersLib or ShareX), or `fallback`.
 pub fn enum_description(type_name: &str, value: &str, fallback: &'static str) -> &'static str {
     let name = format!("{type_name}_{value}");
-    [
-        helpers::CATALOG,
-        screen_capture::CATALOG,
-        uploaders::CATALOG,
-        main::CATALOG,
-    ]
-    .into_iter()
-    .find_map(|c| tr_name(c, &name))
-    .unwrap_or(fallback)
+    [helpers::CATALOG, screen_capture::CATALOG, uploaders::CATALOG, main::CATALOG]
+        .into_iter()
+        .find_map(|c| tr_name(c, &name))
+        .unwrap_or(fallback)
 }
 
 #[cfg(test)]
@@ -170,31 +140,12 @@ mod tests {
     #[test]
     fn traditional_chinese_locales_get_zh_tw() {
         let _guard = LANG_LOCK.lock().unwrap();
-        for code in [
-            "zh-HK",
-            "zh-MO",
-            "zh-Hant-US",
-            "zh-Hant",
-            "zh-TW",
-            "zh-hk",
-            "zh_HK",
-            "zh-Hant-HK",
-            "zh-Hant-CN",
-            "zh-hant-sg",
-        ] {
+        for code in ["zh-HK", "zh-MO", "zh-Hant-US", "zh-Hant", "zh-TW", "zh-hk", "zh_HK", "zh-Hant-HK", "zh-Hant-CN", "zh-hant-sg"] {
             assert_eq!(set_language(code), "zh-TW", "{code}");
             assert_eq!(language(), "zh-TW", "{code}");
         }
         // Simplified, an unknown region and the bare language keep zh-CN, a script deciding before a region.
-        for code in [
-            "zh-SG",
-            "zh-CN",
-            "zh",
-            "zh-Hans",
-            "zh-Hans-HK",
-            "zh-Hans-TW",
-            "zh-US",
-        ] {
+        for code in ["zh-SG", "zh-CN", "zh", "zh-Hans", "zh-Hans-HK", "zh-Hans-TW", "zh-US"] {
             assert_eq!(set_language(code), "zh-CN", "{code}");
         }
         // A four-digit subtag is a variant, not a script: the region decides.
@@ -238,11 +189,7 @@ mod tests {
             for (catalog, &count) in CATALOG_KEY_COUNTS.iter().enumerate() {
                 for index in 0..count {
                     if slot(Key { catalog, index }, lang).is_none() {
-                        let name = slot_str(
-                            NAMES_BLOB,
-                            NAMES_SLOTS,
-                            CATALOG_NAME_OFFSETS[catalog] + index,
-                        );
+                        let name = slot_str(NAMES_BLOB, NAMES_SLOTS, CATALOG_NAME_OFFSETS[catalog] + index);
                         missing.push(format!("{code} {}", name.unwrap_or("")));
                     }
                 }
@@ -252,12 +199,7 @@ mod tests {
             missing.is_empty(),
             "{} missing translations (python3 scripts/l10n-status.py --lang all lists them):\n{}",
             missing.len(),
-            missing
-                .iter()
-                .take(50)
-                .cloned()
-                .collect::<Vec<_>>()
-                .join("\n")
+            missing.iter().take(50).cloned().collect::<Vec<_>>().join("\n")
         );
     }
 
@@ -265,59 +207,30 @@ mod tests {
     fn rust_only_stand_ins_show_the_translated_sharex_string() {
         let _guard = LANG_LOCK.lock().unwrap();
         set_language("en");
-        assert_eq!(
-            tr(main::StartScreen_RunAtLogin),
-            "Run ShareX when you log in"
-        );
+        assert_eq!(tr(main::StartScreen_RunAtLogin), "Run ShareX when you log in");
         assert_eq!(tr(main::ApplicationSettingsWindow_System), "System");
-        assert_eq!(
-            tr(screen_capture::FFmpegOptionsWindow_Path_to_ffmpeg_Unix),
-            "Path to ffmpeg"
-        );
+        assert_eq!(tr(screen_capture::FFmpegOptionsWindow_Path_to_ffmpeg_Unix), "Path to ffmpeg");
         for language in ["de", "ja-JP", "ar-YE"] {
             assert_eq!(set_language(language), language);
             let pairs = [
-                (
-                    main::StartScreen_RunAtLogin,
-                    main::ApplicationSettingsForm_cbStartWithWindows_Text,
-                ),
-                (
-                    main::ApplicationSettingsWindow_System,
-                    main::MainMenuBuilder_ToolCategorySystem,
-                ),
+                (main::StartScreen_RunAtLogin, main::ApplicationSettingsForm_cbStartWithWindows_Text),
+                (main::ApplicationSettingsWindow_System, main::MainMenuBuilder_ToolCategorySystem),
                 (
                     main::ApplicationSettingsWindow_StartupDisabledInSystemSettings,
                     main::ApplicationSettingsForm_cbStartWithWindows_DisabledByUser_Text,
                 ),
-                (
-                    screen_capture::FFmpegOptionsWindow_No_devices_found_Unix,
-                    screen_capture::FFmpegOptionsWindow_No_devices_found,
-                ),
+                (screen_capture::FFmpegOptionsWindow_No_devices_found_Unix, screen_capture::FFmpegOptionsWindow_No_devices_found),
             ];
             for (rust_only, sharex) in pairs {
                 assert_eq!(tr(rust_only), tr(sharex), "{language}");
             }
-            assert_ne!(
-                tr(main::StartScreen_RunAtLogin),
-                "Run ShareX when you log in",
-                "{language}"
-            );
+            assert_ne!(tr(main::StartScreen_RunAtLogin), "Run ShareX when you log in", "{language}");
             for (rust_only, sharex) in [
-                (
-                    screen_capture::FFmpegOptionsWindow_Browse_for_ffmpeg_Unix,
-                    screen_capture::FFmpegOptionsWindow_Browse_for_ffmpeg,
-                ),
-                (
-                    screen_capture::FFmpegOptionsWindow_Path_to_ffmpeg_Unix,
-                    screen_capture::FFmpegOptionsWindow_Path_to_ffmpeg,
-                ),
+                (screen_capture::FFmpegOptionsWindow_Browse_for_ffmpeg_Unix, screen_capture::FFmpegOptionsWindow_Browse_for_ffmpeg),
+                (screen_capture::FFmpegOptionsWindow_Path_to_ffmpeg_Unix, screen_capture::FFmpegOptionsWindow_Path_to_ffmpeg),
             ] {
                 assert!(tr(sharex).contains("ffmpeg.exe"), "{language}");
-                assert_eq!(
-                    tr(rust_only),
-                    tr(sharex).replace("ffmpeg.exe", "ffmpeg"),
-                    "{language}"
-                );
+                assert_eq!(tr(rust_only), tr(sharex).replace("ffmpeg.exe", "ffmpeg"), "{language}");
             }
         }
         set_language("en");

@@ -275,9 +275,7 @@ impl History {
         let tx = self.connection.transaction()?;
         let mut removed = Vec::with_capacity(ids.len());
         {
-            let mut statement = tx.prepare(&format!(
-                "DELETE FROM History WHERE Id = ? RETURNING {HISTORY_COLUMNS}"
-            ))?;
+            let mut statement = tx.prepare(&format!("DELETE FROM History WHERE Id = ? RETURNING {HISTORY_COLUMNS}"))?;
             for id in ids {
                 if let Some(item) = statement.query_row([id], read_item).optional()? {
                     removed.push(item);

@@ -62,14 +62,8 @@ impl CustomizeModel {
         let mut hidden: Vec<&LayoutItem> = self.items.iter().filter(|i| !i.visible).collect();
         hidden.sort_by_key(|i| self.default_order(&i.id));
         let mut out = vec![
-            Slot::Spacer {
-                width: 0,
-                line: true,
-            },
-            Slot::Spacer {
-                width: 0,
-                line: false,
-            },
+            Slot::Spacer { width: 0, line: true },
+            Slot::Spacer { width: 0, line: false },
         ];
         out.extend(hidden.into_iter().map(|i| Slot::Item(i.id.clone())));
         out
@@ -133,12 +127,7 @@ impl CustomizeModel {
         self.apply(slots);
     }
 
-    pub fn place_spacer(
-        &mut self,
-        index: usize,
-        from: Option<usize>,
-        line: bool,
-    ) -> Option<String> {
+    pub fn place_spacer(&mut self, index: usize, from: Option<usize>, line: bool) -> Option<String> {
         let mut slots = self.toolbar_slots();
         let mut index = index;
         let mut spacer = Slot::Spacer { width: 0, line };

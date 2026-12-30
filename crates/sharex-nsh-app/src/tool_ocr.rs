@@ -119,9 +119,7 @@ pub(crate) fn ocr_window(store: AppStore) -> impl IntoElement {
     };
 
     let preview_src = computed(move || {
-        image_data
-            .get()
-            .map(|img| (rgba_to_src(&img), img.width(), img.height()))
+        image_data.get().map(|img| (rgba_to_src(&img), img.width(), img.height()))
     });
 
     tool_window(
@@ -199,13 +197,12 @@ pub(crate) fn ocr_window(store: AppStore) -> impl IntoElement {
                     ActionVariant::Secondary,
                     idle,
                     move || {
-                        pick_image_file(
-                            tr(tl::OCRWindow_Select_image_dialog).to_owned(),
-                            move |path| match sharex_imaging::load_image(&path) {
+                        pick_image_file(tr(tl::OCRWindow_Select_image_dialog).to_owned(), move |path| {
+                            match sharex_imaging::load_image(&path) {
                                 Ok(img) => run_ocr(img),
                                 Err(e) => error.set(e.to_string()),
-                            },
-                        );
+                            }
+                        });
                     },
                 ))
                 .child(service_chips)
@@ -218,8 +215,7 @@ pub(crate) fn ocr_window(store: AppStore) -> impl IntoElement {
                     move || {
                         let list = services.get_untracked();
                         if let Some(link) = sel_idx.and_then(|idx| list.get(idx))
-                            && let Some(url) =
-                                ocr_tools::generate_link(&link.url, &result_text.get_untracked())
+                            && let Some(url) = ocr_tools::generate_link(&link.url, &result_text.get_untracked())
                         {
                             open_url_safe(&url);
                             if close_after_opening.get_untracked() {
@@ -255,8 +251,7 @@ pub(crate) fn ocr_window(store: AppStore) -> impl IntoElement {
                                     let mut p = Painter::new();
                                     if let Some((ref src, iw, ih)) = preview_src.get() {
                                         let (cw, ch) = (520.0f32, 420.0f32);
-                                        let (ox, oy, dw, dh) =
-                                            fit_rect(iw as f32, ih as f32, cw, ch);
+                                        let (ox, oy, dw, dh) = fit_rect(iw as f32, ih as f32, cw, ch);
                                         p = p.draw_image_src(
                                             src,
                                             bounds(point(px(ox), px(oy)), size(px(dw), px(dh))),
@@ -270,14 +265,8 @@ pub(crate) fn ocr_window(store: AppStore) -> impl IntoElement {
                                                     .stroke_color(HIGHLIGHT.to_hsla())
                                                     .line_width(1.5)
                                                     .stroke_rect(bounds(
-                                                        point(
-                                                            px(ox + r.left * sx),
-                                                            px(oy + r.top * sy),
-                                                        ),
-                                                        size(
-                                                            px((r.width() * sx).max(2.0)),
-                                                            px((r.height() * sy).max(2.0)),
-                                                        ),
+                                                        point(px(ox + r.left * sx), px(oy + r.top * sy)),
+                                                        size(px((r.width() * sx).max(2.0)), px((r.height() * sy).max(2.0))),
                                                     ));
                                             }
                                         }
@@ -308,8 +297,7 @@ pub(crate) fn ocr_window(store: AppStore) -> impl IntoElement {
                                 button()
                                     .on_press(move || {
                                         let _ = copy_text_to_clipboard(txt_copy.clone());
-                                        status
-                                            .set(tr(tl::OCRWindow_Copied_to_clipboard).to_owned());
+                                        status.set(tr(tl::OCRWindow_Copied_to_clipboard).to_owned());
                                     })
                                     .px_2()
                                     .py_1()
@@ -403,7 +391,9 @@ pub(crate) fn ocr_window(store: AppStore) -> impl IntoElement {
                 move || editing_services.get(),
                 move || {
                     let list = services.get();
-                    let cur_idx = selected_service.get().filter(|&idx| idx < list.len());
+                    let cur_idx = selected_service
+                        .get()
+                        .filter(|&idx| idx < list.len());
                     let cur_name = cur_idx
                         .and_then(|idx| list.get(idx))
                         .map(|s| s.name.clone())
@@ -555,14 +545,7 @@ pub(crate) fn ocr_window(store: AppStore) -> impl IntoElement {
                 .gap_3()
                 .child(toolbar)
                 .child(service_editor)
-                .child(
-                    view()
-                        .flex_1()
-                        .flex_row()
-                        .gap_4()
-                        .child(preview_panel)
-                        .child(result_panel),
-                )
+                .child(view().flex_1().flex_row().gap_4().child(preview_panel).child(result_panel))
                 .into_element()
         },
     )

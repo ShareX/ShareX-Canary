@@ -96,14 +96,7 @@ pub fn find_log_files(
 /// Names that identify this user or machine and must never leave it.
 pub fn local_identifiers() -> Vec<String> {
     let mut out = Vec::new();
-    for var in [
-        "USER",
-        "USERNAME",
-        "LOGNAME",
-        "HOSTNAME",
-        "COMPUTERNAME",
-        "USERDOMAIN",
-    ] {
+    for var in ["USER", "USERNAME", "LOGNAME", "HOSTNAME", "COMPUTERNAME", "USERDOMAIN"] {
         if let Ok(val) = std::env::var(var) {
             let trimmed = val.trim();
             if !trimmed.is_empty() && !out.iter().any(|s: &String| s.eq_ignore_ascii_case(trimmed))
@@ -220,8 +213,14 @@ pub fn build_report(
         &local_identifiers(),
     );
 
-    let first_entry = analyzed.window_start.as_deref().and_then(parse_timestamp);
-    let last_entry = analyzed.window_end.as_deref().and_then(parse_timestamp);
+    let first_entry = analyzed
+        .window_start
+        .as_deref()
+        .and_then(parse_timestamp);
+    let last_entry = analyzed
+        .window_end
+        .as_deref()
+        .and_then(parse_timestamp);
 
     let logs_text = analyzed
         .logs
@@ -408,9 +407,7 @@ mod tests {
         let state = DiagnosticsState::default();
         let now = Local::now();
         let ts = format_timestamp(now.naive_local());
-        let log = format!(
-            "{ts} - ShareX starting.\n{ts} - Version: 0.7.0\n{ts} - ERROR: Failed to connect to 192.0.2.5\n"
-        );
+        let log = format!("{ts} - ShareX starting.\n{ts} - Version: 0.7.0\n{ts} - ERROR: Failed to connect to 192.0.2.5\n");
         let report = build_report(
             DiagnosticsWindow::Past24Hours,
             &state,
@@ -446,20 +443,8 @@ mod tests {
     #[test]
     fn content_id_is_deterministic_v5_uuid() {
         let id = Uuid::new_v4();
-        let a = content_id(
-            id,
-            DiagnosticsWindow::Past24Hours,
-            Some("a"),
-            Some("b"),
-            "log",
-        );
-        let b = content_id(
-            id,
-            DiagnosticsWindow::Past24Hours,
-            Some("a"),
-            Some("b"),
-            "log",
-        );
+        let a = content_id(id, DiagnosticsWindow::Past24Hours, Some("a"), Some("b"), "log");
+        let b = content_id(id, DiagnosticsWindow::Past24Hours, Some("a"), Some("b"), "log");
         let c = content_id(id, DiagnosticsWindow::PastWeek, Some("a"), Some("b"), "log");
         assert_eq!(a, b);
         assert_ne!(a, c);

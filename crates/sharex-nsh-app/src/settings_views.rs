@@ -25,57 +25,24 @@ pub(crate) fn debug_view(store: AppStore) -> impl IntoElement {
 
     card(t)
         .child(section_heading(t, "ShareX Canary (NSH) Diagnostics"))
+        .child(text(format!("Version: v{} (Pure-Rust NSH, zero QuickJS)", env!("CARGO_PKG_VERSION"))).text_color(move || t.text()))
+        .child(text(format!("Session: {desktop} · WAYLAND_DISPLAY={wayland}")).text_size(px(12.0)).text_color(move || t.text_secondary()))
+        .child(text(format!("Screenshots: {screenshots}")).text_size(px(12.0)).text_color(move || t.text_secondary()))
+        .child(text(format!("History DB: {history_db}")).text_size(px(12.0)).text_color(move || t.text_secondary()))
         .child(
-            text(format!(
-                "Version: v{} (Pure-Rust NSH, zero QuickJS)",
-                env!("CARGO_PKG_VERSION")
-            ))
-            .text_color(move || t.text()),
-        )
-        .child(
-            text(format!("Session: {desktop} · WAYLAND_DISPLAY={wayland}"))
+            text(move || format!("Loaded history entries: {}", store.history_items.with(Vec::len)))
                 .text_size(px(12.0))
                 .text_color(move || t.text_secondary()),
-        )
-        .child(
-            text(format!("Screenshots: {screenshots}"))
-                .text_size(px(12.0))
-                .text_color(move || t.text_secondary()),
-        )
-        .child(
-            text(format!("History DB: {history_db}"))
-                .text_size(px(12.0))
-                .text_color(move || t.text_secondary()),
-        )
-        .child(
-            text(move || {
-                format!(
-                    "Loaded history entries: {}",
-                    store.history_items.with(Vec::len)
-                )
-            })
-            .text_size(px(12.0))
-            .text_color(move || t.text_secondary()),
         )
         .child(
             view()
                 .flex_row()
                 .gap_2()
-                .child(action_button(
-                    t,
-                    "Back to Tasks",
-                    ActionVariant::Secondary,
-                    move || {
-                        store.open_view(MainView::Tasks);
-                    },
-                ))
-                .child(action_button(
-                    t,
-                    tr(m::AboutWindow_PreviewUpdateEffect),
-                    ActionVariant::Primary,
-                    move || {
-                        store.trigger_restart_fx_preview();
-                    },
-                )),
+                .child(action_button(t, "Back to Tasks", ActionVariant::Secondary, move || {
+                    store.open_view(MainView::Tasks);
+                }))
+                .child(action_button(t, tr(m::AboutWindow_PreviewUpdateEffect), ActionVariant::Primary, move || {
+                    store.trigger_restart_fx_preview();
+                })),
         )
 }

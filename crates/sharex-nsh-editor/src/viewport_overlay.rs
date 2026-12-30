@@ -47,10 +47,7 @@ impl OverlayView {
     pub fn rect_to_bounds(&self, r: Rect) -> Bounds<Points> {
         let z = self.zoom.max(0.001);
         bounds(
-            point(
-                px(self.origin.0 + r.left * z),
-                px(self.origin.1 + r.top * z),
-            ),
+            point(px(self.origin.0 + r.left * z), px(self.origin.1 + r.top * z)),
             size(px(r.width().max(0.0) * z), px(r.height().max(0.0) * z)),
         )
     }
@@ -318,12 +315,7 @@ fn straight_head(
     Some((base + perp * half_width, base - perp * half_width))
 }
 
-fn paint_cap_figure(
-    mut p: Painter,
-    tip: ImagePoint,
-    cap: &CapPoints,
-    view: OverlayView,
-) -> Painter {
+fn paint_cap_figure(mut p: Painter, tip: ImagePoint, cap: &CapPoints, view: OverlayView) -> Painter {
     let (tx, ty) = view.to_screen(tip);
     let (lx, ly) = view.to_screen(cap.left);
     let (bx, by) = view.to_screen(cap.back_control);
@@ -427,12 +419,7 @@ pub fn paint_live_annotation(
                 points
             };
             if pts.len() >= 2 && a.stroke_color.a > 0 && img_w > 0.0 {
-                p = apply_dash(
-                    p.line_cap(cap_for(*border_style))
-                        .line_join(LineJoin::Round),
-                    *border_style,
-                    disp_w,
-                );
+                p = apply_dash(p.line_cap(cap_for(*border_style)).line_join(LineJoin::Round), *border_style, disp_w);
                 let (x0, y0) = view.to_screen(pts[0]);
                 p = p.begin_path().move_to(x0, y0);
                 if pts.len() == 2 {
@@ -467,13 +454,8 @@ pub fn paint_live_annotation(
             let r = deflated(a.rect(), img_w);
             let b = view.rect_to_bounds(r);
             let cr = (*corner_radius).max(0.0) * z;
-            p = apply_dash(
-                p.line_cap(cap_for(*border_style))
-                    .line_join(LineJoin::Miter),
-                *border_style,
-                disp_w,
-            )
-            .begin_path();
+            p = apply_dash(p.line_cap(cap_for(*border_style)).line_join(LineJoin::Miter), *border_style, disp_w)
+                .begin_path();
             p = if cr > 0.0 {
                 p.round_rect(b, px(cr))
             } else {
@@ -491,21 +473,16 @@ pub fn paint_live_annotation(
             let (cx, cy) = view.to_screen(r.center());
             let rx = (r.width() * 0.5 * z).max(0.1);
             let ry = (r.height() * 0.5 * z).max(0.1);
-            p = apply_dash(
-                p.line_cap(cap_for(*border_style))
-                    .line_join(LineJoin::Miter),
-                *border_style,
-                disp_w,
-            )
-            .begin_path()
-            .ellipse(
-                point(px(cx), px(cy)),
-                size(px(rx), px(ry)),
-                Radians(0.0),
-                Radians(0.0),
-                Radians(std::f32::consts::TAU),
-                false,
-            );
+            p = apply_dash(p.line_cap(cap_for(*border_style)).line_join(LineJoin::Miter), *border_style, disp_w)
+                .begin_path()
+                .ellipse(
+                    point(px(cx), px(cy)),
+                    size(px(rx), px(ry)),
+                    Radians(0.0),
+                    Radians(0.0),
+                    Radians(std::f32::consts::TAU),
+                    false,
+                );
             if a.fill_color.a > 0 {
                 p = p.fill_color(fill).fill().fill_color(stroke);
             }
@@ -516,14 +493,9 @@ pub fn paint_live_annotation(
         Kind::Line { border_style, .. } => {
             let (sx, sy) = view.to_screen(a.start);
             let (ex, ey) = view.to_screen(a.end);
-            p = apply_dash(
-                p.line_cap(cap_for(*border_style))
-                    .line_join(LineJoin::Round),
-                *border_style,
-                disp_w,
-            )
-            .begin_path()
-            .move_to(sx, sy);
+            p = apply_dash(p.line_cap(cap_for(*border_style)).line_join(LineJoin::Round), *border_style, disp_w)
+                .begin_path()
+                .move_to(sx, sy);
             p = if a.has_curve() {
                 let (cx, cy) = view.to_screen(a.quadratic_control());
                 p.quadratic_curve_to(point(px(cx), px(cy)), point(px(ex), px(ey)))
@@ -569,8 +541,7 @@ pub fn paint_live_annotation(
                     ArrowStyle::Classic | ArrowStyle::Double => {
                         p = draw_shaft(p);
                         if *style == ArrowStyle::Double
-                            && let Some(cp) =
-                                cap_points(a.start, ImagePoint::ZERO - tangent_at_start(a), head)
+                            && let Some(cp) = cap_points(a.start, ImagePoint::ZERO - tangent_at_start(a), head)
                         {
                             p = paint_cap_figure(p, a.start, &cp, view);
                         }
@@ -783,7 +754,10 @@ fn paint_scrollbars(mut p: Painter, scrollbars: &[OverlayScrollbar]) -> Painter 
         }
         p = p.save();
         if sb.expanded {
-            let track = bounds(point(px(sb.x), px(sb.y)), size(px(sb.width), px(sb.height)));
+            let track = bounds(
+                point(px(sb.x), px(sb.y)),
+                size(px(sb.width), px(sb.height)),
+            );
             p = p
                 .fill_color(Rgba8::argb(0x38000000).to_hsla())
                 .fill_rect(sb.x, sb.y, sb.width, sb.height)
@@ -852,18 +826,12 @@ fn paint_scrollbars(mut p: Painter, scrollbars: &[OverlayScrollbar]) -> Painter 
             // Collapsed thin pill.
             let thumb = if sb.vertical {
                 bounds(
-                    point(
-                        px(sb.x + (sb.width - 4.0).max(0.0) * 0.5),
-                        px(sb.y + sb.thumb_pos),
-                    ),
+                    point(px(sb.x + (sb.width - 4.0).max(0.0) * 0.5), px(sb.y + sb.thumb_pos)),
                     size(px(sb.width.clamp(2.0, 4.0)), px(sb.thumb_len)),
                 )
             } else {
                 bounds(
-                    point(
-                        px(sb.x + sb.thumb_pos),
-                        px(sb.y + (sb.height - 4.0).max(0.0) * 0.5),
-                    ),
+                    point(px(sb.x + sb.thumb_pos), px(sb.y + (sb.height - 4.0).max(0.0) * 0.5)),
                     size(px(sb.thumb_len), px(sb.height.clamp(2.0, 4.0))),
                 )
             };
@@ -1070,10 +1038,7 @@ mod tests {
             .ops
             .iter()
             .any(|op| matches!(op, CanvasOp::Path(PathOp::QuadTo(_))));
-        let has_stroke = drawing
-            .ops
-            .iter()
-            .any(|op| matches!(op, CanvasOp::Stroke(_)));
+        let has_stroke = drawing.ops.iter().any(|op| matches!(op, CanvasOp::Stroke(_)));
         let has_draw_image = drawing
             .ops
             .iter()
@@ -1208,11 +1173,7 @@ mod tests {
         e.set_tool(EditorTool::Select);
         e.select(Some(freehand_id));
         e.press(P::new(188.0, 47.0), Modifiers::default());
-        assert_eq!(
-            e.interacting_id(),
-            Some(freehand_id),
-            "expected to grab middle freehand stroke"
-        );
+        assert_eq!(e.interacting_id(), Some(freehand_id), "expected to grab middle freehand stroke");
         e.drag(P::new(192.0, 49.0), Modifiers::default());
 
         for dpi in [1.0f32, 1.5, 2.0] {
@@ -1230,10 +1191,7 @@ mod tests {
 
             // Composite premultiplied layers onto a transparent pixmap.
             let mut layered = vec![0u8; (pw * ph * 4) as usize];
-            for layer in [frame.below, frame.active, frame.above]
-                .into_iter()
-                .flatten()
-            {
+            for layer in [frame.below, frame.active, frame.above].into_iter().flatten() {
                 for dy in 0..layer.rect.height {
                     for dx in 0..layer.rect.width {
                         let tx = layer.rect.x + dx;
@@ -1314,12 +1272,7 @@ mod tests {
         e.set_tool(EditorTool::Highlight);
         e.press(P::new(30.0, 30.0), Modifiers::default());
         e.drag(P::new(120.0, 90.0), Modifiers::default());
-        let hl = e
-            .document
-            .annotations
-            .last()
-            .expect("active highlight")
-            .clone();
+        let hl = e.document.annotations.last().expect("active highlight").clone();
         assert!(!should_live_vector_preview(&hl, true, true));
         assert!(should_live_vector_preview(&hl, true, false));
         assert!(should_live_vector_preview(&hl, false, false));

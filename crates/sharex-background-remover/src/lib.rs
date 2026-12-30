@@ -44,25 +44,14 @@ impl Model {
         for entry in std::fs::read_dir(folder)? {
             let entry = entry?;
             let path = entry.path();
-            let is_onnx = path
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("onnx"));
+            let is_onnx = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("onnx"));
             let metadata = entry.metadata()?;
             if is_onnx && metadata.is_file() {
                 let file_name = entry.file_name().to_string_lossy().into_owned();
-                models.push(Model {
-                    path,
-                    file_name,
-                    file_size: metadata.len(),
-                });
+                models.push(Model { path, file_name, file_size: metadata.len() });
             }
         }
-        models.sort_by(|a, b| {
-            a.file_name
-                .to_lowercase()
-                .cmp(&b.file_name.to_lowercase())
-                .then_with(|| a.file_name.cmp(&b.file_name))
-        });
+        models.sort_by(|a, b| a.file_name.to_lowercase().cmp(&b.file_name.to_lowercase()).then_with(|| a.file_name.cmp(&b.file_name)));
         Ok(models)
     }
 }
@@ -149,12 +138,7 @@ impl Service {
 
     /// `RemoveBackground`. Blocks while the session loads and the model runs, so call it off the UI thread; one runs at
     /// a time.
-    pub fn remove_background(
-        &self,
-        source: &RgbaImage,
-        model: &Model,
-        device: Device,
-    ) -> anyhow::Result<Removal> {
+    pub fn remove_background(&self, source: &RgbaImage, model: &Model, device: Device) -> anyhow::Result<Removal> {
         if source.width() == 0 || source.height() == 0 {
             bail!("Selected image is empty.");
         }
@@ -165,22 +149,13 @@ impl Service {
         let setup = Instant::now();
         let metadata = std::fs::metadata(&model.path)?;
         let path = std::fs::canonicalize(&model.path).unwrap_or_else(|_| model.path.clone());
-        let key = SessionKey {
-            path,
-            size: metadata.len(),
-            modified: metadata.modified().ok(),
-            device,
-        };
+        let key = SessionKey { path, size: metadata.len(), modified: metadata.modified().ok(), device };
         let session_cached = cache.as_ref().is_some_and(|c| c.key == key);
         if !session_cached {
             // Forget the old session first, so a failed creation cannot leave it cached.
             *cache = None;
             let (session, device_name) = create_session(&model.path, device)?;
-            *cache = Some(Cached {
-                key,
-                session,
-                device: device_name,
-            });
+            *cache = Some(Cached { key, session, device: device_name });
         }
         let cached = cache.as_mut().expect("created above");
         let session_setup_ms = setup.elapsed().as_millis();
@@ -203,9 +178,7 @@ impl Service {
 /// `CreateSession`: Auto tries the GPU and falls back to the CPU.
 fn create_session(path: &Path, device: Device) -> anyhow::Result<(Session, String)> {
     let environment = sharex_onnx::environment()?;
-    let cpu = || -> anyhow::Result<Session> {
-        Ok(Session::builder(environment)?.commit_from_file(path)?)
-    };
+    let cpu = || -> anyhow::Result<Session> { Ok(Session::builder(environment)?.commit_from_file(path)?) };
     match device {
         Device::CPU => Ok((cpu()?, "CPU".to_owned())),
         Device::GPU => sys::gpu_session(environment, path),
@@ -221,45 +194,27 @@ fn create_session(path: &Path, device: Device) -> anyhow::Result<(Session, Strin
 
 /// `RunModel`.
 fn run_model(session: &mut Session, source: &RgbaImage) -> anyhow::Result<Removal> {
-    let input = session
-        .inputs()
-        .first()
-        .ok_or_else(|| anyhow!("The ONNX model does not expose an input tensor."))?;
-    let dimensions: Vec<i64> = input
-        .dtype()
-        .tensor_shape()
-        .map(|s| s.iter().copied().collect())
-        .unwrap_or_default();
+    let input = session.inputs().first().ok_or_else(|| anyhow!("The ONNX model does not expose an input tensor."))?;
+    let dimensions: Vec<i64> = input.dtype().tensor_shape().map(|s| s.iter().copied().collect()).unwrap_or_default();
     let (width, height, channels_last) = pixels::input_shape(&dimensions);
     // A model in the models folder may declare any input size; one no real model has would be allocated as it is,
     // several times over, and abort the app instead of failing the removal.
     if width.saturating_mul(height) > MAX_INPUT_PIXELS {
-        bail!(
-            "The ONNX model asks for an input of {width} x {height} pixels, more than this app can prepare."
-        );
+        bail!("The ONNX model asks for an input of {width} x {height} pixels, more than this app can prepare.");
     }
 
     let phase = Instant::now();
     let premul = Premul::from_rgba(source);
     let input = pixels::resize(&premul, width, height);
     let tensor = pixels::input_tensor(&input, channels_last);
-    let shape = if channels_last {
-        [1, height, width, 3]
-    } else {
-        [1, 3, height, width]
-    };
+    let shape = if channels_last { [1, height, width, 3] } else { [1, 3, height, width] };
     let tensor = Tensor::from_array((shape, tensor))?;
     let preprocessing_ms = phase.elapsed().as_millis();
 
     let phase = Instant::now();
     let outputs = session.run(ort::inputs![tensor])?;
-    let output = outputs
-        .values()
-        .next()
-        .ok_or_else(|| anyhow!("The ONNX model did not return a usable output tensor."))?;
-    let (shape, values) = output
-        .try_extract_tensor::<f32>()
-        .map_err(|_| anyhow!("The ONNX model did not return a usable output tensor."))?;
+    let output = outputs.values().next().ok_or_else(|| anyhow!("The ONNX model did not return a usable output tensor."))?;
+    let (shape, values) = output.try_extract_tensor::<f32>().map_err(|_| anyhow!("The ONNX model did not return a usable output tensor."))?;
     let inference_ms = phase.elapsed().as_millis();
 
     let phase = Instant::now();
@@ -272,24 +227,12 @@ fn run_model(session: &mut Session, source: &RgbaImage) -> anyhow::Result<Remova
     if values.len() < count {
         bail!("The ONNX model returned an incomplete mask.");
     }
-    let mask = Premul::from_alpha(
-        mask_width,
-        mask_height,
-        &pixels::mask_alpha(&values[..count]),
-    );
+    let mask = Premul::from_alpha(mask_width, mask_height, &pixels::mask_alpha(&values[..count]));
     let mask = pixels::resize(&mask, premul.width, premul.height);
     let image = pixels::apply_mask(&premul, &mask);
     let postprocessing_ms = phase.elapsed().as_millis();
 
-    Ok(Removal {
-        image,
-        session_cached: false,
-        execution_device: String::new(),
-        session_setup_ms: 0,
-        preprocessing_ms,
-        inference_ms,
-        postprocessing_ms,
-    })
+    Ok(Removal { image, session_cached: false, execution_device: String::new(), session_setup_ms: 0, preprocessing_ms, inference_ms, postprocessing_ms })
 }
 
 #[cfg(test)]
@@ -324,26 +267,10 @@ mod tests {
     #[test]
     fn a_missing_model_or_empty_image_says_so() {
         let service = Service::new();
-        let model = Model {
-            path: std::env::temp_dir().join("sharex-no-such-model.onnx"),
-            file_name: "x.onnx".into(),
-            file_size: 0,
-        };
+        let model = Model { path: std::env::temp_dir().join("sharex-no-such-model.onnx"), file_name: "x.onnx".into(), file_size: 0 };
         let image = RgbaImage::new(4, 4);
-        assert_eq!(
-            service
-                .remove_background(&image, &model, Device::CPU)
-                .unwrap_err()
-                .to_string(),
-            "The background removal model file is missing."
-        );
-        assert_eq!(
-            service
-                .remove_background(&RgbaImage::new(0, 0), &model, Device::CPU)
-                .unwrap_err()
-                .to_string(),
-            "Selected image is empty."
-        );
+        assert_eq!(service.remove_background(&image, &model, Device::CPU).unwrap_err().to_string(), "The background removal model file is missing.");
+        assert_eq!(service.remove_background(&RgbaImage::new(0, 0), &model, Device::CPU).unwrap_err().to_string(), "Selected image is empty.");
         // Nothing loaded: nothing to drop.
         service.unload();
     }

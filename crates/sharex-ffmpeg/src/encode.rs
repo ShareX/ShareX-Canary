@@ -1,6 +1,6 @@
-use crate::error::{AGAIN, END, check};
-use crate::input::{Dictionary, file_url};
-use crate::{Error, Frame, Input, Packet, Rational, Result, sys};
+use crate::error::{check, AGAIN, END};
+use crate::input::{file_url, Dictionary};
+use crate::{sys, Error, Frame, Input, Packet, Rational, Result};
 use std::ffi::CString;
 use std::path::Path;
 use std::ptr::{self, NonNull};
@@ -34,12 +34,7 @@ pub struct AudioSettings {
 
 impl Default for AudioSettings {
     fn default() -> Self {
-        Self {
-            sample_rate: 48_000,
-            bit_rate: 0,
-            channels: 2,
-            bits: 0,
-        }
+        Self { sample_rate: 48_000, bit_rate: 0, channels: 2, bits: 0 }
     }
 }
 
@@ -52,17 +47,14 @@ unsafe impl Send for Encoder {}
 impl Encoder {
     fn new(name: &str) -> Result<(Self, *const sys::AVCodec)> {
         crate::init()?;
-        let c_name =
-            CString::new(name).map_err(|_| Error::new("an encoder's name has a NUL character"))?;
+        let c_name = CString::new(name).map_err(|_| Error::new("an encoder's name has a NUL character"))?;
         // SAFETY: a NUL-terminated name; null when there is no such encoder.
         unsafe {
             let codec = sys::avcodec_find_encoder_by_name(c_name.as_ptr());
             if codec.is_null() {
                 return Err(Error::new(format!("FFmpeg has no {name} encoder")));
             }
-            NonNull::new(sys::avcodec_alloc_context3(codec))
-                .map(|c| (Self(c), codec))
-                .ok_or_else(|| Error::new("out of memory"))
+            NonNull::new(sys::avcodec_alloc_context3(codec)).map(|c| (Self(c), codec)).ok_or_else(|| Error::new("out of memory"))
         }
     }
 
@@ -89,30 +81,20 @@ impl Encoder {
             (*c).bit_rate = s.bit_rate as i64;
             (*c).gop_size = s.key_interval.max(1) as i32;
             let d = sys::av_pix_fmt_desc_get(s.format);
-            if !d.is_null()
-                && (*d).flags & u64::from(sys::AV_PIX_FMT_FLAG_RGB | sys::AV_PIX_FMT_FLAG_PAL) == 0
-            {
+            if !d.is_null() && (*d).flags & u64::from(sys::AV_PIX_FMT_FLAG_RGB | sys::AV_PIX_FMT_FLAG_PAL) == 0 {
                 (*c).colorspace = sys::AVCOL_SPC_BT709;
                 (*c).color_primaries = sys::AVCOL_PRI_BT709;
                 (*c).color_trc = sys::AVCOL_TRC_BT709;
                 (*c).color_range = sys::AVCOL_RANGE_MPEG;
             }
             output.prepare(c);
-            check(
-                &format!("opening {name}"),
-                sys::avcodec_open2(c, codec, &mut options.0),
-            )?;
+            check(&format!("opening {name}"), sys::avcodec_open2(c, codec, &mut options.0))?;
         }
         Ok(encoder)
     }
 
     /// Opens the sound encoder `name` (`aac`).
-    pub fn audio(
-        name: &str,
-        output: &Output,
-        format: sys::AVSampleFormat,
-        s: AudioSettings,
-    ) -> Result<Self> {
+    pub fn audio(name: &str, output: &Output, format: sys::AVSampleFormat, s: AudioSettings) -> Result<Self> {
         let (encoder, codec) = Self::new(name)?;
         let c = encoder.0.as_ptr();
         // SAFETY: as in `video`.
@@ -124,10 +106,7 @@ impl Encoder {
             (*c).bits_per_raw_sample = s.bits.into();
             sys::av_channel_layout_default(&mut (*c).ch_layout, s.channels.into());
             output.prepare(c);
-            check(
-                &format!("opening {name}"),
-                sys::avcodec_open2(c, codec, ptr::null_mut()),
-            )?;
+            check(&format!("opening {name}"), sys::avcodec_open2(c, codec, ptr::null_mut()))?;
         }
         Ok(encoder)
     }
@@ -145,12 +124,7 @@ impl Encoder {
     }
 
     /// Encodes a frame (`None` ends the stream) and writes the packets that come out to `stream` of `output`.
-    pub fn encode(
-        &mut self,
-        frame: Option<&Frame>,
-        output: &mut Output,
-        stream: usize,
-    ) -> Result<()> {
+    pub fn encode(&mut self, frame: Option<&Frame>, output: &mut Output, stream: usize) -> Result<()> {
         let c = self.0.as_ptr();
         let frame = frame.map_or(ptr::null_mut(), Frame::as_ptr);
         let mut packet = Packet::new()?;
@@ -189,35 +163,14 @@ impl Output {
     pub fn create(path: &Path, format: &str) -> Result<Self> {
         crate::init()?;
         let url = file_url(path)?;
-        let format =
-            CString::new(format).map_err(|_| Error::new("a format's name has a NUL character"))?;
+        let format = CString::new(format).map_err(|_| Error::new("a format's name has a NUL character"))?;
         let mut made = ptr::null_mut();
         // SAFETY: NUL-terminated names; on failure `made` stays null.
         unsafe {
-            check(
-                "creating the file",
-                sys::avformat_alloc_output_context2(
-                    &mut made,
-                    ptr::null(),
-                    format.as_ptr(),
-                    url.as_ptr(),
-                ),
-            )?;
+            check("creating the file", sys::avformat_alloc_output_context2(&mut made, ptr::null(), format.as_ptr(), url.as_ptr()))?;
             let context = NonNull::new(made).ok_or_else(|| Error::new("out of memory"))?;
-            let output = Self {
-                context,
-                begun: false,
-            };
-            check(
-                "creating the file",
-                sys::avio_open2(
-                    &mut (*context.as_ptr()).pb,
-                    url.as_ptr(),
-                    sys::AVIO_FLAG_WRITE as i32,
-                    ptr::null(),
-                    ptr::null_mut(),
-                ),
-            )?;
+            let output = Self { context, begun: false };
+            check("creating the file", sys::avio_open2(&mut (*context.as_ptr()).pb, url.as_ptr(), sys::AVIO_FLAG_WRITE as i32, ptr::null(), ptr::null_mut()))?;
             Ok(output)
         }
     }
@@ -241,10 +194,7 @@ impl Output {
             if stream.is_null() {
                 return Err(Error::new("out of memory"));
             }
-            check(
-                "adding a stream",
-                sys::avcodec_parameters_from_context((*stream).codecpar, c),
-            )?;
+            check("adding a stream", sys::avcodec_parameters_from_context((*stream).codecpar, c))?;
             (*stream).time_base = (*c).time_base;
             (*stream).avg_frame_rate = (*c).framerate;
             // The tag QuickTime and Apple's players know HEVC by.
@@ -260,10 +210,7 @@ impl Output {
         // SAFETY: a context that has not begun, and an open file, whose entries FFmpeg copies.
         unsafe {
             for tags in input.tags() {
-                check(
-                    "copying the tags",
-                    sys::av_dict_copy(&mut (*self.context.as_ptr()).metadata, tags, 0),
-                )?;
+                check("copying the tags", sys::av_dict_copy(&mut (*self.context.as_ptr()).metadata, tags, 0))?;
             }
         }
         Ok(())
@@ -276,9 +223,7 @@ impl Output {
             dictionary.set(key, value)?;
         }
         // SAFETY: a context with its file open.
-        check("writing the file", unsafe {
-            sys::avformat_write_header(self.context.as_ptr(), &mut dictionary.0)
-        })?;
+        check("writing the file", unsafe { sys::avformat_write_header(self.context.as_ptr(), &mut dictionary.0) })?;
         self.begun = true;
         Ok(())
     }
@@ -289,11 +234,7 @@ impl Output {
             let s = *self.context.as_ref().streams.add(stream);
             sys::av_packet_rescale_ts(packet.as_ptr(), time_base.into(), (*s).time_base);
             (*packet.as_ptr()).stream_index = stream as i32;
-            check(
-                "writing the file",
-                sys::av_interleaved_write_frame(self.context.as_ptr(), packet.as_ptr()),
-            )
-            .map(|_| ())
+            check("writing the file", sys::av_interleaved_write_frame(self.context.as_ptr(), packet.as_ptr())).map(|_| ())
         }
     }
 
@@ -301,15 +242,10 @@ impl Output {
     pub fn finish(self) -> Result<()> {
         if self.begun {
             // SAFETY: a context whose header was written.
-            check("finishing the file", unsafe {
-                sys::av_write_trailer(self.context.as_ptr())
-            })?;
+            check("finishing the file", unsafe { sys::av_write_trailer(self.context.as_ptr()) })?;
         }
         // SAFETY: closes the file; a full disk can show only here.
-        check("closing the file", unsafe {
-            sys::avio_closep(&mut (*self.context.as_ptr()).pb)
-        })
-        .map(|_| ())
+        check("closing the file", unsafe { sys::avio_closep(&mut (*self.context.as_ptr()).pb) }).map(|_| ())
     }
 }
 

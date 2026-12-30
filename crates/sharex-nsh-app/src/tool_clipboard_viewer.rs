@@ -58,23 +58,12 @@ impl ClipboardSnap {
             .get()
             .file_list()
             .ok()
-            .map(|list| {
-                list.into_iter()
-                    .map(|p| p.display().to_string())
-                    .collect::<Vec<_>>()
-            })
+            .map(|list| list.into_iter().map(|p| p.display().to_string()).collect::<Vec<_>>())
             .unwrap_or_default();
         let image = cb.get_image().ok().and_then(|img| {
-            RgbaImage::from_raw(img.width as u32, img.height as u32, img.bytes.into_owned())
-                .map(Arc::new)
+            RgbaImage::from_raw(img.width as u32, img.height as u32, img.bytes.into_owned()).map(Arc::new)
         });
-        Self {
-            text,
-            html,
-            image,
-            files,
-            error: None,
-        }
+        Self { text, html, image, files, error: None }
     }
 
     fn formats(&self) -> Vec<&'static str> {
@@ -134,8 +123,7 @@ pub(crate) fn clipboard_viewer_window(store: AppStore) -> impl IntoElement {
             let count_text = if formats.len() == 1 {
                 tr(tl::ClipboardViewerViewModel_One_format).to_owned()
             } else {
-                tr(tl::ClipboardViewerViewModel_Format_count)
-                    .replace("{0}", &formats.len().to_string())
+                tr(tl::ClipboardViewerViewModel_Format_count).replace("{0}", &formats.len().to_string())
             };
             let sel = selected_format.get();
 
@@ -187,34 +175,32 @@ pub(crate) fn clipboard_viewer_window(store: AppStore) -> impl IntoElement {
                 .gap_2()
                 .child(panel_heading(t, tr(tl::ClipboardViewerWindow_Formats)));
             if formats.is_empty() {
-                format_list =
-                    format_list.child(caption(t, tr(tl::ClipboardViewerWindow_No_formats)));
+                format_list = format_list.child(caption(t, tr(tl::ClipboardViewerWindow_No_formats)));
             } else {
                 for fmt in formats.iter().copied() {
                     let is_sel = sel.as_deref() == Some(fmt);
-                    format_list =
-                        format_list.child(
-                            button()
-                                .on_press(move || selected_format.set(Some(fmt.to_owned())))
-                                .w_full()
-                                .flex_row()
-                                .items_center()
-                                .gap_2()
-                                .px_3()
-                                .py_2()
-                                .rounded(px(4.0))
-                                .bg(move || if is_sel { t.accent() } else { t.control_bg() })
-                                .child(
-                                    view()
-                                        .text_color(
-                                            move || if is_sel { t.accent_fg() } else { t.text() },
-                                        )
-                                        .child(icon(format_icon(fmt), 14.0)),
-                                )
-                                .child(text(fmt).text_size(px(13.0)).text_color(move || {
-                                    if is_sel { t.accent_fg() } else { t.text() }
-                                })),
-                        );
+                    format_list = format_list.child(
+                        button()
+                            .on_press(move || selected_format.set(Some(fmt.to_owned())))
+                            .w_full()
+                            .flex_row()
+                            .items_center()
+                            .gap_2()
+                            .px_3()
+                            .py_2()
+                            .rounded(px(4.0))
+                            .bg(move || if is_sel { t.accent() } else { t.control_bg() })
+                            .child(
+                                view()
+                                    .text_color(move || if is_sel { t.accent_fg() } else { t.text() })
+                                    .child(icon(format_icon(fmt), 14.0)),
+                            )
+                            .child(
+                                text(fmt)
+                                    .text_size(px(13.0))
+                                    .text_color(move || if is_sel { t.accent_fg() } else { t.text() }),
+                            ),
+                    );
                 }
             }
 
@@ -230,13 +216,11 @@ pub(crate) fn clipboard_viewer_window(store: AppStore) -> impl IntoElement {
                 }
                 Some(FORMAT_TEXT) => {
                     let len = s.text.as_deref().map(|v| v.chars().count()).unwrap_or(0);
-                    tr(tl::ClipboardViewerViewModel_Text_details)
-                        .replace("{0:N0}", &len.to_string())
+                    tr(tl::ClipboardViewerViewModel_Text_details).replace("{0:N0}", &len.to_string())
                 }
                 Some(FORMAT_HTML) => {
                     let len = s.html.as_deref().map(|v| v.chars().count()).unwrap_or(0);
-                    tr(tl::ClipboardViewerViewModel_Text_details)
-                        .replace("{0:N0}", &len.to_string())
+                    tr(tl::ClipboardViewerViewModel_Text_details).replace("{0:N0}", &len.to_string())
                 }
                 Some(FORMAT_FILES) => {
                     let joined = s.files.join("\n");
@@ -246,17 +230,20 @@ pub(crate) fn clipboard_viewer_window(store: AppStore) -> impl IntoElement {
                 _ => String::new(),
             };
 
-            let mut content_card = card(t).flex_1().gap_2().child(
-                view()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .child(panel_heading(
-                        t,
-                        tr(tl::ClipboardViewerViewModel_Clipboard_content),
-                    ))
-                    .child(caption(t, detail_header)),
-            );
+            let mut content_card = card(t)
+                .flex_1()
+                .gap_2()
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .child(panel_heading(
+                            t,
+                            tr(tl::ClipboardViewerViewModel_Clipboard_content),
+                        ))
+                        .child(caption(t, detail_header)),
+                );
 
             if let Some(ref err) = s.error {
                 content_card = content_card.child(body_text(
@@ -264,13 +251,17 @@ pub(crate) fn clipboard_viewer_window(store: AppStore) -> impl IntoElement {
                     tr(tl::ClipboardViewerViewModel_Unable_read_clipboard).replace("{0}", err),
                 ));
             } else if formats.is_empty() {
-                content_card = content_card
-                    .child(caption(t, tr(tl::ClipboardViewerViewModel_Clipboard_empty)));
+                content_card = content_card.child(caption(
+                    t,
+                    tr(tl::ClipboardViewerViewModel_Clipboard_empty),
+                ));
             } else {
                 match sel.as_deref() {
                     None => {
-                        content_card = content_card
-                            .child(caption(t, tr(tl::ClipboardViewerViewModel_Select_format)));
+                        content_card = content_card.child(caption(
+                            t,
+                            tr(tl::ClipboardViewerViewModel_Select_format),
+                        ));
                     }
                     Some(FORMAT_IMAGE) => {
                         if let Some(ref img) = s.image {
@@ -340,14 +331,7 @@ pub(crate) fn clipboard_viewer_window(store: AppStore) -> impl IntoElement {
                 .p_4()
                 .gap_3()
                 .child(toolbar)
-                .child(
-                    view()
-                        .flex_1()
-                        .flex_row()
-                        .gap_4()
-                        .child(format_list)
-                        .child(content_card),
-                )
+                .child(view().flex_1().flex_row().gap_4().child(format_list).child(content_card))
                 .into_element()
         },
     )

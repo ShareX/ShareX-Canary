@@ -43,9 +43,7 @@ pub(crate) fn clipboard_formats_page(t: ShareXTheme) -> View {
     };
 
     let open_editor = move |which: Option<usize>| {
-        let current = which
-            .and_then(|i| items.get_untracked().get(i).cloned())
-            .unwrap_or_default();
+        let current = which.and_then(|i| items.get_untracked().get(i).cloned()).unwrap_or_default();
         desc_draft.set(current.description);
         fmt_draft.set(current.format);
         error.set(None);
@@ -68,29 +66,19 @@ pub(crate) fn clipboard_formats_page(t: ShareXTheme) -> View {
                     .rounded(px(4.0))
                     .bg(move || if is_sel() { t.accent() } else { t.control_bg() })
                     .border_1()
-                    .border_color(move || {
-                        if is_sel() {
-                            t.accent_border()
-                        } else {
-                            t.separator()
-                        }
-                    })
+                    .border_color(move || if is_sel() { t.accent_border() } else { t.separator() })
                     .child(
                         view()
                             .gap_1()
-                            .child(text(fmt.description).text_size(px(13.0)).text_color(
-                                move || if is_sel() { t.accent_fg() } else { t.text() },
-                            ))
+                            .child(
+                                text(fmt.description)
+                                    .text_size(px(13.0))
+                                    .text_color(move || if is_sel() { t.accent_fg() } else { t.text() }),
+                            )
                             .child(
                                 text(fmt.format.replace("\r\n", "\n").replace('\r', "\n"))
                                     .text_size(px(12.0))
-                                    .text_color(move || {
-                                        if is_sel() {
-                                            t.accent_fg()
-                                        } else {
-                                            t.text_secondary()
-                                        }
-                                    }),
+                                    .text_color(move || if is_sel() { t.accent_fg() } else { t.text_secondary() }),
                             ),
                     )
             },
@@ -99,94 +87,48 @@ pub(crate) fn clipboard_formats_page(t: ShareXTheme) -> View {
             view()
                 .flex_row()
                 .gap_2()
-                .child(action_button(
-                    t,
-                    tr(m::ApplicationSettingsWindow_Add),
-                    ActionVariant::Primary,
-                    move || {
-                        open_editor(None);
-                    },
-                ))
+                .child(action_button(t, tr(m::ApplicationSettingsWindow_Add), ActionVariant::Primary, move || {
+                    open_editor(None);
+                }))
                 .child(
                     view()
-                        .opacity(move || {
-                            if selected.get().is_some_and(|i| i < items.with(Vec::len)) {
-                                1.0_f32
-                            } else {
-                                0.45_f32
+                        .opacity(move || if selected.get().is_some_and(|i| i < items.with(Vec::len)) { 1.0_f32 } else { 0.45_f32 })
+                        .child(action_button(t, tr(m::ApplicationSettingsWindow_Edit), ActionVariant::Secondary, move || {
+                            if let Some(sel) = selected.get_untracked().filter(|&i| i < items.with_untracked(Vec::len)) {
+                                open_editor(Some(sel));
                             }
-                        })
-                        .child(action_button(
-                            t,
-                            tr(m::ApplicationSettingsWindow_Edit),
-                            ActionVariant::Secondary,
-                            move || {
-                                if let Some(sel) = selected
-                                    .get_untracked()
-                                    .filter(|&i| i < items.with_untracked(Vec::len))
-                                {
-                                    open_editor(Some(sel));
-                                }
-                            },
-                        )),
+                        })),
                 )
                 .child(
                     view()
-                        .opacity(move || {
-                            if selected.get().is_some_and(|i| i < items.with(Vec::len)) {
-                                1.0_f32
-                            } else {
-                                0.45_f32
-                            }
-                        })
-                        .child(action_button(
-                            t,
-                            tr(m::ApplicationSettingsWindow_Remove),
-                            ActionVariant::Secondary,
-                            move || {
-                                let Some(sel) = selected
-                                    .get_untracked()
-                                    .filter(|&i| i < items.with_untracked(Vec::len))
-                                else {
-                                    return;
-                                };
-                                let mut next = items.get_untracked();
-                                next.remove(sel);
-                                let new_sel = (!next.is_empty()).then(|| sel.min(next.len() - 1));
-                                selected.set(new_sel);
-                                persist(next);
-                            },
-                        )),
+                        .opacity(move || if selected.get().is_some_and(|i| i < items.with(Vec::len)) { 1.0_f32 } else { 0.45_f32 })
+                        .child(action_button(t, tr(m::ApplicationSettingsWindow_Remove), ActionVariant::Secondary, move || {
+                            let Some(sel) = selected.get_untracked().filter(|&i| i < items.with_untracked(Vec::len)) else {
+                                return;
+                            };
+                            let mut next = items.get_untracked();
+                            next.remove(sel);
+                            let new_sel = (!next.is_empty()).then(|| sel.min(next.len() - 1));
+                            selected.set(new_sel);
+                            persist(next);
+                        })),
                 ),
         );
 
     let editor_view = move || {
         let is_edit = editing.get().flatten().is_some();
-        let title = tr(if is_edit {
-            m::ApplicationSettingsWindow_EditClipboardFormat
-        } else {
-            m::ApplicationSettingsWindow_AddClipboardFormat
-        });
+        let title = tr(if is_edit { m::ApplicationSettingsWindow_EditClipboardFormat } else { m::ApplicationSettingsWindow_AddClipboardFormat });
         card(t)
             .child(section_heading(t, title))
-            .child(hint_text(t, || {
-                tr(m::ApplicationSettingsWindow_CustomizeTheTextCopiedFromCompletedUploads)
-                    .to_owned()
-            }))
-            .child(
-                text(tr(m::ApplicationSettingsWindow_Description))
-                    .text_size(px(12.0))
-                    .text_color(move || t.text_secondary()),
-            )
+            .child(hint_text(t, || tr(m::ApplicationSettingsWindow_CustomizeTheTextCopiedFromCompletedUploads).to_owned()))
+            .child(text(tr(m::ApplicationSettingsWindow_Description)).text_size(px(12.0)).text_color(move || t.text_secondary()))
             .child(
                 input()
                     .placeholder(tr(m::ApplicationSettingsWindow_Description))
                     .value(move || desc_draft.get())
                     .on_change(move |v: &str| {
                         desc_draft.set(v.to_owned());
-                        if error.get_untracked()
-                            == Some(m::ApplicationSettingsWindow_DescriptionCantBeEmpty)
-                        {
+                        if error.get_untracked() == Some(m::ApplicationSettingsWindow_DescriptionCantBeEmpty) {
                             error.set(None);
                         }
                     })
@@ -204,11 +146,7 @@ pub(crate) fn clipboard_formats_page(t: ShareXTheme) -> View {
                     .flex_row()
                     .items_center()
                     .justify_between()
-                    .child(
-                        text(tr(m::ApplicationSettingsWindow_Format))
-                            .text_size(px(12.0))
-                            .text_color(move || t.text_secondary()),
-                    )
+                    .child(text(tr(m::ApplicationSettingsWindow_Format)).text_size(px(12.0)).text_color(move || t.text_secondary()))
                     .child(code_button(t, menu_open)),
             )
             .child(
@@ -218,9 +156,7 @@ pub(crate) fn clipboard_formats_page(t: ShareXTheme) -> View {
                     .value(move || fmt_draft.get())
                     .on_change(move |v: &str| {
                         fmt_draft.set(v.to_owned());
-                        if error.get_untracked()
-                            == Some(m::ApplicationSettingsWindow_FormatCantBeEmpty)
-                        {
+                        if error.get_untracked() == Some(m::ApplicationSettingsWindow_FormatCantBeEmpty) {
                             error.set(None);
                         }
                     })
@@ -234,66 +170,46 @@ pub(crate) fn clipboard_formats_page(t: ShareXTheme) -> View {
                     .border_color(move || t.control_border())
                     .text_color(move || t.text()),
             )
-            .child(when(
-                move || menu_open.get(),
-                move || {
-                    code_panel(t, Codes::UploadInfo, move |token| {
-                        fmt_draft.update(|s| s.push_str(token));
-                    })
-                },
-            ))
-            .child(hint_text(t, supported_variables_text))
-            .child(hint_text(t, || {
-                tr(m::ApplicationSettingsWindow_RightClickToInsertAVariable).to_owned()
+            .child(when(move || menu_open.get(), move || {
+                code_panel(t, Codes::UploadInfo, move |token| {
+                    fmt_draft.update(|s| s.push_str(token));
+                })
             }))
-            .child(when(
-                move || error.get().is_some(),
-                move || {
-                    hint_text(t, move || {
-                        error.get().map(tr).unwrap_or_default().to_owned()
-                    })
-                },
-            ))
+            .child(hint_text(t, supported_variables_text))
+            .child(hint_text(t, || tr(m::ApplicationSettingsWindow_RightClickToInsertAVariable).to_owned()))
+            .child(when(move || error.get().is_some(), move || {
+                hint_text(t, move || error.get().map(tr).unwrap_or_default().to_owned())
+            }))
             .child(
                 view()
                     .flex_row()
                     .gap_2()
-                    .child(action_button(
-                        t,
-                        tr(m::ApplicationSettingsWindow_Save),
-                        ActionVariant::Primary,
-                        move || {
-                            let desc = desc_draft.get_untracked();
-                            let fmt = fmt_draft.get_untracked();
-                            if let Err(err) = validate(&desc, &fmt) {
-                                error.set(Some(err));
-                                return;
+                    .child(action_button(t, tr(m::ApplicationSettingsWindow_Save), ActionVariant::Primary, move || {
+                        let desc = desc_draft.get_untracked();
+                        let fmt = fmt_draft.get_untracked();
+                        if let Err(err) = validate(&desc, &fmt) {
+                            error.set(Some(err));
+                            return;
+                        }
+                        let mut next = items.get_untracked();
+                        let entry = ClipboardFormat::new(desc, fmt);
+                        let sel = match editing.get_untracked().flatten() {
+                            Some(idx) if idx < next.len() => {
+                                next[idx] = entry;
+                                idx
                             }
-                            let mut next = items.get_untracked();
-                            let entry = ClipboardFormat::new(desc, fmt);
-                            let sel = match editing.get_untracked().flatten() {
-                                Some(idx) if idx < next.len() => {
-                                    next[idx] = entry;
-                                    idx
-                                }
-                                _ => {
-                                    next.push(entry);
-                                    next.len() - 1
-                                }
-                            };
-                            selected.set(Some(sel));
-                            persist(next);
-                            editing.set(None);
-                        },
-                    ))
-                    .child(action_button(
-                        t,
-                        tr(m::ApplicationSettingsWindow_Cancel),
-                        ActionVariant::Secondary,
-                        move || {
-                            editing.set(None);
-                        },
-                    )),
+                            _ => {
+                                next.push(entry);
+                                next.len() - 1
+                            }
+                        };
+                        selected.set(Some(sel));
+                        persist(next);
+                        editing.set(None);
+                    }))
+                    .child(action_button(t, tr(m::ApplicationSettingsWindow_Cancel), ActionVariant::Secondary, move || {
+                        editing.set(None);
+                    })),
             )
     };
 

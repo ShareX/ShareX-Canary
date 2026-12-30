@@ -28,9 +28,7 @@ mod sys;
 pub mod time;
 
 /// Names something in a project (a file, a track, a clip) for the life of the project; never given out twice.
-#[derive(
-    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Id(pub u64);
 
@@ -68,14 +66,7 @@ pub enum Status {
 /// `max` (`NativeVideoThumbnails`: the Video trimmer's filmstrip). Decodes on the calling thread with a reader of its
 /// own, so call it off the UI thread; it stops early when `cancel` is set. Fewer frames come back when the video ends
 /// before a time. `ffmpeg` is the FFmpeg executable, which decodes where the system cannot (Linux and macOS).
-pub fn thumbnails(
-    path: &Path,
-    ffmpeg: &Path,
-    duration: f64,
-    count: usize,
-    max: (u32, u32),
-    cancel: &std::sync::atomic::AtomicBool,
-) -> Result<Vec<Frame>> {
+pub fn thumbnails(path: &Path, ffmpeg: &Path, duration: f64, count: usize, max: (u32, u32), cancel: &std::sync::atomic::AtomicBool) -> Result<Vec<Frame>> {
     sys::thumbnails(path, ffmpeg, duration, count, max, cancel)
 }
 
@@ -88,9 +79,7 @@ impl Player {
     /// Opens `path` and starts loading it, paused at the start. `ffmpeg` is the FFmpeg executable, which decodes
     /// where the system cannot (Linux and macOS); Windows does not use it.
     pub fn open(path: &Path, ffmpeg: &Path) -> Result<Player> {
-        Ok(Player {
-            inner: sys::Player::open(path, ffmpeg)?,
-        })
+        Ok(Player { inner: sys::Player::open(path, ffmpeg)? })
     }
 
     /// Whether this platform can play video.

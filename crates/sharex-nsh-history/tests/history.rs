@@ -8,8 +8,8 @@ use nsh_engine::{EngineConfig, Root};
 use nsh_testing::Headless;
 use sharex_core::settings::{HistorySettings, ImageHistorySettings};
 use sharex_history::HistoryItem;
-use sharex_l10n::{history as s, tr};
 use sharex_nsh_history::{HistoryServices, history_panel_with_services, stats_panel_with_services};
+use sharex_l10n::{history as s, tr};
 use sharex_nsh_ui::ShareXTheme;
 use std::rc::Rc;
 
@@ -50,11 +50,7 @@ fn history_page_with(
 
 fn stats_page(items: Vec<HistoryItem>) -> impl IntoElement {
     let theme = ShareXTheme::new(true);
-    view().flex_1().child(stats_panel_with_services(
-        theme,
-        signal(items),
-        Some(Rc::new(|_| {})),
-    ))
+    view().flex_1().child(stats_panel_with_services(theme, signal(items), Some(Rc::new(|_| {}))))
 }
 
 #[component]
@@ -81,9 +77,7 @@ pub fn HistoryWithOpenCallback() -> impl IntoElement {
     let mut one = item(1);
     one.url = String::new();
     let services = HistoryServices {
-        open_file: Some(Rc::new(|path: &str| {
-            OPENED.lock().unwrap().push(path.to_owned())
-        })),
+        open_file: Some(Rc::new(|path: &str| OPENED.lock().unwrap().push(path.to_owned()))),
         ..HistoryServices::default()
     };
     history_page_with(vec![one], false, services)
@@ -129,11 +123,7 @@ fn start(root: Root) -> Headless {
 }
 
 fn texts(app: &Headless) -> Vec<String> {
-    app.screen()
-        .texts()
-        .into_iter()
-        .map(str::to_owned)
-        .collect()
+    app.screen().texts().into_iter().map(str::to_owned).collect()
 }
 
 /// Every text on screen that a clipping view around it cuts part of, or that has no room.
@@ -174,30 +164,13 @@ fn history_page_has_toolbar_icons_and_empty_state_with_room() {
         s::HistoryWindows_Settings,
     ] {
         let sel = format!("role:button[{}]", tr(key));
-        assert_eq!(
-            app.screen().count(&sel).unwrap(),
-            1,
-            "toolbar button {}",
-            tr(key)
-        );
+        assert_eq!(app.screen().count(&sel).unwrap(), 1, "toolbar button {}", tr(key));
         // icon + label buttons: an svg child next to the label.
-        assert!(
-            app.screen().layout(&sel).unwrap().is_some(),
-            "{} laid out",
-            tr(key)
-        );
+        assert!(app.screen().layout(&sel).unwrap().is_some(), "{} laid out", tr(key));
     }
     let all = texts(&app);
-    assert!(
-        all.iter()
-            .any(|t| t == tr(s::HistoryWindows_No_history_items)),
-        "{all:?}"
-    );
-    assert!(
-        all.iter()
-            .any(|t| t == tr(s::HistoryWindows_Select_an_item_to_preview)),
-        "{all:?}"
-    );
+    assert!(all.iter().any(|t| t == tr(s::HistoryWindows_No_history_items)), "{all:?}");
+    assert!(all.iter().any(|t| t == tr(s::HistoryWindows_Select_an_item_to_preview)), "{all:?}");
     assert_room(&app, "empty history page");
 }
 
@@ -213,17 +186,11 @@ fn advanced_filters_exist_in_history_and_are_hidden_in_image_history() {
 
     let mut app = start(nsh_testing::windowed_root::<ImageHistoryRows>());
     app.settle();
-    assert_eq!(
-        app.screen().count(&adv).unwrap(),
-        0,
-        "Advanced is hidden in Image History"
-    );
+    assert_eq!(app.screen().count(&adv).unwrap(), 0, "Advanced is hidden in Image History");
     assert!(!app.screen().shows(tr(s::HistoryWindows_Advanced_filters)));
     // Favorites and Stats stay.
     assert_eq!(
-        app.screen()
-            .count(&format!("role:button[{}]", tr(s::HistoryWindows_Favorites)))
-            .unwrap(),
+        app.screen().count(&format!("role:button[{}]", tr(s::HistoryWindows_Favorites))).unwrap(),
         1
     );
 }
@@ -232,15 +199,10 @@ fn advanced_filters_exist_in_history_and_are_hidden_in_image_history() {
 fn switching_to_image_history_closes_the_advanced_panel() {
     let mut app = start(nsh_testing::windowed_root::<HistoryRows>());
     app.settle();
-    app.press(&format!("role:button[{}]", tr(s::HistoryWindows_Advanced)))
-        .unwrap();
+    app.press(&format!("role:button[{}]", tr(s::HistoryWindows_Advanced))).unwrap();
     app.settle();
     assert!(app.screen().shows(tr(s::HistoryWindows_Advanced_filters)));
-    app.press(&format!(
-        "role:button[{}]",
-        tr(s::HistoryWindows_ShareX_Image_History)
-    ))
-    .unwrap();
+    app.press(&format!("role:button[{}]", tr(s::HistoryWindows_ShareX_Image_History))).unwrap();
     app.settle();
     assert!(!app.screen().shows(tr(s::HistoryWindows_Advanced_filters)));
 }
@@ -249,16 +211,10 @@ fn switching_to_image_history_closes_the_advanced_panel() {
 fn selecting_a_row_swaps_the_empty_preview_for_the_item_card() {
     let mut app = start(nsh_testing::windowed_root::<HistoryRows>());
     app.settle();
-    assert!(
-        app.screen()
-            .shows(tr(s::HistoryWindows_Select_an_item_to_preview))
-    );
+    assert!(app.screen().shows(tr(s::HistoryWindows_Select_an_item_to_preview)));
     app.press("text:/shot-1.png/ >> nth=0").unwrap();
     app.settle();
-    assert!(
-        !app.screen()
-            .shows(tr(s::HistoryWindows_Select_an_item_to_preview))
-    );
+    assert!(!app.screen().shows(tr(s::HistoryWindows_Select_an_item_to_preview)));
     assert!(app.screen().shows(tr(s::HistoryWindows_No_image_preview)));
     assert!(app.screen().shows(tr(s::HistoryWindows_Edit_item)));
     assert_room(&app, "selected history item");
@@ -286,10 +242,7 @@ fn stats_share_is_disabled_without_history_and_enabled_with_items() {
 
     let mut app = start(nsh_testing::windowed_root::<StatsRows>());
     app.settle();
-    assert!(
-        app.screen().enabled(&share).unwrap(),
-        "Share is enabled with history"
-    );
+    assert!(app.screen().enabled(&share).unwrap(), "Share is enabled with history");
     assert!(app.screen().enabled(&refresh).unwrap());
 }
 
@@ -299,11 +252,7 @@ fn history_toolbar_fits_within_1020px_panel_width_without_clipping_settings() {
     let mut app = start_sized(nsh_testing::windowed_root::<HistoryEmpty>(), 1020.0, 820.0);
     app.settle();
     let settings = format!("role:button[{}]", tr(s::HistoryWindows_Settings));
-    let rect = app
-        .screen()
-        .layout(&settings)
-        .unwrap()
-        .expect("Settings button laid out");
+    let rect = app.screen().layout(&settings).unwrap().expect("Settings button laid out");
     assert!(
         rect.bounds.origin.x.0 + rect.bounds.size.width.0 <= 1020.0,
         "Settings button overflows 1020px panel width: {:?}",
@@ -314,11 +263,7 @@ fn history_toolbar_fits_within_1020px_panel_width_without_clipping_settings() {
 
 #[test]
 fn history_long_filename_stays_single_line_and_does_not_wrap_extension() {
-    let mut app = start_sized(
-        nsh_testing::windowed_root::<HistoryLongFilename>(),
-        1020.0,
-        820.0,
-    );
+    let mut app = start_sized(nsh_testing::windowed_root::<HistoryLongFilename>(), 1020.0, 820.0);
     app.settle();
     let nodes = app.screen().layout_nodes();
     let fname_node = nodes
@@ -341,17 +286,10 @@ fn history_long_filename_stays_single_line_and_does_not_wrap_extension() {
 fn image_history_shows_image_items_with_file_path_like_gpui() {
     let mut app = start(nsh_testing::windowed_root::<ImageHistoryRows>());
     app.settle();
+    assert!(app.screen().shows("shot-1.png"), "Image History should show shot-1.png");
+    assert!(app.screen().shows("shot-2.png"), "Image History should show shot-2.png");
     assert!(
-        app.screen().shows("shot-1.png"),
-        "Image History should show shot-1.png"
-    );
-    assert!(
-        app.screen().shows("shot-2.png"),
-        "Image History should show shot-2.png"
-    );
-    assert!(
-        !app.screen()
-            .shows(tr(s::ImageHistoryWindow_NoItemsMatchCurrentFilter)),
+        !app.screen().shows(tr(s::ImageHistoryWindow_NoItemsMatchCurrentFilter)),
         "Image History should not show empty filter message when image items match"
     );
 }
@@ -364,16 +302,10 @@ fn opening_a_deleted_file_goes_to_the_host_so_it_can_say_it_is_gone() {
     // The first press selects the row, the second opens it.
     app.press("text:/shot-1.png/ >> nth=0").unwrap();
     app.settle();
-    assert!(
-        OPENED.lock().unwrap().is_empty(),
-        "selecting alone opens nothing"
-    );
+    assert!(OPENED.lock().unwrap().is_empty(), "selecting alone opens nothing");
     app.press("text:/shot-1.png/ >> nth=0").unwrap();
     app.settle();
-    assert_eq!(
-        *OPENED.lock().unwrap(),
-        vec!["/nonexistent/shot-1.png".to_owned()]
-    );
+    assert_eq!(*OPENED.lock().unwrap(), vec!["/nonexistent/shot-1.png".to_owned()]);
 }
 
 #[test]
@@ -382,25 +314,17 @@ fn the_advanced_date_range_uses_the_calendar_and_waits_for_accept() {
     let today = Local::now().date_naive();
     let first = NaiveDate::from_ymd_opt(today.year(), today.month(), 1).unwrap();
     let second = NaiveDate::from_ymd_opt(today.year(), today.month(), 2).unwrap();
-    let accept = format!(
-        "role:button[{}]",
-        tr(sharex_l10n::main::AccessibleName_Accept)
-    );
-    let dismiss = format!(
-        "role:button[{}]",
-        tr(sharex_l10n::main::AccessibleName_Dismiss)
-    );
+    let accept = format!("role:button[{}]", tr(sharex_l10n::main::AccessibleName_Accept));
+    let dismiss = format!("role:button[{}]", tr(sharex_l10n::main::AccessibleName_Dismiss));
     let trigger = |a: NaiveDate, b: NaiveDate| format!("text:{a} → {b}");
 
     let mut app = start(nsh_testing::windowed_root::<HistoryRows>());
     app.settle();
-    app.press(&format!("role:button[{}]", tr(s::HistoryWindows_Advanced)))
-        .unwrap();
+    app.press(&format!("role:button[{}]", tr(s::HistoryWindows_Advanced))).unwrap();
     app.settle();
     // The old day-step buttons are gone: the range is picked in a calendar.
     assert!(!app.screen().shows("-1d") && !app.screen().shows("+1d"));
-    app.press(&format!("label:{}", tr(s::HistoryWindows_Date_range)))
-        .unwrap();
+    app.press(&format!("label:{}", tr(s::HistoryWindows_Date_range))).unwrap();
     app.settle();
     assert!(app.screen().shows(&format!("{today} → {today}")));
 
@@ -418,10 +342,7 @@ fn the_advanced_date_range_uses_the_calendar_and_waits_for_accept() {
     app.settle();
     app.press(&format!("label:{first}")).unwrap();
     app.press(&format!("label:{second}")).unwrap();
-    assert!(
-        app.screen().shows(&format!("{today} → {today}")),
-        "a pick alone changes nothing"
-    );
+    assert!(app.screen().shows(&format!("{today} → {today}")), "a pick alone changes nothing");
     app.press(&accept).unwrap();
     app.settle();
     assert!(app.screen().shows(&format!("{first} → {second}")));

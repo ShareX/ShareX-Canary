@@ -142,11 +142,7 @@ fn actions_in(contents: &str) -> Vec<Action> {
     if !is_ours(contents) {
         return Vec::new();
     }
-    contents
-        .lines()
-        .filter_map(|l| l.strip_prefix(ACTION_TAG))
-        .filter_map(Action::from_id)
-        .collect()
+    contents.lines().filter_map(|l| l.strip_prefix(ACTION_TAG)).filter_map(Action::from_id).collect()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -164,13 +160,7 @@ enum Manager {
     Caja,
 }
 
-const MANAGERS: [Manager; 5] = [
-    Manager::Dolphin,
-    Manager::Nemo,
-    Manager::Nautilus,
-    Manager::Thunar,
-    Manager::Caja,
-];
+const MANAGERS: [Manager; 5] = [Manager::Dolphin, Manager::Nemo, Manager::Nautilus, Manager::Thunar, Manager::Caja];
 
 impl Manager {
     fn marker_dirs(self, homes: &Homes) -> Vec<PathBuf> {
@@ -229,17 +219,13 @@ fn read_small(path: &Path) -> Option<String> {
 }
 
 fn owned_files(dir: &Path, action: Action) -> Vec<(PathBuf, String)> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return Vec::new();
-    };
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
     entries
         .flatten()
         .filter_map(|e| {
             let path = e.path();
             let contents = read_small(&path)?;
-            actions_in(&contents)
-                .contains(&action)
-                .then_some((path, contents))
+            actions_in(&contents).contains(&action).then_some((path, contents))
         })
         .collect()
 }
@@ -252,46 +238,23 @@ pub struct Detect {
 
 impl Detect {
     pub fn system() -> Self {
-        let path_dirs = std::env::var_os("PATH")
-            .map(|p| std::env::split_paths(&p).collect())
-            .unwrap_or_default();
-        let application_dirs = [
-            "/usr/share/applications",
-            "/usr/local/share/applications",
-            "/var/lib/flatpak/exports/share/applications",
-        ]
-        .into_iter()
-        .map(PathBuf::from)
-        .collect();
-        Self {
-            path_dirs,
-            application_dirs,
-        }
+        let path_dirs = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
+        let application_dirs = ["/usr/share/applications", "/usr/local/share/applications", "/var/lib/flatpak/exports/share/applications"]
+            .into_iter()
+            .map(PathBuf::from)
+            .collect();
+        Self { path_dirs, application_dirs }
     }
 
     fn installed(&self, manager: Manager) -> bool {
         let (program, entries): (&str, &[&str]) = match manager {
             Manager::Dolphin => ("dolphin", &["org.kde.dolphin.desktop"]),
             Manager::Nemo => ("nemo", &["nemo.desktop"]),
-            Manager::Nautilus => (
-                "nautilus",
-                &["org.gnome.Nautilus.desktop", "nautilus.desktop"],
-            ),
-            Manager::Thunar => (
-                "thunar",
-                &[
-                    "thunar.desktop",
-                    "Thunar.desktop",
-                    "org.xfce.Thunar.desktop",
-                ],
-            ),
+            Manager::Nautilus => ("nautilus", &["org.gnome.Nautilus.desktop", "nautilus.desktop"]),
+            Manager::Thunar => ("thunar", &["thunar.desktop", "Thunar.desktop", "org.xfce.Thunar.desktop"]),
             Manager::Caja => ("caja", &["caja.desktop", "caja-browser.desktop"]),
         };
-        self.path_dirs.iter().any(|d| d.join(program).is_file())
-            || self
-                .application_dirs
-                .iter()
-                .any(|d| entries.iter().any(|e| d.join(e).is_file()))
+        self.path_dirs.iter().any(|d| d.join(program).is_file()) || self.application_dirs.iter().any(|d| entries.iter().any(|e| d.join(e).is_file()))
     }
 }
 
@@ -299,24 +262,11 @@ pub fn is_on(homes: &Homes, exe: &Path, action: Action) -> bool {
     let desktop = desktop_quote(&exe.to_string_lossy());
     let nemo = desktop_quote_with(&exe.to_string_lossy(), false);
     let sh = sh_quote(&exe.to_string_lossy());
-    let points_here = |contents: &str| {
-        contents.contains(&desktop) || contents.contains(&nemo) || contents.contains(&sh)
-    };
-    MANAGERS.iter().any(|m| {
-        owned_files(&m.dir(homes), action)
-            .iter()
-            .any(|(_, c)| points_here(c))
-    })
+    let points_here = |contents: &str| contents.contains(&desktop) || contents.contains(&nemo) || contents.contains(&sh);
+    MANAGERS.iter().any(|m| owned_files(&m.dir(homes), action).iter().any(|(_, c)| points_here(c)))
 }
 
-pub fn set(
-    homes: &Homes,
-    exe: &Path,
-    labels: &Labels,
-    action: Action,
-    on: bool,
-    detect: &Detect,
-) -> Result<(), String> {
+pub fn set(homes: &Homes, exe: &Path, labels: &Labels, action: Action, on: bool, detect: &Detect) -> Result<(), String> {
     let exe_text = exe.to_string_lossy();
     if on && (exe_text.is_empty() || exe_text.contains(['\n', '\r', '\0'])) {
         return Err("The path of the ShareX executable cannot be used in a menu entry.".into());
@@ -335,35 +285,23 @@ pub fn set(
             continue;
         }
         if manager == Manager::Nemo && exe_text.contains('%') {
-            errors.push(
-                sharex_l10n::tr(sharex_l10n::main::IntegrationHelpers_NemoPercentSign).to_owned(),
-            );
+            errors.push(sharex_l10n::tr(sharex_l10n::main::IntegrationHelpers_NemoPercentSign).to_owned());
             continue;
         }
         let path = dir.join(manager.file_name(action, label));
-        match write_ours(
-            &path,
-            &manager.contents(exe, action, label),
-            manager.executable(),
-        ) {
+        match write_ours(&path, &manager.contents(exe, action, label), manager.executable()) {
             Ok(()) => written += 1,
             Err(e) => errors.push(format!("{}: {e}", path.display())),
         }
     }
     if on && written == 0 && errors.is_empty() {
-        errors
-            .push(sharex_l10n::tr(sharex_l10n::main::IntegrationHelpers_NoFileManagerFound).into());
+        errors.push(sharex_l10n::tr(sharex_l10n::main::IntegrationHelpers_NoFileManagerFound).into());
     }
-    if errors.is_empty() {
-        Ok(())
-    } else {
-        Err(errors.join("\n"))
-    }
+    if errors.is_empty() { Ok(()) } else { Err(errors.join("\n")) }
 }
 
 fn write_ours(path: &Path, contents: &str, executable: bool) -> std::io::Result<()> {
-    if std::fs::symlink_metadata(path).is_ok() && !read_small(path).as_deref().is_some_and(is_ours)
-    {
+    if std::fs::symlink_metadata(path).is_ok() && !read_small(path).as_deref().is_some_and(is_ours) {
         return Err(std::io::Error::new(
             std::io::ErrorKind::AlreadyExists,
             "a file with this name exists and was not created by ShareX",
@@ -377,10 +315,7 @@ fn write_ours(path: &Path, contents: &str, executable: bool) -> std::io::Result<
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(
-                &temp,
-                std::fs::Permissions::from_mode(if executable { 0o755 } else { 0o644 }),
-            )?;
+            std::fs::set_permissions(&temp, std::fs::Permissions::from_mode(if executable { 0o755 } else { 0o644 }))?;
         }
         #[cfg(not(unix))]
         let _ = executable;
@@ -401,8 +336,7 @@ mod tests {
 
     impl Scratch {
         fn new(name: &str) -> Self {
-            let dir =
-                std::env::temp_dir().join(format!("sharex-nsh-fm-{name}-{}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("sharex-nsh-fm-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             Self(dir)
@@ -416,120 +350,45 @@ mod tests {
     }
 
     fn labels() -> Labels {
-        Labels {
-            upload: "Upload with ShareX".into(),
-            edit_image: "Edit with ShareX".into(),
-        }
+        Labels { upload: "Upload with ShareX".into(), edit_image: "Edit with ShareX".into() }
     }
 
     /// A home where Nemo is in use and installed (a `nemo` program on the search path).
     fn nemo_home(scratch: &Scratch) -> (Homes, Detect) {
-        let homes = Homes {
-            data: scratch.0.join("data"),
-            config: scratch.0.join("config"),
-        };
+        let homes = Homes { data: scratch.0.join("data"), config: scratch.0.join("config") };
         std::fs::create_dir_all(homes.data.join("nemo")).unwrap();
         let bin = scratch.0.join("bin");
         std::fs::create_dir_all(&bin).unwrap();
         std::fs::write(bin.join("nemo"), "").unwrap();
-        (
-            homes,
-            Detect {
-                path_dirs: vec![bin],
-                application_dirs: Vec::new(),
-            },
-        )
+        (homes, Detect { path_dirs: vec![bin], application_dirs: Vec::new() })
     }
 
     #[test]
     fn nemo_cannot_run_a_program_with_a_percent_sign_in_its_path() {
         let scratch = Scratch::new("nemo-percent");
         let (homes, detect) = nemo_home(&scratch);
-        let err = set(
-            &homes,
-            Path::new("/opt/100%/sharex"),
-            &labels(),
-            Action::Upload,
-            true,
-            &detect,
-        )
-        .unwrap_err();
-        assert_eq!(
-            err,
-            sharex_l10n::tr(sharex_l10n::main::IntegrationHelpers_NemoPercentSign)
-        );
-        assert!(
-            !homes.data.join("nemo/actions").exists()
-                || std::fs::read_dir(homes.data.join("nemo/actions"))
-                    .unwrap()
-                    .next()
-                    .is_none()
-        );
+        let err = set(&homes, Path::new("/opt/100%/sharex"), &labels(), Action::Upload, true, &detect).unwrap_err();
+        assert_eq!(err, sharex_l10n::tr(sharex_l10n::main::IntegrationHelpers_NemoPercentSign));
+        assert!(!homes.data.join("nemo/actions").exists() || std::fs::read_dir(homes.data.join("nemo/actions")).unwrap().next().is_none());
     }
 
     #[test]
     fn a_path_without_a_percent_sign_is_written_for_nemo() {
         let scratch = Scratch::new("nemo-ok");
         let (homes, detect) = nemo_home(&scratch);
-        set(
-            &homes,
-            Path::new("/opt/sharex/sharex"),
-            &labels(),
-            Action::Upload,
-            true,
-            &detect,
-        )
-        .unwrap();
-        assert!(is_on(
-            &homes,
-            Path::new("/opt/sharex/sharex"),
-            Action::Upload
-        ));
-        set(
-            &homes,
-            Path::new("/opt/sharex/sharex"),
-            &labels(),
-            Action::Upload,
-            false,
-            &detect,
-        )
-        .unwrap();
-        assert!(!is_on(
-            &homes,
-            Path::new("/opt/sharex/sharex"),
-            Action::Upload
-        ));
+        set(&homes, Path::new("/opt/sharex/sharex"), &labels(), Action::Upload, true, &detect).unwrap();
+        assert!(is_on(&homes, Path::new("/opt/sharex/sharex"), Action::Upload));
+        set(&homes, Path::new("/opt/sharex/sharex"), &labels(), Action::Upload, false, &detect).unwrap();
+        assert!(!is_on(&homes, Path::new("/opt/sharex/sharex"), Action::Upload));
     }
 
     #[test]
     fn turning_an_entry_on_with_no_file_manager_says_so() {
         let scratch = Scratch::new("none");
-        let homes = Homes {
-            data: scratch.0.join("data"),
-            config: scratch.0.join("config"),
-        };
-        let err = set(
-            &homes,
-            Path::new("/opt/sharex/sharex"),
-            &labels(),
-            Action::EditImage,
-            true,
-            &Detect::default(),
-        )
-        .unwrap_err();
-        assert_eq!(
-            err,
-            sharex_l10n::tr(sharex_l10n::main::IntegrationHelpers_NoFileManagerFound)
-        );
+        let homes = Homes { data: scratch.0.join("data"), config: scratch.0.join("config") };
+        let err = set(&homes, Path::new("/opt/sharex/sharex"), &labels(), Action::EditImage, true, &Detect::default()).unwrap_err();
+        assert_eq!(err, sharex_l10n::tr(sharex_l10n::main::IntegrationHelpers_NoFileManagerFound));
         // Turning it off needs no file manager.
-        set(
-            &homes,
-            Path::new("/opt/sharex/sharex"),
-            &labels(),
-            Action::EditImage,
-            false,
-            &Detect::default(),
-        )
-        .unwrap();
+        set(&homes, Path::new("/opt/sharex/sharex"), &labels(), Action::EditImage, false, &Detect::default()).unwrap();
     }
 }

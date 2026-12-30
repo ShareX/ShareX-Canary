@@ -27,9 +27,7 @@ use crate::{
 };
 
 fn suggested_file_name(text: &str) -> String {
-    let invalid = |c: char| {
-        c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
-    };
+    let invalid = |c: char| c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*');
     let name: String = text
         .chars()
         .take(80)
@@ -71,8 +69,7 @@ fn qr_to_svg(image: &RgbaImage) -> String {
 }
 
 fn save_qr_image(text: &str, qr_size: u32, path: &Path) -> Result<(), String> {
-    let img = qr::generate(text, qr_size)
-        .ok_or_else(|| "Text cannot be encoded as QR code".to_owned())?;
+    let img = qr::generate(text, qr_size).ok_or_else(|| "Text cannot be encoded as QR code".to_owned())?;
     let is_svg = path
         .extension()
         .and_then(|e| e.to_str())
@@ -115,9 +112,7 @@ pub(crate) fn scan_qr_region(store: AppStore) {
         store.open_tool(crate::tools_views::ActiveTool::QrCode);
         store.status_line.set(format!("{} QR code(s)", found.len()));
     });
-    store
-        .status_line
-        .set(tr(tl::QRCodeWindow_Scan_region).to_owned());
+    store.status_line.set(tr(tl::QRCodeWindow_Scan_region).to_owned());
 }
 
 pub(crate) fn qr_code_window(store: AppStore) -> impl IntoElement {
@@ -222,21 +217,18 @@ pub(crate) fn qr_code_window(store: AppStore) -> impl IntoElement {
                     ActionVariant::Secondary,
                     idle,
                     move || {
-                        pick_image_file(
-                            tr(tl::QRCodeWindow_Select_image_dialog).to_owned(),
-                            move |path| {
-                                scanning.set(true);
-                                match sharex_imaging::load_image(&path) {
-                                    Ok(img) => {
-                                        let found = qr::scan(&img);
-                                        content.set(found.join("\n\n"));
-                                        status.set(format!("{} QR code(s)", found.len()));
-                                    }
-                                    Err(e) => status.set(e.to_string()),
+                        pick_image_file(tr(tl::QRCodeWindow_Select_image_dialog).to_owned(), move |path| {
+                            scanning.set(true);
+                            match sharex_imaging::load_image(&path) {
+                                Ok(img) => {
+                                    let found = qr::scan(&img);
+                                    content.set(found.join("\n\n"));
+                                    status.set(format!("{} QR code(s)", found.len()));
                                 }
-                                scanning.set(false);
-                            },
-                        );
+                                Err(e) => status.set(e.to_string()),
+                            }
+                            scanning.set(false);
+                        });
                     },
                 ));
 
@@ -266,17 +258,19 @@ pub(crate) fn qr_code_window(store: AppStore) -> impl IntoElement {
                         .items_center()
                         .gap_2()
                         .child(caption(t, tr(tl::QRCodeWindow_QR_code_size)))
-                        .child(view().w(px(100.0)).child(tool_input_fn(
-                            t,
-                            move || qr_size.get().to_string(),
-                            move |v| {
-                                if let Ok(n) = v.trim().parse::<u32>() {
-                                    qr_size.set(n.min(2048));
-                                }
-                            },
-                            "0",
-                            || false,
-                        )))
+                        .child(
+                            view().w(px(100.0)).child(tool_input_fn(
+                                t,
+                                move || qr_size.get().to_string(),
+                                move |v| {
+                                    if let Ok(n) = v.trim().parse::<u32>() {
+                                        qr_size.set(n.min(2048));
+                                    }
+                                },
+                                "0",
+                                || false,
+                            )),
+                        )
                         .child(tool_btn(
                             t,
                             None,
@@ -312,12 +306,8 @@ pub(crate) fn qr_code_window(store: AppStore) -> impl IntoElement {
                             canvas(move || {
                                 let mut p = Painter::new();
                                 if let Some((ref src, ref img)) = generated.get() {
-                                    let (ox, oy, dw, dh) = fit_rect(
-                                        img.width() as f32,
-                                        img.height() as f32,
-                                        320.0,
-                                        320.0,
-                                    );
+                                    let (ox, oy, dw, dh) =
+                                        fit_rect(img.width() as f32, img.height() as f32, 320.0, 320.0);
                                     p = p.draw_image_src(
                                         src,
                                         bounds(point(px(ox), px(oy)), size(px(dw), px(dh))),
@@ -329,9 +319,7 @@ pub(crate) fn qr_code_window(store: AppStore) -> impl IntoElement {
                         }))
                         .child(when(
                             move || !has_code(),
-                            move || {
-                                caption(t, tr(tl::QRCodeWindow_Enter_content_to_generate_a_QR_code))
-                            },
+                            move || caption(t, tr(tl::QRCodeWindow_Enter_content_to_generate_a_QR_code)),
                         )),
                 )
                 .child(
@@ -365,10 +353,7 @@ pub(crate) fn qr_code_window(store: AppStore) -> impl IntoElement {
                                 let sz = effective_size();
                                 let filters = vec![
                                     FileFilter::new(tr(tl::QRCodeWindow_PNG_image), ["png"]),
-                                    FileFilter::new(
-                                        tr(tl::QRCodeWindow_JPEG_image),
-                                        ["jpg", "jpeg"],
-                                    ),
+                                    FileFilter::new(tr(tl::QRCodeWindow_JPEG_image), ["jpg", "jpeg"]),
                                     FileFilter::new(tr(tl::QRCodeWindow_Bitmap_image), ["bmp"]),
                                     FileFilter::new(tr(tl::QRCodeWindow_SVG_image), ["svg"]),
                                 ];
@@ -406,14 +391,7 @@ pub(crate) fn qr_code_window(store: AppStore) -> impl IntoElement {
                 .bg(move || t.bg_main())
                 .p_4()
                 .gap_3()
-                .child(
-                    view()
-                        .flex_1()
-                        .flex_row()
-                        .gap_4()
-                        .child(left_col)
-                        .child(right_col),
-                )
+                .child(view().flex_1().flex_row().gap_4().child(left_col).child(right_col))
                 .child(caption(t, move || status.get()))
                 .into_element()
         },
