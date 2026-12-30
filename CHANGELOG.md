@@ -4,12 +4,43 @@ All notable user-facing changes to ShareX Canary are documented here. Each relea
 
 ## Unreleased
 
-- The update dialog now explains why automatic update staging failed and includes a **Retry** button, while skipping artifact downloads when slot preconditions fail.
+### Before you update a portable build
+
+- Portable builds no longer read settings from `%LOCALAPPDATA%\sharex-canary`, so a portable copy updated from 0.7.0 or earlier starts with default settings and an empty history. Your old data is not deleted. To bring it over:
+    1. Exit ShareX Canary, including its tray icon.
+    2. Create a folder named `ShareX` beside the portable ShareX launcher. If the new version already created one, rename it as a backup and create an empty one.
+    3. Copy everything inside `%LOCALAPPDATA%\sharex-canary` into that `ShareX` folder. Copy, do not move, so the original stays as a backup.
+    4. Start ShareX Canary.
+
+### Highlights
+
+- **Image effects browser:** Added "Browse effects..." to find, preview and load effects from getsharex.com, and "Import..." to load `.sxie` image effect packages.
+- **Share logs:** Added "Share logs..." to send recent logs to the ShareX team. You can review the report or save a copy first. Logs are uploaded only when you press Send.
 - Portable builds (with a `Portable` file beside the executable/launcher or `-portable`/`-p`) now keep settings, history, screenshots, and user extensions in their own `ShareX/` folder instead of sharing `%LOCALAPPDATA%\sharex-canary` with installed copies.
+- The update dialog now explains why automatic update staging failed and includes a **Retry** button, while skipping artifact downloads when slot preconditions fail.
 - Fixed drawings made in the region capture overlay being lost when the capture is confirmed.
 - Fixed ellipse and freehand regions being shown and saved as rectangles: the outline and the image now follow the shape, transparent outside it.
 - Fixed multi region capture keeping only the last region: the image now holds every selected region, transparent between them, and repeating the last region does the same.
 - Fixed the drawing tool options (color, thickness and style) not appearing in region capture.
+- Fixed these settings having no effect:
+    - "Clipboard content format" and "Open URL format". <a class="badge" href="https://github.com/n3vzery"><i class="fa-brands fa-github"></i>n3vzery</a>
+    - "Notification content format". <a class="badge" href="https://github.com/n3vzery"><i class="fa-brands fa-github"></i>n3vzery</a>
+    - "Force HTTPS for result URLs". <a class="badge" href="https://github.com/n3vzery"><i class="fa-brands fa-github"></i>n3vzery</a>
+    - "Automatic URL shortening length". <a class="badge" href="https://github.com/n3vzery"><i class="fa-brands fa-github"></i>n3vzery</a>
+    - "Copy URL before upload". <a class="badge" href="https://github.com/n3vzery"><i class="fa-brands fa-github"></i>n3vzery</a>
+    - "Automatically clear clipboard". <a class="badge" href="https://github.com/n3vzery"><i class="fa-brands fa-github"></i>n3vzery</a>
+    - "Automatically close after-upload window". <a class="badge" href="https://github.com/n3vzery"><i class="fa-brands fa-github"></i>n3vzery</a>
+    - "Browser path". <a class="badge" href="https://github.com/n3vzery"><i class="fa-brands fa-github"></i>n3vzery</a>
+    - URL regex replacement for result links. <a class="badge" href="https://github.com/n3vzery"><i class="fa-brands fa-github"></i>n3vzery</a>
+    - The history save settings. <a class="badge" href="https://github.com/n3vzery"><i class="fa-brands fa-github"></i>n3vzery</a>
+- Fixed video thumbnails being saved outside the screenshots folder. <a class="badge" href="https://github.com/n3vzery"><i class="fa-brands fa-github"></i>n3vzery</a>
+- Uploading from a URL no longer has a 10 MiB limit. <a class="badge" href="https://github.com/neonmaus"><i class="fa-brands fa-github"></i>neonmaus</a>
+- <kbd>Enter</kbd> and <kbd>Esc</kbd> now confirm and cancel the clipboard upload window. <a class="badge" href="https://github.com/neonmaus"><i class="fa-brands fa-github"></i>neonmaus</a>
+
+### Known limitations
+
+- The Windows files are not code signed, so Windows SmartScreen may show a warning.
+- Window capture may not work on the Niri compositor on Linux.
 
 ## [ShareX 0.7.0](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.7.0) - 2026-12-27
 
