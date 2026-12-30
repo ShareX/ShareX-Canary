@@ -3739,22 +3739,12 @@ impl AppStore {
             return;
         }
         let store = *self;
-        let file_name = url
-            .rsplit('/')
-            .next()
-            .and_then(|s| s.split(['?', '#']).next())
-            .filter(|s| !s.is_empty())
-            .unwrap_or("upload.bin")
-            .to_owned();
         let dir = capture_service::screenshots_dir();
-        let job = blocking(move || -> anyhow::Result<PathBuf> {
-            std::fs::create_dir_all(&dir)?;
-            let dest = sharex_core::task_helpers::unique_file_path(&dir.join(&file_name));
-            let mut resp = ureq::get(&url).call()?;
-            let bytes = resp.body_mut().read_to_vec()?;
-            std::fs::write(&dest, &bytes)?;
-            Ok(dest)
-        });
+        let download_job = sharex_uploaders::Job {
+            proxy: crate::store_settings::job_proxy(),
+            ..Default::default()
+        };
+        let job = blocking(move || download_url_to_file(&download_job, &url, &dir, "upload.bin"));
         self.spawn_on_app_owner(async move {
             match job.await {
                 Ok(Ok(dest)) => store.upload_file_path(dest, task),
@@ -3914,23 +3904,11 @@ impl AppStore {
         }
         let store = *self;
         let dir = capture_service::screenshots_dir();
-        let file_name = url
-            .rsplit('/')
-            .next()
-            .filter(|s| !s.is_empty())
-            .unwrap_or("download.bin")
-            .split('?')
-            .next()
-            .unwrap_or("download.bin")
-            .to_owned();
-        let job = blocking(move || -> anyhow::Result<PathBuf> {
-            std::fs::create_dir_all(&dir)?;
-            let dest = dir.join(&file_name);
-            let mut resp = ureq::get(&url).call()?;
-            let bytes = resp.body_mut().read_to_vec()?;
-            std::fs::write(&dest, &bytes)?;
-            Ok(dest)
-        });
+        let download_job = sharex_uploaders::Job {
+            proxy: crate::store_settings::job_proxy(),
+            ..Default::default()
+        };
+        let job = blocking(move || download_url_to_file(&download_job, &url, &dir, "download.bin"));
         self.spawn_on_app_owner(async move {
             match job.await {
                 Ok(Ok(dest)) => {
@@ -5576,6 +5554,51 @@ pub(crate) fn share_task_name(service: &str) -> String {
     tr(m::UploadTask_CreateShareURLTask_Share_URL___0__).replace("{0}", service)
 }
 
+/// Stream URL downloads to disk through the shared uploader HTTP client. Open a unique
+/// destination exclusively so concurrent downloads cannot truncate an existing file.
+fn download_url_to_file(
+    job: &sharex_uploaders::Job,
+    url: &str,
+    dir: &std::path::Path,
+    fallback_name: &str,
+) -> anyhow::Result<PathBuf> {
+    let name = url
+        .split(['?', '#'])
+        .next()
+        .and_then(|path| path.rsplit('/').next())
+        .map(sharex_core::name_parser::sanitize_file_name)
+        .unwrap_or_default();
+    let name = if name.is_empty() || name == "." || name == ".." {
+        fallback_name
+    } else {
+        &name
+    };
+    std::fs::create_dir_all(dir)?;
+    let requested = dir.join(name);
+    let (dest, mut file) = loop {
+        let candidate = sharex_core::task_helpers::unique_file_path(&requested);
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(file) => break (candidate, file),
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists && candidate.exists() => {
+                continue;
+            }
+            Err(err) => return Err(err.into()),
+        }
+    };
+    let result = sharex_uploaders::http::download_to_writer(job, url, &[], &mut file);
+    drop(file); // Close the handle before cleanup (required on Windows).
+    if let Err(err) = result {
+        let _ = std::fs::remove_file(&dest);
+        return Err(err);
+    }
+    sharex_core::files::mark_downloaded(&dest, Some(url));
+    Ok(dest)
+}
+
 /// Error text of a failed download (GPUI `download_failed`).
 pub(crate) fn download_failed_text(err: &str) -> String {
     tr(m::UploadManager_DownloadAndUploadFile_Download_failed).replace("{0}", err)
@@ -5585,6 +5608,74 @@ pub(crate) fn download_failed_text(err: &str) -> String {
 mod tests {
     use super::*;
     use sharex_core::settings::TaskSettingsCapture;
+
+    #[test]
+    fn url_download_streams_large_files_and_cleans_up_failed_transfers() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::TcpListener;
+
+        fn serve_download(length: usize, actual: usize) -> (String, std::thread::JoinHandle<()>) {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = listener.local_addr().unwrap();
+            let thread = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+                stream.set_write_timeout(Some(Duration::from_secs(5))).unwrap();
+                let mut reader = BufReader::new(&stream);
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
+                        break;
+                    }
+                }
+                drop(reader);
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"
+                )
+                .unwrap();
+                let block = [0x5a; 8192];
+                let mut remaining = actual;
+                while remaining > 0 {
+                    let n = remaining.min(block.len());
+                    if stream.write_all(&block[..n]).is_err() {
+                        break;
+                    }
+                    remaining -= n;
+                }
+            });
+            (format!("http://{addr}/video.mp4?source=test"), thread)
+        }
+
+        let dir = std::env::temp_dir()
+            .join(format!("sharex-url-download-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&dir).unwrap();
+        let existing = dir.join("video.mp4");
+        std::fs::write(&existing, b"existing").unwrap();
+        let job = sharex_uploaders::Job::default();
+        let size = 11 * 1024 * 1024;
+        let (url, server) = serve_download(size, size);
+        let downloaded = download_url_to_file(&job, &url, &dir, "upload.bin");
+        server.join().unwrap();
+        let downloaded = downloaded.unwrap();
+        assert_eq!(downloaded, dir.join("video (2).mp4"));
+        assert_eq!(std::fs::read(&downloaded).unwrap(), vec![0x5a; size]);
+        assert_eq!(std::fs::read(&existing).unwrap(), b"existing");
+
+        // A truncated response must not leave a partial file or clobber either download.
+        let (url, server) = serve_download(size, 8192);
+        let result = download_url_to_file(&job, &url, &dir, "download.bin");
+        server.join().unwrap();
+        assert!(result.is_err());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+        assert_eq!(std::fs::read(&existing).unwrap(), b"existing");
+        assert_eq!(std::fs::metadata(&downloaded).unwrap().len(), size as u64);
+        // A job cancelled before the request must not leave the reserved file behind.
+        job.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert!(download_url_to_file(&job, &url, &dir, "download.bin").is_err());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn early_copy_url_needs_the_setting_and_copy_url_job() {
