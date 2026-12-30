@@ -28,13 +28,31 @@ pub fn cut_out_rect(origin: Point, p: Point, image: Rect) -> (Rect, Option<bool>
     let dy = (p.y - origin.y).abs();
     if dx < CUT_OUT_DIRECTION_THRESHOLD && dy < CUT_OUT_DIRECTION_THRESHOLD {
         let half = CUT_OUT_PREVIEW_SIZE / 2.0;
-        return (Rect::from_xywh(origin.x - half, origin.y - half, CUT_OUT_PREVIEW_SIZE, CUT_OUT_PREVIEW_SIZE), None);
+        return (
+            Rect::from_xywh(
+                origin.x - half,
+                origin.y - half,
+                CUT_OUT_PREVIEW_SIZE,
+                CUT_OUT_PREVIEW_SIZE,
+            ),
+            None,
+        );
     }
     let vertical = dx > dy;
     let rect = if vertical {
-        Rect::new(origin.x.min(p.x), image.top, origin.x.max(p.x), image.bottom)
+        Rect::new(
+            origin.x.min(p.x),
+            image.top,
+            origin.x.max(p.x),
+            image.bottom,
+        )
     } else {
-        Rect::new(image.left, origin.y.min(p.y), image.right, origin.y.max(p.y))
+        Rect::new(
+            image.left,
+            origin.y.min(p.y),
+            image.right,
+            origin.y.max(p.y),
+        )
     };
     (rect, Some(vertical))
 }
@@ -44,7 +62,9 @@ impl Editor {
 
     /// Copies the selected annotation to the annotation clipboard.
     pub fn copy_selected(&mut self) -> bool {
-        let Some(a) = self.selected().cloned() else { return false };
+        let Some(a) = self.selected().cloned() else {
+            return false;
+        };
         if let Ok(mut c) = CLIPBOARD.lock() {
             *c = Some(a);
         }
@@ -61,7 +81,9 @@ impl Editor {
 
     /// Pastes the clipboard annotation 20px off its original position and selects it.
     pub fn paste_annotation(&mut self) -> Changes {
-        let Some(mut a) = CLIPBOARD.lock().ok().and_then(|c| c.clone()) else { return Changes::NONE };
+        let Some(mut a) = CLIPBOARD.lock().ok().and_then(|c| c.clone()) else {
+            return Changes::NONE;
+        };
         a.id = Uuid::new_v4();
         a.translate(PASTE_OFFSET, PASTE_OFFSET);
         self.add_annotation(a)
@@ -87,7 +109,14 @@ impl Editor {
         let (w, h) = (self.document.width() as f32, self.document.height() as f32);
         let c = Point::new(center.x.clamp(0.0, w), center.y.clamp(0.0, h));
         let half = Self::EMOJI_SIZE / 2.0;
-        let mut a = Annotation::new(EditorTool::Emoji, Kind::Emoji { unicode: unicode.to_string(), name: name.to_string() }, Point::new(c.x - half, c.y - half));
+        let mut a = Annotation::new(
+            EditorTool::Emoji,
+            Kind::Emoji {
+                unicode: unicode.to_string(),
+                name: name.to_string(),
+            },
+            Point::new(c.x - half, c.y - half),
+        );
         a.end = Point::new(c.x + half, c.y + half);
         a.stroke_width = 0.0;
         a.stroke_color = Rgba8::TRANSPARENT;
@@ -100,13 +129,21 @@ impl Editor {
 
     /// Replaces the emoji of the emoji annotation `id`, keeping its place and size (`ShowEmojiPickerForReplacement`).
     pub fn replace_emoji(&mut self, id: Uuid, unicode: &str, name: &str) -> Changes {
-        let Some(Kind::Emoji { unicode: current, .. }) = self.document.find(id).map(|a| &a.kind) else { return Changes::NONE };
+        let Some(Kind::Emoji {
+            unicode: current, ..
+        }) = self.document.find(id).map(|a| &a.kind)
+        else {
+            return Changes::NONE;
+        };
         if current == unicode {
             return self.select(Some(id));
         }
         let before = self.snapshot();
         if let Some(a) = self.document.find_mut(id) {
-            a.kind = Kind::Emoji { unicode: unicode.to_string(), name: name.to_string() };
+            a.kind = Kind::Emoji {
+                unicode: unicode.to_string(),
+                name: name.to_string(),
+            };
         }
         self.selected = Some(id);
         self.push_undo(before);
@@ -116,9 +153,22 @@ impl Editor {
     /// Inserts `image` as an annotation of `tool` (Image, Clone, Emoji, Cursor) with its top-left at
     /// `top_left`, at its own size, and selects it (`InsertImageAnnotationCore`). Inserting an image switches
     /// to the Select tool, cloning keeps the Clone tool.
-    pub fn insert_image(&mut self, image: RgbaImage, top_left: Point, tool: EditorTool, path: Option<String>) -> Changes {
+    pub fn insert_image(
+        &mut self,
+        image: RgbaImage,
+        top_left: Point,
+        tool: EditorTool,
+        path: Option<String>,
+    ) -> Changes {
         let (w, h) = (image.width() as f32, image.height() as f32);
-        let mut a = Annotation::new(tool, Kind::Image { image: SharedImage::new(image), path }, top_left);
+        let mut a = Annotation::new(
+            tool,
+            Kind::Image {
+                image: SharedImage::new(image),
+                path,
+            },
+            top_left,
+        );
         a.end = Point::new(top_left.x + w, top_left.y + h);
         a.stroke_width = 0.0;
         a.stroke_color = Rgba8::TRANSPARENT;
@@ -131,8 +181,15 @@ impl Editor {
 
     /// Replaces the image of the image annotation `id` with `image` at its own size, centered where the old one was
     /// (`ReplaceImageAnnotationFromFilePickerAsync`). One undo step.
-    pub fn replace_annotation_image(&mut self, id: Uuid, image: RgbaImage, path: Option<String>) -> Changes {
-        let Some(a) = self.document.find(id) else { return Changes::NONE };
+    pub fn replace_annotation_image(
+        &mut self,
+        id: Uuid,
+        image: RgbaImage,
+        path: Option<String>,
+    ) -> Changes {
+        let Some(a) = self.document.find(id) else {
+            return Changes::NONE;
+        };
         if !matches!(a.kind, Kind::Image { .. }) || a.tool == EditorTool::Cursor {
             return Changes::NONE;
         }
@@ -142,7 +199,10 @@ impl Editor {
         if let Some(a) = self.document.find_mut(id) {
             a.start = Point::new(c.x - w / 2.0, c.y - h / 2.0);
             a.end = Point::new(c.x + w / 2.0, c.y + h / 2.0);
-            a.kind = Kind::Image { image: SharedImage::new(image), path };
+            a.kind = Kind::Image {
+                image: SharedImage::new(image),
+                path,
+            };
         }
         self.selected = Some(id);
         self.push_undo(before);
@@ -160,13 +220,27 @@ impl Editor {
         if right <= left || bottom <= top {
             return Changes::CONTENT;
         }
-        let region = image::imageops::crop_imm(&**image, left as u32, top as u32, (right - left) as u32, (bottom - top) as u32).to_image();
+        let region = image::imageops::crop_imm(
+            &**image,
+            left as u32,
+            top as u32,
+            (right - left) as u32,
+            (bottom - top) as u32,
+        )
+        .to_image();
         self.insert_image(region, Point::new(left, top), EditorTool::Clone, None)
     }
 
     /// Adds `left`, `top`, `right` and `bottom` pixels around the image, filled with `color`, moving the
     /// annotations with the image (`EditorCore.ResizeCanvas`). Negative values crop.
-    pub fn resize_canvas(&mut self, left: i64, top: i64, right: i64, bottom: i64, color: Rgba8) -> Changes {
+    pub fn resize_canvas(
+        &mut self,
+        left: i64,
+        top: i64,
+        right: i64,
+        bottom: i64,
+        color: Rgba8,
+    ) -> Changes {
         let image = &self.document.image;
         let new_w = image.width() as i64 + left + right;
         let new_h = image.height() as i64 + top + bottom;
@@ -186,8 +260,6 @@ impl Editor {
         Changes::ALL
     }
 
-
-
     /// While typing a new text grows the canvas: room on the right and at the bottom, in steps (`ExpandCanvasLive`).
     const LIVE_EXPAND_STEP: i64 = 150;
 
@@ -196,15 +268,27 @@ impl Editor {
     /// Not an undo step; [`Self::end_live_expansion`] puts the image back.
     pub fn expand_canvas_live(&mut self, right: f32, bottom: f32) -> Changes {
         let (w, h) = (self.document.width() as f32, self.document.height() as f32);
-        let add_right = if right > w { (right - w).ceil() as i64 + Self::LIVE_EXPAND_STEP } else { 0 };
-        let add_bottom = if bottom > h { (bottom - h).ceil() as i64 + Self::AUTO_EXPAND_MARGIN as i64 } else { 0 };
+        let add_right = if right > w {
+            (right - w).ceil() as i64 + Self::LIVE_EXPAND_STEP
+        } else {
+            0
+        };
+        let add_bottom = if bottom > h {
+            (bottom - h).ceil() as i64 + Self::AUTO_EXPAND_MARGIN as i64
+        } else {
+            0
+        };
         let (add_right, add_bottom) = (add_right.clamp(0, 20000), add_bottom.clamp(0, 20000));
         if add_right == 0 && add_bottom == 0 {
             return Changes::NONE;
         }
         let image = &self.document.image;
         let c = self.options.canvas_fill_color;
-        let mut out = RgbaImage::from_pixel(image.width() + add_right as u32, image.height() + add_bottom as u32, Rgba(c.to_array()));
+        let mut out = RgbaImage::from_pixel(
+            image.width() + add_right as u32,
+            image.height() + add_bottom as u32,
+            Rgba(c.to_array()),
+        );
         image::imageops::replace(&mut out, &**image, 0, 0);
         if self.live_expand_original.is_none() {
             self.live_expand_original = Some(self.document.image.clone());
@@ -236,15 +320,37 @@ impl Editor {
             return None;
         }
         let b = self.bounds_of(a);
-        let mut b = Rect::new(b.left.min(b.right), b.top.min(b.bottom), b.left.max(b.right), b.top.max(b.bottom));
+        let mut b = Rect::new(
+            b.left.min(b.right),
+            b.top.min(b.bottom),
+            b.left.max(b.right),
+            b.top.max(b.bottom),
+        );
         if a.rotation % 360.0 != 0.0 {
             let c = b.center();
-            b = Rect::bounding([b.top_left(), Point::new(b.right, b.top), b.bottom_right(), Point::new(b.left, b.bottom)].into_iter().map(|p| p.rotate_around(c, a.rotation)))
-                .unwrap_or(b);
+            b = Rect::bounding(
+                [
+                    b.top_left(),
+                    Point::new(b.right, b.top),
+                    b.bottom_right(),
+                    Point::new(b.left, b.bottom),
+                ]
+                .into_iter()
+                .map(|p| p.rotate_around(c, a.rotation)),
+            )
+            .unwrap_or(b);
         }
-        if let Kind::SpeechBalloon { tail_enabled: true, .. } = a.kind {
+        if let Kind::SpeechBalloon {
+            tail_enabled: true, ..
+        } = a.kind
+        {
             let t = a.balloon_world_tail();
-            b = Rect::new(b.left.min(t.x), b.top.min(t.y), b.right.max(t.x), b.bottom.max(t.y));
+            b = Rect::new(
+                b.left.min(t.x),
+                b.top.min(t.y),
+                b.right.max(t.x),
+                b.bottom.max(t.y),
+            );
         }
         let s = a.stroke_width.max(0.0) / 2.0;
         Some(b.inflate(s, s))
@@ -260,12 +366,32 @@ impl Editor {
             .iter()
             .filter_map(|id| self.document.find(*id))
             .filter_map(|a| self.auto_expand_bounds(a))
-            .filter(|b| b.left.is_finite() && b.top.is_finite() && b.right.is_finite() && b.bottom.is_finite())
-            .reduce(|u, b| Rect::new(u.left.min(b.left), u.top.min(b.top), u.right.max(b.right), u.bottom.max(b.bottom)));
-        let Some(u) = union else { return (Changes::NONE, 0, 0) };
+            .filter(|b| {
+                b.left.is_finite()
+                    && b.top.is_finite()
+                    && b.right.is_finite()
+                    && b.bottom.is_finite()
+            })
+            .reduce(|u, b| {
+                Rect::new(
+                    u.left.min(b.left),
+                    u.top.min(b.top),
+                    u.right.max(b.right),
+                    u.bottom.max(b.bottom),
+                )
+            });
+        let Some(u) = union else {
+            return (Changes::NONE, 0, 0);
+        };
         let (w, h) = (self.document.width() as f32, self.document.height() as f32);
         let m = Self::AUTO_EXPAND_MARGIN;
-        let side = |cross: bool, amount: f32| if cross { (amount.ceil() as i64).clamp(0, MAX_PER_SIDE) } else { 0 };
+        let side = |cross: bool, amount: f32| {
+            if cross {
+                (amount.ceil() as i64).clamp(0, MAX_PER_SIDE)
+            } else {
+                0
+            }
+        };
         let left = side(u.left < -TOLERANCE, m - u.left);
         let top = side(u.top < -TOLERANCE, m - u.top);
         let right = side(u.right > w + TOLERANCE, u.right + m - w);
@@ -281,39 +407,66 @@ impl Editor {
     /// Removes the columns (`vertical`) or rows from `start` to `end` and joins the remaining parts;
     /// annotations inside the strip are removed and the ones after it move back (`EditorCore.CutOut`).
     pub fn cut_out(&mut self, start: i64, end: i64, vertical: bool) -> Changes {
-        let (start, end) = if start > end { (end, start) } else { (start, end) };
+        let (start, end) = if start > end {
+            (end, start)
+        } else {
+            (start, end)
+        };
         let image = self.document.image.clone();
-        let length = if vertical { image.width() } else { image.height() } as i64;
+        let length = if vertical {
+            image.width()
+        } else {
+            image.height()
+        } as i64;
         if start < 0 || end > length || start >= end || end - start >= length {
             return Changes::CONTENT;
         }
         let cut = end - start;
         let (w, h) = (image.width() as i64, image.height() as i64);
-        let mut out = if vertical { RgbaImage::new((w - cut) as u32, h as u32) } else { RgbaImage::new(w as u32, (h - cut) as u32) };
+        let mut out = if vertical {
+            RgbaImage::new((w - cut) as u32, h as u32)
+        } else {
+            RgbaImage::new(w as u32, (h - cut) as u32)
+        };
         if vertical {
             let left = image::imageops::crop_imm(&*image, 0, 0, start as u32, h as u32).to_image();
-            let right = image::imageops::crop_imm(&*image, end as u32, 0, (w - end) as u32, h as u32).to_image();
+            let right =
+                image::imageops::crop_imm(&*image, end as u32, 0, (w - end) as u32, h as u32)
+                    .to_image();
             image::imageops::replace(&mut out, &left, 0, 0);
             image::imageops::replace(&mut out, &right, start, 0);
         } else {
             let upper = image::imageops::crop_imm(&*image, 0, 0, w as u32, start as u32).to_image();
-            let lower = image::imageops::crop_imm(&*image, 0, end as u32, w as u32, (h - end) as u32).to_image();
+            let lower =
+                image::imageops::crop_imm(&*image, 0, end as u32, w as u32, (h - end) as u32)
+                    .to_image();
             image::imageops::replace(&mut out, &upper, 0, 0);
             image::imageops::replace(&mut out, &lower, 0, start);
         }
 
         let before = self.snapshot();
         let (s, e) = (start as f32, end as f32);
-        let bounds: Vec<Rect> = self.document.annotations.iter().map(|a| self.bounds_of(a)).collect();
+        let bounds: Vec<Rect> = self
+            .document
+            .annotations
+            .iter()
+            .map(|a| self.bounds_of(a))
+            .collect();
         let mut kept = Vec::with_capacity(bounds.len());
-        for (mut a, b) in std::mem::take(&mut self.document.annotations).into_iter().zip(bounds) {
+        for (mut a, b) in std::mem::take(&mut self.document.annotations)
+            .into_iter()
+            .zip(bounds)
+        {
             if adjust_for_cut_out(&mut a, b, s, e, vertical) {
                 kept.push(a);
             }
         }
         self.document.annotations = kept;
         self.document.image = Arc::new(out);
-        if self.selected.is_some_and(|id| self.document.find(id).is_none()) {
+        if self
+            .selected
+            .is_some_and(|id| self.document.find(id).is_none())
+        {
             self.selected = None;
         }
         self.push_undo(before);
@@ -322,8 +475,18 @@ impl Editor {
 }
 
 /// `CutOutAnnotation.AdjustAnnotation`: false when the annotation lies inside the removed strip.
-fn adjust_for_cut_out(a: &mut Annotation, bounds: Rect, start: f32, end: f32, vertical: bool) -> bool {
-    let (leading, trailing) = if vertical { (bounds.left, bounds.right) } else { (bounds.top, bounds.bottom) };
+fn adjust_for_cut_out(
+    a: &mut Annotation,
+    bounds: Rect,
+    start: f32,
+    end: f32,
+    vertical: bool,
+) -> bool {
+    let (leading, trailing) = if vertical {
+        (bounds.left, bounds.right)
+    } else {
+        (bounds.top, bounds.bottom)
+    };
     if leading >= start && trailing <= end {
         return false;
     }
@@ -333,7 +496,13 @@ fn adjust_for_cut_out(a: &mut Annotation, bounds: Rect, start: f32, end: f32, ve
     }
     let cut = end - start;
     let get = |p: Point| if vertical { p.x } else { p.y };
-    let set = |p: Point, v: f32| if vertical { Point::new(v, p.y) } else { Point::new(p.x, v) };
+    let set = |p: Point, v: f32| {
+        if vertical {
+            Point::new(v, p.y)
+        } else {
+            Point::new(p.x, v)
+        }
+    };
     let shift_endpoint = |p: Point| {
         let mut v = get(p);
         if !after && v > start && v < end {
@@ -370,17 +539,25 @@ mod tests {
         Editor::new(img, EditorOptions::default())
     }
 
-
-
     #[test]
     fn replace_annotation_image_recenters_at_the_new_size() {
         let mut e = editor(400, 300);
-        e.insert_image(RgbaImage::new(100, 50), Point::new(10.0, 20.0), EditorTool::Image, None);
+        e.insert_image(
+            RgbaImage::new(100, 50),
+            Point::new(10.0, 20.0),
+            EditorTool::Image,
+            None,
+        );
         let id = e.selected().unwrap().id;
         e.replace_annotation_image(id, RgbaImage::new(40, 80), Some("b.png".into()));
         let a = e.document.find(id).unwrap();
-        assert_eq!((a.start, a.end), (Point::new(40.0, 5.0), Point::new(80.0, 85.0)));
-        assert!(matches!(&a.kind, Kind::Image { image, path } if image.width() == 40 && path.as_deref() == Some("b.png")));
+        assert_eq!(
+            (a.start, a.end),
+            (Point::new(40.0, 5.0), Point::new(80.0, 85.0))
+        );
+        assert!(
+            matches!(&a.kind, Kind::Image { image, path } if image.width() == 40 && path.as_deref() == Some("b.png"))
+        );
         e.undo();
         assert_eq!(e.document.find(id).unwrap().end, Point::new(110.0, 70.0));
     }
@@ -393,9 +570,14 @@ mod tests {
         let a = e.selected().expect("selected");
         assert_eq!(a.tool, EditorTool::Emoji);
         // The center is clamped to the canvas.
-        assert_eq!((a.start, a.end), (Point::new(320.0, 20.0), Point::new(480.0, 180.0)));
+        assert_eq!(
+            (a.start, a.end),
+            (Point::new(320.0, 20.0), Point::new(480.0, 180.0))
+        );
         assert_eq!(e.tool, EditorTool::Select);
-        assert!(matches!(&a.kind, Kind::Emoji { unicode, name } if unicode == "1f600" && name == "grinning face"));
+        assert!(
+            matches!(&a.kind, Kind::Emoji { unicode, name } if unicode == "1f600" && name == "grinning face")
+        );
         e.undo();
         assert!(e.document.annotations.is_empty());
     }
@@ -412,7 +594,9 @@ mod tests {
         assert!(matches!(&a.kind, Kind::Emoji { unicode, .. } if unicode == "2764 fe0f"));
         assert_eq!(a.end, Point::new(400.0, 300.0));
         e.undo();
-        assert!(matches!(&e.document.find(id).unwrap().kind, Kind::Emoji { unicode, .. } if unicode == "1f600"));
+        assert!(
+            matches!(&e.document.find(id).unwrap().kind, Kind::Emoji { unicode, .. } if unicode == "1f600")
+        );
         // The same emoji is no change, and other annotations are left alone.
         let before = e.document.annotations.clone();
         e.replace_emoji(id, "1f600", "grinning face");
@@ -421,7 +605,14 @@ mod tests {
     #[test]
     fn cut_out_joins_columns_and_moves_annotations() {
         let mut e = editor(100, 50);
-        let mut a = Annotation::new(EditorTool::Rectangle, Kind::Rectangle { corner_radius: 0.0, border_style: BorderStyle::Solid }, Point::new(60.0, 10.0));
+        let mut a = Annotation::new(
+            EditorTool::Rectangle,
+            Kind::Rectangle {
+                corner_radius: 0.0,
+                border_style: BorderStyle::Solid,
+            },
+            Point::new(60.0, 10.0),
+        );
         a.end = Point::new(80.0, 20.0);
         e.document.annotations.push(a);
         e.cut_out(20, 40, true);
@@ -431,8 +622,6 @@ mod tests {
         e.undo();
         assert_eq!(e.document.width(), 100);
     }
-
-
 
     #[test]
     fn live_expansion_grows_in_steps_and_goes_back() {
@@ -453,7 +642,14 @@ mod tests {
     fn auto_expand_grows_only_the_crossed_sides_with_a_margin() {
         let mut e = editor(100, 80);
         e.options.canvas_fill_color = Rgba8::WHITE;
-        let mut a = Annotation::new(EditorTool::Rectangle, Kind::Rectangle { corner_radius: 0.0, border_style: BorderStyle::Solid }, Point::new(-10.0, 20.0));
+        let mut a = Annotation::new(
+            EditorTool::Rectangle,
+            Kind::Rectangle {
+                corner_radius: 0.0,
+                border_style: BorderStyle::Solid,
+            },
+            Point::new(-10.0, 20.0),
+        );
         a.end = Point::new(90.0, 100.0);
         a.stroke_width = 4.0;
         let id = a.id;
@@ -475,9 +671,23 @@ mod tests {
     #[test]
     fn auto_expand_ignores_effects_and_shapes_inside() {
         let mut e = editor(100, 80);
-        let mut blur = Annotation::new(EditorTool::Blur, Kind::Blur { amount: 5.0, ellipse: false }, Point::new(50.0, 50.0));
+        let mut blur = Annotation::new(
+            EditorTool::Blur,
+            Kind::Blur {
+                amount: 5.0,
+                ellipse: false,
+            },
+            Point::new(50.0, 50.0),
+        );
         blur.end = Point::new(500.0, 500.0);
-        let mut inside = Annotation::new(EditorTool::Rectangle, Kind::Rectangle { corner_radius: 0.0, border_style: BorderStyle::Solid }, Point::new(10.0, 10.0));
+        let mut inside = Annotation::new(
+            EditorTool::Rectangle,
+            Kind::Rectangle {
+                corner_radius: 0.0,
+                border_style: BorderStyle::Solid,
+            },
+            Point::new(10.0, 10.0),
+        );
         inside.end = Point::new(90.0, 70.0);
         let ids = [blur.id, inside.id];
         e.document.annotations.push(blur);

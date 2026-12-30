@@ -1,4 +1,4 @@
-use crate::rows::{align_rows, RowBlock};
+use crate::rows::{RowBlock, align_rows};
 use image::{Rgba, RgbaImage};
 
 /// A rectangle in pixels: `x..x + width`, `y..y + height`.
@@ -29,7 +29,12 @@ pub struct CompareOptions {
 
 impl Default for CompareOptions {
     fn default() -> Self {
-        Self { threshold: 8, crop_border: false, merge_distance: 8, align_rows: false }
+        Self {
+            threshold: 8,
+            crop_border: false,
+            merge_distance: 8,
+            align_rows: false,
+        }
     }
 }
 
@@ -99,8 +104,11 @@ const MAGENTA: Rgba<u8> = Rgba([255, 0, 255, 255]);
 
 /// Compares `a` (the reference) with `b` (the port).
 pub fn compare(a: &RgbaImage, b: &RgbaImage, options: &CompareOptions) -> Comparison {
-    let ((a, crop_reference), (b, crop_port)) =
-        if options.crop_border { (crop_with_offset(a), crop_with_offset(b)) } else { ((a.clone(), (0, 0)), (b.clone(), (0, 0))) };
+    let ((a, crop_reference), (b, crop_port)) = if options.crop_border {
+        (crop_with_offset(a), crop_with_offset(b))
+    } else {
+        ((a.clone(), (0, 0)), (b.clone(), (0, 0)))
+    };
     let size_differs = (a.dimensions() != b.dimensions()).then(|| (a.dimensions(), b.dimensions()));
     // With alignment, each port row is compared with the reference row it matches; inserted rows have none.
     let alignment = (options.align_rows && a.width() == b.width()).then(|| align_rows(&a, &b));
@@ -117,7 +125,9 @@ pub fn compare(a: &RgbaImage, b: &RgbaImage, options: &CompareOptions) -> Compar
 
     let mut diff = RgbaImage::new(w, h);
     let mut overlay = RgbaImage::new(w, h);
-    let mut aligned_reference = alignment.as_ref().map(|_| RgbaImage::from_pixel(w, h, Rgba([128, 128, 128, 255])));
+    let mut aligned_reference = alignment
+        .as_ref()
+        .map(|_| RgbaImage::from_pixel(w, h, Rgba([128, 128, 128, 255])));
     let mut mask = vec![false; (w as usize) * (h as usize)];
     let mut differing = 0u64;
     for y in 0..h {
@@ -148,7 +158,15 @@ pub fn compare(a: &RgbaImage, b: &RgbaImage, options: &CompareOptions) -> Compar
         // Removed content leaves no differing pixel behind: mark where it was with a thin band across the width.
         for &(y, rows) in &al.removed {
             let top = y.saturating_sub(1).min(h.saturating_sub(1));
-            regions.push(Region { rect: Rect { x: 0, y: top, width: w, height: 2.min(h - top) }, pixels: rows as u64 * w as u64 });
+            regions.push(Region {
+                rect: Rect {
+                    x: 0,
+                    y: top,
+                    width: w,
+                    height: 2.min(h - top),
+                },
+                pixels: rows as u64 * w as u64,
+            });
         }
         regions.sort_by_key(|r| std::cmp::Reverse(r.pixels));
         shifted = al.shifted(4);
@@ -156,7 +174,11 @@ pub fn compare(a: &RgbaImage, b: &RgbaImage, options: &CompareOptions) -> Compar
     }
     // Boxes are reported in the original coordinates of the image they were measured in, so they can be fed to
     // `align` or looked up in the file.
-    let offset = if alignment.is_some() { crop_port } else { crop_reference };
+    let offset = if alignment.is_some() {
+        crop_port
+    } else {
+        crop_reference
+    };
     for r in &mut regions {
         r.rect.x += offset.0;
         r.rect.y += offset.1;
@@ -216,7 +238,8 @@ fn crop_with_offset(image: &RgbaImage) -> (RgbaImage, (u32, u32)) {
     if (left, right, top, bottom) == (0, 0, 0, 0) || left + right >= w || top + bottom >= h {
         return (image.clone(), (0, 0));
     }
-    let cropped = image::imageops::crop_imm(image, left, top, w - left - right, h - top - bottom).to_image();
+    let cropped =
+        image::imageops::crop_imm(image, left, top, w - left - right, h - top - bottom).to_image();
     // A black screen has no border to remove: if what is left is black too, there is nothing to tell them apart.
     if cropped.pixels().all(black) {
         return (image.clone(), (0, 0));
@@ -226,7 +249,11 @@ fn crop_with_offset(image: &RgbaImage) -> (RgbaImage, (u32, u32)) {
 
 fn side_by_side(a: &RgbaImage, b: &RgbaImage) -> RgbaImage {
     let height = a.height().max(b.height());
-    let mut out = RgbaImage::from_pixel(a.width() + GAP + b.width(), height, Rgba([128, 128, 128, 255]));
+    let mut out = RgbaImage::from_pixel(
+        a.width() + GAP + b.width(),
+        height,
+        Rgba([128, 128, 128, 255]),
+    );
     image::imageops::replace(&mut out, a, 0, 0);
     image::imageops::replace(&mut out, b, (a.width() + GAP) as i64, 0);
     out
@@ -234,8 +261,16 @@ fn side_by_side(a: &RgbaImage, b: &RgbaImage) -> RgbaImage {
 
 fn union(a: Rect, b: Rect) -> Rect {
     let (x0, y0) = (a.x.min(b.x), a.y.min(b.y));
-    let (x1, y1) = ((a.x + a.width).max(b.x + b.width), (a.y + a.height).max(b.y + b.height));
-    Rect { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }
+    let (x1, y1) = (
+        (a.x + a.width).max(b.x + b.width),
+        (a.y + a.height).max(b.y + b.height),
+    );
+    Rect {
+        x: x0,
+        y: y0,
+        width: x1 - x0,
+        height: y1 - y0,
+    }
 }
 
 /// Groups the differing pixels into areas: the mask is cut into square cells of `merge` pixels, touching occupied cells
@@ -247,14 +282,16 @@ fn regions(mask: &[bool], w: u32, h: u32, merge: u32) -> Vec<Region> {
     let mut found: Vec<Region> = Vec::new();
     let mut stack: Vec<(u32, u32)> = Vec::new();
     let occupied = |cx: u32, cy: u32| {
-        (cy * cell..((cy + 1) * cell).min(h)).any(|y| (cx * cell..((cx + 1) * cell).min(w)).any(|x| mask[(y * w + x) as usize]))
+        (cy * cell..((cy + 1) * cell).min(h))
+            .any(|y| (cx * cell..((cx + 1) * cell).min(w)).any(|x| mask[(y * w + x) as usize]))
     };
     for cy in 0..ch {
         for cx in 0..cw {
             if seen[(cy * cw + cx) as usize] || !occupied(cx, cy) {
                 continue;
             }
-            let (mut x0, mut y0, mut x1, mut y1, mut pixels) = (u32::MAX, u32::MAX, 0u32, 0u32, 0u64);
+            let (mut x0, mut y0, mut x1, mut y1, mut pixels) =
+                (u32::MAX, u32::MAX, 0u32, 0u32, 0u64);
             seen[(cy * cw + cx) as usize] = true;
             stack.push((cx, cy));
             while let Some((ux, uy)) = stack.pop() {
@@ -279,7 +316,15 @@ fn regions(mask: &[bool], w: u32, h: u32, merge: u32) -> Vec<Region> {
                     }
                 }
             }
-            found.push(Region { rect: Rect { x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 }, pixels });
+            found.push(Region {
+                rect: Rect {
+                    x: x0,
+                    y: y0,
+                    width: x1 - x0 + 1,
+                    height: y1 - y0 + 1,
+                },
+                pixels,
+            });
         }
     }
     found.sort_by_key(|r| std::cmp::Reverse(r.pixels));
@@ -299,7 +344,10 @@ mod tests {
     }
 
     fn crop_opts() -> CompareOptions {
-        CompareOptions { crop_border: true, ..Default::default() }
+        CompareOptions {
+            crop_border: true,
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -320,7 +368,15 @@ mod tests {
         b.put_pixel(7, 3, Rgba([200, 0, 0, 255]));
         let c = compare(&a, &b, &opts());
         assert_eq!(c.report.differing, 1);
-        assert_eq!(c.report.bounds, Some(Rect { x: 7, y: 3, width: 1, height: 1 }));
+        assert_eq!(
+            c.report.bounds,
+            Some(Rect {
+                x: 7,
+                y: 3,
+                width: 1,
+                height: 1
+            })
+        );
         assert_eq!(c.diff.get_pixel(7, 3), &MAGENTA);
         assert_ne!(c.diff.get_pixel(8, 3), &MAGENTA);
         assert_eq!(c.report.compared, 200);
@@ -330,8 +386,31 @@ mod tests {
     fn the_threshold_decides_what_differs() {
         let a = solid(4, 4, [100, 100, 100, 255]);
         let b = solid(4, 4, [108, 100, 100, 255]);
-        assert!(compare(&a, &b, &CompareOptions { threshold: 8, ..opts() }).report.identical());
-        assert_eq!(compare(&a, &b, &CompareOptions { threshold: 7, ..opts() }).report.differing, 16);
+        assert!(
+            compare(
+                &a,
+                &b,
+                &CompareOptions {
+                    threshold: 8,
+                    ..opts()
+                }
+            )
+            .report
+            .identical()
+        );
+        assert_eq!(
+            compare(
+                &a,
+                &b,
+                &CompareOptions {
+                    threshold: 7,
+                    ..opts()
+                }
+            )
+            .report
+            .differing,
+            16
+        );
     }
 
     #[test]
@@ -361,9 +440,39 @@ mod tests {
         }
         let r = compare(&a, &b, &opts()).report;
         assert_eq!(r.regions.len(), 2);
-        assert_eq!(r.regions[0], Region { rect: Rect { x: 70, y: 20, width: 20, height: 10 }, pixels: 200 });
-        assert_eq!(r.regions[1], Region { rect: Rect { x: 5, y: 5, width: 4, height: 4 }, pixels: 16 });
-        assert_eq!(r.bounds, Some(Rect { x: 5, y: 5, width: 85, height: 25 }));
+        assert_eq!(
+            r.regions[0],
+            Region {
+                rect: Rect {
+                    x: 70,
+                    y: 20,
+                    width: 20,
+                    height: 10
+                },
+                pixels: 200
+            }
+        );
+        assert_eq!(
+            r.regions[1],
+            Region {
+                rect: Rect {
+                    x: 5,
+                    y: 5,
+                    width: 4,
+                    height: 4
+                },
+                pixels: 16
+            }
+        );
+        assert_eq!(
+            r.bounds,
+            Some(Rect {
+                x: 5,
+                y: 5,
+                width: 85,
+                height: 25
+            })
+        );
     }
 
     #[test]
@@ -374,7 +483,15 @@ mod tests {
         b.put_pixel(15, 10, Rgba([255, 255, 255, 255]));
         let r = compare(&a, &b, &opts()).report;
         assert_eq!(r.regions.len(), 1);
-        assert_eq!(r.regions[0].rect, Rect { x: 10, y: 10, width: 6, height: 1 });
+        assert_eq!(
+            r.regions[0].rect,
+            Rect {
+                x: 10,
+                y: 10,
+                width: 6,
+                height: 1
+            }
+        );
     }
 
     #[test]
@@ -384,7 +501,10 @@ mod tests {
         let c = compare(&a, &b, &opts());
         assert_eq!(c.side_by_side.dimensions(), (6 + GAP + 5, 6));
         assert_eq!(c.side_by_side.get_pixel(0, 0), &Rgba([200, 0, 0, 255]));
-        assert_eq!(c.side_by_side.get_pixel(6 + GAP, 0), &Rgba([0, 0, 200, 255]));
+        assert_eq!(
+            c.side_by_side.get_pixel(6 + GAP, 0),
+            &Rgba([0, 0, 200, 255])
+        );
         assert_eq!(c.side_by_side.get_pixel(6, 0), &Rgba([128, 128, 128, 255]));
         assert_eq!(c.overlay.dimensions(), (5, 4));
         assert_eq!(c.overlay.get_pixel(0, 0), &Rgba([100, 0, 100, 255]));
@@ -407,7 +527,10 @@ mod tests {
         let plain = solid(30, 20, [90, 90, 90, 255]);
         assert_eq!(crop_border(&plain).dimensions(), (30, 20));
         // A fully black image is not "all border".
-        assert_eq!(crop_border(&solid(30, 20, [0, 0, 0, 255])).dimensions(), (30, 20));
+        assert_eq!(
+            crop_border(&solid(30, 20, [0, 0, 0, 255])).dimensions(),
+            (30, 20)
+        );
     }
 
     #[test]
@@ -449,7 +572,15 @@ mod tests {
         b.put_pixel(11, 6, Rgba([255, 255, 255, 255]));
         let r = compare(&a, &b, &crop_opts()).report;
         assert_eq!(r.crop_reference, (1, 1));
-        assert_eq!(r.bounds, Some(Rect { x: 11, y: 6, width: 1, height: 1 }));
+        assert_eq!(
+            r.bounds,
+            Some(Rect {
+                x: 11,
+                y: 6,
+                width: 1,
+                height: 1
+            })
+        );
     }
 
     #[test]
@@ -486,11 +617,27 @@ mod tests {
         b.splice(8..8, [300, 301]);
         let (ra, rb) = (marked(&a), marked(&b));
         let plain = compare(&ra, &rb, &opts()).report;
-        let aligned = compare(&ra, &rb, &CompareOptions { align_rows: true, ..opts() }).report;
+        let aligned = compare(
+            &ra,
+            &rb,
+            &CompareOptions {
+                align_rows: true,
+                ..opts()
+            },
+        )
+        .report;
         assert!(plain.differing > 60);
         assert!(aligned.aligned);
         assert_eq!(aligned.differing, 2 * 30);
-        assert_eq!(aligned.regions[0].rect, Rect { x: 0, y: 8, width: 30, height: 2 });
+        assert_eq!(
+            aligned.regions[0].rect,
+            Rect {
+                x: 0,
+                y: 8,
+                width: 30,
+                height: 2
+            }
+        );
         assert_eq!(aligned.shifted.len(), 1);
         assert_eq!(aligned.shifted[0].dy, 2);
     }
@@ -500,7 +647,15 @@ mod tests {
         let a: Vec<u32> = (1..40).collect();
         let mut b = a.clone();
         b.drain(10..13);
-        let r = compare(&marked(&a), &marked(&b), &CompareOptions { align_rows: true, ..opts() }).report;
+        let r = compare(
+            &marked(&a),
+            &marked(&b),
+            &CompareOptions {
+                align_rows: true,
+                ..opts()
+            },
+        )
+        .report;
         assert_eq!(r.differing, 0);
         assert_eq!(r.removed_rows, 3);
         assert!(!r.identical());
@@ -509,7 +664,15 @@ mod tests {
 
     #[test]
     fn alignment_is_skipped_when_widths_differ() {
-        let r = compare(&solid(10, 10, [0, 0, 0, 255]), &solid(12, 10, [0, 0, 0, 255]), &CompareOptions { align_rows: true, ..opts() }).report;
+        let r = compare(
+            &solid(10, 10, [0, 0, 0, 255]),
+            &solid(12, 10, [0, 0, 0, 255]),
+            &CompareOptions {
+                align_rows: true,
+                ..opts()
+            },
+        )
+        .report;
         assert!(!r.aligned);
     }
 }

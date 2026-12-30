@@ -79,7 +79,11 @@ pub struct RunResult {
 impl ExternalProgram {
     /// `ExternalProgram(name, path)`.
     pub fn new(name: &str, path: &str) -> Self {
-        Self { name: name.into(), path: path.into(), ..Default::default() }
+        Self {
+            name: name.into(),
+            path: path.into(),
+            ..Default::default()
+        }
     }
 
     /// `GetFullPath`: the path with its folder and environment variables expanded.
@@ -112,7 +116,11 @@ impl ExternalProgram {
     /// The command line's arguments for `input`: the quoted input when there are no arguments, else `Args` with
     /// `$input` and `$output` in it.
     pub fn arguments(&self, input: &str) -> String {
-        if self.args.is_empty() { format!("\"{input}\"") } else { parse_args(&self.args, input, &self.output_path(input)) }
+        if self.args.is_empty() {
+            format!("\"{input}\"")
+        } else {
+            parse_args(&self.args, input, &self.output_path(input))
+        }
     }
 
     /// `Run(inputPath)`: runs the program on the file and waits for it. The output file when it exists, else the
@@ -126,20 +134,32 @@ impl ExternalProgram {
         if !self.check_extension(input) {
             return None;
         }
-        let output = if self.args.is_empty() { input.to_string() } else { self.output_path(input) };
+        let output = if self.args.is_empty() {
+            input.to_string()
+        } else {
+            self.output_path(input)
+        };
         let arguments = self.arguments(input);
         log::info!("Action input: \"{input}\"");
         log::info!("Action run: \"{program}\" {arguments}");
-        if let Err(e) = crate::sys::run_program(Path::new(&program), &arguments, self.hidden_window) {
+        if let Err(e) = crate::sys::run_program(Path::new(&program), &arguments, self.hidden_window)
+        {
             log::warn!("action \"{}\" failed to run: {e}", self.name);
             return None;
         }
         if !output.is_empty() && Path::new(&output).is_file() {
             log::info!("Action output: \"{output}\"");
-            let delete_input = (self.delete_input_file && !input.eq_ignore_ascii_case(&output)).then(|| PathBuf::from(input));
-            return Some(RunResult { path: PathBuf::from(output), delete_input });
+            let delete_input = (self.delete_input_file && !input.eq_ignore_ascii_case(&output))
+                .then(|| PathBuf::from(input));
+            return Some(RunResult {
+                path: PathBuf::from(output),
+                delete_input,
+            });
         }
-        Some(RunResult { path: PathBuf::from(input), delete_input: None })
+        Some(RunResult {
+            path: PathBuf::from(input),
+            delete_input: None,
+        })
     }
 }
 
@@ -153,7 +173,10 @@ pub fn check_extension(path: &str, extensions: &str) -> bool {
         return true;
     }
     let path = path.to_lowercase();
-    extensions.split(|c: char| !c.is_alphanumeric()).filter(|e| !e.is_empty()).any(|e| path.ends_with(&format!(".{}", e.to_lowercase())))
+    extensions
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|e| !e.is_empty())
+        .any(|e| path.ends_with(&format!(".{}", e.to_lowercase())))
 }
 
 /// `CodeMenuEntryActions.Parse`: `%input` becomes the quoted input path and `$input` the path as it is, then the same
@@ -228,9 +251,14 @@ pub fn run_all(actions: &[ExternalProgram], input: &Path) -> Result<Option<PathB
     let mut modified = false;
     for action in actions {
         let result = action.run(&current.to_string_lossy());
-        let result_path = result.as_ref().map_or_else(|| current.clone(), |r| r.path.clone());
+        let result_path = result
+            .as_ref()
+            .map_or_else(|| current.clone(), |r| r.path.clone());
         if !result_path.is_file() {
-            log::warn!("Action result file does not exist: \"{}\"", result_path.display());
+            log::warn!(
+                "Action result file does not exist: \"{}\"",
+                result_path.display()
+            );
             return Err(result_path);
         }
         if let Some(result) = result {
@@ -246,9 +274,17 @@ pub fn run_all(actions: &[ExternalProgram], input: &Path) -> Result<Option<PathB
 
 /// `TaskHelpers.AddDefaultExternalPrograms`: the image programs ShareX offers when the system has them, each added
 /// once by name. `search` finds a program's path (`RegistryHelpers.SearchProgramPath`).
-pub fn add_default_programs(programs: &mut Vec<ExternalProgram>, search: impl Fn(&str) -> Option<String>) {
-    const DEFAULTS: [(&str, &str); 5] =
-        [("Paint", "mspaint.exe"), ("Paint.NET", "PaintDotNet.exe"), ("Adobe Photoshop", "Photoshop.exe"), ("IrfanView", "i_view32.exe"), ("XnView", "xnview.exe")];
+pub fn add_default_programs(
+    programs: &mut Vec<ExternalProgram>,
+    search: impl Fn(&str) -> Option<String>,
+) {
+    const DEFAULTS: [(&str, &str); 5] = [
+        ("Paint", "mspaint.exe"),
+        ("Paint.NET", "PaintDotNet.exe"),
+        ("Adobe Photoshop", "Photoshop.exe"),
+        ("IrfanView", "i_view32.exe"),
+        ("XnView", "xnview.exe"),
+    ];
     for (name, file) in DEFAULTS {
         if programs.iter().any(|p| p.name == name) {
             continue;
@@ -265,7 +301,9 @@ pub fn parse_quote_string(text: &str) -> String {
     match text.find('"') {
         Some(first) => {
             let rest = &text[first + 1..];
-            rest.find('"').map_or(rest, |second| &rest[..second]).to_string()
+            rest.find('"')
+                .map_or(rest, |second| &rest[..second])
+                .to_string()
         }
         None => text.to_string(),
     }
@@ -283,7 +321,15 @@ pub fn delete_pending_input(path: &Path) {
 
 /// The actions in `ExternalPrograms` that read: each item an action, anything that isn't one left out.
 pub fn from_json(value: &Value) -> Vec<ExternalProgram> {
-    value.as_array().map(|items| items.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect()).unwrap_or_default()
+    value
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|v| serde_json::from_value(v.clone()).ok())
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -299,7 +345,10 @@ mod tests {
         a.output_extension = "webp".into();
         let out = a.output_path(r"C:\shots\a.png");
         assert!(out.ends_with("a.webp"));
-        assert_eq!(a.arguments(r"C:\shots\a.png"), format!("-i \"C:\\shots\\a.png\" -o {out}.tmp"));
+        assert_eq!(
+            a.arguments(r"C:\shots\a.png"),
+            format!("-i \"C:\\shots\\a.png\" -o {out}.tmp")
+        );
         a.args.clear();
         assert_eq!(a.arguments("x.png"), "\"x.png\"");
         // No output extension: the output is the input.
@@ -321,7 +370,10 @@ mod tests {
 
     #[test]
     fn arguments_split_like_dotnet() {
-        assert_eq!(split_arguments(r#"-i "C:\a b\x.png" -q 90"#), vec!["-i", r"C:\a b\x.png", "-q", "90"]);
+        assert_eq!(
+            split_arguments(r#"-i "C:\a b\x.png" -q 90"#),
+            vec!["-i", r"C:\a b\x.png", "-q", "90"]
+        );
         assert_eq!(split_arguments(r#"a\\"b c" d"#), vec![r"a\b c", "d"]);
         assert_eq!(split_arguments(r#"say \"hi\""#), vec!["say", "\"hi\""]);
         assert_eq!(split_arguments(r#""a""b""#), vec!["a\"b"]);
@@ -339,7 +391,9 @@ mod tests {
         ]);
         let actions = from_json(&json);
         assert_eq!(actions.len(), 2);
-        assert!(actions[1].is_active && !actions[1].hidden_window && actions[1].extensions.is_empty());
+        assert!(
+            actions[1].is_active && !actions[1].hidden_window && actions[1].extensions.is_empty()
+        );
         assert_eq!(actions[0].name, "Paint");
         assert!(actions[0].is_active && actions[0].output_extension.is_empty());
         let written = serde_json::to_value(&actions[0]).unwrap();
@@ -361,12 +415,20 @@ mod tests {
     #[test]
     fn default_programs_are_added_once_when_found() {
         let mut list = vec![ExternalProgram::new("Paint", "custom.exe")];
-        add_default_programs(&mut list, |file| (file != "xnview.exe").then(|| format!("C:\\Apps\\{file}")));
+        add_default_programs(&mut list, |file| {
+            (file != "xnview.exe").then(|| format!("C:\\Apps\\{file}"))
+        });
         let names: Vec<&str> = list.iter().map(|p| p.name.as_str()).collect();
-        assert_eq!(names, ["Paint", "Paint.NET", "Adobe Photoshop", "IrfanView"]);
+        assert_eq!(
+            names,
+            ["Paint", "Paint.NET", "Adobe Photoshop", "IrfanView"]
+        );
         assert_eq!(list[0].path, "custom.exe");
         assert!(!list[1].is_active);
-        assert_eq!(parse_quote_string(r#" "C:\a b\x.exe" "%1""#), r"C:\a b\x.exe");
+        assert_eq!(
+            parse_quote_string(r#" "C:\a b\x.exe" "%1""#),
+            r"C:\a b\x.exe"
+        );
         assert_eq!(parse_quote_string(" plain.exe "), "plain.exe");
     }
 

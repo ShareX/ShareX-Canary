@@ -130,18 +130,34 @@ impl GoogleProvider {
 
     fn account(self, config: &UploadersConfig) -> (Option<&OAuth2Info>, Option<&OAuthUserInfo>) {
         match self {
-            Self::Drive => (config.google_drive_oauth2_info.as_ref(), config.google_drive_user_info.as_ref()),
-            Self::YouTube => (config.youtube_oauth2_info.as_ref(), config.youtube_user_info.as_ref()),
-            Self::CloudStorage => (config.google_cloud_storage_oauth2_info.as_ref(), config.google_cloud_storage_user_info.as_ref()),
+            Self::Drive => (
+                config.google_drive_oauth2_info.as_ref(),
+                config.google_drive_user_info.as_ref(),
+            ),
+            Self::YouTube => (
+                config.youtube_oauth2_info.as_ref(),
+                config.youtube_user_info.as_ref(),
+            ),
+            Self::CloudStorage => (
+                config.google_cloud_storage_oauth2_info.as_ref(),
+                config.google_cloud_storage_user_info.as_ref(),
+            ),
         }
     }
 
-    fn set_account(self, config: &mut UploadersConfig, info: Option<OAuth2Info>, user: Option<OAuthUserInfo>) {
+    fn set_account(
+        self,
+        config: &mut UploadersConfig,
+        info: Option<OAuth2Info>,
+        user: Option<OAuthUserInfo>,
+    ) {
         match self {
             Self::Drive => {
                 config.google_drive_oauth2_info = info;
                 config.google_drive_user_info = user;
-                config.legacy_secrets.forget_prefix("/GoogleDriveOAuth2Info/");
+                config
+                    .legacy_secrets
+                    .forget_prefix("/GoogleDriveOAuth2Info/");
             }
             Self::YouTube => {
                 config.youtube_oauth2_info = info;
@@ -151,7 +167,9 @@ impl GoogleProvider {
             Self::CloudStorage => {
                 config.google_cloud_storage_oauth2_info = info;
                 config.google_cloud_storage_user_info = user;
-                config.legacy_secrets.forget_prefix("/GoogleCloudStorageOAuth2Info/");
+                config
+                    .legacy_secrets
+                    .forget_prefix("/GoogleCloudStorageOAuth2Info/");
             }
         }
     }
@@ -233,7 +251,8 @@ impl DestUi {
     }
 
     pub(crate) fn field(self, page: &'static str, key: &'static str) -> String {
-        self.fields.with(|m| m.get(&(page, key)).cloned().unwrap_or_default())
+        self.fields
+            .with(|m| m.get(&(page, key)).cloned().unwrap_or_default())
     }
 
     pub(crate) fn set_field(self, page: &'static str, key: &'static str, value: String) {
@@ -261,11 +280,13 @@ impl DestUi {
     }
 
     pub(crate) fn cancel_flag(self, page: &'static str) -> Arc<AtomicBool> {
-        self.requests.with_untracked(|m| m.get(page).map(|r| r.1.clone()).unwrap_or_default())
+        self.requests
+            .with_untracked(|m| m.get(page).map(|r| r.1.clone()).unwrap_or_default())
     }
 
     pub(crate) fn is_current(self, page: &'static str, generation: u64) -> bool {
-        self.requests.with_untracked(|m| m.get(page).is_some_and(|r| r.0 == generation))
+        self.requests
+            .with_untracked(|m| m.get(page).is_some_and(|r| r.0 == generation))
     }
 
     pub(crate) fn reset_provider_state(self, page: &'static str) {
@@ -324,17 +345,31 @@ pub(crate) fn open_browser_url(url: &str) {
 }
 
 fn connected_text(connected: bool) -> &'static str {
-    tr(if connected { s::DestinationSettings_Connected } else { s::DestinationSettings_Not_connected })
+    tr(if connected {
+        s::DestinationSettings_Connected
+    } else {
+        s::DestinationSettings_Not_connected
+    })
 }
 
 type Report = (String, Option<bool>);
 
 fn success(ok: bool, failure: sharex_l10n::Key) -> Report {
-    (if ok { tr(s::DestinationSettings_Connected).into() } else { tr(failure).into() }, Some(ok))
+    (
+        if ok {
+            tr(s::DestinationSettings_Connected).into()
+        } else {
+            tr(failure).into()
+        },
+        Some(ok),
+    )
 }
 
 fn failed(errors: Vec<String>, failure: sharex_l10n::Key) -> Report {
-    let text = errors.iter().find_map(|e| sanitize_status_text(e)).unwrap_or_else(|| tr(failure).into());
+    let text = errors
+        .iter()
+        .find_map(|e| sanitize_status_text(e))
+        .unwrap_or_else(|| tr(failure).into());
     (text, Some(false))
 }
 
@@ -347,8 +382,16 @@ pub(crate) fn sanitize_status_text(raw: &str) -> Option<String> {
     const MAX_CHARS: usize = 200;
     let normalized = raw.replace("\r\n", "\n").replace('\r', "\n");
     let report_header = format!("{}\n", tr(s::Uploader_Error_message));
-    let first_line = if let Some(rest) = normalized.strip_prefix(&report_header).or_else(|| normalized.strip_prefix("Error message:\n")) {
-        rest.split("\n\n").next().unwrap_or("").lines().map(str::trim).find(|l| !l.is_empty())?
+    let first_line = if let Some(rest) = normalized
+        .strip_prefix(&report_header)
+        .or_else(|| normalized.strip_prefix("Error message:\n"))
+    {
+        rest.split("\n\n")
+            .next()
+            .unwrap_or("")
+            .lines()
+            .map(str::trim)
+            .find(|l| !l.is_empty())?
     } else {
         normalized.lines().map(str::trim).find(|l| !l.is_empty())?
     };
@@ -373,7 +416,10 @@ pub(crate) fn sanitize_status_text(raw: &str) -> Option<String> {
     {
         return None;
     }
-    let clean: String = without_urls.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let clean: String = without_urls
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
     let clean = clean.trim();
     if clean.is_empty() {
         return None;
@@ -394,10 +440,18 @@ fn strip_urls_for_status(line: &str) -> String {
         let colon = cursor + rel;
         let scheme_start = line[cursor..colon]
             .rfind(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.')))
-            .map_or(cursor, |idx| cursor + idx + line[cursor + idx..].chars().next().map_or(1, char::len_utf8));
+            .map_or(cursor, |idx| {
+                cursor
+                    + idx
+                    + line[cursor + idx..]
+                        .chars()
+                        .next()
+                        .map_or(1, char::len_utf8)
+            });
         let scheme = &line[scheme_start..colon];
         if !scheme.starts_with(|c: char| c.is_ascii_alphabetic())
-            || (scheme_start > 0 && line[..scheme_start].ends_with(|c: char| c.is_ascii_alphanumeric()))
+            || (scheme_start > 0
+                && line[..scheme_start].ends_with(|c: char| c.is_ascii_alphanumeric()))
         {
             out.push_str(&line[cursor..colon + 3]);
             cursor = colon + 3;
@@ -454,7 +508,13 @@ fn labeled_row(t: ShareXTheme, label: sharex_l10n::Key, right: impl IntoElement)
         .items_center()
         .justify_between()
         .gap_3()
-        .child(view().w(px(210.0)).flex_shrink_0().child(text(tr(label)).text_size(px(13.0)).text_color(move || t.text())))
+        .child(
+            view().w(px(210.0)).flex_shrink_0().child(
+                text(tr(label))
+                    .text_size(px(13.0))
+                    .text_color(move || t.text()),
+            ),
+        )
         .child(view().flex_1().flex_row().justify_end().child(right))
 }
 
@@ -507,12 +567,23 @@ fn own_input_row(
             .text_color(move || t.text())
             .into_element()
     } else {
-        text_box(t, Some(300.0), move || ui.field(page, field), move |v| ui.set_field(page, field, v)).into_element()
+        text_box(
+            t,
+            Some(300.0),
+            move || ui.field(page, field),
+            move |v| ui.set_field(page, field, v),
+        )
+        .into_element()
     };
     labeled_row(t, label, box_el)
 }
 
-fn setting_password_row(t: ShareXTheme, ui: DestUi, label: sharex_l10n::Key, path: &'static [Step]) -> View {
+fn setting_password_row(
+    t: ShareXTheme,
+    ui: DestUi,
+    label: sharex_l10n::Key,
+    path: &'static [Step],
+) -> View {
     labeled_row(
         t,
         label,
@@ -537,12 +608,15 @@ fn setting_password_row(t: ShareXTheme, ui: DestUi, label: sharex_l10n::Key, pat
 }
 
 pub(crate) fn begin_code(provider: CodeProvider) -> Result<(Pending, String), String> {
-    let client = provider.client().ok_or_else(|| tr(s::DestinationSettings_Authorization_failed).to_string())?;
+    let client = provider
+        .client()
+        .ok_or_else(|| tr(s::DestinationSettings_Authorization_failed).to_string())?;
     if provider == CodeProvider::Bitly {
         let url = shorteners::bitly_authorization_url(&client.0);
         return Ok((Pending::Bitly(OAuth2Info::new(client.0, client.1)), url));
     }
-    let oauth = instance_oauth::oauth2_client_config_for(provider.uploader()).ok_or("no OAuth client configuration")?;
+    let oauth = instance_oauth::oauth2_client_config_for(provider.uploader())
+        .ok_or("no OAuth client configuration")?;
     let pending = instance_oauth::begin_pasted_code(provider.uploader(), client, &oauth)?;
     let url = pending.url.clone();
     Ok((Pending::Code(Box::new(pending)), url))
@@ -566,10 +640,18 @@ pub(crate) fn account_card(t: ShareXTheme, page: &'static str, ui: DestUi) -> Op
         "pastebin" => pastebin_card(t, page, ui),
         "paste-ee" => card(t)
             .child(section_heading(t, tr(s::DestinationSettings_Account)))
-            .child(view().flex_row().gap_2().child(action_button(t, tr(s::DestinationSettings_Get_user_key), ActionVariant::Primary, move || {
-                let url = format!("https://paste.ee/account/api/authorize/{}", api_keys::PASTE_EE_KEY);
-                open_browser_url(&url);
-            }))),
+            .child(view().flex_row().gap_2().child(action_button(
+                t,
+                tr(s::DestinationSettings_Get_user_key),
+                ActionVariant::Primary,
+                move || {
+                    let url = format!(
+                        "https://paste.ee/account/api/authorize/{}",
+                        api_keys::PASTE_EE_KEY
+                    );
+                    open_browser_url(&url);
+                },
+            ))),
         "puush" => {
             const PUUSH_KEY: &[Step] = &[Step::Key("PuushAPIKey")];
             key_login_card(t, page, "puush", PUUSH_KEY, ui)
@@ -588,110 +670,206 @@ fn code_card(t: ShareXTheme, page: &'static str, provider: CodeProvider, ui: Des
         .gap_2()
         .child(section_heading(t, tr(s::DestinationSettings_Account)))
         .child(status_row(t, ui, page, move |cfg| {
-            let connected = provider.account_ref(cfg).is_some_and(OAuth2Info::is_authorized);
+            let connected = provider
+                .account_ref(cfg)
+                .is_some_and(OAuth2Info::is_authorized);
             (connected_text(connected).into(), Some(connected))
         }))
-        .child(own_input_row(t, ui, page, "code", s::DestinationSettings_Authorization_code, false))
+        .child(own_input_row(
+            t,
+            ui,
+            page,
+            "code",
+            s::DestinationSettings_Authorization_code,
+            false,
+        ))
         .child(
             view()
                 .flex_row()
                 .flex_wrap()
                 .gap_2()
-                .child(action_button(t, tr(s::DestinationSettings_Open_authorization_page), ActionVariant::Primary, move || {
-                    match begin_code(provider) {
+                .child(action_button(
+                    t,
+                    tr(s::DestinationSettings_Open_authorization_page),
+                    ActionVariant::Primary,
+                    move || match begin_code(provider) {
                         Ok((pending, url)) => {
                             ui.restart(page);
                             ui.pending.update(|m| {
                                 m.insert(page, pending);
                             });
                             open_browser_url(&url);
-                            ui.set_status(page, tr(s::DestinationSettings_Authorization_page_opened), None);
+                            ui.set_status(
+                                page,
+                                tr(s::DestinationSettings_Authorization_page_opened),
+                                None,
+                            );
                         }
-                        Err(e) => ui.set_status(page, sanitize_status_error(&e, s::DestinationSettings_Authorization_failed), Some(false)),
-                    }
-                }))
-                .child(action_button(t, tr(s::DestinationSettings_Complete_authorization), ActionVariant::Secondary, move || {
-                    let code = ui.field(page, "code").trim().to_owned();
-                    let pending = ui.pending.with_untracked(|m| m.get(page).cloned());
-                    let Some(pending) = pending.filter(|_| !code.is_empty()) else {
-                        ui.set_status(page, tr(s::DestinationSettings_Authorization_failed), Some(false));
-                        return;
-                    };
-                    run_bg(
-                        ui,
-                        page,
-                        move |job| match pending {
-                            Pending::Code(p) => instance_oauth::complete_pasted_code(&job, &p, &code).map(|signed| signed.into_account()),
-                            Pending::Bitly(mut info) => {
+                        Err(e) => ui.set_status(
+                            page,
+                            sanitize_status_error(&e, s::DestinationSettings_Authorization_failed),
+                            Some(false),
+                        ),
+                    },
+                ))
+                .child(action_button(
+                    t,
+                    tr(s::DestinationSettings_Complete_authorization),
+                    ActionVariant::Secondary,
+                    move || {
+                        let code = ui.field(page, "code").trim().to_owned();
+                        let pending = ui.pending.with_untracked(|m| m.get(page).cloned());
+                        let Some(pending) = pending.filter(|_| !code.is_empty()) else {
+                            ui.set_status(
+                                page,
+                                tr(s::DestinationSettings_Authorization_failed),
+                                Some(false),
+                            );
+                            return;
+                        };
+                        run_bg(
+                            ui,
+                            page,
+                            move |job| match pending {
+                                Pending::Code(p) => {
+                                    instance_oauth::complete_pasted_code(&job, &p, &code)
+                                        .map(|signed| signed.into_account())
+                                }
+                                Pending::Bitly(mut info) => {
+                                    let mut errors = Vec::new();
+                                    if shorteners::bitly_exchange_code(
+                                        &job,
+                                        &mut errors,
+                                        &mut info,
+                                        &code,
+                                    ) {
+                                        Ok(info)
+                                    } else {
+                                        Err(failed(
+                                            errors,
+                                            s::DestinationSettings_Authorization_failed,
+                                        )
+                                        .0)
+                                    }
+                                }
+                                Pending::OAuth1(_) => {
+                                    Err(tr(s::DestinationSettings_Authorization_failed).into())
+                                }
+                            },
+                            move |result| match result {
+                                Ok(info) => {
+                                    ui.update_config(|cfg| {
+                                        *provider.account(cfg) = Some(info);
+                                        cfg.legacy_secrets.forget_prefix(provider.oauth_prefix());
+                                    });
+                                    ui.reset_provider_state(page);
+                                    success(true, s::DestinationSettings_Authorization_failed)
+                                }
+                                Err(e) => (
+                                    sanitize_status_error(
+                                        &e,
+                                        s::DestinationSettings_Authorization_failed,
+                                    ),
+                                    Some(false),
+                                ),
+                            },
+                        );
+                    },
+                ))
+                .child(action_button(
+                    t,
+                    tr(s::DestinationSettings_Refresh_token),
+                    ActionVariant::Secondary,
+                    move || {
+                        let account = ui
+                            .config
+                            .with_untracked(|cfg| provider.account_ref(cfg).cloned());
+                        let Some(mut info) = account.filter(|_| {
+                            matches!(
+                                provider,
+                                CodeProvider::Imgur | CodeProvider::OneDrive | CodeProvider::Box
+                            )
+                        }) else {
+                            ui.set_status(
+                                page,
+                                tr(s::DestinationSettings_Token_refresh_failed),
+                                Some(false),
+                            );
+                            return;
+                        };
+                        let coordinator = ui
+                            .config
+                            .with_untracked(|cfg| cfg.refresh_coordinator.clone());
+                        run_bg(
+                            ui,
+                            page,
+                            move |job| {
                                 let mut errors = Vec::new();
-                                if shorteners::bitly_exchange_code(&job, &mut errors, &mut info, &code) {
+                                let ok = match provider {
+                                    CodeProvider::Imgur => {
+                                        imgur::refresh_access_token(&job, &mut errors, &mut info)
+                                    }
+                                    CodeProvider::OneDrive => {
+                                        onedrive::refresh_token(&job, &mut errors, &mut info)
+                                    }
+                                    _ => box_storage::refresh_token_with_coordinator(
+                                        &job,
+                                        &mut errors,
+                                        &mut info,
+                                        &coordinator,
+                                    ),
+                                };
+                                if ok {
                                     Ok(info)
                                 } else {
-                                    Err(failed(errors, s::DestinationSettings_Authorization_failed).0)
+                                    Err(failed(errors, s::DestinationSettings_Token_refresh_failed)
+                                        .0)
                                 }
+                            },
+                            move |result| match result {
+                                Ok(info) => {
+                                    ui.update_config(|cfg| {
+                                        *provider.account(cfg) = Some(info);
+                                        cfg.legacy_secrets.forget_prefix(provider.oauth_prefix());
+                                    });
+                                    success(true, s::DestinationSettings_Token_refresh_failed)
+                                }
+                                Err(e) => (
+                                    sanitize_status_error(
+                                        &e,
+                                        s::DestinationSettings_Token_refresh_failed,
+                                    ),
+                                    Some(false),
+                                ),
+                            },
+                        );
+                    },
+                ))
+                .child(action_button(
+                    t,
+                    tr(s::DestinationSettings_Disconnect),
+                    ActionVariant::Ghost,
+                    move || {
+                        ui.update_config(|cfg| {
+                            *provider.account(cfg) = None;
+                            match provider {
+                                CodeProvider::Imgur => {
+                                    cfg.imgur_selected_album = None;
+                                    cfg.imgur_album_list = None;
+                                }
+                                CodeProvider::OneDrive => {
+                                    cfg.onedrive_v2_selected_folder = Default::default()
+                                }
+                                CodeProvider::Box => cfg.box_selected_folder = Default::default(),
+                                CodeProvider::Gist
+                                | CodeProvider::Dropbox
+                                | CodeProvider::Bitly => {}
                             }
-                            Pending::OAuth1(_) => Err(tr(s::DestinationSettings_Authorization_failed).into()),
-                        },
-                        move |result| match result {
-                            Ok(info) => {
-                                ui.update_config(|cfg| {
-                                    *provider.account(cfg) = Some(info);
-                                    cfg.legacy_secrets.forget_prefix(provider.oauth_prefix());
-                                });
-                                ui.reset_provider_state(page);
-                                success(true, s::DestinationSettings_Authorization_failed)
-                            }
-                            Err(e) => (sanitize_status_error(&e, s::DestinationSettings_Authorization_failed), Some(false)),
-                        },
-                    );
-                }))
-                .child(action_button(t, tr(s::DestinationSettings_Refresh_token), ActionVariant::Secondary, move || {
-                    let account = ui.config.with_untracked(|cfg| provider.account_ref(cfg).cloned());
-                    let Some(mut info) = account.filter(|_| matches!(provider, CodeProvider::Imgur | CodeProvider::OneDrive | CodeProvider::Box)) else {
-                        ui.set_status(page, tr(s::DestinationSettings_Token_refresh_failed), Some(false));
-                        return;
-                    };
-                    let coordinator = ui.config.with_untracked(|cfg| cfg.refresh_coordinator.clone());
-                    run_bg(
-                        ui,
-                        page,
-                        move |job| {
-                            let mut errors = Vec::new();
-                            let ok = match provider {
-                                CodeProvider::Imgur => imgur::refresh_access_token(&job, &mut errors, &mut info),
-                                CodeProvider::OneDrive => onedrive::refresh_token(&job, &mut errors, &mut info),
-                                _ => box_storage::refresh_token_with_coordinator(&job, &mut errors, &mut info, &coordinator),
-                            };
-                            if ok { Ok(info) } else { Err(failed(errors, s::DestinationSettings_Token_refresh_failed).0) }
-                        },
-                        move |result| match result {
-                            Ok(info) => {
-                                ui.update_config(|cfg| {
-                                    *provider.account(cfg) = Some(info);
-                                    cfg.legacy_secrets.forget_prefix(provider.oauth_prefix());
-                                });
-                                success(true, s::DestinationSettings_Token_refresh_failed)
-                            }
-                            Err(e) => (sanitize_status_error(&e, s::DestinationSettings_Token_refresh_failed), Some(false)),
-                        },
-                    );
-                }))
-                .child(action_button(t, tr(s::DestinationSettings_Disconnect), ActionVariant::Ghost, move || {
-                    ui.update_config(|cfg| {
-                        *provider.account(cfg) = None;
-                        match provider {
-                            CodeProvider::Imgur => {
-                                cfg.imgur_selected_album = None;
-                                cfg.imgur_album_list = None;
-                            }
-                            CodeProvider::OneDrive => cfg.onedrive_v2_selected_folder = Default::default(),
-                            CodeProvider::Box => cfg.box_selected_folder = Default::default(),
-                            CodeProvider::Gist | CodeProvider::Dropbox | CodeProvider::Bitly => {}
-                        }
-                        cfg.legacy_secrets.forget_prefix(provider.oauth_prefix());
-                    });
-                    ui.forget(page);
-                })),
+                            cfg.legacy_secrets.forget_prefix(provider.oauth_prefix());
+                        });
+                        ui.forget(page);
+                    },
+                )),
         )
 }
 
@@ -702,7 +880,9 @@ fn google_card(t: ShareXTheme, page: &'static str, provider: GoogleProvider, ui:
         .child(status_row(t, ui, page, move |cfg| {
             let (info, user) = provider.account(cfg);
             let connected = info.as_ref().is_some_and(|i| i.is_authorized());
-            let name = user.map(|u| u.name.trim()).filter(|n| connected && !n.is_empty());
+            let name = user
+                .map(|u| u.name.trim())
+                .filter(|n| connected && !n.is_empty());
             let label = match name {
                 Some(n) => tr(s::DestinationSettings_Connected_as).replace("{0}", n),
                 None => connected_text(connected).into(),
@@ -714,47 +894,88 @@ fn google_card(t: ShareXTheme, page: &'static str, provider: GoogleProvider, ui:
                 .flex_row()
                 .flex_wrap()
                 .gap_2()
-                .child(action_button(t, tr(s::DestinationSettings_Connect_account), ActionVariant::Primary, move || {
-                    let (Some(client), Some(oauth)) = (provider.client(), instance_oauth::oauth2_client_config_for(provider.uploader())) else {
-                        ui.set_status(page, tr(s::DestinationSettings_Authorization_failed), Some(false));
-                        return;
-                    };
-                    ui.restart(page);
-                    let cancel = ui.cancel_flag(page);
-                    ui.oauth_listener.begin(cancel, move || ui.forget(page));
-                    ui.set_status(page, tr(s::DestinationSettings_Authorization_page_opened), None);
-                    run_bg(
-                        ui,
-                        page,
-                        move |job| {
-                            instance_oauth::authorize_instance(&job, provider.uploader(), client, &oauth, open_browser_url, SIGN_IN_TIMEOUT).map(|signed| {
-                                let user = OAuthUserInfo { name: signed.who.clone(), ..Default::default() };
-                                (signed.into_account(), user)
-                            })
-                        },
-                        move |result| {
-                            ui.oauth_listener.finish();
-                            match result {
-                                Ok((info, user)) => {
-                                    let name = user.name.clone();
-                                    ui.update_config(|cfg| provider.set_account(cfg, Some(info), Some(user)));
-                                    let msg = if name.trim().is_empty() {
-                                        tr(s::DestinationSettings_Connected).into()
-                                    } else {
-                                        tr(s::DestinationSettings_Connected_as).replace("{0}", &name)
+                .child(action_button(
+                    t,
+                    tr(s::DestinationSettings_Connect_account),
+                    ActionVariant::Primary,
+                    move || {
+                        let (Some(client), Some(oauth)) = (
+                            provider.client(),
+                            instance_oauth::oauth2_client_config_for(provider.uploader()),
+                        ) else {
+                            ui.set_status(
+                                page,
+                                tr(s::DestinationSettings_Authorization_failed),
+                                Some(false),
+                            );
+                            return;
+                        };
+                        ui.restart(page);
+                        let cancel = ui.cancel_flag(page);
+                        ui.oauth_listener.begin(cancel, move || ui.forget(page));
+                        ui.set_status(
+                            page,
+                            tr(s::DestinationSettings_Authorization_page_opened),
+                            None,
+                        );
+                        run_bg(
+                            ui,
+                            page,
+                            move |job| {
+                                instance_oauth::authorize_instance(
+                                    &job,
+                                    provider.uploader(),
+                                    client,
+                                    &oauth,
+                                    open_browser_url,
+                                    SIGN_IN_TIMEOUT,
+                                )
+                                .map(|signed| {
+                                    let user = OAuthUserInfo {
+                                        name: signed.who.clone(),
+                                        ..Default::default()
                                     };
-                                    (msg, Some(true))
+                                    (signed.into_account(), user)
+                                })
+                            },
+                            move |result| {
+                                ui.oauth_listener.finish();
+                                match result {
+                                    Ok((info, user)) => {
+                                        let name = user.name.clone();
+                                        ui.update_config(|cfg| {
+                                            provider.set_account(cfg, Some(info), Some(user))
+                                        });
+                                        let msg = if name.trim().is_empty() {
+                                            tr(s::DestinationSettings_Connected).into()
+                                        } else {
+                                            tr(s::DestinationSettings_Connected_as)
+                                                .replace("{0}", &name)
+                                        };
+                                        (msg, Some(true))
+                                    }
+                                    Err(e) => (
+                                        sanitize_status_error(
+                                            &e,
+                                            s::DestinationSettings_Authorization_failed,
+                                        ),
+                                        Some(false),
+                                    ),
                                 }
-                                Err(e) => (sanitize_status_error(&e, s::DestinationSettings_Authorization_failed), Some(false)),
-                            }
-                        },
-                    );
-                }))
-                .child(action_button(t, tr(s::DestinationSettings_Disconnect), ActionVariant::Ghost, move || {
-                    ui.update_config(|cfg| provider.set_account(cfg, None, None));
-                    ui.oauth_listener.finish();
-                    ui.forget(page);
-                })),
+                            },
+                        );
+                    },
+                ))
+                .child(action_button(
+                    t,
+                    tr(s::DestinationSettings_Disconnect),
+                    ActionVariant::Ghost,
+                    move || {
+                        ui.update_config(|cfg| provider.set_account(cfg, None, None));
+                        ui.oauth_listener.finish();
+                        ui.forget(page);
+                    },
+                )),
         )
 }
 
@@ -763,76 +984,124 @@ fn flickr_card(t: ShareXTheme, page: &'static str, ui: DestUi) -> View {
         .gap_2()
         .child(section_heading(t, tr(s::DestinationSettings_Account)))
         .child(status_row(t, ui, page, |cfg| {
-            let connected = cfg.flickr_oauth_info.as_ref().is_some_and(OAuthInfo::is_authorized);
+            let connected = cfg
+                .flickr_oauth_info
+                .as_ref()
+                .is_some_and(OAuthInfo::is_authorized);
             (connected_text(connected).into(), Some(connected))
         }))
-        .child(own_input_row(t, ui, page, "code", s::DestinationSettings_Verification_code, false))
+        .child(own_input_row(
+            t,
+            ui,
+            page,
+            "code",
+            s::DestinationSettings_Verification_code,
+            false,
+        ))
         .child(
             view()
                 .flex_row()
                 .flex_wrap()
                 .gap_2()
-                .child(action_button(t, tr(s::DestinationSettings_Open_authorization_page), ActionVariant::Primary, move || {
-                    let Some(mut info) = api_keys::oauth1_info("Flickr") else {
-                        ui.set_status(page, tr(s::DestinationSettings_Authorization_failed), Some(false));
-                        return;
-                    };
-                    run_bg(
-                        ui,
-                        page,
-                        move |job| {
-                            let mut errors = Vec::new();
-                            image_hosts::flickr_authorization_url(&job, &mut errors, &mut info).map(|url| (info, url)).ok_or(errors)
-                        },
-                        move |result| match result {
-                            Ok((info, url)) => {
-                                ui.pending.update(|m| {
-                                    m.insert(page, Pending::OAuth1(info));
-                                });
-                                open_browser_url(&url);
-                                (tr(s::DestinationSettings_Authorization_page_opened).into(), None)
-                            }
-                            Err(errors) => failed(errors, s::DestinationSettings_Authorization_failed),
-                        },
-                    );
-                }))
-                .child(action_button(t, tr(s::DestinationSettings_Complete_authorization), ActionVariant::Secondary, move || {
-                    let code = ui.field(page, "code").trim().to_owned();
-                    let pending = ui.pending.with_untracked(|m| m.get(page).cloned());
-                    let Some(Pending::OAuth1(mut info)) = pending.filter(|_| !code.is_empty()) else {
-                        ui.set_status(page, tr(s::DestinationSettings_Authorization_failed), Some(false));
-                        return;
-                    };
-                    run_bg(
-                        ui,
-                        page,
-                        move |job| {
-                            let mut errors = Vec::new();
-                            if image_hosts::flickr_access_token(&job, &mut errors, &mut info, &code) {
-                                Ok(info)
-                            } else {
-                                Err(errors)
-                            }
-                        },
-                        move |result| match result {
-                            Ok(info) => {
-                                ui.update_config(|cfg| {
-                                    cfg.flickr_oauth_info = Some(info);
-                                    cfg.legacy_secrets.forget_prefix("/FlickrOAuthInfo/");
-                                });
-                                success(true, s::DestinationSettings_Authorization_failed)
-                            }
-                            Err(errors) => failed(errors, s::DestinationSettings_Authorization_failed),
-                        },
-                    );
-                }))
-                .child(action_button(t, tr(s::DestinationSettings_Disconnect), ActionVariant::Ghost, move || {
-                    ui.update_config(|cfg| {
-                        cfg.flickr_oauth_info = None;
-                        cfg.legacy_secrets.forget_prefix("/FlickrOAuthInfo/");
-                    });
-                    ui.forget(page);
-                })),
+                .child(action_button(
+                    t,
+                    tr(s::DestinationSettings_Open_authorization_page),
+                    ActionVariant::Primary,
+                    move || {
+                        let Some(mut info) = api_keys::oauth1_info("Flickr") else {
+                            ui.set_status(
+                                page,
+                                tr(s::DestinationSettings_Authorization_failed),
+                                Some(false),
+                            );
+                            return;
+                        };
+                        run_bg(
+                            ui,
+                            page,
+                            move |job| {
+                                let mut errors = Vec::new();
+                                image_hosts::flickr_authorization_url(&job, &mut errors, &mut info)
+                                    .map(|url| (info, url))
+                                    .ok_or(errors)
+                            },
+                            move |result| match result {
+                                Ok((info, url)) => {
+                                    ui.pending.update(|m| {
+                                        m.insert(page, Pending::OAuth1(info));
+                                    });
+                                    open_browser_url(&url);
+                                    (
+                                        tr(s::DestinationSettings_Authorization_page_opened).into(),
+                                        None,
+                                    )
+                                }
+                                Err(errors) => {
+                                    failed(errors, s::DestinationSettings_Authorization_failed)
+                                }
+                            },
+                        );
+                    },
+                ))
+                .child(action_button(
+                    t,
+                    tr(s::DestinationSettings_Complete_authorization),
+                    ActionVariant::Secondary,
+                    move || {
+                        let code = ui.field(page, "code").trim().to_owned();
+                        let pending = ui.pending.with_untracked(|m| m.get(page).cloned());
+                        let Some(Pending::OAuth1(mut info)) = pending.filter(|_| !code.is_empty())
+                        else {
+                            ui.set_status(
+                                page,
+                                tr(s::DestinationSettings_Authorization_failed),
+                                Some(false),
+                            );
+                            return;
+                        };
+                        run_bg(
+                            ui,
+                            page,
+                            move |job| {
+                                let mut errors = Vec::new();
+                                if image_hosts::flickr_access_token(
+                                    &job,
+                                    &mut errors,
+                                    &mut info,
+                                    &code,
+                                ) {
+                                    Ok(info)
+                                } else {
+                                    Err(errors)
+                                }
+                            },
+                            move |result| match result {
+                                Ok(info) => {
+                                    ui.update_config(|cfg| {
+                                        cfg.flickr_oauth_info = Some(info);
+                                        cfg.legacy_secrets.forget_prefix("/FlickrOAuthInfo/");
+                                    });
+                                    success(true, s::DestinationSettings_Authorization_failed)
+                                }
+                                Err(errors) => {
+                                    failed(errors, s::DestinationSettings_Authorization_failed)
+                                }
+                            },
+                        );
+                    },
+                ))
+                .child(action_button(
+                    t,
+                    tr(s::DestinationSettings_Disconnect),
+                    ActionVariant::Ghost,
+                    move || {
+                        ui.update_config(|cfg| {
+                            cfg.flickr_oauth_info = None;
+                            cfg.legacy_secrets.forget_prefix("/FlickrOAuthInfo/");
+                        });
+                        ui.forget(page);
+                    },
+                )),
         )
 }
 
@@ -897,43 +1166,66 @@ fn mega_card(t: ShareXTheme, page: &'static str, ui: DestUi) -> View {
                 .border_color(move || t.control_border())
                 .text_color(move || t.text()),
         ))
-        .child(own_input_row(t, ui, page, "2fa", s::DestinationSettings_Enter_current_two_factor_authentication_code, false))
+        .child(own_input_row(
+            t,
+            ui,
+            page,
+            "2fa",
+            s::DestinationSettings_Enter_current_two_factor_authentication_code,
+            false,
+        ))
         .child(
             view()
                 .flex_row()
                 .flex_wrap()
                 .gap_2()
-                .child(action_button(t, tr(s::DestinationSettings_Log_in), ActionVariant::Primary, move || {
-                    let (email, password) = ui.config.with_untracked(|c| (c.mega_email.clone(), c.mega_password.clone()));
-                    let code = ui.field(page, "2fa");
-                    let code_opt = (!code.trim().is_empty()).then(|| code.trim().to_owned());
-                    run_bg(
-                        ui,
-                        page,
-                        move |job| mega::login(&job, &email, &password, code_opt.as_deref()),
-                        move |result| match result {
-                            Ok(session) => {
-                                ui.update_config(|cfg| {
-                                    cfg.mega_password.clear();
-                                    disconnect_mega(cfg);
-                                    cfg.mega_session_id = session.session_id;
-                                    cfg.mega_master_key = session.master_key;
-                                    cfg.legacy_secrets.forget_pointer("/MegaPassword");
-                                });
-                                ui.reset_provider_state(page);
-                                success(true, s::DestinationSettings_Login_failed)
-                            }
-                            Err(e) => (sanitize_status_error(&e, s::DestinationSettings_Login_failed), Some(false)),
-                        },
-                    );
-                }))
-                .child(action_button(t, tr(s::DestinationSettings_Disconnect), ActionVariant::Ghost, move || {
-                    ui.update_config(disconnect_mega);
-                    ui.forget(page);
-                })),
+                .child(action_button(
+                    t,
+                    tr(s::DestinationSettings_Log_in),
+                    ActionVariant::Primary,
+                    move || {
+                        let (email, password) = ui
+                            .config
+                            .with_untracked(|c| (c.mega_email.clone(), c.mega_password.clone()));
+                        let code = ui.field(page, "2fa");
+                        let code_opt = (!code.trim().is_empty()).then(|| code.trim().to_owned());
+                        run_bg(
+                            ui,
+                            page,
+                            move |job| mega::login(&job, &email, &password, code_opt.as_deref()),
+                            move |result| match result {
+                                Ok(session) => {
+                                    ui.update_config(|cfg| {
+                                        cfg.mega_password.clear();
+                                        disconnect_mega(cfg);
+                                        cfg.mega_session_id = session.session_id;
+                                        cfg.mega_master_key = session.master_key;
+                                        cfg.legacy_secrets.forget_pointer("/MegaPassword");
+                                    });
+                                    ui.reset_provider_state(page);
+                                    success(true, s::DestinationSettings_Login_failed)
+                                }
+                                Err(e) => (
+                                    sanitize_status_error(&e, s::DestinationSettings_Login_failed),
+                                    Some(false),
+                                ),
+                            },
+                        );
+                    },
+                ))
+                .child(action_button(
+                    t,
+                    tr(s::DestinationSettings_Disconnect),
+                    ActionVariant::Ghost,
+                    move || {
+                        ui.update_config(disconnect_mega);
+                        ui.forget(page);
+                    },
+                )),
         )
         .child(status_row(t, ui, page, |cfg| {
-            let connected = !cfg.mega_session_id.trim().is_empty() && !cfg.mega_master_key.trim().is_empty();
+            let connected =
+                !cfg.mega_session_id.trim().is_empty() && !cfg.mega_master_key.trim().is_empty();
             (connected_text(connected).into(), Some(connected))
         }))
 }
@@ -943,7 +1235,11 @@ fn imageshack_card(t: ShareXTheme, page: &'static str, ui: DestUi) -> View {
         .gap_2()
         .child(section_heading(t, tr(s::DestinationSettings_Account)))
         .child(status_row(t, ui, page, |cfg| {
-            let connected = cfg.image_shack_settings.auth_token.as_deref().is_some_and(|tok| !tok.is_empty());
+            let connected = cfg
+                .image_shack_settings
+                .auth_token
+                .as_deref()
+                .is_some_and(|tok| !tok.is_empty());
             (connected_text(connected).into(), Some(connected))
         }))
         .child(
@@ -951,37 +1247,66 @@ fn imageshack_card(t: ShareXTheme, page: &'static str, ui: DestUi) -> View {
                 .flex_row()
                 .flex_wrap()
                 .gap_2()
-                .child(action_button(t, tr(s::DestinationSettings_Log_in), ActionVariant::Primary, move || {
-                    let mut options = ui.config.with_untracked(|c| c.image_shack_settings.clone());
-                    run_bg(
-                        ui,
-                        page,
-                        move |job| {
-                            let mut errors = Vec::new();
-                            if image_hosts::imageshack_authenticate(&job, &mut errors, &mut options) {
-                                Ok(options.auth_token)
-                            } else {
-                                Err(errors)
-                            }
-                        },
-                        move |result| match result {
-                            Ok(token) => {
-                                ui.update_config(|cfg| cfg.image_shack_settings.auth_token = token);
-                                success(true, s::DestinationSettings_Login_failed)
-                            }
-                            Err(errors) => failed(errors, s::DestinationSettings_Login_failed),
-                        },
-                    );
-                }))
-                .child(action_button(t, tr(s::DestinationSettings_Public_profile), ActionVariant::Secondary, move || {
-                    if let Some(name) = ui.config.with_untracked(|c| c.image_shack_settings.username.clone()).filter(|n| !n.trim().is_empty()) {
-                        let url = format!("https://imageshack.com/user/{}", sharex_uploaders::url::url_encode(name.trim(), false));
-                        open_browser_url(&url);
-                    }
-                }))
-                .child(action_button(t, tr(s::DestinationSettings_My_images), ActionVariant::Secondary, move || {
-                    open_browser_url("https://imageshack.com/my/images");
-                })),
+                .child(action_button(
+                    t,
+                    tr(s::DestinationSettings_Log_in),
+                    ActionVariant::Primary,
+                    move || {
+                        let mut options =
+                            ui.config.with_untracked(|c| c.image_shack_settings.clone());
+                        run_bg(
+                            ui,
+                            page,
+                            move |job| {
+                                let mut errors = Vec::new();
+                                if image_hosts::imageshack_authenticate(
+                                    &job,
+                                    &mut errors,
+                                    &mut options,
+                                ) {
+                                    Ok(options.auth_token)
+                                } else {
+                                    Err(errors)
+                                }
+                            },
+                            move |result| match result {
+                                Ok(token) => {
+                                    ui.update_config(|cfg| {
+                                        cfg.image_shack_settings.auth_token = token
+                                    });
+                                    success(true, s::DestinationSettings_Login_failed)
+                                }
+                                Err(errors) => failed(errors, s::DestinationSettings_Login_failed),
+                            },
+                        );
+                    },
+                ))
+                .child(action_button(
+                    t,
+                    tr(s::DestinationSettings_Public_profile),
+                    ActionVariant::Secondary,
+                    move || {
+                        if let Some(name) = ui
+                            .config
+                            .with_untracked(|c| c.image_shack_settings.username.clone())
+                            .filter(|n| !n.trim().is_empty())
+                        {
+                            let url = format!(
+                                "https://imageshack.com/user/{}",
+                                sharex_uploaders::url::url_encode(name.trim(), false)
+                            );
+                            open_browser_url(&url);
+                        }
+                    },
+                ))
+                .child(action_button(
+                    t,
+                    tr(s::DestinationSettings_My_images),
+                    ActionVariant::Secondary,
+                    move || {
+                        open_browser_url("https://imageshack.com/my/images");
+                    },
+                )),
         )
 }
 
@@ -990,7 +1315,11 @@ fn pastebin_card(t: ShareXTheme, page: &'static str, ui: DestUi) -> View {
         .gap_2()
         .child(section_heading(t, tr(s::DestinationSettings_Account)))
         .child(status_row(t, ui, page, |cfg| {
-            let connected = cfg.pastebin_settings.user_key.as_deref().is_some_and(|k| !k.is_empty());
+            let connected = cfg
+                .pastebin_settings
+                .user_key
+                .as_deref()
+                .is_some_and(|k| !k.is_empty());
             (connected_text(connected).into(), Some(connected))
         }))
         .child(
@@ -998,44 +1327,89 @@ fn pastebin_card(t: ShareXTheme, page: &'static str, ui: DestUi) -> View {
                 .flex_row()
                 .flex_wrap()
                 .gap_2()
-                .child(action_button(t, tr(s::DestinationSettings_Log_in), ActionVariant::Primary, move || {
-                    let mut settings = ui.config.with_untracked(|c| c.pastebin_settings.clone());
-                    run_bg(
-                        ui,
-                        page,
-                        move |job| {
-                            let mut errors = Vec::new();
-                            if text_hosts::pastebin_login(&job, &mut errors, api_keys::PASTEBIN_KEY, &mut settings) {
-                                Ok(settings.user_key)
-                            } else {
-                                Err(errors)
-                            }
-                        },
-                        move |result| match result {
-                            Ok(key) => {
-                                ui.update_config(|cfg| {
-                                    cfg.pastebin_settings.user_key = key;
-                                    cfg.legacy_secrets.forget_pointer("/PastebinSettings/UserKey");
-                                });
-                                success(true, s::DestinationSettings_Login_failed)
-                            }
-                            Err(errors) => failed(errors, s::DestinationSettings_Login_failed),
-                        },
-                    );
-                }))
-                .child(action_button(t, tr(s::DestinationSettings_Register), ActionVariant::Secondary, || {
-                    open_browser_url("https://pastebin.com/signup");
-                })),
+                .child(action_button(
+                    t,
+                    tr(s::DestinationSettings_Log_in),
+                    ActionVariant::Primary,
+                    move || {
+                        let mut settings =
+                            ui.config.with_untracked(|c| c.pastebin_settings.clone());
+                        run_bg(
+                            ui,
+                            page,
+                            move |job| {
+                                let mut errors = Vec::new();
+                                if text_hosts::pastebin_login(
+                                    &job,
+                                    &mut errors,
+                                    api_keys::PASTEBIN_KEY,
+                                    &mut settings,
+                                ) {
+                                    Ok(settings.user_key)
+                                } else {
+                                    Err(errors)
+                                }
+                            },
+                            move |result| match result {
+                                Ok(key) => {
+                                    ui.update_config(|cfg| {
+                                        cfg.pastebin_settings.user_key = key;
+                                        cfg.legacy_secrets
+                                            .forget_pointer("/PastebinSettings/UserKey");
+                                    });
+                                    success(true, s::DestinationSettings_Login_failed)
+                                }
+                                Err(errors) => failed(errors, s::DestinationSettings_Login_failed),
+                            },
+                        );
+                    },
+                ))
+                .child(action_button(
+                    t,
+                    tr(s::DestinationSettings_Register),
+                    ActionVariant::Secondary,
+                    || {
+                        open_browser_url("https://pastebin.com/signup");
+                    },
+                )),
         )
 }
 
-fn key_login_card(t: ShareXTheme, page: &'static str, service: &'static str, key_path: &'static [Step], ui: DestUi) -> View {
+fn key_login_card(
+    t: ShareXTheme,
+    page: &'static str,
+    service: &'static str,
+    key_path: &'static [Step],
+    ui: DestUi,
+) -> View {
     card(t)
         .gap_2()
-        .child(section_heading(t, tr(s::DestinationSettings_Service_account).replace("{0}", service)))
-        .child(own_input_row(t, ui, page, "username", s::DestinationSettings_Email_or_username, false))
-        .child(own_input_row(t, ui, page, "password", s::DestinationSettings_Password, true))
-        .child(setting_password_row(t, ui, s::DestinationSettings_API_key, key_path))
+        .child(section_heading(
+            t,
+            tr(s::DestinationSettings_Service_account).replace("{0}", service),
+        ))
+        .child(own_input_row(
+            t,
+            ui,
+            page,
+            "username",
+            s::DestinationSettings_Email_or_username,
+            false,
+        ))
+        .child(own_input_row(
+            t,
+            ui,
+            page,
+            "password",
+            s::DestinationSettings_Password,
+            true,
+        ))
+        .child(setting_password_row(
+            t,
+            ui,
+            s::DestinationSettings_API_key,
+            key_path,
+        ))
         .child(view().flex_row().gap_2().child(action_button(
             t,
             tr(s::DestinationSettings_Log_in),
@@ -1051,7 +1425,12 @@ fn key_login_card(t: ShareXTheme, page: &'static str, service: &'static str, key
                             file_hosts::puush_login(&job, &username, &password)
                                 .ok_or_else(|| tr(s::DestinationSettings_Login_failed).to_string())
                         } else {
-                            file_hosts::lobfile_fetch_api_key_at(&job, &username, &password, file_hosts::LOBFILE_API_URL)
+                            file_hosts::lobfile_fetch_api_key_at(
+                                &job,
+                                &username,
+                                &password,
+                                file_hosts::LOBFILE_API_URL,
+                            )
                         }
                     },
                     move |result| match result {
@@ -1063,19 +1442,31 @@ fn key_login_card(t: ShareXTheme, page: &'static str, service: &'static str, key
                             match saved {
                                 Ok(()) => {
                                     ui.set_field(page, "password", String::new());
-                                    (tr(s::DestinationSettings_API_key_retrieved).into(), Some(true))
+                                    (
+                                        tr(s::DestinationSettings_API_key_retrieved).into(),
+                                        Some(true),
+                                    )
                                 }
-                                Err(e) => (sanitize_status_error(&e, s::DestinationSettings_Login_failed), Some(false)),
+                                Err(e) => (
+                                    sanitize_status_error(&e, s::DestinationSettings_Login_failed),
+                                    Some(false),
+                                ),
                             }
                         }
                         Ok(_) => (tr(s::DestinationSettings_Login_failed).into(), Some(false)),
-                        Err(e) => (sanitize_status_error(&e, s::DestinationSettings_Login_failed), Some(false)),
+                        Err(e) => (
+                            sanitize_status_error(&e, s::DestinationSettings_Login_failed),
+                            Some(false),
+                        ),
                     },
                 );
             },
         )))
         .child(status_row(t, ui, page, |_| {
-            (tr(s::DestinationSettings_Enter_credentials_to_retrieve_API_key).into(), None)
+            (
+                tr(s::DestinationSettings_Enter_credentials_to_retrieve_API_key).into(),
+                None,
+            )
         }))
 }
 
@@ -1088,7 +1479,14 @@ fn pushbullet_card(t: ShareXTheme, page: &'static str, ui: DestUi) -> View {
                     .device_list
                     .iter()
                     .enumerate()
-                    .map(|(i, d)| (i, d.name.clone().unwrap_or_else(|| tr(s::DestinationSettings_Unnamed_device).into())))
+                    .map(|(i, d)| {
+                        (
+                            i,
+                            d.name.clone().unwrap_or_else(|| {
+                                tr(s::DestinationSettings_Unnamed_device).into()
+                            }),
+                        )
+                    })
                     .collect::<Vec<_>>()
             })
         },
@@ -1098,23 +1496,42 @@ fn pushbullet_card(t: ShareXTheme, page: &'static str, ui: DestUi) -> View {
             sharex_nsh_ui::choice_chip(
                 t,
                 name,
-                move || ui.config.with(|cfg| cfg.pushbullet_settings.selected_device == idx as i32),
-                move || ui.update_config(|cfg| cfg.pushbullet_settings.selected_device = idx as i32),
+                move || {
+                    ui.config
+                        .with(|cfg| cfg.pushbullet_settings.selected_device == idx as i32)
+                },
+                move || {
+                    ui.update_config(|cfg| cfg.pushbullet_settings.selected_device = idx as i32)
+                },
             )
         },
     );
 
     card(t)
         .gap_2()
-        .child(section_heading(t, tr(s::DestinationSettings_Account_and_devices)))
-        .child(setting_password_row(t, ui, s::DestinationSettings_API_key, PB_KEY))
-        .child(labeled_row(t, s::DestinationSettings_Device, view().flex_row().flex_wrap().gap_1().child(devices_chips)))
+        .child(section_heading(
+            t,
+            tr(s::DestinationSettings_Account_and_devices),
+        ))
+        .child(setting_password_row(
+            t,
+            ui,
+            s::DestinationSettings_API_key,
+            PB_KEY,
+        ))
+        .child(labeled_row(
+            t,
+            s::DestinationSettings_Device,
+            view().flex_row().flex_wrap().gap_1().child(devices_chips),
+        ))
         .child(view().flex_row().gap_2().child(action_button(
             t,
             tr(s::DestinationSettings_Refresh_devices),
             ActionVariant::Secondary,
             move || {
-                let key = ui.config.with_untracked(|cfg| cfg.pushbullet_settings.user_api_key.clone());
+                let key = ui
+                    .config
+                    .with_untracked(|cfg| cfg.pushbullet_settings.user_api_key.clone());
                 run_bg(
                     ui,
                     page,
@@ -1124,20 +1541,29 @@ fn pushbullet_card(t: ShareXTheme, page: &'static str, ui: DestUi) -> View {
                             let mut count = 0;
                             ui.update_config(|cfg| {
                                 let settings = &mut cfg.pushbullet_settings;
-                                if usize::try_from(settings.selected_device).ok().is_none_or(|i| i >= devices.len()) {
-                                    settings.selected_device = if devices.is_empty() { -1 } else { 0 };
+                                if usize::try_from(settings.selected_device)
+                                    .ok()
+                                    .is_none_or(|i| i >= devices.len())
+                                {
+                                    settings.selected_device =
+                                        if devices.is_empty() { -1 } else { 0 };
                                 }
                                 settings.device_list = devices;
                                 count = settings.device_list.len();
                             });
                             let label = match count {
                                 0 => tr(s::DestinationSettings_No_devices_loaded).into(),
-                                1 => tr(s::DestinationSettings_Device_count_singular).replace("{0}", "1"),
-                                n => tr(s::DestinationSettings_Device_count_plural).replace("{0}", &n.to_string()),
+                                1 => tr(s::DestinationSettings_Device_count_singular)
+                                    .replace("{0}", "1"),
+                                n => tr(s::DestinationSettings_Device_count_plural)
+                                    .replace("{0}", &n.to_string()),
                             };
                             (label, None)
                         }
-                        Err(e) => (sanitize_status_error(&e, s::Common_Unknown_error), Some(false)),
+                        Err(e) => (
+                            sanitize_status_error(&e, s::Common_Unknown_error),
+                            Some(false),
+                        ),
                     },
                 );
             },

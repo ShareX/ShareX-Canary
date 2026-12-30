@@ -11,4 +11,4 @@ pub mod batch;
 pub mod compare;
 pub mod rows;
 
-pub use compare::{compare, crop_border, CompareOptions, Comparison, Rect, Region, Report};
+pub use compare::{CompareOptions, Comparison, Rect, Region, Report, compare, crop_border};

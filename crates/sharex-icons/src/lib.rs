@@ -36,7 +36,10 @@ fn file(pack: &str, name: &str) -> Option<&'static [u8]> {
 
 /// Keys that stay Modern in both packs: the title bar caption buttons, and the photo, video and audio editor icons.
 pub fn is_modern_only(key: &str) -> bool {
-    key.starts_with("app/caption-") || key.starts_with("photo-editor/") || key.starts_with("video-editor/") || key.starts_with("audio-editor/")
+    key.starts_with("app/caption-")
+        || key.starts_with("photo-editor/")
+        || key.starts_with("video-editor/")
+        || key.starts_with("audio-editor/")
 }
 
 /// The SVG source of `key` in `pack`. `dark_background` selects a Legacy icon's `-white` variant when it has one.
@@ -71,13 +74,27 @@ pub struct IconBitmap {
 }
 
 /// Renders `key` into a `size_px` square, with `currentColor` set to `color` (straight RGBA).
-pub fn rasterize(key: &str, pack: IconPack, dark_background: bool, color: [u8; 4], size_px: u32) -> Option<IconBitmap> {
+pub fn rasterize(
+    key: &str,
+    pack: IconPack,
+    dark_background: bool,
+    color: [u8; 4],
+    size_px: u32,
+) -> Option<IconBitmap> {
     rasterize_at(key, pack, dark_background, color, size_px as f32, 0.0, 0.0)
 }
 
 /// Renders `key` at `size` pixels, offset by the sub-pixel `dx`, `dy` (0..1), into a bitmap large enough to hold
 /// it, so an icon at a fractional position is drawn exactly where a vector renderer would draw it.
-pub fn rasterize_at(key: &str, pack: IconPack, dark_background: bool, color: [u8; 4], size: f32, dx: f32, dy: f32) -> Option<IconBitmap> {
+pub fn rasterize_at(
+    key: &str,
+    pack: IconPack,
+    dark_background: bool,
+    color: [u8; 4],
+    size: f32,
+    dx: f32,
+    dy: f32,
+) -> Option<IconBitmap> {
     let source = svg_source(key, pack, dark_background)?;
     let canvas_w = (size + dx).ceil().max(1.0) as u32;
     let canvas_h = (size + dy).ceil().max(1.0) as u32;
@@ -109,7 +126,11 @@ pub fn rasterize_at(key: &str, pack: IconPack, dark_background: bool, color: [u8
         px[3] = ((a * alpha + 127) / 255) as u8;
     }
 
-    Some(IconBitmap { width: canvas_w, height: canvas_h, rgba })
+    Some(IconBitmap {
+        width: canvas_w,
+        height: canvas_h,
+        rgba,
+    })
 }
 
 /// The 4:3 flag of a country (`LanguageFlags.Get`: `Resources/Flags/<country>.svg`, the lower-case country code).
@@ -122,7 +143,10 @@ pub fn rasterize_svg(svg: &[u8], width: u32, height: u32) -> Option<IconBitmap> 
     let tree = resvg::usvg::Tree::from_data(svg, &resvg::usvg::Options::default()).ok()?;
     let mut pixmap = resvg::tiny_skia::Pixmap::new(width.max(1), height.max(1))?;
     let view = tree.size();
-    let transform = resvg::tiny_skia::Transform::from_scale(width as f32 / view.width(), height as f32 / view.height());
+    let transform = resvg::tiny_skia::Transform::from_scale(
+        width as f32 / view.width(),
+        height as f32 / view.height(),
+    );
     resvg::render(&tree, transform, &mut pixmap.as_mut());
     let (width, height) = (pixmap.width(), pixmap.height());
     let mut rgba = pixmap.take();
@@ -134,7 +158,11 @@ pub fn rasterize_svg(svg: &[u8], width: u32, height: u32) -> Option<IconBitmap> 
             }
         }
     }
-    Some(IconBitmap { width, height, rgba })
+    Some(IconBitmap {
+        width,
+        height,
+        rgba,
+    })
 }
 
 #[cfg(test)]
@@ -148,7 +176,10 @@ mod tests {
             let bmp = rasterize_svg(svg, 32, 24).unwrap();
             assert_eq!((bmp.width, bmp.height), (32, 24));
             // A flag covers its whole rectangle.
-            assert!(bmp.rgba.chunks_exact(4).all(|p| p[3] == 255), "{country} has holes");
+            assert!(
+                bmp.rgba.chunks_exact(4).all(|p| p[3] == 255),
+                "{country} has holes"
+            );
         }
         assert!(flag("US").is_some());
         assert!(flag("xx").is_none());
@@ -187,8 +218,19 @@ mod tests {
 
     #[test]
     fn rasterizes_in_color() {
-        let bmp = rasterize(image_editor::RECTANGLE, IconPack::Modern, true, [255, 0, 0, 255], 20).unwrap();
+        let bmp = rasterize(
+            image_editor::RECTANGLE,
+            IconPack::Modern,
+            true,
+            [255, 0, 0, 255],
+            20,
+        )
+        .unwrap();
         assert_eq!(bmp.rgba.len(), 20 * 20 * 4);
-        assert!(bmp.rgba.chunks_exact(4).any(|p| p[3] == 255 && p[0] == 255 && p[1] == 0));
+        assert!(
+            bmp.rgba
+                .chunks_exact(4)
+                .any(|p| p[3] == 255 && p[0] == 255 && p[1] == 0)
+        );
     }
 }

@@ -45,11 +45,23 @@ pub(crate) enum Provider {
 }
 
 /// The order the providers are tried in when the desktop does not name one.
-const FALLBACK_ORDER: [Provider; 7] = [Provider::Gnome, Provider::Cinnamon, Provider::Mate, Provider::Xfce, Provider::Kde, Provider::Lxqt, Provider::Lxde];
+const FALLBACK_ORDER: [Provider; 7] = [
+    Provider::Gnome,
+    Provider::Cinnamon,
+    Provider::Mate,
+    Provider::Xfce,
+    Provider::Kde,
+    Provider::Lxqt,
+    Provider::Lxde,
+];
 
 /// The running desktop (`DetectDesktopEnvironment`), from `XDG_CURRENT_DESKTOP`, `KDE_FULL_SESSION` and
 /// `DESKTOP_SESSION`: `GNOME`, `CINNAMON`, `MATE`, `XFCE`, `KDE`, `LXQT` or `LXDE`.
-pub(crate) fn detect_desktop(current_desktop: Option<&str>, kde_full_session: Option<&str>, desktop_session: Option<&str>) -> Option<&'static str> {
+pub(crate) fn detect_desktop(
+    current_desktop: Option<&str>,
+    kde_full_session: Option<&str>,
+    desktop_session: Option<&str>,
+) -> Option<&'static str> {
     const TOKENS: [&str; 7] = ["GNOME", "CINNAMON", "MATE", "XFCE", "KDE", "LXQT", "LXDE"];
     let first_token = |value: Option<&str>| {
         let value = value.filter(|v| !v.trim().is_empty())?.to_ascii_uppercase();
@@ -93,7 +105,12 @@ pub(crate) fn gsettings_value(output: &str) -> Option<String> {
 
 /// GNOME's, Cinnamon's and MATE's `picture-options` (`MapGSettingsPictureOptions`).
 pub(crate) fn gsettings_layout(option: &str) -> WallpaperLayout {
-    match option.trim().trim_matches(['\'', '"']).to_lowercase().as_str() {
+    match option
+        .trim()
+        .trim_matches(['\'', '"'])
+        .to_lowercase()
+        .as_str()
+    {
         "wallpaper" => WallpaperLayout::Tile,
         "centered" => WallpaperLayout::Center,
         "scaled" => WallpaperLayout::Fit,
@@ -117,7 +134,9 @@ pub(crate) fn xfce_layout(style: &str) -> WallpaperLayout {
 
 /// KDE's `FillMode`, a number or a name (`MapKdeFillMode`).
 pub(crate) fn kde_layout(fill_mode: Option<&str>) -> WallpaperLayout {
-    let Some(value) = fill_mode.map(str::trim) else { return WallpaperLayout::Fill };
+    let Some(value) = fill_mode.map(str::trim) else {
+        return WallpaperLayout::Fill;
+    };
     if let Ok(n) = value.parse::<i32>() {
         return match n {
             0 => WallpaperLayout::Stretch,
@@ -138,7 +157,13 @@ pub(crate) fn kde_layout(fill_mode: Option<&str>) -> WallpaperLayout {
 
 /// pcmanfm's and pcmanfm-qt's `wallpaper_mode` (`MapPcmanfmWallpaperMode`).
 pub(crate) fn pcmanfm_layout(mode: Option<&str>) -> WallpaperLayout {
-    match mode.unwrap_or("").trim().trim_matches(['\'', '"']).to_lowercase().as_str() {
+    match mode
+        .unwrap_or("")
+        .trim()
+        .trim_matches(['\'', '"'])
+        .to_lowercase()
+        .as_str()
+    {
         "center" | "centered" => WallpaperLayout::Center,
         "tile" | "tiled" => WallpaperLayout::Tile,
         "stretch" | "stretched" => WallpaperLayout::Stretch,
@@ -154,7 +179,10 @@ pub(crate) fn parse_wallpaper_path(raw: &str) -> Option<String> {
     if value.trim().is_empty() || value.eq_ignore_ascii_case("none") {
         return None;
     }
-    match value.get(..7).filter(|scheme| scheme.eq_ignore_ascii_case("file://")) {
+    match value
+        .get(..7)
+        .filter(|scheme| scheme.eq_ignore_ascii_case("file://"))
+    {
         Some(_) => Some(file_uri_local_path(&value[7..])),
         None => Some(value.to_string()),
     }
@@ -202,7 +230,27 @@ pub(crate) fn path_to_file_uri(path: &str) -> String {
     let mut uri = String::from("file://");
     for b in path.bytes() {
         match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' | b'!' | b'$' | b'&' | b'\'' | b'(' | b')' | b'*' | b'+' | b',' | b';' | b'=' | b':' | b'@' => uri.push(b as char),
+            b'A'..=b'Z'
+            | b'a'..=b'z'
+            | b'0'..=b'9'
+            | b'-'
+            | b'.'
+            | b'_'
+            | b'~'
+            | b'/'
+            | b'!'
+            | b'$'
+            | b'&'
+            | b'\''
+            | b'('
+            | b')'
+            | b'*'
+            | b'+'
+            | b','
+            | b';'
+            | b'='
+            | b':'
+            | b'@' => uri.push(b as char),
             _ => uri.push_str(&format!("%{b:02X}")),
         }
     }
@@ -211,7 +259,12 @@ pub(crate) fn path_to_file_uri(path: &str) -> String {
 
 /// Whether `path` already points into the sandbox's view of the host (`IsSandboxHostMirrorPath`).
 pub(crate) fn is_sandbox_host_mirror_path(path: &str) -> bool {
-    SANDBOX_HOST_ROOT_PREFIXES.iter().any(|prefix| path == *prefix || path.strip_prefix(prefix).is_some_and(|rest| rest.starts_with('/')))
+    SANDBOX_HOST_ROOT_PREFIXES.iter().any(|prefix| {
+        path == *prefix
+            || path
+                .strip_prefix(prefix)
+                .is_some_and(|rest| rest.starts_with('/'))
+    })
 }
 
 /// The paths to look for a wallpaper at (`GetAccessiblePathCandidates`): the path itself, then, for an absolute path
@@ -222,7 +275,11 @@ pub(crate) fn accessible_path_candidates(path: &str) -> Vec<String> {
         return out;
     }
     let relative = path.trim_start_matches('/');
-    out.extend(SANDBOX_HOST_ROOT_PREFIXES.iter().map(|prefix| format!("{prefix}/{relative}")));
+    out.extend(
+        SANDBOX_HOST_ROOT_PREFIXES
+            .iter()
+            .map(|prefix| format!("{prefix}/{relative}")),
+    );
     out
 }
 
@@ -255,27 +312,54 @@ fn dotnet_stem(path: &str) -> &str {
 /// The converted PNG's file name for a source file (`GetWallpaperConversionCachePath`): its name without the
 /// extension and a hash of its path, size and modification time, so a changed file is converted again.
 /// `modified_ticks` is the time in 100 ns steps since 0001-01-01 UTC, as .NET counts it.
-pub(crate) fn conversion_cache_file_name(source_path: &str, length: u64, modified_ticks: i64) -> String {
+pub(crate) fn conversion_cache_file_name(
+    source_path: &str,
+    length: u64,
+    modified_ticks: i64,
+) -> String {
     let key = format!("{source_path}|{length}|{modified_ticks}");
     // FNV-1a: stable across builds, which is all a cache key needs (C# uses SHA-256; the names are not shared).
-    let hash = key.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3));
-    let stem = Some(dotnet_stem(source_path)).filter(|s| !s.trim().is_empty()).unwrap_or("wallpaper");
+    let hash = key.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
+        (h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3)
+    });
+    let stem = Some(dotnet_stem(source_path))
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or("wallpaper");
     format!("{stem}-{hash:016x}.png")
 }
 
 /// The temporary file a converter writes before it is moved into place (`GetTemporaryConvertedWallpaperPath`).
 pub(crate) fn temporary_converted_path(output: &Path) -> PathBuf {
-    let dir = output.parent().filter(|d| !d.as_os_str().is_empty()).map(Path::to_path_buf).unwrap_or_else(std::env::temp_dir);
-    let stem = output.file_stem().map(|s| s.to_string_lossy().into_owned()).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "wallpaper".into());
+    let dir = output
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .map(Path::to_path_buf)
+        .unwrap_or_else(std::env::temp_dir);
+    let stem = output
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "wallpaper".into());
     dir.join(format!("{stem}.tmp.png"))
 }
 
 /// The Xfce properties that may hold the wallpaper, in the order they are tried (`TryGetXfceWallpaper`): every
 /// `.../last-image` and `.../image-path` that `xfconf-query -l` listed, workspace 0 first, then by name.
 pub(crate) fn xfce_candidate_properties(list: &str) -> Vec<String> {
-    let mut props: Vec<String> = list.split('\n').map(str::trim).filter(|l| !l.is_empty() && (l.ends_with("/last-image") || l.ends_with("/image-path"))).map(String::from).collect();
+    let mut props: Vec<String> = list
+        .split('\n')
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && (l.ends_with("/last-image") || l.ends_with("/image-path")))
+        .map(String::from)
+        .collect();
     props.sort_by(|a, b| {
-        let rank = |s: &str| if s.to_lowercase().contains("workspace0") { 0 } else { 1 };
+        let rank = |s: &str| {
+            if s.to_lowercase().contains("workspace0") {
+                0
+            } else {
+                1
+            }
+        };
         rank(a).cmp(&rank(b)).then_with(|| a.cmp(b))
     });
     props
@@ -283,14 +367,20 @@ pub(crate) fn xfce_candidate_properties(list: &str) -> Vec<String> {
 
 /// The `image-style` property next to an Xfce image property.
 pub(crate) fn xfce_style_property(property: &str) -> String {
-    let base = property.strip_suffix("/last-image").or_else(|| property.strip_suffix("/image-path")).unwrap_or(property);
+    let base = property
+        .strip_suffix("/last-image")
+        .or_else(|| property.strip_suffix("/image-path"))
+        .unwrap_or(property);
     format!("{base}/image-style")
 }
 
 /// The wallpaper in KDE Plasma's `plasma-org.kde.plasma.desktop-appletsrc` (`TryGetKdeWallpaper`): the `Image` of the
 /// `...[Wallpaper][org.kde.image][General]` groups that `resolve` finds a file for, the last one in the first group
 /// that has one, and the `FillMode` last seen in any of those groups up to there.
-pub(crate) fn kde_wallpaper(config: &str, mut resolve: impl FnMut(&str) -> Option<String>) -> Option<(String, WallpaperLayout)> {
+pub(crate) fn kde_wallpaper(
+    config: &str,
+    mut resolve: impl FnMut(&str) -> Option<String>,
+) -> Option<(String, WallpaperLayout)> {
     let mut path: Option<String> = None;
     let mut fill_mode: Option<String> = None;
     let mut in_wallpaper = false;
@@ -309,7 +399,9 @@ pub(crate) fn kde_wallpaper(config: &str, mut resolve: impl FnMut(&str) -> Optio
         if !in_wallpaper {
             continue;
         }
-        let Some(sep) = line.find('=').filter(|&i| i > 0) else { continue };
+        let Some(sep) = line.find('=').filter(|&i| i > 0) else {
+            continue;
+        };
         let (key, value) = (line[..sep].trim(), line[sep + 1..].trim());
         if key == "Image" {
             if let Some(p) = parse_wallpaper_path(value).and_then(|p| resolve(&p)) {
@@ -328,14 +420,22 @@ pub(crate) fn pcmanfm_values(config: &str) -> (Option<String>, Option<String>) {
     let (mut path, mut mode) = (None, None);
     for raw in config.lines() {
         let line = raw.trim();
-        if line.is_empty() || line.starts_with('#') || line.starts_with(';') || line.starts_with('[') {
+        if line.is_empty()
+            || line.starts_with('#')
+            || line.starts_with(';')
+            || line.starts_with('[')
+        {
             continue;
         }
-        let Some(sep) = line.find('=').filter(|&i| i > 0) else { continue };
+        let Some(sep) = line.find('=').filter(|&i| i > 0) else {
+            continue;
+        };
         let (key, value) = (line[..sep].trim(), line[sep + 1..].trim());
         if key.eq_ignore_ascii_case("wallpaper") {
             path = Some(value.to_string());
-        } else if key.eq_ignore_ascii_case("wallpaper_mode") || key.eq_ignore_ascii_case("wallpapermode") {
+        } else if key.eq_ignore_ascii_case("wallpaper_mode")
+            || key.eq_ignore_ascii_case("wallpapermode")
+        {
             mode = Some(value.to_string());
         }
     }
@@ -344,7 +444,11 @@ pub(crate) fn pcmanfm_values(config: &str) -> (Option<String>, Option<String>) {
 
 /// The first line `command -v` printed, trimmed.
 pub(crate) fn first_line(output: &str) -> Option<String> {
-    output.split('\n').map(str::trim).find(|l| !l.is_empty()).map(String::from)
+    output
+        .split('\n')
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .map(String::from)
 }
 
 /// Whether `gsettings list-schemas` listed `schema`.
@@ -358,22 +462,34 @@ fn pcmanfm_roots(app: &str) -> Vec<PathBuf> {
     if let Some(config) = user_config_dir() {
         roots.push(config.join(app));
     }
-    roots.extend(["/etc/xdg", "/run/host/etc/xdg", "/var/run/host/etc/xdg"].iter().map(|r| Path::new(r).join(app)));
+    roots.extend(
+        ["/etc/xdg", "/run/host/etc/xdg", "/var/run/host/etc/xdg"]
+            .iter()
+            .map(|r| Path::new(r).join(app)),
+    );
     roots
 }
 
 /// .NET's `SpecialFolder.ApplicationData` on Linux: `XDG_CONFIG_HOME`, or `~/.config`.
 fn user_config_dir() -> Option<PathBuf> {
-    std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).or_else(|| home_dir().map(|h| h.join(".config")))
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| home_dir().map(|h| h.join(".config")))
 }
 
 fn home_dir() -> Option<PathBuf> {
-    std::env::var_os("HOME").filter(|h| !h.is_empty()).map(PathBuf::from)
+    std::env::var_os("HOME")
+        .filter(|h| !h.is_empty())
+        .map(PathBuf::from)
 }
 
 /// `~/.config/plasma-org.kde.plasma.desktop-appletsrc` (`GetKdeWallpaperConfigPath`).
 fn kde_config_path() -> Option<PathBuf> {
-    home_dir().map(|h| h.join(".config").join("plasma-org.kde.plasma.desktop-appletsrc"))
+    home_dir().map(|h| {
+        h.join(".config")
+            .join("plasma-org.kde.plasma.desktop-appletsrc")
+    })
 }
 
 /// The config files to read the wallpaper from (`EnumeratePcmanfmConfigFiles`): under each root that exists, the
@@ -394,8 +510,18 @@ fn pcmanfm_config_files(app: &str, profiles: &[&str], names: &[&str]) -> Vec<Pat
                 push(root.join(profile).join(name), &mut out);
             }
         }
-        let mut dirs: Vec<PathBuf> = std::fs::read_dir(&root).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
-        dirs.sort_by(|a, b| a.as_os_str().as_encoded_bytes().cmp(b.as_os_str().as_encoded_bytes()));
+        let mut dirs: Vec<PathBuf> = std::fs::read_dir(&root)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_dir())
+            .collect();
+        dirs.sort_by(|a, b| {
+            a.as_os_str()
+                .as_encoded_bytes()
+                .cmp(b.as_os_str().as_encoded_bytes())
+        });
         for dir in dirs {
             for name in names {
                 push(dir.join(name), &mut out);
@@ -426,16 +552,27 @@ impl Probe {
 
     /// Whether gsettings has `schema` (`GSettingsSchemaExists`).
     fn schema_exists(&mut self, schema: &str) -> bool {
-        let list = self.schemas.get_or_insert_with(|| read_command("gsettings", &["list-schemas"]));
+        let list = self
+            .schemas
+            .get_or_insert_with(|| read_command("gsettings", &["list-schemas"]));
         list.as_deref().is_some_and(|l| schema_listed(l, schema))
     }
 
     /// Whether `provider` can be asked on this system (`IsAvailable`).
     fn available(&mut self, provider: Provider) -> bool {
         match provider {
-            Provider::Gnome => self.resolve_command("gsettings").is_some() && self.schema_exists("org.gnome.desktop.background"),
-            Provider::Cinnamon => self.resolve_command("gsettings").is_some() && self.schema_exists("org.cinnamon.desktop.background"),
-            Provider::Mate => self.resolve_command("gsettings").is_some() && self.schema_exists("org.mate.background"),
+            Provider::Gnome => {
+                self.resolve_command("gsettings").is_some()
+                    && self.schema_exists("org.gnome.desktop.background")
+            }
+            Provider::Cinnamon => {
+                self.resolve_command("gsettings").is_some()
+                    && self.schema_exists("org.cinnamon.desktop.background")
+            }
+            Provider::Mate => {
+                self.resolve_command("gsettings").is_some()
+                    && self.schema_exists("org.mate.background")
+            }
             Provider::Xfce => self.resolve_command("xfconf-query").is_some(),
             Provider::Kde => kde_config_path().is_some_and(|p| p.is_file()),
             Provider::Lxqt => pcmanfm_roots("pcmanfm-qt").iter().any(|r| r.is_dir()),
@@ -448,32 +585,62 @@ impl Probe {
             Provider::Gnome => gsettings_wallpaper(self, "org.gnome.desktop.background")?,
             Provider::Cinnamon => gsettings_wallpaper(self, "org.cinnamon.desktop.background")?,
             Provider::Mate => {
-                let path = resolve_accessible_path(self, &parse_wallpaper_path(&gsettings_get("org.mate.background", "picture-filename")?)?)?;
-                (path, gsettings_get("org.mate.background", "picture-options").map_or(WallpaperLayout::Fill, |o| gsettings_layout(&o)))
+                let path = resolve_accessible_path(
+                    self,
+                    &parse_wallpaper_path(&gsettings_get(
+                        "org.mate.background",
+                        "picture-filename",
+                    )?)?,
+                )?;
+                (
+                    path,
+                    gsettings_get("org.mate.background", "picture-options")
+                        .map_or(WallpaperLayout::Fill, |o| gsettings_layout(&o)),
+                )
             }
             Provider::Xfce => xfce_wallpaper(self)?,
             Provider::Kde => {
                 let config = std::fs::read(kde_config_path()?).ok()?;
-                kde_wallpaper(&String::from_utf8_lossy(&config), |p| resolve_accessible_path(self, p))?
+                kde_wallpaper(&String::from_utf8_lossy(&config), |p| {
+                    resolve_accessible_path(self, p)
+                })?
             }
-            Provider::Lxqt => pcmanfm_wallpaper(self, "pcmanfm-qt", &["lxqt", "default"], &["settings.conf"])?,
-            Provider::Lxde => pcmanfm_wallpaper(self, "pcmanfm", &["LXDE", "default", "lxde"], &["pcmanfm.conf", "desktop-items-0.conf"])?,
+            Provider::Lxqt => {
+                pcmanfm_wallpaper(self, "pcmanfm-qt", &["lxqt", "default"], &["settings.conf"])?
+            }
+            Provider::Lxde => pcmanfm_wallpaper(
+                self,
+                "pcmanfm",
+                &["LXDE", "default", "lxde"],
+                &["pcmanfm.conf", "desktop-items-0.conf"],
+            )?,
         };
-        Some(DesktopWallpaper { path: PathBuf::from(path), layout })
+        Some(DesktopWallpaper {
+            path: PathBuf::from(path),
+            layout,
+        })
     }
 }
 
 /// The desktop wallpaper, from the first provider that has one (`TryGetDesktopWallpaper`).
 pub(crate) fn lookup() -> Option<DesktopWallpaper> {
     let env = |k: &str| std::env::var(k).ok();
-    let desktop = detect_desktop(env("XDG_CURRENT_DESKTOP").as_deref(), env("KDE_FULL_SESSION").as_deref(), env("DESKTOP_SESSION").as_deref());
+    let desktop = detect_desktop(
+        env("XDG_CURRENT_DESKTOP").as_deref(),
+        env("KDE_FULL_SESSION").as_deref(),
+        env("DESKTOP_SESSION").as_deref(),
+    );
     let mut probe = Probe::default();
     for provider in preferred_providers(desktop) {
         if !probe.available(provider) {
             continue;
         }
         if let Some(w) = probe.wallpaper(provider) {
-            log::debug!("desktop wallpaper from {provider:?}: {} ({:?})", w.path.display(), w.layout);
+            log::debug!(
+                "desktop wallpaper from {provider:?}: {} ({:?})",
+                w.path.display(),
+                w.layout
+            );
             return Some(w);
         }
     }
@@ -486,9 +653,15 @@ pub(crate) fn supported() -> bool {
     static SUPPORTED: OnceLock<bool> = OnceLock::new();
     *SUPPORTED.get_or_init(|| {
         let env = |k: &str| std::env::var(k).ok();
-        let desktop = detect_desktop(env("XDG_CURRENT_DESKTOP").as_deref(), env("KDE_FULL_SESSION").as_deref(), env("DESKTOP_SESSION").as_deref());
+        let desktop = detect_desktop(
+            env("XDG_CURRENT_DESKTOP").as_deref(),
+            env("KDE_FULL_SESSION").as_deref(),
+            env("DESKTOP_SESSION").as_deref(),
+        );
         let mut probe = Probe::default();
-        preferred_providers(desktop).into_iter().any(|p| probe.available(p))
+        preferred_providers(desktop)
+            .into_iter()
+            .any(|p| probe.available(p))
     })
 }
 
@@ -499,28 +672,58 @@ fn gsettings_get(schema: &str, key: &str) -> Option<String> {
 /// GNOME's or Cinnamon's wallpaper (`TryGetGSettingsWallpaper`): the dark variant when the dark style is on and it is
 /// set, else `picture-uri`.
 fn gsettings_wallpaper(probe: &mut Probe, schema: &str) -> Option<(String, WallpaperLayout)> {
-    let dark = gsettings_get("org.gnome.desktop.interface", "color-scheme").is_some_and(|c| c.eq_ignore_ascii_case("prefer-dark"));
-    let picture = dark.then(|| gsettings_get(schema, "picture-uri-dark")).flatten().or_else(|| gsettings_get(schema, "picture-uri"))?;
+    let dark = gsettings_get("org.gnome.desktop.interface", "color-scheme")
+        .is_some_and(|c| c.eq_ignore_ascii_case("prefer-dark"));
+    let picture = dark
+        .then(|| gsettings_get(schema, "picture-uri-dark"))
+        .flatten()
+        .or_else(|| gsettings_get(schema, "picture-uri"))?;
     let path = resolve_accessible_path(probe, &parse_wallpaper_path(&picture)?)?;
-    Some((path, gsettings_get(schema, "picture-options").map_or(WallpaperLayout::Fill, |o| gsettings_layout(&o))))
+    Some((
+        path,
+        gsettings_get(schema, "picture-options")
+            .map_or(WallpaperLayout::Fill, |o| gsettings_layout(&o)),
+    ))
 }
 
 fn xfce_wallpaper(probe: &mut Probe) -> Option<(String, WallpaperLayout)> {
     let list = read_command("xfconf-query", &["-c", "xfce4-desktop", "-l"])?;
     for property in xfce_candidate_properties(&list) {
-        let Some(value) = read_command("xfconf-query", &["-c", "xfce4-desktop", "-p", &property]) else { continue };
-        let Some(path) = parse_wallpaper_path(&value).and_then(|p| resolve_accessible_path(probe, &p)) else { continue };
-        let layout = read_command("xfconf-query", &["-c", "xfce4-desktop", "-p", &xfce_style_property(&property)]).map_or(WallpaperLayout::Fill, |s| xfce_layout(&s));
+        let Some(value) = read_command("xfconf-query", &["-c", "xfce4-desktop", "-p", &property])
+        else {
+            continue;
+        };
+        let Some(path) =
+            parse_wallpaper_path(&value).and_then(|p| resolve_accessible_path(probe, &p))
+        else {
+            continue;
+        };
+        let layout = read_command(
+            "xfconf-query",
+            &["-c", "xfce4-desktop", "-p", &xfce_style_property(&property)],
+        )
+        .map_or(WallpaperLayout::Fill, |s| xfce_layout(&s));
         return Some((path, layout));
     }
     None
 }
 
-fn pcmanfm_wallpaper(probe: &mut Probe, app: &str, profiles: &[&str], names: &[&str]) -> Option<(String, WallpaperLayout)> {
+fn pcmanfm_wallpaper(
+    probe: &mut Probe,
+    app: &str,
+    profiles: &[&str],
+    names: &[&str],
+) -> Option<(String, WallpaperLayout)> {
     for file in pcmanfm_config_files(app, profiles, names) {
-        let Ok(bytes) = std::fs::read(&file) else { continue };
+        let Ok(bytes) = std::fs::read(&file) else {
+            continue;
+        };
         let (path, mode) = pcmanfm_values(&String::from_utf8_lossy(&bytes));
-        if let Some(path) = path.as_deref().and_then(parse_wallpaper_path).and_then(|p| resolve_accessible_path(probe, &p)) {
+        if let Some(path) = path
+            .as_deref()
+            .and_then(parse_wallpaper_path)
+            .and_then(|p| resolve_accessible_path(probe, &p))
+        {
             return Some((path, pcmanfm_layout(mode.as_deref())));
         }
     }
@@ -532,7 +735,9 @@ fn resolve_accessible_path(probe: &mut Probe, path: &str) -> Option<String> {
     if path.trim().is_empty() {
         return None;
     }
-    let found = accessible_path_candidates(path).into_iter().find(|c| Path::new(c).is_file())?;
+    let found = accessible_path_candidates(path)
+        .into_iter()
+        .find(|c| Path::new(c).is_file())?;
     if requires_conversion(&found) {
         convert(probe, Path::new(&found)).map(|p| p.to_string_lossy().into_owned())
     } else {
@@ -549,22 +754,47 @@ fn convert(probe: &mut Probe, source: &Path) -> Option<PathBuf> {
     let ticks = meta.modified().ok().map_or(0, dotnet_ticks);
     let dir = std::env::temp_dir().join(CONVERSION_CACHE_DIRECTORY_NAME);
     std::fs::create_dir_all(&dir).ok()?;
-    let output = dir.join(conversion_cache_file_name(&source.to_string_lossy(), meta.len(), ticks));
+    let output = dir.join(conversion_cache_file_name(
+        &source.to_string_lossy(),
+        meta.len(),
+        ticks,
+    ));
     let _guard = CONVERSION.lock().unwrap_or_else(|e| e.into_inner());
     if output.is_file() {
         return Some(output);
     }
     let temp = temporary_converted_path(&output);
-    let (src, tmp) = (source.to_string_lossy().into_owned(), temp.to_string_lossy().into_owned());
+    let (src, tmp) = (
+        source.to_string_lossy().into_owned(),
+        temp.to_string_lossy().into_owned(),
+    );
     let size = THUMBNAIL_SIZE.to_string();
     let uri = path_to_file_uri(&src);
     let converters: [(&str, Vec<&str>); 3] = [
-        ("ffmpeg", vec!["-hide_banner", "-loglevel", "error", "-y", "-i", &src, "-frames:v", "1", &tmp]),
-        ("glycin-thumbnailer", vec!["--input", &uri, "--output", &tmp, "--size", &size]),
+        (
+            "ffmpeg",
+            vec![
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-i",
+                &src,
+                "-frames:v",
+                "1",
+                &tmp,
+            ],
+        ),
+        (
+            "glycin-thumbnailer",
+            vec!["--input", &uri, "--output", &tmp, "--size", &size],
+        ),
         ("gdk-pixbuf-thumbnailer", vec!["-s", &size, &src, &tmp]),
     ];
     for (name, args) in converters {
-        let Some(program) = probe.resolve_command(name) else { continue };
+        let Some(program) = probe.resolve_command(name) else {
+            continue;
+        };
         if run_converter(&program, &args, &temp, &output) {
             return Some(output);
         }
@@ -575,7 +805,9 @@ fn convert(probe: &mut Probe, source: &Path) -> Option<PathBuf> {
 /// Runs one converter into `temp` and moves its PNG to `output` (`TryRunWallpaperConverter`).
 fn run_converter(program: &str, args: &[&str], temp: &Path, output: &Path) -> bool {
     let _ = std::fs::remove_file(temp);
-    let ok = crate::sys::process::run(program, args, CONVERTER_TIMEOUT).is_some_and(|r| r.success) && temp.is_file() && std::fs::rename(temp, output).is_ok();
+    let ok = crate::sys::process::run(program, args, CONVERTER_TIMEOUT).is_some_and(|r| r.success)
+        && temp.is_file()
+        && std::fs::rename(temp, output).is_ok();
     let _ = std::fs::remove_file(temp);
     ok
 }
@@ -591,7 +823,9 @@ fn dotnet_ticks(t: std::time::SystemTime) -> i64 {
 
 /// A command's output when it exits with 0 (`TryReadCommandOutput`).
 fn read_command(program: &str, args: &[&str]) -> Option<String> {
-    crate::sys::process::run(program, args, COMMAND_TIMEOUT).filter(|r| r.success).map(|r| r.stdout)
+    crate::sys::process::run(program, args, COMMAND_TIMEOUT)
+        .filter(|r| r.success)
+        .map(|r| r.stdout)
 }
 
 fn resolve_command(command: &str) -> Option<String> {
@@ -601,7 +835,10 @@ fn resolve_command(command: &str) -> Option<String> {
     if command.starts_with('/') {
         return Path::new(command).is_file().then(|| command.to_string());
     }
-    if let Some(path) = read_command("sh", &["-lc", &format!("command -v {command}")]).as_deref().and_then(first_line) {
+    if let Some(path) = read_command("sh", &["-lc", &format!("command -v {command}")])
+        .as_deref()
+        .and_then(first_line)
+    {
         return Some(path);
     }
     let path_var = std::env::var_os("PATH").unwrap_or_default();
@@ -619,47 +856,105 @@ mod tests {
 
     #[test]
     fn the_desktop_comes_from_the_current_desktop_then_kde_then_the_session() {
-        assert_eq!(detect_desktop(Some("ubuntu:GNOME"), None, None), Some("GNOME"));
-        assert_eq!(detect_desktop(Some("X-Cinnamon"), None, None), Some("CINNAMON"));
-        assert_eq!(detect_desktop(Some("KDE"), None, Some("gnome")), Some("KDE"));
+        assert_eq!(
+            detect_desktop(Some("ubuntu:GNOME"), None, None),
+            Some("GNOME")
+        );
+        assert_eq!(
+            detect_desktop(Some("X-Cinnamon"), None, None),
+            Some("CINNAMON")
+        );
+        assert_eq!(
+            detect_desktop(Some("KDE"), None, Some("gnome")),
+            Some("KDE")
+        );
         assert_eq!(detect_desktop(Some("XFCE"), None, None), Some("XFCE"));
         assert_eq!(detect_desktop(Some("LXQt"), None, None), Some("LXQT"));
         assert_eq!(detect_desktop(Some("LXDE"), None, None), Some("LXDE"));
         // Budgie names no token of its own; its session does.
-        assert_eq!(detect_desktop(Some("Budgie:GNOME"), None, None), Some("GNOME"));
+        assert_eq!(
+            detect_desktop(Some("Budgie:GNOME"), None, None),
+            Some("GNOME")
+        );
         // GNOME is checked first, so a value naming two desktops picks it.
-        assert_eq!(detect_desktop(Some("MATE:GNOME"), None, None), Some("GNOME"));
-        assert_eq!(detect_desktop(Some("Hyprland"), Some("TRUE"), None), Some("KDE"));
+        assert_eq!(
+            detect_desktop(Some("MATE:GNOME"), None, None),
+            Some("GNOME")
+        );
+        assert_eq!(
+            detect_desktop(Some("Hyprland"), Some("TRUE"), None),
+            Some("KDE")
+        );
         assert_eq!(detect_desktop(Some("  "), None, Some("mate")), Some("MATE"));
-        assert_eq!(detect_desktop(Some("sway"), Some("false"), Some("sway")), None);
+        assert_eq!(
+            detect_desktop(Some("sway"), Some("false"), Some("sway")),
+            None
+        );
         assert_eq!(detect_desktop(None, None, None), None);
     }
 
     #[test]
     fn the_running_desktop_is_asked_first_then_the_rest_in_order() {
         use Provider::*;
-        assert_eq!(preferred_providers(None), vec![Gnome, Cinnamon, Mate, Xfce, Kde, Lxqt, Lxde]);
-        assert_eq!(preferred_providers(Some("KDE")), vec![Kde, Gnome, Cinnamon, Mate, Xfce, Lxqt, Lxde]);
-        assert_eq!(preferred_providers(Some("CINNAMON")), vec![Cinnamon, Gnome, Mate, Xfce, Kde, Lxqt, Lxde]);
-        assert_eq!(preferred_providers(Some("LXDE")), vec![Lxde, Gnome, Cinnamon, Mate, Xfce, Kde, Lxqt]);
+        assert_eq!(
+            preferred_providers(None),
+            vec![Gnome, Cinnamon, Mate, Xfce, Kde, Lxqt, Lxde]
+        );
+        assert_eq!(
+            preferred_providers(Some("KDE")),
+            vec![Kde, Gnome, Cinnamon, Mate, Xfce, Lxqt, Lxde]
+        );
+        assert_eq!(
+            preferred_providers(Some("CINNAMON")),
+            vec![Cinnamon, Gnome, Mate, Xfce, Kde, Lxqt, Lxde]
+        );
+        assert_eq!(
+            preferred_providers(Some("LXDE")),
+            vec![Lxde, Gnome, Cinnamon, Mate, Xfce, Kde, Lxqt]
+        );
     }
 
     #[test]
     fn gsettings_values_lose_their_quotes_and_nothing_is_none() {
-        assert_eq!(gsettings_value("'file:///usr/share/backgrounds/a.jpg'\n").as_deref(), Some("file:///usr/share/backgrounds/a.jpg"));
+        assert_eq!(
+            gsettings_value("'file:///usr/share/backgrounds/a.jpg'\n").as_deref(),
+            Some("file:///usr/share/backgrounds/a.jpg")
+        );
         assert_eq!(gsettings_value("\"zoom\"").as_deref(), Some("zoom"));
         assert_eq!(gsettings_value("''"), None);
         assert_eq!(gsettings_value("nothing"), None);
-        assert_eq!(gsettings_value("'prefer-dark'").as_deref(), Some("prefer-dark"));
+        assert_eq!(
+            gsettings_value("'prefer-dark'").as_deref(),
+            Some("prefer-dark")
+        );
     }
 
     #[test]
     fn each_desktops_layout_names_map_as_sharex_maps_them() {
         use WallpaperLayout::*;
-        for (v, l) in [("'wallpaper'", Tile), ("centered", Center), ("scaled", Fit), ("stretched", Stretch), ("zoom", Fill), ("spanned", Span), ("none", Fill), ("ZOOM", Fill)] {
+        for (v, l) in [
+            ("'wallpaper'", Tile),
+            ("centered", Center),
+            ("scaled", Fit),
+            ("stretched", Stretch),
+            ("zoom", Fill),
+            ("spanned", Span),
+            ("none", Fill),
+            ("ZOOM", Fill),
+        ] {
             assert_eq!(gsettings_layout(v), l, "{v}");
         }
-        for (v, l) in [("0", Fill), ("1", Center), ("2", Tile), ("3", Stretch), ("4", Fit), ("5", Fill), ("6", Span), (" 4\n", Fit), ("x", Fill)] {
+        for (v, l) in [
+            ("0", Fill),
+            ("1", Center),
+            ("2", Tile),
+            ("3", Stretch),
+            ("4", Fit),
+            ("5", Fill),
+            ("6", Span),
+            (" 4\n", Fit),
+            ("x", Fill),
+        ] {
             assert_eq!(xfce_layout(v), l, "{v}");
         }
         for (v, l) in [
@@ -697,14 +992,35 @@ mod tests {
 
     #[test]
     fn wallpaper_settings_become_paths() {
-        assert_eq!(parse_wallpaper_path("'file:///usr/share/backgrounds/My%20Wall.png'").as_deref(), Some("/usr/share/backgrounds/My Wall.png"));
+        assert_eq!(
+            parse_wallpaper_path("'file:///usr/share/backgrounds/My%20Wall.png'").as_deref(),
+            Some("/usr/share/backgrounds/My Wall.png")
+        );
         // A path whose seventh byte is inside a character is not a URI, and a stray `%` stays.
-        assert_eq!(parse_wallpaper_path("/home/ééé.png").as_deref(), Some("/home/ééé.png"));
-        assert_eq!(parse_wallpaper_path("file:///home/100%.png").as_deref(), Some("/home/100%.png"));
-        assert_eq!(parse_wallpaper_path("FILE:///home/u/%C3%A9t%C3%A9.jpg").as_deref(), Some("/home/u/été.jpg"));
-        assert_eq!(parse_wallpaper_path("file://localhost/etc/a.png").as_deref(), Some("/etc/a.png"));
-        assert_eq!(parse_wallpaper_path("/home/u/pic.png").as_deref(), Some("/home/u/pic.png"));
-        assert_eq!(parse_wallpaper_path(" \"/home/u/pic.png\" ").as_deref(), Some("/home/u/pic.png"));
+        assert_eq!(
+            parse_wallpaper_path("/home/ééé.png").as_deref(),
+            Some("/home/ééé.png")
+        );
+        assert_eq!(
+            parse_wallpaper_path("file:///home/100%.png").as_deref(),
+            Some("/home/100%.png")
+        );
+        assert_eq!(
+            parse_wallpaper_path("FILE:///home/u/%C3%A9t%C3%A9.jpg").as_deref(),
+            Some("/home/u/été.jpg")
+        );
+        assert_eq!(
+            parse_wallpaper_path("file://localhost/etc/a.png").as_deref(),
+            Some("/etc/a.png")
+        );
+        assert_eq!(
+            parse_wallpaper_path("/home/u/pic.png").as_deref(),
+            Some("/home/u/pic.png")
+        );
+        assert_eq!(
+            parse_wallpaper_path(" \"/home/u/pic.png\" ").as_deref(),
+            Some("/home/u/pic.png")
+        );
         assert_eq!(parse_wallpaper_path("none"), None);
         assert_eq!(parse_wallpaper_path("''"), None);
         assert_eq!(parse_wallpaper_path("   "), None);
@@ -712,17 +1028,42 @@ mod tests {
 
     #[test]
     fn file_uris_escape_what_a_uri_cannot_hold() {
-        assert_eq!(path_to_file_uri("/home/u/My Wall #1.jxl"), "file:///home/u/My%20Wall%20%231.jxl");
-        assert_eq!(path_to_file_uri("/home/u/été.jxl"), "file:///home/u/%C3%A9t%C3%A9.jxl");
-        assert_eq!(parse_wallpaper_path(&path_to_file_uri("/a b/c%d.png")).as_deref(), Some("/a b/c%d.png"));
+        assert_eq!(
+            path_to_file_uri("/home/u/My Wall #1.jxl"),
+            "file:///home/u/My%20Wall%20%231.jxl"
+        );
+        assert_eq!(
+            path_to_file_uri("/home/u/été.jxl"),
+            "file:///home/u/%C3%A9t%C3%A9.jxl"
+        );
+        assert_eq!(
+            parse_wallpaper_path(&path_to_file_uri("/a b/c%d.png")).as_deref(),
+            Some("/a b/c%d.png")
+        );
     }
 
     #[test]
     fn a_sandbox_also_looks_under_the_host_mirrors() {
-        assert_eq!(accessible_path_candidates("/usr/share/backgrounds/a.png"), vec!["/usr/share/backgrounds/a.png", "/run/host/usr/share/backgrounds/a.png", "/var/run/host/usr/share/backgrounds/a.png"]);
-        assert_eq!(accessible_path_candidates("/run/host/usr/a.png"), vec!["/run/host/usr/a.png"]);
-        assert_eq!(accessible_path_candidates("/var/run/host"), vec!["/var/run/host"]);
-        assert_eq!(accessible_path_candidates("relative/a.png"), vec!["relative/a.png"]);
+        assert_eq!(
+            accessible_path_candidates("/usr/share/backgrounds/a.png"),
+            vec![
+                "/usr/share/backgrounds/a.png",
+                "/run/host/usr/share/backgrounds/a.png",
+                "/var/run/host/usr/share/backgrounds/a.png"
+            ]
+        );
+        assert_eq!(
+            accessible_path_candidates("/run/host/usr/a.png"),
+            vec!["/run/host/usr/a.png"]
+        );
+        assert_eq!(
+            accessible_path_candidates("/var/run/host"),
+            vec!["/var/run/host"]
+        );
+        assert_eq!(
+            accessible_path_candidates("relative/a.png"),
+            vec!["relative/a.png"]
+        );
         assert!(!is_sandbox_host_mirror_path("/run/hostile/a.png"));
         assert!(is_sandbox_host_mirror_path("/run/host/a.png"));
     }
@@ -732,17 +1073,53 @@ mod tests {
         assert!(requires_conversion("/a/b.JXL"));
         assert!(!requires_conversion("/a/b.png"));
         assert!(!requires_conversion("/a/jxl"));
-        let name = conversion_cache_file_name("/usr/share/backgrounds/gnome/blobs-l.jxl", 1234, 638_000_000_000_000_000);
-        assert!(name.starts_with("blobs-l-") && name.ends_with(".png") && name.len() == "blobs-l-".len() + 16 + 4, "{name}");
-        assert_eq!(name, conversion_cache_file_name("/usr/share/backgrounds/gnome/blobs-l.jxl", 1234, 638_000_000_000_000_000));
-        assert_ne!(name, conversion_cache_file_name("/usr/share/backgrounds/gnome/blobs-l.jxl", 1234, 638_000_000_000_000_001));
-        assert_ne!(name, conversion_cache_file_name("/usr/share/backgrounds/gnome/blobs-l.jxl", 1235, 638_000_000_000_000_000));
+        let name = conversion_cache_file_name(
+            "/usr/share/backgrounds/gnome/blobs-l.jxl",
+            1234,
+            638_000_000_000_000_000,
+        );
+        assert!(
+            name.starts_with("blobs-l-")
+                && name.ends_with(".png")
+                && name.len() == "blobs-l-".len() + 16 + 4,
+            "{name}"
+        );
+        assert_eq!(
+            name,
+            conversion_cache_file_name(
+                "/usr/share/backgrounds/gnome/blobs-l.jxl",
+                1234,
+                638_000_000_000_000_000
+            )
+        );
+        assert_ne!(
+            name,
+            conversion_cache_file_name(
+                "/usr/share/backgrounds/gnome/blobs-l.jxl",
+                1234,
+                638_000_000_000_000_001
+            )
+        );
+        assert_ne!(
+            name,
+            conversion_cache_file_name(
+                "/usr/share/backgrounds/gnome/blobs-l.jxl",
+                1235,
+                638_000_000_000_000_000
+            )
+        );
         assert!(requires_conversion("/a/.jxl"));
         assert!(!requires_conversion("/a/b.jxl."));
         assert!(conversion_cache_file_name("/a/.jxl", 1, 1).starts_with("wallpaper-"));
         assert!(conversion_cache_file_name("/a/b.c.jxl", 1, 1).starts_with("b.c-"));
-        assert_eq!(temporary_converted_path(Path::new("/tmp/cache/blobs-l-0123.png")), Path::new("/tmp/cache").join("blobs-l-0123.tmp.png"));
-        assert_eq!(dotnet_ticks(std::time::UNIX_EPOCH + Duration::from_secs(1)), 621_355_968_010_000_000);
+        assert_eq!(
+            temporary_converted_path(Path::new("/tmp/cache/blobs-l-0123.png")),
+            Path::new("/tmp/cache").join("blobs-l-0123.tmp.png")
+        );
+        assert_eq!(
+            dotnet_ticks(std::time::UNIX_EPOCH + Duration::from_secs(1)),
+            621_355_968_010_000_000
+        );
     }
 
     #[test]
@@ -755,10 +1132,20 @@ mod tests {
                     /backdrop/single-workspace-mode\n";
         assert_eq!(
             xfce_candidate_properties(list),
-            vec!["/backdrop/screen0/monitoreDP-1/workspace0/last-image", "/backdrop/screen0/monitor0/image-path", "/backdrop/screen0/monitoreDP-1/workspace1/last-image"]
+            vec![
+                "/backdrop/screen0/monitoreDP-1/workspace0/last-image",
+                "/backdrop/screen0/monitor0/image-path",
+                "/backdrop/screen0/monitoreDP-1/workspace1/last-image"
+            ]
         );
-        assert_eq!(xfce_style_property("/backdrop/screen0/monitoreDP-1/workspace0/last-image"), "/backdrop/screen0/monitoreDP-1/workspace0/image-style");
-        assert_eq!(xfce_style_property("/backdrop/screen0/monitor0/image-path"), "/backdrop/screen0/monitor0/image-style");
+        assert_eq!(
+            xfce_style_property("/backdrop/screen0/monitoreDP-1/workspace0/last-image"),
+            "/backdrop/screen0/monitoreDP-1/workspace0/image-style"
+        );
+        assert_eq!(
+            xfce_style_property("/backdrop/screen0/monitor0/image-path"),
+            "/backdrop/screen0/monitor0/image-style"
+        );
     }
 
     #[test]
@@ -769,23 +1156,44 @@ mod tests {
                       [Containments][3][Wallpaper][org.kde.image][General]\nFillMode=6\nImage=/home/u/later.png\n";
         let exists = |p: &str| (p != "/missing.png").then(|| p.to_string());
         // The fill mode of the earlier group carries over, as in ShareX.
-        assert_eq!(kde_wallpaper(config, exists), Some(("/home/u/Pictures/a b.jpg".to_string(), WallpaperLayout::Fit)));
-        assert_eq!(kde_wallpaper("[Containments][1][General]\nImage=/a.png\n", exists), None);
+        assert_eq!(
+            kde_wallpaper(config, exists),
+            Some(("/home/u/Pictures/a b.jpg".to_string(), WallpaperLayout::Fit))
+        );
+        assert_eq!(
+            kde_wallpaper("[Containments][1][General]\nImage=/a.png\n", exists),
+            None
+        );
         assert_eq!(kde_wallpaper(config, |_| None), None);
     }
 
     #[test]
     fn pcmanfm_reads_the_last_wallpaper_and_mode_in_the_file() {
         let config = "[*]\nwallpaper_mode=stretch\nwallpaper_common=1\nwallpaper=/usr/share/lxde/wallpapers/lxde_blue.jpg\n; wallpaper=/commented.png\n# wallpaper=/also.png\n";
-        assert_eq!(pcmanfm_values(config), (Some("/usr/share/lxde/wallpapers/lxde_blue.jpg".into()), Some("stretch".into())));
+        assert_eq!(
+            pcmanfm_values(config),
+            (
+                Some("/usr/share/lxde/wallpapers/lxde_blue.jpg".into()),
+                Some("stretch".into())
+            )
+        );
         let qt = "[Desktop]\nWallpaper=/usr/share/lxqt/wallpapers/a.png\nWallpaperMode=zoom\n";
-        assert_eq!(pcmanfm_values(qt), (Some("/usr/share/lxqt/wallpapers/a.png".into()), Some("zoom".into())));
+        assert_eq!(
+            pcmanfm_values(qt),
+            (
+                Some("/usr/share/lxqt/wallpapers/a.png".into()),
+                Some("zoom".into())
+            )
+        );
         assert_eq!(pcmanfm_values("[x]\n=nothing\n"), (None, None));
     }
 
     #[test]
     fn command_and_schema_output_is_read_line_by_line() {
-        assert_eq!(first_line("\n  /usr/bin/gsettings \n/bin/gsettings\n").as_deref(), Some("/usr/bin/gsettings"));
+        assert_eq!(
+            first_line("\n  /usr/bin/gsettings \n/bin/gsettings\n").as_deref(),
+            Some("/usr/bin/gsettings")
+        );
         assert_eq!(first_line(""), None);
         let schemas = "org.gnome.desktop.interface\norg.gnome.desktop.background\norg.mate.background.extra\n";
         assert!(schema_listed(schemas, "org.gnome.desktop.background"));

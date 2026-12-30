@@ -17,7 +17,9 @@ static PROCESS_REPORTED: AtomicBool = AtomicBool::new(false);
 
 /// Whether `SHAREX_PROFILE_STARTUP` is set to something other than `0` or empty.
 pub fn enabled() -> bool {
-    *ENABLED.get_or_init(|| std::env::var("SHAREX_PROFILE_STARTUP").is_ok_and(|v| !v.is_empty() && v != "0"))
+    *ENABLED.get_or_init(|| {
+        std::env::var("SHAREX_PROFILE_STARTUP").is_ok_and(|v| !v.is_empty() && v != "0")
+    })
 }
 
 /// Starts the clock (a hotkey or a forwarded command was received) and logs `step` at 0 ms.
@@ -34,7 +36,10 @@ pub fn start(step: &str) {
     if let Some(process) = PROCESS_START.get()
         && !PROCESS_REPORTED.swap(true, Ordering::AcqRel)
     {
-        log::info!("startup: {:>8.1} ms process started", -(now.duration_since(*process).as_secs_f64() * 1000.0));
+        log::info!(
+            "startup: {:>8.1} ms process started",
+            -(now.duration_since(*process).as_secs_f64() * 1000.0)
+        );
     }
     log::info!("startup: {:>8.1} ms {step}", 0.0);
 }
@@ -52,8 +57,13 @@ pub fn mark(step: &str) {
     if !enabled() {
         return;
     }
-    let Some(started) = START.lock().ok().and_then(|s| *s) else { return };
-    log::info!("startup: {:>8.1} ms {step}", started.elapsed().as_secs_f64() * 1000.0);
+    let Some(started) = START.lock().ok().and_then(|s| *s) else {
+        return;
+    };
+    log::info!(
+        "startup: {:>8.1} ms {step}",
+        started.elapsed().as_secs_f64() * 1000.0
+    );
 }
 
 /// [`mark`] with a step built only when profiling is on.
@@ -87,7 +97,9 @@ pub fn frame_drawn(step: impl FnOnce() -> String) {
         return;
     }
     let step = step();
-    let left = FRAMES_LEFT.try_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1)).map(|n| n - 1);
+    let left = FRAMES_LEFT
+        .try_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1))
+        .map(|n| n - 1);
     match left {
         Ok(0) => finish(&step),
         _ => mark(&step),

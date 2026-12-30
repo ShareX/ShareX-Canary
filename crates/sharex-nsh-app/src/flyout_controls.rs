@@ -40,7 +40,11 @@ pub fn flyout_action(
                 .flex_row()
                 .items_center()
                 .gap_2()
-                .child(view().text_color(move || t.text_secondary()).child(icon(icon_key, 14.0)))
+                .child(
+                    view()
+                        .text_color(move || t.text_secondary())
+                        .child(icon(icon_key, 14.0)),
+                )
                 .child(text(label).text_size(px(13.0)).text_color(move || t.text())),
         )
         .child(when(
@@ -86,16 +90,25 @@ pub fn flyout_submenu_row(
                 .flex_row()
                 .items_center()
                 .gap_2()
-                .child(view().text_color(move || t.text_secondary()).child(icon(icon_key, 14.0)))
+                .child(
+                    view()
+                        .text_color(move || t.text_secondary())
+                        .child(icon(icon_key, 14.0)),
+                )
                 .child(text(label).text_size(px(13.0)).text_color(move || t.text())),
         )
-        .child(when(
-            expanded,
-            move || view().text_color(move || t.text_secondary()).child(icon(i::CHEVRON_DOWN, 12.0)),
-        ))
+        .child(when(expanded, move || {
+            view()
+                .text_color(move || t.text_secondary())
+                .child(icon(i::CHEVRON_DOWN, 12.0))
+        }))
         .child(when(
             move || !expanded(),
-            move || view().text_color(move || t.text_secondary()).child(icon(i::CHEVRON_RIGHT, 12.0)),
+            move || {
+                view()
+                    .text_color(move || t.text_secondary())
+                    .child(icon(i::CHEVRON_RIGHT, 12.0))
+            },
         ))
 }
 
@@ -137,8 +150,20 @@ pub fn flyout_check_item(
                 .size(px(15.0))
                 .rounded(px(3.0))
                 .border_1()
-                .border_color(move || if checked() { t.accent() } else { t.control_border() })
-                .bg(move || if checked() { t.accent() } else { Hsla::transparent_black() })
+                .border_color(move || {
+                    if checked() {
+                        t.accent()
+                    } else {
+                        t.control_border()
+                    }
+                })
+                .bg(move || {
+                    if checked() {
+                        t.accent()
+                    } else {
+                        Hsla::transparent_black()
+                    }
+                })
                 .items_center()
                 .justify_center()
                 .child(when(checked, move || {
@@ -147,7 +172,11 @@ pub fn flyout_check_item(
                         .child(icon(i::CHECK, 10.0))
                 })),
         )
-        .child(view().text_color(move || t.text_secondary()).child(icon(icon_key, 14.0)))
+        .child(
+            view()
+                .text_color(move || t.text_secondary())
+                .child(icon(icon_key, 14.0)),
+        )
         .child(text(label).text_size(px(13.0)).text_color(move || t.text()))
 }
 
@@ -182,7 +211,13 @@ pub fn flyout_radio_item(
                 .size(px(14.0))
                 .rounded(px(7.0))
                 .border_1()
-                .border_color(move || if selected() { t.accent() } else { t.control_border() })
+                .border_color(move || {
+                    if selected() {
+                        t.accent()
+                    } else {
+                        t.control_border()
+                    }
+                })
                 .items_center()
                 .justify_center()
                 .child(when(selected, move || {
@@ -190,7 +225,11 @@ pub fn flyout_radio_item(
                 })),
         );
     if let Some(key) = icon_key {
-        row = row.child(view().text_color(move || t.text_secondary()).child(icon(key, 13.0)));
+        row = row.child(
+            view()
+                .text_color(move || t.text_secondary())
+                .child(icon(key, 13.0)),
+        );
     }
     row.child(text(label).text_size(px(12.5)).text_color(move || t.text()))
 }
@@ -230,8 +269,20 @@ pub fn tool_grid_cell(
                 .size(px(14.0))
                 .rounded(px(3.0))
                 .border_1()
-                .border_color(move || if visible() { t.accent() } else { t.control_border() })
-                .bg(move || if visible() { t.accent() } else { Hsla::transparent_black() })
+                .border_color(move || {
+                    if visible() {
+                        t.accent()
+                    } else {
+                        t.control_border()
+                    }
+                })
+                .bg(move || {
+                    if visible() {
+                        t.accent()
+                    } else {
+                        Hsla::transparent_black()
+                    }
+                })
                 .items_center()
                 .justify_center()
                 .child(when(visible, move || {
@@ -240,7 +291,11 @@ pub fn tool_grid_cell(
                         .child(icon(i::CHECK, 9.0))
                 }))
         }))
-        .child(view().text_color(move || t.accent()).child(icon(icon_key, 15.0)))
+        .child(
+            view()
+                .text_color(move || t.accent())
+                .child(icon(icon_key, 15.0)),
+        )
         .child(
             view()
                 .flex_1()
@@ -248,16 +303,12 @@ pub fn tool_grid_cell(
         );
     if let Some(badge) = badge {
         cell = cell.child(
-            view()
-                .px_1()
-                .rounded(px(3.0))
-                .bg(move || t.accent())
-                .child(
-                    text(badge)
-                        .text_size(px(9.5))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || t.accent_fg()),
-                ),
+            view().px_1().rounded(px(3.0)).bg(move || t.accent()).child(
+                text(badge)
+                    .text_size(px(9.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(move || t.accent_fg()),
+            ),
         );
     }
     cell

@@ -12,8 +12,8 @@ pub mod hdr;
 pub mod input;
 pub mod profile;
 pub mod scrolling;
-pub mod transparent;
 mod sys;
+pub mod transparent;
 
 pub use sys::{CAN_CORRECT_HDR, CAN_HIDE_DESKTOP_ICONS, CAN_HIDE_TASKBAR};
 
@@ -40,7 +40,10 @@ impl PixelRect {
     }
 
     pub fn contains_rect(&self, other: &PixelRect) -> bool {
-        other.x >= self.x && other.y >= self.y && other.right() <= self.right() && other.bottom() <= self.bottom()
+        other.x >= self.x
+            && other.y >= self.y
+            && other.right() <= self.right()
+            && other.bottom() <= self.bottom()
     }
 
     pub fn intersect(&self, other: &PixelRect) -> Option<PixelRect> {
@@ -48,17 +51,31 @@ impl PixelRect {
         let y = self.y.max(other.y);
         let r = self.right().min(other.right());
         let b = self.bottom().min(other.bottom());
-        (r > x && b > y).then(|| PixelRect { x, y, width: (r - x) as u32, height: (b - y) as u32 })
+        (r > x && b > y).then(|| PixelRect {
+            x,
+            y,
+            width: (r - x) as u32,
+            height: (b - y) as u32,
+        })
     }
 
     pub fn union(&self, other: &PixelRect) -> PixelRect {
         let x = self.x.min(other.x);
         let y = self.y.min(other.y);
-        PixelRect { x, y, width: (self.right().max(other.right()) - x) as u32, height: (self.bottom().max(other.bottom()) - y) as u32 }
+        PixelRect {
+            x,
+            y,
+            width: (self.right().max(other.right()) - x) as u32,
+            height: (self.bottom().max(other.bottom()) - y) as u32,
+        }
     }
 
     pub fn offset(&self, dx: i32, dy: i32) -> PixelRect {
-        PixelRect { x: self.x + dx, y: self.y + dy, ..*self }
+        PixelRect {
+            x: self.x + dx,
+            y: self.y + dy,
+            ..*self
+        }
     }
 }
 
@@ -84,7 +101,11 @@ impl MonitorInfo {
     /// `bounds.width / logical.2` (for mixed-scale Wayland and macOS), or `scale_factor.max(0.1)` when `logical.2` is
     /// not a positive finite number.
     pub fn pixels_per_point(&self) -> f32 {
-        let scale = if self.scale_factor.is_finite() { self.scale_factor.max(0.1) } else { 0.1 };
+        let scale = if self.scale_factor.is_finite() {
+            self.scale_factor.max(0.1)
+        } else {
+            0.1
+        };
         if !(self.logical.2.is_finite() && self.logical.2 > 0.0) {
             return scale;
         }
@@ -155,26 +176,42 @@ impl Screenshot {
 
     /// The virtual screen in desktop coordinates.
     pub fn bounds(&self) -> PixelRect {
-        PixelRect { x: self.origin.0, y: self.origin.1, width: self.image.width(), height: self.image.height() }
+        PixelRect {
+            x: self.origin.0,
+            y: self.origin.1,
+            width: self.image.width(),
+            height: self.image.height(),
+        }
     }
 
     /// The monitor containing a desktop point, or the nearest one.
     pub fn monitor_at(&self, x: i32, y: i32) -> Option<&MonitorInfo> {
-        self.monitors.iter().find(|m| m.bounds.contains(x, y)).or_else(|| {
-            self.monitors.iter().min_by_key(|m| {
-                let cx = x.clamp(m.bounds.x, m.bounds.right() - 1);
-                let cy = y.clamp(m.bounds.y, m.bounds.bottom() - 1);
-                ((cx - x) as i64).pow(2) + ((cy - y) as i64).pow(2)
+        self.monitors
+            .iter()
+            .find(|m| m.bounds.contains(x, y))
+            .or_else(|| {
+                self.monitors.iter().min_by_key(|m| {
+                    let cx = x.clamp(m.bounds.x, m.bounds.right() - 1);
+                    let cy = y.clamp(m.bounds.y, m.bounds.bottom() - 1);
+                    ((cx - x) as i64).pow(2) + ((cy - y) as i64).pow(2)
+                })
             })
-        })
     }
 
     /// Crops a desktop rectangle out of the screenshot.
     pub fn crop(&self, rect: PixelRect) -> Option<RgbaImage> {
         let local = rect.offset(-self.origin.0, -self.origin.1);
-        let image_rect = PixelRect { x: 0, y: 0, width: self.image.width(), height: self.image.height() };
+        let image_rect = PixelRect {
+            x: 0,
+            y: 0,
+            width: self.image.width(),
+            height: self.image.height(),
+        };
         let r = local.intersect(&image_rect)?;
-        Some(image::imageops::crop_imm(&self.image, r.x as u32, r.y as u32, r.width, r.height).to_image())
+        Some(
+            image::imageops::crop_imm(&self.image, r.x as u32, r.y as u32, r.width, r.height)
+                .to_image(),
+        )
     }
 }
 
@@ -184,10 +221,23 @@ impl Screenshot {
 /// - Linux (corrected afterwards, `sys::linux::geometry`): xcap divides XRandR physical pixels by `scale` in `Monitor::{x,y,width,height}` while `capture_image`
 ///   captures the undivided physical pixels, so `bounds` multiplies back by `scale` and `logical` keeps xcap's
 ///   logical coordinates instead of dividing by `scale` a second time.
-fn monitor_geometry(os: &str, raw: (i32, i32, u32, u32), scale: f32, max_scale: f32) -> (PixelRect, (f32, f32, f32, f32)) {
+fn monitor_geometry(
+    os: &str,
+    raw: (i32, i32, u32, u32),
+    scale: f32,
+    max_scale: f32,
+) -> (PixelRect, (f32, f32, f32, f32)) {
     let (x, y, w, h) = raw;
-    let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
-    let max_scale = if max_scale.is_finite() && max_scale > 0.0 { max_scale } else { 1.0 };
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
+    let max_scale = if max_scale.is_finite() && max_scale > 0.0 {
+        max_scale
+    } else {
+        1.0
+    };
     match os {
         "macos" => {
             let bounds = PixelRect {
@@ -208,8 +258,21 @@ fn monitor_geometry(os: &str, raw: (i32, i32, u32, u32), scale: f32, max_scale: 
             (bounds, (x as f32, y as f32, w as f32, h as f32))
         }
         _ => {
-            let bounds = PixelRect { x, y, width: w, height: h };
-            (bounds, (x as f32 / scale, y as f32 / scale, w as f32 / scale, h as f32 / scale))
+            let bounds = PixelRect {
+                x,
+                y,
+                width: w,
+                height: h,
+            };
+            (
+                bounds,
+                (
+                    x as f32 / scale,
+                    y as f32 / scale,
+                    w as f32 / scale,
+                    h as f32 / scale,
+                ),
+            )
         }
     }
 }
@@ -222,11 +285,20 @@ fn monitor_geometry(os: &str, raw: (i32, i32, u32, u32), scale: f32, max_scale: 
 /// Only a size within what that truncation can lose is adopted (less than `scale` pixels on each axis, plus one for
 /// the rounding): an image of another size is another scale (xcap reports the largest scale for every output on
 /// mixed-scale Wayland, #544), so it is resized to `bounds` and the monitors keep fitting together.
-fn should_adopt_captured_size(os: &str, bounds: (u32, u32), captured: (u32, u32), scale: f32) -> bool {
+fn should_adopt_captured_size(
+    os: &str,
+    bounds: (u32, u32),
+    captured: (u32, u32),
+    scale: f32,
+) -> bool {
     if os != "linux" || captured.0 == 0 || captured.1 == 0 {
         return false;
     }
-    let slack = if scale.is_finite() { scale.max(1.0).ceil() as u32 + 1 } else { 2 };
+    let slack = if scale.is_finite() {
+        scale.max(1.0).ceil() as u32 + 1
+    } else {
+        2
+    };
     captured.0.abs_diff(bounds.0) <= slack && captured.1.abs_diff(bounds.1) <= slack
 }
 
@@ -240,14 +312,28 @@ pub(crate) fn close_monitor_gaps(infos: &mut [MonitorInfo]) {
     let overlaps = |a0: f32, a1: f32, b0: f32, b1: f32| a0 < b1 && b0 < a1;
     for horizontal in [true, false] {
         let mut order: Vec<usize> = (0..infos.len()).collect();
-        order.sort_by_key(|&i| if horizontal { infos[i].bounds.x } else { infos[i].bounds.y });
+        order.sort_by_key(|&i| {
+            if horizontal {
+                infos[i].bounds.x
+            } else {
+                infos[i].bounds.y
+            }
+        });
         for (n, &b) in order.iter().enumerate() {
             for &a in &order[..n] {
                 let (la, lb) = (infos[a].logical, infos[b].logical);
                 let (ra, rb) = (infos[a].bounds, infos[b].bounds);
-                if horizontal && touches(la.0 + la.2, lb.0) && overlaps(la.1, la.1 + la.3, lb.1, lb.1 + lb.3) && (rb.x - ra.right()).abs() <= SLACK {
+                if horizontal
+                    && touches(la.0 + la.2, lb.0)
+                    && overlaps(la.1, la.1 + la.3, lb.1, lb.1 + lb.3)
+                    && (rb.x - ra.right()).abs() <= SLACK
+                {
                     infos[b].bounds.x = ra.right();
-                } else if !horizontal && touches(la.1 + la.3, lb.1) && overlaps(la.0, la.0 + la.2, lb.0, lb.0 + lb.2) && (rb.y - ra.bottom()).abs() <= SLACK {
+                } else if !horizontal
+                    && touches(la.1 + la.3, lb.1)
+                    && overlaps(la.0, la.0 + la.2, lb.0, lb.0 + lb.2)
+                    && (rb.y - ra.bottom()).abs() <= SLACK
+                {
                     infos[b].bounds.y = ra.bottom();
                 }
             }
@@ -303,12 +389,17 @@ fn list_monitors() -> Result<Listed> {
         MonitorSource::Xcap => {
             let list = xcap?;
             let infos = monitor_infos(&list)?;
-            Ok(Listed { xcap: Some(list), infos })
+            Ok(Listed {
+                xcap: Some(list),
+                infos,
+            })
         }
         MonitorSource::WaylandOutputs => {
             let why = xcap.err().map(|e| format!("{e:#}")).unwrap_or_default();
             log::debug!("xcap can't list the monitors ({why}); using the Wayland outputs");
-            let mut infos = sys::wayland_monitors().with_context(|| format!("listing monitors: xcap failed ({why}), and so did the Wayland outputs"))?;
+            let mut infos = sys::wayland_monitors().with_context(|| {
+                format!("listing monitors: xcap failed ({why}), and so did the Wayland outputs")
+            })?;
             // The same geometry rules as xcap's list.
             sys::correct_monitors(&mut infos);
             if std::env::consts::OS == "linux" {
@@ -316,7 +407,9 @@ fn list_monitors() -> Result<Listed> {
             }
             Ok(Listed { xcap: None, infos })
         }
-        MonitorSource::XcapError => Err(xcap.err().unwrap_or_else(|| anyhow::anyhow!("listing monitors"))),
+        MonitorSource::XcapError => Err(xcap
+            .err()
+            .unwrap_or_else(|| anyhow::anyhow!("listing monitors"))),
     }
 }
 
@@ -331,13 +424,23 @@ fn xcap_monitors() -> Result<Vec<xcap::Monitor>> {
 
 /// [`MonitorInfo`] for each of xcap's monitors, in the same order.
 fn monitor_infos(list: &[xcap::Monitor]) -> Result<Vec<MonitorInfo>> {
-    let max_scale = list.iter().filter_map(|m| m.scale_factor().ok()).fold(1.0f32, f32::max);
+    let max_scale = list
+        .iter()
+        .filter_map(|m| m.scale_factor().ok())
+        .fold(1.0f32, f32::max);
     let mut out = Vec::with_capacity(list.len());
     for m in list {
         let scale = m.scale_factor().unwrap_or(1.0);
         let raw = (m.x()?, m.y()?, m.width()?, m.height()?);
         let (bounds, logical) = monitor_geometry(std::env::consts::OS, raw, scale, max_scale);
-        out.push(MonitorInfo { id: m.id().unwrap_or(0), name: m.name().unwrap_or_default(), primary: m.is_primary().unwrap_or(false), bounds, scale_factor: scale, logical });
+        out.push(MonitorInfo {
+            id: m.id().unwrap_or(0),
+            name: m.name().unwrap_or_default(),
+            primary: m.is_primary().unwrap_or(false),
+            bounds,
+            scale_factor: scale,
+            logical,
+        });
     }
     sys::correct_monitors(&mut out);
     if std::env::consts::OS == "linux" {
@@ -359,17 +462,29 @@ pub fn open_animation_off() -> OpenAnimationOff {
 /// One xcap image per monitor (`list[i]` for `infos[i]`), in order; the first monitor that fails, in that order, fails
 /// the whole grab.
 fn grab_monitors_in_turn(list: &[xcap::Monitor], infos: &[MonitorInfo]) -> Result<Vec<RgbaImage>> {
-    list.iter().zip(infos).map(|(m, info)| grab_monitor(m, info)).collect()
+    list.iter()
+        .zip(infos)
+        .map(|(m, info)| grab_monitor(m, info))
+        .collect()
 }
 
 fn grab_monitor(monitor: &xcap::Monitor, info: &MonitorInfo) -> Result<RgbaImage> {
     // macOS: xcap's capture draws the pointer's window too (#1510); our own leaves it out.
     #[cfg(target_os = "macos")]
-    match monitor.id().ok().and_then(sys::macos_capture::display_image) {
+    match monitor
+        .id()
+        .ok()
+        .and_then(sys::macos_capture::display_image)
+    {
         Some(image) => return Ok(image),
-        None => log::debug!("capture of {} without the pointer failed; using xcap's capture, which has it", info.name),
+        None => log::debug!(
+            "capture of {} without the pointer failed; using xcap's capture, which has it",
+            info.name
+        ),
     }
-    monitor.capture_image().with_context(|| format!("capturing {}", info.name))
+    monitor
+        .capture_image()
+        .with_context(|| format!("capturing {}", info.name))
 }
 
 /// Monitor pixels captured without xcap ([`sys::direct_capture`]): one upright image per monitor, in the order of
@@ -402,7 +517,14 @@ fn all_windows() -> Vec<WindowInfo> {
 /// this (the monitors, the window list and the pointer).
 #[cfg(not(target_os = "windows"))]
 pub(crate) fn max_monitor_scale() -> f32 {
-    xcap_monitors().ok().map(|l| l.iter().filter_map(|m| m.scale_factor().ok()).fold(1.0f32, f32::max)).unwrap_or(1.0)
+    xcap_monitors()
+        .ok()
+        .map(|l| {
+            l.iter()
+                .filter_map(|m| m.scale_factor().ok())
+                .fold(1.0f32, f32::max)
+        })
+        .unwrap_or(1.0)
 }
 
 /// How many desktop pixels one unit of an xcap window rectangle is: on macOS xcap gives points, scaled like the
@@ -431,17 +553,23 @@ fn xcap_window_rect((x, y, width, height): (i32, i32, u32, u32), scale: f32) -> 
 #[cfg(not(target_os = "windows"))]
 fn xcap_windows() -> Vec<WindowInfo> {
     let max_scale = xcap_window_scale();
-    let Ok(list) = xcap::Window::all() else { return Vec::new() };
+    let Ok(list) = xcap::Window::all() else {
+        return Vec::new();
+    };
     // macOS lists the menu bar, the Dock, Notification Centre and the pointer's window too: only app windows count.
     // ShareX's own windows are included here too (matching Windows `window_list` and Hyprland): the Region Capture
     // overlay is not open yet when the list is captured.
     let app_windows = sys::app_window_ids();
-    let mut windows: Vec<WindowInfo> = list.into_iter()
+    let mut windows: Vec<WindowInfo> = list
+        .into_iter()
         .filter_map(|w| {
             if w.is_minimized().unwrap_or(true) {
                 return None;
             }
-            if app_windows.as_ref().is_some_and(|ids| w.id().is_ok_and(|id| !ids.contains(&id))) {
+            if app_windows
+                .as_ref()
+                .is_some_and(|ids| w.id().is_ok_and(|id| !ids.contains(&id)))
+            {
                 return None;
             }
             let (x, y, wd, ht) = (w.x().ok()?, w.y().ok()?, w.width().ok()?, w.height().ok()?);
@@ -458,7 +586,12 @@ fn xcap_windows() -> Vec<WindowInfo> {
             })
         })
         .collect();
-    sys::window_rects(&mut windows.iter_mut().map(|w| &mut w.bounds).collect::<Vec<_>>());
+    sys::window_rects(
+        &mut windows
+            .iter_mut()
+            .map(|w| &mut w.bounds)
+            .collect::<Vec<_>>(),
+    );
     windows
 }
 
@@ -476,7 +609,10 @@ pub fn capture_all_with_cursor(include_cursor: bool) -> Result<Screenshot> {
     // Hyprland lists its own windows (xcap sees none of the native Wayland ones); elsewhere they are listed first.
     let compositor_windows = sys::spawn_window_list();
     let early = compositor_windows.is_none().then(windows);
-    let Listed { xcap: list, mut infos } = list_monitors()?;
+    let Listed {
+        xcap: list,
+        mut infos,
+    } = list_monitors()?;
     profile::mark("capture: windows and monitors listed");
     let (shots, pointer) = match list {
         Some(list) => match sys::direct_capture(&infos, include_cursor) {
@@ -498,7 +634,12 @@ pub fn capture_all_with_cursor(include_cursor: bool) -> Result<Screenshot> {
         }
     };
     for (info, shot) in infos.iter_mut().zip(&shots) {
-        if should_adopt_captured_size(std::env::consts::OS, (info.bounds.width, info.bounds.height), shot.dimensions(), info.scale_factor) {
+        if should_adopt_captured_size(
+            std::env::consts::OS,
+            (info.bounds.width, info.bounds.height),
+            shot.dimensions(),
+            info.scale_factor,
+        ) {
             info.bounds.width = shot.width();
             info.bounds.height = shot.height();
         }
@@ -506,20 +647,41 @@ pub fn capture_all_with_cursor(include_cursor: bool) -> Result<Screenshot> {
     if std::env::consts::OS == "linux" {
         close_monitor_gaps(&mut infos);
     }
-    let bounds = infos.iter().map(|m| m.bounds).reduce(|a, b| a.union(&b)).context("no monitors")?;
-    let windows = early.unwrap_or_else(|| compositor_windows.and_then(|l| l.collect(&infos)).unwrap_or_else(windows));
+    let bounds = infos
+        .iter()
+        .map(|m| m.bounds)
+        .reduce(|a, b| a.union(&b))
+        .context("no monitors")?;
+    let windows = early.unwrap_or_else(|| {
+        compositor_windows
+            .and_then(|l| l.collect(&infos))
+            .unwrap_or_else(windows)
+    });
     let image = compose(bounds, &infos, shots);
     profile::mark("capture: composed");
-    Ok(Screenshot { image, origin: (bounds.x, bounds.y), monitors: infos, windows, pointer })
+    Ok(Screenshot {
+        image,
+        origin: (bounds.x, bounds.y),
+        monitors: infos,
+        windows,
+        pointer,
+    })
 }
 
 /// The virtual screen `bounds` from one image per monitor (`shots[i]` for `infos[i]`), resized to its bounds where
 /// needed. A single monitor whose image already covers the whole virtual screen is moved in, not copied.
 fn compose(bounds: PixelRect, infos: &[MonitorInfo], mut shots: Vec<RgbaImage>) -> RgbaImage {
-    let fits = |info: &MonitorInfo, shot: &RgbaImage| shot.width() == info.bounds.width && shot.height() == info.bounds.height;
+    let fits = |info: &MonitorInfo, shot: &RgbaImage| {
+        shot.width() == info.bounds.width && shot.height() == info.bounds.height
+    };
     for (info, shot) in infos.iter().zip(&mut shots) {
         if !fits(info, shot) {
-            *shot = image::imageops::resize(shot, info.bounds.width, info.bounds.height, image::imageops::FilterType::Triangle);
+            *shot = image::imageops::resize(
+                shot,
+                info.bounds.width,
+                info.bounds.height,
+                image::imageops::FilterType::Triangle,
+            );
         }
     }
     if let [info] = infos
@@ -532,7 +694,13 @@ fn compose(bounds: PixelRect, infos: &[MonitorInfo], mut shots: Vec<RgbaImage>) 
     let parts: Vec<(&RgbaImage, i64, i64)> = infos
         .iter()
         .zip(&shots)
-        .map(|(info, shot)| (shot, (info.bounds.x - bounds.x) as i64, (info.bounds.y - bounds.y) as i64))
+        .map(|(info, shot)| {
+            (
+                shot,
+                (info.bounds.x - bounds.x) as i64,
+                (info.bounds.y - bounds.y) as i64,
+            )
+        })
         .collect();
     let mut image = RgbaImage::new(bounds.width, bounds.height);
     paste_all(&mut image, &parts);
@@ -548,7 +716,10 @@ fn paste_all(canvas: &mut RgbaImage, parts: &[(&RgbaImage, i64, i64)]) {
         return;
     }
     let stride = width * 4;
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, 8).min(height);
+    let threads = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .clamp(1, 8)
+        .min(height);
     let band_rows = height.div_ceil(threads);
     let paste_band = |band: &mut [u8], top: usize| {
         for &(part, x, y) in parts {
@@ -606,16 +777,30 @@ pub fn capture_rect_with_cursor(rect: PixelRect, include_cursor: bool) -> Result
         let list = xcap.context("listing monitors")?;
         let mut image = RgbaImage::new(rect.width, rect.height);
         for (m, info) in list.iter().zip(infos.iter()) {
-            let Some(part) = info.bounds.intersect(&rect) else { continue };
+            let Some(part) = info.bounds.intersect(&rect) else {
+                continue;
+            };
             let shot = m
-                .capture_region((part.x - info.bounds.x) as u32, (part.y - info.bounds.y) as u32, part.width, part.height)
+                .capture_region(
+                    (part.x - info.bounds.x) as u32,
+                    (part.y - info.bounds.y) as u32,
+                    part.width,
+                    part.height,
+                )
                 .with_context(|| format!("capturing a region of {}", info.name))?;
-            image::imageops::replace(&mut image, &shot, (part.x - rect.x) as i64, (part.y - rect.y) as i64);
+            image::imageops::replace(
+                &mut image,
+                &shot,
+                (part.x - rect.x) as i64,
+                (part.y - rect.y) as i64,
+            );
         }
         Ok(image)
     } else {
         let screenshot = capture_all_with_cursor(include_cursor)?;
-        screenshot.crop(rect).context("the rectangle is outside every monitor")
+        screenshot
+            .crop(rect)
+            .context("the rectangle is outside every monitor")
     }
 }
 
@@ -683,7 +868,13 @@ mod tests {
 
     #[test]
     fn paste_all_matches_imageops_replace() {
-        let parts = [(noise(40, 30, 1), 0, 0), (noise(25, 50, 2), 30, -10), (noise(17, 9, 3), -5, 25), (noise(8, 8, 4), 100, 100), (noise(64, 3, 5), -12, 71)];
+        let parts = [
+            (noise(40, 30, 1), 0, 0),
+            (noise(25, 50, 2), 30, -10),
+            (noise(17, 9, 3), -5, 25),
+            (noise(8, 8, 4), 100, 100),
+            (noise(64, 3, 5), -12, 71),
+        ];
         let mut expected = noise(53, 77, 9);
         for (part, x, y) in &parts {
             image::imageops::replace(&mut expected, part, *x, *y);
@@ -697,24 +888,75 @@ mod tests {
     #[test]
     fn compose_places_and_resizes_monitors() {
         let infos = [
-            MonitorInfo { id: 0, name: "a".into(), primary: true, bounds: PixelRect { x: -20, y: 0, width: 20, height: 10 }, scale_factor: 1.0, logical: (0.0, 0.0, 0.0, 0.0) },
-            MonitorInfo { id: 0, name: "b".into(), primary: false, bounds: PixelRect { x: 0, y: -4, width: 16, height: 12 }, scale_factor: 1.0, logical: (0.0, 0.0, 0.0, 0.0) },
+            MonitorInfo {
+                id: 0,
+                name: "a".into(),
+                primary: true,
+                bounds: PixelRect {
+                    x: -20,
+                    y: 0,
+                    width: 20,
+                    height: 10,
+                },
+                scale_factor: 1.0,
+                logical: (0.0, 0.0, 0.0, 0.0),
+            },
+            MonitorInfo {
+                id: 0,
+                name: "b".into(),
+                primary: false,
+                bounds: PixelRect {
+                    x: 0,
+                    y: -4,
+                    width: 16,
+                    height: 12,
+                },
+                scale_factor: 1.0,
+                logical: (0.0, 0.0, 0.0, 0.0),
+            },
         ];
         let shots = vec![noise(20, 10, 1), noise(8, 6, 2)];
         let bounds = infos[0].bounds.union(&infos[1].bounds);
         let mut expected = RgbaImage::new(bounds.width, bounds.height);
         image::imageops::replace(&mut expected, &shots[0], 0, 4);
-        let resized = image::imageops::resize(&shots[1], 16, 12, image::imageops::FilterType::Triangle);
+        let resized =
+            image::imageops::resize(&shots[1], 16, 12, image::imageops::FilterType::Triangle);
         image::imageops::replace(&mut expected, &resized, 20, 0);
         assert_eq!(compose(bounds, &infos, shots), expected);
     }
 
     #[test]
     fn rect_math() {
-        let a = PixelRect { x: 0, y: 0, width: 100, height: 50 };
-        let b = PixelRect { x: 50, y: 25, width: 100, height: 50 };
-        assert_eq!(a.intersect(&b), Some(PixelRect { x: 50, y: 25, width: 50, height: 25 }));
-        assert_eq!(a.union(&b), PixelRect { x: 0, y: 0, width: 150, height: 75 });
+        let a = PixelRect {
+            x: 0,
+            y: 0,
+            width: 100,
+            height: 50,
+        };
+        let b = PixelRect {
+            x: 50,
+            y: 25,
+            width: 100,
+            height: 50,
+        };
+        assert_eq!(
+            a.intersect(&b),
+            Some(PixelRect {
+                x: 50,
+                y: 25,
+                width: 50,
+                height: 25
+            })
+        );
+        assert_eq!(
+            a.union(&b),
+            PixelRect {
+                x: 0,
+                y: 0,
+                width: 150,
+                height: 75
+            }
+        );
         assert!(a.contains(99, 49));
         assert!(!a.contains(100, 0));
     }
@@ -723,27 +965,67 @@ mod tests {
     fn monitor_geometry_recovers_physical_pixels_on_linux() {
         // 3840x2160 at 1.25x: xcap returns 3072x1728 logical while capture_image returns 3840x2160 physical.
         let (bounds, logical) = monitor_geometry("linux", (0, 0, 3072, 1728), 1.25, 1.25);
-        assert_eq!(bounds, PixelRect { x: 0, y: 0, width: 3840, height: 2160 });
+        assert_eq!(
+            bounds,
+            PixelRect {
+                x: 0,
+                y: 0,
+                width: 3840,
+                height: 2160
+            }
+        );
         assert_eq!(logical, (0.0, 0.0, 3072.0, 1728.0));
 
         // Second monitor to the right: xcap divides both origin and size by scale.
         let (bounds, logical) = monitor_geometry("linux", (3072, 0, 1536, 864), 1.25, 1.25);
-        assert_eq!(bounds, PixelRect { x: 3840, y: 0, width: 1920, height: 1080 });
+        assert_eq!(
+            bounds,
+            PixelRect {
+                x: 3840,
+                y: 0,
+                width: 1920,
+                height: 1080
+            }
+        );
         assert_eq!(logical, (3072.0, 0.0, 1536.0, 864.0));
 
         // Windows: xcap already reports physical pixels; logical divides by scale.
         let (bounds, logical) = monitor_geometry("windows", (0, 0, 3840, 2160), 1.25, 1.25);
-        assert_eq!(bounds, PixelRect { x: 0, y: 0, width: 3840, height: 2160 });
+        assert_eq!(
+            bounds,
+            PixelRect {
+                x: 0,
+                y: 0,
+                width: 3840,
+                height: 2160
+            }
+        );
         assert_eq!(logical, (0.0, 0.0, 3072.0, 1728.0));
 
         // macOS: xcap reports logical points; bounds scale by max_scale across monitors.
         let (bounds, logical) = monitor_geometry("macos", (1512, 0, 1920, 1080), 1.0, 2.0);
-        assert_eq!(bounds, PixelRect { x: 3024, y: 0, width: 3840, height: 2160 });
+        assert_eq!(
+            bounds,
+            PixelRect {
+                x: 3024,
+                y: 0,
+                width: 3840,
+                height: 2160
+            }
+        );
         assert_eq!(logical, (1512.0, 0.0, 1920.0, 1080.0));
 
         // Degenerate zero/non-finite scale falls back safely to 1.0 instead of dividing by zero.
         let (bounds, logical) = monitor_geometry("linux", (0, 0, 1920, 1080), 0.0, 0.0);
-        assert_eq!(bounds, PixelRect { x: 0, y: 0, width: 1920, height: 1080 });
+        assert_eq!(
+            bounds,
+            PixelRect {
+                x: 0,
+                y: 0,
+                width: 1920,
+                height: 1080
+            }
+        );
         assert_eq!(logical, (0.0, 0.0, 1920.0, 1080.0));
     }
 
@@ -752,27 +1034,83 @@ mod tests {
     fn xcap_window_rects_scale_into_desktop_pixels() {
         // A 1800x1064-point window at (0, 39) on a 2x Mac covers 3600x2128 pixels from (0, 78): read as pixels it was
         // the screen's top-left quarter, menu bar included.
-        assert_eq!(xcap_window_rect((0, 39, 1800, 1064), 2.0), PixelRect { x: 0, y: 78, width: 3600, height: 2128 });
+        assert_eq!(
+            xcap_window_rect((0, 39, 1800, 1064), 2.0),
+            PixelRect {
+                x: 0,
+                y: 78,
+                width: 3600,
+                height: 2128
+            }
+        );
         // A window on a monitor left of the main one, at a fractional scale.
-        assert_eq!(xcap_window_rect((-1511, 101, 801, 601), 1.5), PixelRect { x: -2267, y: 152, width: 1202, height: 902 });
+        assert_eq!(
+            xcap_window_rect((-1511, 101, 801, 601), 1.5),
+            PixelRect {
+                x: -2267,
+                y: 152,
+                width: 1202,
+                height: 902
+            }
+        );
         // Scale 1 (Linux, or a non-Retina Mac) leaves it as it is.
-        assert_eq!(xcap_window_rect((10, 20, 300, 200), 1.0), PixelRect { x: 10, y: 20, width: 300, height: 200 });
+        assert_eq!(
+            xcap_window_rect((10, 20, 300, 200), 1.0),
+            PixelRect {
+                x: 10,
+                y: 20,
+                width: 300,
+                height: 200
+            }
+        );
     }
 
     #[test]
     fn linux_adopts_captured_dimensions_to_avoid_fractional_truncation_resize() {
         // 2560 at 1.5x: xcap says 1706, which is 2559 back in pixels.
-        assert!(should_adopt_captured_size("linux", (2559, 1440), (2560, 1440), 1.5));
-        assert!(!should_adopt_captured_size("linux", (2559, 1440), (0, 1440), 1.5));
-        assert!(!should_adopt_captured_size("windows", (2560, 1440), (2560, 1440), 1.0));
-        assert!(!should_adopt_captured_size("macos", (2560, 1440), (2560, 1440), 2.0));
+        assert!(should_adopt_captured_size(
+            "linux",
+            (2559, 1440),
+            (2560, 1440),
+            1.5
+        ));
+        assert!(!should_adopt_captured_size(
+            "linux",
+            (2559, 1440),
+            (0, 1440),
+            1.5
+        ));
+        assert!(!should_adopt_captured_size(
+            "windows",
+            (2560, 1440),
+            (2560, 1440),
+            1.0
+        ));
+        assert!(!should_adopt_captured_size(
+            "macos",
+            (2560, 1440),
+            (2560, 1440),
+            2.0
+        ));
         // Mixed-scale Wayland: a 1920 x 1080 output at 1.0 reported at 1.25 is 2400 x 1350 in bounds; its real
         // image is resized, not adopted (#544).
-        assert!(!should_adopt_captured_size("linux", (2400, 1350), (1920, 1080), 1.25));
+        assert!(!should_adopt_captured_size(
+            "linux",
+            (2400, 1350),
+            (1920, 1080),
+            1.25
+        ));
     }
 
     fn monitor(logical: (f32, f32, f32, f32), bounds: PixelRect) -> MonitorInfo {
-        MonitorInfo { id: 0, name: String::new(), primary: false, bounds, scale_factor: 1.5, logical }
+        MonitorInfo {
+            id: 0,
+            name: String::new(),
+            primary: false,
+            bounds,
+            scale_factor: 1.5,
+            logical,
+        }
     }
 
     /// Two 2560 x 1440 monitors side by side at 1.5x: xcap says 1706 wide, so the second starts at round(1706 * 1.5)
@@ -780,12 +1118,44 @@ mod tests {
     #[test]
     fn touching_monitors_are_closed_up_by_a_pixel_or_two() {
         let mut infos = vec![
-            monitor((1706.0, 0.0, 1706.0, 960.0), PixelRect { x: 2559, y: 0, width: 2560, height: 1440 }),
-            monitor((0.0, 0.0, 1706.0, 960.0), PixelRect { x: 0, y: 0, width: 2560, height: 1440 }),
+            monitor(
+                (1706.0, 0.0, 1706.0, 960.0),
+                PixelRect {
+                    x: 2559,
+                    y: 0,
+                    width: 2560,
+                    height: 1440,
+                },
+            ),
+            monitor(
+                (0.0, 0.0, 1706.0, 960.0),
+                PixelRect {
+                    x: 0,
+                    y: 0,
+                    width: 2560,
+                    height: 1440,
+                },
+            ),
             // Below the first, a pixel short.
-            monitor((0.0, 960.0, 1706.0, 960.0), PixelRect { x: 0, y: 1439, width: 2560, height: 1440 }),
+            monitor(
+                (0.0, 960.0, 1706.0, 960.0),
+                PixelRect {
+                    x: 0,
+                    y: 1439,
+                    width: 2560,
+                    height: 1440,
+                },
+            ),
             // Far away, not touching: left alone.
-            monitor((5000.0, 0.0, 100.0, 100.0), PixelRect { x: 7500, y: 0, width: 150, height: 150 }),
+            monitor(
+                (5000.0, 0.0, 100.0, 100.0),
+                PixelRect {
+                    x: 7500,
+                    y: 0,
+                    width: 150,
+                    height: 150,
+                },
+            ),
         ];
         close_monitor_gaps(&mut infos);
         assert_eq!((infos[0].bounds.x, infos[0].bounds.y), (2560, 0));
@@ -793,8 +1163,24 @@ mod tests {
         assert_eq!((infos[3].bounds.x, infos[3].bounds.y), (7500, 0));
         // A real gap of more than two pixels is the layout's, not rounding: kept.
         let mut apart = vec![
-            monitor((0.0, 0.0, 1706.0, 960.0), PixelRect { x: 0, y: 0, width: 2560, height: 1440 }),
-            monitor((1706.0, 0.0, 1706.0, 960.0), PixelRect { x: 2570, y: 0, width: 2560, height: 1440 }),
+            monitor(
+                (0.0, 0.0, 1706.0, 960.0),
+                PixelRect {
+                    x: 0,
+                    y: 0,
+                    width: 2560,
+                    height: 1440,
+                },
+            ),
+            monitor(
+                (1706.0, 0.0, 1706.0, 960.0),
+                PixelRect {
+                    x: 2570,
+                    y: 0,
+                    width: 2560,
+                    height: 1440,
+                },
+            ),
         ];
         close_monitor_gaps(&mut apart);
         assert_eq!(apart[1].bounds.x, 2570);
@@ -806,7 +1192,12 @@ mod tests {
             id: 0,
             name: String::new(),
             primary: false,
-            bounds: PixelRect { x: 0, y: 0, width, height: 100 },
+            bounds: PixelRect {
+                x: 0,
+                y: 0,
+                width,
+                height: 100,
+            },
             scale_factor,
             logical: (0.0, 0.0, logical_width, 100.0),
         };
@@ -858,13 +1249,30 @@ pub fn active_window() -> Option<(WindowInfo, PixelRect)> {
         let w = xcap::Window::all()
             .ok()?
             .into_iter()
-            .filter(|w| app_windows.as_ref().is_none_or(|ids| w.id().is_ok_and(|id| ids.contains(&id))))
+            .filter(|w| {
+                app_windows
+                    .as_ref()
+                    .is_none_or(|ids| w.id().is_ok_and(|id| ids.contains(&id)))
+            })
             .find(|w| w.is_focused().unwrap_or(false))?;
         // In desktop pixels like the window list's: on macOS xcap gives points (a Retina window came out at half size,
         // from the wrong corner).
-        let mut bounds = xcap_window_rect((w.x().ok()?, w.y().ok()?, w.width().ok()?, w.height().ok()?), xcap_window_scale());
+        let mut bounds = xcap_window_rect(
+            (w.x().ok()?, w.y().ok()?, w.width().ok()?, w.height().ok()?),
+            xcap_window_scale(),
+        );
         sys::window_rects(&mut [&mut bounds]);
-        Some((WindowInfo { title: w.title().unwrap_or_default(), app_name: w.app_name().unwrap_or_default(), pid: w.pid().unwrap_or(0), bounds, handle: w.id().map(u64::from).unwrap_or(0), kind: WindowKind::Window }, bounds))
+        Some((
+            WindowInfo {
+                title: w.title().unwrap_or_default(),
+                app_name: w.app_name().unwrap_or_default(),
+                pid: w.pid().unwrap_or(0),
+                bounds,
+                handle: w.id().map(u64::from).unwrap_or(0),
+                kind: WindowKind::Window,
+            },
+            bounds,
+        ))
     }
 }
 
@@ -877,7 +1285,10 @@ pub fn visible_windows() -> Vec<WindowInfo> {
     }
     #[cfg(not(target_os = "windows"))]
     {
-        all_windows().into_iter().filter(|w| !w.title.trim().is_empty()).collect()
+        all_windows()
+            .into_iter()
+            .filter(|w| !w.title.trim().is_empty())
+            .collect()
     }
 }
 
@@ -902,10 +1313,13 @@ pub fn window_by_handle(handle: u64) -> Option<(WindowInfo, PixelRect)> {
     }
     #[cfg(not(target_os = "windows"))]
     {
-        all_windows().into_iter().find(|w| w.handle == handle).map(|w| {
-            let bounds = w.bounds;
-            (w, bounds)
-        })
+        all_windows()
+            .into_iter()
+            .find(|w| w.handle == handle)
+            .map(|w| {
+                let bounds = w.bounds;
+                (w, bounds)
+            })
     }
 }
 
@@ -920,7 +1334,13 @@ pub fn find_window(title: &str) -> Option<u64> {
     {
         let list = all_windows();
         let needle = title.to_lowercase();
-        list.iter().find(|w| w.title == title).or_else(|| list.iter().find(|w| !w.title.is_empty() && w.title.to_lowercase().contains(&needle))).map(|w| w.handle)
+        list.iter()
+            .find(|w| w.title == title)
+            .or_else(|| {
+                list.iter()
+                    .find(|w| !w.title.is_empty() && w.title.to_lowercase().contains(&needle))
+            })
+            .map(|w| w.handle)
     }
 }
 
@@ -1070,10 +1490,11 @@ pub fn cursor_image(screenshot: Option<&Screenshot>) -> Option<(RgbaImage, (i32,
         let background = |x: i32, y: i32| -> Option<[u8; 3]> {
             let s = screenshot?;
             let (ix, iy) = (x - s.origin.0, y - s.origin.1);
-            (ix >= 0 && iy >= 0 && (ix as u32) < s.image.width() && (iy as u32) < s.image.height()).then(|| {
-                let p = s.image.get_pixel(ix as u32, iy as u32).0;
-                [p[0], p[1], p[2]]
-            })
+            (ix >= 0 && iy >= 0 && (ix as u32) < s.image.width() && (iy as u32) < s.image.height())
+                .then(|| {
+                    let p = s.image.get_pixel(ix as u32, iy as u32).0;
+                    [p[0], p[1], p[2]]
+                })
         };
         sys::windows::cursor_image(&background)
     }
@@ -1148,7 +1569,10 @@ impl Drop for TaskbarHidden {
 /// meanwhile), the last one is used as it is, opaque. On macOS the Window Server's own image of the window gives the
 /// same without a background (#1794). `None` where the system can't do it (Linux), for the caller to capture the window
 /// plainly.
-pub fn capture_window_transparent(handle: u64, options: &TransparentOptions) -> Result<Option<RgbaImage>> {
+pub fn capture_window_transparent(
+    handle: u64,
+    options: &TransparentOptions,
+) -> Result<Option<RgbaImage>> {
     capture_window_transparent_core(handle, None, options)
 }
 
@@ -1157,8 +1581,20 @@ pub fn capture_window_transparent(handle: u64, options: &TransparentOptions) -> 
 /// image, annotations included), taken at `window_rect`. `None` when that can't be done: the window moved or changed
 /// size since, the background couldn't go under it, or it changed between the captures; the caller keeps its image.
 /// The cursor is never drawn (the region's image has it when it should).
-pub fn capture_window_transparent_over(handle: u64, window_image: &RgbaImage, window_rect: PixelRect, options: &TransparentOptions) -> Result<Option<RgbaImage>> {
-    capture_window_transparent_core(handle, Some((window_image, window_rect)), &TransparentOptions { cursor: false, ..*options })
+pub fn capture_window_transparent_over(
+    handle: u64,
+    window_image: &RgbaImage,
+    window_rect: PixelRect,
+    options: &TransparentOptions,
+) -> Result<Option<RgbaImage>> {
+    capture_window_transparent_core(
+        handle,
+        Some((window_image, window_rect)),
+        &TransparentOptions {
+            cursor: false,
+            ..*options
+        },
+    )
 }
 
 /// Whether `handle` is a top-level window, not a control in one (`IsWindow` of a Region Capture candidate).
@@ -1173,10 +1609,16 @@ pub fn is_top_level_window(handle: u64) -> bool {
     }
 }
 
-fn capture_window_transparent_core(handle: u64, window_image: Option<(&RgbaImage, PixelRect)>, options: &TransparentOptions) -> Result<Option<RgbaImage>> {
+fn capture_window_transparent_core(
+    handle: u64,
+    window_image: Option<(&RgbaImage, PixelRect)>,
+    options: &TransparentOptions,
+) -> Result<Option<RgbaImage>> {
     #[cfg(target_os = "windows")]
     {
-        let Some((window, _)) = window_by_handle(handle) else { anyhow::bail!("the window is gone") };
+        let Some((window, _)) = window_by_handle(handle) else {
+            anyhow::bail!("the window is gone")
+        };
         if let Some((image, rect)) = window_image
             && (window.bounds != rect || image.dimensions() != (rect.width, rect.height))
         {
@@ -1185,7 +1627,8 @@ fn capture_window_transparent_core(handle: u64, window_image: Option<(&RgbaImage
         }
         let shadow = options.shadow && !sys::windows::transparent::is_maximized(handle);
         let screens: Vec<PixelRect> = monitors()?.iter().map(|m| m.bounds).collect();
-        let rect = transparent::capture_rect(window.bounds, shadow, options.shadow_offset, &screens);
+        let rect =
+            transparent::capture_rect(window.bounds, shadow, options.shadow_offset, &screens);
         let taskbar = options.auto_hide_taskbar.then(|| TaskbarHidden::over(rect));
         // `CaptureRectangleNative`, with the HDR correction when asked for.
         let capture = |r: PixelRect| -> Result<RgbaImage> {
@@ -1200,11 +1643,13 @@ fn capture_window_transparent_core(handle: u64, window_image: Option<(&RgbaImage
         let (mut image, transparent) = match captured {
             None if window_image.is_some() => return Ok(None),
             None => (capture(window.bounds)?, false),
-            Some([white, black, white2]) if white == white2 => match transparent::create_transparent_image(&white, &black) {
-                Some(image) => (image, true),
-                None if window_image.is_some() => return Ok(None),
-                None => (white2, false),
-            },
+            Some([white, black, white2]) if white == white2 => {
+                match transparent::create_transparent_image(&white, &black) {
+                    Some(image) => (image, true),
+                    None if window_image.is_some() => return Ok(None),
+                    None => (white2, false),
+                }
+            }
             Some(_) if window_image.is_some() => {
                 log::debug!("transparent capture skipped: the window changed between the captures");
                 return Ok(None);
@@ -1215,14 +1660,27 @@ fn capture_window_transparent_core(handle: u64, window_image: Option<(&RgbaImage
             }
         };
         if let Some((source, _)) = window_image {
-            transparent::copy_opaque_pixels(source, &mut image, (window.bounds.x - rect.x, window.bounds.y - rect.y));
+            transparent::copy_opaque_pixels(
+                source,
+                &mut image,
+                (window.bounds.x - rect.x, window.bounds.y - rect.y),
+            );
         }
         // The plain fallback is the window's own rectangle; the others are the whole capture rectangle.
-        let origin = if image.dimensions() == (rect.width, rect.height) { (rect.x, rect.y) } else { (window.bounds.x, window.bounds.y) };
+        let origin = if image.dimensions() == (rect.width, rect.height) {
+            (rect.x, rect.y)
+        } else {
+            (window.bounds.x, window.bounds.y)
+        };
         if options.cursor
             && let Some((cursor, (x, y))) = cursor_image(None)
         {
-            draw_cursor(&mut image, &cursor, (x - origin.0) as i64, (y - origin.1) as i64);
+            draw_cursor(
+                &mut image,
+                &cursor,
+                (x - origin.0) as i64,
+                (y - origin.1) as i64,
+            );
         }
         if transparent {
             image = transparent::auto_crop(image);
@@ -1236,7 +1694,9 @@ fn capture_window_transparent_core(handle: u64, window_image: Option<(&RgbaImage
     {
         // The Window Server's own image of the window (#1794): its rounded corners and, with Capture shadow, its shadow
         // come with their alpha, with no background to put under it.
-        let Some((window, _)) = window_by_handle(handle) else { anyhow::bail!("the window is gone") };
+        let Some((window, _)) = window_by_handle(handle) else {
+            anyhow::bail!("the window is gone")
+        };
         if let Some((image, rect)) = window_image
             && (window.bounds != rect || image.dimensions() != (rect.width, rect.height))
         {
@@ -1246,20 +1706,34 @@ fn capture_window_transparent_core(handle: u64, window_image: Option<(&RgbaImage
         let scale = max_monitor_scale();
         let screens: Vec<PixelRect> = monitors()?.iter().map(|m| m.bounds).collect();
         // Capture shadow offset is how far ShareX looks for the shadow on Windows; macOS's shadows reach further.
-        let margin = options.shadow_offset.max(sys::macos_capture::shadow_margin(scale));
+        let margin = options
+            .shadow_offset
+            .max(sys::macos_capture::shadow_margin(scale));
         let rect = transparent::capture_rect(window.bounds, options.shadow, margin, &screens);
-        let Some(handle) = u32::try_from(handle).ok() else { return Ok(None) };
-        let Some(mut image) = sys::macos_capture::window_image(handle, rect, scale, options.shadow) else {
+        let Some(handle) = u32::try_from(handle).ok() else {
+            return Ok(None);
+        };
+        let Some(mut image) = sys::macos_capture::window_image(handle, rect, scale, options.shadow)
+        else {
             log::debug!("transparent capture failed: no image of the window");
             return Ok(None);
         };
         if let Some((source, _)) = window_image {
-            transparent::copy_opaque_pixels(source, &mut image, (window.bounds.x - rect.x, window.bounds.y - rect.y));
+            transparent::copy_opaque_pixels(
+                source,
+                &mut image,
+                (window.bounds.x - rect.x, window.bounds.y - rect.y),
+            );
         }
         if options.cursor
             && let Some((cursor, (x, y))) = cursor_image(None)
         {
-            draw_cursor(&mut image, &cursor, (x - rect.x) as i64, (y - rect.y) as i64);
+            draw_cursor(
+                &mut image,
+                &cursor,
+                (x - rect.x) as i64,
+                (y - rect.y) as i64,
+            );
         }
         Ok(Some(transparent::auto_crop(image)))
     }
@@ -1288,7 +1762,13 @@ impl Screenshot {
     pub fn restrict_to(&self, monitor: usize) -> Option<Screenshot> {
         let m = self.monitors.get(monitor)?.clone();
         let image = self.crop(m.bounds)?;
-        Some(Screenshot { image, origin: (m.bounds.x, m.bounds.y), monitors: vec![m], windows: self.windows.clone(), pointer: self.pointer })
+        Some(Screenshot {
+            image,
+            origin: (m.bounds.x, m.bounds.y),
+            monitors: vec![m],
+            windows: self.windows.clone(),
+            pointer: self.pointer,
+        })
     }
 }
 
@@ -1379,7 +1859,12 @@ pub fn prewarm_desktop_wallpaper() {
 /// tone-mapped instead of clipped and SDR content has its real brightness ([`hdr`]). Whether anything was corrected;
 /// nothing is on SDR displays and on Linux (Windows and macOS, as in ShareX on Windows).
 pub fn correct_hdr(image: &mut RgbaImage, origin: (i32, i32)) -> bool {
-    let rect = PixelRect { x: origin.0, y: origin.1, width: image.width(), height: image.height() };
+    let rect = PixelRect {
+        x: origin.0,
+        y: origin.1,
+        width: image.width(),
+        height: image.height(),
+    };
     if rect.width == 0 || rect.height == 0 {
         return false;
     }

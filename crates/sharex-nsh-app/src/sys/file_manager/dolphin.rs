@@ -1,6 +1,6 @@
 //! Dolphin service menu (`~/.local/share/kio/servicemenus/*.desktop`).
 
-use super::{exec_line, header, Action};
+use super::{Action, exec_line, header};
 use std::path::Path;
 
 pub fn file_name(action: Action) -> String {
@@ -24,7 +24,11 @@ mod tests {
 
     #[test]
     fn the_upload_service_menu_is_written_exactly() {
-        let text = build(Path::new("/opt/Share X/sharex"), Action::Upload, "Upload with ShareX");
+        let text = build(
+            Path::new("/opt/Share X/sharex"),
+            Action::Upload,
+            "Upload with ShareX",
+        );
         assert_eq!(
             text,
             "# Created by ShareX\n# ShareX-Action: upload\n[Desktop Entry]\nType=Service\nServiceTypes=KonqPopupMenu/Plugin\nMimeType=all/allfiles;inode/directory;\nActions=ShareXUpload;\nX-KDE-StartupNotify=false\n\n[Desktop Action ShareXUpload]\nName=Upload with ShareX\nExec=\"/opt/Share X/sharex\" %F\n"

@@ -116,10 +116,17 @@ mod tests {
         assert_eq!(old.history_list_height, 360.0);
         assert_eq!(old.history_list_width, 640.0);
 
-        let below = HistorySettings { preview_below_list: true, history_list_height: 500.0, ..Default::default() };
+        let below = HistorySettings {
+            preview_below_list: true,
+            history_list_height: 500.0,
+            ..Default::default()
+        };
         let json = serde_json::to_value(&below).unwrap();
         assert_eq!(json["PreviewBelowList"], true);
         assert_eq!(json["HistoryListHeight"], 500.0);
-        assert_eq!(serde_json::from_value::<HistorySettings>(json).unwrap(), below);
+        assert_eq!(
+            serde_json::from_value::<HistorySettings>(json).unwrap(),
+            below
+        );
     }
 }

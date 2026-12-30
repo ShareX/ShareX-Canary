@@ -101,7 +101,11 @@ fn resolve_executable_from(
 
 #[cfg(target_os = "linux")]
 fn capture_target_arg(detect_windows: bool) -> &'static str {
-    if detect_windows { "smart" } else { "--capture-region" }
+    if detect_windows {
+        "smart"
+    } else {
+        "--capture-region"
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -129,7 +133,10 @@ impl TempCaptureDir {
                         if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
                             return Err(std::io::Error::new(
                                 std::io::ErrorKind::InvalidInput,
-                                format!("refusing to use non-directory runtime path: {}", parent.display()),
+                                format!(
+                                    "refusing to use non-directory runtime path: {}",
+                                    parent.display()
+                                ),
                             ));
                         }
                     }
@@ -166,7 +173,11 @@ impl TempCaptureDir {
         let _ = std::fs::set_permissions(&shots, std::fs::Permissions::from_mode(0o700));
         let _ = std::fs::set_permissions(&recent, std::fs::Permissions::from_mode(0o700));
 
-        Ok(Self { root, shots, recent })
+        Ok(Self {
+            root,
+            shots,
+            recent,
+        })
     }
 }
 
@@ -241,7 +252,9 @@ fn capture_region_with_exe(exe: &Path, detect_windows: bool) -> OmaSnapOutcome {
     let pngs = match find_png_files(&dir.shots) {
         Ok(pngs) => pngs,
         Err(err) => {
-            return OmaSnapOutcome::Failed(format!("failed to read OmaSnap output directory: {err}"));
+            return OmaSnapOutcome::Failed(format!(
+                "failed to read OmaSnap output directory: {err}"
+            ));
         }
     };
 
@@ -251,9 +264,9 @@ fn capture_region_with_exe(exe: &Path, detect_windows: bool) -> OmaSnapOutcome {
             Ok(meta) if !meta.file_type().is_symlink() && meta.file_type().is_file() => {
                 match image::open(path) {
                     Ok(img) => OmaSnapOutcome::Captured(img.into_rgba8()),
-                    Err(err) => {
-                        OmaSnapOutcome::Failed(format!("failed to decode OmaSnap screenshot: {err}"))
-                    }
+                    Err(err) => OmaSnapOutcome::Failed(format!(
+                        "failed to decode OmaSnap screenshot: {err}"
+                    )),
                 }
             }
             Ok(_) => OmaSnapOutcome::Failed(format!(
@@ -382,11 +395,20 @@ mod tests {
             }
             other => panic!("expected Captured, got {other:?}"),
         }
-        assert_eq!(std::fs::read_to_string(&log_file).unwrap().trim(), "--save smart");
+        assert_eq!(
+            std::fs::read_to_string(&log_file).unwrap().trim(),
+            "--save smart"
+        );
         let recorded_shot_dir = PathBuf::from(std::fs::read_to_string(&shot_dir_file).unwrap());
         let recorded_recent_dir = PathBuf::from(std::fs::read_to_string(&recent_dir_file).unwrap());
-        assert!(!recorded_shot_dir.exists(), "screenshot temp dir should be cleaned up");
-        assert!(!recorded_recent_dir.exists(), "recent temp dir should be cleaned up");
+        assert!(
+            !recorded_shot_dir.exists(),
+            "screenshot temp dir should be cleaned up"
+        );
+        assert!(
+            !recorded_recent_dir.exists(),
+            "recent temp dir should be cleaned up"
+        );
         assert_eq!(recorded_shot_dir.parent(), recorded_recent_dir.parent());
         assert!(!recorded_shot_dir.parent().unwrap().exists());
 
@@ -414,7 +436,10 @@ mod tests {
             true,
         );
 
-        assert!(matches!(capture_region_with_exe(&script, true), OmaSnapOutcome::Cancelled));
+        assert!(matches!(
+            capture_region_with_exe(&script, true),
+            OmaSnapOutcome::Cancelled
+        ));
         let recorded = PathBuf::from(std::fs::read_to_string(&shot_dir_file).unwrap());
         assert!(!recorded.exists());
         assert!(!recorded.parent().unwrap().exists());
@@ -444,7 +469,10 @@ mod tests {
         assert!(!recorded.exists());
 
         let missing = dir.join("does-not-exist");
-        assert!(matches!(capture_region_with_exe(&missing, true), OmaSnapOutcome::Failed(_)));
+        assert!(matches!(
+            capture_region_with_exe(&missing, true),
+            OmaSnapOutcome::Failed(_)
+        ));
 
         let _ = std::fs::remove_dir_all(&dir);
     }

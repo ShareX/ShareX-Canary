@@ -4,14 +4,14 @@ use crate::engine::Engine;
 use crate::library::Library;
 use crate::measure::Measures;
 use crate::model::Project;
-use anyhow::{bail, Context, Result};
-use sharex_ffmpeg::{sys, AudioSettings, Frame, Input, Output, Resampler};
+use anyhow::{Context, Result, bail};
+use sharex_ffmpeg::{AudioSettings, Frame, Input, Output, Resampler, sys};
 use sharex_media::save::{same_file, whole_file};
 use sharex_media::sound::SoundWriter;
 use sharex_media::time::Time;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub use sharex_media::save::{Outcome, Refused};
 
@@ -37,7 +37,15 @@ pub enum Format {
 }
 
 impl Format {
-    pub const ALL: [Format; 7] = [Format::Mp3, Format::M4a, Format::M4r, Format::Wav, Format::Flac, Format::Ogg, Format::Opus];
+    pub const ALL: [Format; 7] = [
+        Format::Mp3,
+        Format::M4a,
+        Format::M4r,
+        Format::Wav,
+        Format::Flac,
+        Format::Ogg,
+        Format::Opus,
+    ];
 
     pub fn extension(self) -> &'static str {
         match self {
@@ -118,7 +126,11 @@ impl ExportSettings {
 
     /// The file's depth: one that its format has.
     pub fn sample_depth(&self) -> Depth {
-        if self.format.depths().contains(&self.depth) { self.depth } else { Depth::Bits24 }
+        if self.format.depths().contains(&self.depth) {
+            self.depth
+        } else {
+            Depth::Bits24
+        }
     }
 
     /// Bits a second of a format that loses something.
@@ -141,17 +153,41 @@ impl ExportSettings {
 
 /// Writes `project` to `path`, telling `progress` how much is done (0 to 1). The file appears when it is whole: a cancelled
 /// or failed export leaves nothing, and a file that was there stays.
-pub fn export(project: &Arc<Project>, library: &Arc<Library>, measures: &Arc<Measures>, settings: &ExportSettings, path: &Path, cancel: &AtomicBool, progress: impl FnMut(f64)) -> Result<Outcome> {
+pub fn export(
+    project: &Arc<Project>,
+    library: &Arc<Library>,
+    measures: &Arc<Measures>,
+    settings: &ExportSettings,
+    path: &Path,
+    cancel: &AtomicBool,
+    progress: impl FnMut(f64),
+) -> Result<Outcome> {
     if project.is_empty() {
         bail!("the project is empty");
     }
     if project.sources.iter().any(|s| same_file(&s.path, path)) {
         return Err(Refused::UsedFile.into());
     }
-    whole_file(path, |partial| write(project, (library, measures), settings, partial, cancel, progress))
+    whole_file(path, |partial| {
+        write(
+            project,
+            (library, measures),
+            settings,
+            partial,
+            cancel,
+            progress,
+        )
+    })
 }
 
-fn write(project: &Arc<Project>, (library, measures): (&Arc<Library>, &Arc<Measures>), settings: &ExportSettings, path: &Path, cancel: &AtomicBool, mut progress: impl FnMut(f64)) -> Result<Outcome> {
+fn write(
+    project: &Arc<Project>,
+    (library, measures): (&Arc<Library>, &Arc<Measures>),
+    settings: &ExportSettings,
+    path: &Path,
+    cancel: &AtomicBool,
+    mut progress: impl FnMut(f64),
+) -> Result<Outcome> {
     let (container, encoder, format) = match (settings.format, settings.sample_depth()) {
         (Format::Mp3, _) => ("mp3", "libmp3lame", sys::AV_SAMPLE_FMT_FLTP),
         (Format::M4a | Format::M4r, _) => ("ipod", "aac", sys::AV_SAMPLE_FMT_FLTP),
@@ -164,8 +200,21 @@ fn write(project: &Arc<Project>, (library, measures): (&Arc<Library>, &Arc<Measu
         (Format::Wav, Depth::Float) => ("wav", "pcm_f32le", sys::AV_SAMPLE_FMT_FLT),
     };
     let rate = settings.sample_rate(project);
-    let bits = if encoder == "flac" { if settings.sample_depth() == Depth::Bits16 { 16 } else { 24 } } else { 0 };
-    let audio = AudioSettings { sample_rate: rate, bit_rate: settings.bit_rate(), channels: if settings.mono { 1 } else { 2 }, bits };
+    let bits = if encoder == "flac" {
+        if settings.sample_depth() == Depth::Bits16 {
+            16
+        } else {
+            24
+        }
+    } else {
+        0
+    };
+    let audio = AudioSettings {
+        sample_rate: rate,
+        bit_rate: settings.bit_rate(),
+        channels: if settings.mono { 1 } else { 2 },
+        bits,
+    };
     let mut output = Output::create(path, container)?;
     let mut writer = SoundWriter::open(encoder, format, audio, &mut output)?;
     // A single file that was cut keeps its title and artist.
@@ -181,7 +230,9 @@ fn write(project: &Arc<Project>, (library, measures): (&Arc<Library>, &Arc<Measu
         _ => &[],
     })?;
 
-    let (from, to) = settings.range.unwrap_or((Time::ZERO, project.heard_duration()));
+    let (from, to) = settings
+        .range
+        .unwrap_or((Time::ZERO, project.heard_duration()));
     let (first, last) = (project.sample_at(from), project.sample_at(to));
     let mut engine = Engine::new(library.clone(), measures.clone(), true);
     let mut resampler = (rate != project.rate).then(|| Resampler::new(rate));
@@ -211,7 +262,10 @@ fn write(project: &Arc<Project>, (library, measures): (&Arc<Library>, &Arc<Measu
         match &mut resampler {
             Some(resampler) => {
                 let mut frame = Frame::audio(sys::AV_SAMPLE_FMT_FLT, project.rate, frames)?;
-                frame.stereo_mut().context("no room for sound")?.copy_from_slice(&mixed);
+                frame
+                    .stereo_mut()
+                    .context("no room for sound")?
+                    .copy_from_slice(&mixed);
                 converted.clear();
                 resampler.push(&frame, &mut converted)?;
                 save(&mut converted, &mut output)?;

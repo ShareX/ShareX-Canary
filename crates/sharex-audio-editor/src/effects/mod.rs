@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use sharex_media::time::Time;
 use std::collections::BTreeMap;
 
-pub use filters::{response, weighting, Weighting};
+pub use filters::{Weighting, response, weighting};
 pub use noise::Learner;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -66,29 +66,96 @@ impl Kind {
     pub fn params(self) -> &'static [Param] {
         match self {
             Kind::Equalizer => &EQUALIZER,
-            Kind::Filter => const { &[param("low_cut", 20.0, 1000.0, 80.0, Unit::Hertz), param("high_cut", 1000.0, 20_000.0, 20_000.0, Unit::Hertz)] },
-            Kind::Compressor => const { &[
-                param("threshold", -60.0, 0.0, -20.0, Unit::Decibels),
-                param("ratio", 1.0, 20.0, 3.0, Unit::Ratio),
-                param("attack", 0.5, 100.0, 10.0, Unit::Milliseconds),
-                param("release", 10.0, 1000.0, 150.0, Unit::Milliseconds),
-                param("gain", 0.0, 24.0, 4.0, Unit::Decibels),
-            ] },
+            Kind::Filter => {
+                const {
+                    &[
+                        param("low_cut", 20.0, 1000.0, 80.0, Unit::Hertz),
+                        param("high_cut", 1000.0, 20_000.0, 20_000.0, Unit::Hertz),
+                    ]
+                }
+            }
+            Kind::Compressor => {
+                const {
+                    &[
+                        param("threshold", -60.0, 0.0, -20.0, Unit::Decibels),
+                        param("ratio", 1.0, 20.0, 3.0, Unit::Ratio),
+                        param("attack", 0.5, 100.0, 10.0, Unit::Milliseconds),
+                        param("release", 10.0, 1000.0, 150.0, Unit::Milliseconds),
+                        param("gain", 0.0, 24.0, 4.0, Unit::Decibels),
+                    ]
+                }
+            }
             Kind::Normalize => const { &[param("target", -24.0, 0.0, -1.0, Unit::Decibels)] },
             Kind::Loudness => const { &[param("target", -36.0, -6.0, -16.0, Unit::Loudness)] },
-            Kind::Limiter => const { &[param("ceiling", -24.0, 0.0, -1.0, Unit::Decibels), param("release", 10.0, 1000.0, 100.0, Unit::Milliseconds)] },
-            Kind::NoiseReduction => const { &[param("amount", 0.0, 36.0, 15.0, Unit::Decibels), param("sensitivity", 0.0, 100.0, 50.0, Unit::Percent)] },
-            Kind::NoiseGate => const { &[
-                param("threshold", -80.0, 0.0, -45.0, Unit::Decibels),
-                param("reduction", 0.0, 80.0, 40.0, Unit::Decibels),
-                param("attack", 0.5, 100.0, 5.0, Unit::Milliseconds),
-                param("release", 10.0, 1000.0, 150.0, Unit::Milliseconds),
-            ] },
-            Kind::HumRemoval => const { &[param("frequency", 40.0, 70.0, 50.0, Unit::Hertz), param("harmonics", 1.0, 12.0, 6.0, Unit::Count)] },
-            Kind::Reverb => const { &[param("size", 0.0, 100.0, 50.0, Unit::Percent), param("decay", 0.2, 10.0, 1.8, Unit::Seconds), param("mix", 0.0, 100.0, 25.0, Unit::Percent)] },
-            Kind::Echo => const { &[param("delay", 20.0, 2000.0, 300.0, Unit::Milliseconds), param("feedback", 0.0, 90.0, 35.0, Unit::Percent), param("mix", 0.0, 100.0, 30.0, Unit::Percent)] },
-            Kind::Chorus => const { &[param("rate", 0.1, 5.0, 0.8, Unit::Hertz), param("depth", 0.0, 100.0, 40.0, Unit::Percent), param("mix", 0.0, 100.0, 50.0, Unit::Percent)] },
-            Kind::Distortion => const { &[param("drive", 0.0, 48.0, 18.0, Unit::Decibels), param("mix", 0.0, 100.0, 100.0, Unit::Percent)] },
+            Kind::Limiter => {
+                const {
+                    &[
+                        param("ceiling", -24.0, 0.0, -1.0, Unit::Decibels),
+                        param("release", 10.0, 1000.0, 100.0, Unit::Milliseconds),
+                    ]
+                }
+            }
+            Kind::NoiseReduction => {
+                const {
+                    &[
+                        param("amount", 0.0, 36.0, 15.0, Unit::Decibels),
+                        param("sensitivity", 0.0, 100.0, 50.0, Unit::Percent),
+                    ]
+                }
+            }
+            Kind::NoiseGate => {
+                const {
+                    &[
+                        param("threshold", -80.0, 0.0, -45.0, Unit::Decibels),
+                        param("reduction", 0.0, 80.0, 40.0, Unit::Decibels),
+                        param("attack", 0.5, 100.0, 5.0, Unit::Milliseconds),
+                        param("release", 10.0, 1000.0, 150.0, Unit::Milliseconds),
+                    ]
+                }
+            }
+            Kind::HumRemoval => {
+                const {
+                    &[
+                        param("frequency", 40.0, 70.0, 50.0, Unit::Hertz),
+                        param("harmonics", 1.0, 12.0, 6.0, Unit::Count),
+                    ]
+                }
+            }
+            Kind::Reverb => {
+                const {
+                    &[
+                        param("size", 0.0, 100.0, 50.0, Unit::Percent),
+                        param("decay", 0.2, 10.0, 1.8, Unit::Seconds),
+                        param("mix", 0.0, 100.0, 25.0, Unit::Percent),
+                    ]
+                }
+            }
+            Kind::Echo => {
+                const {
+                    &[
+                        param("delay", 20.0, 2000.0, 300.0, Unit::Milliseconds),
+                        param("feedback", 0.0, 90.0, 35.0, Unit::Percent),
+                        param("mix", 0.0, 100.0, 30.0, Unit::Percent),
+                    ]
+                }
+            }
+            Kind::Chorus => {
+                const {
+                    &[
+                        param("rate", 0.1, 5.0, 0.8, Unit::Hertz),
+                        param("depth", 0.0, 100.0, 40.0, Unit::Percent),
+                        param("mix", 0.0, 100.0, 50.0, Unit::Percent),
+                    ]
+                }
+            }
+            Kind::Distortion => {
+                const {
+                    &[
+                        param("drive", 0.0, 48.0, 18.0, Unit::Decibels),
+                        param("mix", 0.0, 100.0, 100.0, Unit::Percent),
+                    ]
+                }
+            }
             Kind::StereoWidth => const { &[param("width", 0.0, 200.0, 140.0, Unit::Percent)] },
             Kind::VocalRemover => const { &[param("amount", 0.0, 100.0, 100.0, Unit::Percent)] },
         }
@@ -99,20 +166,64 @@ impl Kind {
         match self {
             Kind::Equalizer => &[
                 Preset(Flat, &[0.0; 10]),
-                Preset(BassBoost, &[6.0, 5.5, 4.5, 2.5, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0]),
-                Preset(TrebleBoost, &[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.5, 3.5, 5.0, 6.0]),
-                Preset(Voice, &[-12.0, -8.0, -3.0, -1.5, -1.0, 0.0, 2.5, 3.5, 2.0, 0.5]),
-                Preset(Warm, &[1.0, 2.0, 3.0, 2.5, 1.0, 0.0, -1.0, -1.5, -2.5, -3.5]),
-                Preset(Telephone, &[-12.0, -12.0, -12.0, -5.0, 2.0, 5.0, 5.0, 0.0, -12.0, -12.0]),
+                Preset(
+                    BassBoost,
+                    &[6.0, 5.5, 4.5, 2.5, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0],
+                ),
+                Preset(
+                    TrebleBoost,
+                    &[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.5, 3.5, 5.0, 6.0],
+                ),
+                Preset(
+                    Voice,
+                    &[-12.0, -8.0, -3.0, -1.5, -1.0, 0.0, 2.5, 3.5, 2.0, 0.5],
+                ),
+                Preset(
+                    Warm,
+                    &[1.0, 2.0, 3.0, 2.5, 1.0, 0.0, -1.0, -1.5, -2.5, -3.5],
+                ),
+                Preset(
+                    Telephone,
+                    &[-12.0, -12.0, -12.0, -5.0, 2.0, 5.0, 5.0, 0.0, -12.0, -12.0],
+                ),
             ],
-            Kind::Compressor => &[Preset(Light, &[-18.0, 2.0, 15.0, 200.0, 2.0]), Preset(Medium, &[-20.0, 3.0, 10.0, 150.0, 4.0]), Preset(Strong, &[-28.0, 6.0, 5.0, 120.0, 9.0])],
-            Kind::Loudness => &[Preset(Podcast, &[-16.0]), Preset(Streaming, &[-14.0]), Preset(Broadcast, &[-23.0])],
-            Kind::NoiseReduction => &[Preset(Light, &[8.0, 40.0]), Preset(Medium, &[15.0, 50.0]), Preset(Strong, &[26.0, 70.0])],
-            Kind::NoiseGate => &[Preset(Light, &[-55.0, 20.0, 5.0, 250.0]), Preset(Medium, &[-45.0, 40.0, 5.0, 150.0]), Preset(Strong, &[-35.0, 80.0, 2.0, 100.0])],
+            Kind::Compressor => &[
+                Preset(Light, &[-18.0, 2.0, 15.0, 200.0, 2.0]),
+                Preset(Medium, &[-20.0, 3.0, 10.0, 150.0, 4.0]),
+                Preset(Strong, &[-28.0, 6.0, 5.0, 120.0, 9.0]),
+            ],
+            Kind::Loudness => &[
+                Preset(Podcast, &[-16.0]),
+                Preset(Streaming, &[-14.0]),
+                Preset(Broadcast, &[-23.0]),
+            ],
+            Kind::NoiseReduction => &[
+                Preset(Light, &[8.0, 40.0]),
+                Preset(Medium, &[15.0, 50.0]),
+                Preset(Strong, &[26.0, 70.0]),
+            ],
+            Kind::NoiseGate => &[
+                Preset(Light, &[-55.0, 20.0, 5.0, 250.0]),
+                Preset(Medium, &[-45.0, 40.0, 5.0, 150.0]),
+                Preset(Strong, &[-35.0, 80.0, 2.0, 100.0]),
+            ],
             Kind::HumRemoval => &[Preset(Mains50, &[50.0, 6.0]), Preset(Mains60, &[60.0, 6.0])],
-            Kind::Reverb => &[Preset(SmallRoom, &[20.0, 0.5, 18.0]), Preset(LargeRoom, &[50.0, 1.2, 22.0]), Preset(Hall, &[80.0, 2.6, 28.0]), Preset(Cathedral, &[100.0, 6.0, 38.0])],
-            Kind::Echo => &[Preset(Short, &[110.0, 20.0, 30.0]), Preset(Medium, &[300.0, 35.0, 30.0]), Preset(Long, &[650.0, 50.0, 35.0])],
-            Kind::Distortion => &[Preset(Light, &[10.0, 60.0]), Preset(Medium, &[18.0, 100.0]), Preset(Strong, &[36.0, 100.0])],
+            Kind::Reverb => &[
+                Preset(SmallRoom, &[20.0, 0.5, 18.0]),
+                Preset(LargeRoom, &[50.0, 1.2, 22.0]),
+                Preset(Hall, &[80.0, 2.6, 28.0]),
+                Preset(Cathedral, &[100.0, 6.0, 38.0]),
+            ],
+            Kind::Echo => &[
+                Preset(Short, &[110.0, 20.0, 30.0]),
+                Preset(Medium, &[300.0, 35.0, 30.0]),
+                Preset(Long, &[650.0, 50.0, 35.0]),
+            ],
+            Kind::Distortion => &[
+                Preset(Light, &[10.0, 60.0]),
+                Preset(Medium, &[18.0, 100.0]),
+                Preset(Strong, &[36.0, 100.0]),
+            ],
             _ => &[],
         }
     }
@@ -155,24 +266,45 @@ pub struct Param {
 }
 
 const fn param(key: &'static str, min: f64, max: f64, usual: f64, unit: Unit) -> Param {
-    Param { key, min, max, usual, unit }
+    Param {
+        key,
+        min,
+        max,
+        usual,
+        unit,
+    }
 }
 
 impl Param {
     /// Whether it is set by doublings: a frequency or a time that goes over a wide range.
     pub fn is_by_doublings(&self) -> bool {
-        self.min > 0.0 && self.max / self.min >= 20.0 && matches!(self.unit, Unit::Hertz | Unit::Milliseconds | Unit::Seconds)
+        self.min > 0.0
+            && self.max / self.min >= 20.0
+            && matches!(self.unit, Unit::Hertz | Unit::Milliseconds | Unit::Seconds)
     }
 }
 
 /// The middles of the equalizer's bands, in hertz.
-pub const BANDS: [f64; 10] = [31.0, 62.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16_000.0];
+pub const BANDS: [f64; 10] = [
+    31.0, 62.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16_000.0,
+];
 
 const EQUALIZER: [Param; 10] = {
     const fn band(key: &'static str) -> Param {
         param(key, -12.0, 12.0, 0.0, Unit::Decibels)
     }
-    [band("31"), band("62"), band("125"), band("250"), band("500"), band("1000"), band("2000"), band("4000"), band("8000"), band("16000")]
+    [
+        band("31"),
+        band("62"),
+        band("125"),
+        band("250"),
+        band("500"),
+        band("1000"),
+        band("2000"),
+        band("4000"),
+        band("8000"),
+        band("16000"),
+    ]
 };
 
 /// The names of ready-made settings; the window has the words for them.
@@ -227,12 +359,26 @@ pub struct Effect {
 
 impl Effect {
     pub fn new(id: Id, kind: Kind) -> Self {
-        Self { id, kind, on: true, values: kind.params().iter().map(|p| p.usual).collect(), noise: None }
+        Self {
+            id,
+            kind,
+            on: true,
+            values: kind.params().iter().map(|p| p.usual).collect(),
+            noise: None,
+        }
     }
 
     pub fn is_valid(&self) -> bool {
         let params = self.kind.params();
-        self.values.len() == params.len() && self.values.iter().zip(params).all(|(v, p)| (p.min..=p.max).contains(v)) && self.noise.is_none_or(|n| Time::ZERO <= n.from && n.from < n.to && n.to <= Time::MAX)
+        self.values.len() == params.len()
+            && self
+                .values
+                .iter()
+                .zip(params)
+                .all(|(v, p)| (p.min..=p.max).contains(v))
+            && self
+                .noise
+                .is_none_or(|n| Time::ZERO <= n.from && n.from < n.to && n.to <= Time::MAX)
     }
 
     /// The number of the ready-made settings that these are.
@@ -247,7 +393,12 @@ impl Effect {
             Kind::Echo => {
                 // Until it is 60 dB quieter.
                 let (delay, feedback) = (self.values[0] / 1000.0, self.values[1] / 100.0);
-                delay * if feedback > 0.01 { 1.0 + 6.9 / -feedback.ln() } else { 1.0 }
+                delay
+                    * if feedback > 0.01 {
+                        1.0 + 6.9 / -feedback.ln()
+                    } else {
+                        1.0
+                    }
             }
             Kind::Chorus => 0.05,
             _ => 0.0,
@@ -270,17 +421,44 @@ struct Written {
 
 impl From<Effect> for Written {
     fn from(e: Effect) -> Self {
-        let values = e.kind.params().iter().zip(&e.values).map(|(p, v)| (p.key.to_owned(), *v)).collect();
-        Self { id: e.id, kind: e.kind, off: !e.on, values, noise: e.noise }
+        let values = e
+            .kind
+            .params()
+            .iter()
+            .zip(&e.values)
+            .map(|(p, v)| (p.key.to_owned(), *v))
+            .collect();
+        Self {
+            id: e.id,
+            kind: e.kind,
+            off: !e.on,
+            values,
+            noise: e.noise,
+        }
     }
 }
 
 impl TryFrom<Written> for Effect {
     type Error = &'static str;
     fn try_from(w: Written) -> Result<Self, Self::Error> {
-        let values = w.kind.params().iter().map(|p| w.values.get(p.key).copied().unwrap_or(p.usual)).collect();
-        let effect = Self { id: w.id, kind: w.kind, on: !w.off, values, noise: w.noise };
-        if effect.is_valid() { Ok(effect) } else { Err("an effect has a setting that can't be") }
+        let values = w
+            .kind
+            .params()
+            .iter()
+            .map(|p| w.values.get(p.key).copied().unwrap_or(p.usual))
+            .collect();
+        let effect = Self {
+            id: w.id,
+            kind: w.kind,
+            on: !w.off,
+            values,
+            noise: w.noise,
+        };
+        if effect.is_valid() {
+            Ok(effect)
+        } else {
+            Err("an effect has a setting that can't be")
+        }
     }
 }
 
@@ -360,7 +538,13 @@ mod tests {
     pub const RATE: usize = 48_000;
 
     /// Runs an effect over sound in blocks, and leaves out its delay.
-    pub fn run(kind: Kind, values: &[f64], answer: Option<Answer>, sound: &[f32], block: usize) -> Vec<f32> {
+    pub fn run(
+        kind: Kind,
+        values: &[f64],
+        answer: Option<Answer>,
+        sound: &[f32],
+        block: usize,
+    ) -> Vec<f32> {
         let mut p = processor(kind, RATE as u32);
         p.set(values, answer.as_ref());
         let late = p.latency();
@@ -376,7 +560,11 @@ mod tests {
     }
 
     pub fn tone(hz: f64, volume: f32, seconds: f64) -> Vec<f32> {
-        (0..(seconds * RATE as f64) as usize).flat_map(|i| [(i as f64 * hz / RATE as f64 * std::f64::consts::TAU).sin() as f32 * volume; 2]).collect()
+        (0..(seconds * RATE as f64) as usize)
+            .flat_map(|i| {
+                [(i as f64 * hz / RATE as f64 * std::f64::consts::TAU).sin() as f32 * volume; 2]
+            })
+            .collect()
     }
 
     /// White noise that is the same every time, and another in each channel.
@@ -401,7 +589,11 @@ mod tests {
 
     #[test]
     fn every_effect_is_sound_and_the_same_in_blocks_of_any_size() {
-        let sound: Vec<f32> = tone(300.0, 0.4, 0.8).iter().zip(hiss(0.1, 0.8)).map(|(a, b)| a + b).collect();
+        let sound: Vec<f32> = tone(300.0, 0.4, 0.8)
+            .iter()
+            .zip(hiss(0.1, 0.8))
+            .map(|(a, b)| a + b)
+            .collect();
         for kind in Kind::ALL {
             let e = Effect::new(Id(1), kind);
             assert!(e.is_valid(), "{kind:?}");
@@ -412,17 +604,36 @@ mod tests {
                 None => None,
             };
             let whole = run(kind, &e.values, answer.clone(), &sound, 4096);
-            assert!(whole.iter().all(|s| s.is_finite() && s.abs() < 8.0), "{kind:?}");
+            assert!(
+                whole.iter().all(|s| s.is_finite() && s.abs() < 8.0),
+                "{kind:?}"
+            );
             let parts = run(kind, &e.values, answer, &sound, 333);
-            let off = whole.iter().zip(&parts).fold(0f32, |m, (a, b)| m.max((a - b).abs()));
+            let off = whole
+                .iter()
+                .zip(&parts)
+                .fold(0f32, |m, (a, b)| m.max((a - b).abs()));
             assert!(off < 2e-3, "{kind:?}: {off}");
             // The ends of every range are good too.
             for pick in [|p: &Param| p.min, |p: &Param| p.max] {
                 let values: Vec<f64> = kind.params().iter().map(pick).collect();
-                assert!(run(kind, &values, None, &sound, 512).iter().all(|s| s.is_finite() && s.abs() < 300.0), "{kind:?} {values:?}");
+                assert!(
+                    run(kind, &values, None, &sound, 512)
+                        .iter()
+                        .all(|s| s.is_finite() && s.abs() < 300.0),
+                    "{kind:?} {values:?}"
+                );
             }
             for preset in kind.presets() {
-                assert!(Effect { values: preset.1.to_vec(), ..e.clone() }.is_valid(), "{kind:?} {:?}", preset.0);
+                assert!(
+                    Effect {
+                        values: preset.1.to_vec(),
+                        ..e.clone()
+                    }
+                    .is_valid(),
+                    "{kind:?} {:?}",
+                    preset.0
+                );
             }
         }
     }
@@ -432,12 +643,25 @@ mod tests {
         let mut e = Effect::new(Id(3), Kind::Compressor);
         e.values[1] = 5.0;
         let text = serde_json::to_string(&e).unwrap();
-        assert!(text.contains("\"ratio\":5.0") && text.contains("\"compressor\"") && !text.contains("off"), "{text}");
+        assert!(
+            text.contains("\"ratio\":5.0")
+                && text.contains("\"compressor\"")
+                && !text.contains("off"),
+            "{text}"
+        );
         assert_eq!(serde_json::from_str::<Effect>(&text).unwrap(), e);
         // One that isn't there is as usual, and one that can't be is no good.
-        let less = serde_json::from_str::<Effect>(r#"{"id":3,"kind":"compressor","off":true,"values":{"ratio":5}}"#).unwrap();
+        let less = serde_json::from_str::<Effect>(
+            r#"{"id":3,"kind":"compressor","off":true,"values":{"ratio":5}}"#,
+        )
+        .unwrap();
         assert_eq!(less, Effect { on: false, ..e });
-        assert!(serde_json::from_str::<Effect>(r#"{"id":3,"kind":"compressor","values":{"ratio":500}}"#).is_err());
+        assert!(
+            serde_json::from_str::<Effect>(
+                r#"{"id":3,"kind":"compressor","values":{"ratio":500}}"#
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -450,14 +674,24 @@ mod tests {
 
     #[test]
     fn a_tail_lasts_until_it_is_quiet() {
-        for (kind, values) in [(Kind::Reverb, vec![50.0, 1.0, 50.0]), (Kind::Echo, vec![200.0, 60.0, 50.0])] {
-            let e = Effect { values: values.clone(), ..Effect::new(Id(1), kind) };
+        for (kind, values) in [
+            (Kind::Reverb, vec![50.0, 1.0, 50.0]),
+            (Kind::Echo, vec![200.0, 60.0, 50.0]),
+        ] {
+            let e = Effect {
+                values: values.clone(),
+                ..Effect::new(Id(1), kind)
+            };
             let mut sound = tone(500.0, 0.5, 0.2);
             sound.resize(((0.2 + e.tail()) * RATE as f64) as usize * 2, 0.0);
             let out = run(kind, &values, None, &sound, 512);
             let end = out.len() as f64 / RATE as f64 / 2.0;
             assert!(loudness(&out, 0.3, 0.4) > 0.005, "{kind:?}");
-            assert!(loudness(&out, end - 0.05, end) < 0.002, "{kind:?}: {}", loudness(&out, end - 0.05, end));
+            assert!(
+                loudness(&out, end - 0.05, end) < 0.002,
+                "{kind:?}: {}",
+                loudness(&out, end - 0.05, end)
+            );
         }
     }
 }

@@ -26,11 +26,17 @@ pub(crate) struct WindowRow {
 
 impl WindowRow {
     fn intersects(&self, other: &WindowRow) -> bool {
-        self.x < other.x + other.width && other.x < self.x + self.width && self.y < other.y + other.height && other.y < self.y + self.height
+        self.x < other.x + other.width
+            && other.x < self.x + self.width
+            && self.y < other.y + other.height
+            && other.y < self.y + self.height
     }
 
     fn inside(&self, other: &WindowRow) -> bool {
-        self.x >= other.x && self.y >= other.y && self.x + self.width <= other.x + other.width && self.y + self.height <= other.y + other.height
+        self.x >= other.x
+            && self.y >= other.y
+            && self.x + self.width <= other.x + other.width
+            && self.y + self.height <= other.y + other.height
     }
 }
 
@@ -43,12 +49,18 @@ const DOCK_LAYER: i32 = 20;
 /// Whether `row` is a window an app shows: from the normal layer up to below the Dock's, not drawn by the Window
 /// Server itself, and not empty.
 pub(crate) fn is_app_window(row: &WindowRow) -> bool {
-    (NORMAL_LAYER..DOCK_LAYER).contains(&row.layer) && row.owner != "Window Server" && row.width >= 1.0 && row.height >= 1.0
+    (NORMAL_LAYER..DOCK_LAYER).contains(&row.layer)
+        && row.owner != "Window Server"
+        && row.width >= 1.0
+        && row.height >= 1.0
 }
 
 /// The ids of the app windows among `rows`.
 pub(crate) fn app_window_ids(rows: &[WindowRow]) -> std::collections::HashSet<u32> {
-    rows.iter().filter(|r| is_app_window(r)).map(|r| r.id).collect()
+    rows.iter()
+        .filter(|r| is_app_window(r))
+        .map(|r| r.id)
+        .collect()
 }
 
 /// `kCGCursorWindowLevel` (`CGWindowLevelForKey(kCGCursorWindowLevelKey)`), 2147483630: the level of the pointer's
@@ -62,7 +74,14 @@ const CURSOR_LAYER: i32 = 2_147_483_630;
 /// A level above the status items (25) is not enough: a small window of the Window Server on layer 100 is not the
 /// pointer, and drawing only below it would hide the menus above that.
 pub(crate) fn pointer_window(rows: &[WindowRow]) -> Option<u32> {
-    rows.iter().find(|r| r.layer == CURSOR_LAYER && r.owner == "Window Server" && r.width >= 1.0 && r.height >= 1.0).map(|r| r.id)
+    rows.iter()
+        .find(|r| {
+            r.layer == CURSOR_LAYER
+                && r.owner == "Window Server"
+                && r.width >= 1.0
+                && r.height >= 1.0
+        })
+        .map(|r| r.id)
 }
 
 /// The windows drawn into a capture of the window `target` (#1789), topmost first as `rows` are, the order
@@ -72,7 +91,9 @@ pub(crate) fn pointer_window(rows: &[WindowRow]) -> Option<u32> {
 /// tooltips). Everything else is left out, other apps' windows and the app's other document windows, so what covers
 /// the window does not show. Just `target` when it is not in `rows`.
 pub(crate) fn window_with_attached(rows: &[WindowRow], target: u32) -> Vec<u32> {
-    let Some(index) = rows.iter().position(|r| r.id == target) else { return vec![target] };
+    let Some(index) = rows.iter().position(|r| r.id == target) else {
+        return vec![target];
+    };
     let window = &rows[index];
     let mut ids: Vec<u32> = rows[..index]
         .iter()
@@ -82,7 +103,8 @@ pub(crate) fn window_with_attached(rows: &[WindowRow], target: u32) -> Vec<u32> 
                 && r.layer != CURSOR_LAYER
                 && r.width >= 1.0
                 && r.height >= 1.0
-                && ((r.layer > window.layer && r.intersects(window)) || (r.layer == window.layer && r.inside(window)))
+                && ((r.layer > window.layer && r.intersects(window))
+                    || (r.layer == window.layer && r.inside(window)))
         })
         .map(|r| r.id)
         .collect();
@@ -99,7 +121,9 @@ pub(crate) fn on_screen_app_window_ids() -> Option<std::collections::HashSet<u32
 #[cfg(target_os = "macos")]
 pub(crate) fn list() -> Option<Vec<WindowRow>> {
     use objc2_core_foundation::{CFDictionary, CFNumber, CFNumberType, CFString, CFType, CGRect};
-    use objc2_core_graphics::{CGRectMakeWithDictionaryRepresentation, CGWindowListCopyWindowInfo, CGWindowListOption};
+    use objc2_core_graphics::{
+        CGRectMakeWithDictionaryRepresentation, CGWindowListCopyWindowInfo, CGWindowListOption,
+    };
 
     /// The value under `key`, as a `CFType` that is only used after a type check.
     fn value<'a>(dict: &'a CFDictionary, key: &str) -> Option<&'a CFType> {
@@ -114,21 +138,30 @@ pub(crate) fn list() -> Option<Vec<WindowRow>> {
         let number = value(dict, key)?.downcast_ref::<CFNumber>()?;
         let mut out = 0i32;
         // SAFETY: `out` holds an `IntType`.
-        let ok = unsafe { number.value(CFNumberType::IntType, std::ptr::from_mut(&mut out).cast()) };
+        let ok =
+            unsafe { number.value(CFNumberType::IntType, std::ptr::from_mut(&mut out).cast()) };
         ok.then_some(out)
     }
     fn string(dict: &CFDictionary, key: &str) -> Option<String> {
-        value(dict, key)?.downcast_ref::<CFString>().map(ToString::to_string)
+        value(dict, key)?
+            .downcast_ref::<CFString>()
+            .map(ToString::to_string)
     }
 
     // The same list xcap reads: on-screen windows, topmost first, without the desktop's own elements.
-    let array = CGWindowListCopyWindowInfo(CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements, 0)?;
+    let array = CGWindowListCopyWindowInfo(
+        CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements,
+        0,
+    )?;
     let mut rows = Vec::new();
     for i in 0..array.count() {
         // SAFETY: the array's items are window dictionaries; a null item is skipped.
         let dict = unsafe { array.value_at_index(i).cast::<CFDictionary>().as_ref() };
         let Some(dict) = dict else { continue };
-        let (Some(id), Some(layer)) = (int(dict, "kCGWindowNumber"), int(dict, "kCGWindowLayer")) else { continue };
+        let (Some(id), Some(layer)) = (int(dict, "kCGWindowNumber"), int(dict, "kCGWindowLayer"))
+        else {
+            continue;
+        };
         let owner = string(dict, "kCGWindowOwnerName").unwrap_or_default();
         let pid = int(dict, "kCGWindowOwnerPID").unwrap_or(0);
         let mut rect = CGRect::default();
@@ -138,8 +171,26 @@ pub(crate) fn list() -> Option<Vec<WindowRow>> {
             // SAFETY: `b` is a live CFDictionary, and `rect` is a rectangle to fill.
             unsafe { CGRectMakeWithDictionaryRepresentation(Some(b), &mut rect) }.then_some(())
         });
-        let (x, y, width, height) = if bounds.is_some() { (rect.origin.x, rect.origin.y, rect.size.width, rect.size.height) } else { (0.0, 0.0, 0.0, 0.0) };
-        rows.push(WindowRow { id: id as u32, layer, owner, pid, x, y, width, height });
+        let (x, y, width, height) = if bounds.is_some() {
+            (
+                rect.origin.x,
+                rect.origin.y,
+                rect.size.width,
+                rect.size.height,
+            )
+        } else {
+            (0.0, 0.0, 0.0, 0.0)
+        };
+        rows.push(WindowRow {
+            id: id as u32,
+            layer,
+            owner,
+            pid,
+            x,
+            y,
+            width,
+            height,
+        });
     }
     Some(rows)
 }
@@ -149,11 +200,34 @@ mod tests {
     use super::*;
 
     fn row(id: u32, layer: i32, owner: &str, width: f64, height: f64) -> WindowRow {
-        WindowRow { id, layer, owner: owner.into(), pid: 0, x: 0.0, y: 0.0, width, height }
+        WindowRow {
+            id,
+            layer,
+            owner: owner.into(),
+            pid: 0,
+            x: 0.0,
+            y: 0.0,
+            width,
+            height,
+        }
     }
 
-    fn placed(id: u32, layer: i32, pid: i32, (x, y, width, height): (f64, f64, f64, f64)) -> WindowRow {
-        WindowRow { id, layer, owner: String::new(), pid, x, y, width, height }
+    fn placed(
+        id: u32,
+        layer: i32,
+        pid: i32,
+        (x, y, width, height): (f64, f64, f64, f64),
+    ) -> WindowRow {
+        WindowRow {
+            id,
+            layer,
+            owner: String::new(),
+            pid,
+            x,
+            y,
+            width,
+            height,
+        }
     }
 
     #[test]
@@ -181,7 +255,10 @@ mod tests {
         // Not listed (it closed, or the list could not be read): the window alone.
         assert_eq!(window_with_attached(&rows, 42), vec![42]);
         // A window whose owner is unknown takes nothing along, not every window without an owner.
-        let rows = [placed(1, 0, 0, (10.0, 10.0, 10.0, 10.0)), placed(2, 0, 0, (0.0, 0.0, 100.0, 100.0))];
+        let rows = [
+            placed(1, 0, 0, (10.0, 10.0, 10.0, 10.0)),
+            placed(2, 0, 0, (0.0, 0.0, 100.0, 100.0)),
+        ];
         assert_eq!(window_with_attached(&rows, 2), vec![2]);
     }
 
@@ -221,7 +298,10 @@ mod tests {
             (20, "Dock"),
             (-1, "Dock"),
         ] {
-            assert!(!is_app_window(&row(1, layer, owner, 1920.0, 1080.0)), "{owner} on layer {layer}");
+            assert!(
+                !is_app_window(&row(1, layer, owner, 1920.0, 1080.0)),
+                "{owner} on layer {layer}"
+            );
         }
         assert!(is_app_window(&row(1, 0, "Finder", 800.0, 600.0)));
     }
@@ -230,10 +310,19 @@ mod tests {
     fn floating_app_windows_below_the_dock_are_kept() {
         // Floating (3), modal panel (8), and the highest layer below the Dock (19): Picture in Picture, palettes.
         for layer in [1, 3, 8, 19] {
-            assert!(is_app_window(&row(1, layer, "Safari", 400.0, 225.0)), "layer {layer}");
+            assert!(
+                is_app_window(&row(1, layer, "Safari", 400.0, 225.0)),
+                "layer {layer}"
+            );
         }
         assert!(!is_app_window(&row(1, DOCK_LAYER, "Safari", 400.0, 225.0)));
-        assert!(!is_app_window(&row(1, DOCK_LAYER + 1, "Safari", 400.0, 225.0)));
+        assert!(!is_app_window(&row(
+            1,
+            DOCK_LAYER + 1,
+            "Safari",
+            400.0,
+            225.0
+        )));
     }
 
     #[test]
@@ -291,6 +380,10 @@ mod tests {
         for r in rows.iter().filter(|r| ids.contains(&r.id)) {
             assert!((NORMAL_LAYER..DOCK_LAYER).contains(&r.layer), "{r:?}");
         }
-        assert!(rows.iter().filter(|r| r.layer == 24).all(|r| !ids.contains(&r.id)));
+        assert!(
+            rows.iter()
+                .filter(|r| r.layer == 24)
+                .all(|r| !ids.contains(&r.id))
+        );
     }
 }

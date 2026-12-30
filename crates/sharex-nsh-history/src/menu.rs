@@ -171,7 +171,11 @@ impl Handoff {
     }
 }
 
-pub fn handoffs(single_path: Option<&str>, image_history: bool, svc: &HistoryServices) -> Vec<Handoff> {
+pub fn handoffs(
+    single_path: Option<&str>,
+    image_history: bool,
+    svc: &HistoryServices,
+) -> Vec<Handoff> {
     let Some(path) = single_path else {
         return Vec::new();
     };
@@ -287,7 +291,8 @@ pub fn execute_clipboard_or_shell(cmd: &MenuCommand, selected: &[&HistoryItem]) 
             if let Some(i) = primary
                 && file_exists(&i.file_path)
                 && is_image(&i.file_path)
-                && let Err(e) = sharex_core::clipboard::copy_image_from_file(Path::new(&i.file_path))
+                && let Err(e) =
+                    sharex_core::clipboard::copy_image_from_file(Path::new(&i.file_path))
             {
                 log::error!("{e:#}");
             }
@@ -333,7 +338,12 @@ pub fn execute_clipboard_or_shell(cmd: &MenuCommand, selected: &[&HistoryItem]) 
         ),
         MenuCommand::CopyForumLinkedImage => copy_values(
             selected,
-            |i| Some(format!("[url={}][img]{}[/img][/url]", i.url, i.thumbnail_url)),
+            |i| {
+                Some(format!(
+                    "[url={}][img]{}[/img][/url]",
+                    i.url, i.thumbnail_url
+                ))
+            },
             |i| has_linked_image(i),
         ),
         MenuCommand::CopyMarkdownLink => copy_values(
@@ -431,7 +441,9 @@ pub fn context_menu_spec(
     let text_file = file && item.is_some_and(|i| is_text(&i.file_path));
     let has_file = selected.iter().any(|i| file_exists(&i.file_path));
     let has_path = selected.iter().any(|i| !i.file_path.trim().is_empty());
-    let has_folder = selected.iter().any(|i| !folder(&i.file_path).trim().is_empty());
+    let has_folder = selected
+        .iter()
+        .any(|i| !folder(&i.file_path).trim().is_empty());
     let has_url_ = selected.iter().any(|i| has_url(i));
     let has_short = selected.iter().any(|i| !i.shortened_url.trim().is_empty());
     let has_thumb = selected.iter().any(|i| !i.thumbnail_url.trim().is_empty());
@@ -457,13 +469,55 @@ pub fn context_menu_spec(
     };
 
     let mut open = Vec::new();
-    push_if(&mut open, single && has_url_, tr(s::HistoryWindows_URL), "", Some("enter"), MenuCommand::OpenUrl);
-    push_if(&mut open, single && has_short, tr(s::HistoryWindows_Shortened_URL), "", None, MenuCommand::OpenShortenedUrl);
-    push_if(&mut open, single && has_thumb, tr(s::HistoryWindows_Thumbnail_URL), "", None, MenuCommand::OpenThumbnailUrl);
-    push_if(&mut open, single && has_deletion, tr(s::HistoryWindows_Deletion_URL), "", None, MenuCommand::OpenDeletionUrl);
+    push_if(
+        &mut open,
+        single && has_url_,
+        tr(s::HistoryWindows_URL),
+        "",
+        Some("enter"),
+        MenuCommand::OpenUrl,
+    );
+    push_if(
+        &mut open,
+        single && has_short,
+        tr(s::HistoryWindows_Shortened_URL),
+        "",
+        None,
+        MenuCommand::OpenShortenedUrl,
+    );
+    push_if(
+        &mut open,
+        single && has_thumb,
+        tr(s::HistoryWindows_Thumbnail_URL),
+        "",
+        None,
+        MenuCommand::OpenThumbnailUrl,
+    );
+    push_if(
+        &mut open,
+        single && has_deletion,
+        tr(s::HistoryWindows_Deletion_URL),
+        "",
+        None,
+        MenuCommand::OpenDeletionUrl,
+    );
     open.push(MenuSpec::Separator);
-    push_if(&mut open, file, tr(s::HistoryWindows_File), "", Some("ctrl+enter"), MenuCommand::OpenFile);
-    push_if(&mut open, file, tr(s::HistoryWindows_Folder), "", Some("shift+enter"), MenuCommand::OpenFolder);
+    push_if(
+        &mut open,
+        file,
+        tr(s::HistoryWindows_File),
+        "",
+        Some("ctrl+enter"),
+        MenuCommand::OpenFile,
+    );
+    push_if(
+        &mut open,
+        file,
+        tr(s::HistoryWindows_Folder),
+        "",
+        Some("shift+enter"),
+        MenuCommand::OpenFolder,
+    );
     let open = tidy_specs(open);
 
     let (mut urls, mut files, mut html_link, mut html_img, mut forum, mut md, mut paths) = (
@@ -475,20 +529,94 @@ pub fn context_menu_spec(
         Vec::new(),
         Vec::new(),
     );
-    push_if(&mut urls, has_url_, tr(s::HistoryWindows_URL), "", Some("ctrl+c"), MenuCommand::CopyUrl);
-    push_if(&mut urls, has_short, tr(s::HistoryWindows_Shortened_URL), "", None, MenuCommand::CopyShortenedUrl);
-    push_if(&mut urls, has_thumb, tr(s::HistoryWindows_Thumbnail_URL), "", None, MenuCommand::CopyThumbnailUrl);
-    push_if(&mut urls, has_deletion, tr(s::HistoryWindows_Deletion_URL), "", None, MenuCommand::CopyDeletionUrl);
-    push_if(&mut files, has_file, tr(s::HistoryWindows_File), "", Some("shift+c"), MenuCommand::CopyFile);
-    push_if(&mut files, image_file, tr(s::HistoryWindows_Image), "", Some("alt+c"), MenuCommand::CopyImage);
-    push_if(&mut files, text_file, tr(s::HistoryWindows_Text), "", None, MenuCommand::CopyText);
-    push_if(&mut html_link, has_url_, tr(s::HistoryWindows_HTML_link), "", None, MenuCommand::CopyHtmlLink);
-    push_if(&mut html_img, has_image_url_, tr(s::HistoryWindows_HTML_image), "", None, MenuCommand::CopyHtmlImage);
-    push_if(&mut html_img, has_linked, tr(s::HistoryWindows_HTML_linked_image), "", None, MenuCommand::CopyHtmlLinkedImage);
+    push_if(
+        &mut urls,
+        has_url_,
+        tr(s::HistoryWindows_URL),
+        "",
+        Some("ctrl+c"),
+        MenuCommand::CopyUrl,
+    );
+    push_if(
+        &mut urls,
+        has_short,
+        tr(s::HistoryWindows_Shortened_URL),
+        "",
+        None,
+        MenuCommand::CopyShortenedUrl,
+    );
+    push_if(
+        &mut urls,
+        has_thumb,
+        tr(s::HistoryWindows_Thumbnail_URL),
+        "",
+        None,
+        MenuCommand::CopyThumbnailUrl,
+    );
+    push_if(
+        &mut urls,
+        has_deletion,
+        tr(s::HistoryWindows_Deletion_URL),
+        "",
+        None,
+        MenuCommand::CopyDeletionUrl,
+    );
+    push_if(
+        &mut files,
+        has_file,
+        tr(s::HistoryWindows_File),
+        "",
+        Some("shift+c"),
+        MenuCommand::CopyFile,
+    );
+    push_if(
+        &mut files,
+        image_file,
+        tr(s::HistoryWindows_Image),
+        "",
+        Some("alt+c"),
+        MenuCommand::CopyImage,
+    );
+    push_if(
+        &mut files,
+        text_file,
+        tr(s::HistoryWindows_Text),
+        "",
+        None,
+        MenuCommand::CopyText,
+    );
+    push_if(
+        &mut html_link,
+        has_url_,
+        tr(s::HistoryWindows_HTML_link),
+        "",
+        None,
+        MenuCommand::CopyHtmlLink,
+    );
+    push_if(
+        &mut html_img,
+        has_image_url_,
+        tr(s::HistoryWindows_HTML_image),
+        "",
+        None,
+        MenuCommand::CopyHtmlImage,
+    );
+    push_if(
+        &mut html_img,
+        has_linked,
+        tr(s::HistoryWindows_HTML_linked_image),
+        "",
+        None,
+        MenuCommand::CopyHtmlLinkedImage,
+    );
     push_if(
         &mut forum,
         has_url_,
-        tr(if image_history { s::HistoryWindows_Forum_link } else { s::HistoryWindows_Forum_BBCode_link }),
+        tr(if image_history {
+            s::HistoryWindows_Forum_link
+        } else {
+            s::HistoryWindows_Forum_BBCode_link
+        }),
         "",
         None,
         MenuCommand::CopyForumLink,
@@ -496,7 +624,11 @@ pub fn context_menu_spec(
     push_if(
         &mut forum,
         has_image_url_,
-        tr(if image_history { s::HistoryWindows_Forum_image } else { s::HistoryWindows_Forum_BBCode_image }),
+        tr(if image_history {
+            s::HistoryWindows_Forum_image
+        } else {
+            s::HistoryWindows_Forum_BBCode_image
+        }),
         "",
         None,
         MenuCommand::CopyForumImage,
@@ -513,19 +645,94 @@ pub fn context_menu_spec(
         None,
         MenuCommand::CopyForumLinkedImage,
     );
-    push_if(&mut md, has_url_, tr(s::HistoryWindows_Markdown_link), "", None, MenuCommand::CopyMarkdownLink);
-    push_if(&mut md, has_image_url_, tr(s::HistoryWindows_Markdown_image), "", None, MenuCommand::CopyMarkdownImage);
-    push_if(&mut md, has_linked, tr(s::HistoryWindows_Markdown_linked_image), "", None, MenuCommand::CopyMarkdownLinkedImage);
-    push_if(&mut paths, has_path, tr(s::HistoryWindows_File_path), "", Some("ctrl+shift+c"), MenuCommand::CopyFilePath);
-    push_if(&mut paths, has_path, tr(s::HistoryWindows_File_name), "", None, MenuCommand::CopyFileName);
-    push_if(&mut paths, has_path, tr(s::HistoryWindows_File_name_with_extension), "", None, MenuCommand::CopyFileNameWithExt);
-    push_if(&mut paths, has_folder, tr(s::HistoryWindows_Folder), "", None, MenuCommand::CopyFolder);
+    push_if(
+        &mut md,
+        has_url_,
+        tr(s::HistoryWindows_Markdown_link),
+        "",
+        None,
+        MenuCommand::CopyMarkdownLink,
+    );
+    push_if(
+        &mut md,
+        has_image_url_,
+        tr(s::HistoryWindows_Markdown_image),
+        "",
+        None,
+        MenuCommand::CopyMarkdownImage,
+    );
+    push_if(
+        &mut md,
+        has_linked,
+        tr(s::HistoryWindows_Markdown_linked_image),
+        "",
+        None,
+        MenuCommand::CopyMarkdownLinkedImage,
+    );
+    push_if(
+        &mut paths,
+        has_path,
+        tr(s::HistoryWindows_File_path),
+        "",
+        Some("ctrl+shift+c"),
+        MenuCommand::CopyFilePath,
+    );
+    push_if(
+        &mut paths,
+        has_path,
+        tr(s::HistoryWindows_File_name),
+        "",
+        None,
+        MenuCommand::CopyFileName,
+    );
+    push_if(
+        &mut paths,
+        has_path,
+        tr(s::HistoryWindows_File_name_with_extension),
+        "",
+        None,
+        MenuCommand::CopyFileNameWithExt,
+    );
+    push_if(
+        &mut paths,
+        has_folder,
+        tr(s::HistoryWindows_Folder),
+        "",
+        None,
+        MenuCommand::CopyFolder,
+    );
 
     let sep = || vec![MenuSpec::Separator];
     let copy = tidy_specs(if image_history {
-        [urls, sep(), files, sep(), html_link, paths, sep(), html_img, forum, md].concat()
+        [
+            urls,
+            sep(),
+            files,
+            sep(),
+            html_link,
+            paths,
+            sep(),
+            html_img,
+            forum,
+            md,
+        ]
+        .concat()
     } else {
-        [urls, sep(), files, sep(), html_link, html_img, sep(), forum, sep(), md, sep(), paths].concat()
+        [
+            urls,
+            sep(),
+            files,
+            sep(),
+            html_link,
+            html_img,
+            sep(),
+            forum,
+            sep(),
+            md,
+            sep(),
+            paths,
+        ]
+        .concat()
     });
 
     let mut entries = Vec::new();
@@ -568,9 +775,30 @@ pub fn context_menu_spec(
         shortcut: None,
         cmd: MenuCommand::ToggleFavorite,
     });
-    push_if(&mut entries, single, tr(s::HistoryWindows_Edit_tag), i::TAG, None, MenuCommand::EditTag);
-    push_if(&mut entries, single, tr(s::HistoryWindows_Edit_item), i::EDIT, None, MenuCommand::EditItem);
-    push_if(&mut entries, file, tr(s::HistoryWindows_Rename_file), i::FILE_EDIT, None, MenuCommand::RenameFile);
+    push_if(
+        &mut entries,
+        single,
+        tr(s::HistoryWindows_Edit_tag),
+        i::TAG,
+        None,
+        MenuCommand::EditTag,
+    );
+    push_if(
+        &mut entries,
+        single,
+        tr(s::HistoryWindows_Edit_item),
+        i::EDIT,
+        None,
+        MenuCommand::EditItem,
+    );
+    push_if(
+        &mut entries,
+        file,
+        tr(s::HistoryWindows_Rename_file),
+        i::FILE_EDIT,
+        None,
+        MenuCommand::RenameFile,
+    );
     entries.push(MenuSpec::Item {
         label: tr(s::HistoryWindows_Delete_from_history).to_owned(),
         icon: i::CLEAR_LIST,
@@ -784,7 +1012,11 @@ mod tests {
             vec![UploadFile]
         );
         assert_eq!(
-            handoffs(Some(&files.path("shot.png")), false, &HistoryServices::default()),
+            handoffs(
+                Some(&files.path("shot.png")),
+                false,
+                &HistoryServices::default()
+            ),
             Vec::<Handoff>::new()
         );
     }
@@ -858,9 +1090,19 @@ mod tests {
             ..Default::default()
         };
         let specs = context_menu_spec(&[&item], false, &svc);
-        assert!(specs.iter().any(|s| matches!(s, MenuSpec::Submenu { label, .. } if label == tr(s::HistoryWindows_Open))));
-        assert!(specs.iter().any(|s| matches!(s, MenuSpec::Submenu { label, .. } if label == tr(s::HistoryWindows_Copy))));
-        assert!(specs.iter().any(|s| matches!(s, MenuSpec::Item { cmd: MenuCommand::EditItem, .. })));
+        assert!(specs.iter().any(
+            |s| matches!(s, MenuSpec::Submenu { label, .. } if label == tr(s::HistoryWindows_Open))
+        ));
+        assert!(specs.iter().any(
+            |s| matches!(s, MenuSpec::Submenu { label, .. } if label == tr(s::HistoryWindows_Copy))
+        ));
+        assert!(specs.iter().any(|s| matches!(
+            s,
+            MenuSpec::Item {
+                cmd: MenuCommand::EditItem,
+                ..
+            }
+        )));
         let items = build_context_menu_items(&[&item], false, &svc, |_| {});
         assert!(!items.is_empty());
     }

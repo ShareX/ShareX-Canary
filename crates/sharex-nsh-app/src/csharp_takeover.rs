@@ -177,7 +177,8 @@ fn browser_host_is_csharp(reads: &dyn SystemReads, browser: Browser, own: &Path)
     let Some(text) = reads.read_text(Path::new(&manifest)) else {
         return false;
     };
-    let Ok(json) = serde_json::from_str::<serde_json::Value>(sharex_core::settings::strip_bom(&text))
+    let Ok(json) =
+        serde_json::from_str::<serde_json::Value>(sharex_core::settings::strip_bom(&text))
     else {
         return false;
     };
@@ -457,7 +458,9 @@ fn move_one(registration: Registration, own: Option<&Path>) -> bool {
             #[cfg(windows)]
             {
                 let Some(own_exe) = own else { return false };
-                let Some(reads) = sys::reads() else { return false };
+                let Some(reads) = sys::reads() else {
+                    return false;
+                };
                 move_startup_with(
                     &*reads,
                     own_exe,
@@ -541,9 +544,7 @@ pub fn offer_once(store: AppStore) {
         finish(Answer::NothingFound);
         return;
     }
-    store
-        .csharp_takeover_modal
-        .set(TakeoverModal::Ask(found));
+    store.csharp_takeover_modal.set(TakeoverModal::Ask(found));
 }
 
 /// Modal dialog prompting the user to move C# ShareX registrations to ShareX Canary.
@@ -598,9 +599,7 @@ pub(crate) fn takeover_dialog(store: AppStore) -> impl IntoElement {
                                         ActionVariant::Secondary,
                                         move || {
                                             finish(Answer::No);
-                                            store
-                                                .csharp_takeover_modal
-                                                .set(TakeoverModal::Closed);
+                                            store.csharp_takeover_modal.set(TakeoverModal::Closed);
                                         },
                                     ))
                                     .child(action_button(
@@ -661,9 +660,7 @@ pub(crate) fn takeover_dialog(store: AppStore) -> impl IntoElement {
                                         tr(sharex_l10n::helpers::ErrorWindow_OK),
                                         ActionVariant::Primary,
                                         move || {
-                                            store
-                                                .csharp_takeover_modal
-                                                .set(TakeoverModal::Closed);
+                                            store.csharp_takeover_modal.set(TakeoverModal::Closed);
                                         },
                                     )),
                             )
@@ -686,7 +683,8 @@ mod tests {
         startup_disabled: bool,
     }
 
-    const STARTUP: &str = r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup";
+    const STARTUP: &str =
+        r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup";
     const SEND_TO: &str = r"C:\Users\me\AppData\Roaming\Microsoft\Windows\SendTo";
     const CSHARP: &str = r"C:\Program Files\ShareX\ShareX.exe";
     const OWN: &str = r"C:\Users\me\ShareX Rust\sharex.exe";
@@ -753,7 +751,11 @@ mod tests {
         sys.csharp_app(exe);
         sys.shortcut(STARTUP, exe);
         sys.shortcut(SEND_TO, exe);
-        for menu in [ShellMenu::Upload, ShellMenu::ImageEditor, ShellMenu::PhotoEditor] {
+        for menu in [
+            ShellMenu::Upload,
+            ShellMenu::ImageEditor,
+            ShellMenu::PhotoEditor,
+        ] {
             for k in menu.check_keys() {
                 sys.set_reg(k, None, &format!("\"{exe}\" \"%1\""));
             }
@@ -851,7 +853,10 @@ mod tests {
     fn the_browser_host_follows_the_manifest_to_its_program() {
         let mut sys = Memory::default();
         sys.csharp_app(CSHARP);
-        sys.file(r"C:\Program Files\ShareX\ShareX_NativeMessagingHost.exe", "");
+        sys.file(
+            r"C:\Program Files\ShareX\ShareX_NativeMessagingHost.exe",
+            "",
+        );
         sys.file(
             r"C:\Manifests\chrome.json",
             r#"{"path":"C:\\Program Files\\ShareX\\ShareX_NativeMessagingHost.exe"}"#,
@@ -861,7 +866,10 @@ mod tests {
             None,
             r"C:\Manifests\chrome.json",
         );
-        assert_eq!(detect(&sys, own()), vec![Registration::Browser(Browser::Chrome)]);
+        assert_eq!(
+            detect(&sys, own()),
+            vec![Registration::Browser(Browser::Chrome)]
+        );
 
         for text in [
             "not json",
@@ -938,18 +946,16 @@ mod tests {
             |_| Some(OWN.to_owned()),
         );
         assert!(!ok);
-        assert!(!called, "unrelated Startup/ShareX.lnk must never be overwritten");
+        assert!(
+            !called,
+            "unrelated Startup/ShareX.lnk must never be overwritten"
+        );
     }
 
     #[test]
     fn move_startup_fails_when_verification_target_still_points_to_csharp() {
         let sys = csharp_registered_everything(CSHARP);
-        let ok = move_startup_with(
-            &sys,
-            own(),
-            |_, _| Ok(()),
-            |_| Some(CSHARP.to_owned()),
-        );
+        let ok = move_startup_with(&sys, own(), |_, _| Ok(()), |_| Some(CSHARP.to_owned()));
         assert!(!ok);
     }
 
@@ -968,10 +974,11 @@ mod tests {
         }
 
         crate::store_settings::set_headless_for_tests(true);
-        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
-            nsh_engine::Root::of::<TakeoverProbe>(),
-        ))
-        .unwrap();
+        let mut app =
+            nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<
+                TakeoverProbe,
+            >()))
+            .unwrap();
         app.set_viewport(size(px(1280.0), px(800.0))).unwrap();
         let yes_label = tr(m::TaskSettingsWindow_Yes);
         let ok_label = tr(sharex_l10n::helpers::ErrorWindow_OK);

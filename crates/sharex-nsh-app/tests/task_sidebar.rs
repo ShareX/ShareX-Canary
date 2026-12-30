@@ -39,10 +39,15 @@ fn the_last_task_settings_page_is_reachable_on_a_short_screen() {
     for height in [800.0_f32, 480.0] {
         let mut app = start(height);
         let selector = format!("role:button[{advanced}]");
-        app.press(&selector).unwrap_or_else(|e| panic!("{height} px: {e:?}"));
-        app.wait_for(tr(m::TaskSettingsWindow_ProcessImagesDuringFileUpload)).unwrap();
+        app.press(&selector)
+            .unwrap_or_else(|e| panic!("{height} px: {e:?}"));
+        app.wait_for(tr(m::TaskSettingsWindow_ProcessImagesDuringFileUpload))
+            .unwrap();
         let entry = app.screen().layout(&selector).unwrap().unwrap().bounds;
-        assert!(entry.size.height.0 >= 30.0, "{height} px: the Advanced entry is squeezed: {entry:?}");
+        assert!(
+            entry.size.height.0 >= 30.0,
+            "{height} px: the Advanced entry is squeezed: {entry:?}"
+        );
         // The scroll view around it, and how far down its content reaches.
         let nodes = app.screen().layout_nodes();
         let scroll = nodes
@@ -50,11 +55,20 @@ fn the_last_task_settings_page_is_reachable_on_a_short_screen() {
             .rfind(|n| {
                 n.scroll.as_ref().is_some_and(|s| !s.horizontal)
                     && n.bounds.origin.x.0 <= entry.origin.x.0
-                    && n.bounds.origin.x.0 + n.bounds.size.width.0 >= entry.origin.x.0 + entry.size.width.0
+                    && n.bounds.origin.x.0 + n.bounds.size.width.0
+                        >= entry.origin.x.0 + entry.size.width.0
             })
             .unwrap_or_else(|| panic!("{height} px: the Advanced entry is not in a scroll view"));
-        let content = scroll.scroll.as_ref().and_then(|s| s.content_size).expect("the scroll view has a content size");
+        let content = scroll
+            .scroll
+            .as_ref()
+            .and_then(|s| s.content_size)
+            .expect("the scroll view has a content size");
         let needed = entry.origin.y.0 + entry.size.height.0 - scroll.bounds.origin.y.0;
-        assert!(content.height.0 + 1.0 >= needed, "{height} px: the scroll content ({}) stops above the last entry ({needed})", content.height.0);
+        assert!(
+            content.height.0 + 1.0 >= needed,
+            "{height} px: the scroll content ({}) stops above the last entry ({needed})",
+            content.height.0
+        );
     }
 }

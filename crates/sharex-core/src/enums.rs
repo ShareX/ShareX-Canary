@@ -279,7 +279,12 @@ impl SKPngEncoderFilterFlags {
     /// each trimmed and matched ignoring case, their bits combined. `None` where Json.NET throws (an unknown or
     /// empty name, an empty text).
     pub fn parse(text: &str) -> Option<Self> {
-        let find = |name: &str| Self::NAMES.iter().find(|(_, n)| n.eq_ignore_ascii_case(name)).map(|(v, _)| *v);
+        let find = |name: &str| {
+            Self::NAMES
+                .iter()
+                .find(|(_, n)| n.eq_ignore_ascii_case(name))
+                .map(|(v, _)| *v)
+        };
         if let Some(v) = find(text) {
             return Some(Self(v));
         }
@@ -302,7 +307,9 @@ impl SKPngEncoderFilterFlags {
     /// One of the single filters C#'s encoder takes as it is (`TaskHelpers.GetPNGEncoderOptions`); every other value,
     /// a combination or `NoFilters` included, encodes as `AllFilters`.
     pub fn single_filter(self) -> Option<Self> {
-        [Self::None, Self::Sub, Self::Up, Self::Avg, Self::Paeth].into_iter().find(|f| *f == self)
+        [Self::None, Self::Sub, Self::Up, Self::Avg, Self::Paeth]
+            .into_iter()
+            .find(|f| *f == self)
     }
 }
 
@@ -517,8 +524,14 @@ mod tests {
         assert_eq!(PNGBitDepth::default(), PNGBitDepth::Default);
         assert_eq!(BMPBitDepth::default(), BMPBitDepth::Automatic);
         assert_eq!(GIFQuality::default(), GIFQuality::Default);
-        assert_eq!(SKPngEncoderFilterFlags::default(), SKPngEncoderFilterFlags::AllFilters);
-        assert_eq!(SKJpegEncoderDownsample::default(), SKJpegEncoderDownsample::Downsample420);
+        assert_eq!(
+            SKPngEncoderFilterFlags::default(),
+            SKPngEncoderFilterFlags::AllFilters
+        );
+        assert_eq!(
+            SKJpegEncoderDownsample::default(),
+            SKJpegEncoderDownsample::Downsample420
+        );
 
         for v in PNGBitDepth::ALL {
             let s = serde_json::to_string(v).unwrap();
@@ -534,7 +547,10 @@ mod tests {
         }
         for v in SKJpegEncoderDownsample::ALL {
             let s = serde_json::to_string(v).unwrap();
-            assert_eq!(serde_json::from_str::<SKJpegEncoderDownsample>(&s).unwrap(), *v);
+            assert_eq!(
+                serde_json::from_str::<SKJpegEncoderDownsample>(&s).unwrap(),
+                *v
+            );
         }
     }
 
@@ -576,7 +592,10 @@ mod tests {
         assert_eq!(png_flags("\"Paeth,avg\""), F::from_bits(192));
         assert_eq!(png_flags("\" sub ,  UP \""), F::from_bits(48));
         assert_eq!(png_json(F::from_bits(48)), "\"Sub, Up\"");
-        assert_eq!(png_json(F::from_bits(8 | 16 | 32 | 64)), "\"None, Sub, Up, Avg\"");
+        assert_eq!(
+            png_json(F::from_bits(8 | 16 | 32 | 64)),
+            "\"None, Sub, Up, Avg\""
+        );
         // Bits that make up every filter are AllFilters, however they are written.
         assert_eq!(png_flags("\"None, Sub, Up, Avg, Paeth\""), F::AllFilters);
         assert_eq!(png_flags("\"AllFilters, Sub\""), F::AllFilters);
@@ -596,7 +615,15 @@ mod tests {
     fn png_filter_unknown_names_read_as_all_filters() {
         use SKPngEncoderFilterFlags as F;
         // Where Json.NET throws, the field keeps its default.
-        for json in ["\"Bogus\"", "\"Avg, Bogus\"", "\"Avg,\"", "\"\"", "\"  \"", "\"1.5\"", "\"4294967296\""] {
+        for json in [
+            "\"Bogus\"",
+            "\"Avg, Bogus\"",
+            "\"Avg,\"",
+            "\"\"",
+            "\"  \"",
+            "\"1.5\"",
+            "\"4294967296\"",
+        ] {
             assert_eq!(png_flags(json), F::AllFilters, "{json}");
         }
         // A token that isn't a string or a number keeps the default too (C# fails the whole file there).
@@ -621,7 +648,12 @@ mod tests {
         for f in [F::None, F::Sub, F::Up, F::Avg, F::Paeth] {
             assert_eq!(f.single_filter(), Some(f));
         }
-        for f in [F::AllFilters, F::NoFilters, F::from_bits(192), F::from_bits(9)] {
+        for f in [
+            F::AllFilters,
+            F::NoFilters,
+            F::from_bits(192),
+            F::from_bits(9),
+        ] {
             assert_eq!(f.single_filter(), None);
         }
     }

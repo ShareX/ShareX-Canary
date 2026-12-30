@@ -33,10 +33,14 @@ pub(crate) fn temp_files(names: &[&str]) -> (PathBuf, Vec<PathBuf>) {
 /// `None` (the test skips) when it is not there, unless `SHAREX_REQUIRE_LEGACY` is set (CI sets it where it fetches
 /// `legacy/`), so a missing folder cannot pass for a passing test there.
 pub(crate) fn legacy_source(path: &str) -> Option<String> {
-    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../legacy").join(path);
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../legacy")
+        .join(path);
     match std::fs::read_to_string(&file) {
         Ok(text) => Some(text),
-        Err(e) if std::env::var_os("SHAREX_REQUIRE_LEGACY").is_some() => panic!("{}: {e}", file.display()),
+        Err(e) if std::env::var_os("SHAREX_REQUIRE_LEGACY").is_some() => {
+            panic!("{}: {e}", file.display())
+        }
         Err(_) => {
             eprintln!("SKIPPED: no legacy/{path} (run scripts/fetch-legacy.sh)");
             None

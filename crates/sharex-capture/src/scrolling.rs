@@ -84,18 +84,28 @@ fn row(image: &RgbaImage, y: usize, x: usize, len: usize) -> &[u8] {
 
 impl Stitcher {
     pub fn new(auto_ignore_bottom_edge: bool) -> Self {
-        Self { auto_ignore_bottom_edge, ..Default::default() }
+        Self {
+            auto_ignore_bottom_edge,
+            ..Default::default()
+        }
     }
 
     /// `CombineImages`: the result with `current` stitched under it, or `None` when the frame cannot be stitched
     /// (no match, or a frame of another width or taller than the result), which ends the capture.
-    pub fn combine(&mut self, result: Option<&RgbaImage>, current: &RgbaImage) -> Option<RgbaImage> {
+    pub fn combine(
+        &mut self,
+        result: Option<&RgbaImage>,
+        current: &RgbaImage,
+    ) -> Option<RgbaImage> {
         let Some(result) = result else {
             self.status = ScrollingStatus::Successful;
             return Some(current.clone());
         };
         // A display that changes size mid-capture gives a frame that cannot be stitched on.
-        if current.width() != result.width() || current.height() > result.height() || current.height() == 0 {
+        if current.width() != result.width()
+            || current.height() > result.height()
+            || current.height() == 0
+        {
             self.status = ScrollingStatus::Failed;
             return None;
         }
@@ -186,7 +196,10 @@ impl Stitcher {
                 let stride = width * 4;
                 let mut data = Vec::with_capacity((kept + match_height) * stride);
                 data.extend_from_slice(&result.as_raw()[..kept * stride]);
-                data.extend_from_slice(&current.as_raw()[(match_index + 1) * stride..(match_index + 1 + match_height) * stride]);
+                data.extend_from_slice(
+                    &current.as_raw()
+                        [(match_index + 1) * stride..(match_index + 1 + match_height) * stride],
+                );
                 let out = RgbaImage::from_raw(width as u32, (kept + match_height) as u32, data)?;
                 if best_guess {
                     self.status = ScrollingStatus::PartiallySuccessful;
@@ -246,11 +259,21 @@ fn only_the_caret_moved(stitched: &RgbaImage, current: &RgbaImage) -> bool {
     let (mut changed, mut held) = (0usize, 0usize);
     // The row above, when it was unchanged.
     let mut above: Option<&[u8]> = None;
-    for (a, b) in stitched.as_raw().chunks_exact(stride).zip(current.as_raw().chunks_exact(stride)) {
+    for (a, b) in stitched
+        .as_raw()
+        .chunks_exact(stride)
+        .zip(current.as_raw().chunks_exact(stride))
+    {
         if a != b {
             changed += 1;
             let (a_mid, b_mid) = (&a[middle.clone()], &b[middle.clone()]);
-            let pixels = a_mid.as_chunks::<4>().0.iter().zip(b_mid.as_chunks::<4>().0).filter(|(p, q)| p != q).count();
+            let pixels = a_mid
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(b_mid.as_chunks::<4>().0)
+                .filter(|(p, q)| p != q)
+                .count();
             if changed > max_changed || pixels > CARET_ROW_PIXELS {
                 return false;
             }
@@ -304,7 +327,12 @@ pub fn run(
                 break;
             }
             confirming_end = true;
-            sleep_unless_stopped(options.scroll_delay.clamp(Duration::from_millis(50), Duration::from_millis(300)), stop);
+            sleep_unless_stopped(
+                options
+                    .scroll_delay
+                    .clamp(Duration::from_millis(50), Duration::from_millis(300)),
+                stop,
+            );
             continue;
         }
         confirming_end = false;
@@ -314,7 +342,10 @@ pub fn run(
         let timer = Instant::now();
 
         if let Some(last) = &last {
-            let unscrolled = skip_caret_frames && stitched.as_ref().is_some_and(|s| only_the_caret_moved(s, last));
+            let unscrolled = skip_caret_frames
+                && stitched
+                    .as_ref()
+                    .is_some_and(|s| only_the_caret_moved(s, last));
             if !unscrolled {
                 match stitcher.combine(result.as_ref(), last) {
                     Some(new_result) => {
@@ -375,7 +406,9 @@ impl ScrollTarget for ScreenTarget {
     }
 
     fn scroll(&mut self, method: ScrollMethod, amount: u32) {
-        use crate::input::{send_key_press, send_mouse_wheel, send_scroll_message, Key, ScrollCommand};
+        use crate::input::{
+            Key, ScrollCommand, send_key_press, send_mouse_wheel, send_scroll_message,
+        };
         match method {
             ScrollMethod::MouseWheel => {
                 send_mouse_wheel(-120 * amount as i32);
@@ -416,7 +449,12 @@ mod tests {
     fn page(width: u32, height: u32) -> RgbaImage {
         RgbaImage::from_fn(width, height, |x, y| {
             let v = y.wrapping_mul(2654435761).wrapping_add(x / 7);
-            Rgba([(v & 0xFF) as u8, ((v >> 8) & 0xFF) as u8, ((v >> 16) & 0xFF) as u8, 255])
+            Rgba([
+                (v & 0xFF) as u8,
+                ((v >> 8) & 0xFF) as u8,
+                ((v >> 16) & 0xFF) as u8,
+                255,
+            ])
         })
     }
 
@@ -458,13 +496,20 @@ mod tests {
         let full = page(300, 1000);
         let mut s = Stitcher::new(true);
         let mut result = s.combine(None, &view(&full, 0, 400, 30)).unwrap();
-        result = s.combine(Some(&result), &view(&full, 120, 400, 30)).unwrap();
-        result = s.combine(Some(&result), &view(&full, 240, 400, 30)).unwrap();
+        result = s
+            .combine(Some(&result), &view(&full, 120, 400, 30))
+            .unwrap();
+        result = s
+            .combine(Some(&result), &view(&full, 240, 400, 30))
+            .unwrap();
         assert_eq!(s.status, ScrollingStatus::Successful);
         // Every footer but the last is cut away, so the page is continuous above the last frame's footer.
         let body = result.height() - 30;
         let expected = image::imageops::crop_imm(&full, 0, 0, 300, body).to_image();
-        assert_eq!(image::imageops::crop_imm(&result, 0, 0, 300, body).to_image(), expected);
+        assert_eq!(
+            image::imageops::crop_imm(&result, 0, 0, 300, body).to_image(),
+            expected
+        );
         assert_eq!(body, 610);
     }
 
@@ -486,7 +531,10 @@ mod tests {
         let full = page(300, 2000);
         let mut s = Stitcher::new(false);
         let result = s.combine(None, &view(&full, 0, 400, 0)).unwrap();
-        assert!(s.combine(Some(&result), &view(&full, 1500, 400, 0)).is_none());
+        assert!(
+            s.combine(Some(&result), &view(&full, 1500, 400, 0))
+                .is_none()
+        );
         assert_eq!(s.status, ScrollingStatus::Failed);
     }
 
@@ -530,14 +578,23 @@ mod tests {
             self.top = (self.top + self.step).min(self.page.height() - self.height);
         }
         fn capture(&mut self) -> Option<RgbaImage> {
-            Some(image::imageops::crop_imm(&self.page, 0, self.top, self.page.width(), self.height).to_image())
+            Some(
+                image::imageops::crop_imm(&self.page, 0, self.top, self.page.width(), self.height)
+                    .to_image(),
+            )
         }
     }
 
     #[test]
     fn run_scrolls_to_the_end_of_the_page() {
         let full = page(300, 1000);
-        let mut target = FakeTarget { page: full.clone(), top: 200, height: 400, step: 170, log: Vec::new() };
+        let mut target = FakeTarget {
+            page: full.clone(),
+            top: 200,
+            height: 400,
+            step: 170,
+            log: Vec::new(),
+        };
         let options = ScrollingOptions {
             start_delay: Duration::ZERO,
             scroll_delay: Duration::ZERO,
@@ -581,7 +638,9 @@ mod tests {
             }
         }
         fn capture(&mut self) -> Option<RgbaImage> {
-            let mut frame = image::imageops::crop_imm(&self.page, 0, self.top, self.page.width(), self.height).to_image();
+            let mut frame =
+                image::imageops::crop_imm(&self.page, 0, self.top, self.page.width(), self.height)
+                    .to_image();
             for y in self.caret..(self.caret + 10).min(self.height) {
                 for x in 100..104 {
                     frame.put_pixel(x, y, Rgba([0, 0, 255, 255]));
@@ -594,7 +653,12 @@ mod tests {
     #[test]
     fn run_skips_frames_where_only_the_caret_moved() {
         let full = page(300, 2000);
-        let mut target = PagingTarget { page: full.clone(), top: 0, height: 400, caret: 0 };
+        let mut target = PagingTarget {
+            page: full.clone(),
+            top: 0,
+            height: 400,
+            caret: 0,
+        };
         let options = ScrollingOptions {
             start_delay: Duration::ZERO,
             scroll_delay: Duration::ZERO,
@@ -720,10 +784,20 @@ mod tests {
 
     fn sparse_page_is_stitched_as_with_the_wheel(full: &RgbaImage) {
         let frames = |top: u32| image::imageops::crop_imm(full, 0, top, 300, 1000).to_image();
-        let changed = frames(270).rows().zip(frames(300).rows()).filter(|(a, b)| !a.clone().eq(b.clone())).count();
+        let changed = frames(270)
+            .rows()
+            .zip(frames(300).rows())
+            .filter(|(a, b)| !a.clone().eq(b.clone()))
+            .count();
         assert!(changed <= 1000 / 8, "{changed} rows changed");
         let outcome = |method| {
-            let mut target = FakeTarget { page: full.clone(), top: 0, height: 1000, step: 270, log: Vec::new() };
+            let mut target = FakeTarget {
+                page: full.clone(),
+                top: 0,
+                height: 1000,
+                step: 270,
+                log: Vec::new(),
+            };
             let options = ScrollingOptions {
                 start_delay: Duration::ZERO,
                 scroll_delay: Duration::ZERO,
@@ -750,13 +824,28 @@ mod tests {
         RgbaImage::from_fn(width, lines * 28, |x, y| {
             let (line, r) = (y / 28, y % 28);
             let ink = r < 20 && (60..700).contains(&x) && (x / 3 + r) % 5 == 0;
-            let number = (4..16).contains(&r) && (52..106).contains(&x) && (line >> ((x - 52) / 6)) & 1 == 1;
-            if ink || number { Rgba([0, 0, 0, 255]) } else { Rgba([255, 255, 255, 255]) }
+            let number =
+                (4..16).contains(&r) && (52..106).contains(&x) && (line >> ((x - 52) / 6)) & 1 == 1;
+            if ink || number {
+                Rgba([0, 0, 0, 255])
+            } else {
+                Rgba([255, 255, 255, 255])
+            }
         })
     }
 
-    fn page_down(document: &RgbaImage, height: u32, step: u32) -> (ScrollingStatus, Option<RgbaImage>) {
-        let mut target = FakeTarget { page: document.clone(), top: 0, height, step, log: Vec::new() };
+    fn page_down(
+        document: &RgbaImage,
+        height: u32,
+        step: u32,
+    ) -> (ScrollingStatus, Option<RgbaImage>) {
+        let mut target = FakeTarget {
+            page: document.clone(),
+            top: 0,
+            height,
+            step,
+            log: Vec::new(),
+        };
         let options = ScrollingOptions {
             start_delay: Duration::ZERO,
             scroll_delay: Duration::ZERO,
@@ -794,8 +883,21 @@ mod tests {
                 frame
             }
         }
-        let mut target = Delayed(FakeTarget { page: page(300, 1000), top: 0, height: 400, step: 170, log: vec![] }, false);
-        let options = ScrollingOptions { start_delay: Duration::ZERO, scroll_delay: Duration::ZERO, ..Default::default() };
+        let mut target = Delayed(
+            FakeTarget {
+                page: page(300, 1000),
+                top: 0,
+                height: 400,
+                step: 170,
+                log: vec![],
+            },
+            false,
+        );
+        let options = ScrollingOptions {
+            start_delay: Duration::ZERO,
+            scroll_delay: Duration::ZERO,
+            ..Default::default()
+        };
         let (status, result) = run(&mut target, &options, &AtomicBool::new(false), |_| {});
         assert_eq!(status, ScrollingStatus::Successful);
         let image = result.unwrap();
@@ -806,10 +908,22 @@ mod tests {
     #[test]
     fn run_stops_when_asked() {
         let full = page(300, 1000);
-        let mut target = FakeTarget { page: full, top: 0, height: 400, step: 100, log: Vec::new() };
-        let options = ScrollingOptions { start_delay: Duration::ZERO, scroll_delay: Duration::ZERO, ..Default::default() };
+        let mut target = FakeTarget {
+            page: full,
+            top: 0,
+            height: 400,
+            step: 100,
+            log: Vec::new(),
+        };
+        let options = ScrollingOptions {
+            start_delay: Duration::ZERO,
+            scroll_delay: Duration::ZERO,
+            ..Default::default()
+        };
         let stop = AtomicBool::new(false);
-        let (_, result) = run(&mut target, &options, &stop, |_| stop.store(true, Ordering::Relaxed));
+        let (_, result) = run(&mut target, &options, &stop, |_| {
+            stop.store(true, Ordering::Relaxed)
+        });
         assert_eq!(result.unwrap().height(), 400);
     }
 }

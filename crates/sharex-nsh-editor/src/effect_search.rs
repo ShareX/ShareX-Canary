@@ -33,7 +33,21 @@ fn keywords(id: &str) -> &'static str {
     }
 }
 
-const FILLER_WORDS: &[&str] = &["make", "the", "a", "an", "my", "image", "picture", "photo", "screenshot", "it", "to", "more", "add"];
+const FILLER_WORDS: &[&str] = &[
+    "make",
+    "the",
+    "a",
+    "an",
+    "my",
+    "image",
+    "picture",
+    "photo",
+    "screenshot",
+    "it",
+    "to",
+    "more",
+    "add",
+];
 
 /// 0 when the effect does not match, otherwise higher for a better match.
 pub fn score(query: &str, name: &str, description: &str, id: &str) -> u32 {
@@ -45,7 +59,11 @@ pub fn score(query: &str, name: &str, description: &str, id: &str) -> u32 {
     let keywords = normalize(keywords(id), false);
     let tokens: Vec<&str> = q.split(' ').collect();
     let label_words: Vec<&str> = label.split(' ').collect();
-    let keyword_words: Vec<&str> = if keywords.is_empty() { Vec::new() } else { keywords.split(' ').collect() };
+    let keyword_words: Vec<&str> = if keywords.is_empty() {
+        Vec::new()
+    } else {
+        keywords.split(' ').collect()
+    };
     if q == label {
         return 1000;
     }
@@ -56,13 +74,21 @@ pub fn score(query: &str, name: &str, description: &str, id: &str) -> u32 {
         return 800;
     }
     let compact = q.replace(' ', "");
-    if label.replace(' ', "").contains(&compact) || label.replace(" and ", " ").replace(' ', "").contains(&compact) {
+    if label.replace(' ', "").contains(&compact)
+        || label
+            .replace(" and ", " ")
+            .replace(' ', "")
+            .contains(&compact)
+    {
         return 700;
     }
     if keywords.contains(&q) || tokens.iter().all(|t| matches_any_word(t, &keyword_words)) {
         return 600;
     }
-    if tokens.iter().all(|t| matches_any_word(t, &label_words) || matches_any_word(t, &keyword_words)) {
+    if tokens
+        .iter()
+        .all(|t| matches_any_word(t, &label_words) || matches_any_word(t, &keyword_words))
+    {
         return 500;
     }
     let desc = normalize(description, false);
@@ -130,7 +156,11 @@ fn normalize(text: &str, remove_filler_words: bool) -> String {
     }
     let words: Vec<&str> = s.split_whitespace().collect();
     if remove_filler_words {
-        let kept: Vec<&str> = words.iter().copied().filter(|w| !FILLER_WORDS.contains(w)).collect();
+        let kept: Vec<&str> = words
+            .iter()
+            .copied()
+            .filter(|w| !FILLER_WORDS.contains(w))
+            .collect();
         if !kept.is_empty() {
             return kept.join(" ");
         }
@@ -144,26 +174,87 @@ mod tests {
 
     #[test]
     fn ranks_name_matches_above_keywords_and_descriptions() {
-        assert_eq!(score("Twirl", "Twirl", "Applies a twirl distortion to the image.", "twirl"), 1000);
-        assert_eq!(score("rot", "Rotate 90\u{b0} clockwise", "", "rotate_90_clockwise"), 900);
-        assert_eq!(score("clockwise rotate", "Rotate 90\u{b0} clockwise", "", "rotate_90_clockwise"), 800);
-        assert_eq!(score("turn right", "Rotate 90\u{b0} clockwise", "", "rotate_90_clockwise"), 600);
-        assert_eq!(score("mirror", "Flip horizontal", "Flips the image horizontally.", "flip_horizontal"), 600);
-        assert_eq!(score("cylindrical", "Cylinder wrap", "Wraps the image around a cylindrical surface.", "cylinder_wrap"), 300);
-        assert_eq!(score("zzz", "Twirl", "Applies a twirl distortion.", "twirl"), 0);
+        assert_eq!(
+            score(
+                "Twirl",
+                "Twirl",
+                "Applies a twirl distortion to the image.",
+                "twirl"
+            ),
+            1000
+        );
+        assert_eq!(
+            score(
+                "rot",
+                "Rotate 90\u{b0} clockwise",
+                "",
+                "rotate_90_clockwise"
+            ),
+            900
+        );
+        assert_eq!(
+            score(
+                "clockwise rotate",
+                "Rotate 90\u{b0} clockwise",
+                "",
+                "rotate_90_clockwise"
+            ),
+            800
+        );
+        assert_eq!(
+            score(
+                "turn right",
+                "Rotate 90\u{b0} clockwise",
+                "",
+                "rotate_90_clockwise"
+            ),
+            600
+        );
+        assert_eq!(
+            score(
+                "mirror",
+                "Flip horizontal",
+                "Flips the image horizontally.",
+                "flip_horizontal"
+            ),
+            600
+        );
+        assert_eq!(
+            score(
+                "cylindrical",
+                "Cylinder wrap",
+                "Wraps the image around a cylindrical surface.",
+                "cylinder_wrap"
+            ),
+            300
+        );
+        assert_eq!(
+            score("zzz", "Twirl", "Applies a twirl distortion.", "twirl"),
+            0
+        );
     }
 
     #[test]
     fn ignores_filler_words_case_and_one_typo() {
         assert_eq!(score("make the image TWIRL", "Twirl", "", "twirl"), 1000);
-        assert_eq!(score("kaleidoscpe", "Kaleidoscope", "", "kaleidoscope"), 800);
-        assert_eq!(score("the", "The effect", "", "x"), 900, "a query of only filler words is kept");
+        assert_eq!(
+            score("kaleidoscpe", "Kaleidoscope", "", "kaleidoscope"),
+            800
+        );
+        assert_eq!(
+            score("the", "The effect", "", "x"),
+            900,
+            "a query of only filler words is kept"
+        );
         assert_eq!(score("   ", "Twirl", "", "twirl"), 0);
     }
 
     #[test]
     fn ampersand_matches_and() {
         assert_eq!(score("b&w", "Black and white", "", "black_and_white"), 800);
-        assert_eq!(score("blackwhite", "Black & White", "", "black_and_white"), 700);
+        assert_eq!(
+            score("blackwhite", "Black & White", "", "black_and_white"),
+            700
+        );
     }
 }

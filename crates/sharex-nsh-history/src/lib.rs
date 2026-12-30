@@ -19,10 +19,10 @@ use sharex_nsh_ui::{
     ActionVariant, ShareXTheme, action_button, card, choice_chip, header_button, icon,
     section_heading, setting_toggle_row,
 };
-use widgets::empty_state;
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 use std::rc::Rc;
+use widgets::empty_state;
 
 pub mod columns;
 pub mod preview;
@@ -52,8 +52,7 @@ pub fn set_headless_for_tests(enabled: bool) {
 }
 
 pub(crate) fn is_headless() -> bool {
-    HEADLESS_OVERRIDE.load(Ordering::Relaxed)
-        || std::env::var_os("SHAREX_NSH_HEADLESS").is_some()
+    HEADLESS_OVERRIDE.load(Ordering::Relaxed) || std::env::var_os("SHAREX_NSH_HEADLESS").is_some()
 }
 
 pub type FileAction = Rc<dyn Fn(&str, &str)>;
@@ -205,7 +204,13 @@ pub fn filter_items_advanced(
 
 /// Simple search + favorites filter preserved for callers and quick filtering.
 pub fn filter_items(items: &[HistoryItem], query: &str, favorites_only: bool) -> Vec<HistoryItem> {
-    filter_items_advanced(items, query, favorites_only, &AdvancedFilters::default(), false)
+    filter_items_advanced(
+        items,
+        query,
+        favorites_only,
+        &AdvancedFilters::default(),
+        false,
+    )
 }
 
 fn item_icon(item: &HistoryItem) -> &'static str {
@@ -261,7 +266,8 @@ fn search_suggestions(items: &[HistoryItem], term: &str) -> Vec<String> {
             it.process_name().unwrap_or_default(),
             it.host.as_str(),
         ] {
-            if !cand.is_empty() && cand.to_lowercase().contains(&q) && seen.insert(cand.to_owned()) {
+            if !cand.is_empty() && cand.to_lowercase().contains(&q) && seen.insert(cand.to_owned())
+            {
                 out.push(cand.to_owned());
                 if out.len() >= 12 {
                     return out;
@@ -392,13 +398,12 @@ pub fn history_panel_with_services(
             match cmd {
                 MenuCommand::OpenImagePreview => {
                     if let Some(show) = &svc.show_images {
-                        let imgs: Vec<HistoryItem> = filtered
-                            .with(|v| {
-                                v.iter()
-                                    .filter(|i| is_image(&i.file_path))
-                                    .cloned()
-                                    .collect::<Vec<_>>()
-                            });
+                        let imgs: Vec<HistoryItem> = filtered.with(|v| {
+                            v.iter()
+                                .filter(|i| is_image(&i.file_path))
+                                .cloned()
+                                .collect::<Vec<_>>()
+                        });
                         show(imgs, primary.id);
                     } else if file_exists(&primary.file_path) || svc.open_file.is_some() {
                         if headless {
@@ -484,9 +489,7 @@ pub fn history_panel_with_services(
     };
 
     let select_row = move |id: i64, shift: bool, ctrl: bool| {
-        let idx_of = |id_val: i64| {
-            filtered.with(|v| v.iter().position(|it| it.id == id_val))
-        };
+        let idx_of = |id_val: i64| filtered.with(|v| v.iter().position(|it| it.id == id_val));
         if shift && let (Some(a), Some(b)) = (anchor.get_untracked(), idx_of(id)) {
             let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
             let range_ids: BTreeSet<i64> = filtered.with(|v| {
@@ -544,12 +547,10 @@ pub fn history_panel_with_services(
                 })
             });
             let refs: Vec<&HistoryItem> = selected_items.iter().collect();
-            let menu_items = build_context_menu_items(
-                &refs,
-                image_mode.get_untracked(),
-                &svc,
-                move |c| cmd_stored.with(|f| f(c)),
-            );
+            let menu_items =
+                build_context_menu_items(&refs, image_mode.get_untracked(), &svc, move |c| {
+                    cmd_stored.with(|f| f(c))
+                });
             if !menu_items.is_empty() {
                 let _ = popup_menu(menu_items);
             }
@@ -587,8 +588,8 @@ pub fn history_panel_with_services(
             }
             menu_items.push(MenuItem::separator());
             let svc_r = svc.clone();
-            menu_items.push(
-                MenuItem::new(tr(s::HistoryWindow_ResetColumns)).on_select(move || {
+            menu_items.push(MenuItem::new(tr(s::HistoryWindow_ResetColumns)).on_select(
+                move || {
                     layout.update(ColumnLayout::reset);
                     if let Some(save) = &svc_r.on_save_history_settings {
                         let mut h = history_settings.get_untracked();
@@ -596,8 +597,8 @@ pub fn history_panel_with_services(
                         history_settings.set(h.clone());
                         save(h);
                     }
-                }),
-            );
+                },
+            ));
             let _ = popup_menu(menu_items);
         }
     };
@@ -658,185 +659,185 @@ pub fn history_panel_with_services(
                     .border_b_1()
                     .border_color(move || theme.separator())
                     .on_context_menu(move |_: &ContextMenuEvent| show_cols())
-                        .child(
-                            view()
-                                .flex_1()
-                                .min_w_0()
-                                .flex_row()
-                                .items_center()
-                                .gap_2()
-                                .overflow_hidden()
-                                .child(dynamic(move || {
-                                    let l = layout.get();
-                                    let cells = l.arrange(520.0);
-                                    let last = cells.len().saturating_sub(1);
-                                    cells
-                                        .into_iter()
-                                        .enumerate()
-                                        .map(|(idx, (col, _, width))| {
-                                            let width = if col == HistoryColumn::Date {
-                                                width.max(158.0)
-                                            } else {
-                                                width
-                                            };
-                                            let el = text(col.title())
-                                                .truncate()
-                                                .text_size(px(12.0))
-                                                .text_color(move || theme.text_secondary());
-                                            if idx == last {
-                                                el.flex_1().min_w_0().into_element()
-                                            } else {
-                                                el.w(px(width)).into_element()
-                                            }
-                                        })
-                                        .collect::<Vec<_>>()
-                                })),
-                        )
-                        .child(action_button(
-                            theme,
-                            tr(s::HistoryWindow_ResetColumns),
-                            ActionVariant::Secondary,
-                            move || layout.update(ColumnLayout::reset),
-                        )),
-                )
-                .child(when(
-                    move || !loaded.get() || filtered.with(Vec::is_empty),
-                    move || {
-                        let msg = if !loaded.get() {
-                            tr(s::HistoryWindows_Loading)
-                        } else if items.with(Vec::is_empty) {
-                            tr(s::HistoryWindows_No_history_items)
-                        } else {
-                            tr(s::HistoryWindow_NoItemsMatchCurrentFilters)
-                        };
-                        let (key, accent) = if !loaded.get() {
-                            (ia::LOADING, true)
-                        } else {
-                            (ia::HISTORY, false)
-                        };
-                        empty_state(theme, key, 44.0, accent, msg)
-                    },
-                ))
-                .child(when(
-                    move || loaded.get() && !filtered.with(Vec::is_empty),
-                    move || {
-                        list(
-                            move || filtered.with(Vec::len),
-                            move |at: Position| {
-                                let row =
-                                    computed(move || filtered.with(|v| v.get(at.index()).cloned()));
-                                view().child(dynamic(move || {
-                                    let Some(it) = row.get() else {
-                                        return Vec::new();
-                                    };
-                                    let id = it.id;
-                                    let is_selected = selection.with(|sel| sel.contains(&id));
-                                    let cells = layout.with(|l| l.arrange(520.0));
-                                    let last = cells.len().saturating_sub(1);
-                                    let it_press = it.clone();
-
-                                    let mut row_cells = view()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .flex_row()
-                                        .items_center()
-                                        .gap_2()
-                                        .overflow_hidden();
-                                    for (idx, (col, _, width)) in cells.into_iter().enumerate() {
+                    .child(
+                        view()
+                            .flex_1()
+                            .min_w_0()
+                            .flex_row()
+                            .items_center()
+                            .gap_2()
+                            .overflow_hidden()
+                            .child(dynamic(move || {
+                                let l = layout.get();
+                                let cells = l.arrange(520.0);
+                                let last = cells.len().saturating_sub(1);
+                                cells
+                                    .into_iter()
+                                    .enumerate()
+                                    .map(|(idx, (col, _, width))| {
                                         let width = if col == HistoryColumn::Date {
                                             width.max(158.0)
                                         } else {
                                             width
                                         };
-                                        if col == HistoryColumn::Icon {
-                                            row_cells = row_cells.child(
-                                                view()
-                                                    .w(px(width))
-                                                    .items_center()
-                                                    .child(icon(item_icon(&it), 14.0)),
-                                            );
+                                        let el = text(col.title())
+                                            .truncate()
+                                            .text_size(px(12.0))
+                                            .text_color(move || theme.text_secondary());
+                                        if idx == last {
+                                            el.flex_1().min_w_0().into_element()
                                         } else {
-                                            let el = text(cell_text(&it, col))
-                                                .truncate()
-                                                .text_size(px(12.0))
-                                                .text_color(move || theme.text());
-                                            row_cells = row_cells.child(if idx == last {
-                                                el.flex_1().min_w_0()
-                                            } else {
-                                                el.w(px(width))
-                                            });
+                                            el.w(px(width)).into_element()
                                         }
-                                    }
+                                    })
+                                    .collect::<Vec<_>>()
+                            })),
+                    )
+                    .child(action_button(
+                        theme,
+                        tr(s::HistoryWindow_ResetColumns),
+                        ActionVariant::Secondary,
+                        move || layout.update(ColumnLayout::reset),
+                    )),
+            )
+            .child(when(
+                move || !loaded.get() || filtered.with(Vec::is_empty),
+                move || {
+                    let msg = if !loaded.get() {
+                        tr(s::HistoryWindows_Loading)
+                    } else if items.with(Vec::is_empty) {
+                        tr(s::HistoryWindows_No_history_items)
+                    } else {
+                        tr(s::HistoryWindow_NoItemsMatchCurrentFilters)
+                    };
+                    let (key, accent) = if !loaded.get() {
+                        (ia::LOADING, true)
+                    } else {
+                        (ia::HISTORY, false)
+                    };
+                    empty_state(theme, key, 44.0, accent, msg)
+                },
+            ))
+            .child(when(
+                move || loaded.get() && !filtered.with(Vec::is_empty),
+                move || {
+                    list(
+                        move || filtered.with(Vec::len),
+                        move |at: Position| {
+                            let row =
+                                computed(move || filtered.with(|v| v.get(at.index()).cloned()));
+                            view().child(dynamic(move || {
+                                let Some(it) = row.get() else {
+                                    return Vec::new();
+                                };
+                                let id = it.id;
+                                let is_selected = selection.with(|sel| sel.contains(&id));
+                                let cells = layout.with(|l| l.arrange(520.0));
+                                let last = cells.len().saturating_sub(1);
+                                let it_press = it.clone();
 
-                                    let btn = button()
-                                        .on_press(move || {
-                                            let already = selection
-                                                .with(|sel| sel.contains(&id) && sel.len() == 1);
-                                            sel_row(id, false, false);
-                                            if already {
-                                                open_primary.with(|f| f(it_press.clone()));
-                                            }
-                                        })
-                                        .w_full()
-                                        .px_3()
-                                        .py_2()
-                                        .bg(move || {
-                                            if is_selected {
-                                                theme.control_bg_hover()
-                                            } else {
-                                                Hsla::transparent_black()
-                                            }
-                                        })
-                                        .border_b_1()
-                                        .border_color(move || theme.separator())
-                                        .flex_row()
-                                        .items_center()
-                                        .justify_between()
-                                        .gap_2()
-                                        .child(row_cells)
-                                        .child(
+                                let mut row_cells = view()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap_2()
+                                    .overflow_hidden();
+                                for (idx, (col, _, width)) in cells.into_iter().enumerate() {
+                                    let width = if col == HistoryColumn::Date {
+                                        width.max(158.0)
+                                    } else {
+                                        width
+                                    };
+                                    if col == HistoryColumn::Icon {
+                                        row_cells = row_cells.child(
                                             view()
-                                                .flex_row()
+                                                .w(px(width))
                                                 .items_center()
-                                                .gap_1()
-                                                .child(action_button(
-                                                    theme,
-                                                    if it.favorite() { "★" } else { "☆" },
-                                                    ActionVariant::Secondary,
-                                                    move || on_toggle_favorite(id),
-                                                ))
-                                                .child(action_button(
-                                                    theme,
-                                                    tr(s::HistoryWindow_Delete),
-                                                    ActionVariant::Secondary,
-                                                    move || {
-                                                        if headless {
-                                                            on_delete_simple(id);
-                                                        } else {
-                                                            modal.set(Some(delete_prompt_modal(
-                                                                vec![id],
-                                                                false,
-                                                            )));
-                                                        }
-                                                    },
-                                                )),
+                                                .child(icon(item_icon(&it), 14.0)),
                                         );
+                                    } else {
+                                        let el = text(cell_text(&it, col))
+                                            .truncate()
+                                            .text_size(px(12.0))
+                                            .text_color(move || theme.text());
+                                        row_cells = row_cells.child(if idx == last {
+                                            el.flex_1().min_w_0()
+                                        } else {
+                                            el.w(px(width))
+                                        });
+                                    }
+                                }
 
-                                    vec![
+                                let btn = button()
+                                    .on_press(move || {
+                                        let already = selection
+                                            .with(|sel| sel.contains(&id) && sel.len() == 1);
+                                        sel_row(id, false, false);
+                                        if already {
+                                            open_primary.with(|f| f(it_press.clone()));
+                                        }
+                                    })
+                                    .w_full()
+                                    .px_3()
+                                    .py_2()
+                                    .bg(move || {
+                                        if is_selected {
+                                            theme.control_bg_hover()
+                                        } else {
+                                            Hsla::transparent_black()
+                                        }
+                                    })
+                                    .border_b_1()
+                                    .border_color(move || theme.separator())
+                                    .flex_row()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap_2()
+                                    .child(row_cells)
+                                    .child(
                                         view()
-                                            .on_context_menu(move |_: &ContextMenuEvent| {
-                                                sel_row(id, false, false);
-                                                show_context_menu.with(|f| f(id));
-                                            })
-                                            .child(btn)
-                                            .into_element(),
-                                    ]
-                                }))
-                            },
-                        )
-                        .flex_1()
-                    },
-                ))
+                                            .flex_row()
+                                            .items_center()
+                                            .gap_1()
+                                            .child(action_button(
+                                                theme,
+                                                if it.favorite() { "★" } else { "☆" },
+                                                ActionVariant::Secondary,
+                                                move || on_toggle_favorite(id),
+                                            ))
+                                            .child(action_button(
+                                                theme,
+                                                tr(s::HistoryWindow_Delete),
+                                                ActionVariant::Secondary,
+                                                move || {
+                                                    if headless {
+                                                        on_delete_simple(id);
+                                                    } else {
+                                                        modal.set(Some(delete_prompt_modal(
+                                                            vec![id],
+                                                            false,
+                                                        )));
+                                                    }
+                                                },
+                                            )),
+                                    );
+
+                                vec![
+                                    view()
+                                        .on_context_menu(move |_: &ContextMenuEvent| {
+                                            sel_row(id, false, false);
+                                            show_context_menu.with(|f| f(id));
+                                        })
+                                        .child(btn)
+                                        .into_element(),
+                                ]
+                            }))
+                        },
+                    )
+                    .flex_1()
+                },
+            ))
     };
 
     let make_preview_pane = {
@@ -846,87 +847,96 @@ pub fn history_panel_with_services(
             let run_command = run_command.clone();
             let thumbs = thumbs.clone();
             view().flex_1().child(dynamic(move || {
-        let selected_id = selection.with(|sel| sel.iter().next().copied());
-        let selected_item = selected_id.and_then(|id| {
-            filtered.with(|v| v.iter().find(|it| it.id == id).cloned())
-        });
-        let Some(it) = selected_item else {
-            return vec![
-                empty_state(
-                    theme,
-                    ia::POINTER_CLICK,
-                    40.0,
-                    false,
-                    tr(s::HistoryWindows_Select_an_item_to_preview),
-                )
-                .into_element(),
-            ];
-        };
+                let selected_id = selection.with(|sel| sel.iter().next().copied());
+                let selected_item = selected_id
+                    .and_then(|id| filtered.with(|v| v.iter().find(|it| it.id == id).cloned()));
+                let Some(it) = selected_item else {
+                    return vec![
+                        empty_state(
+                            theme,
+                            ia::POINTER_CLICK,
+                            40.0,
+                            false,
+                            tr(s::HistoryWindows_Select_an_item_to_preview),
+                        )
+                        .into_element(),
+                    ];
+                };
 
-        let mut out: Vec<AnyElement> = vec![
-            text(it.file_name.clone())
-                .w_full()
-                .truncate()
-                .text_size(px(15.0))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(move || theme.text())
-                .into_element(),
-            text(format!("{} · {} · {}", it.kind, it.host, short_date(&it)))
-                .w_full()
-                .truncate()
-                .text_size(px(12.0))
-                .text_color(move || theme.text_secondary())
-                .into_element(),
-        ];
-        if let Some(src) = preview_source(&thumbs, &it) {
-            out.push(
-                view()
-                    .flex_1()
-                    .items_center()
-                    .justify_center()
-                    .child(nsh_image(src).w_full().h(px(220.0)))
-                    .into_element(),
-            );
-        } else if let Some(txt) = text_excerpt(&it.file_path) {
-            out.push(
-                scroll()
-                    .flex_1()
-                    .child(text(txt).text_size(px(12.0)).text_color(move || theme.text()))
-                    .into_element(),
-            );
-        } else {
-            out.push(
-                empty_state(theme, ia::FILE, 38.0, false, tr(s::HistoryWindows_No_image_preview))
-                    .into_element(),
-            );
-        }
+                let mut out: Vec<AnyElement> = vec![
+                    text(it.file_name.clone())
+                        .w_full()
+                        .truncate()
+                        .text_size(px(15.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(move || theme.text())
+                        .into_element(),
+                    text(format!("{} · {} · {}", it.kind, it.host, short_date(&it)))
+                        .w_full()
+                        .truncate()
+                        .text_size(px(12.0))
+                        .text_color(move || theme.text_secondary())
+                        .into_element(),
+                ];
+                if let Some(src) = preview_source(&thumbs, &it) {
+                    out.push(
+                        view()
+                            .flex_1()
+                            .items_center()
+                            .justify_center()
+                            .child(nsh_image(src).w_full().h(px(220.0)))
+                            .into_element(),
+                    );
+                } else if let Some(txt) = text_excerpt(&it.file_path) {
+                    out.push(
+                        scroll()
+                            .flex_1()
+                            .child(
+                                text(txt)
+                                    .text_size(px(12.0))
+                                    .text_color(move || theme.text()),
+                            )
+                            .into_element(),
+                    );
+                } else {
+                    out.push(
+                        empty_state(
+                            theme,
+                            ia::FILE,
+                            38.0,
+                            false,
+                            tr(s::HistoryWindows_No_image_preview),
+                        )
+                        .into_element(),
+                    );
+                }
 
-        let cmd_c = run_command.clone();
-        let cmd_e = run_command.clone();
-        out.push(
-            view()
-                .flex_row()
-                .flex_wrap()
-                .gap_2()
-                .child(action_button(
-                    theme,
-                    tr(s::HistoryWindows_Edit_item),
-                    ActionVariant::Secondary,
-                    move || cmd_c(MenuCommand::EditItem),
-                ))
-                .child(action_button(
-                    theme,
-                    tr(s::HistoryWindows_Edit_tag),
-                    ActionVariant::Secondary,
-                    move || cmd_e(MenuCommand::EditTag),
-                ))
-                .into_element(),
-        );
-        let mut pane = card(theme).flex_1().gap_2();
-        for el in out {
-            pane = pane.child(el);
-        }
-        vec![pane.into_element()]
+                let cmd_c = run_command.clone();
+                let cmd_e = run_command.clone();
+                out.push(
+                    view()
+                        .flex_row()
+                        .flex_wrap()
+                        .gap_2()
+                        .child(action_button(
+                            theme,
+                            tr(s::HistoryWindows_Edit_item),
+                            ActionVariant::Secondary,
+                            move || cmd_c(MenuCommand::EditItem),
+                        ))
+                        .child(action_button(
+                            theme,
+                            tr(s::HistoryWindows_Edit_tag),
+                            ActionVariant::Secondary,
+                            move || cmd_e(MenuCommand::EditTag),
+                        ))
+                        .into_element(),
+                );
+                let mut pane = card(theme).flex_1().gap_2();
+                for el in out {
+                    pane = pane.child(el);
+                }
+                vec![pane.into_element()]
             }))
         }
     };
@@ -1031,7 +1041,9 @@ pub fn history_panel_with_services(
                                             suggestions_open.set(!val.trim().is_empty());
                                             persist_search(val);
                                         })
-                                        .placeholder(tr(s::HistoryWindows_Search_file_names_and_tags))
+                                        .placeholder(tr(
+                                            s::HistoryWindows_Search_file_names_and_tags,
+                                        ))
                                         .w(px(240.0))
                                         .h(px(30.0))
                                         .pl_2()
@@ -1058,9 +1070,8 @@ pub fn history_panel_with_services(
                                             })
                                     },
                                     move || {
-                                        let list_items = items.with(|all| {
-                                            search_suggestions(all, &query.get())
-                                        });
+                                        let list_items =
+                                            items.with(|all| search_suggestions(all, &query.get()));
                                         let mut col = view()
                                             .absolute()
                                             .top(px(34.0))
@@ -1191,7 +1202,10 @@ pub fn history_panel_with_services(
                             .flex_row()
                             .items_center()
                             .justify_between()
-                            .child(section_heading(theme, tr(s::HistoryWindows_Advanced_filters)))
+                            .child(section_heading(
+                                theme,
+                                tr(s::HistoryWindows_Advanced_filters),
+                            ))
                             .child(action_button(
                                 theme,
                                 tr(s::HistoryWindows_Reset_filters),
@@ -1261,8 +1275,7 @@ pub fn history_panel_with_services(
                                         tp,
                                         move || {
                                             adv.with(|a| {
-                                                a.filter_type
-                                                    && tp_cmp.with(|s| a.item_type == *s)
+                                                a.filter_type && tp_cmp.with(|s| a.item_type == *s)
                                             })
                                         },
                                         move || {
@@ -1596,7 +1609,10 @@ pub use stats_window::{stats_panel, stats_panel_with_services};
 
 /// Formats the localized title and body for a history file read failure, matching GPUI
 /// `history_window::read_error_box`.
-pub fn history_read_error_notice(path: &std::path::Path, err: &dyn std::fmt::Display) -> (String, String) {
+pub fn history_read_error_notice(
+    path: &std::path::Path,
+    err: &dyn std::fmt::Display,
+) -> (String, String) {
     let title = format!("ShareX - {}", tr(s::HistoryManager_Error));
     let body = format!(
         "{} {}\n\n{err}",
@@ -1611,7 +1627,14 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
-    fn sample_item(id: i64, name: &str, host: &str, kind: &str, fav: bool, tag: Option<&str>) -> HistoryItem {
+    fn sample_item(
+        id: i64,
+        name: &str,
+        host: &str,
+        kind: &str,
+        fav: bool,
+        tag: Option<&str>,
+    ) -> HistoryItem {
         let mut it = HistoryItem {
             id,
             file_name: name.to_owned(),
@@ -1650,10 +1673,14 @@ mod tests {
 
     #[test]
     fn history_read_error_notice_uses_localized_title_and_body() {
-        let (title, body) = history_read_error_notice(std::path::Path::new("History.db"), &"corrupt header");
+        let (title, body) =
+            history_read_error_notice(std::path::Path::new("History.db"), &"corrupt header");
         assert_eq!(title, format!("ShareX - {}", tr(s::HistoryManager_Error)));
         assert!(
-            body.starts_with(&format!("{} History.db\n\n", tr(s::HistoryManager_ErrorOccurredWhileReadingHistoryFile))),
+            body.starts_with(&format!(
+                "{} History.db\n\n",
+                tr(s::HistoryManager_ErrorOccurredWhileReadingHistoryFile)
+            )),
             "{body}"
         );
         assert!(body.contains("corrupt header"), "{body}");
@@ -1692,22 +1719,14 @@ mod tests {
                 load_error: Some(load_error),
                 ..Default::default()
             };
-            history_panel_with_services(
-                theme,
-                items,
-                image_mode,
-                hs,
-                is,
-                services,
-                |_| {},
-                |_| {},
-            )
+            history_panel_with_services(theme, items, image_mode, hs, is, services, |_| {}, |_| {})
         }
 
-        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
-            nsh_engine::Root::of::<HistoryErrorProbe>(),
-        ))
-        .unwrap();
+        let mut app =
+            nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<
+                HistoryErrorProbe,
+            >()))
+            .unwrap();
         app.wait_for(&expected_title).unwrap();
         app.wait_for(&expected_body).unwrap();
         drop(app);
@@ -1717,11 +1736,20 @@ mod tests {
     #[test]
     fn optional_metadata_columns_use_localized_titles_and_real_tag_values() {
         let mut item = HistoryItem::default();
-        item.tags = parse_tags("ProcessName=example-app\nWindowTitle=Example document\nTag=release");
+        item.tags =
+            parse_tags("ProcessName=example-app\nWindowTitle=Example document\nTag=release");
         let mut layout = ColumnLayout::default();
         for (col, key, value) in [
-            (HistoryColumn::ProcessName, s::HistoryWindow_ProcessName, "example-app"),
-            (HistoryColumn::WindowTitle, s::HistoryWindow_WindowTitle, "Example document"),
+            (
+                HistoryColumn::ProcessName,
+                s::HistoryWindow_ProcessName,
+                "example-app",
+            ),
+            (
+                HistoryColumn::WindowTitle,
+                s::HistoryWindow_WindowTitle,
+                "Example document",
+            ),
             (HistoryColumn::Tag, s::HistoryWindow_Tag, "release"),
         ] {
             assert_eq!(col.title(), tr(key));
@@ -1744,7 +1772,8 @@ mod tests {
         let formatted = format_tags(&tags);
         assert!(formatted.contains("Tag=release"));
 
-        let dir: PathBuf = std::env::temp_dir().join(format!("sharex-hist-import-{}", std::process::id()));
+        let dir: PathBuf =
+            std::env::temp_dir().join(format!("sharex-hist-import-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let img_p = dir.join("a.png");

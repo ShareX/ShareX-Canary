@@ -4,9 +4,11 @@
 
 use super::helpers::*;
 use super::skia::*;
-use super::{effect, params, EffectCategory::*, EffectDefinition, Param, Values};
+use super::{EffectCategory::*, EffectDefinition, Param, Values, effect, params};
 use image::RgbaImage;
-use tiny_skia::{FillRule, IntSize, LineCap, LineJoin, Path, PathBuilder, Pixmap, Rect, Stroke, Transform};
+use tiny_skia::{
+    FillRule, IntSize, LineCap, LineJoin, Path, PathBuilder, Pixmap, Rect, Stroke, Transform,
+};
 
 pub(super) fn definitions() -> Vec<EffectDefinition> {
     vec![
@@ -41,7 +43,12 @@ pub(super) fn definitions() -> Vec<EffectDefinition> {
             params![
                 Param::choice("type", "Type", &["Outside", "Inside"], 0),
                 Param::int_slider("size", "Size", 1, 100, 5),
-                Param::choice("dash_style", "Dash style", &["Solid", "Dash", "Dot", "Dash Dot"], 0),
+                Param::choice(
+                    "dash_style",
+                    "Dash style",
+                    &["Solid", "Dash", "Dot", "Dash Dot"],
+                    0
+                ),
                 Param::color("color", "Color", [0, 0, 0, 255]),
             ],
             border,
@@ -119,7 +126,9 @@ pub(super) fn definitions() -> Vec<EffectDefinition> {
             params![
                 Param::int_slider("count", "Hair Count", 1, 100, 1),
                 Param::slider("length", "Length", 20.0, 600.0, 180.0),
-                Param::slider("thickness", "Thickness", 0.5, 4.0, 1.0).ticks(0.1, false).format("{0:0.0}"),
+                Param::slider("thickness", "Thickness", 0.5, 4.0, 1.0)
+                    .ticks(0.1, false)
+                    .format("{0:0.0}"),
                 Param::slider("curliness", "Curliness", 0.0, 100.0, 30.0),
                 Param::color("hair_color", "Hair Color", [20, 15, 10, 220]),
             ],
@@ -150,13 +159,32 @@ pub(super) fn definitions() -> Vec<EffectDefinition> {
                 Param::choice("placement", "Placement", PLACEMENTS, 0),
                 Param::int_number("offset_x", "Offset X", -10000, 10000, 0),
                 Param::int_number("offset_y", "Offset Y", -10000, 10000, 0),
-                Param::choice("size_mode", "Size mode", &["Don't resize", "Absolute size", "Percentage of watermark", "Percentage of canvas"], 0),
+                Param::choice(
+                    "size_mode",
+                    "Size mode",
+                    &[
+                        "Don't resize",
+                        "Absolute size",
+                        "Percentage of watermark",
+                        "Percentage of canvas"
+                    ],
+                    0
+                ),
                 Param::int_number("size_width", "Size width", -1, 10000, 0),
                 Param::int_number("size_height", "Size height", -1, 10000, 0),
                 Param::choice(
                     "rotate_flip",
                     "Rotate / flip",
-                    &["None", "Rotate 90", "Rotate 180", "Rotate 270", "Flip X", "Rotate 90 Flip X", "Flip Y", "Rotate 90 Flip Y"],
+                    &[
+                        "None",
+                        "Rotate 90",
+                        "Rotate 180",
+                        "Rotate 270",
+                        "Flip X",
+                        "Rotate 90 Flip X",
+                        "Flip Y",
+                        "Rotate 90 Flip Y"
+                    ],
                     0
                 ),
                 Param::toggle("tile", "Tile", false),
@@ -164,10 +192,21 @@ pub(super) fn definitions() -> Vec<EffectDefinition> {
                 Param::choice(
                     "interpolation_mode",
                     "Interpolation mode",
-                    &["High quality bicubic", "Bicubic", "High quality bilinear", "Bilinear", "Nearest neighbor"],
+                    &[
+                        "High quality bicubic",
+                        "Bicubic",
+                        "High quality bilinear",
+                        "Bilinear",
+                        "Nearest neighbor"
+                    ],
                     0
                 ),
-                Param::choice("compositing_mode", "Compositing mode", &["Source over", "Source copy"], 0),
+                Param::choice(
+                    "compositing_mode",
+                    "Compositing mode",
+                    &["Source over", "Source copy"],
+                    0
+                ),
                 Param::int_slider("opacity", "Opacity", 0, 100, 100),
             ],
             draw_image,
@@ -220,7 +259,18 @@ pub(super) fn definitions() -> Vec<EffectDefinition> {
             "image-effect/shapes",
             Drawings,
             params![
-                Param::choice("shape", "Shape", &["Rectangle", "Rounded rectangle", "Ellipse", "Triangle", "Diamond"], 0),
+                Param::choice(
+                    "shape",
+                    "Shape",
+                    &[
+                        "Rectangle",
+                        "Rounded rectangle",
+                        "Ellipse",
+                        "Triangle",
+                        "Diamond"
+                    ],
+                    0
+                ),
                 Param::choice("placement", "Placement", PLACEMENTS, 0),
                 Param::int_number("offset_x", "Offset X", -10000, 10000, 0),
                 Param::int_number("offset_y", "Offset Y", -10000, 10000, 0),
@@ -293,8 +343,20 @@ pub(super) fn definitions() -> Vec<EffectDefinition> {
                 Param::color("text_color", "Text color", [235, 235, 235, 255]),
                 Param::toggle("draw_text_shadow", "Draw text shadow", false),
                 Param::color("text_shadow_color", "Text shadow color", [0, 0, 0, 255]),
-                Param::int_number("text_shadow_offset_x", "Text shadow offset X", -1000, 1000, -1),
-                Param::int_number("text_shadow_offset_y", "Text shadow offset Y", -1000, 1000, -1),
+                Param::int_number(
+                    "text_shadow_offset_x",
+                    "Text shadow offset X",
+                    -1000,
+                    1000,
+                    -1
+                ),
+                Param::int_number(
+                    "text_shadow_offset_y",
+                    "Text shadow offset Y",
+                    -1000,
+                    1000,
+                    -1
+                ),
                 Param::int_number("corner_radius", "Corner radius", 0, 100, 4),
                 Param::int_number("padding_left", "Padding left", 0, 100, 5),
                 Param::int_number("padding_top", "Padding top", 0, 100, 5),
@@ -319,7 +381,12 @@ fn draw_background(source: &RgbaImage, v: &Values) -> RgbaImage {
     let (w, h) = (source.width(), source.height());
     let mut out = Pixmap::new(w, h).expect("non-empty size");
     if let Some(rect) = Rect::from_xywh(0.0, 0.0, w as f32, h as f32) {
-        out.fill_rect(rect, &solid(v.color("color"), true), Transform::identity(), None);
+        out.fill_rect(
+            rect,
+            &solid(v.color("color"), true),
+            Transform::identity(),
+            None,
+        );
     }
     draw_layer(&mut out, &to_pixmap(source), 0, 0, Blend::SrcOver, 1.0);
     from_pixmap(&out)
@@ -350,10 +417,21 @@ fn draw_background_image(source: &RgbaImage, v: &Values) -> RgbaImage {
     let center = v.bool("center");
     let mut canvas = Pixmap::new(w as u32, h as u32).expect("non-empty size");
     if v.bool("tile") {
-        let (tile_x, tile_y) = if center { ((w - bw) / 2 % bw, (h - bh) / 2 % bh) } else { (0, 0) };
+        let (tile_x, tile_y) = if center {
+            ((w - bw) / 2 % bw, (h - bh) / 2 % bh)
+        } else {
+            (0, 0)
+        };
         let sampler = Sampler::new(&background, CATMULL_ROM, true);
         let (ox, oy) = (tile_x as f32, tile_y as f32);
-        draw_sampled(&mut canvas, &sampler, RectI::new(0, 0, w, h), |px, py| (px - ox, py - oy), 255, Blend::SrcOver);
+        draw_sampled(
+            &mut canvas,
+            &sampler,
+            RectI::new(0, 0, w, h),
+            |px, py| (px - ox, py - oy),
+            255,
+            Blend::SrcOver,
+        );
     } else {
         let aspect = bw as f32 / bh as f32;
         let mut width = w;
@@ -364,7 +442,14 @@ fn draw_background_image(source: &RgbaImage, v: &Values) -> RgbaImage {
         }
         let x = if center { (w - width) / 2 } else { 0 };
         let y = if center { (h - height) / 2 } else { 0 };
-        draw_image_rect(&mut canvas, &background, RectI::new(x, y, x + width, y + height), CATMULL_ROM, 255, Blend::SrcOver);
+        draw_image_rect(
+            &mut canvas,
+            &background,
+            RectI::new(x, y, x + width, y + height),
+            CATMULL_ROM,
+            255,
+            Blend::SrcOver,
+        );
     }
     draw_layer(&mut canvas, &to_pixmap(source), 0, 0, Blend::SrcOver, 1.0);
     from_pixmap(&canvas)
@@ -382,7 +467,11 @@ fn border(source: &RgbaImage, v: &Values) -> RgbaImage {
     let (sw, sh) = (source.width() as i32, source.height() as i32);
     let grow = if outside { size as i64 * 2 } else { 0 };
     super::helpers::check_size(sw as i64 + grow, sh as i64 + grow);
-    let (nw, nh) = if outside { (sw + size * 2, sh + size * 2) } else { (sw, sh) };
+    let (nw, nh) = if outside {
+        (sw + size * 2, sh + size * 2)
+    } else {
+        (sw, sh)
+    };
     let mut canvas = Pixmap::new(nw as u32, nh as u32).expect("non-empty size");
     let offset = if outside { size } else { 0 };
     draw_bitmap(&mut canvas, source, offset, offset);
@@ -394,7 +483,11 @@ fn border(source: &RgbaImage, v: &Values) -> RgbaImage {
         _ => None,
     };
     let half = s / 2.0;
-    let (right, bottom) = if outside { (nw as f32 - half, nh as f32 - half) } else { (sw as f32 - half, sh as f32 - half) };
+    let (right, bottom) = if outside {
+        (nw as f32 - half, nh as f32 - half)
+    } else {
+        (sw as f32 - half, sh as f32 - half)
+    };
     // A first dash as long as the whole rectangle leaves it closed, joined at its first corner as an undashed one is
     // (measured against SkiaSharp; tiny-skia's dash would open it there).
     let perimeter = 2.0 * ((right - half).abs() + (bottom - half).abs());
@@ -411,11 +504,27 @@ fn border(source: &RgbaImage, v: &Values) -> RgbaImage {
         pb.close();
         pb.finish()
     } else {
-        tiny_skia::Rect::from_ltrb(half.min(right), half.min(bottom), half.max(right), half.max(bottom)).map(PathBuilder::from_rect)
+        tiny_skia::Rect::from_ltrb(
+            half.min(right),
+            half.min(bottom),
+            half.max(right),
+            half.max(bottom),
+        )
+        .map(PathBuilder::from_rect)
     };
     if let Some(path) = path {
-        let stroke = tiny_skia::Stroke { width: s, dash: intervals.and_then(|i| tiny_skia::StrokeDash::new(i, 0.0)), ..Default::default() };
-        canvas.stroke_path(&path, &paint(v.color("color")), &stroke, tiny_skia::Transform::identity(), None);
+        let stroke = tiny_skia::Stroke {
+            width: s,
+            dash: intervals.and_then(|i| tiny_skia::StrokeDash::new(i, 0.0)),
+            ..Default::default()
+        };
+        canvas.stroke_path(
+            &path,
+            &paint(v.color("color")),
+            &stroke,
+            tiny_skia::Transform::identity(),
+            None,
+        );
     }
     from_pixmap(&canvas)
 }
@@ -473,8 +582,16 @@ fn candy_cane_border(source: &RgbaImage, v: &Values) -> RgbaImage {
                 let in_cx = fx < corner || fx > (nw - 1) as f32 - corner;
                 let in_cy = fy < corner || fy > (nh - 1) as f32 - corner;
                 if in_cx && in_cy {
-                    let ocx = if fx < corner { corner } else { (nw - 1) as f32 - corner };
-                    let ocy = if fy < corner { corner } else { (nh - 1) as f32 - corner };
+                    let ocx = if fx < corner {
+                        corner
+                    } else {
+                        (nw - 1) as f32 - corner
+                    };
+                    let ocy = if fy < corner {
+                        corner
+                    } else {
+                        (nh - 1) as f32 - corner
+                    };
                     if ((fx - ocx) * (fx - ocx) + (fy - ocy) * (fy - ocy)).sqrt() > corner {
                         *d = TRANSPARENT;
                         continue;
@@ -483,7 +600,11 @@ fn candy_cane_border(source: &RgbaImage, v: &Values) -> RgbaImage {
             }
             let phase = (along + cross * fbw) / sw;
             let mut t = ((phase * std::f32::consts::PI * 2.0).sin() + 1.0) * 0.5;
-            t = if t < 0.5 { smooth_step(0.15, 0.45, t) } else { 1.0 - smooth_step(0.55, 0.85, 1.0 - t) };
+            t = if t < 0.5 {
+                smooth_step(0.15, 0.45, t)
+            } else {
+                1.0 - smooth_step(0.55, 0.85, 1.0 - t)
+            };
             let mut r = lerp(f(ca[0]), f(cb[0]), t);
             let mut g = lerp(f(ca[1]), f(cb[1]), t);
             let mut b = lerp(f(ca[2]), f(cb[2]), t);
@@ -496,7 +617,12 @@ fn candy_cane_border(source: &RgbaImage, v: &Values) -> RgbaImage {
                 g = (g * combined).clamp(0.0, 1.0);
                 b = (b * combined).clamp(0.0, 1.0);
             }
-            *d = [round_half_even(r * 255.0) as u8, round_half_even(g * 255.0) as u8, round_half_even(b * 255.0) as u8, 255];
+            *d = [
+                round_half_even(r * 255.0) as u8,
+                round_half_even(g * 255.0) as u8,
+                round_half_even(b * 255.0) as u8,
+                255,
+            ];
         }
     });
     let mut canvas = to_pixmap(&px);
@@ -516,7 +642,11 @@ fn draw_checkerboard(source: &RgbaImage, v: &Values) -> RgbaImage {
     let mut out = Pixmap::new(w, h).expect("non-empty size");
     for (i, p) in out.pixels_mut().iter_mut().enumerate() {
         let (x, y) = (i % w as usize, i / w as usize);
-        *p = if (x / size + y / size) % 2 == 0 { c1 } else { c2 };
+        *p = if (x / size + y / size) % 2 == 0 {
+            c1
+        } else {
+            c2
+        };
     }
     draw_layer(&mut out, &to_pixmap(source), 0, 0, Blend::SrcOver, 1.0);
     from_pixmap(&out)
@@ -566,7 +696,8 @@ fn confetti(source: &RgbaImage, v: &Values) -> RgbaImage {
         let ts = Transform::from_translate(x, y).pre_concat(Transform::from_rotate(angle));
         let path = match random.next_max(3) {
             0 => Rect::from_xywh(-w / 2.0, -h / 2.0, w, h).map(PathBuilder::from_rect),
-            1 => Rect::from_ltrb(-w / 2.0, -h / 2.0, w / 2.0, h / 2.0).and_then(PathBuilder::from_oval),
+            1 => Rect::from_ltrb(-w / 2.0, -h / 2.0, w / 2.0, h / 2.0)
+                .and_then(PathBuilder::from_oval),
             _ => {
                 let mut pb = PathBuilder::new();
                 pb.move_to(0.0, -h / 2.0);
@@ -587,7 +718,15 @@ fn confetti(source: &RgbaImage, v: &Values) -> RgbaImage {
 // Fake cursor
 
 /// The arrow of `FakeCursorImageEffect`: a standard pointer about 15 x 23 pixels at a scale of one.
-const CURSOR_OUTLINE: [(f32, f32); 7] = [(0.0, 0.0), (0.0, 20.4), (5.7, 15.6), (9.6, 23.4), (12.6, 22.2), (8.7, 14.4), (15.3, 14.4)];
+const CURSOR_OUTLINE: [(f32, f32); 7] = [
+    (0.0, 0.0),
+    (0.0, 20.4),
+    (5.7, 15.6),
+    (9.6, 23.4),
+    (12.6, 22.2),
+    (8.7, 14.4),
+    (15.3, 14.4),
+];
 
 /// `FakeCursorImageEffect`: arrow pointers at random places, of random sizes and angles when asked.
 fn fake_cursor(source: &RgbaImage, v: &Values) -> RgbaImage {
@@ -605,11 +744,17 @@ fn fake_cursor(source: &RgbaImage, v: &Values) -> RgbaImage {
         pb.line_to(x, y);
     }
     pb.close();
-    let Some(path) = pb.finish() else { return source.clone() };
+    let Some(path) = pb.finish() else {
+        return source.clone();
+    };
     let border_stroke = stroke(1.5, LineCap::Butt, LineJoin::Round);
     let mut random = DotNetRandom::shared();
     for _ in 0..count {
-        let scale = if random_size { size_min + random.next_single() * (size_min.max(size_max) - size_min) } else { scale_setting };
+        let scale = if random_size {
+            size_min + random.next_single() * (size_min.max(size_max) - size_min)
+        } else {
+            scale_setting
+        };
         let scale = scale.clamp(0.5, 5.0);
         let (cursor_width, cursor_height) = (15.3 * scale, 23.4 * scale);
         let x = random.next_range(0, 1.max(sw - cursor_width as i32)) as f32;
@@ -617,8 +762,16 @@ fn fake_cursor(source: &RgbaImage, v: &Values) -> RgbaImage {
         let mut ts = Transform::from_translate(x, y);
         if random_angle {
             let (min_a, max_a) = (angle_min.min(angle_max), angle_min.max(angle_max));
-            let angle = if min_a == max_a { min_a } else { random.next_range(min_a, max_a) };
-            ts = ts.pre_concat(Transform::from_rotate_at(angle as f32, cursor_width / 2.0, cursor_height / 2.0));
+            let angle = if min_a == max_a {
+                min_a
+            } else {
+                random.next_range(min_a, max_a)
+            };
+            ts = ts.pre_concat(Transform::from_rotate_at(
+                angle as f32,
+                cursor_width / 2.0,
+                cursor_height / 2.0,
+            ));
         }
         ts = ts.pre_scale(scale, scale);
         canvas.stroke_path(&path, &solid(border, true), &border_stroke, ts, None);
@@ -640,7 +793,9 @@ fn next_float(state: &mut i32) -> f32 {
 
 fn fake_hair(s: &RgbaImage, v: &Values) -> RgbaImage {
     // Seeded from `Environment.TickCount` in C#: a new pattern every time.
-    let ticks = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_millis() as i32);
+    let ticks = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(1, |d| d.as_millis() as i32);
     fake_hair_seeded(s, v, if ticks == 0 { 1 } else { ticks })
 }
 
@@ -679,12 +834,37 @@ fn fake_hair_seeded(s: &RgbaImage, v: &Values, mut rng: i32) -> RgbaImage {
             pb.line_to(px, py);
         }
         let Some(path) = pb.finish() else { continue };
-        let stroke = Stroke { width: hair_thickness, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Default::default() };
-        pm.stroke_path(&path, &paint([hr, hg, hb, ha]), &stroke, Transform::identity(), None);
+        let stroke = Stroke {
+            width: hair_thickness,
+            line_cap: LineCap::Round,
+            line_join: LineJoin::Round,
+            ..Default::default()
+        };
+        pm.stroke_path(
+            &path,
+            &paint([hr, hg, hb, ha]),
+            &stroke,
+            Transform::identity(),
+            None,
+        );
         if hair_thickness > 0.8 {
-            let sheen = [to_byte(hr as f32 + 60.0), to_byte(hg as f32 + 50.0), to_byte(hb as f32 + 40.0), ha / 4];
-            let stroke = Stroke { width: hair_thickness * 0.3, ..stroke };
-            pm.stroke_path(&path, &paint(sheen), &stroke, Transform::from_translate(0.3, -0.3), None);
+            let sheen = [
+                to_byte(hr as f32 + 60.0),
+                to_byte(hg as f32 + 50.0),
+                to_byte(hb as f32 + 40.0),
+                ha / 4,
+            ];
+            let stroke = Stroke {
+                width: hair_thickness * 0.3,
+                ..stroke
+            };
+            pm.stroke_path(
+                &path,
+                &paint(sheen),
+                &stroke,
+                Transform::from_translate(0.3, -0.3),
+                None,
+            );
         }
     }
     from_pixmap(&pm)
@@ -708,8 +888,22 @@ fn gradient_overlay(source: &RgbaImage, v: &Values) -> RgbaImage {
     let fade = |c: Px| with_alpha(c, (c[3] as f32 * alpha) as u8);
     let colors = [fade(v.color("color1")), fade(v.color("color2"))];
     let mut canvas = canvas_from_image(source);
-    if let Some(shader) = sharex_render::sk_shader::Shader::linear(start, end, &colors, Some(&[0.0, 1.0]), sharex_render::sk_shader::TileMode::Clamp) {
-        canvas.fill_rect_shader(0.0, 0.0, w, h, &shader, sharex_render::sk_canvas::BlendMode::Overlay, false);
+    if let Some(shader) = sharex_render::sk_shader::Shader::linear(
+        start,
+        end,
+        &colors,
+        Some(&[0.0, 1.0]),
+        sharex_render::sk_shader::TileMode::Clamp,
+    ) {
+        canvas.fill_rect_shader(
+            0.0,
+            0.0,
+            w,
+            h,
+            &shader,
+            sharex_render::sk_canvas::BlendMode::Overlay,
+            false,
+        );
     }
     from_canvas(&canvas)
 }
@@ -745,9 +939,15 @@ fn rotate_flip(image: &RgbaImage, kind: usize) -> RgbaImage {
 /// `DrawingEffectHelpers.ApplyAspectRatio`: a zero width or height follows the image's aspect ratio.
 fn apply_aspect_ratio(width: i32, height: i32, image: (i32, i32)) -> (i32, i32) {
     if width == 0 {
-        (round_half_even(height as f32 / image.1 as f32 * image.0 as f32) as i32, height)
+        (
+            round_half_even(height as f32 / image.1 as f32 * image.0 as f32) as i32,
+            height,
+        )
     } else if height == 0 {
-        (width, round_half_even(width as f32 / image.0 as f32 * image.1 as f32) as i32)
+        (
+            width,
+            round_half_even(width as f32 / image.0 as f32 * image.1 as f32) as i32,
+        )
     } else {
         (width, height)
     }
@@ -765,14 +965,22 @@ fn draw_image(source: &RgbaImage, v: &Values) -> RgbaImage {
     if path.trim().is_empty() || !std::path::Path::new(&path).is_file() {
         return source.clone();
     }
-    let Some(decoded) = image::open(&path).ok().map(|i| i.to_rgba8()).filter(|i| i.width() > 0 && i.height() > 0) else {
+    let Some(decoded) = image::open(&path)
+        .ok()
+        .map(|i| i.to_rgba8())
+        .filter(|i| i.width() > 0 && i.height() > 0)
+    else {
         return source.clone();
     };
     let watermark = rotate_flip(&decoded, v.choice("rotate_flip"));
     let (ww, wh) = (watermark.width() as i32, watermark.height() as i32);
     let (sw, sh) = (source.width() as i32, source.height() as i32);
     let image_size = match size_mode {
-        1 => apply_aspect_ratio(if size_w == -1 { sw } else { size_w }, if size_h == -1 { sh } else { size_h }, (ww, wh)),
+        1 => apply_aspect_ratio(
+            if size_w == -1 { sw } else { size_w },
+            if size_h == -1 { sh } else { size_h },
+            (ww, wh),
+        ),
         2 => apply_aspect_ratio(
             round_half_even(size_w as f32 / 100.0 * ww as f32) as i32,
             round_half_even(size_h as f32 / 100.0 * wh as f32) as i32,
@@ -788,21 +996,41 @@ fn draw_image(source: &RgbaImage, v: &Values) -> RgbaImage {
     if image_size.0 <= 0 || image_size.1 <= 0 {
         return source.clone();
     }
-    let (x, y) = get_position(v.choice("placement"), (v.int("offset_x"), v.int("offset_y")), (sw, sh), image_size);
+    let (x, y) = get_position(
+        v.choice("placement"),
+        (v.int("offset_x"), v.int("offset_y")),
+        (sw, sh),
+        image_size,
+    );
     let rect = RectI::new(x, y, x + image_size.0, y + image_size.1);
     if v.bool("auto_hide") && !RectI::new(0, 0, sw, sh).contains(&rect) {
         return source.clone();
     }
     let sampling = sampling_of(v.choice("interpolation_mode"));
-    let mode = if v.choice("compositing_mode") == 1 { Blend::Src } else { Blend::SrcOver };
-    let alpha = if opacity < 100 { round_half_even(255.0 * (opacity as f32 / 100.0)) as u8 } else { 255 };
+    let mode = if v.choice("compositing_mode") == 1 {
+        Blend::Src
+    } else {
+        Blend::SrcOver
+    };
+    let alpha = if opacity < 100 {
+        round_half_even(255.0 * (opacity as f32 / 100.0)) as u8
+    } else {
+        255
+    };
     let watermark = to_pixmap(&watermark);
     let mut canvas = to_pixmap(source);
     if v.bool("tile") {
         // An image shader repeating the watermark at its own size from the rectangle's corner, filling the rectangle.
         let sampler = Sampler::new(&watermark, sampling, true);
         let (left, top) = (rect.left as f32, rect.top as f32);
-        draw_sampled(&mut canvas, &sampler, rect, |px, py| (px - left, py - top), alpha, mode);
+        draw_sampled(
+            &mut canvas,
+            &sampler,
+            rect,
+            |px, py| (px - left, py - top),
+            alpha,
+            mode,
+        );
     } else {
         draw_image_rect(&mut canvas, &watermark, rect, sampling, alpha, mode);
     }
@@ -822,7 +1050,14 @@ fn draw_line(source: &RgbaImage, v: &Values) -> RgbaImage {
     let mut out = canvas(source);
     let from = (v.int("start_x") as f32, v.int("start_y") as f32);
     let to = (v.int("end_x") as f32, v.int("end_y") as f32);
-    draw_line_px(&mut out, from, to, color, &stroke(thickness, LineCap::Round, LineJoin::Round), Transform::identity());
+    draw_line_px(
+        &mut out,
+        from,
+        to,
+        color,
+        &stroke(thickness, LineCap::Round, LineJoin::Round),
+        Transform::identity(),
+    );
     from_pixmap(&out)
 }
 
@@ -844,22 +1079,40 @@ fn draw_particles(source: &RgbaImage, v: &Values) -> RgbaImage {
     if folder.trim().is_empty() || !std::path::Path::new(&folder).is_dir() {
         return source.clone();
     }
-    let Ok(entries) = std::fs::read_dir(&folder) else { return source.clone() };
+    let Ok(entries) = std::fs::read_dir(&folder) else {
+        return source.clone();
+    };
     let files: Vec<std::path::PathBuf> = entries
         .filter_map(|e| e.ok())
         .map(|e| e.path())
         .filter(|p| p.is_file())
-        .filter(|p| p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["png", "jpg", "jpeg"].iter().any(|x| x.eq_ignore_ascii_case(e))))
+        .filter(|p| {
+            p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                ["png", "jpg", "jpeg"]
+                    .iter()
+                    .any(|x| x.eq_ignore_ascii_case(e))
+            })
+        })
         .collect();
     if files.is_empty() {
         return source.clone();
     }
     let background = v.bool("background");
-    let mut canvas = if background { Pixmap::new(source.width(), source.height()).expect("non-empty size") } else { to_pixmap(source) };
+    let mut canvas = if background {
+        Pixmap::new(source.width(), source.height()).expect("non-empty size")
+    } else {
+        to_pixmap(source)
+    };
     let options = ParticleOptions {
-        random_size: v.bool("random_size").then(|| (v.int("random_size_min"), v.int("random_size_max"))),
-        random_angle: v.bool("random_angle").then(|| (v.int("random_angle_min"), v.int("random_angle_max"))),
-        random_opacity: v.bool("random_opacity").then(|| (v.int("random_opacity_min"), v.int("random_opacity_max"))),
+        random_size: v
+            .bool("random_size")
+            .then(|| (v.int("random_size_min"), v.int("random_size_max"))),
+        random_angle: v
+            .bool("random_angle")
+            .then(|| (v.int("random_angle_min"), v.int("random_angle_max"))),
+        random_opacity: v
+            .bool("random_opacity")
+            .then(|| (v.int("random_opacity_min"), v.int("random_opacity_max"))),
         no_overlap: v.bool("no_overlap").then(|| v.int("no_overlap_offset")),
         edge_overlap: v.bool("edge_overlap"),
     };
@@ -888,15 +1141,27 @@ struct ParticleOptions {
 }
 
 /// `DrawParticlesEffect.DrawParticle`.
-fn draw_particle(canvas: &mut Pixmap, particle: &Pixmap, o: &ParticleOptions, rects: &mut Vec<RectI>, random: &mut DotNetRandom) {
+fn draw_particle(
+    canvas: &mut Pixmap,
+    particle: &Pixmap,
+    o: &ParticleOptions,
+    rects: &mut Vec<RectI>,
+    random: &mut DotNetRandom,
+) {
     let (pw, ph) = (particle.width() as i32, particle.height() as i32);
     let (width, height) = match o.random_size {
         Some((min, max)) => {
             let size = next_int(random, min.min(max), min.max(max));
             if pw > ph {
-                (size, round_half_even_f64(size as f64 * (ph as f64 / pw as f64)) as i32)
+                (
+                    size,
+                    round_half_even_f64(size as f64 * (ph as f64 / pw as f64)) as i32,
+                )
             } else if pw < ph {
-                (round_half_even_f64(size as f64 * (pw as f64 / ph as f64)) as i32, size)
+                (
+                    round_half_even_f64(size as f64 * (pw as f64 / ph as f64)) as i32,
+                    size,
+                )
             } else {
                 (size, size)
             }
@@ -934,16 +1199,34 @@ fn draw_particle(canvas: &mut Pixmap, particle: &Pixmap, o: &ParticleOptions, re
         None => 255,
     };
     let alpha = alpha.clamp(0, 255) as u8;
-    let angle = o.random_angle.map(|(min, max)| next_int(random, min.min(max), min.max(max)));
+    let angle = o
+        .random_angle
+        .map(|(min, max)| next_int(random, min.min(max), min.max(max)));
     match angle {
         Some(angle) if angle % 360 != 0 => {
             // Rotated: the particle is resampled to its size, then drawn rotated about its center with bilinear
             // filtering (Skia samples the source once through the rotation; the result differs only in softness).
-            let Some(mut sized) = Pixmap::new(width as u32, height as u32) else { return };
-            draw_image_rect(&mut sized, particle, RectI::new(0, 0, width, height), CATMULL_ROM, alpha, Blend::Src);
-            let (mx, my) = (rect.left as f32 + rect.width() as f32 / 2.0, rect.top as f32 + rect.height() as f32 / 2.0);
-            let ts = Transform::from_rotate_at(angle as f32, mx, my).pre_translate(rect.left as f32, rect.top as f32);
-            let paint = tiny_skia::PixmapPaint { quality: tiny_skia::FilterQuality::Bilinear, ..Default::default() };
+            let Some(mut sized) = Pixmap::new(width as u32, height as u32) else {
+                return;
+            };
+            draw_image_rect(
+                &mut sized,
+                particle,
+                RectI::new(0, 0, width, height),
+                CATMULL_ROM,
+                alpha,
+                Blend::Src,
+            );
+            let (mx, my) = (
+                rect.left as f32 + rect.width() as f32 / 2.0,
+                rect.top as f32 + rect.height() as f32 / 2.0,
+            );
+            let ts = Transform::from_rotate_at(angle as f32, mx, my)
+                .pre_translate(rect.left as f32, rect.top as f32);
+            let paint = tiny_skia::PixmapPaint {
+                quality: tiny_skia::FilterQuality::Bilinear,
+                ..Default::default()
+            };
             canvas.draw_pixmap(0, 0, sized.as_ref(), &paint, ts, None);
         }
         _ => draw_image_rect(canvas, particle, rect, CATMULL_ROM, alpha, Blend::SrcOver),
@@ -963,11 +1246,20 @@ fn draw_shape(source: &RgbaImage, v: &Values) -> RgbaImage {
     if width <= 0 || height <= 0 || color[3] == 0 {
         return source.clone();
     }
-    let (x, y) = get_position(v.choice("placement"), (v.int("offset_x"), v.int("offset_y")), (sw, sh), (width, height));
-    let Some(rect) = Rect::from_ltrb(x as f32, y as f32, (x + width) as f32, (y + height) as f32) else {
+    let (x, y) = get_position(
+        v.choice("placement"),
+        (v.int("offset_x"), v.int("offset_y")),
+        (sw, sh),
+        (width, height),
+    );
+    let Some(rect) = Rect::from_ltrb(x as f32, y as f32, (x + width) as f32, (y + height) as f32)
+    else {
         return source.clone();
     };
-    let (mid_x, mid_y) = ((rect.left() + rect.right()) / 2.0, (rect.top() + rect.bottom()) / 2.0);
+    let (mid_x, mid_y) = (
+        (rect.left() + rect.right()) / 2.0,
+        (rect.top() + rect.bottom()) / 2.0,
+    );
     let path = match v.choice("shape") {
         1 => {
             let radius = 1f32.max(rect.width().min(rect.height()) * 0.2);
@@ -995,7 +1287,13 @@ fn draw_shape(source: &RgbaImage, v: &Values) -> RgbaImage {
     };
     let mut out = canvas(source);
     if let Some(path) = path {
-        out.fill_path(&path, &solid(color, true), FillRule::Winding, Transform::identity(), None);
+        out.fill_path(
+            &path,
+            &solid(color, true),
+            FillRule::Winding,
+            Transform::identity(),
+            None,
+        );
     }
     from_pixmap(&out)
 }
@@ -1026,7 +1324,11 @@ fn snowflakes(source: &RgbaImage, v: &Values) -> RgbaImage {
         let y = random.next_range(0, sh) as f32;
         let size = random.next_range(min_size, max_size + 1) as f32;
         let flake_alpha = alpha * (0.5 + random.next_single() * 0.5);
-        let angle = if random_angle { random.next_single() * 360.0 } else { 0.0 };
+        let angle = if random_angle {
+            random.next_single() * 360.0
+        } else {
+            0.0
+        };
         draw_snowflake(&mut canvas, x, y, size, flake_alpha, angle);
     }
     finish(canvas, source, background)
@@ -1039,7 +1341,14 @@ fn draw_snowflake(canvas: &mut Pixmap, cx: f32, cy: f32, size: f32, alpha: f32, 
 
     // The glow: a circle drawn with SKMaskFilter.CreateBlur(Normal, size * 0.4). Rotating a circle about its center
     // changes nothing, so it is drawn without the rotation.
-    draw_blurred_circle(canvas, cx, cy, size * 0.6, size * 0.4, [200, 220, 255, (a as f32 * 0.3) as u8]);
+    draw_blurred_circle(
+        canvas,
+        cx,
+        cy,
+        size * 0.6,
+        size * 0.4,
+        [200, 220, 255, (a as f32 * 0.3) as u8],
+    );
 
     let line = stroke(1f32.max(size * 0.1), LineCap::Round, LineJoin::Miter);
     let line_color = [240, 248, 255, a];
@@ -1054,14 +1363,23 @@ fn draw_snowflake(canvas: &mut Pixmap, cx: f32, cy: f32, size: f32, alpha: f32, 
             let (mid_x, mid_y) = (cx + cos * half_size * 0.55, cy + sin * half_size * 0.55);
             for side in [-1.0f32, 1.0] {
                 let side_angle = angle + side * std::f32::consts::PI / 3.0;
-                let (bex, bey) = (mid_x + side_angle.cos() * branch_len, mid_y + side_angle.sin() * branch_len);
+                let (bex, bey) = (
+                    mid_x + side_angle.cos() * branch_len,
+                    mid_y + side_angle.sin() * branch_len,
+                );
                 draw_line_px(canvas, (mid_x, mid_y), (bex, bey), line_color, &line, ts);
             }
         }
     }
 
     if let Some(dot) = circle_path(cx, cy, 1f32.max(size * 0.08)) {
-        canvas.fill_path(&dot, &solid([255, 255, 255, a], true), FillRule::Winding, ts, None);
+        canvas.fill_path(
+            &dot,
+            &solid([255, 255, 255, a], true),
+            FillRule::Winding,
+            ts,
+            None,
+        );
     }
 }
 
@@ -1074,9 +1392,19 @@ fn draw_blurred_circle(canvas: &mut Pixmap, cx: f32, cy: f32, radius: f32, sigma
     let half = radius.ceil() as i32 + blur_reach(sigma) as i32 + 2;
     let (ox, oy) = (cx.floor() as i32 - half, cy.floor() as i32 - half);
     let side = (half * 2 + 1) as u32;
-    let Some(mut mask_pixmap) = Pixmap::new(side, side) else { return };
-    let Some(circle) = circle_path(cx - ox as f32, cy - oy as f32, radius) else { return };
-    mask_pixmap.fill_path(&circle, &solid([255, 255, 255, 255], true), FillRule::Winding, Transform::identity(), None);
+    let Some(mut mask_pixmap) = Pixmap::new(side, side) else {
+        return;
+    };
+    let Some(circle) = circle_path(cx - ox as f32, cy - oy as f32, radius) else {
+        return;
+    };
+    mask_pixmap.fill_path(
+        &circle,
+        &solid([255, 255, 255, 255], true),
+        FillRule::Winding,
+        Transform::identity(),
+        None,
+    );
     let mut mask: Vec<u8> = mask_pixmap.pixels().iter().map(|p| p.alpha()).collect();
     blur_alpha(&mut mask, side as usize, side as usize, sigma, sigma);
     let mut layer = mask_pixmap;
@@ -1093,7 +1421,12 @@ fn draw_blurred_circle(canvas: &mut Pixmap, cx: f32, cy: f32, radius: f32, sigma
 /// `DrawTextEffect`: text as outlines, rotated, placed, with an optional outline and shadow.
 fn draw_text_effect(source: &RgbaImage, v: &Values) -> RgbaImage {
     let text = v.text("text");
-    let font = Font { family: v.text("font_family"), size: v.f32("font_size"), bold: v.bool("bold"), italic: v.bool("italic") };
+    let font = Font {
+        family: v.text("font_family"),
+        size: v.f32("font_size"),
+        bold: v.bool("bold"),
+        italic: v.bool("italic"),
+    };
     if text.trim().is_empty() || font.size < 1.0 {
         return source.clone();
     }
@@ -1107,28 +1440,47 @@ fn draw_text_effect(source: &RgbaImage, v: &Values) -> RgbaImage {
             continue;
         }
         let y = baseline_offset + i as f32 * line_height;
-        if let Some(path) = font.line(line).0.and_then(|p| p.transform(Transform::from_translate(0.0, y))) {
+        if let Some(path) = font
+            .line(line)
+            .0
+            .and_then(|p| p.transform(Transform::from_translate(0.0, y)))
+        {
             pb.push_path(&path);
         }
     }
-    let Some(mut path) = pb.finish() else { return source.clone() };
+    let Some(mut path) = pb.finish() else {
+        return source.clone();
+    };
     let angle = v.int("angle");
     if angle != 0 {
-        let Some(rotated) = path.transform(Transform::from_rotate(angle as f32)) else { return source.clone() };
+        let Some(rotated) = path.transform(Transform::from_rotate(angle as f32)) else {
+            return source.clone();
+        };
         path = rotated;
     }
     let bounds = path.bounds();
     if bounds.width() <= 0.0 || bounds.height() <= 0.0 {
         return source.clone();
     }
-    let text_size = (bounds.width().ceil() as i32 + 1, bounds.height().ceil() as i32 + 1);
+    let text_size = (
+        bounds.width().ceil() as i32 + 1,
+        bounds.height().ceil() as i32 + 1,
+    );
     let (sw, sh) = (source.width() as i32, source.height() as i32);
-    let (x, y) = get_position(v.choice("placement"), (v.int("offset_x"), v.int("offset_y")), (sw, sh), text_size);
+    let (x, y) = get_position(
+        v.choice("placement"),
+        (v.int("offset_x"), v.int("offset_y")),
+        (sw, sh),
+        text_size,
+    );
     let rect = RectI::new(x, y, x + text_size.0, y + text_size.1);
     if v.bool("auto_hide") && !RectI::new(0, 0, sw, sh).contains(&rect) {
         return source.clone();
     }
-    let Some(path) = path.transform(Transform::from_translate(rect.left as f32 - bounds.left(), rect.top as f32 - bounds.top())) else {
+    let Some(path) = path.transform(Transform::from_translate(
+        rect.left as f32 - bounds.left(),
+        rect.top as f32 - bounds.top(),
+    )) else {
         return source.clone();
     };
     let mut canvas = to_pixmap(source);
@@ -1136,7 +1488,10 @@ fn draw_text_effect(source: &RgbaImage, v: &Values) -> RgbaImage {
     let outline = v.bool("outline") && outline_size > 0;
     let shadow_color = v.color("shadow_color");
     if v.bool("shadow") && shadow_color[3] > 0 {
-        let offset = Transform::from_translate(v.int("shadow_offset_x") as f32, v.int("shadow_offset_y") as f32);
+        let offset = Transform::from_translate(
+            v.int("shadow_offset_x") as f32,
+            v.int("shadow_offset_y") as f32,
+        );
         if outline {
             stroke_text(&mut canvas, &path, outline_size, shadow_color, offset);
         } else {
@@ -1144,7 +1499,13 @@ fn draw_text_effect(source: &RgbaImage, v: &Values) -> RgbaImage {
         }
     }
     if outline {
-        stroke_text(&mut canvas, &path, outline_size, v.color("outline_color"), Transform::identity());
+        stroke_text(
+            &mut canvas,
+            &path,
+            outline_size,
+            v.color("outline_color"),
+            Transform::identity(),
+        );
     }
     fill_text(&mut canvas, &path, v.color("color"), Transform::identity());
     from_pixmap(&canvas)
@@ -1155,7 +1516,13 @@ fn stroke_text(canvas: &mut Pixmap, path: &Path, size: i32, color: Px, ts: Trans
     if color[3] == 0 {
         return;
     }
-    canvas.stroke_path(path, &solid(color, true), &stroke(size.max(1) as f32, LineCap::Butt, LineJoin::Round), ts, None);
+    canvas.stroke_path(
+        path,
+        &solid(color, true),
+        &stroke(size.max(1) as f32, LineCap::Butt, LineJoin::Round),
+        ts,
+        None,
+    );
 }
 
 /// `DrawTextEffect.DrawFill`.
@@ -1172,7 +1539,12 @@ fn fill_text(canvas: &mut Pixmap, path: &Path, color: Px, ts: Transform) {
 /// `TextWatermarkEffect`: text on a rounded, bordered box at a placement; `%width`, `%y`, ... and environment
 /// variables in the text are expanded.
 fn text_watermark(source: &RgbaImage, v: &Values) -> RgbaImage {
-    let font = Font { family: v.text("font_family"), size: v.f32("font_size"), bold: v.bool("bold"), italic: v.bool("italic") };
+    let font = Font {
+        family: v.text("font_family"),
+        size: v.f32("font_size"),
+        bold: v.bool("bold"),
+        italic: v.bool("italic"),
+    };
     if font.size < 1.0 {
         return source.clone();
     }
@@ -1203,16 +1575,31 @@ fn text_watermark(source: &RgbaImage, v: &Values) -> RgbaImage {
     if size.0 <= 0 || size.1 <= 0 {
         return source.clone();
     }
-    let (x, y) = get_position(v.choice("placement"), (v.int("offset_x"), v.int("offset_y")), (sw, sh), size);
+    let (x, y) = get_position(
+        v.choice("placement"),
+        (v.int("offset_x"), v.int("offset_y")),
+        (sw, sh),
+        size,
+    );
     let rect = RectI::new(x, y, x + size.0, y + size.1);
     if v.bool("auto_hide") && !RectI::new(0, 0, sw, sh).contains(&rect) {
         return source.clone();
     }
     // Premultiplied, as before, so the text can be blitted onto it (`canvas_pixmap`).
     let pixmap = to_pixmap(source);
-    let mut canvas = sharex_render::sk_canvas::Canvas::from_pixels(pixmap.width(), pixmap.height(), pixmap.data().as_chunks::<4>().0.to_vec());
-    let radius = (v.int("corner_radius").max(0) as f32).min(rect.width().min(rect.height()) as f32 / 2.0);
-    let (l, t, r, b) = (rect.left as f32, rect.top as f32, rect.right as f32, rect.bottom as f32);
+    let mut canvas = sharex_render::sk_canvas::Canvas::from_pixels(
+        pixmap.width(),
+        pixmap.height(),
+        pixmap.data().as_chunks::<4>().0.to_vec(),
+    );
+    let radius =
+        (v.int("corner_radius").max(0) as f32).min(rect.width().min(rect.height()) as f32 / 2.0);
+    let (l, t, r, b) = (
+        rect.left as f32,
+        rect.top as f32,
+        rect.right as f32,
+        rect.bottom as f32,
+    );
     // `canvas.DrawRoundRect(rect, radius, radius, paint)`: a rectangle when there is no radius (`SkCanvas::drawRRect`).
     let mut box_path = sharex_render::sk_path::SkPath::new();
     box_path.add_round_rect(l, t, r, b, radius, radius);
@@ -1228,7 +1615,12 @@ fn text_watermark(source: &RgbaImage, v: &Values) -> RgbaImage {
     if v.bool("draw_border") && border[3] > 0 {
         let width = v.int("border_size").max(1) as f32;
         if radius > 0.0 {
-            canvas.stroke_path(&box_path, &stroke(width, LineCap::Butt, LineJoin::Miter), border, true);
+            canvas.stroke_path(
+                &box_path,
+                &stroke(width, LineCap::Butt, LineJoin::Miter),
+                border,
+                true,
+            );
         } else {
             canvas.frame_rect(l, t, r, b, width, border);
         }
@@ -1241,7 +1633,16 @@ fn text_watermark(source: &RgbaImage, v: &Values) -> RgbaImage {
         if text_backend().is_some() {
             // `canvas.DrawText(line, x, baselineY + i * lineHeight, font, paint)`, empty lines skipped.
             for (i, line) in lines.iter().enumerate().filter(|(_, l)| !l.is_empty()) {
-                draw_text(&mut target, &spec, line, x, y + i as f32 * line_height, color, Transform::identity(), None);
+                draw_text(
+                    &mut target,
+                    &spec,
+                    line,
+                    x,
+                    y + i as f32 * line_height,
+                    color,
+                    Transform::identity(),
+                    None,
+                );
             }
             return;
         }
@@ -1254,7 +1655,12 @@ fn text_watermark(source: &RgbaImage, v: &Values) -> RgbaImage {
     };
     let shadow = v.color("text_shadow_color");
     if v.bool("draw_text_shadow") && shadow[3] > 0 {
-        draw_lines(&mut canvas, text_x + v.int("text_shadow_offset_x") as f32, text_y + v.int("text_shadow_offset_y") as f32, shadow);
+        draw_lines(
+            &mut canvas,
+            text_x + v.int("text_shadow_offset_x") as f32,
+            text_y + v.int("text_shadow_offset_y") as f32,
+            shadow,
+        );
     }
     draw_lines(&mut canvas, text_x, text_y, v.color("text_color"));
     from_canvas(&canvas)
@@ -1301,9 +1707,30 @@ impl DateTime {
     }
 }
 
-const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
 
-const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const DAYS: [&str; 7] = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+];
 
 /// `DrawingEffectHelpers.ExpandTextVariables`: environment variables, then the `%width`, `%height`, date and time,
 /// user and computer name tokens, matched ignoring case. The time is UTC (`DateTime.Now` is local in C#), and month
@@ -1312,16 +1739,38 @@ fn expand_text_variables(text: &str, image_size: (i32, i32)) -> String {
     if text.is_empty() {
         return String::new();
     }
-    let now_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
-    let env = |names: &[&str]| names.iter().find_map(|n| std::env::var(n).ok().filter(|v| !v.is_empty()));
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64);
+    let env = |names: &[&str]| {
+        names
+            .iter()
+            .find_map(|n| std::env::var(n).ok().filter(|v| !v.is_empty()))
+    };
     let user = env(&["USERNAME", "USER", "LOGNAME"]).unwrap_or_default();
     let machine = env(&["COMPUTERNAME", "HOSTNAME"]).unwrap_or_default();
     let domain = env(&["USERDOMAIN"]).unwrap_or_else(|| machine.clone());
-    expand_tokens(&expand_environment(text), image_size, DateTime::from_unix_ms(now_ms), now_ms.div_euclid(1000), &user, &domain, &machine)
+    expand_tokens(
+        &expand_environment(text),
+        image_size,
+        DateTime::from_unix_ms(now_ms),
+        now_ms.div_euclid(1000),
+        &user,
+        &domain,
+        &machine,
+    )
 }
 
 /// The token replacements of [`expand_text_variables`], in their order.
-fn expand_tokens(text: &str, image_size: (i32, i32), now: DateTime, unix_seconds: i64, user: &str, domain: &str, machine: &str) -> String {
+fn expand_tokens(
+    text: &str,
+    image_size: (i32, i32),
+    now: DateTime,
+    unix_seconds: i64,
+    user: &str,
+    domain: &str,
+    machine: &str,
+) -> String {
     let twelve_hour = find_ignore_case(text, "%pm", 0).is_some();
     let hour12 = match now.hour % 12 {
         0 => 12,
@@ -1344,7 +1793,10 @@ fn expand_tokens(text: &str, image_size: (i32, i32), now: DateTime, unix_seconds
         ("%w2", day.to_string()),
         ("%w", day.to_string()),
         ("%d", format!("{:02}", now.day)),
-        ("%h", format!("{:02}", if twelve_hour { hour12 } else { now.hour })),
+        (
+            "%h",
+            format!("{:02}", if twelve_hour { hour12 } else { now.hour }),
+        ),
         ("%s", format!("{:02}", now.second)),
         ("%un", user.to_string()),
         ("%uln", domain.to_string()),
@@ -1399,7 +1851,12 @@ const PLACEMENTS: &[&str] = &[
 
 /// `DrawingEffectHelpers.GetPosition`: where an object of `object` size goes on a `background` with `placement`
 /// (a `DrawingPlacement` index) and `offset`, which pushes it in from the edge it is placed against.
-fn get_position(placement: usize, offset: (i32, i32), background: (i32, i32), object: (i32, i32)) -> (i32, i32) {
+fn get_position(
+    placement: usize,
+    offset: (i32, i32),
+    background: (i32, i32),
+    object: (i32, i32),
+) -> (i32, i32) {
     let mid_x = round_half_even(background.0 as f32 / 2.0 - object.0 as f32 / 2.0) as i32;
     let mid_y = round_half_even(background.1 as f32 / 2.0 - object.1 as f32 / 2.0) as i32;
     let right = background.0 - object.0;
@@ -1436,7 +1893,12 @@ struct RectI {
 
 impl RectI {
     fn new(left: i32, top: i32, right: i32, bottom: i32) -> Self {
-        Self { left, top, right, bottom }
+        Self {
+            left,
+            top,
+            right,
+            bottom,
+        }
     }
 
     pub fn width(&self) -> i32 {
@@ -1449,17 +1911,28 @@ impl RectI {
 
     /// `DrawingEffectHelpers.Contains(this, inner)`.
     pub fn contains(&self, inner: &RectI) -> bool {
-        inner.left >= self.left && inner.top >= self.top && inner.right <= self.right && inner.bottom <= self.bottom
+        inner.left >= self.left
+            && inner.top >= self.top
+            && inner.right <= self.right
+            && inner.bottom <= self.bottom
     }
 
     /// `DrawingEffectHelpers.Intersects`.
     pub fn intersects(&self, other: &RectI) -> bool {
-        self.left < other.right && self.right > other.left && self.top < other.bottom && self.bottom > other.top
+        self.left < other.right
+            && self.right > other.left
+            && self.top < other.bottom
+            && self.bottom > other.top
     }
 
     /// `DrawingEffectHelpers.Inflate`.
     pub fn inflate(&self, amount: i32) -> RectI {
-        RectI::new(self.left - amount, self.top - amount, self.right + amount, self.bottom + amount)
+        RectI::new(
+            self.left - amount,
+            self.top - amount,
+            self.right + amount,
+            self.bottom + amount,
+        )
     }
 }
 
@@ -1470,11 +1943,23 @@ fn canvas(source: &RgbaImage) -> Pixmap {
 
 /// A stroke of `width` with `cap` and `join` (Skia's defaults: butt caps, miter joins with a limit of 4).
 fn stroke(width: f32, cap: LineCap, join: LineJoin) -> Stroke {
-    Stroke { width, line_cap: cap, line_join: join, ..Stroke::default() }
+    Stroke {
+        width,
+        line_cap: cap,
+        line_join: join,
+        ..Stroke::default()
+    }
 }
 
 /// `SKCanvas.DrawLine` with a stroking paint. A zero-length line with round caps is a dot, as in Skia.
-fn draw_line_px(canvas: &mut Pixmap, from: (f32, f32), to: (f32, f32), color: Px, s: &Stroke, ts: Transform) {
+fn draw_line_px(
+    canvas: &mut Pixmap,
+    from: (f32, f32),
+    to: (f32, f32),
+    color: Px,
+    s: &Stroke,
+    ts: Transform,
+) {
     let p = solid(color, true);
     if from == to {
         if s.line_cap == LineCap::Round {
@@ -1534,8 +2019,20 @@ const CATMULL_ROM: Sampling = Sampling::Cubic { b: 0.0, c: 0.5 };
 /// Draws an image over `region` of `canvas` (clipped to it): each pixel samples the image at `to_image` of its center,
 /// is scaled by `alpha` / 255 (`SKColorFilter.CreateBlendMode(white with alpha, Modulate)`) and blended with `mode`
 /// (`Src` or `SrcOver`). Rows are sampled in parallel.
-fn draw_sampled(canvas: &mut Pixmap, sampler: &Sampler, region: RectI, to_image: impl Fn(f32, f32) -> (f32, f32) + Sync, alpha: u8, mode: Blend) {
-    let clip = RectI::new(region.left.max(0), region.top.max(0), region.right.min(canvas.width() as i32), region.bottom.min(canvas.height() as i32));
+fn draw_sampled(
+    canvas: &mut Pixmap,
+    sampler: &Sampler,
+    region: RectI,
+    to_image: impl Fn(f32, f32) -> (f32, f32) + Sync,
+    alpha: u8,
+    mode: Blend,
+) {
+    let clip = RectI::new(
+        region.left.max(0),
+        region.top.max(0),
+        region.right.min(canvas.width() as i32),
+        region.bottom.min(canvas.height() as i32),
+    );
     if clip.width() <= 0 || clip.height() <= 0 {
         return;
     }
@@ -1548,17 +2045,34 @@ fn draw_sampled(canvas: &mut Pixmap, sampler: &Sampler, region: RectI, to_image:
             let (u, v) = to_image(px, py);
             let s = sampler.sample(u, v);
             let a = (s[3] * scale).round().clamp(0.0, 255.0);
-            *out = std::array::from_fn(|i| if i == 3 { a as u8 } else { (s[i] * scale).round().clamp(0.0, a) as u8 });
+            *out = std::array::from_fn(|i| {
+                if i == 3 {
+                    a as u8
+                } else {
+                    (s[i] * scale).round().clamp(0.0, a) as u8
+                }
+            });
         }
     });
     // The layer holds premultiplied values already.
-    let Some(size) = IntSize::from_wh(w as u32, h as u32) else { return };
-    let Some(layer) = Pixmap::from_vec(layer.into_raw(), size) else { return };
+    let Some(size) = IntSize::from_wh(w as u32, h as u32) else {
+        return;
+    };
+    let Some(layer) = Pixmap::from_vec(layer.into_raw(), size) else {
+        return;
+    };
     draw_layer(canvas, &layer, clip.left, clip.top, mode, 1.0);
 }
 
 /// `SKCanvas.DrawImage(image, dst, sampling, paint)`: the whole image stretched over the integer rectangle `dst`.
-fn draw_image_rect(canvas: &mut Pixmap, image: &Pixmap, dst: RectI, sampling: Sampling, alpha: u8, mode: Blend) {
+fn draw_image_rect(
+    canvas: &mut Pixmap,
+    image: &Pixmap,
+    dst: RectI,
+    sampling: Sampling,
+    alpha: u8,
+    mode: Blend,
+) {
     if dst.width() <= 0 || dst.height() <= 0 {
         return;
     }
@@ -1566,12 +2080,23 @@ fn draw_image_rect(canvas: &mut Pixmap, image: &Pixmap, dst: RectI, sampling: Sa
     let sy = image.height() as f32 / dst.height() as f32;
     let sampler = Sampler::new(image, sampling, false);
     let (left, top) = (dst.left as f32, dst.top as f32);
-    draw_sampled(canvas, &sampler, dst, |x, y| ((x - left) * sx, (y - top) * sy), alpha, mode);
+    draw_sampled(
+        canvas,
+        &sampler,
+        dst,
+        |x, y| ((x - left) * sx, (y - top) * sy),
+        alpha,
+        mode,
+    );
 }
 
 /// The result canvas: the source, or a cleared one when the effect draws behind the image (`Background`).
 fn start(source: &RgbaImage, background: bool) -> Pixmap {
-    if background { Pixmap::new(source.width(), source.height()).expect("non-empty size") } else { to_pixmap(source) }
+    if background {
+        Pixmap::new(source.width(), source.height()).expect("non-empty size")
+    } else {
+        to_pixmap(source)
+    }
 }
 
 /// Draws the source over the drawings when they go behind it, and returns the image.
@@ -1609,14 +2134,20 @@ impl Font<'_> {
     fn line(&self, line: &str) -> (Option<Path>, f32) {
         if let Some(backend) = text_backend() {
             let spec = self.spec();
-            return (backend.path(&spec, line, 0.0, 0.0), backend.measure(&spec, line));
+            return (
+                backend.path(&spec, line, 0.0, 0.0),
+                backend.measure(&spec, line),
+            );
         }
         let mut pb = PathBuilder::new();
         let mut x = 0.0;
         for (i, c) in line.char_indices() {
             let glyph = &line[i..i + c.len_utf8()];
             let t = text_path(glyph, self.family, self.size, self.bold, self.italic);
-            if let Some(path) = t.path.and_then(|p| p.transform(Transform::from_translate(x, -t.baseline))) {
+            if let Some(path) = t
+                .path
+                .and_then(|p| p.transform(Transform::from_translate(x, -t.baseline)))
+            {
                 pb.push_path(&path);
             }
             x += measure_text(glyph, self.family, self.size, self.bold, self.italic);
@@ -1627,14 +2158,17 @@ impl Font<'_> {
 
 /// The lines of a text (`text.Replace("\r\n", "\n").Split('\n')`).
 fn split_lines(text: &str) -> Vec<String> {
-    text.replace("\r\n", "\n").split('\n').map(str::to_string).collect()
+    text.replace("\r\n", "\n")
+        .split('\n')
+        .map(str::to_string)
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::effects::test_util::run;
     use crate::effects::Value;
+    use crate::effects::test_util::run;
 
     /// The effects that add a border, a frame, a shadow or a reflection around the image: they make it bigger.
     const GROWS: &[&str] = &["border", "candy_cane_border"];
@@ -1643,7 +2177,14 @@ mod tests {
     fn every_effect_runs_at_its_defaults_and_keeps_the_size_unless_it_adds_around_the_image() {
         for d in definitions() {
             for (w, h) in [(1, 1), (2, 3), (40, 30)] {
-                let src = RgbaImage::from_fn(w, h, |x, y| image::Rgba([(x * 37 % 256) as u8, (y * 53 % 256) as u8, 90, if x + y == 1 { 128 } else { 255 }]));
+                let src = RgbaImage::from_fn(w, h, |x, y| {
+                    image::Rgba([
+                        (x * 37 % 256) as u8,
+                        (y * 53 % 256) as u8,
+                        90,
+                        if x + y == 1 { 128 } else { 255 },
+                    ])
+                });
                 let out = d.apply(&src, &d.defaults());
                 if GROWS.contains(&d.id) {
                     assert!(out.width() >= w && out.height() >= h, "{} on {w}x{h}", d.id);
@@ -1656,17 +2197,41 @@ mod tests {
 
     /// An opaque 16 x 12 gradient.
     pub(super) fn sample() -> RgbaImage {
-        RgbaImage::from_fn(16, 12, |x, y| image::Rgba([(x * 15) as u8, (y * 20) as u8, 90, 255]))
+        RgbaImage::from_fn(16, 12, |x, y| {
+            image::Rgba([(x * 15) as u8, (y * 20) as u8, 90, 255])
+        })
     }
 
     #[test]
     fn drawing_effects_change_the_image_and_file_effects_without_a_file_do_not() {
-        let src = RgbaImage::from_fn(64, 48, |x, y| image::Rgba([(x * 3) as u8, (y * 4) as u8, 60, if x < 8 { 0 } else { 255 }]));
-        for id in ["draw_background", "draw_checkerboard", "draw_line", "draw_shape", "gradient_overlay", "confetti", "snowflakes", "fake_cursor", "draw_text", "text_watermark"] {
+        let src = RgbaImage::from_fn(64, 48, |x, y| {
+            image::Rgba([
+                (x * 3) as u8,
+                (y * 4) as u8,
+                60,
+                if x < 8 { 0 } else { 255 },
+            ])
+        });
+        for id in [
+            "draw_background",
+            "draw_checkerboard",
+            "draw_line",
+            "draw_shape",
+            "gradient_overlay",
+            "confetti",
+            "snowflakes",
+            "fake_cursor",
+            "draw_text",
+            "text_watermark",
+        ] {
             assert_ne!(run(id, &src, &[]), src, "{id} draws something");
         }
         for id in ["draw_image", "draw_background_image", "draw_particles"] {
-            assert_eq!(run(id, &src, &[]), src, "{id} without a file keeps the image");
+            assert_eq!(
+                run(id, &src, &[]),
+                src,
+                "{id} without a file keeps the image"
+            );
         }
     }
 
@@ -1674,14 +2239,27 @@ mod tests {
     fn background_and_checkerboard_go_behind_the_image() {
         let mut src = RgbaImage::from_pixel(4, 4, image::Rgba([200, 100, 50, 255]));
         src.put_pixel(0, 0, image::Rgba([0, 0, 0, 0]));
-        let out = run("draw_background", &src, &[("color", Value::Color([0, 0, 255, 255]))]);
+        let out = run(
+            "draw_background",
+            &src,
+            &[("color", Value::Color([0, 0, 255, 255]))],
+        );
         assert_eq!(out.get_pixel(0, 0).0, [0, 0, 255, 255]);
         assert_eq!(out.get_pixel(1, 0).0, [200, 100, 50, 255]);
 
         let clear = RgbaImage::new(5, 3);
         let out = run("draw_checkerboard", &clear, &[("size", Value::Number(2.0))]);
         let (c1, c2) = ([211, 211, 211, 255], [255, 255, 255, 255]);
-        assert_eq!([out.get_pixel(0, 0).0, out.get_pixel(1, 1).0, out.get_pixel(2, 0).0, out.get_pixel(2, 2).0, out.get_pixel(4, 1).0], [c1, c1, c2, c1, c1]);
+        assert_eq!(
+            [
+                out.get_pixel(0, 0).0,
+                out.get_pixel(1, 1).0,
+                out.get_pixel(2, 0).0,
+                out.get_pixel(2, 2).0,
+                out.get_pixel(4, 1).0
+            ],
+            [c1, c1, c2, c1, c1]
+        );
     }
 
     #[test]
@@ -1692,18 +2270,40 @@ mod tests {
         let out = run(
             "draw_shape",
             &src,
-            &[("placement", Value::Choice(8)), ("offset_x", Value::Number(2.0)), ("offset_y", Value::Number(3.0)), ("size_width", Value::Number(10.0)), ("size_height", Value::Number(6.0))],
+            &[
+                ("placement", Value::Choice(8)),
+                ("offset_x", Value::Number(2.0)),
+                ("offset_y", Value::Number(3.0)),
+                ("size_width", Value::Number(10.0)),
+                ("size_height", Value::Number(6.0)),
+            ],
         );
         assert_eq!(out.get_pixel(28, 21).0, white);
         assert_eq!(out.get_pixel(37, 26).0, white);
         assert_eq!(out.get_pixel(38, 26).0, [0, 0, 0, 255]);
         assert_eq!(out.get_pixel(27, 21).0, [0, 0, 0, 255]);
         // Width -1 is the image width.
-        let out = run("draw_shape", &src, &[("size_width", Value::Number(-1.0)), ("size_height", Value::Number(2.0))]);
+        let out = run(
+            "draw_shape",
+            &src,
+            &[
+                ("size_width", Value::Number(-1.0)),
+                ("size_height", Value::Number(2.0)),
+            ],
+        );
         assert_eq!(out.get_pixel(39, 1).0, white);
         assert_eq!(out.get_pixel(39, 2).0, [0, 0, 0, 255]);
         // A 4 px line along y = 10 covers rows 8 and 11 and not 12.
-        let out = run("draw_line", &src, &[("start_x", Value::Number(5.0)), ("start_y", Value::Number(10.0)), ("end_x", Value::Number(30.0)), ("end_y", Value::Number(10.0))]);
+        let out = run(
+            "draw_line",
+            &src,
+            &[
+                ("start_x", Value::Number(5.0)),
+                ("start_y", Value::Number(10.0)),
+                ("end_x", Value::Number(30.0)),
+                ("end_y", Value::Number(10.0)),
+            ],
+        );
         assert_eq!(out.get_pixel(15, 8).0, white);
         assert_eq!(out.get_pixel(15, 11).0, white);
         assert_eq!(out.get_pixel(15, 12).0, [0, 0, 0, 255]);
@@ -1712,10 +2312,20 @@ mod tests {
     #[test]
     fn gradient_overlay_at_zero_opacity_keeps_the_image() {
         let src = sample();
-        assert_eq!(run("gradient_overlay", &src, &[("opacity", Value::Number(0.0))]), src);
+        assert_eq!(
+            run("gradient_overlay", &src, &[("opacity", Value::Number(0.0))]),
+            src
+        );
         // Overlay of a color onto black keeps black.
         let black = RgbaImage::from_pixel(8, 8, image::Rgba([0, 0, 0, 255]));
-        assert_eq!(run("gradient_overlay", &black, &[("opacity", Value::Number(100.0))]), black);
+        assert_eq!(
+            run(
+                "gradient_overlay",
+                &black,
+                &[("opacity", Value::Number(100.0))]
+            ),
+            black
+        );
     }
 
     #[test]
@@ -1723,9 +2333,23 @@ mod tests {
         let bg = (100, 50);
         let obj = (21, 10);
         let off = (3, 4);
-        let expected = [(3, 4), (40, 4), (76, 4), (3, 20), (40, 20), (76, 20), (3, 36), (40, 36), (76, 36)];
+        let expected = [
+            (3, 4),
+            (40, 4),
+            (76, 4),
+            (3, 20),
+            (40, 20),
+            (76, 20),
+            (3, 36),
+            (40, 36),
+            (76, 36),
+        ];
         for (placement, want) in expected.iter().enumerate() {
-            assert_eq!(get_position(placement, off, bg, obj), *want, "placement {placement}");
+            assert_eq!(
+                get_position(placement, off, bg, obj),
+                *want,
+                "placement {placement}"
+            );
         }
         // Math.Round halves to even: 50 / 2 - 15 / 2 = 17.5 -> 18, 51 / 2 - 16 / 2 = 17.5 -> 18, 3 / 2 - 0 = 1.5 -> 2.
         assert_eq!(get_position(4, (0, 0), (50, 51), (15, 16)), (18, 18));
@@ -1753,8 +2377,14 @@ mod tests {
         let rect = Rect::from_xywh(0.0, 0.0, 10.0, 4.0).unwrap();
         let path = round_rect_path(rect, 5.0, 5.0).unwrap();
         let b = path.bounds();
-        assert_eq!((b.left(), b.top(), b.right(), b.bottom()), (0.0, 0.0, 10.0, 4.0));
-        assert_eq!(round_rect_path(rect, 0.0, 0.0).unwrap().len(), PathBuilder::from_rect(rect).len());
+        assert_eq!(
+            (b.left(), b.top(), b.right(), b.bottom()),
+            (0.0, 0.0, 10.0, 4.0)
+        );
+        assert_eq!(
+            round_rect_path(rect, 0.0, 0.0).unwrap().len(),
+            PathBuilder::from_rect(rect).len()
+        );
     }
 
     #[test]

@@ -23,12 +23,22 @@ pub struct Hsb {
 impl Hsb {
     /// `new HSB(double, double, double, int)`.
     pub fn new(hue: f64, saturation: f64, brightness: f64, alpha: u8) -> Self {
-        Self { hue: hue.clamp(0.0, 1.0), saturation: saturation.clamp(0.0, 1.0), brightness: brightness.clamp(0.0, 1.0), alpha }
+        Self {
+            hue: hue.clamp(0.0, 1.0),
+            saturation: saturation.clamp(0.0, 1.0),
+            brightness: brightness.clamp(0.0, 1.0),
+            alpha,
+        }
     }
 
     /// `new HSB(int hue360, int saturation100, int brightness100, int alpha)`.
     pub fn from_degrees(hue360: i32, saturation100: i32, brightness100: i32, alpha: u8) -> Self {
-        Self::new(f64::from(hue360) / 360.0, f64::from(saturation100) / 100.0, f64::from(brightness100) / 100.0, alpha)
+        Self::new(
+            f64::from(hue360) / 360.0,
+            f64::from(saturation100) / 100.0,
+            f64::from(brightness100) / 100.0,
+            alpha,
+        )
     }
 
     pub fn hue360(&self) -> f64 {
@@ -54,10 +64,22 @@ impl Hsb {
         }
         let diff = max - min;
         let brightness = f64::from(max) / 255.0;
-        let saturation = if max == 0 { 0.0 } else { f64::from(diff) / f64::from(max) };
-        let q = if diff == 0 { 0.0 } else { 60.0 / f64::from(diff) };
+        let saturation = if max == 0 {
+            0.0
+        } else {
+            f64::from(diff) / f64::from(max)
+        };
+        let q = if diff == 0 {
+            0.0
+        } else {
+            60.0 / f64::from(diff)
+        };
         let hue = if max == r {
-            if g < b { (360.0 + q * f64::from(g - b)) / 360.0 } else { q * f64::from(g - b) / 360.0 }
+            if g < b {
+                (360.0 + q * f64::from(g - b)) / 360.0
+            } else {
+                q * f64::from(g - b) / 360.0
+            }
         } else if max == g {
             (120.0 + q * f64::from(b - r)) / 360.0
         } else if max == b {
@@ -108,7 +130,13 @@ pub struct Cmyk {
 impl Cmyk {
     pub fn new(cyan: f64, magenta: f64, yellow: f64, key: f64, alpha: u8) -> Self {
         let v = |x: f64| x.clamp(0.0, 1.0);
-        Self { cyan: v(cyan), magenta: v(magenta), yellow: v(yellow), key: v(key), alpha }
+        Self {
+            cyan: v(cyan),
+            magenta: v(magenta),
+            yellow: v(yellow),
+            key: v(key),
+            alpha,
+        }
     }
 
     /// `new CMYK(int cyan100, int magenta100, int yellow100, int key100, int alpha)`.
@@ -133,7 +161,12 @@ impl Cmyk {
     }
 
     pub fn percent(&self) -> [f64; 4] {
-        [self.cyan * 100.0, self.magenta * 100.0, self.yellow * 100.0, self.key * 100.0]
+        [
+            self.cyan * 100.0,
+            self.magenta * 100.0,
+            self.yellow * 100.0,
+            self.key * 100.0,
+        ]
     }
 }
 
@@ -170,13 +203,25 @@ pub fn to_decimal(c: [u8; 4], format: ColorFormat) -> i32 {
 
 /// `ColorHelpers.DecimalToColor` (RGB): opaque.
 pub fn from_decimal(dec: i32) -> [u8; 4] {
-    [(dec >> 16 & 0xFF) as u8, (dec >> 8 & 0xFF) as u8, (dec & 0xFF) as u8, 255]
+    [
+        (dec >> 16 & 0xFF) as u8,
+        (dec >> 8 & 0xFF) as u8,
+        (dec & 0xFF) as u8,
+        255,
+    ]
 }
 
 /// `ColorHelpers.HexToColor`: an optional `#` or `0x`, then 6 digits for RGB or 8 for RGBA and ARGB. `None` for the
 /// wrong length (`Color.Empty`) or a character that is not hexadecimal (where C# throws).
 pub fn from_hex(text: &str, format: ColorFormat) -> Option<[u8; 4]> {
-    let hex = text.strip_prefix('#').or_else(|| text.get(..2).filter(|p| p.eq_ignore_ascii_case("0x")).map(|_| &text[2..])).unwrap_or(text);
+    let hex = text
+        .strip_prefix('#')
+        .or_else(|| {
+            text.get(..2)
+                .filter(|p| p.eq_ignore_ascii_case("0x"))
+                .map(|_| &text[2..])
+        })
+        .unwrap_or(text);
     let len = if format == ColorFormat::Rgb { 6 } else { 8 };
     if hex.len() != len || !hex.is_ascii() {
         return None;
@@ -196,14 +241,24 @@ pub fn parse_color(text: &str) -> Option<[u8; 4]> {
     if text.is_empty() || text.chars().count() > 20 {
         return None;
     }
-    let hex = text.strip_prefix('#').or_else(|| text.get(..2).filter(|p| *p == "0x" || *p == "0X").map(|_| &text[2..])).unwrap_or(text);
+    let hex = text
+        .strip_prefix('#')
+        .or_else(|| {
+            text.get(..2)
+                .filter(|p| *p == "0x" || *p == "0X")
+                .map(|_| &text[2..])
+        })
+        .unwrap_or(text);
     if hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
         return from_hex(hex, ColorFormat::Rgb);
     }
     // `^(?:rgb\()?(n)(?:\s|,)+(n)(?:\s|,)+(n)\)?$`, case sensitive, where n is 0..255 without a sign.
     let body = text.strip_prefix("rgb(").unwrap_or(text);
     let body = body.strip_suffix(')').unwrap_or(body);
-    let parts: Vec<&str> = body.split(|c: char| c == ',' || c.is_whitespace()).filter(|s| !s.is_empty()).collect();
+    let parts: Vec<&str> = body
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|s| !s.is_empty())
+        .collect();
     let separator = |c: char| c == ',' || c.is_whitespace();
     if parts.len() != 3 || body.starts_with(separator) || body.ends_with(separator) {
         return None;
@@ -213,17 +268,54 @@ pub fn parse_color(text: &str) -> Option<[u8; 4]> {
         // "07" is fine and "007" is not.
         let digits = !s.is_empty() && s.len() <= 3 && s.chars().all(|c| c.is_ascii_digit());
         let three_ok = s.len() < 3 || s.starts_with(['1', '2']);
-        (digits && three_ok).then(|| s.parse::<u16>().ok()).flatten().filter(|v| *v <= 255).map(|v| v as u8)
+        (digits && three_ok)
+            .then(|| s.parse::<u16>().ok())
+            .flatten()
+            .filter(|v| *v <= 255)
+            .map(|v| v as u8)
     };
-    Some([channel(parts[0])?, channel(parts[1])?, channel(parts[2])?, 255])
+    Some([
+        channel(parts[0])?,
+        channel(parts[1])?,
+        channel(parts[2])?,
+        255,
+    ])
 }
 
 /// `ColorHelpers.StandardColors`.
 pub const STANDARD_COLORS: [[u8; 3]; 32] = [
-    [0, 0, 0], [64, 64, 64], [255, 0, 0], [255, 106, 0], [255, 216, 0], [182, 255, 0], [76, 255, 0], [0, 255, 33],
-    [0, 255, 144], [0, 255, 255], [0, 148, 255], [0, 38, 255], [72, 0, 255], [178, 0, 255], [255, 0, 220], [255, 0, 110],
-    [255, 255, 255], [128, 128, 128], [127, 0, 0], [127, 51, 0], [127, 106, 0], [91, 127, 0], [38, 127, 0], [0, 127, 14],
-    [0, 127, 70], [0, 127, 127], [0, 74, 127], [0, 19, 127], [33, 0, 127], [87, 0, 127], [127, 0, 110], [127, 0, 55],
+    [0, 0, 0],
+    [64, 64, 64],
+    [255, 0, 0],
+    [255, 106, 0],
+    [255, 216, 0],
+    [182, 255, 0],
+    [76, 255, 0],
+    [0, 255, 33],
+    [0, 255, 144],
+    [0, 255, 255],
+    [0, 148, 255],
+    [0, 38, 255],
+    [72, 0, 255],
+    [178, 0, 255],
+    [255, 0, 220],
+    [255, 0, 110],
+    [255, 255, 255],
+    [128, 128, 128],
+    [127, 0, 0],
+    [127, 51, 0],
+    [127, 106, 0],
+    [91, 127, 0],
+    [38, 127, 0],
+    [0, 127, 14],
+    [0, 127, 70],
+    [0, 127, 127],
+    [0, 74, 127],
+    [0, 19, 127],
+    [33, 0, 127],
+    [87, 0, 127],
+    [127, 0, 110],
+    [127, 0, 55],
 ];
 
 /// .NET's `{0:0.0}`: one decimal, rounded half away from zero.
@@ -238,11 +330,23 @@ pub fn all_details(c: [u8; 4]) -> String {
     let d = one_decimal;
     format!(
         "RGBA (Red, Green, Blue, Alpha) = {}, {}, {}, {}\r\nHSB (Hue, Saturation, Brightness) = {}°, {}%, {}%\r\nCMYK (Cyan, Magenta, Yellow, Key) = {}%, {}%, {}%, {}%\r\nHex (RGB, RGBA, ARGB) = #{}, #{}, #{}\r\nDecimal (RGB, RGBA, ARGB) = {}, {}, {}",
-        c[0], c[1], c[2], c[3],
-        d(hsb.hue360()), d(hsb.saturation100()), d(hsb.brightness100()),
-        d(cmyk[0]), d(cmyk[1]), d(cmyk[2]), d(cmyk[3]),
-        to_hex(c, ColorFormat::Rgb), to_hex(c, ColorFormat::Rgba), to_hex(c, ColorFormat::Argb),
-        to_decimal(c, ColorFormat::Rgb), to_decimal(c, ColorFormat::Rgba), to_decimal(c, ColorFormat::Argb),
+        c[0],
+        c[1],
+        c[2],
+        c[3],
+        d(hsb.hue360()),
+        d(hsb.saturation100()),
+        d(hsb.brightness100()),
+        d(cmyk[0]),
+        d(cmyk[1]),
+        d(cmyk[2]),
+        d(cmyk[3]),
+        to_hex(c, ColorFormat::Rgb),
+        to_hex(c, ColorFormat::Rgba),
+        to_hex(c, ColorFormat::Argb),
+        to_decimal(c, ColorFormat::Rgb),
+        to_decimal(c, ColorFormat::Rgba),
+        to_decimal(c, ColorFormat::Argb),
     )
 }
 
@@ -260,19 +364,39 @@ mod tests {
         // Magenta-ish, where the red channel is max and green is below blue.
         let m = Hsb::from_rgba([200, 10, 100, 255]);
         assert_eq!(m.to_rgba(), [200, 10, 100, 255]);
-        for rgb in [[0, 0, 0], [255, 255, 255], [12, 200, 7], [90, 90, 250], [250, 240, 3]] {
+        for rgb in [
+            [0, 0, 0],
+            [255, 255, 255],
+            [12, 200, 7],
+            [90, 90, 250],
+            [250, 240, 3],
+        ] {
             let c = [rgb[0], rgb[1], rgb[2], 255];
             assert_eq!(Hsb::from_rgba(c).to_rgba(), c, "{rgb:?}");
         }
         // The int constructor clamps, as the Hue360 and Saturation100 setters do.
-        assert_eq!(Hsb::from_degrees(400, 150, -5, 255), Hsb { hue: 1.0, saturation: 1.0, brightness: 0.0, alpha: 255 });
+        assert_eq!(
+            Hsb::from_degrees(400, 150, -5, 255),
+            Hsb {
+                hue: 1.0,
+                saturation: 1.0,
+                brightness: 0.0,
+                alpha: 255
+            }
+        );
     }
 
     #[test]
     fn cmyk_converts_both_ways() {
         assert_eq!(Cmyk::from_percent(0, 0, 0, 100, 7).to_rgba(), [0, 0, 0, 7]);
-        assert_eq!(Cmyk::from_percent(0, 100, 100, 0, 255).to_rgba(), [255, 0, 0, 255]);
-        assert_eq!(Cmyk::from_rgba([18, 52, 86, 255]).to_rgba(), [18, 52, 86, 255]);
+        assert_eq!(
+            Cmyk::from_percent(0, 100, 100, 0, 255).to_rgba(),
+            [255, 0, 0, 255]
+        );
+        assert_eq!(
+            Cmyk::from_rgba([18, 52, 86, 255]).to_rgba(),
+            [18, 52, 86, 255]
+        );
     }
 
     #[test]
@@ -284,7 +408,10 @@ mod tests {
         assert_eq!(to_decimal(c, ColorFormat::Rgb), 0x123456);
         assert_eq!(to_decimal([255, 0, 0, 255], ColorFormat::Rgba), -16776961);
         assert_eq!(from_decimal(0x123456), [0x12, 0x34, 0x56, 255]);
-        assert_eq!(from_hex("#123456", ColorFormat::Rgb), Some([0x12, 0x34, 0x56, 255]));
+        assert_eq!(
+            from_hex("#123456", ColorFormat::Rgb),
+            Some([0x12, 0x34, 0x56, 255])
+        );
         assert_eq!(from_hex("0x12345678", ColorFormat::Rgba), Some(c));
         assert_eq!(from_hex("12345", ColorFormat::Rgb), None);
         assert_eq!(from_hex("12345G", ColorFormat::Rgb), None);

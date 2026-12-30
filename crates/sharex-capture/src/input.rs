@@ -43,11 +43,13 @@ pub fn activate_window(handle: u64) -> bool {
     #[cfg(target_os = "linux")]
     {
         // KWin's windows have handles of their own, which the X server does not know.
-        crate::sys::compositor_activate(handle).is_some() || crate::sys::linux::x11::input::activate_window(handle)
+        crate::sys::compositor_activate(handle).is_some()
+            || crate::sys::linux::x11::input::activate_window(handle)
     }
     #[cfg(target_os = "macos")]
     {
-        crate::window_by_handle(handle).is_some_and(|(w, _)| crate::sys::macos::input::activate_app(w.pid))
+        crate::window_by_handle(handle)
+            .is_some_and(|(w, _)| crate::sys::macos::input::activate_app(w.pid))
     }
     #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
     {

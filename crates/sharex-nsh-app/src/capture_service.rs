@@ -116,7 +116,9 @@ pub fn finalize_capture_in_dir(
             .unwrap_or_else(screenshots_dir);
         std::fs::create_dir_all(&dir)?;
         let path = dir.join(&file_name);
-        image.save(&path).with_context(|| format!("failed to save {}", path.display()))?;
+        image
+            .save(&path)
+            .with_context(|| format!("failed to save {}", path.display()))?;
         saved_path = Some(path);
     }
 
@@ -130,8 +132,22 @@ pub fn finalize_capture_in_dir(
     Ok((saved_path, file_name, item))
 }
 
+/// Whether a task belongs in history under `HistorySaveTasks` and
+/// `HistoryCheckURL` ("Only save if URL is not empty"). A capture has no URL
+/// yet, so with the URL check on its row is created by the upload instead.
+pub(crate) fn should_save_task_history(
+    config: &sharex_core::settings::ApplicationConfig,
+    url: Option<&str>,
+) -> bool {
+    config.history_save_tasks
+        && (!config.history_check_url || url.is_some_and(|url| !url.is_empty()))
+}
+
 pub fn append_history_item(path: &std::path::Path, file_name: &str) -> Option<HistoryItem> {
-    if crate::store_settings::headless() || history_is_sandboxed() {
+    if crate::store_settings::headless()
+        || history_is_sandboxed()
+        || !should_save_task_history(&crate::store_settings::load_app_config(), None)
+    {
         return None;
     }
     let mut item = HistoryItem {
@@ -168,11 +184,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn load_history_from_corrupted_db_returns_error_for_notice() {
-        let dir = std::env::temp_dir().join(format!(
-            "sharex-nsh-corrupt-history-{}",
-            std::process::id()
+    fn history_save_settings_gate_task_rows() {
+        let mut config = sharex_core::settings::ApplicationConfig::default();
+        assert!(should_save_task_history(&config, None));
+        assert!(should_save_task_history(&config, Some("https://a.b/c.png")));
+
+        config.history_check_url = true;
+        assert!(!should_save_task_history(&config, None));
+        assert!(!should_save_task_history(&config, Some("")));
+        assert!(should_save_task_history(&config, Some("https://a.b/c.png")));
+
+        config.history_save_tasks = false;
+        config.history_check_url = false;
+        assert!(!should_save_task_history(
+            &config,
+            Some("https://a.b/c.png")
         ));
+    }
+
+    #[test]
+    fn load_history_from_corrupted_db_returns_error_for_notice() {
+        let dir =
+            std::env::temp_dir().join(format!("sharex-nsh-corrupt-history-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let db = dir.join("History.db");
@@ -194,27 +227,35 @@ mod tests {
         let local = Some(PathBuf::from("/tmp/sharex-live-data-dir-test"));
         for args in [Vec::new(), vec!["-portable".to_owned()]] {
             let shared = AppPaths::app_settings_in(&args, local.clone());
-            assert_eq!(history_db_path_for(&args, local.clone()).parent(), Some(shared.personal_folder.as_path()));
+            assert_eq!(
+                history_db_path_for(&args, local.clone()).parent(),
+                Some(shared.personal_folder.as_path())
+            );
         }
     }
 
     #[test]
     fn portable_and_sandbox_settings_isolate_history_and_screenshots() {
-        let dir = std::env::temp_dir().join(format!(
-            "sharex-nsh-portable-paths-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("sharex-nsh-portable-paths-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let base = dir.join("app");
         let local = dir.join("local");
         std::fs::create_dir_all(&base).unwrap();
 
         let installed = AppPaths::app_settings_with_base(&[], Some(local.clone()), &base);
-        assert_eq!(installed.history_file(), local.join("sharex-canary").join("History.db"));
+        assert_eq!(
+            installed.history_file(),
+            local.join("sharex-canary").join("History.db")
+        );
         assert!(!installed.portable);
 
-        let via_flag = AppPaths::app_settings_with_base(&["-portable".to_owned()], Some(local.clone()), &base);
-        assert_eq!(via_flag.history_file(), base.join("ShareX").join("History.db"));
+        let via_flag =
+            AppPaths::app_settings_with_base(&["-portable".to_owned()], Some(local.clone()), &base);
+        assert_eq!(
+            via_flag.history_file(),
+            base.join("ShareX").join("History.db")
+        );
         assert!(via_flag.portable);
         assert_eq!(
             screenshots_dir_for(&via_flag),
@@ -225,14 +266,23 @@ mod tests {
 
         std::fs::write(base.join("Portable"), b"").unwrap();
         let via_marker = AppPaths::app_settings_with_base(&[], Some(local.clone()), &base);
-        assert_eq!(via_marker.history_file(), base.join("ShareX").join("History.db"));
+        assert_eq!(
+            via_marker.history_file(),
+            base.join("ShareX").join("History.db")
+        );
         assert!(via_marker.portable);
 
-        let sandboxed = AppPaths::app_settings_with_base(&["-sandbox".to_owned()], Some(local.clone()), &base);
+        let sandboxed =
+            AppPaths::app_settings_with_base(&["-sandbox".to_owned()], Some(local.clone()), &base);
         assert!(sandboxed.sandbox);
         assert!(!sandboxed.portable);
         assert!(sandboxed.history_file().starts_with(std::env::temp_dir()));
-        assert!(sandboxed.history_file().to_string_lossy().contains("sharex-canary-sandbox-"));
+        assert!(
+            sandboxed
+                .history_file()
+                .to_string_lossy()
+                .contains("sharex-canary-sandbox-")
+        );
         assert_eq!(
             screenshots_dir_for(&sandboxed),
             sandboxed
@@ -248,7 +298,8 @@ mod tests {
     fn sandbox_flag_isolates_history_db_path_from_live_data_dir() {
         let live_local = PathBuf::from("/tmp/sharex-live-data-dir-test");
         let normal = history_db_path_for(&[], Some(live_local.clone()));
-        let expected_normal = AppPaths::app_settings_in(&[], Some(live_local.clone())).history_file();
+        let expected_normal =
+            AppPaths::app_settings_in(&[], Some(live_local.clone())).history_file();
         assert_eq!(normal, expected_normal);
 
         let sandboxed = history_db_path_for(&["-sandbox".to_owned()], Some(live_local.clone()));

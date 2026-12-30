@@ -4,20 +4,16 @@
 
 #[allow(unused_imports)]
 use crate::file_dialog_compat::{OpenDialog, SaveDialog, pick_paths, pick_save_path};
-use std::{
-    path::PathBuf,
-    sync::Arc,
-};
+use std::{path::PathBuf, sync::Arc};
 
 use nsh_base::input;
-use nsh_core::{
-    
-    geometry::px,
-    prelude::*,
-};
+use nsh_core::{geometry::px, prelude::*};
 use serde_json::{Map, Value};
 use sharex_l10n::{main as m, tr};
-use sharex_nsh_ui::{ActionVariant, Rgba8Ext, ShareXTheme, action_button, card, choice_chip, section_heading, setting_toggle_row};
+use sharex_nsh_ui::{
+    ActionVariant, Rgba8Ext, ShareXTheme, action_button, card, choice_chip, section_heading,
+    setting_toggle_row,
+};
 use sharex_uploaders::{
     config::UploadersConfig,
     ftp::{BrowserProtocol, FtpAccount, FtpProtocol, FtpsEncryption},
@@ -76,7 +72,12 @@ impl FtpCombo {
     pub(crate) fn labels(self) -> Vec<(&'static str, String)> {
         self.names()
             .into_iter()
-            .map(|n| (n, sharex_l10n::enum_description(self.type_name(), n, n).to_owned()))
+            .map(|n| {
+                (
+                    n,
+                    sharex_l10n::enum_description(self.type_name(), n, n).to_owned(),
+                )
+            })
             .collect()
     }
 }
@@ -90,14 +91,17 @@ fn defaults() -> Map<String, Value> {
         Ok(Value::Object(map)) => map,
         _ => Map::new(),
     };
-    map.entry("FTPSAcceptInvalidCertificate").or_insert(Value::Bool(false));
+    map.entry("FTPSAcceptInvalidCertificate")
+        .or_insert(Value::Bool(false));
     map
 }
 
 /// Flattens a `FTPAccountList` of one account object into a flat account JSON with absent defaults seeded.
 pub(crate) fn flatten(settings: &Value) -> Option<(Value, Vec<(String, Value)>)> {
     let list = settings.get("FTPAccountList")?.as_array()?;
-    let [account] = list.as_slice() else { return None };
+    let [account] = list.as_slice() else {
+        return None;
+    };
     let mut flat = account.as_object()?.clone();
     let mut added = Vec::new();
     for (key, value) in defaults() {
@@ -130,7 +134,12 @@ pub(crate) struct PreviewInputs {
 
 impl PreviewInputs {
     pub(crate) fn read(obj: &Value) -> Self {
-        let s = |k: &str| obj.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
+        let s = |k: &str| {
+            obj.get(k)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        };
         let b = |k: &str| obj.get(k).and_then(Value::as_bool).unwrap_or(false);
         Self {
             host: s("Host"),
@@ -147,18 +156,28 @@ impl PreviewInputs {
             host: Some(self.host.clone()),
             sub_folder_path: Some(self.sub_folder.clone()),
             http_home_path: Some(self.http_home.clone()),
-            browser_protocol: BrowserProtocol::from_name(&self.browser_protocol).unwrap_or_default(),
+            browser_protocol: BrowserProtocol::from_name(&self.browser_protocol)
+                .unwrap_or_default(),
             http_home_path_auto_add_sub_folder_path: self.auto_add_sub_folder,
             http_home_path_no_extension: self.no_extension,
             ..FtpAccount::default()
         };
-        account.uri_path(EXAMPLE_FILE_NAME, None).unwrap_or_default()
+        account
+            .uri_path(EXAMPLE_FILE_NAME, None)
+            .unwrap_or_default()
     }
 }
 
 pub(crate) fn sealed_secret_dropped(edited: &Value, saved: &Value) -> bool {
-    let marker = |v: &Value, key: &str| v.pointer("/FTPAccountList/0").and_then(|a| a.get(key)).and_then(Value::as_str) == Some(SEALED_MARKER);
-    ["Password", "Passphrase"].iter().any(|k| marker(edited, k) && !marker(saved, k))
+    let marker = |v: &Value, key: &str| {
+        v.pointer("/FTPAccountList/0")
+            .and_then(|a| a.get(key))
+            .and_then(Value::as_str)
+            == Some(SEALED_MARKER)
+    };
+    ["Password", "Passphrase"]
+        .iter()
+        .any(|k| marker(edited, k) && !marker(saved, k))
 }
 
 pub(crate) struct TestRequest {
@@ -175,10 +194,16 @@ impl TestRequest {
         base: UploadersConfig,
         known_hosts: Option<PathBuf>,
     ) -> Result<Self, String> {
-        let account = remote::instance_account(&edited).ok_or_else(|| tr(m::DestinationSettingsFtp_InvalidAccount).to_string())?;
+        let account = remote::instance_account(&edited)
+            .ok_or_else(|| tr(m::DestinationSettingsFtp_InvalidAccount).to_string())?;
         let mut candidate = stored.clone();
         candidate.settings = edited;
-        Ok(Self { account, candidate, base, known_hosts })
+        Ok(Self {
+            account,
+            candidate,
+            base,
+            known_hosts,
+        })
     }
 }
 
@@ -195,7 +220,8 @@ pub(crate) fn credentials_used(account: &FtpAccount) -> (bool, bool) {
 
 pub(crate) fn needs_store(account: &FtpAccount) -> bool {
     let (pw, pp) = credentials_used(account);
-    (pw && account.password.as_deref() == Some(SEALED_MARKER)) || (pp && account.passphrase.as_deref() == Some(SEALED_MARKER))
+    (pw && account.password.as_deref() == Some(SEALED_MARKER))
+        || (pp && account.passphrase.as_deref() == Some(SEALED_MARKER))
 }
 
 pub(crate) fn precheck(account: &FtpAccount, known_hosts: &Option<PathBuf>) -> Result<(), String> {
@@ -205,12 +231,23 @@ pub(crate) fn precheck(account: &FtpAccount, known_hosts: &Option<PathBuf>) -> R
     Ok(())
 }
 
-pub(crate) fn resolve_secrets(edited: &FtpAccount, hydrated: Option<&FtpAccount>) -> Result<FtpAccount, String> {
+pub(crate) fn resolve_secrets(
+    edited: &FtpAccount,
+    hydrated: Option<&FtpAccount>,
+) -> Result<FtpAccount, String> {
     let mut out = edited.clone();
     let (pw, pp) = credentials_used(edited);
     for (own, restored, used) in [
-        (&mut out.password, hydrated.and_then(|h| h.password.as_deref()), pw),
-        (&mut out.passphrase, hydrated.and_then(|h| h.passphrase.as_deref()), pp),
+        (
+            &mut out.password,
+            hydrated.and_then(|h| h.password.as_deref()),
+            pw,
+        ),
+        (
+            &mut out.passphrase,
+            hydrated.and_then(|h| h.passphrase.as_deref()),
+            pp,
+        ),
     ] {
         if !used {
             if own.as_deref() == Some(SEALED_MARKER) {
@@ -230,15 +267,26 @@ pub(crate) fn resolve_secrets(edited: &FtpAccount, hydrated: Option<&FtpAccount>
 
 fn hydrate(request: &TestRequest, store: &dyn SecretStore) -> Result<FtpAccount, String> {
     let (config, _) =
-        sharex_uploaders::instance_secrets::try_apply_instance_to_config_with_secrets(&request.base, &request.candidate, Some(store))?;
+        sharex_uploaders::instance_secrets::try_apply_instance_to_config_with_secrets(
+            &request.base,
+            &request.candidate,
+            Some(store),
+        )?;
     remote::selected_account(&config)
         .cloned()
         .ok_or_else(|| tr(m::DestinationSettingsFtp_InvalidAccount).to_string())
 }
 
-pub(crate) fn account_for_test(request: &TestRequest, store: &dyn SecretStore) -> Result<FtpAccount, String> {
+pub(crate) fn account_for_test(
+    request: &TestRequest,
+    store: &dyn SecretStore,
+) -> Result<FtpAccount, String> {
     precheck(&request.account, &request.known_hosts)?;
-    let hydrated = if needs_store(&request.account) { Some(hydrate(request, store)?) } else { None };
+    let hydrated = if needs_store(&request.account) {
+        Some(hydrate(request, store)?)
+    } else {
+        None
+    };
     resolve_secrets(&request.account, hydrated.as_ref())
 }
 
@@ -282,7 +330,11 @@ pub(crate) fn run_test(
         ..TransferOptions::default()
     };
     let result = remote::test_connection(&job, &account, &options);
-    let secrets: Vec<&str> = [&account.password, &account.passphrase].into_iter().flatten().map(String::as_str).collect();
+    let secrets: Vec<&str> = [&account.password, &account.passphrase]
+        .into_iter()
+        .flatten()
+        .map(String::as_str)
+        .collect();
     (result.ok, format_test_result(&result, &secrets))
 }
 
@@ -292,7 +344,13 @@ fn ftp_row(t: ShareXTheme, label: impl Into<SharedString>, right: impl IntoEleme
         .items_center()
         .justify_between()
         .gap_3()
-        .child(view().w(px(210.0)).flex_shrink_0().child(text(label.into()).text_size(px(13.0)).text_color(move || t.text())))
+        .child(
+            view().w(px(210.0)).flex_shrink_0().child(
+                text(label.into())
+                    .text_size(px(13.0))
+                    .text_color(move || t.text()),
+            ),
+        )
         .child(view().flex_1().flex_row().justify_end().child(right))
 }
 
@@ -324,8 +382,16 @@ pub(crate) fn ftp_account_cards(
         }
     };
 
-    let read_str = move |key: &'static str| acc.with(|o| o.get(key).and_then(Value::as_str).unwrap_or_default().to_owned());
-    let read_bool = move |key: &'static str| acc.with(|o| o.get(key).and_then(Value::as_bool).unwrap_or(false));
+    let read_str = move |key: &'static str| {
+        acc.with(|o| {
+            o.get(key)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        })
+    };
+    let read_bool =
+        move |key: &'static str| acc.with(|o| o.get(key).and_then(Value::as_bool).unwrap_or(false));
     let protocol = move || protocol_of(&read_str("Protocol"));
 
     let combo_row = move |kind: FtpCombo, gate: fn(FtpProtocol) -> bool| {
@@ -411,31 +477,50 @@ pub(crate) fn ftp_account_cards(
         });
         view()
             .opacity(move || if gate(protocol()) { 1.0_f32 } else { 0.45_f32 })
-            .child(ftp_row(t, format_label(key), view().flex_row().items_center().gap_2().child(field).child(btn)))
+            .child(ftp_row(
+                t,
+                format_label(key),
+                view()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .child(field)
+                    .child(btn),
+            ))
     };
 
     let port_field = {
-        let draft = signal(format_number(acc.with_untracked(|o| o.get("Port").and_then(Value::as_f64).unwrap_or(21.0))));
-        let box_el = text_box(t, Some(120.0), move || draft.get(), move |v| {
-            draft.set(v.clone());
-            if let Ok(n) = v.trim().parse::<i64>() {
-                write_val("Port", Value::from(n.clamp(1, 65535)));
-            }
-        });
+        let draft =
+            signal(format_number(acc.with_untracked(|o| {
+                o.get("Port").and_then(Value::as_f64).unwrap_or(21.0)
+            })));
+        let box_el = text_box(
+            t,
+            Some(120.0),
+            move || draft.get(),
+            move |v| {
+                draft.set(v.clone());
+                if let Ok(n) = v.trim().parse::<i64>() {
+                    write_val("Port", Value::from(n.clamp(1, 65535)));
+                }
+            },
+        );
         ftp_row(t, format_label("Port"), box_el)
     };
 
     let check_field = move |key: &'static str, gate: fn(FtpProtocol) -> bool| {
-        view().opacity(move || if gate(protocol()) { 1.0_f32 } else { 0.45_f32 }).child(setting_toggle_row(
-            t,
-            format_label(key),
-            move || read_bool(key),
-            move |v| {
-                if gate(protocol()) {
-                    write_val(key, Value::Bool(v));
-                }
-            },
-        ))
+        view()
+            .opacity(move || if gate(protocol()) { 1.0_f32 } else { 0.45_f32 })
+            .child(setting_toggle_row(
+                t,
+                format_label(key),
+                move || read_bool(key),
+                move |v| {
+                    if gate(protocol()) {
+                        write_val(key, Value::Bool(v));
+                    }
+                },
+            ))
     };
 
     let mut ftp_card = card(t)
@@ -484,13 +569,18 @@ pub(crate) fn ftp_account_cards(
                 .child(when(
                     move || hook.result.with(Option::is_some),
                     move || {
-                        text(move || hook.result.with(|r| r.as_ref().map(|(_, s)| s.clone()).unwrap_or_default()))
-                            .text_size(px(12.0))
-                            .text_color(move || match hook.result.with(|r| r.as_ref().map(|(ok, _)| *ok)) {
+                        text(move || {
+                            hook.result
+                                .with(|r| r.as_ref().map(|(_, s)| s.clone()).unwrap_or_default())
+                        })
+                        .text_size(px(12.0))
+                        .text_color(move || {
+                            match hook.result.with(|r| r.as_ref().map(|(ok, _)| *ok)) {
                                 Some(true) => t.palette().task_continue_border.to_hsla(),
                                 Some(false) => t.palette().task_cancel_border.to_hsla(),
                                 None => t.text_secondary(),
-                            })
+                            }
+                        })
                     },
                 )),
         );
@@ -500,8 +590,12 @@ pub(crate) fn ftp_account_cards(
         .gap_2()
         .child(section_heading(t, "FTPS"))
         .child(combo_row(FtpCombo::Encryption, |p| p == FtpProtocol::FTPS))
-        .child(browse_field("FTPSCertificateLocation", |p| p == FtpProtocol::FTPS))
-        .child(check_field("FTPSAcceptInvalidCertificate", |p| p == FtpProtocol::FTPS))
+        .child(browse_field("FTPSCertificateLocation", |p| {
+            p == FtpProtocol::FTPS
+        }))
+        .child(check_field("FTPSAcceptInvalidCertificate", |p| {
+            p == FtpProtocol::FTPS
+        }))
         .child(when(
             move || protocol() == FtpProtocol::FTPS && read_bool("FTPSAcceptInvalidCertificate"),
             move || {
@@ -517,7 +611,11 @@ pub(crate) fn ftp_account_cards(
         .child(browse_field("Keypath", |p| p == FtpProtocol::SFTP))
         .child(text_field("Passphrase", true, |p| p == FtpProtocol::SFTP));
 
-    view().gap_3().child(ftp_card).child(ftps_card).child(sftp_card)
+    view()
+        .gap_3()
+        .child(ftp_card)
+        .child(ftps_card)
+        .child(sftp_card)
 }
 
 #[cfg(test)]
@@ -535,7 +633,10 @@ mod tests {
             "HttpHomePathAutoAddSubFolderPath": true,
             "HttpHomePathNoExtension": false,
         });
-        assert_eq!(PreviewInputs::read(&obj).url(), "https://example.com/shots/example.png");
+        assert_eq!(
+            PreviewInputs::read(&obj).url(),
+            "https://example.com/shots/example.png"
+        );
     }
 
     #[test]

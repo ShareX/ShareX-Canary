@@ -201,10 +201,7 @@ impl LayerTarget {
                 px(self.origin.0 + r.left * inv),
                 px(self.origin.1 + r.top * inv),
             ),
-            size(
-                px(r.width().max(0.0) * inv),
-                px(r.height().max(0.0) * inv),
-            ),
+            size(px(r.width().max(0.0) * inv), px(r.height().max(0.0) * inv)),
         )
     }
 
@@ -300,9 +297,7 @@ impl EffectTextures {
     /// Returns `true` if a new background job was started.
     pub fn prepare(&mut self, renderer: &mut Renderer, editor: &Editor, key: EffectKey) -> bool {
         let k = Self::key(editor, key);
-        if self.entries.iter().any(|(e, _)| *e == k)
-            || self.pending.iter().any(|p| p.key == k)
-        {
+        if self.entries.iter().any(|(e, _)| *e == k) || self.pending.iter().any(|p| p.key == k) {
             return false;
         }
         let source = renderer.source(&editor.document.image);
@@ -473,7 +468,10 @@ fn linear_key(target: &LayerTarget) -> [u32; 5] {
 
 fn effective_origin(target: &LayerTarget) -> (f32, f32) {
     let t = target.view.transform;
-    (target.origin.0 * target.scale + t.tx, target.origin.1 * target.scale + t.ty)
+    (
+        target.origin.0 * target.scale + t.tx,
+        target.origin.1 * target.scale + t.ty,
+    )
 }
 
 struct ActiveSource {
@@ -578,7 +576,11 @@ pub fn effect_sample_bounds(editor: &Editor, id: Uuid) -> Option<PixelRect> {
             let c = rb.center();
             let hw = (rb.width() * 0.5) / z + 2.0;
             let hh = (rb.height() * 0.5) / z + 2.0;
-            clamp_rect_to_image(Rect::new(c.x - hw, c.y - hh, c.x + hw, c.y + hh), img_w, img_h)
+            clamp_rect_to_image(
+                Rect::new(c.x - hw, c.y - hh, c.x + hw, c.y + hh),
+                img_w,
+                img_h,
+            )
         }
         Kind::Spotlight { blur, .. } => {
             let reach = sharex_render::effects::blur_reach(blur.max(0.0)) as f32;
@@ -632,7 +634,11 @@ pub fn layer_area(editor: &Editor, annotations: &[&Annotation]) -> Option<Rect> 
 }
 
 /// Target pixel bounding box `[left, top, right, bottom]` before clipping to the target.
-pub fn layer_device_area(editor: &Editor, annotations: &[&Annotation], view: View) -> Option<[f32; 4]> {
+pub fn layer_device_area(
+    editor: &Editor,
+    annotations: &[&Annotation],
+    view: View,
+) -> Option<[f32; 4]> {
     let area = layer_area(editor, annotations)?;
     let t = view.transform;
     Some([
@@ -709,8 +715,15 @@ fn render_annotations_in(
     view: View,
     area: [f32; 4],
 ) -> Option<(ImageSrc, PixelRect)> {
-    let (src, premul) =
-        render_annotations_with_mode(renderer, editor, annotations, (width, height), view, area, false)?;
+    let (src, premul) = render_annotations_with_mode(
+        renderer,
+        editor,
+        annotations,
+        (width, height),
+        view,
+        area,
+        false,
+    )?;
     Some((src?, premul.rect))
 }
 
@@ -824,7 +837,12 @@ fn gpu_plan(editor: &Editor, id: Uuid) -> Option<Plan> {
     let a = editor.document.find(id)?;
     if is_spotlight(a) {
         let (mut holes, mut patches) = (Vec::new(), Vec::new());
-        for s in editor.document.annotations.iter().filter(|a| is_spotlight(a)) {
+        for s in editor
+            .document
+            .annotations
+            .iter()
+            .filter(|a| is_spotlight(a))
+        {
             let Kind::Spotlight { ellipse, .. } = s.kind else {
                 continue;
             };
@@ -920,7 +938,9 @@ impl AnnotationLayers {
 
         if !suppress_active
             && !premul_only
-            && let Some(key) = editor.interacting_id().and_then(|id| effect_key(editor, id))
+            && let Some(key) = editor
+                .interacting_id()
+                .and_then(|id| effect_key(editor, id))
             && textures.prepare(renderer, editor, key)
         {
             texture_event = true;
@@ -942,29 +962,30 @@ impl AnnotationLayers {
         }
         self.gpu = None;
 
-        let render_part = |renderer: &mut Renderer, part: Part| -> Option<(Option<Layer>, PremulLayer)> {
-            let annotations = part_of(editor, part);
-            if annotations.is_empty() {
-                return None;
-            }
-            let area = layer_device_area(editor, &annotations, target.view)?;
-            let (src, premul) = render_annotations_with_mode(
-                renderer,
-                editor,
-                &annotations,
-                (target.width, target.height),
-                target.view,
-                area,
-                premul_only,
-            )?;
-            let layer = src.map(|src| Layer {
-                src,
-                rect: premul.rect,
-                target_rect: premul.target_rect,
-                dest: target.dest_bounds(premul.rect),
-            });
-            Some((layer, premul))
-        };
+        let render_part =
+            |renderer: &mut Renderer, part: Part| -> Option<(Option<Layer>, PremulLayer)> {
+                let annotations = part_of(editor, part);
+                if annotations.is_empty() {
+                    return None;
+                }
+                let area = layer_device_area(editor, &annotations, target.view)?;
+                let (src, premul) = render_annotations_with_mode(
+                    renderer,
+                    editor,
+                    &annotations,
+                    (target.width, target.height),
+                    target.view,
+                    area,
+                    premul_only,
+                )?;
+                let layer = src.map(|src| Layer {
+                    src,
+                    rect: premul.rect,
+                    target_rect: premul.target_rect,
+                    dest: target.dest_bounds(premul.rect),
+                });
+                Some((layer, premul))
+            };
 
         let dragged = editor
             .interacting_id()
@@ -1014,8 +1035,10 @@ impl AnnotationLayers {
             self.rest_source = self.below_premul.as_ref().and_then(|premul| {
                 let all: Vec<&Annotation> = editor.document.annotations.iter().collect();
                 let [x0, y0, x1, y1] = layer_device_area(editor, &all, target.view)?;
-                let inside =
-                    x0 >= 0.0 && y0 >= 0.0 && x1 <= target.width as f32 && y1 <= target.height as f32;
+                let inside = x0 >= 0.0
+                    && y0 >= 0.0
+                    && x1 <= target.width as f32
+                    && y1 <= target.height as f32;
                 inside.then(|| RestSource {
                     annotations: editor.document.annotations.clone(),
                     image: ImageKey::of(&editor.document.image),
@@ -1129,8 +1152,7 @@ impl AnnotationLayers {
                     self.stats.active_moves += 1;
                     return texture_event;
                 }
-                let from_copy =
-                    effect_key(editor, id).is_none_or(|k| renderer.has_effect_copy(k));
+                let from_copy = effect_key(editor, id).is_none_or(|k| renderer.has_effect_copy(k));
                 renderer.set_interacting(from_copy.then_some(id));
                 let rendered = render_part(renderer, Part::Only(id));
                 renderer.set_interacting(None);
@@ -1216,7 +1238,11 @@ impl AnnotationLayers {
         ))
     }
 
-    fn moved_active(&self, editor: &Editor, target: &LayerTarget) -> Option<(Rect, Bounds<Points>)> {
+    fn moved_active(
+        &self,
+        editor: &Editor,
+        target: &LayerTarget,
+    ) -> Option<(Rect, Bounds<Points>)> {
         let source = self.active_source.as_ref()?;
         if !editor.interaction_changed() {
             return None;
@@ -1246,7 +1272,11 @@ impl AnnotationLayers {
         Some((next_tr, dest))
     }
 
-    fn scrolled_rest(&self, editor: &Editor, target: &LayerTarget) -> Option<(Rect, Bounds<Points>)> {
+    fn scrolled_rest(
+        &self,
+        editor: &Editor,
+        target: &LayerTarget,
+    ) -> Option<(Rect, Bounds<Points>)> {
         let rest = self.rest_source.as_ref()?;
         let same = rest.image == ImageKey::of(&editor.document.image)
             && rest.editing == editor.editing_text()
@@ -1455,10 +1485,7 @@ impl LayersFrame {
 
     /// True if a `below`, `active`, `above`, or `gpu` annotation layer is present.
     pub fn has_annotations(&self) -> bool {
-        self.below.is_some()
-            || self.active.is_some()
-            || self.above.is_some()
-            || self.gpu.is_some()
+        self.below.is_some() || self.active.is_some() || self.above.is_some() || self.gpu.is_some()
     }
 
     /// Paints base image + annotations in order (`base -> below -> gpu -> active -> above`).
@@ -1493,7 +1520,10 @@ impl LayersFrame {
         let to_src_bounds = |r: Rect| {
             bounds(
                 point(ScaledPixels(r.left), ScaledPixels(r.top)),
-                size(ScaledPixels(r.width().max(0.0)), ScaledPixels(r.height().max(0.0))),
+                size(
+                    ScaledPixels(r.width().max(0.0)),
+                    ScaledPixels(r.height().max(0.0)),
+                ),
             )
         };
         let layer_dest = |l: &Layer| target.target_rect_to_dest(l.target_rect);
@@ -1514,7 +1544,9 @@ impl LayersFrame {
                 } => {
                     let full_rect = match &self.base {
                         Some((_, bw, bh)) => Rect::from_xywh(0.0, 0.0, *bw as f32, *bh as f32),
-                        None => Rect::from_xywh(0.0, 0.0, target.width as f32, target.height as f32),
+                        None => {
+                            Rect::from_xywh(0.0, 0.0, target.width as f32, target.height as f32)
+                        }
                     };
                     painter = painter.draw_image_src(src, target.image_rect_to_dest(full_rect));
                     if let Some(bg) = backdrop_src {
@@ -1579,7 +1611,11 @@ pub fn paint_tool_region(
 }
 
 /// Paints selection handles (matching GPUI's clean handle circles/squares).
-pub fn paint_handles(painter: Painter, handles: &[(sharex_annotate::Handle, ImagePoint)], zoom: f32) -> Painter {
+pub fn paint_handles(
+    painter: Painter,
+    handles: &[(sharex_annotate::Handle, ImagePoint)],
+    zoom: f32,
+) -> Painter {
     let mut p = painter;
     for (_, hp) in handles {
         let hx = hp.x * zoom - 4.0;
@@ -1622,9 +1658,24 @@ mod tests {
     #[test]
     fn moved_shape_keeps_below_above_and_active_layer_frozen() {
         let mut e = Editor::new(base_image(400, 300), EditorOptions::default());
-        draw_shape(&mut e, EditorTool::Rectangle, P::new(10.0, 10.0), P::new(80.0, 80.0));
-        let arrow = draw_shape(&mut e, EditorTool::Arrow, P::new(120.0, 120.0), P::new(220.0, 180.0));
-        draw_shape(&mut e, EditorTool::Ellipse, P::new(260.0, 200.0), P::new(340.0, 260.0));
+        draw_shape(
+            &mut e,
+            EditorTool::Rectangle,
+            P::new(10.0, 10.0),
+            P::new(80.0, 80.0),
+        );
+        let arrow = draw_shape(
+            &mut e,
+            EditorTool::Arrow,
+            P::new(120.0, 120.0),
+            P::new(220.0, 180.0),
+        );
+        draw_shape(
+            &mut e,
+            EditorTool::Ellipse,
+            P::new(260.0, 200.0),
+            P::new(340.0, 260.0),
+        );
 
         let mut layers = AnnotationLayers::default();
         let mut renderer = Renderer::new();
@@ -1642,7 +1693,10 @@ mod tests {
         let snap = layers.stats;
 
         for i in 1..=10 {
-            e.drag(P::new(174.0 + i as f32 * 5.0, 152.0 + i as f32 * 2.0), Modifiers::default());
+            e.drag(
+                P::new(174.0 + i as f32 * 5.0, 152.0 + i as f32 * 2.0),
+                Modifiers::default(),
+            );
             layers.update(&mut renderer, &e, &mut textures, &target);
         }
         assert_eq!(layers.stats.base_uploads, snap.base_uploads);
@@ -1698,13 +1752,48 @@ mod tests {
     fn layered_output_matches_flatten_for_overlapping_shapes_and_effects() {
         let mut e = Editor::new(base_image(300, 220), EditorOptions::default());
         e.options.shadow = false;
-        draw_shape(&mut e, EditorTool::Rectangle, P::new(20.0, 20.0), P::new(140.0, 120.0));
-        draw_shape(&mut e, EditorTool::Highlight, P::new(60.0, 40.0), P::new(180.0, 140.0));
-        draw_shape(&mut e, EditorTool::Blur, P::new(80.0, 60.0), P::new(200.0, 160.0));
-        draw_shape(&mut e, EditorTool::Pixelate, P::new(120.0, 80.0), P::new(240.0, 180.0));
-        draw_shape(&mut e, EditorTool::Spotlight, P::new(30.0, 30.0), P::new(120.0, 110.0));
-        draw_shape(&mut e, EditorTool::Spotlight, P::new(180.0, 120.0), P::new(270.0, 190.0));
-        draw_shape(&mut e, EditorTool::Arrow, P::new(10.0, 180.0), P::new(260.0, 40.0));
+        draw_shape(
+            &mut e,
+            EditorTool::Rectangle,
+            P::new(20.0, 20.0),
+            P::new(140.0, 120.0),
+        );
+        draw_shape(
+            &mut e,
+            EditorTool::Highlight,
+            P::new(60.0, 40.0),
+            P::new(180.0, 140.0),
+        );
+        draw_shape(
+            &mut e,
+            EditorTool::Blur,
+            P::new(80.0, 60.0),
+            P::new(200.0, 160.0),
+        );
+        draw_shape(
+            &mut e,
+            EditorTool::Pixelate,
+            P::new(120.0, 80.0),
+            P::new(240.0, 180.0),
+        );
+        draw_shape(
+            &mut e,
+            EditorTool::Spotlight,
+            P::new(30.0, 30.0),
+            P::new(120.0, 110.0),
+        );
+        draw_shape(
+            &mut e,
+            EditorTool::Spotlight,
+            P::new(180.0, 120.0),
+            P::new(270.0, 190.0),
+        );
+        draw_shape(
+            &mut e,
+            EditorTool::Arrow,
+            P::new(10.0, 180.0),
+            P::new(260.0, 40.0),
+        );
 
         let mut layers = AnnotationLayers::default();
         let mut renderer = Renderer::new();
@@ -1722,7 +1811,10 @@ mod tests {
                 max_diff = max_diff.max(lp[c].abs_diff(fp[c]));
             }
         }
-        assert!(max_diff <= 2, "layered vs flatten max channel diff = {max_diff}");
+        assert!(
+            max_diff <= 2,
+            "layered vs flatten max channel diff = {max_diff}"
+        );
     }
 
     #[test]
@@ -1765,7 +1857,10 @@ mod tests {
         let below = premul.below.expect("visible clipped layer");
         assert!(below.rect.width <= 1280, "width = {}", below.rect.width);
         assert!(below.rect.height <= 720, "height = {}", below.rect.height);
-        assert!(layers.frame().base().is_none(), "premul_only skips base ImageSrc");
+        assert!(
+            layers.frame().base().is_none(),
+            "premul_only skips base ImageSrc"
+        );
         assert_eq!(layers.stats.base_uploads, 0);
         assert_eq!(layers.below_gen, 1);
 
@@ -1877,7 +1972,15 @@ mod tests {
             P::new(67.0, 55.0),
         );
         let pb = effect_sample_bounds(&e, pix_id).expect("pixelate bounds");
-        assert_eq!(pb, PixelRect { x: 20, y: 10, width: 50, height: 50 });
+        assert_eq!(
+            pb,
+            PixelRect {
+                x: 20,
+                y: 10,
+                width: 50,
+                height: 50
+            }
+        );
 
         // Magnify samples smaller centered source patch plus filter padding.
         e.options.magnifier_strength = 2.0;
@@ -1888,7 +1991,15 @@ mod tests {
             P::new(200.0, 140.0),
         );
         let mb = effect_sample_bounds(&e, mag_id).expect("magnify bounds");
-        assert_eq!(mb, PixelRect { x: 123, y: 78, width: 54, height: 44 });
+        assert_eq!(
+            mb,
+            PixelRect {
+                x: 123,
+                y: 78,
+                width: 54,
+                height: 44
+            }
+        );
 
         // Spotlight returns tight hole + blur reach, not full canvas.
         e.options.spotlight_blur = 4.0;

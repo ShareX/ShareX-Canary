@@ -6,11 +6,7 @@
 use crate::file_dialog_compat::{OpenDialog, SaveDialog, pick_paths, pick_save_path};
 use std::sync::Arc;
 
-use nsh_core::{
-    file_dialog::FileFilter,
-    geometry::px,
-    prelude::*,
-};
+use nsh_core::{file_dialog::FileFilter, geometry::px, prelude::*};
 use sharex_icons::app as i;
 use sharex_l10n::{main as m, tools as tl, tr};
 use sharex_nsh_ui::{ActionVariant, card};
@@ -22,7 +18,7 @@ use sharex_uploaders::{
 
 use crate::{
     store::{AppStore, MainView},
-    store_settings::{job_proxy, known_hosts_path, load_uploaders, LocalSlot},
+    store_settings::{LocalSlot, job_proxy, known_hosts_path, load_uploaders},
     tool_windows::{
         body_text, caption, copy_text_to_clipboard, pick_save_file, tool_btn, tool_input,
         tool_window,
@@ -71,7 +67,10 @@ fn build_providers(allow_upload: bool) -> Vec<Provider> {
     let cfg = load_uploaders();
     let mut providers: Vec<Provider> = Vec::new();
     if sharex_uploaders::s3::is_valid_s3_remote_storage(&cfg.amazon_s3_settings) {
-        providers.push(Arc::from(s3_provider(cfg.amazon_s3_settings.clone(), allow_upload)));
+        providers.push(Arc::from(s3_provider(
+            cfg.amazon_s3_settings.clone(),
+            allow_upload,
+        )));
     }
     let opts = TransferOptions {
         known_hosts: known_hosts_path(),
@@ -79,20 +78,31 @@ fn build_providers(allow_upload: bool) -> Vec<Provider> {
     };
     for acc in &cfg.ftp_account_list {
         if acc.host.as_deref().is_some_and(|h| !h.trim().is_empty()) {
-            providers.push(Arc::from(ftp_provider(acc.clone(), opts.clone(), allow_upload)));
+            providers.push(Arc::from(ftp_provider(
+                acc.clone(),
+                opts.clone(),
+                allow_upload,
+            )));
         }
     }
     providers
 }
 
 fn make_job() -> Job {
-    Job { proxy: job_proxy(), ..Default::default() }
+    Job {
+        proxy: job_proxy(),
+        ..Default::default()
+    }
 }
 
 fn item_count_line(items: &[RemoteStorageItem]) -> String {
     let files = items.iter().filter(|i| !i.is_folder).count();
     let folders = items.len() - files;
-    let total: u64 = items.iter().filter(|i| !i.is_folder).filter_map(|i| i.size).sum();
+    let total: u64 = items
+        .iter()
+        .filter(|i| !i.is_folder)
+        .filter_map(|i| i.size)
+        .sum();
     tr(tl::RemoteStorageBrowser_ItemCount)
         .replace("{0}", &files.to_string())
         .replace("{1}", &folders.to_string())
@@ -143,8 +153,14 @@ pub(crate) fn remote_storage_browser_window(store: AppStore) -> impl IntoElement
                     selected_path.set(None);
                     rev.update(|n| *n += 1);
                 }
-                Ok(Err(e)) => status.set(format!("{} {e}", tr(tl::RemoteStorageBrowser_OperationFailed))),
-                Err(e) => status.set(format!("{} {e}", tr(tl::RemoteStorageBrowser_OperationFailed))),
+                Ok(Err(e)) => status.set(format!(
+                    "{} {e}",
+                    tr(tl::RemoteStorageBrowser_OperationFailed)
+                )),
+                Err(e) => status.set(format!(
+                    "{} {e}",
+                    tr(tl::RemoteStorageBrowser_OperationFailed)
+                )),
             }
         });
     };
@@ -161,7 +177,9 @@ pub(crate) fn remote_storage_browser_window(store: AppStore) -> impl IntoElement
             status.set(tr(m::TaskHelpers_RemoteStorageNotConfigured).to_owned());
             rev.update(|n| *n += 1);
         } else {
-            let root = current_provider().map(|p| p.root_path()).unwrap_or_default();
+            let root = current_provider()
+                .map(|p| p.root_path())
+                .unwrap_or_default();
             load_dir(root);
         }
     };
@@ -179,9 +197,12 @@ pub(crate) fn remote_storage_browser_window(store: AppStore) -> impl IntoElement
             let _ = hub.remote_storage_rev.get();
             let _ = rev.get();
 
-            let prov_names: Vec<String> = providers.with_untracked(|v| v.iter().map(|p| p.display_name()).collect());
+            let prov_names: Vec<String> =
+                providers.with_untracked(|v| v.iter().map(|p| p.display_name()).collect());
             let has_providers = !prov_names.is_empty();
-            let caps = current_provider().map(|p| p.capabilities()).unwrap_or_default();
+            let caps = current_provider()
+                .map(|p| p.capabilities())
+                .unwrap_or_default();
 
             // Filtered & sorted view of items.
             let q = search_text.get().trim().to_lowercase();
@@ -221,12 +242,20 @@ pub(crate) fn remote_storage_browser_window(store: AppStore) -> impl IntoElement
                 prov_row = prov_row.child(tool_btn(
                     t,
                     None,
-                    move || if prov_idx.get() == idx { format!("\u{2713} {name_lbl}") } else { name_lbl.clone() },
+                    move || {
+                        if prov_idx.get() == idx {
+                            format!("\u{2713} {name_lbl}")
+                        } else {
+                            name_lbl.clone()
+                        }
+                    },
                     ActionVariant::Secondary,
                     || true,
                     move || {
                         prov_idx.set(idx);
-                        let root = current_provider().map(|p| p.root_path()).unwrap_or_default();
+                        let root = current_provider()
+                            .map(|p| p.root_path())
+                            .unwrap_or_default();
                         load_dir(root);
                     },
                 ));
@@ -239,19 +268,17 @@ pub(crate) fn remote_storage_browser_window(store: AppStore) -> impl IntoElement
                         .gap_2()
                         .p_3()
                         .child(body_text(t, tr(m::TaskHelpers_RemoteStorageNotConfigured)))
-                        .child(
-                            view().flex_row().child(tool_btn(
-                                t,
-                                Some(i::SETTINGS),
-                                tr(m::MainMenuBuilder_DestinationSettings),
-                                ActionVariant::Primary,
-                                || true,
-                                move || {
-                                    hub.remote_storage_open.set(false);
-                                    store.open_view(MainView::DestinationSettings);
-                                },
-                            )),
-                        ),
+                        .child(view().flex_row().child(tool_btn(
+                            t,
+                            Some(i::SETTINGS),
+                            tr(m::MainMenuBuilder_DestinationSettings),
+                            ActionVariant::Primary,
+                            || true,
+                            move || {
+                                hub.remote_storage_open.set(false);
+                                store.open_view(MainView::DestinationSettings);
+                            },
+                        ))),
                 );
             } else if visible.is_empty() && !busy.get() {
                 let empty_msg = if q.is_empty() {
@@ -282,8 +309,18 @@ pub(crate) fn remote_storage_browser_window(store: AppStore) -> impl IntoElement
                             .gap_2()
                             .child(view().flex_1().child(tool_btn(
                                 t,
-                                Some(if it_folder { i::FOLDER_OPEN } else { i::FILE_TEXT }),
-                                move || if is_sel { format!("\u{2713} {name_txt}") } else { name_txt.clone() },
+                                Some(if it_folder {
+                                    i::FOLDER_OPEN
+                                } else {
+                                    i::FILE_TEXT
+                                }),
+                                move || {
+                                    if is_sel {
+                                        format!("\u{2713} {name_txt}")
+                                    } else {
+                                        name_txt.clone()
+                                    }
+                                },
                                 ActionVariant::Ghost,
                                 || true,
                                 move || {
@@ -329,24 +366,35 @@ pub(crate) fn remote_storage_browser_window(store: AppStore) -> impl IntoElement
                                     if name.is_empty() {
                                         return;
                                     }
-                                    let exists = folder_items
-                                        .with_untracked(|all| all.iter().any(|it| it.name.eq_ignore_ascii_case(&name)));
+                                    let exists = folder_items.with_untracked(|all| {
+                                        all.iter().any(|it| it.name.eq_ignore_ascii_case(&name))
+                                    });
                                     if exists {
-                                        status.set(fmt_one(tl::RemoteStorageBrowser_NameAlreadyExists, &name));
+                                        status.set(fmt_one(
+                                            tl::RemoteStorageBrowser_NameAlreadyExists,
+                                            &name,
+                                        ));
                                         return;
                                     }
-                                    let Some(prov) = current_provider() else { return };
+                                    let Some(prov) = current_provider() else {
+                                        return;
+                                    };
                                     let dir = current_path.get_untracked();
                                     prompt_mode.set(PromptMode::None);
                                     busy.set(true);
                                     let name_c = name.clone();
                                     let dir_c = dir.clone();
-                                    let job = blocking(move || prov.create_folder(&make_job(), &dir_c, &name_c));
+                                    let job = blocking(move || {
+                                        prov.create_folder(&make_job(), &dir_c, &name_c)
+                                    });
                                     spawn(async move {
                                         busy.set(false);
                                         match job.await {
                                             Ok(Ok(())) => {
-                                                status.set(fmt_one(tl::RemoteStorageBrowser_CreatedFolder, &name));
+                                                status.set(fmt_one(
+                                                    tl::RemoteStorageBrowser_CreatedFolder,
+                                                    &name,
+                                                ));
                                                 load_dir(dir);
                                             }
                                             Ok(Err(e)) => status.set(e.to_string()),
@@ -380,18 +428,23 @@ pub(crate) fn remote_storage_browser_window(store: AppStore) -> impl IntoElement
                                 ActionVariant::Primary,
                                 || true,
                                 move || {
-                                    let Some(item) = sel_for_action.clone() else { return };
+                                    let Some(item) = sel_for_action.clone() else {
+                                        return;
+                                    };
                                     let new_name = prompt_input.get_untracked().trim().to_owned();
                                     if new_name.is_empty() {
                                         return;
                                     }
-                                    let Some(prov) = current_provider() else { return };
+                                    let Some(prov) = current_provider() else {
+                                        return;
+                                    };
                                     let dir = current_path.get_untracked();
                                     prompt_mode.set(PromptMode::None);
                                     busy.set(true);
                                     let old_name = item.name.clone();
                                     let new_c = new_name.clone();
-                                    let job = blocking(move || prov.rename(&make_job(), &item, &new_c));
+                                    let job =
+                                        blocking(move || prov.rename(&make_job(), &item, &new_c));
                                     spawn(async move {
                                         busy.set(false);
                                         match job.await {
@@ -420,11 +473,20 @@ pub(crate) fn remote_storage_browser_window(store: AppStore) -> impl IntoElement
                         PromptMode::Delete { non_empty_folder } => {
                             let msg = if let Some(ref it) = sel_for_action {
                                 if it.is_folder && non_empty_folder {
-                                    fmt_one(tl::RemoteStorageBrowser_DeleteNonEmptyFolderConfirmation, &it.name)
+                                    fmt_one(
+                                        tl::RemoteStorageBrowser_DeleteNonEmptyFolderConfirmation,
+                                        &it.name,
+                                    )
                                 } else if it.is_folder {
-                                    fmt_one(tl::RemoteStorageBrowser_DeleteFolderConfirmation, &it.name)
+                                    fmt_one(
+                                        tl::RemoteStorageBrowser_DeleteFolderConfirmation,
+                                        &it.name,
+                                    )
                                 } else {
-                                    fmt_one(tl::RemoteStorageBrowser_DeleteFileConfirmation, &it.name)
+                                    fmt_one(
+                                        tl::RemoteStorageBrowser_DeleteFileConfirmation,
+                                        &it.name,
+                                    )
                                 }
                             } else {
                                 String::new()
@@ -446,18 +508,27 @@ pub(crate) fn remote_storage_browser_window(store: AppStore) -> impl IntoElement
                                             ActionVariant::Primary,
                                             || true,
                                             move || {
-                                                let Some(item) = sel_for_action.clone() else { return };
-                                                let Some(prov) = current_provider() else { return };
+                                                let Some(item) = sel_for_action.clone() else {
+                                                    return;
+                                                };
+                                                let Some(prov) = current_provider() else {
+                                                    return;
+                                                };
                                                 let dir = current_path.get_untracked();
                                                 prompt_mode.set(PromptMode::None);
                                                 busy.set(true);
                                                 let name = item.name.clone();
-                                                let job = blocking(move || prov.delete(&make_job(), &item));
+                                                let job = blocking(move || {
+                                                    prov.delete(&make_job(), &item)
+                                                });
                                                 spawn(async move {
                                                     busy.set(false);
                                                     match job.await {
                                                         Ok(Ok(())) => {
-                                                            status.set(fmt_one(tl::RemoteStorageBrowser_Deleted, &name));
+                                                            status.set(fmt_one(
+                                                                tl::RemoteStorageBrowser_Deleted,
+                                                                &name,
+                                                            ));
                                                             load_dir(dir);
                                                         }
                                                         Ok(Err(e)) => status.set(e.to_string()),
@@ -524,7 +595,11 @@ pub(crate) fn remote_storage_browser_window(store: AppStore) -> impl IntoElement
                                 .items_center()
                                 .gap_2()
                                 .child(caption(t, tr(tl::RemoteStorageBrowser_Location)))
-                                .child(view().flex_1().child(body_text(t, move || location_display.get())))
+                                .child(
+                                    view()
+                                        .flex_1()
+                                        .child(body_text(t, move || location_display.get())),
+                                )
                                 .child(tool_btn(
                                     t,
                                     Some(i::CHEVRON_UP),
@@ -532,9 +607,9 @@ pub(crate) fn remote_storage_browser_window(store: AppStore) -> impl IntoElement
                                     ActionVariant::Secondary,
                                     move || has_providers && can_up && !busy.get(),
                                     move || {
-                                        if let Some(parent) =
-                                            current_provider().and_then(|p| p.parent_path(&current_path.get_untracked()))
-                                        {
+                                        if let Some(parent) = current_provider().and_then(|p| {
+                                            p.parent_path(&current_path.get_untracked())
+                                        }) {
                                             load_dir(parent);
                                         }
                                     },
@@ -574,7 +649,8 @@ pub(crate) fn remote_storage_browser_window(store: AppStore) -> impl IntoElement
                                         let job = blocking(move || -> Result<usize, String> {
                                             let mut count = 0;
                                             for p in paths {
-                                                let bytes = std::fs::read(&p).map_err(|e| e.to_string())?;
+                                                let bytes =
+                                                    std::fs::read(&p).map_err(|e| e.to_string())?;
                                                 let name = p
                                                     .file_name()
                                                     .map(|n| n.to_string_lossy().into_owned())
@@ -588,7 +664,10 @@ pub(crate) fn remote_storage_browser_window(store: AppStore) -> impl IntoElement
                                         busy.set(false);
                                         match job.await {
                                             Ok(Ok(n)) => {
-                                                status.set(fmt_one(tl::RemoteStorageBrowser_UploadedFiles, &n.to_string()));
+                                                status.set(fmt_one(
+                                                    tl::RemoteStorageBrowser_UploadedFiles,
+                                                    &n.to_string(),
+                                                ));
                                                 load_dir(dir);
                                             }
                                             Ok(Err(e)) => status.set(e),
@@ -605,18 +684,27 @@ pub(crate) fn remote_storage_browser_window(store: AppStore) -> impl IntoElement
                             ActionVariant::Secondary,
                             move || has_providers && caps.download && sel_is_file && !busy.get(),
                             move || {
-                                let Some(item) = sel_for_dl.clone() else { return };
-                                let Some(prov) = current_provider() else { return };
+                                let Some(item) = sel_for_dl.clone() else {
+                                    return;
+                                };
+                                let Some(prov) = current_provider() else {
+                                    return;
+                                };
                                 let name = item.name.clone();
                                 pick_save_file(
                                     name.clone(),
-                                    vec![FileFilter::new(tr(tl::RemoteStorageBrowser_SaveDownloadedFile), ["*"])],
+                                    vec![FileFilter::new(
+                                        tr(tl::RemoteStorageBrowser_SaveDownloadedFile),
+                                        ["*"],
+                                    )],
                                     move |dest| {
                                         busy.set(true);
                                         let dest_c = dest.clone();
                                         let job = blocking(move || -> Result<(), String> {
-                                            let mut f = std::fs::File::create(&dest_c).map_err(|e| e.to_string())?;
-                                            prov.download(&make_job(), &item, &mut f).map_err(|e| e.to_string())
+                                            let mut f = std::fs::File::create(&dest_c)
+                                                .map_err(|e| e.to_string())?;
+                                            prov.download(&make_job(), &item, &mut f)
+                                                .map_err(|e| e.to_string())
                                         });
                                         spawn(async move {
                                             busy.set(false);
@@ -665,7 +753,9 @@ pub(crate) fn remote_storage_browser_window(store: AppStore) -> impl IntoElement
                             move || has_providers && caps.delete && has_sel && !busy.get(),
                             move || {
                                 if let Some(ref it) = sel_for_del {
-                                    prompt_mode.set(PromptMode::Delete { non_empty_folder: it.is_folder });
+                                    prompt_mode.set(PromptMode::Delete {
+                                        non_empty_folder: it.is_folder,
+                                    });
                                 }
                             },
                         ))
@@ -676,13 +766,19 @@ pub(crate) fn remote_storage_browser_window(store: AppStore) -> impl IntoElement
                             ActionVariant::Secondary,
                             move || has_providers && sel_is_file && !busy.get(),
                             move || {
-                                let Some(item) = sel_for_view.clone() else { return };
-                                let Some(prov) = current_provider() else { return };
+                                let Some(item) = sel_for_view.clone() else {
+                                    return;
+                                };
+                                let Some(prov) = current_provider() else {
+                                    return;
+                                };
                                 let tmp = std::env::temp_dir().join(&item.name);
                                 let tmp_c = tmp.clone();
                                 let job = blocking(move || -> Result<(), String> {
-                                    let mut f = std::fs::File::create(&tmp_c).map_err(|e| e.to_string())?;
-                                    prov.download(&make_job(), &item, &mut f).map_err(|e| e.to_string())
+                                    let mut f =
+                                        std::fs::File::create(&tmp_c).map_err(|e| e.to_string())?;
+                                    prov.download(&make_job(), &item, &mut f)
+                                        .map_err(|e| e.to_string())
                                 });
                                 spawn(async move {
                                     if let Ok(Ok(())) = job.await {

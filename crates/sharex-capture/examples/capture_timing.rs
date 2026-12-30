@@ -18,15 +18,27 @@ fn summary(label: &str, times: &[Duration]) {
     let min = ms.iter().cloned().fold(f64::INFINITY, f64::min);
     let max = ms.iter().cloned().fold(0.0, f64::max);
     let mean = ms.iter().sum::<f64>() / ms.len().max(1) as f64;
-    println!("{label:<34} min {min:>7.1} ms  mean {mean:>7.1} ms  max {max:>7.1} ms  ({} runs)", ms.len());
+    println!(
+        "{label:<34} min {min:>7.1} ms  mean {mean:>7.1} ms  max {max:>7.1} ms  ({} runs)",
+        ms.len()
+    );
 }
 
 fn main() {
-    let runs: usize = std::env::args().nth(1).and_then(|s| s.parse().ok()).unwrap_or(5);
+    let runs: usize = std::env::args()
+        .nth(1)
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(5);
     let (_, t) = time(sharex_capture::windows);
-    println!("windows()                          {:>7.1} ms", t.as_secs_f64() * 1000.0);
+    println!(
+        "windows()                          {:>7.1} ms",
+        t.as_secs_f64() * 1000.0
+    );
     let (_, t) = time(sharex_capture::monitors);
-    println!("monitors()                         {:>7.1} ms", t.as_secs_f64() * 1000.0);
+    println!(
+        "monitors()                         {:>7.1} ms",
+        t.as_secs_f64() * 1000.0
+    );
 
     let mut direct_times = Vec::new();
     let mut direct = None;
@@ -51,21 +63,42 @@ fn main() {
     summary("capture_all (SHAREX_CAPTURE_DIRECT=0)", &xcap_times);
     let xcap = xcap.expect("one run");
 
-    println!("origin   default {:?}  xcap {:?}", direct.origin, xcap.origin);
-    println!("size     default {:?}  xcap {:?}", direct.image.dimensions(), xcap.image.dimensions());
+    println!(
+        "origin   default {:?}  xcap {:?}",
+        direct.origin, xcap.origin
+    );
+    println!(
+        "size     default {:?}  xcap {:?}",
+        direct.image.dimensions(),
+        xcap.image.dimensions()
+    );
     for (a, b) in direct.monitors.iter().zip(&xcap.monitors) {
         println!("monitor  default {a:?}\n         xcap    {b:?}");
     }
     let same_layout = direct.origin == xcap.origin
         && direct.image.dimensions() == xcap.image.dimensions()
         && direct.monitors.len() == xcap.monitors.len()
-        && direct.monitors.iter().zip(&xcap.monitors).all(|(a, b)| a.name == b.name && a.bounds == b.bounds && a.logical == b.logical && a.scale_factor == b.scale_factor && a.primary == b.primary);
+        && direct.monitors.iter().zip(&xcap.monitors).all(|(a, b)| {
+            a.name == b.name
+                && a.bounds == b.bounds
+                && a.logical == b.logical
+                && a.scale_factor == b.scale_factor
+                && a.primary == b.primary
+        });
     let opaque = direct.image.pixels().all(|p| p.0[3] == 255);
     let equal = if direct.image.dimensions() == xcap.image.dimensions() {
-        direct.image.pixels().zip(xcap.image.pixels()).filter(|(a, b)| a == b).count()
+        direct
+            .image
+            .pixels()
+            .zip(xcap.image.pixels())
+            .filter(|(a, b)| a == b)
+            .count()
     } else {
         0
     };
     let total = (direct.image.width() as usize * direct.image.height() as usize).max(1);
-    println!("same layout: {same_layout}  opaque: {opaque}  identical pixels: {:.2}%", equal as f64 * 100.0 / total as f64);
+    println!(
+        "same layout: {same_layout}  opaque: {opaque}  identical pixels: {:.2}%",
+        equal as f64 * 100.0 / total as f64
+    );
 }

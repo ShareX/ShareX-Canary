@@ -14,8 +14,15 @@ use image::RgbaImage;
 use nsh_base::button;
 use nsh_core::{
     LineHeight, ResizeMode,
-    desktop::{Display, WindowAttributes, WindowFrameStyle, WindowKind, WindowLevel, WindowMode, WindowPointerEvents, WindowPosition, Workspaces},
-    element::{ImageSrc, desktop::{displays, window as app_window}, image as nsh_image},
+    desktop::{
+        Display, WindowAttributes, WindowFrameStyle, WindowKind, WindowLevel, WindowMode,
+        WindowPointerEvents, WindowPosition, Workspaces,
+    },
+    element::{
+        ImageSrc,
+        desktop::{displays, window as app_window},
+        image as nsh_image,
+    },
     geometry::{point, px, size},
     prelude::*,
 };
@@ -62,7 +69,12 @@ const TITLE_COLOR: Rgba8 = Rgba8::rgb(0xF0F0F0);
 const WHITE: Rgba8 = Rgba8::rgb(0xFFFFFF);
 const fn argb(alpha: u8, rgb: u32) -> Rgba8 {
     let c = Rgba8::rgb(rgb);
-    Rgba8 { r: c.r, g: c.g, b: c.b, a: alpha }
+    Rgba8 {
+        r: c.r,
+        g: c.g,
+        b: c.b,
+        a: alpha,
+    }
 }
 const PANEL_BG: Rgba8 = argb(0xC0, 0x1B1B1B);
 const BUTTON_BG: Rgba8 = argb(0xCC, 0x383838);
@@ -155,7 +167,9 @@ impl ToastSession {
     }
 
     fn file(&self) -> Option<&Path> {
-        self.file_path.as_deref().filter(|p| !p.as_os_str().is_empty())
+        self.file_path
+            .as_deref()
+            .filter(|p| !p.as_os_str().is_empty())
     }
 
     fn url(&self) -> Option<&str> {
@@ -163,12 +177,20 @@ impl ToastSession {
     }
 
     fn memory_image(&self) -> Option<&Arc<RgbaImage>> {
-        if self.file().is_some() { None } else { self.image.as_ref() }
+        if self.file().is_some() {
+            None
+        } else {
+            self.image.as_ref()
+        }
     }
 
     /// The hover buttons that have something to act on, in their order.
     fn visible_buttons(&self) -> Vec<NotificationActionButton> {
-        self.buttons.iter().filter(|b| can_execute(b.action, self)).cloned().collect()
+        self.buttons
+            .iter()
+            .filter(|b| can_execute(b.action, self))
+            .cloned()
+            .collect()
     }
 }
 
@@ -178,7 +200,13 @@ fn with_copy_path(mut buttons: Vec<NotificationActionButton>) -> Vec<Notificatio
     let place = |action| buttons.iter().position(|b| b.action == action);
     if !buttons.is_empty() && place(ToastClickAction::CopyFilePath).is_none() {
         let at = place(ToastClickAction::CopyImageToClipboard).map_or(buttons.len(), |n| n + 1);
-        buttons.insert(at, NotificationActionButton { action: ToastClickAction::CopyFilePath, ..Default::default() });
+        buttons.insert(
+            at,
+            NotificationActionButton {
+                action: ToastClickAction::CopyFilePath,
+                ..Default::default()
+            },
+        );
     }
     buttons
 }
@@ -188,7 +216,9 @@ fn can_execute(action: ToastClickAction, session: &ToastSession) -> bool {
     let file = session.file();
     let in_memory = session.memory_image().is_some();
     match action {
-        ToastClickAction::AnnotateImage | ToastClickAction::CopyImageToClipboard | ToastClickAction::PinToScreen => {
+        ToastClickAction::AnnotateImage
+        | ToastClickAction::CopyImageToClipboard
+        | ToastClickAction::PinToScreen => {
             in_memory || file.is_some_and(sharex_core::files::is_image_file)
         }
         ToastClickAction::Upload => in_memory || file.is_some(),
@@ -198,7 +228,9 @@ fn can_execute(action: ToastClickAction, session: &ToastSession) -> bool {
         | ToastClickAction::DeleteFile => file.is_some(),
         // A path is only worth copying while something is there.
         ToastClickAction::CopyFilePath => file.is_some_and(Path::exists),
-        ToastClickAction::CopyUrl | ToastClickAction::OpenUrl => file.is_some() || session.url().is_some(),
+        ToastClickAction::CopyUrl | ToastClickAction::OpenUrl => {
+            file.is_some() || session.url().is_some()
+        }
         ToastClickAction::CloseNotification => true,
     }
 }
@@ -277,7 +309,13 @@ fn text_card_max_height(size_height: i32, buttons: Option<f32>) -> f32 {
 
 /// Where the window goes in a work area (x, y, width, height). `inset` is the card's distance from the edge; the
 /// shadow margin lies outside the card, so it is taken off.
-fn window_origin(placement: ContentAlignment, area: (f32, f32, f32, f32), window: (f32, f32), inset: f32, margin: f32) -> (f32, f32) {
+fn window_origin(
+    placement: ContentAlignment,
+    area: (f32, f32, f32, f32),
+    window: (f32, f32),
+    inset: f32,
+    margin: f32,
+) -> (f32, f32) {
     let offset = inset.max(0.0) - margin;
     let (ax, ay, aw, ah) = area;
     let x = match horizontal(placement) {
@@ -340,24 +378,40 @@ struct ToastClock {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum ClockStep {
     /// It shows at this opacity; the next step is due after `next`.
-    Show { opacity: f32, next: Duration },
+    Show {
+        opacity: f32,
+        next: Duration,
+    },
     Close,
 }
 
 impl ToastClock {
     fn new(duration_ms: u32, fade_ms: u32, now: Instant) -> Self {
-        Self { duration: Duration::from_millis(u64::from(duration_ms)), fade_ms, shown: now, fade_started: None }
+        Self {
+            duration: Duration::from_millis(u64::from(duration_ms)),
+            fade_ms,
+            shown: now,
+            fade_started: None,
+        }
     }
 
     fn step(&mut self, now: Instant, hovered: bool) -> ClockStep {
-        let left = self.duration.saturating_sub(now.saturating_duration_since(self.shown));
+        let left = self
+            .duration
+            .saturating_sub(now.saturating_duration_since(self.shown));
         if !left.is_zero() || hovered {
             self.fade_started = None;
-            return ClockStep::Show { opacity: 1.0, next: left.max(HOVER_TICK) };
+            return ClockStep::Show {
+                opacity: 1.0,
+                next: left.max(HOVER_TICK),
+            };
         }
         let started = *self.fade_started.get_or_insert(now);
         match fade_opacity(now.saturating_duration_since(started), self.fade_ms) {
-            Some(opacity) => ClockStep::Show { opacity, next: FADE_TICK },
+            Some(opacity) => ClockStep::Show {
+                opacity,
+                next: FADE_TICK,
+            },
             None => ClockStep::Close,
         }
     }
@@ -373,12 +427,19 @@ struct MonitorChoice {
 
 /// `GetTargetScreen`: the monitor under the pointer, the primary one, or one by name. A specific monitor that is no
 /// longer connected falls back to the primary monitor.
-fn target_monitor(monitors: &[MonitorChoice], monitor: ToastWindowMonitor, device_name: &str) -> Option<usize> {
-    let primary = monitors.iter().position(|m| m.primary).or((!monitors.is_empty()).then_some(0));
+fn target_monitor(
+    monitors: &[MonitorChoice],
+    monitor: ToastWindowMonitor,
+    device_name: &str,
+) -> Option<usize> {
+    let primary = monitors
+        .iter()
+        .position(|m| m.primary)
+        .or((!monitors.is_empty()).then_some(0));
     let chosen = match monitor {
-        ToastWindowMonitor::SpecificMonitor if !device_name.is_empty() => {
-            monitors.iter().position(|m| m.name.eq_ignore_ascii_case(device_name))
-        }
+        ToastWindowMonitor::SpecificMonitor if !device_name.is_empty() => monitors
+            .iter()
+            .position(|m| m.name.eq_ignore_ascii_case(device_name)),
         ToastWindowMonitor::ActiveMonitor => monitors.iter().position(|m| m.has_cursor),
         _ => None,
     };
@@ -428,7 +489,8 @@ fn presentation() -> ToastPresentation {
         }
         let overrides = sharex_session::Overrides::from_process();
         let plan = sharex_session::plan(&sharex_session::SessionProfile::detect(), &overrides);
-        let forced = overrides.forced.contains_key(&Feature::Notifications) && plan.get(Feature::Notifications).len() == 1;
+        let forced = overrides.forced.contains_key(&Feature::Notifications)
+            && plan.get(Feature::Notifications).len() == 1;
         let presentation = toast_presentation(
             os,
             plan.get(Feature::Overlay).first().copied(),
@@ -473,7 +535,13 @@ fn completed_toast_body(content_format: &str, entry: &CaptureEntry, has_picture:
         .filter(|url| !url.is_empty())
         .or_else(|| entry.url.clone().filter(|url| !url.is_empty()))
         .or_else(|| entry.path.clone())
-        .unwrap_or_else(|| if has_picture { String::new() } else { entry.label.clone() })
+        .unwrap_or_else(|| {
+            if has_picture {
+                String::new()
+            } else {
+                entry.label.clone()
+            }
+        })
 }
 
 /// A finished task: its URL or its file, the picture, and the task's click actions and buttons. `image` is the
@@ -499,21 +567,39 @@ pub fn show_task_completed_toast(
         ToastSession {
             url,
             // The task may have deleted the file after the upload; then no file action has anything to act on.
-            file_path: entry.path.as_deref().map(PathBuf::from).filter(|p| p.is_file()),
+            file_path: entry
+                .path
+                .as_deref()
+                .map(PathBuf::from)
+                .filter(|p| p.is_file()),
             preview: entry.image_preview.clone(),
             image,
-            ..ToastSession::task(general, sharex_title(tr(m::TaskManager_task_UploadCompleted_ShareX___Task_completed)), body)
+            ..ToastSession::task(
+                general,
+                sharex_title(tr(
+                    m::TaskManager_task_UploadCompleted_ShareX___Task_completed,
+                )),
+                body,
+            )
         },
     );
 }
 
 /// A file made without a task row, such as a screen recording.
-pub fn show_file_completed_toast(store: AppStore, general: &TaskSettingsGeneral, title: &str, path: PathBuf) {
+pub fn show_file_completed_toast(
+    store: AppStore,
+    general: &TaskSettingsGeneral,
+    title: &str,
+    path: PathBuf,
+) {
     if task_toast_allowed(general) {
         let text = path.display().to_string();
         show_toast_session(
             store,
-            ToastSession { file_path: Some(path), ..ToastSession::task(general, sharex_title(title), text) },
+            ToastSession {
+                file_path: Some(path),
+                ..ToastSession::task(general, sharex_title(title), text)
+            },
         );
     }
 }
@@ -521,7 +607,10 @@ pub fn show_file_completed_toast(store: AppStore, general: &TaskSettingsGeneral,
 /// A task's tip: a short "ShareX" toast, shown only when the task shows notifications.
 pub fn show_task_tip(store: AppStore, general: &TaskSettingsGeneral, text: &str) {
     if general.show_toast_notification_after_task_completed {
-        show_toast_session(store, ToastSession::tip(general, "ShareX".to_owned(), text.to_owned()));
+        show_toast_session(
+            store,
+            ToastSession::tip(general, "ShareX".to_owned(), text.to_owned()),
+        );
     }
 }
 
@@ -530,7 +619,11 @@ pub fn show_task_error_toast(store: AppStore, general: &TaskSettingsGeneral, err
     if error.is_empty() || !task_toast_allowed(general) {
         return;
     }
-    let mut session = ToastSession::tip(general, sharex_title(tr(m::TaskManager_task_UploadCompleted_Error)), error.to_owned());
+    let mut session = ToastSession::tip(
+        general,
+        sharex_title(tr(m::TaskManager_task_UploadCompleted_Error)),
+        error.to_owned(),
+    );
     session.is_error = true;
     session.style.duration_ms = 5000;
     show_toast_session(store, session);
@@ -553,14 +646,20 @@ fn show_toast_session(store: AppStore, session: ToastSession) {
         send_desktop_notification(&session);
         return;
     }
-    let file = session.file().filter(|p| sharex_core::files::is_image_file(p)).map(Path::to_path_buf);
+    let file = session
+        .file()
+        .filter(|p| sharex_core::files::is_image_file(p))
+        .map(Path::to_path_buf);
     if session.preview.is_some() || (session.image.is_none() && file.is_none()) {
         present(store, session);
         return;
     }
     let image = session.image.clone();
     // Twice the size it shows at, for displays with a high scale.
-    let max = (session.style.size.0 as u32 * 2, session.style.size.1 as u32 * 2);
+    let max = (
+        session.style.size.0 as u32 * 2,
+        session.style.size.1 as u32 * 2,
+    );
     let job = blocking(move || {
         let picture = match (&image, &file) {
             (Some(image), _) => Arc::clone(image),
@@ -589,7 +688,13 @@ fn show_toast_session(store: AppStore, session: ToastSession) {
             return;
         }
         let mut session = session;
-        session.preview = small.map(|(img, w, h)| (ImageSrc::rgba(img.width(), img.height(), img.into_raw()), w, h));
+        session.preview = small.map(|(img, w, h)| {
+            (
+                ImageSrc::rgba(img.width(), img.height(), img.into_raw()),
+                w,
+                h,
+            )
+        });
         present(store, session);
     });
 }
@@ -617,7 +722,10 @@ pub(crate) fn close_before_capture(store: AppStore, general: &TaskSettingsGenera
 fn send_desktop_notification(session: &ToastSession) {
     let mut command = std::process::Command::new("notify-send");
     command.args(["--app-name", "ShareX"]);
-    if let Some(path) = session.file().filter(|p| sharex_core::files::is_image_file(p)) {
+    if let Some(path) = session
+        .file()
+        .filter(|p| sharex_core::files::is_image_file(p))
+    {
         command.arg("--icon").arg(path);
     }
     command.arg("--").arg(&session.title).arg(&session.text);
@@ -645,17 +753,27 @@ fn run_action(store: AppStore, action: ToastClickAction, session: &ToastSession)
         }
     };
     match (action, in_memory, file) {
-        (ToastClickAction::AnnotateImage, Some(image), _) => store.open_editor_with_image((*image).clone()),
+        (ToastClickAction::AnnotateImage, Some(image), _) => {
+            store.open_editor_with_image((*image).clone())
+        }
         (ToastClickAction::AnnotateImage, None, Some(path)) => store.open_editor_from_file(&path),
-        (ToastClickAction::PinToScreen, Some(image), _) => crate::flow_quick_actions::pin_image(store, (*image).clone()),
-        (ToastClickAction::PinToScreen, None, Some(path)) => crate::flow_quick_actions::pin_file(store, &path),
+        (ToastClickAction::PinToScreen, Some(image), _) => {
+            crate::flow_quick_actions::pin_image(store, (*image).clone())
+        }
+        (ToastClickAction::PinToScreen, None, Some(path)) => {
+            crate::flow_quick_actions::pin_file(store, &path)
+        }
         (ToastClickAction::Upload, Some(image), _) => {
             let mut task = store.default_task_settings();
             task.after_capture_job = AfterCaptureTasks::UploadImageToHost;
             store.record_captured_image_with_task((*image).clone(), "Toast", task, false);
         }
-        (ToastClickAction::Upload, None, Some(path)) => store.upload_file_path(path, store.default_task_settings()),
-        (ToastClickAction::DeleteFile, _, Some(path)) => crate::main_task_menu::request_delete_file(store, path),
+        (ToastClickAction::Upload, None, Some(path)) => {
+            store.upload_file_path(path, store.default_task_settings())
+        }
+        (ToastClickAction::DeleteFile, _, Some(path)) => {
+            crate::main_task_menu::request_delete_file(store, path)
+        }
         (ToastClickAction::OpenUrl, _, file) => match (session.url(), file) {
             (Some(url), _) => store.open_external_url(url),
             (None, Some(path)) => {
@@ -667,13 +785,27 @@ fn run_action(store: AppStore, action: ToastClickAction, session: &ToastSession)
             crate::flow_diagnostics::open_existing_file(store, &path);
         }
         _ if headless() => {}
-        (ToastClickAction::OpenFolder, _, Some(path)) => sharex_core::shell::show_in_explorer(&path),
-        (ToastClickAction::CopyImageToClipboard, Some(image), _) => report(sharex_core::clipboard::copy_image(&image)),
-        (ToastClickAction::CopyImageToClipboard, None, Some(path)) => report(sharex_core::clipboard::copy_image_from_file(&path)),
-        (ToastClickAction::CopyFile, _, Some(path)) => report(sharex_core::clipboard::copy_file(&path)),
-        (ToastClickAction::CopyFilePath, _, Some(path)) => report(sharex_core::clipboard::copy_text(&path.to_string_lossy())),
+        (ToastClickAction::OpenFolder, _, Some(path)) => {
+            sharex_core::shell::show_in_explorer(&path)
+        }
+        (ToastClickAction::CopyImageToClipboard, Some(image), _) => {
+            report(sharex_core::clipboard::copy_image(&image))
+        }
+        (ToastClickAction::CopyImageToClipboard, None, Some(path)) => {
+            report(sharex_core::clipboard::copy_image_from_file(&path))
+        }
+        (ToastClickAction::CopyFile, _, Some(path)) => {
+            report(sharex_core::clipboard::copy_file(&path))
+        }
+        (ToastClickAction::CopyFilePath, _, Some(path)) => {
+            report(sharex_core::clipboard::copy_text(&path.to_string_lossy()))
+        }
         (ToastClickAction::CopyUrl, _, file) => {
-            if let Some(text) = session.url().map(str::to_owned).or_else(|| file.map(|p| p.to_string_lossy().into_owned())) {
+            if let Some(text) = session
+                .url()
+                .map(str::to_owned)
+                .or_else(|| file.map(|p| p.to_string_lossy().into_owned()))
+            {
                 report(sharex_core::clipboard::copy_text(&text));
             }
         }
@@ -737,12 +869,22 @@ fn toast_place(style: &ToastStyle, card: (f32, f32), layer: bool) -> ToastPlace 
         let (top, right, bottom, left) = display.as_ref().map_or((0.0, 0.0, 0.0, 0.0), |d| {
             let (b, v) = (d.bounds, d.visible_bounds);
             let (top, left) = (v.origin.y.0 - b.origin.y.0, v.origin.x.0 - b.origin.x.0);
-            (top, b.size.width.0 - v.size.width.0 - left, b.size.height.0 - v.size.height.0 - top, left)
+            (
+                top,
+                b.size.width.0 - v.size.width.0 - left,
+                b.size.height.0 - v.size.height.0 - top,
+                left,
+            )
         });
         return ToastPlace {
             display,
             window: None,
-            padding: (top.max(0.0) + inset, right.max(0.0) + inset, bottom.max(0.0) + inset, left.max(0.0) + inset),
+            padding: (
+                top.max(0.0) + inset,
+                right.max(0.0) + inset,
+                bottom.max(0.0) + inset,
+                left.max(0.0) + inset,
+            ),
         };
     }
     let window = (card.0 + 2.0 * SHADOW_MARGIN, card.1 + 2.0 * SHADOW_MARGIN);
@@ -751,7 +893,10 @@ fn toast_place(style: &ToastStyle, card: (f32, f32), layer: bool) -> ToastPlace 
         (v.origin.x.0, v.origin.y.0, v.size.width.0, v.size.height.0)
     });
     ToastPlace {
-        window: Some((window_origin(style.placement, area, window, inset, SHADOW_MARGIN), window)),
+        window: Some((
+            window_origin(style.placement, area, window, inset, SHADOW_MARGIN),
+            window,
+        )),
         display,
         padding: (SHADOW_MARGIN, SHADOW_MARGIN, SHADOW_MARGIN, SHADOW_MARGIN),
     }
@@ -781,7 +926,11 @@ pub fn toast_notification_window(store: AppStore) -> impl IntoElement {
     each(
         move || {
             let revision = flow.toast_rev.get();
-            if flow.toast_open.get() { vec![revision] } else { Vec::new() }
+            if flow.toast_open.get() {
+                vec![revision]
+            } else {
+                Vec::new()
+            }
         },
         |revision| *revision,
         move |revision, _| {
@@ -791,10 +940,16 @@ pub fn toast_notification_window(store: AppStore) -> impl IntoElement {
             };
             let style = session.style.clone();
             let buttons = (!session.visible_buttons().is_empty()).then_some(style.button_size);
-            let preview = session.preview.as_ref().map(|(_, w, h)| preview_size((*w, *h), style.size));
+            let preview = session
+                .preview
+                .as_ref()
+                .map(|(_, w, h)| preview_size((*w, *h), style.size));
             let card = match preview {
                 Some((w, h)) => (w + 2.0, h + 2.0),
-                None => (text_card_width(style.size.0), text_card_max_height(style.size.1, buttons)),
+                None => (
+                    text_card_width(style.size.0),
+                    text_card_max_height(style.size.1, buttons),
+                ),
             };
             let layer = !headless() && presentation() == ToastPresentation::Layer;
             let place = toast_place(&style, card, layer);
@@ -819,7 +974,9 @@ pub fn toast_notification_window(store: AppStore) -> impl IntoElement {
                 None => {
                     window = window.default_mode(WindowMode::FullScreen);
                     if let Some(display) = &place.display {
-                        window = window.default_size(display.bounds.size).default_position(WindowPosition::At(display.bounds.origin));
+                        window = window
+                            .default_size(display.bounds.size)
+                            .default_position(WindowPosition::At(display.bounds.origin));
                     }
                 }
             }
@@ -846,7 +1003,10 @@ fn toast_content(
         spawn(async move {
             loop {
                 match clock.step(Instant::now(), flow.toast_hovered.get_untracked()) {
-                    ClockStep::Show { opacity: value, next } => {
+                    ClockStep::Show {
+                        opacity: value,
+                        next,
+                    } => {
                         if opacity.get_untracked() != value {
                             opacity.set(value);
                         }
@@ -878,10 +1038,18 @@ fn toast_content(
         Edge::Center => root.items_center(),
         Edge::End => root.items_end(),
     };
-    root.child(toast_card(store, session, preview, card_width, shown).opacity(move || opacity.get()))
+    root.child(
+        toast_card(store, session, preview, card_width, shown).opacity(move || opacity.get()),
+    )
 }
 
-fn toast_card(store: AppStore, session: ToastSession, preview: Option<(f32, f32)>, width: f32, shown: Instant) -> View {
+fn toast_card(
+    store: AppStore,
+    session: ToastSession,
+    preview: Option<(f32, f32)>,
+    width: f32,
+    shown: Instant,
+) -> View {
     let t = store.theme;
     let flow = store.flow;
     let buttons = session.visible_buttons();
@@ -895,8 +1063,16 @@ fn toast_card(store: AppStore, session: ToastSession, preview: Option<(f32, f32)
             view()
                 .w(px(w))
                 .h(px(h))
-                .child(nsh_image(source).w(px(w)).h(px(h)).object_fit(ResizeMode::Stretch))
-                .child(when(move || hovered.get(), move || image_caption(&title, &body)))
+                .child(
+                    nsh_image(source)
+                        .w(px(w))
+                        .h(px(h))
+                        .object_fit(ResizeMode::Stretch),
+                )
+                .child(when(
+                    move || hovered.get(),
+                    move || image_caption(&title, &body),
+                ))
         }
         _ => text_content(t, &session, (!buttons.is_empty()).then_some(button_size)),
     };
@@ -905,7 +1081,14 @@ fn toast_card(store: AppStore, session: ToastSession, preview: Option<(f32, f32)
         .pointer_events(PointerEvents::Auto)
         .rounded(px(4.0))
         .bg(CARD_BG.to_hsla())
-        .shadow([BoxShadow { offset_x: px(0.0), offset_y: px(0.0), blur: px(15.0), spread: px(0.0), color: SHADOW.to_hsla().into(), inset: false }])
+        .shadow([BoxShadow {
+            offset_x: px(0.0),
+            offset_y: px(0.0),
+            blur: px(15.0),
+            spread: px(0.0),
+            color: SHADOW.to_hsla().into(),
+            inset: false,
+        }])
         .on_mouse_enter(move |_: &MouseEvent| hovered.set(true))
         .on_mouse_leave(move |_: &MouseEvent| hovered.set(false))
         .on_press(move |_: &PressEvent| {
@@ -931,13 +1114,10 @@ fn toast_card(store: AppStore, session: ToastSession, preview: Option<(f32, f32)
                 .border_color(move || t.accent())
                 .overflow_hidden()
                 .child(content)
-                .child(when(
-                    move || hovered.get() && !buttons.is_empty(),
-                    {
-                        let buttons = session.visible_buttons();
-                        move || button_bar(store, &session, &buttons, button_size)
-                    },
-                )),
+                .child(when(move || hovered.get() && !buttons.is_empty(), {
+                    let buttons = session.visible_buttons();
+                    move || button_bar(store, &session, &buttons, button_size)
+                })),
         )
 }
 
@@ -968,7 +1148,11 @@ fn image_caption(title: &str, body: &str) -> View {
     caption
 }
 
-fn text_content(t: sharex_nsh_ui::ShareXTheme, session: &ToastSession, buttons: Option<f32>) -> View {
+fn text_content(
+    t: sharex_nsh_ui::ShareXTheme,
+    session: &ToastSession,
+    buttons: Option<f32>,
+) -> View {
     let mut column = view().flex_1().min_w(px(0.0)).gap(px(TITLE_BODY_GAP));
     if !session.title.is_empty() {
         column = column.child(
@@ -1009,18 +1193,26 @@ fn text_content(t: sharex_nsh_ui::ShareXTheme, session: &ToastSession, buttons: 
                         .bg(move || t.accent())
                         .items_center()
                         .justify_center()
-                        .child(
-                            view()
-                                .text_color(move || t.accent_fg())
-                                .child(icon(if session.is_error { i::WARNING } else { i::IMAGE }, 17.0)),
-                        ),
+                        .child(view().text_color(move || t.accent_fg()).child(icon(
+                            if session.is_error {
+                                i::WARNING
+                            } else {
+                                i::IMAGE
+                            },
+                            17.0,
+                        ))),
                 )
                 .child(column),
         )
 }
 
 /// The buttons over the bottom of the card while the pointer is on it.
-fn button_bar(store: AppStore, session: &ToastSession, buttons: &[NotificationActionButton], size: f32) -> View {
+fn button_bar(
+    store: AppStore,
+    session: &ToastSession,
+    buttons: &[NotificationActionButton],
+    size: f32,
+) -> View {
     let t = store.theme;
     let mut bar = view()
         .absolute()
@@ -1049,10 +1241,20 @@ fn button_bar(store: AppStore, session: &ToastSession, buttons: &[NotificationAc
                 .rounded(px(4.0))
                 .items_center()
                 .justify_center()
-                .bg(move || if over.get() { t.accent() } else { BUTTON_BG.to_hsla() })
+                .bg(move || {
+                    if over.get() {
+                        t.accent()
+                    } else {
+                        BUTTON_BG.to_hsla()
+                    }
+                })
                 .border_1()
                 .border_color(BUTTON_BORDER.to_hsla())
-                .child(view().text_color(BUTTON_ICON.to_hsla()).child(icon(button_icon(config), size / 2.0))),
+                .child(
+                    view()
+                        .text_color(BUTTON_ICON.to_hsla())
+                        .child(icon(button_icon(config), size / 2.0)),
+                ),
         );
     }
     bar
@@ -1082,13 +1284,36 @@ mod tests {
     #[test]
     fn the_style_follows_the_task_settings() {
         let style = tip().style;
-        assert_eq!((style.duration_ms, style.fade_ms, style.size), (3000, 1000, (400, 300)));
+        assert_eq!(
+            (style.duration_ms, style.fade_ms, style.size),
+            (3000, 1000, (400, 300))
+        );
         assert_eq!(style.placement, ContentAlignment::BottomRight);
         assert_eq!(style.monitor, ToastWindowMonitor::ActiveMonitor);
         assert!(style.is_valid());
-        assert!(ToastStyle { duration_ms: 0, ..style.clone() }.is_valid(), "a fade alone is enough");
-        assert!(!ToastStyle { duration_ms: 0, fade_ms: 0, ..style.clone() }.is_valid());
-        assert!(!ToastStyle { size: (0, 300), ..style }.is_valid());
+        assert!(
+            ToastStyle {
+                duration_ms: 0,
+                ..style.clone()
+            }
+            .is_valid(),
+            "a fade alone is enough"
+        );
+        assert!(
+            !ToastStyle {
+                duration_ms: 0,
+                fade_ms: 0,
+                ..style.clone()
+            }
+            .is_valid()
+        );
+        assert!(
+            !ToastStyle {
+                size: (0, 300),
+                ..style
+            }
+            .is_valid()
+        );
         assert_eq!(tip().left_click, ToastClickAction::CloseNotification);
         assert_eq!(task().left_click, ToastClickAction::OpenUrl);
         assert_eq!(task().middle_click, ToastClickAction::AnnotateImage);
@@ -1101,32 +1326,78 @@ mod tests {
         assert!(tip().visible_buttons().is_empty());
 
         let image = Some(Arc::new(RgbaImage::new(4, 4)));
-        let memory = ToastSession { image: image.clone(), ..task() };
+        let memory = ToastSession {
+            image: image.clone(),
+            ..task()
+        };
         use ToastClickAction::*;
-        assert_eq!(actions(&memory), vec![CopyImageToClipboard, AnnotateImage, PinToScreen, Upload]);
+        assert_eq!(
+            actions(&memory),
+            vec![CopyImageToClipboard, AnnotateImage, PinToScreen, Upload]
+        );
         assert!(!can_execute(DeleteFile, &memory));
 
-        let saved = ToastSession { image, file_path: Some("shot.png".into()), ..task() };
-        assert!([AnnotateImage, CopyFile, OpenFile, OpenUrl, CopyUrl, DeleteFile].iter().all(|a| can_execute(*a, &saved)));
+        let saved = ToastSession {
+            image,
+            file_path: Some("shot.png".into()),
+            ..task()
+        };
+        assert!(
+            [
+                AnnotateImage,
+                CopyFile,
+                OpenFile,
+                OpenUrl,
+                CopyUrl,
+                DeleteFile
+            ]
+            .iter()
+            .all(|a| can_execute(*a, &saved))
+        );
         assert!(saved.memory_image().is_none(), "the file is the image");
 
-        let notes = ToastSession { file_path: Some("notes.txt".into()), ..task() };
+        let notes = ToastSession {
+            file_path: Some("notes.txt".into()),
+            ..task()
+        };
         assert!(!can_execute(AnnotateImage, &notes) && can_execute(Upload, &notes));
 
-        let url = ToastSession { url: Some("https://example.com/a.png".into()), ..task() };
+        let url = ToastSession {
+            url: Some("https://example.com/a.png".into()),
+            ..task()
+        };
         assert!(can_execute(OpenUrl, &url) && !can_execute(OpenFile, &url));
-        assert!(!can_execute(OpenUrl, &ToastSession { url: Some(" ".into()), ..task() }));
+        assert!(!can_execute(
+            OpenUrl,
+            &ToastSession {
+                url: Some(" ".into()),
+                ..task()
+            }
+        ));
     }
 
     #[test]
     fn copy_file_path_shows_only_while_the_file_exists() {
         use ToastClickAction::*;
-        let path = std::env::temp_dir().join(format!("sharex-toast-copy-path-{}.png", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("sharex-toast-copy-path-{}.png", std::process::id()));
         std::fs::write(&path, b"x").unwrap();
-        let saved = ToastSession { file_path: Some(path.clone()), ..task() };
+        let saved = ToastSession {
+            file_path: Some(path.clone()),
+            ..task()
+        };
         let shown = actions(&saved);
         std::fs::remove_file(&path).unwrap();
-        assert_eq!(shown, vec![CopyImageToClipboard, CopyFilePath, AnnotateImage, PinToScreen, Upload]);
+        assert_eq!(
+            shown,
+            vec![
+                CopyImageToClipboard,
+                CopyFilePath,
+                AnnotateImage,
+                PinToScreen,
+                Upload
+            ]
+        );
         assert!(!actions(&saved).contains(&CopyFilePath), "the file is gone");
     }
 
@@ -1134,10 +1405,19 @@ mod tests {
     fn copy_file_path_is_added_once_and_never_to_an_empty_toolbar() {
         use ToastClickAction::*;
         let add = |list: &[ToastClickAction]| -> Vec<ToastClickAction> {
-            let list = list.iter().map(|a| NotificationActionButton { action: *a, ..Default::default() }).collect();
+            let list = list
+                .iter()
+                .map(|a| NotificationActionButton {
+                    action: *a,
+                    ..Default::default()
+                })
+                .collect();
             with_copy_path(list).iter().map(|b| b.action).collect()
         };
-        assert_eq!(add(&[Upload, OpenFolder]), vec![Upload, OpenFolder, CopyFilePath]);
+        assert_eq!(
+            add(&[Upload, OpenFolder]),
+            vec![Upload, OpenFolder, CopyFilePath]
+        );
         assert_eq!(add(&[CopyFilePath, Upload]), vec![CopyFilePath, Upload]);
         assert!(add(&[]).is_empty());
     }
@@ -1151,10 +1431,16 @@ mod tests {
             dismiss_notification: true,
         };
         assert_eq!(button_icon(&b), i::FOLDER_OPEN);
-        assert_eq!(button_label(&b), enum_description("ToastClickAction", "OpenFolder"));
+        assert_eq!(
+            button_label(&b),
+            enum_description("ToastClickAction", "OpenFolder")
+        );
         b.label = Some("Folder".into());
         b.icon = Some(i::PIN.into());
-        assert_eq!((button_icon(&b), button_label(&b).as_str()), (i::PIN, "Folder"));
+        assert_eq!(
+            (button_icon(&b), button_label(&b).as_str()),
+            (i::PIN, "Folder")
+        );
     }
 
     #[test]
@@ -1167,9 +1453,19 @@ mod tests {
 
     #[test]
     fn text_cards_have_bounded_sizes() {
-        assert_eq!((text_card_width(100), text_card_width(400), text_card_width(2000)), (240.0, 400.0, 520.0));
+        assert_eq!(
+            (
+                text_card_width(100),
+                text_card_width(400),
+                text_card_width(2000)
+            ),
+            (240.0, 400.0, 520.0)
+        );
         assert_eq!(text_card_max_height(300, None), 2.0 + 16.0 + 136.0 + 16.0);
-        assert_eq!(text_card_max_height(50, Some(40.0)), 2.0 + 16.0 + 96.0 + 60.0);
+        assert_eq!(
+            text_card_max_height(50, Some(40.0)),
+            2.0 + 16.0 + 96.0 + 60.0
+        );
     }
 
     #[test]
@@ -1177,7 +1473,10 @@ mod tests {
         let area = (100.0, 50.0, 1000.0, 600.0);
         let w = (428.0, 128.0);
         let at = |placement, inset| window_origin(placement, area, w, inset, SHADOW_MARGIN);
-        assert_eq!(at(ContentAlignment::BottomRight, 5.0), (1100.0 - 428.0 + 9.0, 650.0 - 128.0 + 9.0));
+        assert_eq!(
+            at(ContentAlignment::BottomRight, 5.0),
+            (1100.0 - 428.0 + 9.0, 650.0 - 128.0 + 9.0)
+        );
         assert_eq!(at(ContentAlignment::TopLeft, 5.0), (91.0, 41.0));
         assert_eq!(at(ContentAlignment::MiddleCenter, 5.0), (386.0, 286.0));
         assert_eq!(at(ContentAlignment::TopLeft, 2.5), (88.5, 38.5));
@@ -1188,43 +1487,132 @@ mod tests {
         let start = Instant::now();
         let at = |ms: u64| start + Duration::from_millis(ms);
         let mut clock = ToastClock::new(3000, 1000, start);
-        assert_eq!(clock.step(at(1000), false), ClockStep::Show { opacity: 1.0, next: Duration::from_millis(2000) });
-        assert_eq!(clock.step(at(3000), false), ClockStep::Show { opacity: 1.0, next: FADE_TICK });
-        assert_eq!(clock.step(at(3500), false), ClockStep::Show { opacity: 0.5, next: FADE_TICK });
-        assert_eq!(clock.step(at(3600), true), ClockStep::Show { opacity: 1.0, next: HOVER_TICK });
-        assert_eq!(clock.step(at(9000), true), ClockStep::Show { opacity: 1.0, next: HOVER_TICK });
-        assert_eq!(clock.step(at(9100), false), ClockStep::Show { opacity: 1.0, next: FADE_TICK }, "the fade starts over");
+        assert_eq!(
+            clock.step(at(1000), false),
+            ClockStep::Show {
+                opacity: 1.0,
+                next: Duration::from_millis(2000)
+            }
+        );
+        assert_eq!(
+            clock.step(at(3000), false),
+            ClockStep::Show {
+                opacity: 1.0,
+                next: FADE_TICK
+            }
+        );
+        assert_eq!(
+            clock.step(at(3500), false),
+            ClockStep::Show {
+                opacity: 0.5,
+                next: FADE_TICK
+            }
+        );
+        assert_eq!(
+            clock.step(at(3600), true),
+            ClockStep::Show {
+                opacity: 1.0,
+                next: HOVER_TICK
+            }
+        );
+        assert_eq!(
+            clock.step(at(9000), true),
+            ClockStep::Show {
+                opacity: 1.0,
+                next: HOVER_TICK
+            }
+        );
+        assert_eq!(
+            clock.step(at(9100), false),
+            ClockStep::Show {
+                opacity: 1.0,
+                next: FADE_TICK
+            },
+            "the fade starts over"
+        );
         assert_eq!(clock.step(at(10100), false), ClockStep::Close);
-        assert_eq!(ToastClock::new(0, 0, start).step(start, false), ClockStep::Close);
+        assert_eq!(
+            ToastClock::new(0, 0, start).step(start, false),
+            ClockStep::Close
+        );
     }
 
     #[test]
     fn the_toast_goes_on_the_chosen_monitor() {
-        let m = |name: &str, primary, has_cursor| MonitorChoice { name: name.into(), primary, has_cursor };
-        let list = [m("DP-1", false, true), m("DP-2", true, false), m("DP-3", false, false)];
-        assert_eq!(target_monitor(&list, ToastWindowMonitor::ActiveMonitor, ""), Some(0));
-        assert_eq!(target_monitor(&list, ToastWindowMonitor::PrimaryMonitor, "DP-3"), Some(1));
-        assert_eq!(target_monitor(&list, ToastWindowMonitor::SpecificMonitor, "dp-3"), Some(2));
-        assert_eq!(target_monitor(&list, ToastWindowMonitor::SpecificMonitor, "gone"), Some(1));
-        assert_eq!(target_monitor(&[], ToastWindowMonitor::ActiveMonitor, ""), None);
+        let m = |name: &str, primary, has_cursor| MonitorChoice {
+            name: name.into(),
+            primary,
+            has_cursor,
+        };
+        let list = [
+            m("DP-1", false, true),
+            m("DP-2", true, false),
+            m("DP-3", false, false),
+        ];
+        assert_eq!(
+            target_monitor(&list, ToastWindowMonitor::ActiveMonitor, ""),
+            Some(0)
+        );
+        assert_eq!(
+            target_monitor(&list, ToastWindowMonitor::PrimaryMonitor, "DP-3"),
+            Some(1)
+        );
+        assert_eq!(
+            target_monitor(&list, ToastWindowMonitor::SpecificMonitor, "dp-3"),
+            Some(2)
+        );
+        assert_eq!(
+            target_monitor(&list, ToastWindowMonitor::SpecificMonitor, "gone"),
+            Some(1)
+        );
+        assert_eq!(
+            target_monitor(&[], ToastWindowMonitor::ActiveMonitor, ""),
+            None
+        );
     }
 
     #[test]
     fn toasts_are_presented_by_session_and_override() {
-        use sharex_session::Backend::{FreedesktopNotifications as Service, InAppFallback as InApp, LayerShell, XdgFullscreen};
-        assert_eq!(toast_presentation("windows", None, None, false), ToastPresentation::Window);
-        assert_eq!(toast_presentation("macos", None, Some(Service), true), ToastPresentation::Window);
-        assert_eq!(toast_presentation("linux", Some(LayerShell), Some(Service), false), ToastPresentation::Layer);
-        assert_eq!(toast_presentation("linux", Some(LayerShell), Some(Service), true), ToastPresentation::Desktop);
-        assert_eq!(toast_presentation("linux", Some(LayerShell), Some(InApp), true), ToastPresentation::Layer);
-        assert_eq!(toast_presentation("linux", Some(XdgFullscreen), Some(Service), false), ToastPresentation::Desktop);
-        assert_eq!(toast_presentation("linux", None, Some(InApp), true), ToastPresentation::Window);
+        use sharex_session::Backend::{
+            FreedesktopNotifications as Service, InAppFallback as InApp, LayerShell, XdgFullscreen,
+        };
+        assert_eq!(
+            toast_presentation("windows", None, None, false),
+            ToastPresentation::Window
+        );
+        assert_eq!(
+            toast_presentation("macos", None, Some(Service), true),
+            ToastPresentation::Window
+        );
+        assert_eq!(
+            toast_presentation("linux", Some(LayerShell), Some(Service), false),
+            ToastPresentation::Layer
+        );
+        assert_eq!(
+            toast_presentation("linux", Some(LayerShell), Some(Service), true),
+            ToastPresentation::Desktop
+        );
+        assert_eq!(
+            toast_presentation("linux", Some(LayerShell), Some(InApp), true),
+            ToastPresentation::Layer
+        );
+        assert_eq!(
+            toast_presentation("linux", Some(XdgFullscreen), Some(Service), false),
+            ToastPresentation::Desktop
+        );
+        assert_eq!(
+            toast_presentation("linux", None, Some(InApp), true),
+            ToastPresentation::Window
+        );
     }
 
     #[test]
     fn the_window_never_takes_the_focus() {
         let attrs = toast_attributes();
-        assert_eq!((attrs.focusable, attrs.activate), (Some(false), Some(false)));
+        assert_eq!(
+            (attrs.focusable, attrs.activate),
+            (Some(false), Some(false))
+        );
         assert_eq!(attrs.pointer_events, Some(WindowPointerEvents::BoxNone));
         assert_eq!(attrs.transparent, Some(true));
     }
@@ -1255,15 +1643,24 @@ mod tests {
         };
         entry.url = Some("https://i.example/shot.png".into());
         entry.shortened_url = Some("https://sho.rt/abc".into());
-        assert_eq!(completed_toast_body("$result", &entry, false), "https://sho.rt/abc");
+        assert_eq!(
+            completed_toast_body("$result", &entry, false),
+            "https://sho.rt/abc"
+        );
         assert_eq!(
             completed_toast_body("$filename: $url", &entry, false),
             format!("{}: https://i.example/shot.png", entry.label)
         );
-        assert_eq!(completed_toast_body("", &entry, false), "https://sho.rt/abc");
+        assert_eq!(
+            completed_toast_body("", &entry, false),
+            "https://sho.rt/abc"
+        );
         entry.shortened_url = None;
         entry.url = None;
-        assert_eq!(completed_toast_body("$result", &entry, false), entry.path.clone().unwrap_or_default());
+        assert_eq!(
+            completed_toast_body("$result", &entry, false),
+            entry.path.clone().unwrap_or_default()
+        );
     }
 
     /// A screenshot that is not uploaded shows the toast too, with its picture to act on; errors and finished tasks
@@ -1285,7 +1682,11 @@ mod tests {
             store.finish_captured_image_with_task(RgbaImage::new(6, 3), "Test", task, false, None);
             let session = store.flow.toast_slot.get_untracked();
             out.push(match session {
-                Some(s) => format!("{:?} {:?}", s.memory_image().map(|i| i.dimensions()), s.preview.map(|(_, w, h)| (w, h))),
+                Some(s) => format!(
+                    "{:?} {:?}",
+                    s.memory_image().map(|i| i.dimensions()),
+                    s.preview.map(|(_, w, h)| (w, h))
+                ),
                 None => "no toast".into(),
             });
             *SEEN.lock().unwrap() = out;
@@ -1293,8 +1694,18 @@ mod tests {
         }
 
         crate::store_settings::set_headless_for_tests(true);
-        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<CaptureProbe>())).unwrap();
+        let mut app =
+            nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<
+                CaptureProbe,
+            >()))
+            .unwrap();
         app.wait_for("capture-toast-ready").unwrap();
-        assert_eq!(*SEEN.lock().unwrap(), vec!["quiet false".to_owned(), "Some((6, 3)) Some((6, 3))".to_owned()]);
+        assert_eq!(
+            *SEEN.lock().unwrap(),
+            vec![
+                "quiet false".to_owned(),
+                "Some((6, 3)) Some((6, 3))".to_owned()
+            ]
+        );
     }
 }

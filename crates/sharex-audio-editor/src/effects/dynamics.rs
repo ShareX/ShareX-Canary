@@ -1,6 +1,6 @@
 //! Effects that work on how loud the sound is: compressor, gate, limiter, normalizing, and distortion.
 
-use super::{blend, from_db, Glide, Processor};
+use super::{Glide, Processor, blend, from_db};
 use crate::measure::Answer;
 use std::collections::VecDeque;
 
@@ -33,7 +33,15 @@ pub(super) struct Compressor {
 
 impl Compressor {
     pub fn new(rate: f64) -> Self {
-        Self { rate, threshold: 0.0, slope: 0.0, attack: 0.0, release: 0.0, gain: Glide::default(), reduction: 0.0 }
+        Self {
+            rate,
+            threshold: 0.0,
+            slope: 0.0,
+            attack: 0.0,
+            release: 0.0,
+            gain: Glide::default(),
+            reduction: 0.0,
+        }
     }
 }
 
@@ -59,7 +67,11 @@ impl Processor for Compressor {
                 (over + KNEE / 2.0).powi(2) / (2.0 * KNEE)
             };
             let wanted = above * self.slope;
-            let keep = if wanted > self.reduction { self.attack } else { self.release };
+            let keep = if wanted > self.reduction {
+                self.attack
+            } else {
+                self.release
+            };
             self.reduction = wanted + (self.reduction - wanted) * keep;
             let factor = from_db(f64::from(-self.reduction)) * gain(i);
             *s = [s[0] * factor, s[1] * factor];
@@ -84,7 +96,16 @@ pub(super) struct Gate {
 
 impl Gate {
     pub fn new(rate: f64) -> Self {
-        Self { rate, threshold: 0.0, reduction: 0.0, attack: 0.0, release: 0.0, open: 0.0, hold: 0, level: 0.0 }
+        Self {
+            rate,
+            threshold: 0.0,
+            reduction: 0.0,
+            attack: 0.0,
+            release: 0.0,
+            open: 0.0,
+            hold: 0,
+            level: 0.0,
+        }
     }
 }
 
@@ -103,7 +124,11 @@ impl Processor for Gate {
             } else {
                 self.hold = self.hold.saturating_sub(1);
             }
-            let (wanted, keep) = if self.hold > 0 { (1.0, self.attack) } else { (0.0, self.release) };
+            let (wanted, keep) = if self.hold > 0 {
+                (1.0, self.attack)
+            } else {
+                (0.0, self.release)
+            };
             self.open = wanted + (self.open - wanted) * keep;
             let factor = from_db(f64::from(-self.reduction * (1.0 - self.open)));
             *s = [s[0] * factor, s[1] * factor];
@@ -131,7 +156,18 @@ pub(super) struct Limiter {
 impl Limiter {
     pub fn new(rate: f64) -> Self {
         let ahead = (rate * 0.004) as usize;
-        Self { ceiling: 1.0, release: 0.0, rate, ahead, waiting: VecDeque::from(vec![[0.0; 2]; ahead]), least: VecDeque::new(), held: VecDeque::from(vec![1.0; ahead]), sum: ahead as f64, now: 1.0, time: 0 }
+        Self {
+            ceiling: 1.0,
+            release: 0.0,
+            rate,
+            ahead,
+            waiting: VecDeque::from(vec![[0.0; 2]; ahead]),
+            least: VecDeque::new(),
+            held: VecDeque::from(vec![1.0; ahead]),
+            sum: ahead as f64,
+            now: 1.0,
+            time: 0,
+        }
     }
 
     fn set_to(&mut self, ceiling: f64, release: f64) {
@@ -147,18 +183,30 @@ impl Processor for Limiter {
     fn process(&mut self, sound: &mut [f32]) {
         for s in sound.as_chunks_mut::<2>().0 {
             let level = louder(s);
-            let wanted = if level > self.ceiling { self.ceiling / level } else { 1.0 };
+            let wanted = if level > self.ceiling {
+                self.ceiling / level
+            } else {
+                1.0
+            };
             while self.least.back().is_some_and(|(_, g)| *g >= wanted) {
                 self.least.pop_back();
             }
             self.least.push_back((self.time, wanted));
-            while self.least.front().is_some_and(|(t, _)| t + self.ahead as u64 <= self.time) {
+            while self
+                .least
+                .front()
+                .is_some_and(|(t, _)| t + self.ahead as u64 <= self.time)
+            {
                 self.least.pop_front();
             }
             self.time += 1;
             let least = self.least.front().map_or(1.0, |l| l.1);
             // Down at once, and slowly up.
-            self.now = if least < self.now { least } else { least + (self.now - least) * self.release };
+            self.now = if least < self.now {
+                least
+            } else {
+                least + (self.now - least) * self.release
+            };
             self.sum += f64::from(self.now) - f64::from(self.held.pop_front().unwrap_or(1.0));
             self.held.push_back(self.now);
             let factor = (self.sum / self.ahead as f64) as f32;
@@ -182,9 +230,15 @@ pub(super) struct Normalize {
 
 impl Processor for Normalize {
     fn set(&mut self, v: &[f64], answer: Option<&Answer>) {
-        let Some(Answer::Level(peak)) = answer else { return self.gain.to(1.0) };
+        let Some(Answer::Level(peak)) = answer else {
+            return self.gain.to(1.0);
+        };
         // Silence stays that.
-        self.gain.to(if *peak > 1e-5 { from_db(v[0]) / *peak as f32 } else { 1.0 });
+        self.gain.to(if *peak > 1e-5 {
+            from_db(v[0]) / *peak as f32
+        } else {
+            1.0
+        });
     }
 
     fn process(&mut self, sound: &mut [f32]) {
@@ -205,13 +259,22 @@ impl Loudness {
     pub fn new(rate: f64) -> Self {
         let mut limiter = Limiter::new(rate);
         limiter.set_to(-1.0, 100.0);
-        Self { gain: Glide::default(), limiter }
+        Self {
+            gain: Glide::default(),
+            limiter,
+        }
     }
 }
 
 impl Processor for Loudness {
     fn set(&mut self, v: &[f64], answer: Option<&Answer>) {
-        let louder = if let Some(Answer::Level(now)) = answer.filter(|a| matches!(a, Answer::Level(l) if *l > -69.0)) { v[0] - now } else { 0.0 };
+        let louder = if let Some(Answer::Level(now)) =
+            answer.filter(|a| matches!(a, Answer::Level(l) if *l > -69.0))
+        {
+            v[0] - now
+        } else {
+            0.0
+        };
         self.gain.to(from_db(louder.clamp(-40.0, 40.0)));
     }
 
@@ -246,7 +309,11 @@ impl Processor for Distortion {
 
     fn process(&mut self, sound: &mut [f32]) {
         let frames = sound.len() / 2;
-        let (drive, level, mix) = (self.drive.over(frames), self.level.over(frames), self.mix.over(frames));
+        let (drive, level, mix) = (
+            self.drive.over(frames),
+            self.level.over(frames),
+            self.mix.over(frames),
+        );
         for (i, s) in sound.as_chunks_mut::<2>().0.iter_mut().enumerate() {
             *s = s.map(|v| blend(v, (v * drive(i)).tanh() * level(i), mix(i)));
         }
@@ -255,8 +322,8 @@ impl Processor for Distortion {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{db, hiss, loudness, run, tone, usual, RATE};
     use super::super::Kind;
+    use super::super::tests::{RATE, db, hiss, loudness, run, tone, usual};
     use super::*;
 
     fn peak(sound: &[f32]) -> f32 {
@@ -271,9 +338,23 @@ mod tests {
         let out = run(Kind::Compressor, &values, None, &loud, 512);
         assert!((db(loudness(&out, 0.5, 1.0) / loudness(&loud, 0.5, 1.0)) + 8.0).abs() < 0.7);
         let quiet = tone(1000.0, 0.05, 1.0);
-        assert!(db(loudness(&run(Kind::Compressor, &values, None, &quiet, 512), 0.5, 1.0) / loudness(&quiet, 0.5, 1.0)).abs() < 0.05);
+        assert!(
+            db(
+                loudness(&run(Kind::Compressor, &values, None, &quiet, 512), 0.5, 1.0)
+                    / loudness(&quiet, 0.5, 1.0)
+            )
+            .abs()
+                < 0.05
+        );
         let raised = [-18.0, 3.0, 5.0, 100.0, 6.0];
-        assert!((db(loudness(&run(Kind::Compressor, &raised, None, &quiet, 512), 0.5, 1.0) / loudness(&quiet, 0.5, 1.0)) - 6.0).abs() < 0.05);
+        assert!(
+            (db(
+                loudness(&run(Kind::Compressor, &raised, None, &quiet, 512), 0.5, 1.0)
+                    / loudness(&quiet, 0.5, 1.0)
+            ) - 6.0)
+                .abs()
+                < 0.05
+        );
     }
 
     #[test]
@@ -295,19 +376,53 @@ mod tests {
         assert!(peak(&out) <= 0.5013, "{}", peak(&out));
         let quiet = tone(100.0, 0.3, 0.5);
         let same = run(Kind::Limiter, &[-6.0, 50.0], None, &quiet, 512);
-        assert!(quiet.iter().zip(&same).all(|(a, b)| (a - b).abs() < 1e-5), "what is quiet enough only comes later");
+        assert!(
+            quiet.iter().zip(&same).all(|(a, b)| (a - b).abs() < 1e-5),
+            "what is quiet enough only comes later"
+        );
     }
 
     #[test]
     fn normalizing_reaches_its_target() {
         let sound = tone(440.0, 0.25, 0.5);
-        let out = run(Kind::Normalize, &[-1.0], Some(Answer::Level(0.25)), &sound, 512);
+        let out = run(
+            Kind::Normalize,
+            &[-1.0],
+            Some(Answer::Level(0.25)),
+            &sound,
+            512,
+        );
         assert!((peak(&out) - 0.8913).abs() < 1e-3);
-        assert_eq!(run(Kind::Normalize, &[-1.0], None, &sound, 512), sound, "until it is known nothing changes");
-        assert_eq!(run(Kind::Normalize, &[-1.0], Some(Answer::Level(0.0)), &sound, 512), sound);
-        let out = run(Kind::Loudness, &[-10.0], Some(Answer::Level(-20.0)), &sound, 512);
+        assert_eq!(
+            run(Kind::Normalize, &[-1.0], None, &sound, 512),
+            sound,
+            "until it is known nothing changes"
+        );
+        assert_eq!(
+            run(
+                Kind::Normalize,
+                &[-1.0],
+                Some(Answer::Level(0.0)),
+                &sound,
+                512
+            ),
+            sound
+        );
+        let out = run(
+            Kind::Loudness,
+            &[-10.0],
+            Some(Answer::Level(-20.0)),
+            &sound,
+            512,
+        );
         assert!((db(loudness(&out, 0.1, 0.4) / loudness(&sound, 0.1, 0.4)) - 10.0).abs() < 0.1);
-        let out = run(Kind::Loudness, &[-6.0], Some(Answer::Level(-30.0)), &sound, 512);
+        let out = run(
+            Kind::Loudness,
+            &[-6.0],
+            Some(Answer::Level(-30.0)),
+            &sound,
+            512,
+        );
         assert!(peak(&out) <= 0.8915, "its peaks are held down");
     }
 }

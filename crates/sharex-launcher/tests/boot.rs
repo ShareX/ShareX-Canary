@@ -9,7 +9,9 @@
 #![cfg(all(unix, debug_assertions))]
 
 use sharex_launcher::sys::default_slot_root;
-use sharex_updater::manifest::{Artifact, ArtifactKind, Channel, Digest, ManifestFile, ReleaseManifest};
+use sharex_updater::manifest::{
+    Artifact, ArtifactKind, Channel, Digest, ManifestFile, ReleaseManifest,
+};
 use sharex_updater::slots::{Slot, SlotStore};
 use sharex_updater::swap::stage_into_inactive_slot;
 use std::io::Write;
@@ -60,7 +62,8 @@ fn slot_with_program(store: &SlotStore, slot: Slot, bytes: &[u8]) {
     let path = store.executable_of(slot);
     std::fs::write(&path, bytes).expect("the program is written");
     use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("the program may be run");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+        .expect("the program may be run");
 }
 
 /// A gzipped tarball with the program of a slot in it.
@@ -71,11 +74,17 @@ fn tarball(program: &[u8]) -> Vec<u8> {
     header.set_mode(0o755);
     header.set_cksum();
     builder
-        .append_data(&mut header, sharex_updater::sys::slot_executable_name(), program)
+        .append_data(
+            &mut header,
+            sharex_updater::sys::slot_executable_name(),
+            program,
+        )
         .expect("the program is added to the tarball");
     let archive = builder.into_inner().expect("the tarball is made");
     let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
-    encoder.write_all(&archive).expect("the tarball is compressed");
+    encoder
+        .write_all(&archive)
+        .expect("the tarball is compressed");
     encoder.finish().expect("the compression is finished")
 }
 
@@ -141,20 +150,33 @@ fn the_launcher_starts_the_program_of_the_active_slot() {
 
     let output = root.join("out.txt");
     let result = run_launcher(&root, &["hello"], &output);
-    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
 
     let text = std::fs::read_to_string(&output).expect("the program wrote what it knows");
-    assert!(text.contains(&format!("slot={}", Slot::A.directory())), "{text}");
+    assert!(
+        text.contains(&format!("slot={}", Slot::A.directory())),
+        "{text}"
+    );
     assert!(text.contains("arg=hello"), "{text}");
     assert!(text.contains(&format!("root={}", root.display())), "{text}");
     assert!(text.contains("launcher="), "{text}");
     // The program runs in the folder of its slot.
-    assert!(text.contains(&format!("cwd={}", store.slot_dir(Slot::A).display())), "{text}");
+    assert!(
+        text.contains(&format!("cwd={}", store.slot_dir(Slot::A).display())),
+        "{text}"
+    );
 
     // The digest of the program is remembered, so that every start after this one is checked against it.
     let state = store.load().expect("the state is read");
     assert_eq!(state.active, Slot::A);
-    assert!(state.active_sha256.is_some(), "the digest of the program is remembered");
+    assert!(
+        state.active_sha256.is_some(),
+        "the digest of the program is remembered"
+    );
 }
 
 #[test]
@@ -166,22 +188,33 @@ fn a_new_version_is_tried_and_promoted() {
     let new = program("exit 0");
     let archive = tarball(&new);
     let (manifest, artifact) = manifest_for(&new, &archive);
-    let staged = stage_into_inactive_slot(&store, &manifest, &artifact, &archive).expect("the payload is staged");
+    let staged = stage_into_inactive_slot(&store, &manifest, &artifact, &archive)
+        .expect("the payload is staged");
     assert_eq!(staged.slot, Slot::B);
 
     let output = root.join("out.txt");
     let result = run_launcher(&root, &[], &output);
-    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
 
     // The new slot ran.
     let text = std::fs::read_to_string(&output).expect("the program wrote what it knows");
-    assert!(text.contains(&format!("slot={}", Slot::B.directory())), "{text}");
+    assert!(
+        text.contains(&format!("slot={}", Slot::B.directory())),
+        "{text}"
+    );
 
     // It ended well, so it is the active one now, and the old slot is left for the next start.
     let state = store.load().expect("the state is read");
     assert_eq!(state.active, Slot::B);
     assert_eq!(state.active_version, "0.3.0");
-    assert!(state.pending.is_none(), "the payload does not wait any more");
+    assert!(
+        state.pending.is_none(),
+        "the payload does not wait any more"
+    );
     assert_eq!(state.active_sha256, Some(Digest::of(&new)));
 }
 
@@ -194,7 +227,8 @@ fn a_version_that_fails_twice_goes_back_to_the_old_one() {
     let broken = program("exit 1");
     let archive = tarball(&broken);
     let (manifest, artifact) = manifest_for(&broken, &archive);
-    stage_into_inactive_slot(&store, &manifest, &artifact, &archive).expect("the payload is staged");
+    stage_into_inactive_slot(&store, &manifest, &artifact, &archive)
+        .expect("the payload is staged");
 
     let output = root.join("out.txt");
 
@@ -202,7 +236,10 @@ fn a_version_that_fails_twice_goes_back_to_the_old_one() {
     let first = run_launcher(&root, &[], &output);
     assert_eq!(first.status.code(), Some(1));
     let text = std::fs::read_to_string(&output).expect("the program wrote what it knows");
-    assert!(text.contains(&format!("slot={}", Slot::B.directory())), "{text}");
+    assert!(
+        text.contains(&format!("slot={}", Slot::B.directory())),
+        "{text}"
+    );
 
     // The second start: it is tried again and fails again.
     let second = run_launcher(&root, &[], &output);
@@ -210,13 +247,27 @@ fn a_version_that_fails_twice_goes_back_to_the_old_one() {
 
     // The third start: the version is on the skiplist and the old slot runs.
     let third = run_launcher(&root, &[], &output);
-    assert!(third.status.success(), "{}", String::from_utf8_lossy(&third.stderr));
+    assert!(
+        third.status.success(),
+        "{}",
+        String::from_utf8_lossy(&third.stderr)
+    );
     let text = std::fs::read_to_string(&output).expect("the program wrote what it knows");
-    assert!(text.contains(&format!("slot={}", Slot::A.directory())), "{text}");
+    assert!(
+        text.contains(&format!("slot={}", Slot::A.directory())),
+        "{text}"
+    );
 
     let state = store.load().expect("the state is read");
-    assert_eq!(state.active, Slot::A, "the slot that worked is the active one");
-    assert!(state.is_failed_version("0.3.0"), "the version is on the skiplist");
+    assert_eq!(
+        state.active,
+        Slot::A,
+        "the slot that worked is the active one"
+    );
+    assert!(
+        state.is_failed_version("0.3.0"),
+        "the version is on the skiplist"
+    );
     assert!(state.pending.is_none());
 }
 
@@ -228,10 +279,12 @@ fn a_program_that_was_changed_is_not_run() {
     let new = program("exit 0");
     let archive = tarball(&new);
     let (manifest, artifact) = manifest_for(&new, &archive);
-    stage_into_inactive_slot(&store, &manifest, &artifact, &archive).expect("the payload is staged");
+    stage_into_inactive_slot(&store, &manifest, &artifact, &archive)
+        .expect("the payload is staged");
 
     // Somebody changes the program of the slot after it was unpacked.
-    std::fs::write(store.executable_of(Slot::B), b"#!/bin/sh\nexit 0\n").expect("the program is changed");
+    std::fs::write(store.executable_of(Slot::B), b"#!/bin/sh\nexit 0\n")
+        .expect("the program is changed");
 
     let output = root.join("out.txt");
     let result = run_launcher(&root, &[], &output);
@@ -259,7 +312,11 @@ fn a_clean_exit_does_not_overwrite_a_newer_update_staged_while_running() {
 
     let output = root.join("out.txt");
     let result = run_launcher(&root, &[], &output);
-    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
 
     // The newly staged pending Slot B must still be pending and not overwritten or prematurely promoted.
     let state = store.load().expect("the state is read");
@@ -301,13 +358,21 @@ fn a_command_beside_a_running_sharex_leaves_the_slots_alone() {
     let new = program("exit 0");
     let archive = tarball(&new);
     let (manifest, artifact) = manifest_for(&new, &archive);
-    stage_into_inactive_slot(&store, &manifest, &artifact, &archive).expect("the payload is staged");
+    stage_into_inactive_slot(&store, &manifest, &artifact, &archive)
+        .expect("the payload is staged");
 
     let output = root.join("command.txt");
     let result = run_launcher(&root, &["-RectangleRegion"], &output);
-    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
     let text = std::fs::read_to_string(&output).expect("the command ran");
-    assert!(text.contains(&format!("slot={}", Slot::A.directory())), "{text}");
+    assert!(
+        text.contains(&format!("slot={}", Slot::A.directory())),
+        "{text}"
+    );
     let state = store.load().expect("the state is read");
     assert_eq!(state.active, Slot::A);
     assert_eq!(state.pending.expect("the version still waits").attempts, 0);
@@ -326,7 +391,10 @@ fn a_command_beside_a_running_sharex_leaves_the_slots_alone() {
     assert!(running.wait().expect("the first launcher ends").success());
     assert!(restart.wait().expect("the restart ends").success());
     let text = std::fs::read_to_string(&output).expect("the new version ran");
-    assert!(text.contains(&format!("slot={}", Slot::B.directory())), "{text}");
+    assert!(
+        text.contains(&format!("slot={}", Slot::B.directory())),
+        "{text}"
+    );
     assert_eq!(store.load().expect("the state is read").active, Slot::B);
 }
 
@@ -340,17 +408,27 @@ fn the_slot_root_written_by_the_installer_is_used() {
     let launcher = app.join("sharex-launcher");
     std::fs::copy(LAUNCHER, &launcher).expect("the launcher is copied");
     let slots = root.join("slots");
-    std::fs::write(app.join("slot-root"), format!("{}\n", slots.display())).expect("the root is written");
+    std::fs::write(app.join("slot-root"), format!("{}\n", slots.display()))
+        .expect("the root is written");
     let store = SlotStore::new(slots.clone());
     slot_with_program(&store, Slot::A, &program("exit 0"));
 
     let output = root.join("out.txt");
     let mut command = Command::new(&launcher);
-    command.env_remove("SHAREX_SLOT_ROOT").env("SHAREX_TEST_OUTPUT", &output);
+    command
+        .env_remove("SHAREX_SLOT_ROOT")
+        .env("SHAREX_TEST_OUTPUT", &output);
     let result = output_of_copy(&mut command);
-    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
     let text = std::fs::read_to_string(&output).expect("the program ran");
-    assert!(text.contains(&format!("root={}", slots.display())), "{text}");
+    assert!(
+        text.contains(&format!("root={}", slots.display())),
+        "{text}"
+    );
 }
 
 #[test]
@@ -378,7 +456,10 @@ fn the_slots_are_not_in_the_data_folder_on_this_system() {
 
 #[test]
 fn the_slots_are_next_to_the_launcher_when_it_is_not_in_the_local_folder() {
-    assert_eq!(default_slot_root(Path::new("/opt/sharex/sharex-launcher")), None);
+    assert_eq!(
+        default_slot_root(Path::new("/opt/sharex/sharex-launcher")),
+        None
+    );
 }
 
 /// A portable zip just unzipped: the launcher at the top, under the name people start, the marker and ShareX in `app`.
@@ -388,9 +469,12 @@ fn portable_zip(root: &Path, app: &[u8]) -> PathBuf {
     std::fs::copy(LAUNCHER, &launcher).expect("the launcher is copied");
     std::fs::write(root.join("Portable"), b"").expect("the marker is written");
     std::fs::create_dir_all(root.join("app")).expect("the app folder is made");
-    let program = root.join("app").join(sharex_updater::sys::slot_executable_name());
+    let program = root
+        .join("app")
+        .join(sharex_updater::sys::slot_executable_name());
     std::fs::write(&program, app).expect("the program is written");
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("the program may be run");
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
+        .expect("the program may be run");
     launcher
 }
 
@@ -405,7 +489,11 @@ fn start_portable(launcher: &Path, output: &Path) -> Output {
 /// Runs the launcher of a portable folder, as a double click does: nothing tells it where the slots are.
 fn run_portable(launcher: &Path, output: &Path) -> String {
     let result = start_portable(launcher, output);
-    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
     std::fs::read_to_string(output).expect("the program wrote what it knows")
 }
 
@@ -417,20 +505,39 @@ fn a_portable_zip_moves_its_app_into_a_slot_and_updates_into_the_other() {
     let output = root.join("out.txt");
 
     let text = run_portable(&launcher, &output);
-    assert!(text.contains(&format!("slot={}", Slot::B.directory())), "{text}");
-    assert!(text.contains(&format!("launcher={}", launcher.display())), "{text}");
-    assert!(text.lines().any(|line| line == "no_updates="), "a program in a slot is updated: {text}");
-    assert!(text.contains(&format!("cwd={}", store.slot_dir(Slot::B).join("app").display())), "{text}");
+    assert!(
+        text.contains(&format!("slot={}", Slot::B.directory())),
+        "{text}"
+    );
+    assert!(
+        text.contains(&format!("launcher={}", launcher.display())),
+        "{text}"
+    );
+    assert!(
+        text.lines().any(|line| line == "no_updates="),
+        "a program in a slot is updated: {text}"
+    );
+    assert!(
+        text.contains(&format!(
+            "cwd={}",
+            store.slot_dir(Slot::B).join("app").display()
+        )),
+        "{text}"
+    );
     assert!(!root.join("app").exists(), "the app is in its slot");
 
     // An update stages into the other slot, and the next start runs and promotes it.
     let new = program("exit 0 # new");
     let archive = tarball(&new);
     let (manifest, artifact) = manifest_for(&new, &archive);
-    let staged = stage_into_inactive_slot(&store, &manifest, &artifact, &archive).expect("the payload is staged");
+    let staged = stage_into_inactive_slot(&store, &manifest, &artifact, &archive)
+        .expect("the payload is staged");
     assert_eq!(staged.slot, Slot::A);
     let text = run_portable(&launcher, &output);
-    assert!(text.contains(&format!("slot={}", Slot::A.directory())), "{text}");
+    assert!(
+        text.contains(&format!("slot={}", Slot::A.directory())),
+        "{text}"
+    );
     assert_eq!(store.load().expect("the state is read").active, Slot::A);
 }
 
@@ -439,12 +546,20 @@ fn a_portable_folder_that_cannot_hold_slots_still_starts() {
     use std::os::unix::fs::PermissionsExt;
     let root = root("portable-shared");
     let launcher = portable_zip(&root, &program("exit 0"));
-    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o777)).expect("the folder is shared");
-    let output = std::env::temp_dir().join(format!("sharex-launcher-shared-{}.txt", std::process::id()));
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o777))
+        .expect("the folder is shared");
+    let output =
+        std::env::temp_dir().join(format!("sharex-launcher-shared-{}.txt", std::process::id()));
 
     let text = run_portable(&launcher, &output);
-    assert!(text.contains(&format!("cwd={}", root.join("app").display())), "{text}");
-    assert!(text.contains(&format!("launcher={}", launcher.display())), "{text}");
+    assert!(
+        text.contains(&format!("cwd={}", root.join("app").display())),
+        "{text}"
+    );
+    assert!(
+        text.contains(&format!("launcher={}", launcher.display())),
+        "{text}"
+    );
     assert!(root.join("app").exists(), "nothing was moved");
     assert!(!root.join("slots.json").exists(), "nothing was written");
     let _ = std::fs::remove_file(output);
@@ -462,16 +577,30 @@ fn a_first_start_that_was_cut_short_is_finished_by_the_next_one() {
     // A folder that may not be written cannot be moved to another parent: the state is saved and `app` stays.
     std::fs::set_permissions(&app, std::fs::Permissions::from_mode(0o500)).expect("locked");
     let first = start_portable(&launcher, &output);
-    assert!(first.status.success(), "{}", String::from_utf8_lossy(&first.stderr));
+    assert!(
+        first.status.success(),
+        "{}",
+        String::from_utf8_lossy(&first.stderr)
+    );
     assert!(app.exists(), "app stayed where it was");
 
     std::fs::set_permissions(&app, std::fs::Permissions::from_mode(0o700)).expect("unlocked");
     for start in ["second", "third"] {
         let result = start_portable(&launcher, &output);
-        assert!(result.status.success(), "{start}: {}", String::from_utf8_lossy(&result.stderr));
+        assert!(
+            result.status.success(),
+            "{start}: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
         let text = std::fs::read_to_string(&output).expect("the program ran");
         // The state of the first try names slot B, so the move that works takes the other one.
-        assert!(text.contains(&format!("cwd={}", root.join("slot_a").join("app").display())), "{start}: {text}");
+        assert!(
+            text.contains(&format!(
+                "cwd={}",
+                root.join("slot_a").join("app").display()
+            )),
+            "{start}: {text}"
+        );
     }
     assert!(!app.exists());
 }
@@ -489,7 +618,10 @@ fn a_program_stranded_in_a_slot_without_a_state_is_not_deleted() {
 
     let output = root.join("out.txt");
     let result = start_portable(&launcher, &output);
-    assert!(!result.status.success(), "nothing says what the program should be");
+    assert!(
+        !result.status.success(),
+        "nothing says what the program should be"
+    );
     assert!(!output.exists(), "it did not run");
     assert!(exe.is_file(), "and it was not deleted");
 
@@ -498,7 +630,11 @@ fn a_program_stranded_in_a_slot_without_a_state_is_not_deleted() {
     std::fs::create_dir_all(&app).expect("the app folder is made");
     std::fs::copy(&exe, app.join(sharex_updater::sys::slot_executable_name())).expect("unzipped");
     let result = start_portable(&launcher, &output);
-    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
     assert!(output.exists());
 }
 
@@ -515,11 +651,18 @@ fn slot_folders_of_somebody_else_are_left_alone() {
     let output = root.join("out.txt");
     for _ in 0..2 {
         let result = start_portable(&launcher, &output);
-        assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
     }
     assert!(root.join("app").exists());
     for name in ["slot_a", "slot_b"] {
-        assert_eq!(std::fs::read_to_string(root.join(name).join("notes.txt")).expect("still there"), name);
+        assert_eq!(
+            std::fs::read_to_string(root.join(name).join("notes.txt")).expect("still there"),
+            name
+        );
     }
 }
 
@@ -540,11 +683,21 @@ fn a_start_outside_the_slots_names_no_slot_and_stages_no_update() {
         .env("SHAREX_ACTIVE_SLOT", "slot_b")
         .env("SHAREX_TEST_OUTPUT", &output);
     let result = output_of_copy(&mut command);
-    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
     let text = std::fs::read_to_string(&output).expect("the program ran");
     let lines: Vec<&str> = text.lines().collect();
-    assert!(lines.contains(&format!("launcher={}", launcher.display()).as_str()), "{text}");
-    assert!(lines.contains(&format!("cwd={}", root.join("app").display()).as_str()), "{text}");
+    assert!(
+        lines.contains(&format!("launcher={}", launcher.display()).as_str()),
+        "{text}"
+    );
+    assert!(
+        lines.contains(&format!("cwd={}", root.join("app").display()).as_str()),
+        "{text}"
+    );
     for expected in ["root=", "slot=", "no_updates=1"] {
         assert!(lines.contains(&expected), "{expected}: {text}");
     }
@@ -564,7 +717,11 @@ fn a_folder_others_may_write_never_runs_a_slot() {
     // Somebody else puts a newer program in the other slot.
     let planted = root.join("slot_a").join("app");
     std::fs::create_dir_all(&planted).expect("the slot is made");
-    std::fs::write(planted.join(sharex_updater::sys::slot_executable_name()), program("exit 0")).expect("planted");
+    std::fs::write(
+        planted.join(sharex_updater::sys::slot_executable_name()),
+        program("exit 0"),
+    )
+    .expect("planted");
     std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o777)).expect("opened");
 
     let result = start_portable(&launcher, &output);

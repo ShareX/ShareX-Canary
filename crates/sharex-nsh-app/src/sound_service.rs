@@ -4,16 +4,14 @@
 //! background thread, respecting `PlaySoundAfterCapture`, `PlaySoundAfterUpload`,
 //! `PlaySoundAfterAction`, and `UseCustom*Sound`.
 
-use sharex_core::settings::task::TaskSettingsGeneral;
-use sharex_core::settings::TaskSettings;
 use sharex_core::NotificationSound;
+use sharex_core::settings::TaskSettings;
+use sharex_core::settings::task::TaskSettingsGeneral;
 use std::path::PathBuf;
 
 static CAPTURE: &[u8] = include_bytes!("../assets/sounds/CaptureSound.wav");
-static TASK_COMPLETED: &[u8] =
-    include_bytes!("../assets/sounds/TaskCompletedSound.wav");
-static ACTION_COMPLETED: &[u8] =
-    include_bytes!("../assets/sounds/ActionCompletedSound.wav");
+static TASK_COMPLETED: &[u8] = include_bytes!("../assets/sounds/TaskCompletedSound.wav");
+static ACTION_COMPLETED: &[u8] = include_bytes!("../assets/sounds/ActionCompletedSound.wav");
 static ERROR: &[u8] = include_bytes!("../assets/sounds/ErrorSound.wav");
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -111,7 +109,10 @@ fn play_blocking(choice: &Sound) {
     for (bin, args) in [
         ("pw-play", vec![file_path.as_os_str()]),
         ("paplay", vec![file_path.as_os_str()]),
-        ("aplay", vec![std::ffi::OsStr::new("-q"), file_path.as_os_str()]),
+        (
+            "aplay",
+            vec![std::ffi::OsStr::new("-q"), file_path.as_os_str()],
+        ),
     ] {
         if let Ok(mut child) = std::process::Command::new(bin)
             .args(&args)

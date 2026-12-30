@@ -24,12 +24,14 @@ use sharex_nsh_ui::{ActionVariant, Rgba8Ext, card, setting_slider};
 use sharex_theme::Rgba8;
 use sharex_tools::{
     animated_gif_maker as gm,
-    animated_gif_trimmer::{self as gt, GifExportOutcome, GifTrimmerDocument, GifTrimmerError, GifTrimmerState},
+    animated_gif_trimmer::{
+        self as gt, GifExportOutcome, GifTrimmerDocument, GifTrimmerError, GifTrimmerState,
+    },
 };
 
 use crate::{
     store::AppStore,
-    store_settings::{headless, LocalSlot},
+    store_settings::{LocalSlot, headless},
     tool_windows::{
         body_text, caption, fit_rect, image_filter, panel_heading, pick_save_file, rgba_to_src,
         tool_btn, tool_checkbox, tool_icon_btn, tool_input_fn, tool_window,
@@ -102,9 +104,15 @@ pub(crate) fn animated_gif_maker_window(store: AppStore) -> impl IntoElement {
                 }
                 Ok(Err(e)) => {
                     preview_frames.set(Vec::new());
-                    status.set(fmt_one(tl::AnimatedGifMakerViewModel_Preview_failed, &e.to_string()));
+                    status.set(fmt_one(
+                        tl::AnimatedGifMakerViewModel_Preview_failed,
+                        &e.to_string(),
+                    ));
                 }
-                Err(e) => status.set(fmt_one(tl::AnimatedGifMakerViewModel_Preview_failed, &e.to_string())),
+                Err(e) => status.set(fmt_one(
+                    tl::AnimatedGifMakerViewModel_Preview_failed,
+                    &e.to_string(),
+                )),
             }
         });
     };
@@ -161,7 +169,11 @@ pub(crate) fn animated_gif_maker_window(store: AppStore) -> impl IntoElement {
             let preview_info = computed(move || {
                 let n = files.with(|f| f.len());
                 let d = delay_ms.get();
-                fmt_two(tl::AnimatedGifMakerViewModel_Preview_info, &n.to_string(), &d.to_string())
+                fmt_two(
+                    tl::AnimatedGifMakerViewModel_Preview_info,
+                    &n.to_string(),
+                    &d.to_string(),
+                )
             });
 
             let preview_canvas = view()
@@ -180,8 +192,12 @@ pub(crate) fn animated_gif_maker_window(store: AppStore) -> impl IntoElement {
                             if !imgs.is_empty() {
                                 let img = &imgs[frame_idx.get() % imgs.len()];
                                 let src = rgba_to_src(img);
-                                let (ox, oy, dw, dh) = fit_rect(img.width() as f32, img.height() as f32, 420.0, 300.0);
-                                p = p.draw_image_src(&src, bounds(point(px(ox), px(oy)), size(px(dw), px(dh))));
+                                let (ox, oy, dw, dh) =
+                                    fit_rect(img.width() as f32, img.height() as f32, 420.0, 300.0);
+                                p = p.draw_image_src(
+                                    &src,
+                                    bounds(point(px(ox), px(oy)), size(px(dw), px(dh))),
+                                );
                             }
                             p
                         })
@@ -206,7 +222,10 @@ pub(crate) fn animated_gif_maker_window(store: AppStore) -> impl IntoElement {
                                 .flex_row()
                                 .items_center()
                                 .justify_between()
-                                .child(panel_heading(t, tr(tl::AnimatedGifMakerWindow_Animated_GIF_maker)))
+                                .child(panel_heading(
+                                    t,
+                                    tr(tl::AnimatedGifMakerWindow_Animated_GIF_maker),
+                                ))
                                 .child(tool_btn(
                                     t,
                                     Some(i::PLUS),
@@ -218,7 +237,9 @@ pub(crate) fn animated_gif_maker_window(store: AppStore) -> impl IntoElement {
                                             OpenDialog::files()
                                                 .multiple(true)
                                                 .filter(image_filter())
-                                                .title(tr(tl::AnimatedGifMakerWindow_Add_images_dialog)),
+                                                .title(tr(
+                                                    tl::AnimatedGifMakerWindow_Add_images_dialog,
+                                                )),
                                         );
                                         spawn(async move {
                                             if let Ok(Some(paths)) = picked.await {
@@ -242,10 +263,13 @@ pub(crate) fn animated_gif_maker_window(store: AppStore) -> impl IntoElement {
                             2000.0,
                             10.0,
                             move || f64::from(delay_ms.get()),
-                            move |v| delay_ms.set((v.round() as u32).clamp(gm::MIN_DELAY, gm::MAX_DELAY)),
+                            move |v| {
+                                delay_ms.set((v.round() as u32).clamp(gm::MIN_DELAY, gm::MAX_DELAY))
+                            },
                         ))
                         .child(caption(t, move || {
-                            tr(tl::NetworkMonitorViewModel_Milliseconds).replace("{0:0}", &delay_ms.get().to_string())
+                            tr(tl::NetworkMonitorViewModel_Milliseconds)
+                                .replace("{0:0}", &delay_ms.get().to_string())
                         }))
                         .child(tool_checkbox(
                             t,
@@ -266,7 +290,10 @@ pub(crate) fn animated_gif_maker_window(store: AppStore) -> impl IntoElement {
                                     "0",
                                     move || !loop_anim.get(),
                                 )))
-                                .child(caption(t, tr(tl::AnimatedGifMakerWindow_Zero_repeats_forever))),
+                                .child(caption(
+                                    t,
+                                    tr(tl::AnimatedGifMakerWindow_Zero_repeats_forever),
+                                )),
                         ),
                 );
 
@@ -284,51 +311,56 @@ pub(crate) fn animated_gif_maker_window(store: AppStore) -> impl IntoElement {
                 .child(preview_canvas)
                 .child(panel_heading(t, tr(tl::AnimatedGifMakerWindow_Output)))
                 .child(caption(t, move || status.get()))
-                .child(
-                    view().flex_row().justify_end().child(tool_btn(
-                        t,
-                        Some(i::ANIMATED_GIF_MAKER),
-                        tr(tl::AnimatedGifMakerWindow_Create_GIF),
-                        ActionVariant::Primary,
-                        move || !busy.get() && files.with(|f| f.len() >= 2),
-                        move || {
-                            let list = files.get_untracked();
-                            let d = delay_ms.get_untracked();
-                            let looping = loop_anim.get_untracked();
-                            let rep = repeat_count
-                                .get_untracked()
-                                .trim()
-                                .parse::<u32>()
-                                .unwrap_or(0)
-                                .min(gm::MAX_REPEAT_COUNT);
-                            pick_save_file(
-                                "Animation.gif".to_owned(),
-                                vec![FileFilter::new(tr(tl::AnimatedGifMakerWindow_GIF_images), ["gif"])],
-                                move |out| {
-                                    busy.set(true);
-                                    status.set(tr(tl::AnimatedGifMakerViewModel_Creating).to_owned());
-                                    let job = blocking(move || gm::create(&out, &list, d, looping, rep));
-                                    spawn(async move {
-                                        busy.set(false);
-                                        match job.await {
-                                            Ok(Ok(())) => {
-                                                status.set(tr(tl::AnimatedGifMakerViewModel_Created).to_owned());
-                                            }
-                                            Ok(Err(e)) => status.set(fmt_one(
-                                                tl::AnimatedGifMakerViewModel_Create_failed,
-                                                &e.to_string(),
-                                            )),
-                                            Err(e) => status.set(fmt_one(
-                                                tl::AnimatedGifMakerViewModel_Create_failed,
-                                                &e.to_string(),
-                                            )),
+                .child(view().flex_row().justify_end().child(tool_btn(
+                    t,
+                    Some(i::ANIMATED_GIF_MAKER),
+                    tr(tl::AnimatedGifMakerWindow_Create_GIF),
+                    ActionVariant::Primary,
+                    move || !busy.get() && files.with(|f| f.len() >= 2),
+                    move || {
+                        let list = files.get_untracked();
+                        let d = delay_ms.get_untracked();
+                        let looping = loop_anim.get_untracked();
+                        let rep = repeat_count
+                            .get_untracked()
+                            .trim()
+                            .parse::<u32>()
+                            .unwrap_or(0)
+                            .min(gm::MAX_REPEAT_COUNT);
+                        pick_save_file(
+                            "Animation.gif".to_owned(),
+                            vec![FileFilter::new(
+                                tr(tl::AnimatedGifMakerWindow_GIF_images),
+                                ["gif"],
+                            )],
+                            move |out| {
+                                busy.set(true);
+                                status.set(tr(tl::AnimatedGifMakerViewModel_Creating).to_owned());
+                                let job =
+                                    blocking(move || gm::create(&out, &list, d, looping, rep));
+                                spawn(async move {
+                                    busy.set(false);
+                                    match job.await {
+                                        Ok(Ok(())) => {
+                                            status.set(
+                                                tr(tl::AnimatedGifMakerViewModel_Created)
+                                                    .to_owned(),
+                                            );
                                         }
-                                    });
-                                },
-                            );
-                        },
-                    )),
-                );
+                                        Ok(Err(e)) => status.set(fmt_one(
+                                            tl::AnimatedGifMakerViewModel_Create_failed,
+                                            &e.to_string(),
+                                        )),
+                                        Err(e) => status.set(fmt_one(
+                                            tl::AnimatedGifMakerViewModel_Create_failed,
+                                            &e.to_string(),
+                                        )),
+                                    }
+                                });
+                            },
+                        );
+                    },
+                )));
 
             view()
                 .flex_1()
@@ -352,8 +384,12 @@ fn gif_trimmer_err_msg(err: &anyhow::Error) -> String {
         match ge {
             GifTrimmerError::InvalidGif => tr(tl::AnimatedGifTrimmer_InvalidGif).to_owned(),
             GifTrimmerError::UnsupportedGif => tr(tl::AnimatedGifTrimmer_UnsupportedGif).to_owned(),
-            GifTrimmerError::SourceOverwrite => tr(tl::AnimatedGifTrimmer_SourceOverwrite).to_owned(),
-            GifTrimmerError::OutputExtension => tr(tl::AnimatedGifTrimmer_OutputExtension).to_owned(),
+            GifTrimmerError::SourceOverwrite => {
+                tr(tl::AnimatedGifTrimmer_SourceOverwrite).to_owned()
+            }
+            GifTrimmerError::OutputExtension => {
+                tr(tl::AnimatedGifTrimmer_OutputExtension).to_owned()
+            }
             GifTrimmerError::UseReencode => tr(tl::AnimatedGifTrimmer_UseReencode).to_owned(),
         }
     } else {
@@ -384,7 +420,11 @@ pub(crate) fn animated_gif_trimmer_window(store: AppStore) -> impl IntoElement {
             state.with_untracked(|st| {
                 if let (Some(d), Some(st)) = (d, st) {
                     start_str.set(gt::format_time(d.frame_start(st.start())));
-                    let end_sec = if st.end() > 0 { d.frame_end(st.end() - 1) } else { 0.0 };
+                    let end_sec = if st.end() > 0 {
+                        d.frame_end(st.end() - 1)
+                    } else {
+                        0.0
+                    };
                     end_str.set(gt::format_time(end_sec));
                     let (ow, oh) = st.output_size();
                     width_str.set(ow.to_string());
@@ -463,95 +503,116 @@ pub(crate) fn animated_gif_trimmer_window(store: AppStore) -> impl IntoElement {
             }
 
             let has_doc = doc.with_untracked(|d| d.is_some());
-            let (cur_frame, total_frames, start_f, end_f, reencode, can_lossless, duration_txt, crop_rect, doc_dims) =
-                doc.with_untracked(|d| {
-                    state.with_untracked(|st| match (d, st) {
-                        (Some(d), Some(s)) => {
-                            let s_sec = d.frame_start(s.start());
-                            let e_sec = if s.end() > 0 { d.frame_end(s.end() - 1) } else { 0.0 };
-                            (
-                                s.position() + 1,
-                                d.frame_count(),
-                                s.start(),
-                                s.end(),
-                                s.reencode(),
-                                s.can_use_lossless(),
-                                gt::format_time((e_sec - s_sec).max(0.0)),
-                                s.crop(),
-                                (d.width().max(1), d.height().max(1)),
-                            )
-                        }
-                        _ => (
-                            0,
-                            0,
-                            0,
-                            0,
-                            false,
-                            true,
-                            "00:00:00.000".to_owned(),
-                            gt::CropRect::new(0, 0, 1, 1),
-                            (1, 1),
-                        ),
-                    })
-                });
-
-            let preview = view()
-                .flex_1()
-                .items_center()
-                .justify_center()
-                .min_h(px(280.0))
-                .rounded(px(4.0))
-                .bg(move || t.bg_panel())
-                .on_press_down(move |ev: &PressEvent| {
-                    drag_start.set(Some((ev.position.x.0, ev.position.y.0)));
-                })
-                .on_mouse_up(move |ev: &MouseEvent| {
-                    if let Some((sx, sy)) = drag_start.get_untracked() {
-                        drag_start.set(None);
-                        let dx = (ev.position.x.0 - sx).abs();
-                        let dy = (ev.position.y.0 - sy).abs();
-                        if dx > 8.0 && dy > 8.0 {
-                            let (dw, dh) = doc_dims;
-                            let x0 = ((sx.min(ev.position.x.0) / 520.0).clamp(0.0, 1.0) * dw as f32) as i64;
-                            let y0 = ((sy.min(ev.position.y.0) / 280.0).clamp(0.0, 1.0) * dh as f32) as i64;
-                            let x1 = ((sx.max(ev.position.x.0) / 520.0).clamp(0.0, 1.0) * dw as f32) as i64;
-                            let y1 = ((sy.max(ev.position.y.0) / 280.0).clamp(0.0, 1.0) * dh as f32) as i64;
-                            state.update(|st| {
-                                if let Some(s) = st {
-                                    s.set_crop(x0, y0, x1, y1);
-                                }
-                            });
-                            sync_fields();
-                        }
+            let (
+                cur_frame,
+                total_frames,
+                start_f,
+                end_f,
+                reencode,
+                can_lossless,
+                duration_txt,
+                crop_rect,
+                doc_dims,
+            ) = doc.with_untracked(|d| {
+                state.with_untracked(|st| match (d, st) {
+                    (Some(d), Some(s)) => {
+                        let s_sec = d.frame_start(s.start());
+                        let e_sec = if s.end() > 0 {
+                            d.frame_end(s.end() - 1)
+                        } else {
+                            0.0
+                        };
+                        (
+                            s.position() + 1,
+                            d.frame_count(),
+                            s.start(),
+                            s.end(),
+                            s.reencode(),
+                            s.can_use_lossless(),
+                            gt::format_time((e_sec - s_sec).max(0.0)),
+                            s.crop(),
+                            (d.width().max(1), d.height().max(1)),
+                        )
                     }
+                    _ => (
+                        0,
+                        0,
+                        0,
+                        0,
+                        false,
+                        true,
+                        "00:00:00.000".to_owned(),
+                        gt::CropRect::new(0, 0, 1, 1),
+                        (1, 1),
+                    ),
                 })
-                .child(when(
-                    move || frame_src.with(|f| f.is_some()),
-                    move || {
-                        canvas(move || {
-                            let mut p = Painter::new();
-                            if let Some((ref src, iw, ih)) = frame_src.get() {
-                                let (ox, oy, dw, dh) = fit_rect(iw as f32, ih as f32, 520.0, 280.0);
-                                p = p.draw_image_src(src, bounds(point(px(ox), px(oy)), size(px(dw), px(dh))));
-                                let sx = ox + (crop_rect.x as f32 / doc_dims.0 as f32) * dw;
-                                let sy = oy + (crop_rect.y as f32 / doc_dims.1 as f32) * dh;
-                                let sw = (crop_rect.width as f32 / doc_dims.0 as f32) * dw;
-                                let sh = (crop_rect.height as f32 / doc_dims.1 as f32) * dh;
-                                p = p
-                                    .stroke_color(t.accent())
-                                    .line_width(2.0)
-                                    .stroke_rect(bounds(point(px(sx), px(sy)), size(px(sw), px(sh))));
+            });
+
+            let preview =
+                view()
+                    .flex_1()
+                    .items_center()
+                    .justify_center()
+                    .min_h(px(280.0))
+                    .rounded(px(4.0))
+                    .bg(move || t.bg_panel())
+                    .on_press_down(move |ev: &PressEvent| {
+                        drag_start.set(Some((ev.position.x.0, ev.position.y.0)));
+                    })
+                    .on_mouse_up(move |ev: &MouseEvent| {
+                        if let Some((sx, sy)) = drag_start.get_untracked() {
+                            drag_start.set(None);
+                            let dx = (ev.position.x.0 - sx).abs();
+                            let dy = (ev.position.y.0 - sy).abs();
+                            if dx > 8.0 && dy > 8.0 {
+                                let (dw, dh) = doc_dims;
+                                let x0 = ((sx.min(ev.position.x.0) / 520.0).clamp(0.0, 1.0)
+                                    * dw as f32) as i64;
+                                let y0 = ((sy.min(ev.position.y.0) / 280.0).clamp(0.0, 1.0)
+                                    * dh as f32) as i64;
+                                let x1 = ((sx.max(ev.position.x.0) / 520.0).clamp(0.0, 1.0)
+                                    * dw as f32) as i64;
+                                let y1 = ((sy.max(ev.position.y.0) / 280.0).clamp(0.0, 1.0)
+                                    * dh as f32) as i64;
+                                state.update(|st| {
+                                    if let Some(s) = st {
+                                        s.set_crop(x0, y0, x1, y1);
+                                    }
+                                });
+                                sync_fields();
                             }
-                            p
-                        })
-                        .w(px(520.0))
-                        .h(px(280.0))
-                    },
-                ))
-                .child(when(
-                    move || frame_src.with(|f| f.is_none()),
-                    move || caption(t, tr(tl::AnimatedGifTrimmer_ChooseGif)),
-                ));
+                        }
+                    })
+                    .child(when(
+                        move || frame_src.with(|f| f.is_some()),
+                        move || {
+                            canvas(move || {
+                                let mut p = Painter::new();
+                                if let Some((ref src, iw, ih)) = frame_src.get() {
+                                    let (ox, oy, dw, dh) =
+                                        fit_rect(iw as f32, ih as f32, 520.0, 280.0);
+                                    p = p.draw_image_src(
+                                        src,
+                                        bounds(point(px(ox), px(oy)), size(px(dw), px(dh))),
+                                    );
+                                    let sx = ox + (crop_rect.x as f32 / doc_dims.0 as f32) * dw;
+                                    let sy = oy + (crop_rect.y as f32 / doc_dims.1 as f32) * dh;
+                                    let sw = (crop_rect.width as f32 / doc_dims.0 as f32) * dw;
+                                    let sh = (crop_rect.height as f32 / doc_dims.1 as f32) * dh;
+                                    p = p.stroke_color(t.accent()).line_width(2.0).stroke_rect(
+                                        bounds(point(px(sx), px(sy)), size(px(sw), px(sh))),
+                                    );
+                                }
+                                p
+                            })
+                            .w(px(520.0))
+                            .h(px(280.0))
+                        },
+                    ))
+                    .child(when(
+                        move || frame_src.with(|f| f.is_none()),
+                        move || caption(t, tr(tl::AnimatedGifTrimmer_ChooseGif)),
+                    ));
 
             let timeline_w = 840.0_f32;
             let timeline_h = 36.0_f32;
@@ -575,15 +636,27 @@ pub(crate) fn animated_gif_trimmer_window(store: AppStore) -> impl IntoElement {
                 .child(
                     canvas(move || {
                         let mut p = Painter::new();
-                        p = p.fill_color(t.bg_panel()).fill_rect(0.0, 0.0, timeline_w, timeline_h);
+                        p = p
+                            .fill_color(t.bg_panel())
+                            .fill_rect(0.0, 0.0, timeline_w, timeline_h);
                         if total_frames > 0 {
                             let s_x = (start_f as f32 / total_frames as f32) * timeline_w;
                             let e_x = (end_f as f32 / total_frames as f32) * timeline_w;
-                            let cur_x = ((cur_frame.saturating_sub(1)) as f32 / total_frames as f32) * timeline_w;
+                            let cur_x = ((cur_frame.saturating_sub(1)) as f32
+                                / total_frames as f32)
+                                * timeline_w;
                             p = p
                                 .fill_color(t.accent())
                                 .fill_rect(s_x, 4.0, (e_x - s_x).max(2.0), timeline_h - 8.0)
-                                .fill_color(Rgba8 { r: 255, g: 255, b: 255, a: 255 }.to_hsla())
+                                .fill_color(
+                                    Rgba8 {
+                                        r: 255,
+                                        g: 255,
+                                        b: 255,
+                                        a: 255,
+                                    }
+                                    .to_hsla(),
+                                )
                                 .fill_rect(cur_x, 0.0, 2.0, timeline_h);
                         }
                         p

@@ -3,10 +3,13 @@
 use crate::input::{Key, ScrollCommand};
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MOUSEEVENTF_WHEEL,
-    MOUSEINPUT, VIRTUAL_KEY, VK_DOWN, VK_HOME, VK_NEXT, VK_NUMPAD0,
+    INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
+    KEYEVENTF_KEYUP, MOUSEEVENTF_WHEEL, MOUSEINPUT, SendInput, VIRTUAL_KEY, VK_DOWN, VK_HOME,
+    VK_NEXT, VK_NUMPAD0,
 };
-use windows_sys::Win32::UI::WindowsAndMessaging::{GetAncestor, SendMessageW, SetForegroundWindow, GA_ROOT, SB_LINEDOWN, SB_TOP, WM_VSCROLL};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    GA_ROOT, GetAncestor, SB_LINEDOWN, SB_TOP, SendMessageW, SetForegroundWindow, WM_VSCROLL,
+};
 
 /// Whether `VK_NUMPAD0 + digit` is down for the message being handled (`GetKeyState`).
 pub fn number_pad_digit_down(digit: u8) -> bool {
@@ -15,14 +18,31 @@ pub fn number_pad_digit_down(digit: u8) -> bool {
 }
 
 fn send(inputs: &[INPUT]) -> bool {
-    let sent = unsafe { SendInput(inputs.len() as u32, inputs.as_ptr(), std::mem::size_of::<INPUT>() as i32) };
+    let sent = unsafe {
+        SendInput(
+            inputs.len() as u32,
+            inputs.as_ptr(),
+            std::mem::size_of::<INPUT>() as i32,
+        )
+    };
     sent as usize == inputs.len()
 }
 
 fn key_input(vk: VIRTUAL_KEY, up: bool) -> INPUT {
     // Home, Down and Page Down are on the extended keypad (`InputManager.IsExtendedKey`).
     let flags = KEYEVENTF_EXTENDEDKEY | if up { KEYEVENTF_KEYUP } else { 0 };
-    INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } }
+    INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: vk,
+                wScan: 0,
+                dwFlags: flags,
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    }
 }
 
 /// `SetForegroundWindow` on the selected window's top-level window: a detected control cannot be brought to the
@@ -55,7 +75,16 @@ pub fn send_key_press(key: Key) -> bool {
 pub fn send_mouse_wheel(delta: i32) -> bool {
     let input = INPUT {
         r#type: INPUT_MOUSE,
-        Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: delta as u32, dwFlags: MOUSEEVENTF_WHEEL, time: 0, dwExtraInfo: 0 } },
+        Anonymous: INPUT_0 {
+            mi: MOUSEINPUT {
+                dx: 0,
+                dy: 0,
+                mouseData: delta as u32,
+                dwFlags: MOUSEEVENTF_WHEEL,
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
     };
     send(&[input])
 }

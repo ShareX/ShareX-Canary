@@ -18,9 +18,18 @@ impl Premul {
         for p in image.pixels() {
             let [r, g, b, a] = p.0;
             let k = a as f32 / 255.0;
-            data.extend_from_slice(&[(r as f32 * k).round(), (g as f32 * k).round(), (b as f32 * k).round(), a as f32]);
+            data.extend_from_slice(&[
+                (r as f32 * k).round(),
+                (g as f32 * k).round(),
+                (b as f32 * k).round(),
+                a as f32,
+            ]);
         }
-        Self { width: image.width() as usize, height: image.height() as usize, data }
+        Self {
+            width: image.width() as usize,
+            height: image.height() as usize,
+            data,
+        }
     }
 
     /// An alpha-only image (black, alpha `values`), as `CreateMaskBitmap` makes it.
@@ -29,7 +38,11 @@ impl Premul {
         for (px, &a) in data.chunks_exact_mut(4).zip(alpha) {
             px[3] = a as f32;
         }
-        Self { width, height, data }
+        Self {
+            width,
+            height,
+            data,
+        }
     }
 
     fn quantized(mut self) -> Self {
@@ -52,7 +65,12 @@ fn axis_taps(src: usize, dst: usize) -> Vec<[(usize, f32); 4]> {
             let p = (i as f32 + 0.5) * scale - 0.5;
             let f = p.floor();
             let w = catmull_rom_weights(p - f);
-            std::array::from_fn(|k| (((f as isize) - 1 + k as isize).clamp(0, src as isize - 1) as usize, w[k]))
+            std::array::from_fn(|k| {
+                (
+                    ((f as isize) - 1 + k as isize).clamp(0, src as isize - 1) as usize,
+                    w[k],
+                )
+            })
         })
         .collect()
 }
@@ -86,13 +104,20 @@ pub(crate) fn resize(source: &Premul, width: usize, height: usize) -> Premul {
             }
         }
     });
-    Premul { width, height, data }.quantized()
+    Premul {
+        width,
+        height,
+        data,
+    }
+    .quantized()
 }
 
 /// Runs `row(y, row_data)` for every row of `data` (`stride` floats a row), in bands across the available cores.
 fn in_bands(data: &mut [f32], stride: usize, row: impl Fn(usize, &mut [f32]) + Sync) {
     let rows = data.len() / stride.max(1);
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(rows.max(1));
+    let threads = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .min(rows.max(1));
     let band = rows.div_ceil(threads).max(1);
     std::thread::scope(|scope| {
         for (i, chunk) in data.chunks_mut(band * stride).enumerate() {
@@ -118,7 +143,11 @@ pub(crate) fn input_tensor(image: &Premul, channels_last: bool) -> Vec<f32> {
         let scale = if a > 0.0 && a < 255.0 { 255.0 / a } else { 1.0 };
         for c in 0..3 {
             let v = ((px[c] * scale).min(255.0) / 255.0 - MEAN[c]) / STD[c];
-            let index = if channels_last { i * 3 + c } else { c * count + i };
+            let index = if channels_last {
+                i * 3 + c
+            } else {
+                c * count + i
+            };
             tensor[index] = v;
         }
     }
@@ -131,7 +160,10 @@ pub(crate) fn mask_alpha(values: &[f32]) -> Vec<u8> {
     let (mut min, mut max) = min_max(values);
     let owned;
     let values = if min < 0.0 {
-        owned = values.iter().map(|v| 1.0 / (1.0 + (-v).exp())).collect::<Vec<f32>>();
+        owned = values
+            .iter()
+            .map(|v| 1.0 / (1.0 + (-v).exp()))
+            .collect::<Vec<f32>>();
         (min, max) = min_max(&owned);
         &owned[..]
     } else {
@@ -139,11 +171,16 @@ pub(crate) fn mask_alpha(values: &[f32]) -> Vec<u8> {
     };
     let range = (max - min).max(0.000_001);
     // `MathF.Round` rounds halves to even.
-    values.iter().map(|v| (((v - min) / range).clamp(0.0, 1.0) * 255.0).round_ties_even() as u8).collect()
+    values
+        .iter()
+        .map(|v| (((v - min) / range).clamp(0.0, 1.0) * 255.0).round_ties_even() as u8)
+        .collect()
 }
 
 fn min_max(values: &[f32]) -> (f32, f32) {
-    values.iter().fold((f32::MAX, f32::MIN), |(lo, hi), &v| (lo.min(v), hi.max(v)))
+    values
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(lo, hi), &v| (lo.min(v), hi.max(v)))
 }
 
 /// `ResolveOutputShape`: the mask's width and height from the output tensor's dimensions.
@@ -151,7 +188,11 @@ pub(crate) fn output_size(dimensions: &[i64]) -> (i64, i64) {
     let n = dimensions.len();
     if n >= 4 {
         let channels_last = dimensions[n - 1] == 1 && dimensions[n - 3] > 1;
-        if channels_last { (dimensions[n - 2], dimensions[n - 3]) } else { (dimensions[n - 1], dimensions[n - 2]) }
+        if channels_last {
+            (dimensions[n - 2], dimensions[n - 3])
+        } else {
+            (dimensions[n - 1], dimensions[n - 2])
+        }
     } else if n >= 2 {
         (dimensions[n - 1], dimensions[n - 2])
     } else {
@@ -180,7 +221,11 @@ pub(crate) fn input_shape(dimensions: &[i64]) -> (usize, usize, bool) {
 /// itself; back to straight RGBA.
 pub(crate) fn apply_mask(source: &Premul, mask: &Premul) -> RgbaImage {
     let mut out = RgbaImage::new(source.width as u32, source.height as u32);
-    for ((o, s), m) in out.pixels_mut().zip(source.data.chunks_exact(4)).zip(mask.data.chunks_exact(4)) {
+    for ((o, s), m) in out
+        .pixels_mut()
+        .zip(source.data.chunks_exact(4))
+        .zip(mask.data.chunks_exact(4))
+    {
         let k = m[3] / 255.0;
         let a = (s[3] * k).round();
         if a <= 0.0 {
@@ -234,7 +279,12 @@ mod tests {
         // Within 1 of the colour: 8-bit premultiplied pixels lose a little at half alpha, as Skia's do.
         let p = out.get_pixel(0, 0).0;
         assert_eq!(p[3], 128);
-        assert!(p.iter().zip([200u8, 100, 50]).all(|(a, b)| a.abs_diff(b) <= 1), "{p:?}");
+        assert!(
+            p.iter()
+                .zip([200u8, 100, 50])
+                .all(|(a, b)| a.abs_diff(b) <= 1),
+            "{p:?}"
+        );
         assert_eq!(out.get_pixel(1, 0).0[3], 0);
     }
 
@@ -244,6 +294,11 @@ mod tests {
         let premul = Premul::from_rgba(&image);
         assert_eq!(resize(&premul, 5, 3), premul);
         let resized = resize(&premul, 8, 6);
-        assert!(resized.data.chunks_exact(4).all(|p| p == [10.0, 20.0, 30.0, 255.0]));
+        assert!(
+            resized
+                .data
+                .chunks_exact(4)
+                .all(|p| p == [10.0, 20.0, 30.0, 255.0])
+        );
     }
 }

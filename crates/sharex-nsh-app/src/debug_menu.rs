@@ -17,6 +17,7 @@ pub const LOGO_PNG: &[u8] = include_bytes!("../assets/ShareX_Logo.png");
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DebugMenuItem {
     ShowDebugLog,
+    ShareLogs,
     DisplayDiagnostics,
     TestImageUpload,
     TestTextUpload,
@@ -29,6 +30,7 @@ pub enum DebugMenuItem {
 pub fn debug_menu_items(uploads_enabled: bool) -> Vec<DebugMenuItem> {
     let mut items = vec![
         DebugMenuItem::ShowDebugLog,
+        DebugMenuItem::ShareLogs,
         DebugMenuItem::DisplayDiagnostics,
     ];
     if uploads_enabled {
@@ -314,9 +316,9 @@ pub fn url_at(text: &str, offset: usize) -> Option<&str> {
     while !text.is_char_boundary(index) {
         index -= 1;
     }
-    let start = text[..index]
-        .rfind(char::is_whitespace)
-        .map_or(0, |i| i + text[i..].chars().next().map_or(1, char::len_utf8));
+    let start = text[..index].rfind(char::is_whitespace).map_or(0, |i| {
+        i + text[i..].chars().next().map_or(1, char::len_utf8)
+    });
     let end = text[index..]
         .find(char::is_whitespace)
         .map_or(text.len(), |i| index + i);
@@ -376,7 +378,12 @@ pub struct DiagRect {
 
 impl DiagRect {
     pub const fn new(x: i32, y: i32, width: i32, height: i32) -> Self {
-        Self { x, y, width, height }
+        Self {
+            x,
+            y,
+            width,
+            height,
+        }
     }
 
     pub fn right(self) -> i32 {
@@ -433,7 +440,11 @@ fn ui_display_from_nsh(d: &nsh_core::desktop::Display) -> UiDisplay {
     }
 }
 
-fn match_ui_display(logical: (f32, f32, f32, f32), name: &str, displays: &[UiDisplay]) -> Option<usize> {
+fn match_ui_display(
+    logical: (f32, f32, f32, f32),
+    name: &str,
+    displays: &[UiDisplay],
+) -> Option<usize> {
     let (x, y, w, h) = logical;
     let near = |a: f32, b: f32| (a - b).abs() < 2.0;
     let same_size = |d: &UiDisplay| near(d.bounds.2, w) && near(d.bounds.3, h);
@@ -451,10 +462,7 @@ fn match_ui_display(logical: (f32, f32, f32, f32), name: &str, displays: &[UiDis
         return Some(i);
     }
     if !name.is_empty() {
-        let mut by_name = displays
-            .iter()
-            .enumerate()
-            .filter(|(_, d)| d.name == name);
+        let mut by_name = displays.iter().enumerate().filter(|(_, d)| d.name == name);
         if let (Some((i, _)), None) = (by_name.next(), by_name.next()) {
             return Some(i);
         }
@@ -492,7 +500,10 @@ pub fn map_monitors_with_work_areas(
                     .map(|idx| &ui_displays[idx])
                     .filter(|d| d.bounds.2 > 0.0 && d.bounds.3 > 0.0)
                     .map_or(rect, |d| {
-                        let (kx, ky) = (rect.width as f32 / d.bounds.2, rect.height as f32 / d.bounds.3);
+                        let (kx, ky) = (
+                            rect.width as f32 / d.bounds.2,
+                            rect.height as f32 / d.bounds.3,
+                        );
                         let w = d.working_area;
                         DiagRect::new(
                             rect.x + ((w.0 - d.bounds.0) * kx).round() as i32,
@@ -641,17 +652,33 @@ pub fn build_display_diagnostics_report(snapshot: &DisplayDiagSnapshot) -> Displ
     out.push_str(NL);
     line(&mut out, "Version", &snapshot.version);
     line(&mut out, "Build", &snapshot.build);
-    line(&mut out, "Elevated", if snapshot.elevated { "Yes" } else { "No" });
+    line(
+        &mut out,
+        "Elevated",
+        if snapshot.elevated { "Yes" } else { "No" },
+    );
     line(&mut out, "UI", "NSH");
-    line(&mut out, "Process architecture", &snapshot.process_architecture);
+    line(
+        &mut out,
+        "Process architecture",
+        &snapshot.process_architecture,
+    );
     line(&mut out, "Language", &snapshot.language);
     out.push_str(NL);
 
     out.push_str("Operating system");
     out.push_str(NL);
     line(&mut out, "Description", &snapshot.os_description);
-    line(&mut out, "Session", snapshot.session.as_deref().unwrap_or("Unknown"));
-    line(&mut out, "Desktop", snapshot.desktop.as_deref().unwrap_or("Unknown"));
+    line(
+        &mut out,
+        "Session",
+        snapshot.session.as_deref().unwrap_or("Unknown"),
+    );
+    line(
+        &mut out,
+        "Desktop",
+        snapshot.desktop.as_deref().unwrap_or("Unknown"),
+    );
     out.push_str(NL);
 
     if snapshot.monitors.is_empty() {
@@ -672,7 +699,15 @@ pub fn build_display_diagnostics_report(snapshot: &DisplayDiagSnapshot) -> Displ
                 m.number,
                 if m.primary { " (primary)" } else { "" }
             );
-            line(&mut out, "Name", if m.name.is_empty() { "Unknown" } else { &m.name });
+            line(
+                &mut out,
+                "Name",
+                if m.name.is_empty() {
+                    "Unknown"
+                } else {
+                    &m.name
+                },
+            );
             line(&mut out, "Bounds", &format_diag_rect(m.bounds));
             line(&mut out, "Working area", &format_diag_rect(m.working_area));
             line(&mut out, "Scale", &format!("{}%", m.scale_percent));
@@ -690,7 +725,9 @@ pub fn build_display_diagnostics_report(snapshot: &DisplayDiagSnapshot) -> Displ
 
 /// Collects a live Display diagnostics report via `sharex_capture::monitors()` and `nsh_core::element::desktop::displays()`.
 pub fn collect_display_diagnostics(is_headless: bool) -> DisplayDiagReport {
-    let generated = chrono::Local::now().format("%Y-%m-%d %H:%M:%S %:z").to_string();
+    let generated = chrono::Local::now()
+        .format("%Y-%m-%d %H:%M:%S %:z")
+        .to_string();
     let ui_displays: Vec<UiDisplay> = if is_headless {
         Vec::new()
     } else {
@@ -700,7 +737,10 @@ pub fn collect_display_diagnostics(is_headless: bool) -> DisplayDiagReport {
             .collect()
     };
     let (captured, monitor_error) = if is_headless {
-        (Vec::new(), Some("Display enumeration unavailable (headless)".to_owned()))
+        (
+            Vec::new(),
+            Some("Display enumeration unavailable (headless)".to_owned()),
+        )
     } else {
         match sharex_capture::monitors() {
             Ok(list) => (list, None),
@@ -728,7 +768,11 @@ pub fn collect_display_diagnostics(is_headless: bool) -> DisplayDiagReport {
         os_description: current_os_description(),
         session: std::env::var("XDG_SESSION_TYPE").ok(),
         desktop: std::env::var("XDG_CURRENT_DESKTOP").ok(),
-        monitor_error: if monitors.is_empty() { monitor_error } else { None },
+        monitor_error: if monitors.is_empty() {
+            monitor_error
+        } else {
+            None
+        },
         monitors,
         cursor: None,
     };
@@ -736,10 +780,16 @@ pub fn collect_display_diagnostics(is_headless: bool) -> DisplayDiagReport {
 }
 
 /// Writes the Display diagnostics report to `path`, adding `.txt` when a new file has no extension (matching GPUI).
-pub fn write_diagnostics_report(path: std::path::PathBuf, text: &str) -> std::io::Result<std::path::PathBuf> {
+pub fn write_diagnostics_report(
+    path: std::path::PathBuf,
+    text: &str,
+) -> std::io::Result<std::path::PathBuf> {
     use std::io::Write as _;
     let create = |p: std::path::PathBuf| {
-        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&p)?;
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&p)?;
         file.write_all(text.as_bytes()).map(|()| p)
     };
     if path.extension().is_none() && !path.exists() {
@@ -760,8 +810,14 @@ mod tests {
         let target = "nsh_core::svg::drawing";
         assert!(!is_repeated_svg_warning(target, "svg: test warning"));
         assert!(is_repeated_svg_warning(target, "svg: test warning"));
-        assert!(!is_repeated_svg_warning(target, "svg: another test warning"));
-        assert!(!is_repeated_svg_warning("sharex_nsh_app", "svg: test warning"));
+        assert!(!is_repeated_svg_warning(
+            target,
+            "svg: another test warning"
+        ));
+        assert!(!is_repeated_svg_warning(
+            "sharex_nsh_app",
+            "svg: test warning"
+        ));
     }
 
     #[test]
@@ -770,6 +826,7 @@ mod tests {
             debug_menu_items(true),
             vec![
                 DebugMenuItem::ShowDebugLog,
+                DebugMenuItem::ShareLogs,
                 DebugMenuItem::DisplayDiagnostics,
                 DebugMenuItem::TestImageUpload,
                 DebugMenuItem::TestTextUpload,
@@ -782,6 +839,7 @@ mod tests {
             debug_menu_items(false),
             vec![
                 DebugMenuItem::ShowDebugLog,
+                DebugMenuItem::ShareLogs,
                 DebugMenuItem::DisplayDiagnostics,
             ]
         );
@@ -805,13 +863,19 @@ mod tests {
 
         let img_task = test_image_upload_task(base.clone(), false);
         assert!(!img_task.use_default_after_capture_job);
-        assert_eq!(img_task.after_capture_job, AfterCaptureTasks::UploadImageToHost);
+        assert_eq!(
+            img_task.after_capture_job,
+            AfterCaptureTasks::UploadImageToHost
+        );
         assert!(img_task.use_default_destinations);
         assert_eq!(img_task.image_destination, "Imgur");
 
         let file_task = test_image_upload_task(base, true);
         assert!(!file_task.use_default_after_capture_job);
-        assert_eq!(file_task.after_capture_job, AfterCaptureTasks::UploadImageToHost);
+        assert_eq!(
+            file_task.after_capture_job,
+            AfterCaptureTasks::UploadImageToHost
+        );
         assert!(!file_task.use_default_destinations);
         assert_eq!(file_task.image_destination, "FileUploader");
         assert_eq!(file_task.image_file_destination, "Dropbox");
@@ -1002,11 +1066,19 @@ mod tests {
             None
         );
         assert_eq!(
-            guard_record("libwayshot", log::Level::Warn, "No suitable frame format found"),
+            guard_record(
+                "libwayshot",
+                log::Level::Warn,
+                "No suitable frame format found"
+            ),
             None
         );
         assert_eq!(
-            guard_record("sharex_uploaders::ftp", log::Level::Info, "OUT: PASS s3cr3t"),
+            guard_record(
+                "sharex_uploaders::ftp",
+                log::Level::Info,
+                "OUT: PASS s3cr3t"
+            ),
             Some("OUT: PASS ***".to_owned())
         );
         assert_eq!(
@@ -1028,8 +1100,14 @@ mod tests {
             .map(|c| c.len_utf16() as u32)
             .sum();
         let byte_off = utf16_offset_to_byte(line, utf16_pos);
-        assert_eq!(url_at(line, byte_off), Some("https://getsharex.com/docs?a=1"));
-        assert_eq!(url_at("see http://example.org/path;", 6), Some("http://example.org/path"));
+        assert_eq!(
+            url_at(line, byte_off),
+            Some("https://getsharex.com/docs?a=1")
+        );
+        assert_eq!(
+            url_at("see http://example.org/path;", 6),
+            Some("http://example.org/path")
+        );
         assert_eq!(url_at("file:///etc/passwd", 4), None);
         assert_eq!(url_at("javascript:alert(1)", 4), None);
         assert_eq!(url_at("plain word", 3), None);
@@ -1054,7 +1132,10 @@ mod tests {
 
             // 1. Disabling via user setting while Debug menu & Debug log confirmation are already open.
             store.disable_upload.set(false);
-            store.quick.debug_log_text.set("2026-12-19 test log line".to_owned());
+            store
+                .quick
+                .debug_log_text
+                .set("2026-12-19 test log line".to_owned());
             store.quick.debug_log_confirm_upload.set(true);
 
             // Toggle DisableUpload ON while windows/menus are open.
@@ -1062,7 +1143,11 @@ mod tests {
             assert!(store.uploads_disabled());
             assert_eq!(
                 debug_menu_items(!store.uploads_disabled()),
-                vec![DebugMenuItem::ShowDebugLog, DebugMenuItem::DisplayDiagnostics]
+                vec![
+                    DebugMenuItem::ShowDebugLog,
+                    DebugMenuItem::ShareLogs,
+                    DebugMenuItem::DisplayDiagnostics,
+                ]
             );
 
             let setting_msg = tr(m::ThisFeatureWillNotWorkWhenDisableUploadOptionIsEnabled);
@@ -1099,7 +1184,11 @@ mod tests {
                 assert!(store.uploads_disabled());
                 assert_eq!(
                     debug_menu_items(!store.uploads_disabled()),
-                    vec![DebugMenuItem::ShowDebugLog, DebugMenuItem::DisplayDiagnostics]
+                    vec![
+                        DebugMenuItem::ShowDebugLog,
+                        DebugMenuItem::ShareLogs,
+                        DebugMenuItem::DisplayDiagnostics,
+                    ]
                 );
 
                 run_test_image_upload(store, false);
@@ -1122,10 +1211,11 @@ mod tests {
             text("disable-upload-probe-ok")
         }
 
-        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
-            nsh_engine::Root::of::<DisableUploadProbe>(),
-        ))
-        .unwrap();
+        let mut app =
+            nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<
+                DisableUploadProbe,
+            >()))
+            .unwrap();
         app.wait_for("disable-upload-probe-ok").unwrap();
     }
 }

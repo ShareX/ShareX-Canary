@@ -11,7 +11,9 @@ pub(super) fn app_bundle_parent(folder: &Path) -> Option<PathBuf> {
     let is_bundle = folder.file_name()? == "MacOS"
         && contents.file_name()? == "Contents"
         && bundle.extension()?.eq_ignore_ascii_case("app");
-    is_bundle.then(|| bundle.parent().map(Path::to_path_buf)).flatten()
+    is_bundle
+        .then(|| bundle.parent().map(Path::to_path_buf))
+        .flatten()
 }
 
 #[cfg(test)]
@@ -32,9 +34,18 @@ mod tests {
 
     #[test]
     fn a_plain_folder_is_not_a_bundle() {
-        assert_eq!(app_bundle_parent(Path::new("/Users/me/ShareX-Rust/target/debug")), None);
-        assert_eq!(app_bundle_parent(Path::new("/Users/me/ShareX/Contents/MacOS")), None);
-        assert_eq!(app_bundle_parent(Path::new("/Users/me/ShareX.app/Contents/Resources")), None);
+        assert_eq!(
+            app_bundle_parent(Path::new("/Users/me/ShareX-Rust/target/debug")),
+            None
+        );
+        assert_eq!(
+            app_bundle_parent(Path::new("/Users/me/ShareX/Contents/MacOS")),
+            None
+        );
+        assert_eq!(
+            app_bundle_parent(Path::new("/Users/me/ShareX.app/Contents/Resources")),
+            None
+        );
         assert_eq!(app_bundle_parent(Path::new("/MacOS")), None);
     }
 }

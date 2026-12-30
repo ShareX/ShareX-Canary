@@ -9,9 +9,27 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Drawings,
         null_name: false,
         props: &[
-            PropDef { name: "Color", label: "Color", description: "", kind: PropKind::Color, default: "\"Black\"" },
-            PropDef { name: "UseGradient", label: "Use gradient", description: "", kind: PropKind::Bool, default: "false" },
-            PropDef { name: "Gradient", label: "Gradient", description: "", kind: PropKind::Gradient, default: "{\"Type\":\"Vertical\",\"Colors\":[{\"Color\":\"68, 120, 194\",\"Location\":0.0},{\"Color\":\"13, 58, 122\",\"Location\":50.0},{\"Color\":\"6, 36, 78\",\"Location\":50.0},{\"Color\":\"23, 89, 174\",\"Location\":100.0}]}" },
+            PropDef {
+                name: "Color",
+                label: "Color",
+                description: "",
+                kind: PropKind::Color,
+                default: "\"Black\"",
+            },
+            PropDef {
+                name: "UseGradient",
+                label: "Use gradient",
+                description: "",
+                kind: PropKind::Bool,
+                default: "false",
+            },
+            PropDef {
+                name: "Gradient",
+                label: "Gradient",
+                description: "",
+                kind: PropKind::Gradient,
+                default: "{\"Type\":\"Vertical\",\"Colors\":[{\"Color\":\"68, 120, 194\",\"Location\":0.0},{\"Color\":\"13, 58, 122\",\"Location\":50.0},{\"Color\":\"6, 36, 78\",\"Location\":50.0},{\"Color\":\"23, 89, 174\",\"Location\":100.0}]}",
+            },
         ],
     },
     EffectDef {
@@ -20,9 +38,27 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Drawings,
         null_name: false,
         props: &[
-            PropDef { name: "ImageFilePath", label: "Image file path", description: "", kind: PropKind::Text, default: "\"\"" },
-            PropDef { name: "Center", label: "Center", description: "", kind: PropKind::Bool, default: "true" },
-            PropDef { name: "Tile", label: "Tile", description: "", kind: PropKind::Bool, default: "false" },
+            PropDef {
+                name: "ImageFilePath",
+                label: "Image file path",
+                description: "",
+                kind: PropKind::Text,
+                default: "\"\"",
+            },
+            PropDef {
+                name: "Center",
+                label: "Center",
+                description: "",
+                kind: PropKind::Bool,
+                default: "true",
+            },
+            PropDef {
+                name: "Tile",
+                label: "Tile",
+                description: "",
+                kind: PropKind::Bool,
+                default: "false",
+            },
         ],
     },
     EffectDef {
@@ -31,12 +67,101 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Drawings,
         null_name: false,
         props: &[
-            PropDef { name: "Type", label: "Type", description: "", kind: PropKind::Enum { resource: "BorderType", flags: false, values: &[EnumValue { name: "Outside", value: 0, label: "Outside" }, EnumValue { name: "Inside", value: 1, label: "Inside" }] }, default: "\"Outside\"" },
-            PropDef { name: "Size", label: "Size", description: "", kind: PropKind::Int { min: Some(1.0), max: None }, default: "1" },
-            PropDef { name: "DashStyle", label: "Dash style", description: "", kind: PropKind::Enum { resource: "DashStyle", flags: false, values: &[EnumValue { name: "Solid", value: 0, label: "Solid" }, EnumValue { name: "Dash", value: 1, label: "Dash" }, EnumValue { name: "Dot", value: 2, label: "Dot" }, EnumValue { name: "DashDot", value: 3, label: "Dash dot" }, EnumValue { name: "DashDotDot", value: 4, label: "Dash dot dot" }, EnumValue { name: "Custom", value: 5, label: "Custom" }] }, default: "\"Solid\"" },
-            PropDef { name: "Color", label: "Color", description: "", kind: PropKind::Color, default: "\"Black\"" },
-            PropDef { name: "UseGradient", label: "Use gradient", description: "", kind: PropKind::Bool, default: "false" },
-            PropDef { name: "Gradient", label: "Gradient", description: "", kind: PropKind::Gradient, default: "{\"Type\":\"Vertical\",\"Colors\":[{\"Color\":\"68, 120, 194\",\"Location\":0.0},{\"Color\":\"13, 58, 122\",\"Location\":50.0},{\"Color\":\"6, 36, 78\",\"Location\":50.0},{\"Color\":\"23, 89, 174\",\"Location\":100.0}]}" },
+            PropDef {
+                name: "Type",
+                label: "Type",
+                description: "",
+                kind: PropKind::Enum {
+                    resource: "BorderType",
+                    flags: false,
+                    values: &[
+                        EnumValue {
+                            name: "Outside",
+                            value: 0,
+                            label: "Outside",
+                        },
+                        EnumValue {
+                            name: "Inside",
+                            value: 1,
+                            label: "Inside",
+                        },
+                    ],
+                },
+                default: "\"Outside\"",
+            },
+            PropDef {
+                name: "Size",
+                label: "Size",
+                description: "",
+                kind: PropKind::Int {
+                    min: Some(1.0),
+                    max: None,
+                },
+                default: "1",
+            },
+            PropDef {
+                name: "DashStyle",
+                label: "Dash style",
+                description: "",
+                kind: PropKind::Enum {
+                    resource: "DashStyle",
+                    flags: false,
+                    values: &[
+                        EnumValue {
+                            name: "Solid",
+                            value: 0,
+                            label: "Solid",
+                        },
+                        EnumValue {
+                            name: "Dash",
+                            value: 1,
+                            label: "Dash",
+                        },
+                        EnumValue {
+                            name: "Dot",
+                            value: 2,
+                            label: "Dot",
+                        },
+                        EnumValue {
+                            name: "DashDot",
+                            value: 3,
+                            label: "Dash dot",
+                        },
+                        EnumValue {
+                            name: "DashDotDot",
+                            value: 4,
+                            label: "Dash dot dot",
+                        },
+                        EnumValue {
+                            name: "Custom",
+                            value: 5,
+                            label: "Custom",
+                        },
+                    ],
+                },
+                default: "\"Solid\"",
+            },
+            PropDef {
+                name: "Color",
+                label: "Color",
+                description: "",
+                kind: PropKind::Color,
+                default: "\"Black\"",
+            },
+            PropDef {
+                name: "UseGradient",
+                label: "Use gradient",
+                description: "",
+                kind: PropKind::Bool,
+                default: "false",
+            },
+            PropDef {
+                name: "Gradient",
+                label: "Gradient",
+                description: "",
+                kind: PropKind::Gradient,
+                default: "{\"Type\":\"Vertical\",\"Colors\":[{\"Color\":\"68, 120, 194\",\"Location\":0.0},{\"Color\":\"13, 58, 122\",\"Location\":50.0},{\"Color\":\"6, 36, 78\",\"Location\":50.0},{\"Color\":\"23, 89, 174\",\"Location\":100.0}]}",
+            },
         ],
     },
     EffectDef {
@@ -45,9 +170,30 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Drawings,
         null_name: false,
         props: &[
-            PropDef { name: "Size", label: "Size", description: "", kind: PropKind::Int { min: Some(1.0), max: None }, default: "10" },
-            PropDef { name: "Color", label: "Color", description: "", kind: PropKind::Color, default: "\"LightGray\"" },
-            PropDef { name: "Color2", label: "Color 2", description: "", kind: PropKind::Color, default: "\"White\"" },
+            PropDef {
+                name: "Size",
+                label: "Size",
+                description: "",
+                kind: PropKind::Int {
+                    min: Some(1.0),
+                    max: None,
+                },
+                default: "10",
+            },
+            PropDef {
+                name: "Color",
+                label: "Color",
+                description: "",
+                kind: PropKind::Color,
+                default: "\"LightGray\"",
+            },
+            PropDef {
+                name: "Color2",
+                label: "Color 2",
+                description: "",
+                kind: PropKind::Color,
+                default: "\"White\"",
+            },
         ],
     },
     EffectDef {
@@ -56,17 +202,251 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Drawings,
         null_name: false,
         props: &[
-            PropDef { name: "ImageLocation", label: "Image location", description: "", kind: PropKind::Text, default: "\"\"" },
-            PropDef { name: "Placement", label: "Placement", description: "", kind: PropKind::Enum { resource: "ContentAlignment", flags: false, values: &[EnumValue { name: "TopLeft", value: 1, label: "Top left" }, EnumValue { name: "TopCenter", value: 2, label: "Top center" }, EnumValue { name: "TopRight", value: 4, label: "Top right" }, EnumValue { name: "MiddleLeft", value: 16, label: "Middle left" }, EnumValue { name: "MiddleCenter", value: 32, label: "Middle center" }, EnumValue { name: "MiddleRight", value: 64, label: "Middle right" }, EnumValue { name: "BottomLeft", value: 256, label: "Bottom left" }, EnumValue { name: "BottomCenter", value: 512, label: "Bottom center" }, EnumValue { name: "BottomRight", value: 1024, label: "Bottom right" }] }, default: "\"TopLeft\"" },
-            PropDef { name: "Offset", label: "Offset", description: "", kind: PropKind::Point, default: "\"0, 0\"" },
-            PropDef { name: "SizeMode", label: "Size mode", description: "How the image watermark should be rescaled, if at all.", kind: PropKind::Enum { resource: "DrawImageSizeMode", flags: false, values: &[EnumValue { name: "DontResize", value: 0, label: "Dont resize" }, EnumValue { name: "AbsoluteSize", value: 1, label: "Absolute size" }, EnumValue { name: "PercentageOfWatermark", value: 2, label: "Percentage of watermark" }, EnumValue { name: "PercentageOfCanvas", value: 3, label: "Percentage of canvas" }] }, default: "\"DontResize\"" },
-            PropDef { name: "Size", label: "Size", description: "", kind: PropKind::Size, default: "\"0, 0\"" },
-            PropDef { name: "RotateFlip", label: "Rotate flip", description: "", kind: PropKind::Enum { resource: "ImageRotateFlipType", flags: false, values: &[EnumValue { name: "None", value: 0, label: "None" }, EnumValue { name: "Rotate90", value: 1, label: "Rotate 90" }, EnumValue { name: "Rotate180", value: 2, label: "Rotate 180" }, EnumValue { name: "Rotate270", value: 3, label: "Rotate 270" }, EnumValue { name: "FlipX", value: 4, label: "Flip x" }, EnumValue { name: "Rotate90FlipX", value: 5, label: "Rotate 90 flip x" }, EnumValue { name: "FlipY", value: 6, label: "Flip y" }, EnumValue { name: "Rotate90FlipY", value: 7, label: "Rotate 90 flip y" }] }, default: "\"None\"" },
-            PropDef { name: "Tile", label: "Tile", description: "", kind: PropKind::Bool, default: "false" },
-            PropDef { name: "AutoHide", label: "Auto hide", description: "If image watermark size bigger than source image then don't draw it.", kind: PropKind::Bool, default: "false" },
-            PropDef { name: "InterpolationMode", label: "Interpolation mode", description: "", kind: PropKind::Enum { resource: "ImageInterpolationMode", flags: false, values: &[EnumValue { name: "HighQualityBicubic", value: 0, label: "High quality bicubic" }, EnumValue { name: "Bicubic", value: 1, label: "Bicubic" }, EnumValue { name: "HighQualityBilinear", value: 2, label: "High quality bilinear" }, EnumValue { name: "Bilinear", value: 3, label: "Bilinear" }, EnumValue { name: "NearestNeighbor", value: 4, label: "Nearest neighbor" }] }, default: "\"HighQualityBicubic\"" },
-            PropDef { name: "CompositingMode", label: "Compositing mode", description: "", kind: PropKind::Enum { resource: "CompositingMode", flags: false, values: &[EnumValue { name: "SourceOver", value: 0, label: "Source over" }, EnumValue { name: "SourceCopy", value: 1, label: "Source copy" }] }, default: "\"SourceOver\"" },
-            PropDef { name: "Opacity", label: "Opacity", description: "", kind: PropKind::Int { min: Some(0.0), max: Some(100.0) }, default: "100" },
+            PropDef {
+                name: "ImageLocation",
+                label: "Image location",
+                description: "",
+                kind: PropKind::Text,
+                default: "\"\"",
+            },
+            PropDef {
+                name: "Placement",
+                label: "Placement",
+                description: "",
+                kind: PropKind::Enum {
+                    resource: "ContentAlignment",
+                    flags: false,
+                    values: &[
+                        EnumValue {
+                            name: "TopLeft",
+                            value: 1,
+                            label: "Top left",
+                        },
+                        EnumValue {
+                            name: "TopCenter",
+                            value: 2,
+                            label: "Top center",
+                        },
+                        EnumValue {
+                            name: "TopRight",
+                            value: 4,
+                            label: "Top right",
+                        },
+                        EnumValue {
+                            name: "MiddleLeft",
+                            value: 16,
+                            label: "Middle left",
+                        },
+                        EnumValue {
+                            name: "MiddleCenter",
+                            value: 32,
+                            label: "Middle center",
+                        },
+                        EnumValue {
+                            name: "MiddleRight",
+                            value: 64,
+                            label: "Middle right",
+                        },
+                        EnumValue {
+                            name: "BottomLeft",
+                            value: 256,
+                            label: "Bottom left",
+                        },
+                        EnumValue {
+                            name: "BottomCenter",
+                            value: 512,
+                            label: "Bottom center",
+                        },
+                        EnumValue {
+                            name: "BottomRight",
+                            value: 1024,
+                            label: "Bottom right",
+                        },
+                    ],
+                },
+                default: "\"TopLeft\"",
+            },
+            PropDef {
+                name: "Offset",
+                label: "Offset",
+                description: "",
+                kind: PropKind::Point,
+                default: "\"0, 0\"",
+            },
+            PropDef {
+                name: "SizeMode",
+                label: "Size mode",
+                description: "How the image watermark should be rescaled, if at all.",
+                kind: PropKind::Enum {
+                    resource: "DrawImageSizeMode",
+                    flags: false,
+                    values: &[
+                        EnumValue {
+                            name: "DontResize",
+                            value: 0,
+                            label: "Dont resize",
+                        },
+                        EnumValue {
+                            name: "AbsoluteSize",
+                            value: 1,
+                            label: "Absolute size",
+                        },
+                        EnumValue {
+                            name: "PercentageOfWatermark",
+                            value: 2,
+                            label: "Percentage of watermark",
+                        },
+                        EnumValue {
+                            name: "PercentageOfCanvas",
+                            value: 3,
+                            label: "Percentage of canvas",
+                        },
+                    ],
+                },
+                default: "\"DontResize\"",
+            },
+            PropDef {
+                name: "Size",
+                label: "Size",
+                description: "",
+                kind: PropKind::Size,
+                default: "\"0, 0\"",
+            },
+            PropDef {
+                name: "RotateFlip",
+                label: "Rotate flip",
+                description: "",
+                kind: PropKind::Enum {
+                    resource: "ImageRotateFlipType",
+                    flags: false,
+                    values: &[
+                        EnumValue {
+                            name: "None",
+                            value: 0,
+                            label: "None",
+                        },
+                        EnumValue {
+                            name: "Rotate90",
+                            value: 1,
+                            label: "Rotate 90",
+                        },
+                        EnumValue {
+                            name: "Rotate180",
+                            value: 2,
+                            label: "Rotate 180",
+                        },
+                        EnumValue {
+                            name: "Rotate270",
+                            value: 3,
+                            label: "Rotate 270",
+                        },
+                        EnumValue {
+                            name: "FlipX",
+                            value: 4,
+                            label: "Flip x",
+                        },
+                        EnumValue {
+                            name: "Rotate90FlipX",
+                            value: 5,
+                            label: "Rotate 90 flip x",
+                        },
+                        EnumValue {
+                            name: "FlipY",
+                            value: 6,
+                            label: "Flip y",
+                        },
+                        EnumValue {
+                            name: "Rotate90FlipY",
+                            value: 7,
+                            label: "Rotate 90 flip y",
+                        },
+                    ],
+                },
+                default: "\"None\"",
+            },
+            PropDef {
+                name: "Tile",
+                label: "Tile",
+                description: "",
+                kind: PropKind::Bool,
+                default: "false",
+            },
+            PropDef {
+                name: "AutoHide",
+                label: "Auto hide",
+                description: "If image watermark size bigger than source image then don't draw it.",
+                kind: PropKind::Bool,
+                default: "false",
+            },
+            PropDef {
+                name: "InterpolationMode",
+                label: "Interpolation mode",
+                description: "",
+                kind: PropKind::Enum {
+                    resource: "ImageInterpolationMode",
+                    flags: false,
+                    values: &[
+                        EnumValue {
+                            name: "HighQualityBicubic",
+                            value: 0,
+                            label: "High quality bicubic",
+                        },
+                        EnumValue {
+                            name: "Bicubic",
+                            value: 1,
+                            label: "Bicubic",
+                        },
+                        EnumValue {
+                            name: "HighQualityBilinear",
+                            value: 2,
+                            label: "High quality bilinear",
+                        },
+                        EnumValue {
+                            name: "Bilinear",
+                            value: 3,
+                            label: "Bilinear",
+                        },
+                        EnumValue {
+                            name: "NearestNeighbor",
+                            value: 4,
+                            label: "Nearest neighbor",
+                        },
+                    ],
+                },
+                default: "\"HighQualityBicubic\"",
+            },
+            PropDef {
+                name: "CompositingMode",
+                label: "Compositing mode",
+                description: "",
+                kind: PropKind::Enum {
+                    resource: "CompositingMode",
+                    flags: false,
+                    values: &[
+                        EnumValue {
+                            name: "SourceOver",
+                            value: 0,
+                            label: "Source over",
+                        },
+                        EnumValue {
+                            name: "SourceCopy",
+                            value: 1,
+                            label: "Source copy",
+                        },
+                    ],
+                },
+                default: "\"SourceOver\"",
+            },
+            PropDef {
+                name: "Opacity",
+                label: "Opacity",
+                description: "",
+                kind: PropKind::Int {
+                    min: Some(0.0),
+                    max: Some(100.0),
+                },
+                default: "100",
+            },
         ],
     },
     EffectDef {
@@ -75,21 +455,135 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Drawings,
         null_name: false,
         props: &[
-            PropDef { name: "ImageFolder", label: "Image folder", description: "", kind: PropKind::Text, default: "\"\"" },
-            PropDef { name: "ImageCount", label: "Image count", description: "", kind: PropKind::Int { min: Some(1.0), max: Some(1000.0) }, default: "1" },
-            PropDef { name: "Background", label: "Background", description: "", kind: PropKind::Bool, default: "false" },
-            PropDef { name: "RandomSize", label: "Random size", description: "", kind: PropKind::Bool, default: "false" },
-            PropDef { name: "RandomSizeMin", label: "Random size min", description: "", kind: PropKind::Int { min: None, max: None }, default: "64" },
-            PropDef { name: "RandomSizeMax", label: "Random size max", description: "", kind: PropKind::Int { min: None, max: None }, default: "128" },
-            PropDef { name: "RandomAngle", label: "Random angle", description: "", kind: PropKind::Bool, default: "false" },
-            PropDef { name: "RandomAngleMin", label: "Random angle min", description: "", kind: PropKind::Int { min: None, max: None }, default: "0" },
-            PropDef { name: "RandomAngleMax", label: "Random angle max", description: "", kind: PropKind::Int { min: None, max: None }, default: "360" },
-            PropDef { name: "RandomOpacity", label: "Random opacity", description: "", kind: PropKind::Bool, default: "false" },
-            PropDef { name: "RandomOpacityMin", label: "Random opacity min", description: "", kind: PropKind::Int { min: None, max: None }, default: "0" },
-            PropDef { name: "RandomOpacityMax", label: "Random opacity max", description: "", kind: PropKind::Int { min: None, max: None }, default: "100" },
-            PropDef { name: "NoOverlap", label: "No overlap", description: "", kind: PropKind::Bool, default: "false" },
-            PropDef { name: "NoOverlapOffset", label: "No overlap offset", description: "", kind: PropKind::Int { min: None, max: None }, default: "0" },
-            PropDef { name: "EdgeOverlap", label: "Edge overlap", description: "", kind: PropKind::Bool, default: "false" },
+            PropDef {
+                name: "ImageFolder",
+                label: "Image folder",
+                description: "",
+                kind: PropKind::Text,
+                default: "\"\"",
+            },
+            PropDef {
+                name: "ImageCount",
+                label: "Image count",
+                description: "",
+                kind: PropKind::Int {
+                    min: Some(1.0),
+                    max: Some(1000.0),
+                },
+                default: "1",
+            },
+            PropDef {
+                name: "Background",
+                label: "Background",
+                description: "",
+                kind: PropKind::Bool,
+                default: "false",
+            },
+            PropDef {
+                name: "RandomSize",
+                label: "Random size",
+                description: "",
+                kind: PropKind::Bool,
+                default: "false",
+            },
+            PropDef {
+                name: "RandomSizeMin",
+                label: "Random size min",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "64",
+            },
+            PropDef {
+                name: "RandomSizeMax",
+                label: "Random size max",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "128",
+            },
+            PropDef {
+                name: "RandomAngle",
+                label: "Random angle",
+                description: "",
+                kind: PropKind::Bool,
+                default: "false",
+            },
+            PropDef {
+                name: "RandomAngleMin",
+                label: "Random angle min",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "0",
+            },
+            PropDef {
+                name: "RandomAngleMax",
+                label: "Random angle max",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "360",
+            },
+            PropDef {
+                name: "RandomOpacity",
+                label: "Random opacity",
+                description: "",
+                kind: PropKind::Bool,
+                default: "false",
+            },
+            PropDef {
+                name: "RandomOpacityMin",
+                label: "Random opacity min",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "0",
+            },
+            PropDef {
+                name: "RandomOpacityMax",
+                label: "Random opacity max",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "100",
+            },
+            PropDef {
+                name: "NoOverlap",
+                label: "No overlap",
+                description: "",
+                kind: PropKind::Bool,
+                default: "false",
+            },
+            PropDef {
+                name: "NoOverlapOffset",
+                label: "No overlap offset",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "0",
+            },
+            PropDef {
+                name: "EdgeOverlap",
+                label: "Edge overlap",
+                description: "",
+                kind: PropKind::Bool,
+                default: "false",
+            },
         ],
     },
     EffectDef {
@@ -98,25 +592,195 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Drawings,
         null_name: false,
         props: &[
-            PropDef { name: "Text", label: "Text", description: "", kind: PropKind::Text, default: "\"Text\"" },
-            PropDef { name: "Placement", label: "Placement", description: "", kind: PropKind::Enum { resource: "ContentAlignment", flags: false, values: &[EnumValue { name: "TopLeft", value: 1, label: "Top left" }, EnumValue { name: "TopCenter", value: 2, label: "Top center" }, EnumValue { name: "TopRight", value: 4, label: "Top right" }, EnumValue { name: "MiddleLeft", value: 16, label: "Middle left" }, EnumValue { name: "MiddleCenter", value: 32, label: "Middle center" }, EnumValue { name: "MiddleRight", value: 64, label: "Middle right" }, EnumValue { name: "BottomLeft", value: 256, label: "Bottom left" }, EnumValue { name: "BottomCenter", value: 512, label: "Bottom center" }, EnumValue { name: "BottomRight", value: 1024, label: "Bottom right" }] }, default: "\"TopLeft\"" },
-            PropDef { name: "Offset", label: "Offset", description: "", kind: PropKind::Point, default: "\"0, 0\"" },
-            PropDef { name: "Angle", label: "Angle", description: "", kind: PropKind::Int { min: None, max: None }, default: "0" },
-            PropDef { name: "AutoHide", label: "Auto hide", description: "If text size bigger than source image then don't draw it.", kind: PropKind::Bool, default: "false" },
-            PropDef { name: "Font", label: "Font", description: "", kind: PropKind::Font, default: "\"Arial, 36pt\"" },
-            PropDef { name: "Color", label: "Color", description: "", kind: PropKind::Color, default: "\"235, 235, 235\"" },
-            PropDef { name: "UseGradient", label: "Use gradient", description: "", kind: PropKind::Bool, default: "false" },
-            PropDef { name: "Gradient", label: "Gradient", description: "", kind: PropKind::Gradient, default: "{\"Type\":\"Horizontal\",\"Colors\":[{\"Color\":\"184, 11, 195\",\"Location\":0.0},{\"Color\":\"98, 54, 255\",\"Location\":100.0}]}" },
-            PropDef { name: "Outline", label: "Outline", description: "", kind: PropKind::Bool, default: "false" },
-            PropDef { name: "OutlineSize", label: "Outline size", description: "", kind: PropKind::Int { min: None, max: None }, default: "5" },
-            PropDef { name: "OutlineColor", label: "Outline color", description: "", kind: PropKind::Color, default: "\"235, 0, 0\"" },
-            PropDef { name: "OutlineUseGradient", label: "Outline use gradient", description: "", kind: PropKind::Bool, default: "false" },
-            PropDef { name: "OutlineGradient", label: "Outline gradient", description: "", kind: PropKind::Gradient, default: "{\"Type\":\"Horizontal\",\"Colors\":[{\"Color\":\"255, 3, 135\",\"Location\":0.0},{\"Color\":\"255, 143, 3\",\"Location\":100.0}]}" },
-            PropDef { name: "Shadow", label: "Shadow", description: "", kind: PropKind::Bool, default: "false" },
-            PropDef { name: "ShadowOffset", label: "Shadow offset", description: "", kind: PropKind::Point, default: "\"0, 5\"" },
-            PropDef { name: "ShadowColor", label: "Shadow color", description: "", kind: PropKind::Color, default: "\"125, 0, 0, 0\"" },
-            PropDef { name: "ShadowUseGradient", label: "Shadow use gradient", description: "", kind: PropKind::Bool, default: "false" },
-            PropDef { name: "ShadowGradient", label: "Shadow gradient", description: "", kind: PropKind::Gradient, default: "{\"Type\":\"Horizontal\",\"Colors\":[{\"Color\":\"0, 187, 138\",\"Location\":0.0},{\"Color\":\"0, 105, 163\",\"Location\":100.0}]}" },
+            PropDef {
+                name: "Text",
+                label: "Text",
+                description: "",
+                kind: PropKind::Text,
+                default: "\"Text\"",
+            },
+            PropDef {
+                name: "Placement",
+                label: "Placement",
+                description: "",
+                kind: PropKind::Enum {
+                    resource: "ContentAlignment",
+                    flags: false,
+                    values: &[
+                        EnumValue {
+                            name: "TopLeft",
+                            value: 1,
+                            label: "Top left",
+                        },
+                        EnumValue {
+                            name: "TopCenter",
+                            value: 2,
+                            label: "Top center",
+                        },
+                        EnumValue {
+                            name: "TopRight",
+                            value: 4,
+                            label: "Top right",
+                        },
+                        EnumValue {
+                            name: "MiddleLeft",
+                            value: 16,
+                            label: "Middle left",
+                        },
+                        EnumValue {
+                            name: "MiddleCenter",
+                            value: 32,
+                            label: "Middle center",
+                        },
+                        EnumValue {
+                            name: "MiddleRight",
+                            value: 64,
+                            label: "Middle right",
+                        },
+                        EnumValue {
+                            name: "BottomLeft",
+                            value: 256,
+                            label: "Bottom left",
+                        },
+                        EnumValue {
+                            name: "BottomCenter",
+                            value: 512,
+                            label: "Bottom center",
+                        },
+                        EnumValue {
+                            name: "BottomRight",
+                            value: 1024,
+                            label: "Bottom right",
+                        },
+                    ],
+                },
+                default: "\"TopLeft\"",
+            },
+            PropDef {
+                name: "Offset",
+                label: "Offset",
+                description: "",
+                kind: PropKind::Point,
+                default: "\"0, 0\"",
+            },
+            PropDef {
+                name: "Angle",
+                label: "Angle",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "0",
+            },
+            PropDef {
+                name: "AutoHide",
+                label: "Auto hide",
+                description: "If text size bigger than source image then don't draw it.",
+                kind: PropKind::Bool,
+                default: "false",
+            },
+            PropDef {
+                name: "Font",
+                label: "Font",
+                description: "",
+                kind: PropKind::Font,
+                default: "\"Arial, 36pt\"",
+            },
+            PropDef {
+                name: "Color",
+                label: "Color",
+                description: "",
+                kind: PropKind::Color,
+                default: "\"235, 235, 235\"",
+            },
+            PropDef {
+                name: "UseGradient",
+                label: "Use gradient",
+                description: "",
+                kind: PropKind::Bool,
+                default: "false",
+            },
+            PropDef {
+                name: "Gradient",
+                label: "Gradient",
+                description: "",
+                kind: PropKind::Gradient,
+                default: "{\"Type\":\"Horizontal\",\"Colors\":[{\"Color\":\"184, 11, 195\",\"Location\":0.0},{\"Color\":\"98, 54, 255\",\"Location\":100.0}]}",
+            },
+            PropDef {
+                name: "Outline",
+                label: "Outline",
+                description: "",
+                kind: PropKind::Bool,
+                default: "false",
+            },
+            PropDef {
+                name: "OutlineSize",
+                label: "Outline size",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "5",
+            },
+            PropDef {
+                name: "OutlineColor",
+                label: "Outline color",
+                description: "",
+                kind: PropKind::Color,
+                default: "\"235, 0, 0\"",
+            },
+            PropDef {
+                name: "OutlineUseGradient",
+                label: "Outline use gradient",
+                description: "",
+                kind: PropKind::Bool,
+                default: "false",
+            },
+            PropDef {
+                name: "OutlineGradient",
+                label: "Outline gradient",
+                description: "",
+                kind: PropKind::Gradient,
+                default: "{\"Type\":\"Horizontal\",\"Colors\":[{\"Color\":\"255, 3, 135\",\"Location\":0.0},{\"Color\":\"255, 143, 3\",\"Location\":100.0}]}",
+            },
+            PropDef {
+                name: "Shadow",
+                label: "Shadow",
+                description: "",
+                kind: PropKind::Bool,
+                default: "false",
+            },
+            PropDef {
+                name: "ShadowOffset",
+                label: "Shadow offset",
+                description: "",
+                kind: PropKind::Point,
+                default: "\"0, 5\"",
+            },
+            PropDef {
+                name: "ShadowColor",
+                label: "Shadow color",
+                description: "",
+                kind: PropKind::Color,
+                default: "\"125, 0, 0, 0\"",
+            },
+            PropDef {
+                name: "ShadowUseGradient",
+                label: "Shadow use gradient",
+                description: "",
+                kind: PropKind::Bool,
+                default: "false",
+            },
+            PropDef {
+                name: "ShadowGradient",
+                label: "Shadow gradient",
+                description: "",
+                kind: PropKind::Gradient,
+                default: "{\"Type\":\"Horizontal\",\"Colors\":[{\"Color\":\"0, 187, 138\",\"Location\":0.0},{\"Color\":\"0, 105, 163\",\"Location\":100.0}]}",
+            },
         ],
     },
     EffectDef {
@@ -125,25 +789,230 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Drawings,
         null_name: false,
         props: &[
-            PropDef { name: "Text", label: "Text", description: "", kind: PropKind::Text, default: "\"Text watermark\"" },
-            PropDef { name: "Placement", label: "Placement", description: "", kind: PropKind::Enum { resource: "ContentAlignment", flags: false, values: &[EnumValue { name: "TopLeft", value: 1, label: "Top left" }, EnumValue { name: "TopCenter", value: 2, label: "Top center" }, EnumValue { name: "TopRight", value: 4, label: "Top right" }, EnumValue { name: "MiddleLeft", value: 16, label: "Middle left" }, EnumValue { name: "MiddleCenter", value: 32, label: "Middle center" }, EnumValue { name: "MiddleRight", value: 64, label: "Middle right" }, EnumValue { name: "BottomLeft", value: 256, label: "Bottom left" }, EnumValue { name: "BottomCenter", value: 512, label: "Bottom center" }, EnumValue { name: "BottomRight", value: 1024, label: "Bottom right" }] }, default: "\"BottomRight\"" },
-            PropDef { name: "Offset", label: "Offset", description: "", kind: PropKind::Point, default: "\"5, 5\"" },
-            PropDef { name: "AutoHide", label: "Auto hide", description: "If text watermark size bigger than source image then don't draw it.", kind: PropKind::Bool, default: "false" },
-            PropDef { name: "TextFont", label: "Text font", description: "", kind: PropKind::Font, default: "\"Arial, 11.25pt\"" },
-            PropDef { name: "TextRenderingMode", label: "Text rendering mode", description: "", kind: PropKind::Enum { resource: "TextRenderingHint", flags: false, values: &[EnumValue { name: "SystemDefault", value: 0, label: "System default" }, EnumValue { name: "SingleBitPerPixelGridFit", value: 1, label: "Single bit per pixel grid fit" }, EnumValue { name: "SingleBitPerPixel", value: 2, label: "Single bit per pixel" }, EnumValue { name: "AntiAliasGridFit", value: 3, label: "Anti alias grid fit" }, EnumValue { name: "AntiAlias", value: 4, label: "Anti alias" }, EnumValue { name: "ClearTypeGridFit", value: 5, label: "Clear type grid fit" }] }, default: "\"SystemDefault\"" },
-            PropDef { name: "TextColor", label: "Text color", description: "", kind: PropKind::Color, default: "\"235, 235, 235\"" },
-            PropDef { name: "DrawTextShadow", label: "Draw text shadow", description: "", kind: PropKind::Bool, default: "true" },
-            PropDef { name: "TextShadowColor", label: "Text shadow color", description: "", kind: PropKind::Color, default: "\"Black\"" },
-            PropDef { name: "TextShadowOffset", label: "Text shadow offset", description: "", kind: PropKind::Point, default: "\"-1, -1\"" },
-            PropDef { name: "CornerRadius", label: "Corner radius", description: "", kind: PropKind::Int { min: Some(0.0), max: None }, default: "4" },
-            PropDef { name: "Padding", label: "Padding", description: "", kind: PropKind::Margins, default: "\"5, 5, 5, 5\"" },
-            PropDef { name: "DrawBorder", label: "Draw border", description: "", kind: PropKind::Bool, default: "true" },
-            PropDef { name: "BorderColor", label: "Border color", description: "", kind: PropKind::Color, default: "\"Black\"" },
-            PropDef { name: "BorderSize", label: "Border size", description: "", kind: PropKind::Int { min: None, max: None }, default: "1" },
-            PropDef { name: "DrawBackground", label: "Draw background", description: "", kind: PropKind::Bool, default: "true" },
-            PropDef { name: "BackgroundColor", label: "Background color", description: "", kind: PropKind::Color, default: "\"42, 47, 56\"" },
-            PropDef { name: "UseGradient", label: "Use gradient", description: "", kind: PropKind::Bool, default: "false" },
-            PropDef { name: "Gradient", label: "Gradient", description: "", kind: PropKind::Gradient, default: "{\"Type\":\"Vertical\",\"Colors\":[{\"Color\":\"68, 120, 194\",\"Location\":0.0},{\"Color\":\"13, 58, 122\",\"Location\":50.0},{\"Color\":\"6, 36, 78\",\"Location\":50.0},{\"Color\":\"23, 89, 174\",\"Location\":100.0}]}" },
+            PropDef {
+                name: "Text",
+                label: "Text",
+                description: "",
+                kind: PropKind::Text,
+                default: "\"Text watermark\"",
+            },
+            PropDef {
+                name: "Placement",
+                label: "Placement",
+                description: "",
+                kind: PropKind::Enum {
+                    resource: "ContentAlignment",
+                    flags: false,
+                    values: &[
+                        EnumValue {
+                            name: "TopLeft",
+                            value: 1,
+                            label: "Top left",
+                        },
+                        EnumValue {
+                            name: "TopCenter",
+                            value: 2,
+                            label: "Top center",
+                        },
+                        EnumValue {
+                            name: "TopRight",
+                            value: 4,
+                            label: "Top right",
+                        },
+                        EnumValue {
+                            name: "MiddleLeft",
+                            value: 16,
+                            label: "Middle left",
+                        },
+                        EnumValue {
+                            name: "MiddleCenter",
+                            value: 32,
+                            label: "Middle center",
+                        },
+                        EnumValue {
+                            name: "MiddleRight",
+                            value: 64,
+                            label: "Middle right",
+                        },
+                        EnumValue {
+                            name: "BottomLeft",
+                            value: 256,
+                            label: "Bottom left",
+                        },
+                        EnumValue {
+                            name: "BottomCenter",
+                            value: 512,
+                            label: "Bottom center",
+                        },
+                        EnumValue {
+                            name: "BottomRight",
+                            value: 1024,
+                            label: "Bottom right",
+                        },
+                    ],
+                },
+                default: "\"BottomRight\"",
+            },
+            PropDef {
+                name: "Offset",
+                label: "Offset",
+                description: "",
+                kind: PropKind::Point,
+                default: "\"5, 5\"",
+            },
+            PropDef {
+                name: "AutoHide",
+                label: "Auto hide",
+                description: "If text watermark size bigger than source image then don't draw it.",
+                kind: PropKind::Bool,
+                default: "false",
+            },
+            PropDef {
+                name: "TextFont",
+                label: "Text font",
+                description: "",
+                kind: PropKind::Font,
+                default: "\"Arial, 11.25pt\"",
+            },
+            PropDef {
+                name: "TextRenderingMode",
+                label: "Text rendering mode",
+                description: "",
+                kind: PropKind::Enum {
+                    resource: "TextRenderingHint",
+                    flags: false,
+                    values: &[
+                        EnumValue {
+                            name: "SystemDefault",
+                            value: 0,
+                            label: "System default",
+                        },
+                        EnumValue {
+                            name: "SingleBitPerPixelGridFit",
+                            value: 1,
+                            label: "Single bit per pixel grid fit",
+                        },
+                        EnumValue {
+                            name: "SingleBitPerPixel",
+                            value: 2,
+                            label: "Single bit per pixel",
+                        },
+                        EnumValue {
+                            name: "AntiAliasGridFit",
+                            value: 3,
+                            label: "Anti alias grid fit",
+                        },
+                        EnumValue {
+                            name: "AntiAlias",
+                            value: 4,
+                            label: "Anti alias",
+                        },
+                        EnumValue {
+                            name: "ClearTypeGridFit",
+                            value: 5,
+                            label: "Clear type grid fit",
+                        },
+                    ],
+                },
+                default: "\"SystemDefault\"",
+            },
+            PropDef {
+                name: "TextColor",
+                label: "Text color",
+                description: "",
+                kind: PropKind::Color,
+                default: "\"235, 235, 235\"",
+            },
+            PropDef {
+                name: "DrawTextShadow",
+                label: "Draw text shadow",
+                description: "",
+                kind: PropKind::Bool,
+                default: "true",
+            },
+            PropDef {
+                name: "TextShadowColor",
+                label: "Text shadow color",
+                description: "",
+                kind: PropKind::Color,
+                default: "\"Black\"",
+            },
+            PropDef {
+                name: "TextShadowOffset",
+                label: "Text shadow offset",
+                description: "",
+                kind: PropKind::Point,
+                default: "\"-1, -1\"",
+            },
+            PropDef {
+                name: "CornerRadius",
+                label: "Corner radius",
+                description: "",
+                kind: PropKind::Int {
+                    min: Some(0.0),
+                    max: None,
+                },
+                default: "4",
+            },
+            PropDef {
+                name: "Padding",
+                label: "Padding",
+                description: "",
+                kind: PropKind::Margins,
+                default: "\"5, 5, 5, 5\"",
+            },
+            PropDef {
+                name: "DrawBorder",
+                label: "Draw border",
+                description: "",
+                kind: PropKind::Bool,
+                default: "true",
+            },
+            PropDef {
+                name: "BorderColor",
+                label: "Border color",
+                description: "",
+                kind: PropKind::Color,
+                default: "\"Black\"",
+            },
+            PropDef {
+                name: "BorderSize",
+                label: "Border size",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "1",
+            },
+            PropDef {
+                name: "DrawBackground",
+                label: "Draw background",
+                description: "",
+                kind: PropKind::Bool,
+                default: "true",
+            },
+            PropDef {
+                name: "BackgroundColor",
+                label: "Background color",
+                description: "",
+                kind: PropKind::Color,
+                default: "\"42, 47, 56\"",
+            },
+            PropDef {
+                name: "UseGradient",
+                label: "Use gradient",
+                description: "",
+                kind: PropKind::Bool,
+                default: "false",
+            },
+            PropDef {
+                name: "Gradient",
+                label: "Gradient",
+                description: "",
+                kind: PropKind::Gradient,
+                default: "{\"Type\":\"Vertical\",\"Colors\":[{\"Color\":\"68, 120, 194\",\"Location\":0.0},{\"Color\":\"13, 58, 122\",\"Location\":50.0},{\"Color\":\"6, 36, 78\",\"Location\":50.0},{\"Color\":\"23, 89, 174\",\"Location\":100.0}]}",
+            },
         ],
     },
     EffectDef {
@@ -152,8 +1021,53 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Manipulations,
         null_name: false,
         props: &[
-            PropDef { name: "Sides", label: "Sides", description: "", kind: PropKind::Enum { resource: "AnchorStyles", flags: true, values: &[EnumValue { name: "None", value: 0, label: "None" }, EnumValue { name: "Top", value: 1, label: "Top" }, EnumValue { name: "Bottom", value: 2, label: "Bottom" }, EnumValue { name: "Left", value: 4, label: "Left" }, EnumValue { name: "Right", value: 8, label: "Right" }] }, default: "\"Top, Bottom, Left, Right\"" },
-            PropDef { name: "Padding", label: "Padding", description: "", kind: PropKind::Int { min: None, max: None }, default: "0" },
+            PropDef {
+                name: "Sides",
+                label: "Sides",
+                description: "",
+                kind: PropKind::Enum {
+                    resource: "AnchorStyles",
+                    flags: true,
+                    values: &[
+                        EnumValue {
+                            name: "None",
+                            value: 0,
+                            label: "None",
+                        },
+                        EnumValue {
+                            name: "Top",
+                            value: 1,
+                            label: "Top",
+                        },
+                        EnumValue {
+                            name: "Bottom",
+                            value: 2,
+                            label: "Bottom",
+                        },
+                        EnumValue {
+                            name: "Left",
+                            value: 4,
+                            label: "Left",
+                        },
+                        EnumValue {
+                            name: "Right",
+                            value: 8,
+                            label: "Right",
+                        },
+                    ],
+                },
+                default: "\"Top, Bottom, Left, Right\"",
+            },
+            PropDef {
+                name: "Padding",
+                label: "Padding",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "0",
+            },
         ],
     },
     EffectDef {
@@ -162,9 +1076,42 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Manipulations,
         null_name: false,
         props: &[
-            PropDef { name: "Margin", label: "Margin", description: "", kind: PropKind::Margins, default: "\"0, 0, 0, 0\"" },
-            PropDef { name: "MarginMode", label: "Margin mode", description: "How the margin around the canvas will be calculated.", kind: PropKind::Enum { resource: "CanvasMarginMode", flags: false, values: &[EnumValue { name: "AbsoluteSize", value: 0, label: "Absolute size" }, EnumValue { name: "PercentageOfCanvas", value: 1, label: "Percentage of canvas" }] }, default: "\"AbsoluteSize\"" },
-            PropDef { name: "Color", label: "Color", description: "", kind: PropKind::Color, default: "\"Transparent\"" },
+            PropDef {
+                name: "Margin",
+                label: "Margin",
+                description: "",
+                kind: PropKind::Margins,
+                default: "\"0, 0, 0, 0\"",
+            },
+            PropDef {
+                name: "MarginMode",
+                label: "Margin mode",
+                description: "How the margin around the canvas will be calculated.",
+                kind: PropKind::Enum {
+                    resource: "CanvasMarginMode",
+                    flags: false,
+                    values: &[
+                        EnumValue {
+                            name: "AbsoluteSize",
+                            value: 0,
+                            label: "Absolute size",
+                        },
+                        EnumValue {
+                            name: "PercentageOfCanvas",
+                            value: 1,
+                            label: "Percentage of canvas",
+                        },
+                    ],
+                },
+                default: "\"AbsoluteSize\"",
+            },
+            PropDef {
+                name: "Color",
+                label: "Color",
+                description: "",
+                kind: PropKind::Color,
+                default: "\"Transparent\"",
+            },
         ],
     },
     EffectDef {
@@ -172,9 +1119,13 @@ pub static EFFECTS: &[EffectDef] = &[
         name: "Crop",
         group: EffectGroup::Manipulations,
         null_name: false,
-        props: &[
-            PropDef { name: "Margin", label: "Margin", description: "", kind: PropKind::Margins, default: "\"0, 0, 0, 0\"" },
-        ],
+        props: &[PropDef {
+            name: "Margin",
+            label: "Margin",
+            description: "",
+            kind: PropKind::Margins,
+            default: "\"0, 0, 0, 0\"",
+        }],
     },
     EffectDef {
         type_name: "Flip",
@@ -182,8 +1133,20 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Manipulations,
         null_name: false,
         props: &[
-            PropDef { name: "Horizontally", label: "Horizontally", description: "", kind: PropKind::Bool, default: "false" },
-            PropDef { name: "Vertically", label: "Vertically", description: "", kind: PropKind::Bool, default: "false" },
+            PropDef {
+                name: "Horizontally",
+                label: "Horizontally",
+                description: "",
+                kind: PropKind::Bool,
+                default: "false",
+            },
+            PropDef {
+                name: "Vertically",
+                label: "Vertically",
+                description: "",
+                kind: PropKind::Bool,
+                default: "false",
+            },
         ],
     },
     EffectDef {
@@ -192,10 +1155,55 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Manipulations,
         null_name: true,
         props: &[
-            PropDef { name: "ProportionalWidth", label: "Proportional width", description: "", kind: PropKind::Int { min: Some(1.0), max: None }, default: "1" },
-            PropDef { name: "ProportionalHeight", label: "Proportional height", description: "", kind: PropKind::Int { min: Some(1.0), max: None }, default: "1" },
-            PropDef { name: "Method", label: "Method", description: "", kind: PropKind::Enum { resource: "ForceProportionsMethod", flags: false, values: &[EnumValue { name: "Grow", value: 0, label: "Grow" }, EnumValue { name: "Crop", value: 1, label: "Crop" }] }, default: "\"Grow\"" },
-            PropDef { name: "GrowFillColor", label: "Grow fill color", description: "", kind: PropKind::Color, default: "\"Transparent\"" },
+            PropDef {
+                name: "ProportionalWidth",
+                label: "Proportional width",
+                description: "",
+                kind: PropKind::Int {
+                    min: Some(1.0),
+                    max: None,
+                },
+                default: "1",
+            },
+            PropDef {
+                name: "ProportionalHeight",
+                label: "Proportional height",
+                description: "",
+                kind: PropKind::Int {
+                    min: Some(1.0),
+                    max: None,
+                },
+                default: "1",
+            },
+            PropDef {
+                name: "Method",
+                label: "Method",
+                description: "",
+                kind: PropKind::Enum {
+                    resource: "ForceProportionsMethod",
+                    flags: false,
+                    values: &[
+                        EnumValue {
+                            name: "Grow",
+                            value: 0,
+                            label: "Grow",
+                        },
+                        EnumValue {
+                            name: "Crop",
+                            value: 1,
+                            label: "Crop",
+                        },
+                    ],
+                },
+                default: "\"Grow\"",
+            },
+            PropDef {
+                name: "GrowFillColor",
+                label: "Grow fill color",
+                description: "",
+                kind: PropKind::Color,
+                default: "\"Transparent\"",
+            },
         ],
     },
     EffectDef {
@@ -204,9 +1212,53 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Manipulations,
         null_name: false,
         props: &[
-            PropDef { name: "Width", label: "Width", description: "Use width as 0 to automatically adjust width to maintain aspect ratio.", kind: PropKind::Int { min: None, max: None }, default: "250" },
-            PropDef { name: "Height", label: "Height", description: "Use height as 0 to automatically adjust height to maintain aspect ratio.", kind: PropKind::Int { min: None, max: None }, default: "0" },
-            PropDef { name: "Mode", label: "Mode", description: "", kind: PropKind::Enum { resource: "ResizeMode", flags: false, values: &[EnumValue { name: "ResizeAll", value: 0, label: "Resizes all images to the specified size." }, EnumValue { name: "ResizeIfBigger", value: 1, label: "Only resize image if it is bigger than specified size." }, EnumValue { name: "ResizeIfSmaller", value: 2, label: "Only resize image if it is smaller than specified size." }] }, default: "\"ResizeAll\"" },
+            PropDef {
+                name: "Width",
+                label: "Width",
+                description: "Use width as 0 to automatically adjust width to maintain aspect ratio.",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "250",
+            },
+            PropDef {
+                name: "Height",
+                label: "Height",
+                description: "Use height as 0 to automatically adjust height to maintain aspect ratio.",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "0",
+            },
+            PropDef {
+                name: "Mode",
+                label: "Mode",
+                description: "",
+                kind: PropKind::Enum {
+                    resource: "ResizeMode",
+                    flags: false,
+                    values: &[
+                        EnumValue {
+                            name: "ResizeAll",
+                            value: 0,
+                            label: "Resizes all images to the specified size.",
+                        },
+                        EnumValue {
+                            name: "ResizeIfBigger",
+                            value: 1,
+                            label: "Only resize image if it is bigger than specified size.",
+                        },
+                        EnumValue {
+                            name: "ResizeIfSmaller",
+                            value: 2,
+                            label: "Only resize image if it is smaller than specified size.",
+                        },
+                    ],
+                },
+                default: "\"ResizeAll\"",
+            },
         ],
     },
     EffectDef {
@@ -215,9 +1267,30 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Manipulations,
         null_name: false,
         props: &[
-            PropDef { name: "Angle", label: "Angle", description: "Choose a value between -360 and 360.", kind: PropKind::Float { min: None, max: None }, default: "0.0" },
-            PropDef { name: "Upsize", label: "Upsize", description: "If true, output image will be larger than the input and no clipping will occur.", kind: PropKind::Bool, default: "true" },
-            PropDef { name: "Clip", label: "Clip", description: "Upsize must be false for this setting to work. If true, clipping will occur or else image size will be reduced.", kind: PropKind::Bool, default: "false" },
+            PropDef {
+                name: "Angle",
+                label: "Angle",
+                description: "Choose a value between -360 and 360.",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "0.0",
+            },
+            PropDef {
+                name: "Upsize",
+                label: "Upsize",
+                description: "If true, output image will be larger than the input and no clipping will occur.",
+                kind: PropKind::Bool,
+                default: "true",
+            },
+            PropDef {
+                name: "Clip",
+                label: "Clip",
+                description: "Upsize must be false for this setting to work. If true, clipping will occur or else image size will be reduced.",
+                kind: PropKind::Bool,
+                default: "false",
+            },
         ],
     },
     EffectDef {
@@ -225,9 +1298,16 @@ pub static EFFECTS: &[EffectDef] = &[
         name: "Rounded corners",
         group: EffectGroup::Manipulations,
         null_name: false,
-        props: &[
-            PropDef { name: "CornerRadius", label: "Corner radius", description: "", kind: PropKind::Int { min: Some(0.0), max: None }, default: "20" },
-        ],
+        props: &[PropDef {
+            name: "CornerRadius",
+            label: "Corner radius",
+            description: "",
+            kind: PropKind::Int {
+                min: Some(0.0),
+                max: None,
+            },
+            default: "20",
+        }],
     },
     EffectDef {
         type_name: "Scale",
@@ -235,8 +1315,26 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Manipulations,
         null_name: false,
         props: &[
-            PropDef { name: "WidthPercentage", label: "Width percentage", description: "Use width percentage as 0 to maintain aspect ratio by automatically adjusting width.", kind: PropKind::Float { min: None, max: None }, default: "100.0" },
-            PropDef { name: "HeightPercentage", label: "Height percentage", description: "Use height percentage as 0 to maintain aspect ratio by automatically adjusting height.", kind: PropKind::Float { min: None, max: None }, default: "0.0" },
+            PropDef {
+                name: "WidthPercentage",
+                label: "Width percentage",
+                description: "Use width percentage as 0 to maintain aspect ratio by automatically adjusting width.",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "100.0",
+            },
+            PropDef {
+                name: "HeightPercentage",
+                label: "Height percentage",
+                description: "Use height percentage as 0 to maintain aspect ratio by automatically adjusting height.",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "0.0",
+            },
         ],
     },
     EffectDef {
@@ -245,8 +1343,26 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Manipulations,
         null_name: false,
         props: &[
-            PropDef { name: "Horizontally", label: "Horizontally", description: "How much pixel skew left to right.", kind: PropKind::Int { min: None, max: None }, default: "0" },
-            PropDef { name: "Vertically", label: "Vertically", description: "How much pixel skew top to bottom.", kind: PropKind::Int { min: None, max: None }, default: "0" },
+            PropDef {
+                name: "Horizontally",
+                label: "Horizontally",
+                description: "How much pixel skew left to right.",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "0",
+            },
+            PropDef {
+                name: "Vertically",
+                label: "Vertically",
+                description: "How much pixel skew top to bottom.",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "0",
+            },
         ],
     },
     EffectDef {
@@ -255,8 +1371,26 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Adjustments,
         null_name: false,
         props: &[
-            PropDef { name: "Value", label: "Value", description: "Pixel alpha = Pixel alpha * Value\nExample 0.5 will decrease alpha of pixel 50%", kind: PropKind::Float { min: None, max: None }, default: "1.0" },
-            PropDef { name: "Addition", label: "Addition", description: "Pixel alpha = Pixel alpha + Addition\nExample 0.5 will increase alpha of pixel 127.5", kind: PropKind::Float { min: None, max: None }, default: "0.0" },
+            PropDef {
+                name: "Value",
+                label: "Value",
+                description: "Pixel alpha = Pixel alpha * Value\nExample 0.5 will decrease alpha of pixel 50%",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "1.0",
+            },
+            PropDef {
+                name: "Addition",
+                label: "Addition",
+                description: "Pixel alpha = Pixel alpha + Addition\nExample 0.5 will increase alpha of pixel 127.5",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "0.0",
+            },
         ],
     },
     EffectDef {
@@ -264,17 +1398,23 @@ pub static EFFECTS: &[EffectDef] = &[
         name: "Black & white",
         group: EffectGroup::Adjustments,
         null_name: true,
-        props: &[
-        ],
+        props: &[],
     },
     EffectDef {
         type_name: "Brightness",
         name: "Brightness",
         group: EffectGroup::Adjustments,
         null_name: false,
-        props: &[
-            PropDef { name: "Value", label: "Value", description: "Pixel color = Pixel color + Value\nExample 0.5 will increase color of pixel 127.5", kind: PropKind::Float { min: None, max: None }, default: "0.0" },
-        ],
+        props: &[PropDef {
+            name: "Value",
+            label: "Value",
+            description: "Pixel color = Pixel color + Value\nExample 0.5 will increase color of pixel 127.5",
+            kind: PropKind::Float {
+                min: None,
+                max: None,
+            },
+            default: "0.0",
+        }],
     },
     EffectDef {
         type_name: "MatrixColor",
@@ -282,26 +1422,206 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Adjustments,
         null_name: false,
         props: &[
-            PropDef { name: "Rr", label: "Rr", description: "Red = (Red * Rr) + (Green * Rg) + (Blue * Rb) + (Alpha * Ra) + Ro", kind: PropKind::Float { min: None, max: None }, default: "1.0" },
-            PropDef { name: "Rg", label: "Rg", description: "", kind: PropKind::Float { min: None, max: None }, default: "0.0" },
-            PropDef { name: "Rb", label: "Rb", description: "", kind: PropKind::Float { min: None, max: None }, default: "0.0" },
-            PropDef { name: "Ra", label: "Ra", description: "", kind: PropKind::Float { min: None, max: None }, default: "0.0" },
-            PropDef { name: "Ro", label: "Ro", description: "", kind: PropKind::Float { min: None, max: None }, default: "0.0" },
-            PropDef { name: "Gr", label: "Gr", description: "", kind: PropKind::Float { min: None, max: None }, default: "0.0" },
-            PropDef { name: "Gg", label: "Gg", description: "", kind: PropKind::Float { min: None, max: None }, default: "1.0" },
-            PropDef { name: "Gb", label: "Gb", description: "", kind: PropKind::Float { min: None, max: None }, default: "0.0" },
-            PropDef { name: "Ga", label: "Ga", description: "", kind: PropKind::Float { min: None, max: None }, default: "0.0" },
-            PropDef { name: "Go", label: "Go", description: "", kind: PropKind::Float { min: None, max: None }, default: "0.0" },
-            PropDef { name: "Br", label: "Br", description: "", kind: PropKind::Float { min: None, max: None }, default: "0.0" },
-            PropDef { name: "Bg", label: "Bg", description: "", kind: PropKind::Float { min: None, max: None }, default: "0.0" },
-            PropDef { name: "Bb", label: "Bb", description: "", kind: PropKind::Float { min: None, max: None }, default: "1.0" },
-            PropDef { name: "Ba", label: "Ba", description: "", kind: PropKind::Float { min: None, max: None }, default: "0.0" },
-            PropDef { name: "Bo", label: "Bo", description: "", kind: PropKind::Float { min: None, max: None }, default: "0.0" },
-            PropDef { name: "Ar", label: "Ar", description: "", kind: PropKind::Float { min: None, max: None }, default: "0.0" },
-            PropDef { name: "Ag", label: "Ag", description: "", kind: PropKind::Float { min: None, max: None }, default: "0.0" },
-            PropDef { name: "Ab", label: "Ab", description: "", kind: PropKind::Float { min: None, max: None }, default: "0.0" },
-            PropDef { name: "Aa", label: "Aa", description: "", kind: PropKind::Float { min: None, max: None }, default: "1.0" },
-            PropDef { name: "Ao", label: "Ao", description: "", kind: PropKind::Float { min: None, max: None }, default: "0.0" },
+            PropDef {
+                name: "Rr",
+                label: "Rr",
+                description: "Red = (Red * Rr) + (Green * Rg) + (Blue * Rb) + (Alpha * Ra) + Ro",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "1.0",
+            },
+            PropDef {
+                name: "Rg",
+                label: "Rg",
+                description: "",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "0.0",
+            },
+            PropDef {
+                name: "Rb",
+                label: "Rb",
+                description: "",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "0.0",
+            },
+            PropDef {
+                name: "Ra",
+                label: "Ra",
+                description: "",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "0.0",
+            },
+            PropDef {
+                name: "Ro",
+                label: "Ro",
+                description: "",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "0.0",
+            },
+            PropDef {
+                name: "Gr",
+                label: "Gr",
+                description: "",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "0.0",
+            },
+            PropDef {
+                name: "Gg",
+                label: "Gg",
+                description: "",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "1.0",
+            },
+            PropDef {
+                name: "Gb",
+                label: "Gb",
+                description: "",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "0.0",
+            },
+            PropDef {
+                name: "Ga",
+                label: "Ga",
+                description: "",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "0.0",
+            },
+            PropDef {
+                name: "Go",
+                label: "Go",
+                description: "",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "0.0",
+            },
+            PropDef {
+                name: "Br",
+                label: "Br",
+                description: "",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "0.0",
+            },
+            PropDef {
+                name: "Bg",
+                label: "Bg",
+                description: "",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "0.0",
+            },
+            PropDef {
+                name: "Bb",
+                label: "Bb",
+                description: "",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "1.0",
+            },
+            PropDef {
+                name: "Ba",
+                label: "Ba",
+                description: "",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "0.0",
+            },
+            PropDef {
+                name: "Bo",
+                label: "Bo",
+                description: "",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "0.0",
+            },
+            PropDef {
+                name: "Ar",
+                label: "Ar",
+                description: "",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "0.0",
+            },
+            PropDef {
+                name: "Ag",
+                label: "Ag",
+                description: "",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "0.0",
+            },
+            PropDef {
+                name: "Ab",
+                label: "Ab",
+                description: "",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "0.0",
+            },
+            PropDef {
+                name: "Aa",
+                label: "Aa",
+                description: "",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "1.0",
+            },
+            PropDef {
+                name: "Ao",
+                label: "Ao",
+                description: "",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "0.0",
+            },
         ],
     },
     EffectDef {
@@ -310,8 +1630,23 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Adjustments,
         null_name: false,
         props: &[
-            PropDef { name: "Color", label: "Color", description: "", kind: PropKind::Color, default: "\"Red\"" },
-            PropDef { name: "Value", label: "Value", description: "", kind: PropKind::Float { min: None, max: None }, default: "0.0" },
+            PropDef {
+                name: "Color",
+                label: "Color",
+                description: "",
+                kind: PropKind::Color,
+                default: "\"Red\"",
+            },
+            PropDef {
+                name: "Value",
+                label: "Value",
+                description: "",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "0.0",
+            },
         ],
     },
     EffectDef {
@@ -319,52 +1654,78 @@ pub static EFFECTS: &[EffectDef] = &[
         name: "Contrast",
         group: EffectGroup::Adjustments,
         null_name: false,
-        props: &[
-            PropDef { name: "Value", label: "Value", description: "Pixel color = Pixel color * Value\nExample 1.5 will increase color of pixel 50%", kind: PropKind::Float { min: None, max: None }, default: "1.0" },
-        ],
+        props: &[PropDef {
+            name: "Value",
+            label: "Value",
+            description: "Pixel color = Pixel color * Value\nExample 1.5 will increase color of pixel 50%",
+            kind: PropKind::Float {
+                min: None,
+                max: None,
+            },
+            default: "1.0",
+        }],
     },
     EffectDef {
         type_name: "Gamma",
         name: "Gamma",
         group: EffectGroup::Adjustments,
         null_name: false,
-        props: &[
-            PropDef { name: "Value", label: "Value", description: "Min 0.1, Max 5.0", kind: PropKind::Float { min: None, max: None }, default: "1.0" },
-        ],
+        props: &[PropDef {
+            name: "Value",
+            label: "Value",
+            description: "Min 0.1, Max 5.0",
+            kind: PropKind::Float {
+                min: None,
+                max: None,
+            },
+            default: "1.0",
+        }],
     },
     EffectDef {
         type_name: "Grayscale",
         name: "Grayscale",
         group: EffectGroup::Adjustments,
         null_name: false,
-        props: &[
-            PropDef { name: "Value", label: "Value", description: "", kind: PropKind::Float { min: None, max: None }, default: "1.0" },
-        ],
+        props: &[PropDef {
+            name: "Value",
+            label: "Value",
+            description: "",
+            kind: PropKind::Float {
+                min: None,
+                max: None,
+            },
+            default: "1.0",
+        }],
     },
     EffectDef {
         type_name: "Hue",
         name: "Hue",
         group: EffectGroup::Adjustments,
         null_name: false,
-        props: &[
-            PropDef { name: "Angle", label: "Angle", description: "From 0 to 360", kind: PropKind::Float { min: None, max: None }, default: "0.0" },
-        ],
+        props: &[PropDef {
+            name: "Angle",
+            label: "Angle",
+            description: "From 0 to 360",
+            kind: PropKind::Float {
+                min: None,
+                max: None,
+            },
+            default: "0.0",
+        }],
     },
     EffectDef {
         type_name: "Inverse",
         name: "Inverse",
         group: EffectGroup::Adjustments,
         null_name: true,
-        props: &[
-        ],
+        props: &[],
     },
     EffectDef {
         type_name: "Polaroid",
         name: "Polaroid",
         group: EffectGroup::Adjustments,
         null_name: true,
-        props: &[
-        ],
+        props: &[],
     },
     EffectDef {
         type_name: "ReplaceColor",
@@ -372,10 +1733,37 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Adjustments,
         null_name: false,
         props: &[
-            PropDef { name: "SourceColor", label: "Source color", description: "", kind: PropKind::Color, default: "\"White\"" },
-            PropDef { name: "AutoSourceColor", label: "Auto source color", description: "", kind: PropKind::Bool, default: "false" },
-            PropDef { name: "TargetColor", label: "Target color", description: "", kind: PropKind::Color, default: "\"Transparent\"" },
-            PropDef { name: "Threshold", label: "Threshold", description: "", kind: PropKind::Int { min: None, max: None }, default: "0" },
+            PropDef {
+                name: "SourceColor",
+                label: "Source color",
+                description: "",
+                kind: PropKind::Color,
+                default: "\"White\"",
+            },
+            PropDef {
+                name: "AutoSourceColor",
+                label: "Auto source color",
+                description: "",
+                kind: PropKind::Bool,
+                default: "false",
+            },
+            PropDef {
+                name: "TargetColor",
+                label: "Target color",
+                description: "",
+                kind: PropKind::Color,
+                default: "\"Transparent\"",
+            },
+            PropDef {
+                name: "Threshold",
+                label: "Threshold",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "0",
+            },
         ],
     },
     EffectDef {
@@ -383,9 +1771,16 @@ pub static EFFECTS: &[EffectDef] = &[
         name: "Saturation",
         group: EffectGroup::Adjustments,
         null_name: false,
-        props: &[
-            PropDef { name: "Value", label: "Value", description: "", kind: PropKind::Float { min: None, max: None }, default: "1.0" },
-        ],
+        props: &[PropDef {
+            name: "Value",
+            label: "Value",
+            description: "",
+            kind: PropKind::Float {
+                min: None,
+                max: None,
+            },
+            default: "1.0",
+        }],
     },
     EffectDef {
         type_name: "SelectiveColor",
@@ -393,9 +1788,30 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Adjustments,
         null_name: false,
         props: &[
-            PropDef { name: "LightColor", label: "Light color", description: "", kind: PropKind::Color, default: "\"White\"" },
-            PropDef { name: "DarkColor", label: "Dark color", description: "", kind: PropKind::Color, default: "\"Black\"" },
-            PropDef { name: "PaletteSize", label: "Palette size", description: "", kind: PropKind::Int { min: None, max: None }, default: "10" },
+            PropDef {
+                name: "LightColor",
+                label: "Light color",
+                description: "",
+                kind: PropKind::Color,
+                default: "\"White\"",
+            },
+            PropDef {
+                name: "DarkColor",
+                label: "Dark color",
+                description: "",
+                kind: PropKind::Color,
+                default: "\"Black\"",
+            },
+            PropDef {
+                name: "PaletteSize",
+                label: "Palette size",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "10",
+            },
         ],
     },
     EffectDef {
@@ -403,27 +1819,48 @@ pub static EFFECTS: &[EffectDef] = &[
         name: "Sepia",
         group: EffectGroup::Adjustments,
         null_name: false,
-        props: &[
-            PropDef { name: "Value", label: "Value", description: "", kind: PropKind::Float { min: None, max: None }, default: "1.0" },
-        ],
+        props: &[PropDef {
+            name: "Value",
+            label: "Value",
+            description: "",
+            kind: PropKind::Float {
+                min: None,
+                max: None,
+            },
+            default: "1.0",
+        }],
     },
     EffectDef {
         type_name: "Blur",
         name: "Blur",
         group: EffectGroup::Filters,
         null_name: false,
-        props: &[
-            PropDef { name: "Radius", label: "Radius", description: "", kind: PropKind::Int { min: Some(3.0), max: None }, default: "15" },
-        ],
+        props: &[PropDef {
+            name: "Radius",
+            label: "Radius",
+            description: "",
+            kind: PropKind::Int {
+                min: Some(3.0),
+                max: None,
+            },
+            default: "15",
+        }],
     },
     EffectDef {
         type_name: "ColorDepth",
         name: "Color depth",
         group: EffectGroup::Filters,
         null_name: false,
-        props: &[
-            PropDef { name: "BitsPerChannel", label: "Bits per channel", description: "", kind: PropKind::Int { min: Some(1.0), max: Some(8.0) }, default: "4" },
-        ],
+        props: &[PropDef {
+            name: "BitsPerChannel",
+            label: "Bits per channel",
+            description: "",
+            kind: PropKind::Int {
+                min: Some(1.0),
+                max: Some(8.0),
+            },
+            default: "4",
+        }],
     },
     EffectDef {
         type_name: "MatrixConvolution",
@@ -431,17 +1868,116 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Filters,
         null_name: false,
         props: &[
-            PropDef { name: "X0Y0", label: "X 0 y 0", description: "", kind: PropKind::Int { min: None, max: None }, default: "0" },
-            PropDef { name: "X1Y0", label: "X 1 y 0", description: "", kind: PropKind::Int { min: None, max: None }, default: "0" },
-            PropDef { name: "X2Y0", label: "X 2 y 0", description: "", kind: PropKind::Int { min: None, max: None }, default: "0" },
-            PropDef { name: "X0Y1", label: "X 0 y 1", description: "", kind: PropKind::Int { min: None, max: None }, default: "0" },
-            PropDef { name: "X1Y1", label: "X 1 y 1", description: "", kind: PropKind::Int { min: None, max: None }, default: "1" },
-            PropDef { name: "X2Y1", label: "X 2 y 1", description: "", kind: PropKind::Int { min: None, max: None }, default: "0" },
-            PropDef { name: "X0Y2", label: "X 0 y 2", description: "", kind: PropKind::Int { min: None, max: None }, default: "0" },
-            PropDef { name: "X1Y2", label: "X 1 y 2", description: "", kind: PropKind::Int { min: None, max: None }, default: "0" },
-            PropDef { name: "X2Y2", label: "X 2 y 2", description: "", kind: PropKind::Int { min: None, max: None }, default: "0" },
-            PropDef { name: "Factor", label: "Factor", description: "", kind: PropKind::Float { min: None, max: None }, default: "1.0" },
-            PropDef { name: "Offset", label: "Offset", description: "", kind: PropKind::Byte { min: None, max: None }, default: "0" },
+            PropDef {
+                name: "X0Y0",
+                label: "X 0 y 0",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "0",
+            },
+            PropDef {
+                name: "X1Y0",
+                label: "X 1 y 0",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "0",
+            },
+            PropDef {
+                name: "X2Y0",
+                label: "X 2 y 0",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "0",
+            },
+            PropDef {
+                name: "X0Y1",
+                label: "X 0 y 1",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "0",
+            },
+            PropDef {
+                name: "X1Y1",
+                label: "X 1 y 1",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "1",
+            },
+            PropDef {
+                name: "X2Y1",
+                label: "X 2 y 1",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "0",
+            },
+            PropDef {
+                name: "X0Y2",
+                label: "X 0 y 2",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "0",
+            },
+            PropDef {
+                name: "X1Y2",
+                label: "X 1 y 2",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "0",
+            },
+            PropDef {
+                name: "X2Y2",
+                label: "X 2 y 2",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "0",
+            },
+            PropDef {
+                name: "Factor",
+                label: "Factor",
+                description: "",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "1.0",
+            },
+            PropDef {
+                name: "Offset",
+                label: "Offset",
+                description: "",
+                kind: PropKind::Byte {
+                    min: None,
+                    max: None,
+                },
+                default: "0",
+            },
         ],
     },
     EffectDef {
@@ -449,25 +1985,30 @@ pub static EFFECTS: &[EffectDef] = &[
         name: "Edge detect",
         group: EffectGroup::Filters,
         null_name: true,
-        props: &[
-        ],
+        props: &[],
     },
     EffectDef {
         type_name: "Emboss",
         name: "Emboss",
         group: EffectGroup::Filters,
         null_name: true,
-        props: &[
-        ],
+        props: &[],
     },
     EffectDef {
         type_name: "GaussianBlur",
         name: "Gaussian blur",
         group: EffectGroup::Filters,
         null_name: false,
-        props: &[
-            PropDef { name: "Radius", label: "Radius", description: "", kind: PropKind::Int { min: Some(1.0), max: None }, default: "15" },
-        ],
+        props: &[PropDef {
+            name: "Radius",
+            label: "Radius",
+            description: "",
+            kind: PropKind::Int {
+                min: Some(1.0),
+                max: None,
+            },
+            default: "15",
+        }],
     },
     EffectDef {
         type_name: "Glow",
@@ -475,12 +2016,54 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Filters,
         null_name: false,
         props: &[
-            PropDef { name: "Size", label: "Size", description: "", kind: PropKind::Int { min: Some(0.0), max: None }, default: "20" },
-            PropDef { name: "Strength", label: "Strength", description: "", kind: PropKind::Float { min: Some(0.1), max: None }, default: "1.0" },
-            PropDef { name: "Color", label: "Color", description: "", kind: PropKind::Color, default: "\"White\"" },
-            PropDef { name: "UseGradient", label: "Use gradient", description: "", kind: PropKind::Bool, default: "false" },
-            PropDef { name: "Gradient", label: "Gradient", description: "", kind: PropKind::Gradient, default: "{\"Type\":\"ForwardDiagonal\",\"Colors\":[{\"Color\":\"0, 187, 138\",\"Location\":0.0},{\"Color\":\"0, 105, 163\",\"Location\":100.0}]}" },
-            PropDef { name: "Offset", label: "Offset", description: "", kind: PropKind::Point, default: "\"0, 0\"" },
+            PropDef {
+                name: "Size",
+                label: "Size",
+                description: "",
+                kind: PropKind::Int {
+                    min: Some(0.0),
+                    max: None,
+                },
+                default: "20",
+            },
+            PropDef {
+                name: "Strength",
+                label: "Strength",
+                description: "",
+                kind: PropKind::Float {
+                    min: Some(0.1),
+                    max: None,
+                },
+                default: "1.0",
+            },
+            PropDef {
+                name: "Color",
+                label: "Color",
+                description: "",
+                kind: PropKind::Color,
+                default: "\"White\"",
+            },
+            PropDef {
+                name: "UseGradient",
+                label: "Use gradient",
+                description: "",
+                kind: PropKind::Bool,
+                default: "false",
+            },
+            PropDef {
+                name: "Gradient",
+                label: "Gradient",
+                description: "",
+                kind: PropKind::Gradient,
+                default: "{\"Type\":\"ForwardDiagonal\",\"Colors\":[{\"Color\":\"0, 187, 138\",\"Location\":0.0},{\"Color\":\"0, 105, 163\",\"Location\":100.0}]}",
+            },
+            PropDef {
+                name: "Offset",
+                label: "Offset",
+                description: "",
+                kind: PropKind::Point,
+                default: "\"0, 0\"",
+            },
         ],
     },
     EffectDef {
@@ -488,8 +2071,7 @@ pub static EFFECTS: &[EffectDef] = &[
         name: "Mean removal",
         group: EffectGroup::Filters,
         null_name: true,
-        props: &[
-        ],
+        props: &[],
     },
     EffectDef {
         type_name: "Outline",
@@ -497,10 +2079,40 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Filters,
         null_name: false,
         props: &[
-            PropDef { name: "Size", label: "Size", description: "", kind: PropKind::Int { min: Some(1.0), max: None }, default: "1" },
-            PropDef { name: "Padding", label: "Padding", description: "", kind: PropKind::Int { min: Some(0.0), max: None }, default: "0" },
-            PropDef { name: "Color", label: "Color", description: "", kind: PropKind::Color, default: "\"Black\"" },
-            PropDef { name: "OutlineOnly", label: "Outline only", description: "", kind: PropKind::Bool, default: "false" },
+            PropDef {
+                name: "Size",
+                label: "Size",
+                description: "",
+                kind: PropKind::Int {
+                    min: Some(1.0),
+                    max: None,
+                },
+                default: "1",
+            },
+            PropDef {
+                name: "Padding",
+                label: "Padding",
+                description: "",
+                kind: PropKind::Int {
+                    min: Some(0.0),
+                    max: None,
+                },
+                default: "0",
+            },
+            PropDef {
+                name: "Color",
+                label: "Color",
+                description: "",
+                kind: PropKind::Color,
+                default: "\"Black\"",
+            },
+            PropDef {
+                name: "OutlineOnly",
+                label: "Outline only",
+                description: "",
+                kind: PropKind::Bool,
+                default: "false",
+            },
         ],
     },
     EffectDef {
@@ -509,9 +2121,33 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Filters,
         null_name: false,
         props: &[
-            PropDef { name: "Size", label: "Size", description: "", kind: PropKind::Int { min: Some(2.0), max: None }, default: "10" },
-            PropDef { name: "BorderSize", label: "Border size", description: "", kind: PropKind::Int { min: Some(0.0), max: None }, default: "0" },
-            PropDef { name: "BorderColor", label: "Border color", description: "", kind: PropKind::Color, default: "\"Black\"" },
+            PropDef {
+                name: "Size",
+                label: "Size",
+                description: "",
+                kind: PropKind::Int {
+                    min: Some(2.0),
+                    max: None,
+                },
+                default: "10",
+            },
+            PropDef {
+                name: "BorderSize",
+                label: "Border size",
+                description: "",
+                kind: PropKind::Int {
+                    min: Some(0.0),
+                    max: None,
+                },
+                default: "0",
+            },
+            PropDef {
+                name: "BorderColor",
+                label: "Border color",
+                description: "",
+                kind: PropKind::Color,
+                default: "\"Black\"",
+            },
         ],
     },
     EffectDef {
@@ -520,12 +2156,63 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Filters,
         null_name: false,
         props: &[
-            PropDef { name: "Percentage", label: "Percentage", description: "Reflection height size relative to screenshot height.\nValue need to be between 1 to 100.", kind: PropKind::Int { min: Some(1.0), max: Some(100.0) }, default: "20" },
-            PropDef { name: "MaxAlpha", label: "Max alpha", description: "Reflection transparency start from this value to MinAlpha.\nValue need to be between 0 to 255.", kind: PropKind::Int { min: Some(0.0), max: Some(255.0) }, default: "255" },
-            PropDef { name: "MinAlpha", label: "Min alpha", description: "Reflection transparency start from MaxAlpha to this value.\nValue need to be between 0 to 255.", kind: PropKind::Int { min: Some(0.0), max: Some(255.0) }, default: "0" },
-            PropDef { name: "Offset", label: "Offset", description: "Reflection start position will be: Screenshot height + Offset", kind: PropKind::Int { min: None, max: None }, default: "0" },
-            PropDef { name: "Skew", label: "Skew", description: "Adding skew to reflection from bottom left to bottom right.", kind: PropKind::Bool, default: "false" },
-            PropDef { name: "SkewSize", label: "Skew size", description: "How much pixel skew left to right.", kind: PropKind::Int { min: None, max: None }, default: "25" },
+            PropDef {
+                name: "Percentage",
+                label: "Percentage",
+                description: "Reflection height size relative to screenshot height.\nValue need to be between 1 to 100.",
+                kind: PropKind::Int {
+                    min: Some(1.0),
+                    max: Some(100.0),
+                },
+                default: "20",
+            },
+            PropDef {
+                name: "MaxAlpha",
+                label: "Max alpha",
+                description: "Reflection transparency start from this value to MinAlpha.\nValue need to be between 0 to 255.",
+                kind: PropKind::Int {
+                    min: Some(0.0),
+                    max: Some(255.0),
+                },
+                default: "255",
+            },
+            PropDef {
+                name: "MinAlpha",
+                label: "Min alpha",
+                description: "Reflection transparency start from MaxAlpha to this value.\nValue need to be between 0 to 255.",
+                kind: PropKind::Int {
+                    min: Some(0.0),
+                    max: Some(255.0),
+                },
+                default: "0",
+            },
+            PropDef {
+                name: "Offset",
+                label: "Offset",
+                description: "Reflection start position will be: Screenshot height + Offset",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "0",
+            },
+            PropDef {
+                name: "Skew",
+                label: "Skew",
+                description: "Adding skew to reflection from bottom left to bottom right.",
+                kind: PropKind::Bool,
+                default: "false",
+            },
+            PropDef {
+                name: "SkewSize",
+                label: "Skew size",
+                description: "How much pixel skew left to right.",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "25",
+            },
         ],
     },
     EffectDef {
@@ -534,9 +2221,27 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Filters,
         null_name: true,
         props: &[
-            PropDef { name: "OffsetRed", label: "Offset red", description: "", kind: PropKind::Point, default: "\"-5, 0\"" },
-            PropDef { name: "OffsetGreen", label: "Offset green", description: "", kind: PropKind::Point, default: "\"0, 0\"" },
-            PropDef { name: "OffsetBlue", label: "Offset blue", description: "", kind: PropKind::Point, default: "\"5, 0\"" },
+            PropDef {
+                name: "OffsetRed",
+                label: "Offset red",
+                description: "",
+                kind: PropKind::Point,
+                default: "\"-5, 0\"",
+            },
+            PropDef {
+                name: "OffsetGreen",
+                label: "Offset green",
+                description: "",
+                kind: PropKind::Point,
+                default: "\"0, 0\"",
+            },
+            PropDef {
+                name: "OffsetBlue",
+                label: "Offset blue",
+                description: "",
+                kind: PropKind::Point,
+                default: "\"5, 0\"",
+            },
         ],
     },
     EffectDef {
@@ -545,12 +2250,57 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Filters,
         null_name: false,
         props: &[
-            PropDef { name: "Opacity", label: "Opacity", description: "Choose a value between 0.1 and 1.0", kind: PropKind::Float { min: Some(0.1), max: Some(1.0) }, default: "0.6" },
-            PropDef { name: "Size", label: "Size", description: "", kind: PropKind::Int { min: Some(0.0), max: None }, default: "10" },
-            PropDef { name: "Darkness", label: "Darkness", description: "", kind: PropKind::Float { min: None, max: None }, default: "0.0" },
-            PropDef { name: "Color", label: "Color", description: "", kind: PropKind::Color, default: "\"Black\"" },
-            PropDef { name: "Offset", label: "Offset", description: "", kind: PropKind::Point, default: "\"0, 0\"" },
-            PropDef { name: "AutoResize", label: "Auto resize", description: "", kind: PropKind::Bool, default: "true" },
+            PropDef {
+                name: "Opacity",
+                label: "Opacity",
+                description: "Choose a value between 0.1 and 1.0",
+                kind: PropKind::Float {
+                    min: Some(0.1),
+                    max: Some(1.0),
+                },
+                default: "0.6",
+            },
+            PropDef {
+                name: "Size",
+                label: "Size",
+                description: "",
+                kind: PropKind::Int {
+                    min: Some(0.0),
+                    max: None,
+                },
+                default: "10",
+            },
+            PropDef {
+                name: "Darkness",
+                label: "Darkness",
+                description: "",
+                kind: PropKind::Float {
+                    min: None,
+                    max: None,
+                },
+                default: "0.0",
+            },
+            PropDef {
+                name: "Color",
+                label: "Color",
+                description: "",
+                kind: PropKind::Color,
+                default: "\"Black\"",
+            },
+            PropDef {
+                name: "Offset",
+                label: "Offset",
+                description: "",
+                kind: PropKind::Point,
+                default: "\"0, 0\"",
+            },
+            PropDef {
+                name: "AutoResize",
+                label: "Auto resize",
+                description: "",
+                kind: PropKind::Bool,
+                default: "true",
+            },
         ],
     },
     EffectDef {
@@ -558,8 +2308,7 @@ pub static EFFECTS: &[EffectDef] = &[
         name: "Sharpen",
         group: EffectGroup::Filters,
         null_name: true,
-        props: &[
-        ],
+        props: &[],
     },
     EffectDef {
         type_name: "Slice",
@@ -567,10 +2316,46 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Filters,
         null_name: false,
         props: &[
-            PropDef { name: "MinSliceHeight", label: "Min slice height", description: "", kind: PropKind::Int { min: Some(1.0), max: None }, default: "10" },
-            PropDef { name: "MaxSliceHeight", label: "Max slice height", description: "", kind: PropKind::Int { min: Some(1.0), max: None }, default: "100" },
-            PropDef { name: "MinSliceShift", label: "Min slice shift", description: "", kind: PropKind::Int { min: None, max: None }, default: "0" },
-            PropDef { name: "MaxSliceShift", label: "Max slice shift", description: "", kind: PropKind::Int { min: None, max: None }, default: "10" },
+            PropDef {
+                name: "MinSliceHeight",
+                label: "Min slice height",
+                description: "",
+                kind: PropKind::Int {
+                    min: Some(1.0),
+                    max: None,
+                },
+                default: "10",
+            },
+            PropDef {
+                name: "MaxSliceHeight",
+                label: "Max slice height",
+                description: "",
+                kind: PropKind::Int {
+                    min: Some(1.0),
+                    max: None,
+                },
+                default: "100",
+            },
+            PropDef {
+                name: "MinSliceShift",
+                label: "Min slice shift",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "0",
+            },
+            PropDef {
+                name: "MaxSliceShift",
+                label: "Max slice shift",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "10",
+            },
         ],
     },
     EffectDef {
@@ -578,8 +2363,7 @@ pub static EFFECTS: &[EffectDef] = &[
         name: "Smooth",
         group: EffectGroup::Filters,
         null_name: true,
-        props: &[
-        ],
+        props: &[],
     },
     EffectDef {
         type_name: "TornEdge",
@@ -587,10 +2371,70 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Filters,
         null_name: false,
         props: &[
-            PropDef { name: "Depth", label: "Depth", description: "", kind: PropKind::Int { min: None, max: None }, default: "15" },
-            PropDef { name: "Range", label: "Range", description: "", kind: PropKind::Int { min: None, max: None }, default: "20" },
-            PropDef { name: "Sides", label: "Sides", description: "", kind: PropKind::Enum { resource: "AnchorStyles", flags: true, values: &[EnumValue { name: "None", value: 0, label: "None" }, EnumValue { name: "Top", value: 1, label: "Top" }, EnumValue { name: "Bottom", value: 2, label: "Bottom" }, EnumValue { name: "Left", value: 4, label: "Left" }, EnumValue { name: "Right", value: 8, label: "Right" }] }, default: "\"Top, Bottom, Left, Right\"" },
-            PropDef { name: "CurvedEdges", label: "Curved edges", description: "", kind: PropKind::Bool, default: "true" },
+            PropDef {
+                name: "Depth",
+                label: "Depth",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "15",
+            },
+            PropDef {
+                name: "Range",
+                label: "Range",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "20",
+            },
+            PropDef {
+                name: "Sides",
+                label: "Sides",
+                description: "",
+                kind: PropKind::Enum {
+                    resource: "AnchorStyles",
+                    flags: true,
+                    values: &[
+                        EnumValue {
+                            name: "None",
+                            value: 0,
+                            label: "None",
+                        },
+                        EnumValue {
+                            name: "Top",
+                            value: 1,
+                            label: "Top",
+                        },
+                        EnumValue {
+                            name: "Bottom",
+                            value: 2,
+                            label: "Bottom",
+                        },
+                        EnumValue {
+                            name: "Left",
+                            value: 4,
+                            label: "Left",
+                        },
+                        EnumValue {
+                            name: "Right",
+                            value: 8,
+                            label: "Right",
+                        },
+                    ],
+                },
+                default: "\"Top, Bottom, Left, Right\"",
+            },
+            PropDef {
+                name: "CurvedEdges",
+                label: "Curved edges",
+                description: "",
+                kind: PropKind::Bool,
+                default: "true",
+            },
         ],
     },
     EffectDef {
@@ -599,9 +2443,63 @@ pub static EFFECTS: &[EffectDef] = &[
         group: EffectGroup::Filters,
         null_name: false,
         props: &[
-            PropDef { name: "Depth", label: "Depth", description: "", kind: PropKind::Int { min: None, max: None }, default: "15" },
-            PropDef { name: "Range", label: "Range", description: "", kind: PropKind::Int { min: None, max: None }, default: "20" },
-            PropDef { name: "Sides", label: "Sides", description: "", kind: PropKind::Enum { resource: "AnchorStyles", flags: true, values: &[EnumValue { name: "None", value: 0, label: "None" }, EnumValue { name: "Top", value: 1, label: "Top" }, EnumValue { name: "Bottom", value: 2, label: "Bottom" }, EnumValue { name: "Left", value: 4, label: "Left" }, EnumValue { name: "Right", value: 8, label: "Right" }] }, default: "\"Top, Bottom, Left, Right\"" },
+            PropDef {
+                name: "Depth",
+                label: "Depth",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "15",
+            },
+            PropDef {
+                name: "Range",
+                label: "Range",
+                description: "",
+                kind: PropKind::Int {
+                    min: None,
+                    max: None,
+                },
+                default: "20",
+            },
+            PropDef {
+                name: "Sides",
+                label: "Sides",
+                description: "",
+                kind: PropKind::Enum {
+                    resource: "AnchorStyles",
+                    flags: true,
+                    values: &[
+                        EnumValue {
+                            name: "None",
+                            value: 0,
+                            label: "None",
+                        },
+                        EnumValue {
+                            name: "Top",
+                            value: 1,
+                            label: "Top",
+                        },
+                        EnumValue {
+                            name: "Bottom",
+                            value: 2,
+                            label: "Bottom",
+                        },
+                        EnumValue {
+                            name: "Left",
+                            value: 4,
+                            label: "Left",
+                        },
+                        EnumValue {
+                            name: "Right",
+                            value: 8,
+                            label: "Right",
+                        },
+                    ],
+                },
+                default: "\"Top, Bottom, Left, Right\"",
+            },
         ],
     },
 ];

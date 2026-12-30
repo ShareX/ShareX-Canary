@@ -19,11 +19,15 @@ fn count<K: PartialEq + Clone>(values: impl Iterator<Item = K>) -> Vec<(K, usize
 
 /// `FileHelpers.GetFileNameExtension`: the text after the last dot, with `tar.` kept for `.tar.*` files.
 pub fn file_name_extension(name: &str) -> String {
-    let Some(pos) = name.rfind('.') else { return String::new() };
+    let Some(pos) = name.rfind('.') else {
+        return String::new();
+    };
     let ext = &name[pos + 1..];
     let rest = &name[..pos];
     match rest.rfind('.') {
-        Some(p2) if rest[p2 + 1..].eq_ignore_ascii_case("tar") => format!("{}.{ext}", &rest[p2 + 1..]),
+        Some(p2) if rest[p2 + 1..].eq_ignore_ascii_case("tar") => {
+            format!("{}.{ext}", &rest[p2 + 1..])
+        }
         _ => ext.to_string(),
     }
 }
@@ -35,16 +39,30 @@ pub fn output_stats(items: &[HistoryItem]) -> String {
     let mut out = String::new();
     out.push_str(tr(s::HistoryHelpers_HistoryItemCounts));
     out.push('\n');
-    out.push_str(&format!("{} {}\n", tr(s::HistoryHelpers_Total), items.len()));
-    let types: Vec<String> = count(items.iter().map(|i| i.kind.clone())).into_iter().map(|(k, n)| format!("{k}: {n} ({}%)", percent(n))).collect();
+    out.push_str(&format!(
+        "{} {}\n",
+        tr(s::HistoryHelpers_Total),
+        items.len()
+    ));
+    let types: Vec<String> = count(items.iter().map(|i| i.kind.clone()))
+        .into_iter()
+        .map(|(k, n)| format!("{k}: {n} ({}%)", percent(n)))
+        .collect();
     out.push_str(&types.join("\n"));
     out.push_str("\n\n");
 
     out.push_str(tr(s::HistoryHelpers_YearlyUsages));
     out.push('\n');
-    let mut years: Vec<(i32, usize)> = count(items.iter().map(|i| i.date_time.map(|d| d.year()).unwrap_or(1)));
+    let mut years: Vec<(i32, usize)> = count(
+        items
+            .iter()
+            .map(|i| i.date_time.map(|d| d.year()).unwrap_or(1)),
+    );
     years.sort_by(|a, b| b.0.cmp(&a.0));
-    let years: Vec<String> = years.into_iter().map(|(y, n)| format!("{y}: {n} ({}%)", percent(n))).collect();
+    let years: Vec<String> = years
+        .into_iter()
+        .map(|(y, n)| format!("{y}: {n} ({}%)", percent(n)))
+        .collect();
     out.push_str(&years.join("\n"));
     out.push_str("\n\n");
 
@@ -55,16 +73,34 @@ pub fn output_stats(items: &[HistoryItem]) -> String {
             .iter()
             .filter(|i| !i.file_name.is_empty() && !i.file_name.ends_with(')'))
             .map(|i| file_name_extension(&i.file_name))
-            .map(|e| if e.trim().is_empty() { empty.to_string() } else { e }),
+            .map(|e| {
+                if e.trim().is_empty() {
+                    empty.to_string()
+                } else {
+                    e
+                }
+            }),
     );
-    let lines: Vec<String> = extensions.into_iter().map(|(k, n)| format!("[{n}] {k}")).collect();
+    let lines: Vec<String> = extensions
+        .into_iter()
+        .map(|(k, n)| format!("[{n}] {k}"))
+        .collect();
     out.push_str(&lines.join("\n"));
     out.push_str("\n\n");
 
     out.push_str(tr(s::HistoryHelpers_Hosts));
     out.push('\n');
-    let hosts = count(items.iter().map(|i| if i.host.trim().is_empty() { empty.to_string() } else { i.host.clone() }));
-    let lines: Vec<String> = hosts.into_iter().map(|(k, n)| format!("[{n}] {k}")).collect();
+    let hosts = count(items.iter().map(|i| {
+        if i.host.trim().is_empty() {
+            empty.to_string()
+        } else {
+            i.host.clone()
+        }
+    }));
+    let lines: Vec<String> = hosts
+        .into_iter()
+        .map(|(k, n)| format!("[{n}] {k}"))
+        .collect();
     out.push_str(&lines.join("\n"));
     out.push_str("\n\n");
 
@@ -74,7 +110,10 @@ pub fn output_stats(items: &[HistoryItem]) -> String {
         Some(n) if !n.trim().is_empty() => n.to_string(),
         _ => empty.to_string(),
     }));
-    let lines: Vec<String> = names.into_iter().map(|(k, n)| format!("[{n}] {k}")).collect();
+    let lines: Vec<String> = names
+        .into_iter()
+        .map(|(k, n)| format!("[{n}] {k}"))
+        .collect();
     out.push_str(&lines.join("\n"));
     out
 }

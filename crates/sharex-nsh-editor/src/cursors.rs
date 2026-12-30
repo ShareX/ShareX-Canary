@@ -96,12 +96,22 @@ fn decode_dib(d: &[u8]) -> Option<RgbaImage> {
             if d.len() < and + mask_stride * h || d.len() < palette + 8 {
                 return None;
             }
-            let color = |i: usize| [d[palette + i * 4 + 2], d[palette + i * 4 + 1], d[palette + i * 4], 255];
+            let color = |i: usize| {
+                [
+                    d[palette + i * 4 + 2],
+                    d[palette + i * 4 + 1],
+                    d[palette + i * 4],
+                    255,
+                ]
+            };
             let (background, foreground) = (color(0), color(1));
             for y in 0..h {
                 let row = if bottom_up { h - 1 - y } else { y };
                 for x in 0..w {
-                    let (x_bit, a_bit) = (bit(xor + row * mask_stride, x), bit(and + row * mask_stride, x));
+                    let (x_bit, a_bit) = (
+                        bit(xor + row * mask_stride, x),
+                        bit(and + row * mask_stride, x),
+                    );
                     let px = match (a_bit, x_bit) {
                         (true, false) => [0, 0, 0, 0],
                         (true, true) => [255, 255, 255, 255],
@@ -120,7 +130,8 @@ fn decode_dib(d: &[u8]) -> Option<RgbaImage> {
                 return None;
             }
             let has_mask = d.len() >= and + mask_stride * h;
-            let explicit_alpha = (0..h).any(|y| (0..w).any(|x| d[xor + y * stride + x * 4 + 3] != 0));
+            let explicit_alpha =
+                (0..h).any(|y| (0..w).any(|x| d[xor + y * stride + x * 4 + 3] != 0));
             for y in 0..h {
                 let row = if bottom_up { h - 1 - y } else { y };
                 for x in 0..w {
@@ -132,7 +143,11 @@ fn decode_dib(d: &[u8]) -> Option<RgbaImage> {
                     } else {
                         255
                     };
-                    out.put_pixel(x as u32, y as u32, image::Rgba([d[i + 2], d[i + 1], d[i], alpha]));
+                    out.put_pixel(
+                        x as u32,
+                        y as u32,
+                        image::Rgba([d[i + 2], d[i + 1], d[i], alpha]),
+                    );
                 }
             }
         }
@@ -181,7 +196,12 @@ pub fn preview_src(t: CursorType, size: u32) -> Option<ImageSrc> {
     );
     let scaled = image::imageops::resize(&image, w, h, image::imageops::FilterType::Triangle);
     let mut out = RgbaImage::new(canvas, canvas);
-    image::imageops::overlay(&mut out, &scaled, ((canvas - w) / 2) as i64, ((canvas - h) / 2) as i64);
+    image::imageops::overlay(
+        &mut out,
+        &scaled,
+        ((canvas - w) / 2) as i64,
+        ((canvas - h) / 2) as i64,
+    );
     Some(ImageSrc::rgba(canvas, canvas, out.into_raw()))
 }
 

@@ -14,7 +14,8 @@ use std::time::Duration;
 /// How long a command may take (`WaitForExit(2000)`).
 const COMMAND_TIMEOUT: Duration = Duration::from_millis(2000);
 
-const APPLE_SCRIPT: &str = "tell application \"System Events\" to get POSIX path of (picture of current desktop as alias)";
+const APPLE_SCRIPT: &str =
+    "tell application \"System Events\" to get POSIX path of (picture of current desktop as alias)";
 
 /// The desktop wallpaper (`TryGetDesktopWallpaper`).
 pub(crate) fn lookup() -> Option<DesktopWallpaper> {
@@ -23,19 +24,31 @@ pub(crate) fn lookup() -> Option<DesktopWallpaper> {
     if path.as_os_str().is_empty() || !path.is_file() {
         return None;
     }
-    Some(DesktopWallpaper { path, layout: layout().unwrap_or(WallpaperLayout::Fill) })
+    Some(DesktopWallpaper {
+        path,
+        layout: layout().unwrap_or(WallpaperLayout::Fill),
+    })
 }
 
 /// The current Space's wallpaper layout (`TryGetDesktopWallpaperLayout`).
 fn layout() -> Option<WallpaperLayout> {
-    let uuid = current_space_uuid(&run("defaults", &["read", "com.apple.spaces"])?).filter(|u| !u.trim().is_empty())?;
-    let block = desktop_settings_block(&run("defaults", &["read", "com.apple.desktop", "Background"])?, &uuid)?;
-    Some(map_layout(assigned_value(&block, "Placement").as_deref(), assigned_value(&block, "ImageScaling").as_deref()))
+    let uuid = current_space_uuid(&run("defaults", &["read", "com.apple.spaces"])?)
+        .filter(|u| !u.trim().is_empty())?;
+    let block = desktop_settings_block(
+        &run("defaults", &["read", "com.apple.desktop", "Background"])?,
+        &uuid,
+    )?;
+    Some(map_layout(
+        assigned_value(&block, "Placement").as_deref(),
+        assigned_value(&block, "ImageScaling").as_deref(),
+    ))
 }
 
 /// A command's output when it exits with 0 and prints something (`TryRunProcess`).
 fn run(program: &str, args: &[&str]) -> Option<String> {
-    crate::sys::process::run(program, args, COMMAND_TIMEOUT).filter(|r| r.success && !r.stdout.trim().is_empty()).map(|r| r.stdout)
+    crate::sys::process::run(program, args, COMMAND_TIMEOUT)
+        .filter(|r| r.success && !r.stdout.trim().is_empty())
+        .map(|r| r.stdout)
 }
 
 /// The layout from the settings' `Placement`, else their `ImageScaling` (`MapDesktopWallpaperLayout`).
@@ -86,9 +99,18 @@ pub(crate) fn current_space_uuid(spaces: &str) -> Option<String> {
 pub(crate) fn desktop_settings_block(desktop: &str, uuid: &str) -> Option<String> {
     let count = |s: &str, c: char| s.chars().filter(|&x| x == c).count() as i32;
     let quoted = format!("\"{uuid}\"");
-    let opens_entry = |line: &str| line.starts_with(&quoted) || line.strip_prefix(uuid).is_some_and(|rest| rest.starts_with([' ', '\t', '=']));
-    let opens_default =
-        |line: &str| line.strip_prefix("default").map(str::trim_start).and_then(|rest| rest.strip_prefix('=')).is_some_and(|rest| rest.trim_start().starts_with('{'));
+    let opens_entry = |line: &str| {
+        line.starts_with(&quoted)
+            || line
+                .strip_prefix(uuid)
+                .is_some_and(|rest| rest.starts_with([' ', '\t', '=']))
+    };
+    let opens_default = |line: &str| {
+        line.strip_prefix("default")
+            .map(str::trim_start)
+            .and_then(|rest| rest.strip_prefix('='))
+            .is_some_and(|rest| rest.trim_start().starts_with('{'))
+    };
     let mut block = String::new();
     let (mut in_uuid, mut in_default) = (false, false);
     let (mut depth, mut default_depth) = (0i32, 0i32);
@@ -127,7 +149,17 @@ pub(crate) fn desktop_settings_block(desktop: &str, uuid: &str) -> Option<String
 /// The value of the first `key = value;` line in `block`, without the semicolon and quotes (`TryReadAssignedValue`).
 pub(crate) fn assigned_value(block: &str, key: &str) -> Option<String> {
     let prefix = format!("{key} = ");
-    block.split('\n').map(str::trim).find_map(|line| line.strip_prefix(&prefix)).map(|v| v.trim().trim_end_matches(';').trim().trim_matches('"').to_string())
+    block
+        .split('\n')
+        .map(str::trim)
+        .find_map(|line| line.strip_prefix(&prefix))
+        .map(|v| {
+            v.trim()
+                .trim_end_matches(';')
+                .trim()
+                .trim_matches('"')
+                .to_string()
+        })
 }
 
 #[cfg(test)]
@@ -190,29 +222,66 @@ mod tests {
 
     #[test]
     fn the_current_space_uuid_is_the_first_after_current_space() {
-        assert_eq!(current_space_uuid(SPACES).as_deref(), Some("8B1E7D52-4A1C-4F1E-9C1B-2D7F3E1A6C55"));
-        assert_eq!(current_space_uuid("\"Current Space\" = {\nuuid = \"\";\n}").as_deref(), Some(""));
+        assert_eq!(
+            current_space_uuid(SPACES).as_deref(),
+            Some("8B1E7D52-4A1C-4F1E-9C1B-2D7F3E1A6C55")
+        );
+        assert_eq!(
+            current_space_uuid("\"Current Space\" = {\nuuid = \"\";\n}").as_deref(),
+            Some("")
+        );
         assert_eq!(current_space_uuid("uuid = \"ABC\";"), None);
     }
 
     #[test]
     fn the_default_block_of_the_space_holds_its_placement() {
         // Indented as `defaults` prints it, with `default` after another display's block.
-        let block = desktop_settings_block(DESKTOP, "8B1E7D52-4A1C-4F1E-9C1B-2D7F3E1A6C55").unwrap();
+        let block =
+            desktop_settings_block(DESKTOP, "8B1E7D52-4A1C-4F1E-9C1B-2D7F3E1A6C55").unwrap();
         assert!(block.starts_with("default =         {\n"), "{block}");
-        assert_eq!(assigned_value(&block, "Placement").as_deref(), Some("FitToScreen"));
-        assert_eq!(assigned_value(&block, "ImageFilePath").as_deref(), Some("/Users/u/Pictures/wall.jpg"));
-        assert_eq!(assigned_value(&block, "ImageScaling").as_deref(), Some("proportionallyUpOrDown"));
+        assert_eq!(
+            assigned_value(&block, "Placement").as_deref(),
+            Some("FitToScreen")
+        );
+        assert_eq!(
+            assigned_value(&block, "ImageFilePath").as_deref(),
+            Some("/Users/u/Pictures/wall.jpg")
+        );
+        assert_eq!(
+            assigned_value(&block, "ImageScaling").as_deref(),
+            Some("proportionallyUpOrDown")
+        );
         assert!(!block.contains("display2"));
         // ShareX's own spelling, without the padding, and an unquoted key are found too.
-        assert!(desktop_settings_block("{\n\"X\" = {\ndefault = {\nPlacement = Tile;\n};\n};\n}", "X").is_some_and(|b| b.contains("Placement = Tile;")));
-        let unquoted = DESKTOP.replace("\"8B1E7D52-4A1C-4F1E-9C1B-2D7F3E1A6C55\"", "8B1E7D52-4A1C-4F1E-9C1B-2D7F3E1A6C55");
-        assert_eq!(desktop_settings_block(&unquoted, "8B1E7D52-4A1C-4F1E-9C1B-2D7F3E1A6C55"), Some(block));
+        assert!(
+            desktop_settings_block(
+                "{\n\"X\" = {\ndefault = {\nPlacement = Tile;\n};\n};\n}",
+                "X"
+            )
+            .is_some_and(|b| b.contains("Placement = Tile;"))
+        );
+        let unquoted = DESKTOP.replace(
+            "\"8B1E7D52-4A1C-4F1E-9C1B-2D7F3E1A6C55\"",
+            "8B1E7D52-4A1C-4F1E-9C1B-2D7F3E1A6C55",
+        );
+        assert_eq!(
+            desktop_settings_block(&unquoted, "8B1E7D52-4A1C-4F1E-9C1B-2D7F3E1A6C55"),
+            Some(block)
+        );
         // A key that only starts with the UUID is another entry.
-        assert_eq!(desktop_settings_block("{\nX2 = {\ndefault = {\nPlacement = Tile;\n};\n};\n}", "X"), None);
+        assert_eq!(
+            desktop_settings_block("{\nX2 = {\ndefault = {\nPlacement = Tile;\n};\n};\n}", "X"),
+            None
+        );
         assert_eq!(desktop_settings_block(DESKTOP, "missing"), None);
         // A space without a default block.
-        assert_eq!(desktop_settings_block("{\n\"X\" = {\nother = {\nPlacement = Tile;\n};\n};\n\"Y\" = {\ndefault = {\n};\n};\n}", "X"), None);
+        assert_eq!(
+            desktop_settings_block(
+                "{\n\"X\" = {\nother = {\nPlacement = Tile;\n};\n};\n\"Y\" = {\ndefault = {\n};\n};\n}",
+                "X"
+            ),
+            None
+        );
     }
 
     #[test]

@@ -25,7 +25,9 @@ impl std::fmt::Display for Refused {
         match self {
             Refused::UsedFile => f.write_str("the project uses this file"),
             Refused::Missing(path) => write!(f, "{} is missing", path.display()),
-            Refused::Unreadable(path, reason) => write!(f, "{} can't be read: {reason}", path.display()),
+            Refused::Unreadable(path, reason) => {
+                write!(f, "{} can't be read: {reason}", path.display())
+            }
         }
     }
 }
@@ -38,9 +40,11 @@ pub fn whole_file(path: &Path, write: impl FnOnce(&Path) -> Result<Outcome>) -> 
     let partial = partial_path(path);
     let result = write(&partial);
     if matches!(result, Ok(Outcome::Saved)) {
-        std::fs::rename(&partial, path).with_context(|| format!("{} can't be written", path.display())).inspect_err(|_| {
-            let _ = std::fs::remove_file(&partial);
-        })?;
+        std::fs::rename(&partial, path)
+            .with_context(|| format!("{} can't be written", path.display()))
+            .inspect_err(|_| {
+                let _ = std::fs::remove_file(&partial);
+            })?;
     } else {
         let _ = std::fs::remove_file(&partial);
     }
@@ -68,10 +72,16 @@ mod tests {
         let path = folder.join("a.txt");
         std::fs::write(&path, "old").unwrap();
         let half = |partial: &Path| std::fs::write(partial, "half").map_err(Into::into);
-        assert_eq!(whole_file(&path, |p| half(p).map(|()| Outcome::Cancelled)).unwrap(), Outcome::Cancelled);
+        assert_eq!(
+            whole_file(&path, |p| half(p).map(|()| Outcome::Cancelled)).unwrap(),
+            Outcome::Cancelled
+        );
         assert!(whole_file(&path, |p| half(p).and_then(|()| anyhow::bail!("no"))).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "old");
-        assert_eq!(whole_file(&path, |p| half(p).map(|()| Outcome::Saved)).unwrap(), Outcome::Saved);
+        assert_eq!(
+            whole_file(&path, |p| half(p).map(|()| Outcome::Saved)).unwrap(),
+            Outcome::Saved
+        );
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "half");
         assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
     }

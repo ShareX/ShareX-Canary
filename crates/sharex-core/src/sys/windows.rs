@@ -3,9 +3,9 @@
 
 use windows_sys::Win32::Foundation::{ERROR_MORE_DATA, ERROR_SUCCESS};
 use windows_sys::Win32::System::Registry::{
-    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_DWORD, REG_EXPAND_SZ, REG_QWORD, REG_SZ, REG_VALUE_TYPE,
-    RRF_NOEXPAND, RRF_RT_ANY, RRF_RT_REG_DWORD, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_QWORD, RRF_RT_REG_SZ,
-    RegGetValueW,
+    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_DWORD, REG_EXPAND_SZ, REG_QWORD, REG_SZ,
+    REG_VALUE_TYPE, RRF_NOEXPAND, RRF_RT_ANY, RRF_RT_REG_DWORD, RRF_RT_REG_EXPAND_SZ,
+    RRF_RT_REG_QWORD, RRF_RT_REG_SZ, RegGetValueW,
 };
 
 use super::RegistryValue;
@@ -19,7 +19,9 @@ pub fn restrict_dll_search_path() {
     };
 
     unsafe {
-        SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32 | LOAD_LIBRARY_SEARCH_APPLICATION_DIR);
+        SetDefaultDllDirectories(
+            LOAD_LIBRARY_SEARCH_SYSTEM32 | LOAD_LIBRARY_SEARCH_APPLICATION_DIR,
+        );
     }
 }
 
@@ -66,11 +68,13 @@ pub fn registry_value(hive: HKEY, key: &str, name: &str) -> Option<RegistryValue
         REG_SZ | REG_EXPAND_SZ => registry_string(hive, key, name).map(RegistryValue::String),
         REG_DWORD => {
             let mut value: u32 = 0;
-            read_fixed(hive, &wkey, &wname, RRF_RT_REG_DWORD, &mut value).then_some(RegistryValue::Dword(value))
+            read_fixed(hive, &wkey, &wname, RRF_RT_REG_DWORD, &mut value)
+                .then_some(RegistryValue::Dword(value))
         }
         REG_QWORD => {
             let mut value: u64 = 0;
-            read_fixed(hive, &wkey, &wname, RRF_RT_REG_QWORD, &mut value).then_some(RegistryValue::Qword(value))
+            read_fixed(hive, &wkey, &wname, RRF_RT_REG_QWORD, &mut value)
+                .then_some(RegistryValue::Qword(value))
         }
         _ => Some(RegistryValue::Other),
     }
@@ -169,13 +173,22 @@ fn load_mui_string(key: HKEY, name: &str) -> Option<String> {
     // SAFETY: `text` is valid for its size in bytes and `name` is NUL-terminated; no directory is given, so the
     // system's is used.
     let status = unsafe {
-        RegLoadMUIStringW(key, name.as_ptr(), text.as_mut_ptr(), (text.len() * 2) as u32, &mut written, 0, std::ptr::null())
+        RegLoadMUIStringW(
+            key,
+            name.as_ptr(),
+            text.as_mut_ptr(),
+            (text.len() * 2) as u32,
+            &mut written,
+            0,
+            std::ptr::null(),
+        )
     };
     if status != ERROR_SUCCESS {
         return None;
     }
     let text = &text[..(written as usize / 2).min(text.len())];
-    let text = String::from_utf16_lossy(&text[..text.iter().position(|&c| c == 0).unwrap_or(text.len())]);
+    let text =
+        String::from_utf16_lossy(&text[..text.iter().position(|&c| c == 0).unwrap_or(text.len())]);
     (!text.is_empty()).then_some(text)
 }
 
@@ -211,12 +224,16 @@ fn utc_display_name(english_ui: bool, mui_std: Option<String>, std: Option<Strin
 /// localized `MUI_Display` (`Display` when that can't be loaded) except for `UTC` (`utc_display_name`), and the
 /// base offset is minus the `TZI` bias. `None` when the key can't be read.
 pub fn system_time_zones() -> Option<Vec<super::SystemTimeZone>> {
-    use windows_sys::Win32::System::Registry::{RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, KEY_READ, RRF_RT_REG_BINARY};
+    use windows_sys::Win32::System::Registry::{
+        KEY_READ, RRF_RT_REG_BINARY, RegCloseKey, RegEnumKeyExW, RegOpenKeyExW,
+    };
     const KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Time Zones";
     let key = wide(KEY);
     let mut root: HKEY = std::ptr::null_mut();
     // SAFETY: `key` is NUL-terminated and `root` receives the opened key, closed below.
-    if unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, key.as_ptr(), 0, KEY_READ, &mut root) } != ERROR_SUCCESS {
+    if unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, key.as_ptr(), 0, KEY_READ, &mut root) }
+        != ERROR_SUCCESS
+    {
         return None;
     }
     let mut zones = Vec::new();
@@ -225,7 +242,16 @@ pub fn system_time_zones() -> Option<Vec<super::SystemTimeZone>> {
         let mut len = name.len() as u32;
         // SAFETY: `name` holds `len` characters; the class and time outputs are not asked for.
         let status = unsafe {
-            RegEnumKeyExW(root, index, name.as_mut_ptr(), &mut len, std::ptr::null(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut())
+            RegEnumKeyExW(
+                root,
+                index,
+                name.as_mut_ptr(),
+                &mut len,
+                std::ptr::null(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
         };
         if status != ERROR_SUCCESS {
             break;
@@ -239,7 +265,11 @@ pub fn system_time_zones() -> Option<Vec<super::SystemTimeZone>> {
         }
         let display = if id.eq_ignore_ascii_case("UTC") {
             let std = registry_string(HKEY_LOCAL_MACHINE, &format!(r"{KEY}\{id}"), "Std");
-            utc_display_name(ui_language_is_english(), load_mui_string(zone, "MUI_Std"), std)
+            utc_display_name(
+                ui_language_is_english(),
+                load_mui_string(zone, "MUI_Std"),
+                std,
+            )
         } else {
             // `MUI_Display` names a string in tzres.dll in the user's language.
             load_mui_string(zone, "MUI_Display")
@@ -252,14 +282,28 @@ pub fn system_time_zones() -> Option<Vec<super::SystemTimeZone>> {
         let empty = wide("");
         let tzi_name = wide("TZI");
         // SAFETY: `tzi` is valid for `size` bytes.
-        let status = unsafe { RegGetValueW(zone, empty.as_ptr(), tzi_name.as_ptr(), RRF_RT_REG_BINARY, std::ptr::null_mut(), tzi.as_mut_ptr().cast(), &mut size) };
+        let status = unsafe {
+            RegGetValueW(
+                zone,
+                empty.as_ptr(),
+                tzi_name.as_ptr(),
+                RRF_RT_REG_BINARY,
+                std::ptr::null_mut(),
+                tzi.as_mut_ptr().cast(),
+                &mut size,
+            )
+        };
         // SAFETY: `zone` was opened above.
         unsafe { RegCloseKey(zone) };
         if status != ERROR_SUCCESS || size < 4 {
             continue;
         }
         let bias = i32::from_le_bytes([tzi[0], tzi[1], tzi[2], tzi[3]]);
-        zones.push(super::SystemTimeZone { id, display_name: display, base_utc_offset_minutes: -bias });
+        zones.push(super::SystemTimeZone {
+            id,
+            display_name: display,
+            base_utc_offset_minutes: -bias,
+        });
     }
     // SAFETY: `root` was opened above.
     unsafe { RegCloseKey(root) };
@@ -273,7 +317,8 @@ pub fn windows_folder() -> Option<std::path::PathBuf> {
     let mut buffer = vec![0u16; 260];
     loop {
         // SAFETY: `buffer` holds `buffer.len()` characters.
-        let len = unsafe { GetSystemWindowsDirectoryW(buffer.as_mut_ptr(), buffer.len() as u32) } as usize;
+        let len = unsafe { GetSystemWindowsDirectoryW(buffer.as_mut_ptr(), buffer.len() as u32) }
+            as usize;
         if len == 0 {
             return None;
         }
@@ -288,15 +333,25 @@ pub fn windows_folder() -> Option<std::path::PathBuf> {
 /// [`super::is_file_locked`] on Windows: opening it for reading with no sharing fails with a sharing violation.
 pub fn is_file_locked(path: &std::path::Path) -> bool {
     use std::os::windows::fs::OpenOptionsExt;
-    std::fs::OpenOptions::new().read(true).share_mode(0).open(path).is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound)
+    std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(path)
+        .is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound)
 }
 
 /// [`super::search_program_path`] on Windows.
 pub fn search_program_path(file_name: &str) -> Option<String> {
-    use windows_sys::Win32::System::Registry::{RegCloseKey, RegEnumValueW, RegOpenKeyExW, HKEY_CLASSES_ROOT, KEY_READ};
+    use windows_sys::Win32::System::Registry::{
+        HKEY_CLASSES_ROOT, KEY_READ, RegCloseKey, RegEnumValueW, RegOpenKeyExW,
+    };
     // `HKEY_CLASSES_ROOT\Applications\<file>\shell\<open|edit>\command`, its default value.
     for command in ["open", "edit"] {
-        if let Some(value) = registry_string(HKEY_CLASSES_ROOT, &format!(r"Applications\{file_name}\shell\{command}\command"), "") {
+        if let Some(value) = registry_string(
+            HKEY_CLASSES_ROOT,
+            &format!(r"Applications\{file_name}\shell\{command}\command"),
+            "",
+        ) {
             let path = crate::external_program::parse_quote_string(&value);
             if !path.is_empty() && std::path::Path::new(&path).is_file() {
                 return Some(path);
@@ -307,7 +362,9 @@ pub fn search_program_path(file_name: &str) -> Option<String> {
     let key = wide(r"Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache");
     let mut root: HKEY = std::ptr::null_mut();
     // SAFETY: `key` is NUL-terminated; the opened key is closed below.
-    if unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, key.as_ptr(), 0, KEY_READ, &mut root) } != ERROR_SUCCESS {
+    if unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, key.as_ptr(), 0, KEY_READ, &mut root) }
+        != ERROR_SUCCESS
+    {
         return None;
     }
     let mut found = None;
@@ -316,7 +373,16 @@ pub fn search_program_path(file_name: &str) -> Option<String> {
         let mut len = name.len() as u32;
         // SAFETY: `name` holds `len` characters; the type and data are not asked for.
         let status = unsafe {
-            RegEnumValueW(root, index, name.as_mut_ptr(), &mut len, std::ptr::null(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut())
+            RegEnumValueW(
+                root,
+                index,
+                name.as_mut_ptr(),
+                &mut len,
+                std::ptr::null(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
         };
         if status == ERROR_MORE_DATA {
             continue;
@@ -353,7 +419,11 @@ pub fn hidden_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Com
 
 /// [`super::run_program`] on Windows: the command line is `"program" arguments`, as .NET builds it, and a hidden
 /// window is `CREATE_NO_WINDOW`.
-pub fn run_program(program: &std::path::Path, arguments: &str, hidden: bool) -> std::io::Result<()> {
+pub fn run_program(
+    program: &std::path::Path,
+    arguments: &str,
+    hidden: bool,
+) -> std::io::Result<()> {
     use std::os::windows::process::CommandExt;
     let mut command = std::process::Command::new(program);
     if !arguments.is_empty() {
@@ -384,7 +454,11 @@ pub fn play_wav(data: &'static [u8]) -> bool {
 pub fn play_wav_file(path: &std::path::Path) -> bool {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_FILENAME, SND_NODEFAULT, SND_SYNC};
-    let wide_path: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let wide_path: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
     // SAFETY: `wide_path` is NUL-terminated and outlives the synchronous `PlaySoundW` call.
     unsafe {
         PlaySoundW(
@@ -423,9 +497,9 @@ fn wide(text: &str) -> Vec<u16> {
 pub(super) fn locale_info(item: super::LocaleItem) -> Option<String> {
     use super::LocaleItem::*;
     use windows_sys::Win32::Globalization::{
-        GetLocaleInfoEx, LOCALE_S1159, LOCALE_S2359, LOCALE_SABBREVDAYNAME1, LOCALE_SABBREVMONTHNAME1,
-        LOCALE_SDAYNAME1, LOCALE_SDECIMAL, LOCALE_SLONGDATE, LOCALE_SMONTHNAME1, LOCALE_SSHORTDATE, LOCALE_STHOUSAND,
-        LOCALE_STIMEFORMAT,
+        GetLocaleInfoEx, LOCALE_S1159, LOCALE_S2359, LOCALE_SABBREVDAYNAME1,
+        LOCALE_SABBREVMONTHNAME1, LOCALE_SDAYNAME1, LOCALE_SDECIMAL, LOCALE_SLONGDATE,
+        LOCALE_SMONTHNAME1, LOCALE_SSHORTDATE, LOCALE_STHOUSAND, LOCALE_STIMEFORMAT,
     };
     let lc_type = match item {
         DecimalSeparator => LOCALE_SDECIMAL,
@@ -443,7 +517,14 @@ pub(super) fn locale_info(item: super::LocaleItem) -> Option<String> {
     };
     let mut buf = [0u16; 128];
     // SAFETY: the buffer is valid for its length; a null locale name is the user's default locale.
-    let n = unsafe { GetLocaleInfoEx(std::ptr::null(), lc_type, buf.as_mut_ptr(), buf.len() as i32) };
+    let n = unsafe {
+        GetLocaleInfoEx(
+            std::ptr::null(),
+            lc_type,
+            buf.as_mut_ptr(),
+            buf.len() as i32,
+        )
+    };
     (n > 1).then(|| String::from_utf16_lossy(&buf[..n as usize - 1]))
 }
 
@@ -451,18 +532,37 @@ pub(super) fn locale_info(item: super::LocaleItem) -> Option<String> {
 pub(super) fn first_day_of_week() -> Option<chrono::Weekday> {
     use windows_sys::Win32::Globalization::LOCALE_IFIRSTDAYOFWEEK;
     let n = locale_number(LOCALE_IFIRSTDAYOFWEEK)?;
-    (n < 7).then(|| chrono::Weekday::try_from(n as u8).ok()).flatten()
+    (n < 7)
+        .then(|| chrono::Weekday::try_from(n as u8).ok())
+        .flatten()
 }
 
 fn locale_number(lc_type: u32) -> Option<u32> {
     use windows_sys::Win32::Globalization::GetLocaleInfoEx;
     let mut buf = [0u16; 16];
     // SAFETY: the buffer is valid for its length; a null locale name is the user's default locale.
-    let n = unsafe { GetLocaleInfoEx(std::ptr::null(), lc_type, buf.as_mut_ptr(), buf.len() as i32) };
-    (n > 1).then(|| String::from_utf16_lossy(&buf[..n as usize - 1]).trim().parse().ok()).flatten()
+    let n = unsafe {
+        GetLocaleInfoEx(
+            std::ptr::null(),
+            lc_type,
+            buf.as_mut_ptr(),
+            buf.len() as i32,
+        )
+    };
+    (n > 1)
+        .then(|| {
+            String::from_utf16_lossy(&buf[..n as usize - 1])
+                .trim()
+                .parse()
+                .ok()
+        })
+        .flatten()
 }
 
-fn system_time(date: chrono::NaiveDate, time: chrono::NaiveTime) -> windows_sys::Win32::Foundation::SYSTEMTIME {
+fn system_time(
+    date: chrono::NaiveDate,
+    time: chrono::NaiveTime,
+) -> windows_sys::Win32::Foundation::SYSTEMTIME {
     use chrono::{Datelike as _, Timelike as _};
     windows_sys::Win32::Foundation::SYSTEMTIME {
         wYear: date.year() as u16,
@@ -503,7 +603,10 @@ pub(super) fn format_date(date: &chrono::NaiveDate, picture: Option<&str>) -> Op
 /// `seconds`.
 pub(super) fn format_time(time: &chrono::NaiveTime, seconds: bool) -> Option<String> {
     use windows_sys::Win32::Globalization::{GetTimeFormatEx, TIME_NOSECONDS};
-    let st = system_time(chrono::NaiveDate::from_ymd_opt(2000, 1, 1).unwrap_or_default(), *time);
+    let st = system_time(
+        chrono::NaiveDate::from_ymd_opt(2000, 1, 1).unwrap_or_default(),
+        *time,
+    );
     let mut buf = [0u16; 128];
     // SAFETY: the buffer is valid for its length; a null locale name is the user's default locale.
     let n = unsafe {
@@ -522,7 +625,9 @@ pub(super) fn format_time(time: &chrono::NaiveTime, seconds: bool) -> Option<Str
 /// `EndsWith(suffix, OrdinalIgnoreCase)` for an ASCII suffix, without slicing inside a character.
 fn ends_with_ignore_case(text: &str, suffix: &str) -> bool {
     let start = text.len().wrapping_sub(suffix.len());
-    text.len() >= suffix.len() && text.is_char_boundary(start) && text[start..].eq_ignore_ascii_case(suffix)
+    text.len() >= suffix.len()
+        && text.is_char_boundary(start)
+        && text[start..].eq_ignore_ascii_case(suffix)
 }
 
 /// `ColorTranslator.COLORREFToARGB(GetSysColor(index))`: opaque, as .NET makes it.
@@ -548,23 +653,46 @@ mod tests {
     fn utc_name_is_the_fixed_one_for_an_english_ui() {
         // The registry of an en-GB machine says "Co-ordinated"; .NET ignores it for English UI languages.
         assert_eq!(
-            utc_display_name(true, some("Co-ordinated Universal Time"), some("Co-ordinated Universal Time")),
+            utc_display_name(
+                true,
+                some("Co-ordinated Universal Time"),
+                some("Co-ordinated Universal Time")
+            ),
             "(UTC) Coordinated Universal Time"
         );
-        assert_eq!(utc_display_name(true, None, None), "(UTC) Coordinated Universal Time");
+        assert_eq!(
+            utc_display_name(true, None, None),
+            "(UTC) Coordinated Universal Time"
+        );
     }
 
     #[test]
     fn utc_name_comes_from_the_registry_for_other_languages() {
         // `MUI_Std` in the user's language wins over `Std`.
-        assert_eq!(utc_display_name(false, some("Koordinierte Weltzeit"), some("Co-ordinated Universal Time")), "(UTC) Koordinierte Weltzeit");
+        assert_eq!(
+            utc_display_name(
+                false,
+                some("Koordinierte Weltzeit"),
+                some("Co-ordinated Universal Time")
+            ),
+            "(UTC) Koordinierte Weltzeit"
+        );
         // Without it `Std` is used, as it is when no language file is installed.
-        assert_eq!(utc_display_name(false, None, some("Co-ordinated Universal Time")), "(UTC) Co-ordinated Universal Time");
+        assert_eq!(
+            utc_display_name(false, None, some("Co-ordinated Universal Time")),
+            "(UTC) Co-ordinated Universal Time"
+        );
         // Nothing, "GMT" and "UTC" give the fixed name again.
         for std in [None, some(""), some("GMT"), some("UTC")] {
-            assert_eq!(utc_display_name(false, None, std), "(UTC) Coordinated Universal Time");
+            assert_eq!(
+                utc_display_name(false, None, std),
+                "(UTC) Coordinated Universal Time"
+            );
         }
-        assert_eq!(utc_display_name(false, some("GMT"), some("Co-ordinated Universal Time")), "(UTC) Coordinated Universal Time");
+        assert_eq!(
+            utc_display_name(false, some("GMT"), some("Co-ordinated Universal Time")),
+            "(UTC) Coordinated Universal Time"
+        );
     }
 
     #[test]
@@ -573,7 +701,11 @@ mod tests {
         let utc: Vec<_> = zones.iter().filter(|z| z.id == "UTC").collect();
         assert_eq!(utc.len(), 1, "UTC is listed once");
         assert_eq!(utc[0].base_utc_offset_minutes, 0);
-        assert!(utc[0].display_name.starts_with("(UTC) "), "{}", utc[0].display_name);
+        assert!(
+            utc[0].display_name.starts_with("(UTC) "),
+            "{}",
+            utc[0].display_name
+        );
         if ui_language_is_english() {
             assert_eq!(utc[0].display_name, "(UTC) Coordinated Universal Time");
         }

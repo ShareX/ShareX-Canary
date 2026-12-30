@@ -288,7 +288,8 @@ fn update_status_block(store: AppStore) -> impl IntoElement {
                         .text_color(move || t.text_secondary())
                         .into_element(),
                     UpdateUiState::Failed => {
-                        failed_with_retry(store, tr(m::AboutWindow_UpdateCheckFailed)).into_element()
+                        failed_with_retry(store, tr(m::AboutWindow_UpdateCheckFailed))
+                            .into_element()
                     }
                     UpdateUiState::RateLimited { until } => {
                         failed_with_retry(store, rate_limit_message(until)).into_element()
@@ -371,62 +372,58 @@ fn sections_panel(store: AppStore) -> impl IntoElement {
         .pl(px(22.0))
         .pr(px(14.0))
         .child(
-            nsh_core::element::scroll()
-                .flex_1()
-                .size_full()
-                .child(
-                    view().w_full().flex_col().items_center().child(
-                        view()
-                            .w_full()
-                            .max_w(px(560.0))
-                            .flex_col()
-                            .pr(px(8.0))
-                            .child(crate::about_details::build_details(store, current_product_title()))
-                            .child(dynamic(move || {
-                                let _ = t.language.get();
-                                let mut list = view().flex_col();
-                                for section in sections() {
-                                    let mut sec = view().flex_col().mr(px(8.0)).mb(px(14.0)).child(
-                                        text(section.title)
-                                            .mt(px(8.0))
-                                            .mb(px(4.0))
-                                            .text_size(px(17.0))
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(move || t.text_secondary()),
-                                    );
-                                    for item in section.items {
-                                        let url = item.url;
-                                        sec = sec.child(
-                                            view()
-                                                .flex_row()
-                                                .flex_wrap()
-                                                .items_center()
-                                                .my(px(2.0))
-                                                .child(
-                                                    view().w(px(180.0)).flex_none().child(
-                                                        text(item.label)
-                                                            .text_size(px(13.0))
-                                                            .font_weight(FontWeight::NORMAL)
-                                                            .text_color(move || t.text_secondary()),
-                                                    ),
-                                                )
-                                                .child(
-                                                    view()
-                                                        .max_w_full()
-                                                        .min_w_0()
-                                                        .flex_row()
-                                                        .child(clickable_link(t, url, move || {
-                                                            store.open_external_url(url);
-                                                        })),
+            nsh_core::element::scroll().flex_1().size_full().child(
+                view().w_full().flex_col().items_center().child(
+                    view()
+                        .w_full()
+                        .max_w(px(560.0))
+                        .flex_col()
+                        .pr(px(8.0))
+                        .child(crate::about_details::build_details(
+                            store,
+                            current_product_title(),
+                        ))
+                        .child(dynamic(move || {
+                            let _ = t.language.get();
+                            let mut list = view().flex_col();
+                            for section in sections() {
+                                let mut sec = view().flex_col().mr(px(8.0)).mb(px(14.0)).child(
+                                    text(section.title)
+                                        .mt(px(8.0))
+                                        .mb(px(4.0))
+                                        .text_size(px(17.0))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(move || t.text_secondary()),
+                                );
+                                for item in section.items {
+                                    let url = item.url;
+                                    sec = sec.child(
+                                        view()
+                                            .flex_row()
+                                            .flex_wrap()
+                                            .items_center()
+                                            .my(px(2.0))
+                                            .child(
+                                                view().w(px(180.0)).flex_none().child(
+                                                    text(item.label)
+                                                        .text_size(px(13.0))
+                                                        .font_weight(FontWeight::NORMAL)
+                                                        .text_color(move || t.text_secondary()),
                                                 ),
-                                        );
-                                    }
-                                    list = list.child(sec);
+                                            )
+                                            .child(view().max_w_full().min_w_0().flex_row().child(
+                                                clickable_link(t, url, move || {
+                                                    store.open_external_url(url);
+                                                }),
+                                            )),
+                                    );
                                 }
-                                list
-                            })),
-                    ),
+                                list = list.child(sec);
+                            }
+                            list
+                        })),
                 ),
+            ),
         )
 }
 
@@ -456,7 +453,10 @@ mod tests {
         assert_eq!(secs[0].title, tr(m::AboutWindow_Team));
         assert_eq!(secs[0].items.len(), 2);
         assert_eq!(secs[0].items[0], link("Jaex", "https://github.com/Jaex"));
-        assert_eq!(secs[0].items[1], link("McoreD", "https://github.com/McoreD"));
+        assert_eq!(
+            secs[0].items[1],
+            link("McoreD", "https://github.com/McoreD")
+        );
 
         assert_eq!(secs[1].title, tr(m::AboutWindow_Links));
         assert_eq!(secs[1].items.len(), 10);
@@ -474,7 +474,12 @@ mod tests {
         assert!(secs[1].items.iter().any(|i| i.url == links::X));
         assert!(secs[1].items.iter().any(|i| i.url == links::REDDIT));
         assert!(secs[1].items.iter().any(|i| i.url == links::STEAM));
-        assert!(secs[1].items.iter().any(|i| i.url == links::MICROSOFT_STORE));
+        assert!(
+            secs[1]
+                .items
+                .iter()
+                .any(|i| i.url == links::MICROSOFT_STORE)
+        );
     }
 
     #[test]
@@ -529,17 +534,19 @@ mod tests {
 
         crate::store_settings::set_headless_for_tests(true);
 
-        let mut ready = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
-            nsh_engine::Root::of::<ReadyProbe>(),
-        ))
-        .unwrap();
+        let mut ready =
+            nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<
+                ReadyProbe,
+            >()))
+            .unwrap();
         ready.wait_for(tr(m::AboutWindow_RestartToUpdate)).unwrap();
         assert!(!ready.shows(tr(m::AboutWindow_NewVersionAvailable)));
 
-        let mut notify = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
-            nsh_engine::Root::of::<NotifyOnlyProbe>(),
-        ))
-        .unwrap();
+        let mut notify =
+            nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<
+                NotifyOnlyProbe,
+            >()))
+            .unwrap();
         notify
             .wait_for(tr(m::AboutWindow_NewVersionAvailable))
             .unwrap();
@@ -560,10 +567,11 @@ mod tests {
 
         crate::store_settings::set_headless_for_tests(true);
 
-        let mut failed = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
-            nsh_engine::Root::of::<ApplyFailedProbe>(),
-        ))
-        .unwrap();
+        let mut failed =
+            nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<
+                ApplyFailedProbe,
+            >()))
+            .unwrap();
         failed
             .wait_for(tr(m::AboutWindow_UpdateInstallFailed))
             .unwrap();

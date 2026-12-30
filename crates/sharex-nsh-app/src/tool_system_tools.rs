@@ -25,7 +25,9 @@ use sharex_tools::{
     borderless_window as bw,
     directory_indexer::{self as di, IndexerOutput, IndexerSettings},
     inspect_window as iw,
-    monitor_test::{self as mt, GradientDirection, Mode as MonitorMode, MonitorTest, MotionDirection, Pattern},
+    monitor_test::{
+        self as mt, GradientDirection, Mode as MonitorMode, MonitorTest, MotionDirection, Pattern,
+    },
 };
 
 use crate::{
@@ -115,7 +117,12 @@ pub(crate) fn directory_indexer_window(store: AppStore) -> impl IntoElement {
         skip_hidden_folders: skip_hidden_folders.get_untracked(),
         skip_hidden_files: skip_hidden_files.get_untracked(),
         skip_files: folders_only.get_untracked(),
-        max_depth_level: max_depth.get_untracked().trim().parse::<i32>().unwrap_or(0).max(0),
+        max_depth_level: max_depth
+            .get_untracked()
+            .trim()
+            .parse::<i32>()
+            .unwrap_or(0)
+            .max(0),
         show_size_info: show_sizes.get_untracked(),
         add_footer: add_footer.get_untracked(),
         indentation_text: indentation.get_untracked(),
@@ -443,14 +450,23 @@ pub(crate) fn directory_indexer_window(store: AppStore) -> impl IntoElement {
                                     .find(|c| c.value == kind)
                                     .map(|c| c.extension)
                                     .unwrap_or("html");
-                                let label = fmt_one(tl::DirectoryIndexerWindow_File_type, &ext.to_uppercase());
-                                let name = format!("{}.{}", di::suggested_file_name(&folder.get_untracked()), ext);
-                                pick_save_file(name, vec![FileFilter::new(label, [ext])], move |p| {
-                                    match std::fs::write(&p, &content) {
+                                let label = fmt_one(
+                                    tl::DirectoryIndexerWindow_File_type,
+                                    &ext.to_uppercase(),
+                                );
+                                let name = format!(
+                                    "{}.{}",
+                                    di::suggested_file_name(&folder.get_untracked()),
+                                    ext
+                                );
+                                pick_save_file(
+                                    name,
+                                    vec![FileFilter::new(label, [ext])],
+                                    move |p| match std::fs::write(&p, &content) {
                                         Ok(()) => status.set(p.display().to_string()),
                                         Err(e) => status.set(e.to_string()),
-                                    }
-                                });
+                                    },
+                                );
                             },
                         ))
                         .child(tool_btn(
@@ -471,7 +487,14 @@ pub(crate) fn directory_indexer_window(store: AppStore) -> impl IntoElement {
                 .bg(move || t.bg_main())
                 .p_4()
                 .gap_3()
-                .child(view().flex_1().flex_row().gap_3().child(left_col).child(right_col))
+                .child(
+                    view()
+                        .flex_1()
+                        .flex_row()
+                        .gap_3()
+                        .child(left_col)
+                        .child(right_col),
+                )
                 .child(footer)
                 .into_element()
         },
@@ -506,17 +529,38 @@ fn build_inspect_snapshot(handle: iw::Handle, is_control: bool) -> InspectSnapsh
         d.title.clone()
     };
     let mut rows = vec![
-        InspectRow { label: tr(tl::InspectWindowViewModel_Window_handle), value: iw::format_handle(d.handle) },
-        InspectRow { label: tr(tl::InspectWindowViewModel_Window_title), value: display_title.clone() },
-        InspectRow { label: tr(tl::InspectWindowViewModel_Class_name), value: d.class_name.clone() },
-        InspectRow { label: tr(tl::InspectWindowViewModel_Process_name), value: d.process_name.clone() },
-        InspectRow { label: tr(tl::InspectWindowViewModel_Process_file_name), value: d.process_file_name.clone() },
+        InspectRow {
+            label: tr(tl::InspectWindowViewModel_Window_handle),
+            value: iw::format_handle(d.handle),
+        },
+        InspectRow {
+            label: tr(tl::InspectWindowViewModel_Window_title),
+            value: display_title.clone(),
+        },
+        InspectRow {
+            label: tr(tl::InspectWindowViewModel_Class_name),
+            value: d.class_name.clone(),
+        },
+        InspectRow {
+            label: tr(tl::InspectWindowViewModel_Process_name),
+            value: d.process_name.clone(),
+        },
+        InspectRow {
+            label: tr(tl::InspectWindowViewModel_Process_file_name),
+            value: d.process_file_name.clone(),
+        },
         InspectRow {
             label: tr(tl::InspectWindowViewModel_Process_identifier),
             value: d.process_id.map(|id| id.to_string()).unwrap_or_default(),
         },
-        InspectRow { label: tr(tl::InspectWindowViewModel_Window_rectangle), value: format_rect_localized(d.rectangle) },
-        InspectRow { label: tr(tl::InspectWindowViewModel_Client_rectangle), value: format_rect_localized(d.client_rectangle) },
+        InspectRow {
+            label: tr(tl::InspectWindowViewModel_Window_rectangle),
+            value: format_rect_localized(d.rectangle),
+        },
+        InspectRow {
+            label: tr(tl::InspectWindowViewModel_Client_rectangle),
+            value: format_rect_localized(d.client_rectangle),
+        },
     ];
     match iw::style_rows() {
         iw::StyleRows::Win32 => {
@@ -530,9 +574,18 @@ fn build_inspect_snapshot(handle: iw::Handle, is_control: bool) -> InspectSnapsh
             });
         }
         iw::StyleRows::X11 => {
-            rows.push(InspectRow { label: tr(tl::InspectWindowViewModel_Instance_name), value: d.instance_name });
-            rows.push(InspectRow { label: tr(tl::InspectWindowViewModel_Window_type), value: d.window_types.join(", ") });
-            rows.push(InspectRow { label: tr(tl::InspectWindowViewModel_Window_state), value: d.window_states.join(", ") });
+            rows.push(InspectRow {
+                label: tr(tl::InspectWindowViewModel_Instance_name),
+                value: d.instance_name,
+            });
+            rows.push(InspectRow {
+                label: tr(tl::InspectWindowViewModel_Window_type),
+                value: d.window_types.join(", "),
+            });
+            rows.push(InspectRow {
+                label: tr(tl::InspectWindowViewModel_Window_state),
+                value: d.window_states.join(", "),
+            });
         }
         iw::StyleRows::None => {
             // Still reference keys for cross-platform display consistency if data is present.
@@ -575,7 +628,10 @@ pub(crate) fn inspect_window(store: AppStore) -> impl IntoElement {
         } else {
             iw::visible_windows(0)
                 .into_iter()
-                .map(|w| ListedEntry { handle: w.handle, label: w.display_name() })
+                .map(|w| ListedEntry {
+                    handle: w.handle,
+                    label: w.display_name(),
+                })
                 .collect()
         };
         entries.set(list);
@@ -604,7 +660,13 @@ pub(crate) fn inspect_window(store: AppStore) -> impl IntoElement {
                 win_list = win_list.child(tool_btn(
                     t,
                     None,
-                    move || if is_sel { format!("\u{2713} {lbl}") } else { lbl.clone() },
+                    move || {
+                        if is_sel {
+                            format!("\u{2713} {lbl}")
+                        } else {
+                            lbl.clone()
+                        }
+                    },
                     ActionVariant::Ghost,
                     || true,
                     move || {
@@ -640,7 +702,10 @@ pub(crate) fn inspect_window(store: AppStore) -> impl IntoElement {
                                             };
                                             format!("{kind}: {}", s.title)
                                         })
-                                        .unwrap_or_else(|| tr(tl::InspectWindowViewModel_No_target_selected).to_owned())
+                                        .unwrap_or_else(|| {
+                                            tr(tl::InspectWindowViewModel_No_target_selected)
+                                                .to_owned()
+                                        })
                                 }))
                                 .child(caption(t, tr(tl::InspectWindowViewModel_Pick_target))),
                         )
@@ -707,7 +772,10 @@ pub(crate) fn inspect_window(store: AppStore) -> impl IntoElement {
 
             let settings_card = card(t)
                 .gap_2()
-                .child(panel_heading(t, tr(tl::InspectWindowWindow_Window_settings)))
+                .child(panel_heading(
+                    t,
+                    tr(tl::InspectWindowWindow_Window_settings),
+                ))
                 .child(
                     view()
                         .flex_row()
@@ -820,7 +888,13 @@ pub(crate) fn inspect_window(store: AppStore) -> impl IntoElement {
                                 .child(panel_heading(t, tr(tl::InspectWindowWindow_Select_window)))
                                 .child(scroll().flex_1().child(win_list)),
                         )
-                        .child(view().flex_1().gap_3().child(settings_card).child(info_card)),
+                        .child(
+                            view()
+                                .flex_1()
+                                .gap_3()
+                                .child(settings_card)
+                                .child(info_card),
+                        ),
                 )
                 .child(caption(t, move || status.get()))
                 .into_element()
@@ -948,7 +1022,9 @@ pub(crate) fn monitor_test_window(store: AppStore) -> impl IntoElement {
                 let w = 640.0_f32;
                 let h = 360.0_f32;
                 if let Some(solid) = s.solid_color() {
-                    p = p.fill_color(rgba_array_hsla(solid)).fill_rect(0.0, 0.0, w, h);
+                    p = p
+                        .fill_color(rgba_array_hsla(solid))
+                        .fill_rect(0.0, 0.0, w, h);
                 } else if let Some(ref src) = preview_src.get() {
                     p = p.draw_image_src(src, bounds(point(px(0.0), px(0.0)), size(px(w), px(h))));
                 } else if s.mode == MonitorMode::Motion {
@@ -959,16 +1035,22 @@ pub(crate) fn monitor_test_window(store: AppStore) -> impl IntoElement {
                     match s.motion_direction {
                         MotionDirection::VerticalBars => {
                             for x in mt::motion_bar_starts(off, f64::from(w)) {
-                                p = p
-                                    .fill_color(black)
-                                    .fill_rect(x as f32, 0.0, mt::MOTION_BAR_SIZE as f32, h);
+                                p = p.fill_color(black).fill_rect(
+                                    x as f32,
+                                    0.0,
+                                    mt::MOTION_BAR_SIZE as f32,
+                                    h,
+                                );
                             }
                         }
                         MotionDirection::HorizontalBars => {
                             for y in mt::motion_bar_starts(off, f64::from(h)) {
-                                p = p
-                                    .fill_color(black)
-                                    .fill_rect(0.0, y as f32, w, mt::MOTION_BAR_SIZE as f32);
+                                p = p.fill_color(black).fill_rect(
+                                    0.0,
+                                    y as f32,
+                                    w,
+                                    mt::MOTION_BAR_SIZE as f32,
+                                );
                             }
                         }
                     }
@@ -1293,7 +1375,10 @@ pub(crate) fn display_diagnostics_window(store: AppStore) -> impl IntoElement {
                         );
                         pick_save_file(
                             name,
-                            vec![FileFilter::new(tr(m::DisplayDiagnosticsWindow_TextFile), ["txt"])],
+                            vec![FileFilter::new(
+                                tr(m::DisplayDiagnosticsWindow_TextFile),
+                                ["txt"],
+                            )],
                             move |p| match crate::debug_menu::write_diagnostics_report(p, &txt) {
                                 Ok(saved) => status.set(fmt_one(
                                     m::DisplayDiagnosticsWindow_Saved0,
@@ -1318,7 +1403,13 @@ pub(crate) fn display_diagnostics_window(store: AppStore) -> impl IntoElement {
                     },
                 ));
 
-            let reserved_color = Rgba8 { r: 234, g: 179, b: 8, a: 220 }.to_hsla();
+            let reserved_color = Rgba8 {
+                r: 234,
+                g: 179,
+                b: 8,
+                a: 220,
+            }
+            .to_hsla();
             let layout_canvas = {
                 let cw = 760.0_f32;
                 let ch = 170.0_f32;
@@ -1330,8 +1421,18 @@ pub(crate) fn display_diagnostics_window(store: AppStore) -> impl IntoElement {
                     if !rep.monitors.is_empty() {
                         let min_x = rep.monitors.iter().map(|m| m.bounds.x).min().unwrap_or(0);
                         let min_y = rep.monitors.iter().map(|m| m.bounds.y).min().unwrap_or(0);
-                        let max_x = rep.monitors.iter().map(|m| m.bounds.right()).max().unwrap_or(1920);
-                        let max_y = rep.monitors.iter().map(|m| m.bounds.bottom()).max().unwrap_or(1080);
+                        let max_x = rep
+                            .monitors
+                            .iter()
+                            .map(|m| m.bounds.right())
+                            .max()
+                            .unwrap_or(1920);
+                        let max_y = rep
+                            .monitors
+                            .iter()
+                            .map(|m| m.bounds.bottom())
+                            .max()
+                            .unwrap_or(1080);
                         let span_w = (max_x - min_x).max(1) as f32;
                         let span_h = (max_y - min_y).max(1) as f32;
                         let scale = ((cw - pad * 2.0) / span_w).min((ch - pad * 2.0) / span_h);
@@ -1342,7 +1443,11 @@ pub(crate) fn display_diagnostics_window(store: AppStore) -> impl IntoElement {
                             let ry = oy + (mon.bounds.y - min_y) as f32 * scale;
                             let rw = (mon.bounds.width as f32 * scale).max(20.0);
                             let rh = (mon.bounds.height as f32 * scale).max(16.0);
-                            let fill = if mon.primary { t.accent() } else { t.control_bg() };
+                            let fill = if mon.primary {
+                                t.accent()
+                            } else {
+                                t.control_bg()
+                            };
                             p = p
                                 .fill_color(fill)
                                 .fill_rect(rx, ry, rw, rh)
@@ -1353,29 +1458,62 @@ pub(crate) fn display_diagnostics_window(store: AppStore) -> impl IntoElement {
                             let top_res = (mon.working_area.y - mon.bounds.y).max(0) as f32 * scale;
                             if top_res >= 1.0 {
                                 let h = top_res.max(4.0).min(rh);
-                                p = p.fill_color(reserved_color).fill_rect(rx + 1.0, ry + 1.0, (rw - 2.0).max(0.0), h);
+                                p = p.fill_color(reserved_color).fill_rect(
+                                    rx + 1.0,
+                                    ry + 1.0,
+                                    (rw - 2.0).max(0.0),
+                                    h,
+                                );
                             }
-                            let bot_res = (mon.bounds.bottom() - mon.working_area.bottom()).max(0) as f32 * scale;
+                            let bot_res = (mon.bounds.bottom() - mon.working_area.bottom()).max(0)
+                                as f32
+                                * scale;
                             if bot_res >= 1.0 {
                                 let h = bot_res.max(4.0).min(rh);
-                                p = p.fill_color(reserved_color).fill_rect(rx + 1.0, ry + rh - h - 1.0, (rw - 2.0).max(0.0), h);
+                                p = p.fill_color(reserved_color).fill_rect(
+                                    rx + 1.0,
+                                    ry + rh - h - 1.0,
+                                    (rw - 2.0).max(0.0),
+                                    h,
+                                );
                             }
-                            let left_res = (mon.working_area.x - mon.bounds.x).max(0) as f32 * scale;
+                            let left_res =
+                                (mon.working_area.x - mon.bounds.x).max(0) as f32 * scale;
                             if left_res >= 1.0 {
                                 let w = left_res.max(4.0).min(rw);
-                                p = p.fill_color(reserved_color).fill_rect(rx + 1.0, ry + 1.0, w, (rh - 2.0).max(0.0));
+                                p = p.fill_color(reserved_color).fill_rect(
+                                    rx + 1.0,
+                                    ry + 1.0,
+                                    w,
+                                    (rh - 2.0).max(0.0),
+                                );
                             }
-                            let right_res = (mon.bounds.right() - mon.working_area.right()).max(0) as f32 * scale;
+                            let right_res = (mon.bounds.right() - mon.working_area.right()).max(0)
+                                as f32
+                                * scale;
                             if right_res >= 1.0 {
                                 let w = right_res.max(4.0).min(rw);
-                                p = p.fill_color(reserved_color).fill_rect(rx + rw - w - 1.0, ry + 1.0, w, (rh - 2.0).max(0.0));
+                                p = p.fill_color(reserved_color).fill_rect(
+                                    rx + rw - w - 1.0,
+                                    ry + 1.0,
+                                    w,
+                                    (rh - 2.0).max(0.0),
+                                );
                             }
                         }
                         if let Some((mx, my)) = rep.cursor {
                             let cx = ox + (mx - min_x) as f32 * scale;
                             let cy = oy + (my - min_y) as f32 * scale;
                             p = p
-                                .fill_color(Rgba8 { r: 231, g: 72, b: 86, a: 255 }.to_hsla())
+                                .fill_color(
+                                    Rgba8 {
+                                        r: 231,
+                                        g: 72,
+                                        b: 86,
+                                        a: 255,
+                                    }
+                                    .to_hsla(),
+                                )
                                 .fill_rect(cx - 3.0, cy - 3.0, 6.0, 6.0);
                         }
                     }
@@ -1390,8 +1528,18 @@ pub(crate) fn display_diagnostics_window(store: AppStore) -> impl IntoElement {
                     if !rep.monitors.is_empty() {
                         let min_x = rep.monitors.iter().map(|m| m.bounds.x).min().unwrap_or(0);
                         let min_y = rep.monitors.iter().map(|m| m.bounds.y).min().unwrap_or(0);
-                        let max_x = rep.monitors.iter().map(|m| m.bounds.right()).max().unwrap_or(1920);
-                        let max_y = rep.monitors.iter().map(|m| m.bounds.bottom()).max().unwrap_or(1080);
+                        let max_x = rep
+                            .monitors
+                            .iter()
+                            .map(|m| m.bounds.right())
+                            .max()
+                            .unwrap_or(1920);
+                        let max_y = rep
+                            .monitors
+                            .iter()
+                            .map(|m| m.bounds.bottom())
+                            .max()
+                            .unwrap_or(1080);
                         let span_w = (max_x - min_x).max(1) as f32;
                         let span_h = (max_y - min_y).max(1) as f32;
                         let scale = ((cw - pad * 2.0) / span_w).min((ch - pad * 2.0) / span_h);
@@ -1418,13 +1566,19 @@ pub(crate) fn display_diagnostics_window(store: AppStore) -> impl IntoElement {
                                         text(id_label)
                                             .text_size(px(13.0))
                                             .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(move || if primary { t.accent_fg() } else { t.text() }),
+                                            .text_color(move || {
+                                                if primary { t.accent_fg() } else { t.text() }
+                                            }),
                                     )
-                                    .child(
-                                        text(res_label)
-                                            .text_size(px(11.0))
-                                            .text_color(move || if primary { t.accent_fg() } else { t.text_secondary() }),
-                                    ),
+                                    .child(text(res_label).text_size(px(11.0)).text_color(
+                                        move || {
+                                            if primary {
+                                                t.accent_fg()
+                                            } else {
+                                                t.text_secondary()
+                                            }
+                                        },
+                                    )),
                             );
                         }
                     }
@@ -1448,7 +1602,12 @@ pub(crate) fn display_diagnostics_window(store: AppStore) -> impl IntoElement {
                         .flex_row()
                         .items_center()
                         .gap_1()
-                        .child(view().size(px(10.0)).rounded(px(2.0)).bg(move || t.accent()))
+                        .child(
+                            view()
+                                .size(px(10.0))
+                                .rounded(px(2.0))
+                                .bg(move || t.accent()),
+                        )
                         .child(caption(t, tr(m::DisplayDiagnosticsWindow_PrimaryMonitor))),
                 )
                 .child(
@@ -1471,12 +1630,15 @@ pub(crate) fn display_diagnostics_window(store: AppStore) -> impl IntoElement {
                         .flex_row()
                         .items_center()
                         .gap_1()
-                        .child(
-                            view()
-                                .size(px(10.0))
-                                .rounded(px(5.0))
-                                .bg(move || Rgba8 { r: 231, g: 72, b: 86, a: 255 }.to_hsla()),
-                        )
+                        .child(view().size(px(10.0)).rounded(px(5.0)).bg(move || {
+                            Rgba8 {
+                                r: 231,
+                                g: 72,
+                                b: 86,
+                                a: 255,
+                            }
+                            .to_hsla()
+                        }))
                         .child(caption(t, tr(m::DisplayDiagnosticsWindow_MouseCursor))),
                 );
 
@@ -1489,7 +1651,10 @@ pub(crate) fn display_diagnostics_window(store: AppStore) -> impl IntoElement {
                 .child(
                     card(t)
                         .gap_2()
-                        .child(panel_heading(t, tr(m::DisplayDiagnosticsWindow_DisplayLayout)))
+                        .child(panel_heading(
+                            t,
+                            tr(m::DisplayDiagnosticsWindow_DisplayLayout),
+                        ))
                         .child(caption(t, tr(m::DisplayDiagnosticsWindow_Description)))
                         .child(layout_canvas)
                         .child(legend),
@@ -1532,7 +1697,11 @@ fn load_bw_settings() -> BorderlessWindowSettings {
 
 fn save_bw_settings(bw_set: BorderlessWindowSettings) {
     update_app_config(move |cfg| {
-        let mut tools = cfg.default_task_settings.tools_settings.clone().unwrap_or_default();
+        let mut tools = cfg
+            .default_task_settings
+            .tools_settings
+            .clone()
+            .unwrap_or_default();
         tools.borderless_window_settings = bw_set;
         cfg.default_task_settings.tools_settings = Some(tools);
     });
@@ -1542,7 +1711,11 @@ pub(crate) fn borderless_window_window(store: AppStore) -> impl IntoElement {
     let t = store.theme;
     let hub = store.tools;
     let initial = load_bw_settings();
-    let window_title = signal(if initial.remember_window_title { initial.window_title.clone() } else { String::new() });
+    let window_title = signal(if initial.remember_window_title {
+        initial.window_title.clone()
+    } else {
+        String::new()
+    });
     let remember_title = signal(initial.remember_window_title);
     let close_after = signal(initial.auto_close_window);
     let keep_taskbar = signal(initial.exclude_taskbar_area);
@@ -1554,7 +1727,11 @@ pub(crate) fn borderless_window_window(store: AppStore) -> impl IntoElement {
         let rem = remember_title.get_untracked();
         save_bw_settings(BorderlessWindowSettings {
             remember_window_title: rem,
-            window_title: if rem { window_title.get_untracked() } else { String::new() },
+            window_title: if rem {
+                window_title.get_untracked()
+            } else {
+                String::new()
+            },
             auto_close_window: close_after.get_untracked(),
             exclude_taskbar_area: keep_taskbar.get_untracked(),
             other: Default::default(),
@@ -1591,7 +1768,13 @@ pub(crate) fn borderless_window_window(store: AppStore) -> impl IntoElement {
                 list_view = list_view.child(tool_btn(
                     t,
                     None,
-                    move || if is_sel { format!("\u{2713} {lbl}") } else { lbl.clone() },
+                    move || {
+                        if is_sel {
+                            format!("\u{2713} {lbl}")
+                        } else {
+                            lbl.clone()
+                        }
+                    },
                     ActionVariant::Ghost,
                     || true,
                     move || {
@@ -1602,7 +1785,9 @@ pub(crate) fn borderless_window_window(store: AppStore) -> impl IntoElement {
                 ));
             }
 
-            let can_toggle = move || selected_handle.get().is_some() || !window_title.with(|s| s.trim().is_empty());
+            let can_toggle = move || {
+                selected_handle.get().is_some() || !window_title.with(|s| s.trim().is_empty())
+            };
 
             view()
                 .flex_1()

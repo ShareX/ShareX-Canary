@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 
 use image::Rgba;
 use nsh_core::{
-    
     geometry::{bounds, point, px, size},
     prelude::*,
 };
@@ -39,7 +38,12 @@ use crate::{
 };
 
 fn pick_multiple_images(title: String, then: impl FnOnce(Vec<PathBuf>) + 'static) {
-    let picked = pick_paths(OpenDialog::files().multiple(true).filter(image_filter()).title(title));
+    let picked = pick_paths(
+        OpenDialog::files()
+            .multiple(true)
+            .filter(image_filter())
+            .title(title),
+    );
     spawn(async move {
         if let Ok(Some(paths)) = picked.await
             && !paths.is_empty()
@@ -50,9 +54,12 @@ fn pick_multiple_images(title: String, then: impl FnOnce(Vec<PathBuf>) + 'static
 }
 
 fn parse_hex_rgba(s: &str, fallback: Rgba<u8>) -> Rgba<u8> {
-    sharex_imaging::color_convert::from_hex(s.trim(), sharex_imaging::color_convert::ColorFormat::Rgb)
-        .map(Rgba)
-        .unwrap_or(fallback)
+    sharex_imaging::color_convert::from_hex(
+        s.trim(),
+        sharex_imaging::color_convert::ColorFormat::Rgb,
+    )
+    .map(Rgba)
+    .unwrap_or(fallback)
 }
 
 fn format_hex_rgb(c: Rgba<u8>) -> String {
@@ -137,9 +144,7 @@ fn batch_file_list(
                     move || {
                         pick_multiple_images(tr(add_dialog_title).to_owned(), move |paths| {
                             let was_empty = files.with_untracked(|v| v.is_empty());
-                            if was_empty
-                                && let Some(first) = paths.first()
-                            {
+                            if was_empty && let Some(first) = paths.first() {
                                 on_first_added(first);
                             }
                             files.update(|v| {
@@ -197,7 +202,8 @@ pub(crate) fn image_resizer_window(store: AppStore) -> impl IntoElement {
                 tl::ImageThumbnailerWindow_Add_images_dialog,
                 move |first| {
                     if output_folder.get_untracked().trim().is_empty() {
-                        output_folder.set(resizer::default_output_folder(first).display().to_string());
+                        output_folder
+                            .set(resizer::default_output_folder(first).display().to_string());
                     }
                 },
             );
@@ -310,7 +316,10 @@ pub(crate) fn image_resizer_window(store: AppStore) -> impl IntoElement {
                         .flex_row()
                         .items_center()
                         .gap_2()
-                        .child(caption(t, tr(tl::PinToScreenOptionsWindow_Background_color)))
+                        .child(caption(
+                            t,
+                            tr(tl::PinToScreenOptionsWindow_Background_color),
+                        ))
                         .child(view().w(px(110.0)).child(tool_input_fn(
                             t,
                             move || bg_color.get(),
@@ -324,7 +333,10 @@ pub(crate) fn image_resizer_window(store: AppStore) -> impl IntoElement {
                         .flex_row()
                         .items_center()
                         .gap_2()
-                        .child(caption(t, tr(tl::ImageThumbnailerWindow_File_name_template)))
+                        .child(caption(
+                            t,
+                            tr(tl::ImageThumbnailerWindow_File_name_template),
+                        ))
                         .child(view().flex_1().child(tool_input_fn(
                             t,
                             move || template.get(),
@@ -353,7 +365,8 @@ pub(crate) fn image_resizer_window(store: AppStore) -> impl IntoElement {
                             || true,
                             move || {
                                 pick_folder(
-                                    tr(tl::ImageThumbnailerWindow_Choose_output_folder_dialog).to_owned(),
+                                    tr(tl::ImageThumbnailerWindow_Choose_output_folder_dialog)
+                                        .to_owned(),
                                     move |p| output_folder.set(p.display().to_string()),
                                 );
                             },
@@ -381,7 +394,10 @@ pub(crate) fn image_resizer_window(store: AppStore) -> impl IntoElement {
                             move || {
                                 let list = files.get_untracked();
                                 let out_dir = PathBuf::from(output_folder.get_untracked().trim());
-                                let bg = parse_hex_rgba(&bg_color.get_untracked(), resizer::DEFAULT_BACKGROUND_COLOR);
+                                let bg = parse_hex_rgba(
+                                    &bg_color.get_untracked(),
+                                    resizer::DEFAULT_BACKGROUND_COLOR,
+                                );
                                 match resizer::resize_images(
                                     &list,
                                     width.get_untracked(),
@@ -393,7 +409,9 @@ pub(crate) fn image_resizer_window(store: AppStore) -> impl IntoElement {
                                     &out_dir,
                                     &template.get_untracked(),
                                 ) {
-                                    Ok(out) => status.set(format!("Saved {} resized image(s).", out.len())),
+                                    Ok(out) => {
+                                        status.set(format!("Saved {} resized image(s).", out.len()))
+                                    }
                                     Err(e) => status.set(e.to_string()),
                                 }
                             },
@@ -404,7 +422,15 @@ pub(crate) fn image_resizer_window(store: AppStore) -> impl IntoElement {
             scroll()
                 .flex_1()
                 .bg(move || t.bg_main())
-                .child(view().flex_1().flex_row().p_4().gap_4().child(file_panel).child(options_card))
+                .child(
+                    view()
+                        .flex_1()
+                        .flex_row()
+                        .p_4()
+                        .gap_4()
+                        .child(file_panel)
+                        .child(options_card),
+                )
                 .into_element()
         },
     )
@@ -462,11 +488,36 @@ pub(crate) fn image_converter_window(store: AppStore) -> impl IntoElement {
                 .items_center()
                 .gap_1()
                 .child(caption(t, tr(tl::ImageConverterWindow_OutputFormat)))
-                .child(choice_chip(t, "PNG", move || format.get() == ImageConverterOutputFormat::Png, move || format.set(ImageConverterOutputFormat::Png)))
-                .child(choice_chip(t, "JPEG", move || format.get() == ImageConverterOutputFormat::Jpeg, move || format.set(ImageConverterOutputFormat::Jpeg)))
-                .child(choice_chip(t, "WebP", move || format.get() == ImageConverterOutputFormat::Webp, move || format.set(ImageConverterOutputFormat::Webp)))
-                .child(choice_chip(t, "GIF", move || format.get() == ImageConverterOutputFormat::Gif, move || format.set(ImageConverterOutputFormat::Gif)))
-                .child(choice_chip(t, "BMP", move || format.get() == ImageConverterOutputFormat::Bmp, move || format.set(ImageConverterOutputFormat::Bmp)));
+                .child(choice_chip(
+                    t,
+                    "PNG",
+                    move || format.get() == ImageConverterOutputFormat::Png,
+                    move || format.set(ImageConverterOutputFormat::Png),
+                ))
+                .child(choice_chip(
+                    t,
+                    "JPEG",
+                    move || format.get() == ImageConverterOutputFormat::Jpeg,
+                    move || format.set(ImageConverterOutputFormat::Jpeg),
+                ))
+                .child(choice_chip(
+                    t,
+                    "WebP",
+                    move || format.get() == ImageConverterOutputFormat::Webp,
+                    move || format.set(ImageConverterOutputFormat::Webp),
+                ))
+                .child(choice_chip(
+                    t,
+                    "GIF",
+                    move || format.get() == ImageConverterOutputFormat::Gif,
+                    move || format.set(ImageConverterOutputFormat::Gif),
+                ))
+                .child(choice_chip(
+                    t,
+                    "BMP",
+                    move || format.get() == ImageConverterOutputFormat::Bmp,
+                    move || format.set(ImageConverterOutputFormat::Bmp),
+                ));
 
             let png_section = card(t)
                 .gap_2()
@@ -477,9 +528,24 @@ pub(crate) fn image_converter_window(store: AppStore) -> impl IntoElement {
                         .items_center()
                         .gap_1()
                         .child(caption(t, tr(tl::ImageConverterWindow_PNGBitDepth)))
-                        .child(choice_chip(t, "Auto", move || png_bit_depth.get() == PngBitDepth::Automatic, move || png_bit_depth.set(PngBitDepth::Automatic)))
-                        .child(choice_chip(t, "32-bit", move || png_bit_depth.get() == PngBitDepth::Bit32, move || png_bit_depth.set(PngBitDepth::Bit32)))
-                        .child(choice_chip(t, "24-bit", move || png_bit_depth.get() == PngBitDepth::Bit24, move || png_bit_depth.set(PngBitDepth::Bit24))),
+                        .child(choice_chip(
+                            t,
+                            "Auto",
+                            move || png_bit_depth.get() == PngBitDepth::Automatic,
+                            move || png_bit_depth.set(PngBitDepth::Automatic),
+                        ))
+                        .child(choice_chip(
+                            t,
+                            "32-bit",
+                            move || png_bit_depth.get() == PngBitDepth::Bit32,
+                            move || png_bit_depth.set(PngBitDepth::Bit32),
+                        ))
+                        .child(choice_chip(
+                            t,
+                            "24-bit",
+                            move || png_bit_depth.get() == PngBitDepth::Bit24,
+                            move || png_bit_depth.set(PngBitDepth::Bit24),
+                        )),
                 )
                 .child(
                     view()
@@ -506,12 +572,42 @@ pub(crate) fn image_converter_window(store: AppStore) -> impl IntoElement {
                         .items_center()
                         .gap_1()
                         .child(caption(t, tr(tl::ImageConverterWindow_PNGFilter)))
-                        .child(choice_chip(t, tr(tl::ImageConverterWindow_PNGFilterAutomatic), move || png_filter.get() == PngFilter::AllFilters, move || png_filter.set(PngFilter::AllFilters)))
-                        .child(choice_chip(t, tr(tl::ImageConverterWindow_PNGFilterNone), move || png_filter.get() == PngFilter::None, move || png_filter.set(PngFilter::None)))
-                        .child(choice_chip(t, tr(tl::ImageConverterWindow_PNGFilterSub), move || png_filter.get() == PngFilter::Sub, move || png_filter.set(PngFilter::Sub)))
-                        .child(choice_chip(t, tr(tl::ImageConverterWindow_PNGFilterUp), move || png_filter.get() == PngFilter::Up, move || png_filter.set(PngFilter::Up)))
-                        .child(choice_chip(t, tr(tl::ImageConverterWindow_PNGFilterAverage), move || png_filter.get() == PngFilter::Avg, move || png_filter.set(PngFilter::Avg)))
-                        .child(choice_chip(t, tr(tl::ImageConverterWindow_PNGFilterPaeth), move || png_filter.get() == PngFilter::Paeth, move || png_filter.set(PngFilter::Paeth))),
+                        .child(choice_chip(
+                            t,
+                            tr(tl::ImageConverterWindow_PNGFilterAutomatic),
+                            move || png_filter.get() == PngFilter::AllFilters,
+                            move || png_filter.set(PngFilter::AllFilters),
+                        ))
+                        .child(choice_chip(
+                            t,
+                            tr(tl::ImageConverterWindow_PNGFilterNone),
+                            move || png_filter.get() == PngFilter::None,
+                            move || png_filter.set(PngFilter::None),
+                        ))
+                        .child(choice_chip(
+                            t,
+                            tr(tl::ImageConverterWindow_PNGFilterSub),
+                            move || png_filter.get() == PngFilter::Sub,
+                            move || png_filter.set(PngFilter::Sub),
+                        ))
+                        .child(choice_chip(
+                            t,
+                            tr(tl::ImageConverterWindow_PNGFilterUp),
+                            move || png_filter.get() == PngFilter::Up,
+                            move || png_filter.set(PngFilter::Up),
+                        ))
+                        .child(choice_chip(
+                            t,
+                            tr(tl::ImageConverterWindow_PNGFilterAverage),
+                            move || png_filter.get() == PngFilter::Avg,
+                            move || png_filter.set(PngFilter::Avg),
+                        ))
+                        .child(choice_chip(
+                            t,
+                            tr(tl::ImageConverterWindow_PNGFilterPaeth),
+                            move || png_filter.get() == PngFilter::Paeth,
+                            move || png_filter.set(PngFilter::Paeth),
+                        )),
                 );
 
             let quality_section = card(t)
@@ -540,9 +636,24 @@ pub(crate) fn image_converter_window(store: AppStore) -> impl IntoElement {
                         .items_center()
                         .gap_1()
                         .child(caption(t, tr(tl::ImageConverterWindow_JPEGSubsampling)))
-                        .child(choice_chip(t, tr(tl::ImageConverterWindow_JPEGSubsampling420), move || jpeg_subsampling.get() == JpegSubsampling::Downsample420, move || jpeg_subsampling.set(JpegSubsampling::Downsample420)))
-                        .child(choice_chip(t, tr(tl::ImageConverterWindow_JPEGSubsampling422), move || jpeg_subsampling.get() == JpegSubsampling::Downsample422, move || jpeg_subsampling.set(JpegSubsampling::Downsample422)))
-                        .child(choice_chip(t, tr(tl::ImageConverterWindow_JPEGSubsampling444), move || jpeg_subsampling.get() == JpegSubsampling::Downsample444, move || jpeg_subsampling.set(JpegSubsampling::Downsample444))),
+                        .child(choice_chip(
+                            t,
+                            tr(tl::ImageConverterWindow_JPEGSubsampling420),
+                            move || jpeg_subsampling.get() == JpegSubsampling::Downsample420,
+                            move || jpeg_subsampling.set(JpegSubsampling::Downsample420),
+                        ))
+                        .child(choice_chip(
+                            t,
+                            tr(tl::ImageConverterWindow_JPEGSubsampling422),
+                            move || jpeg_subsampling.get() == JpegSubsampling::Downsample422,
+                            move || jpeg_subsampling.set(JpegSubsampling::Downsample422),
+                        ))
+                        .child(choice_chip(
+                            t,
+                            tr(tl::ImageConverterWindow_JPEGSubsampling444),
+                            move || jpeg_subsampling.get() == JpegSubsampling::Downsample444,
+                            move || jpeg_subsampling.set(JpegSubsampling::Downsample444),
+                        )),
                 )
                 .child(caption(t, tr(tl::ImageConverterWindow_JPEGSubsamplingHint)))
                 .child(tool_checkbox(
@@ -556,7 +667,10 @@ pub(crate) fn image_converter_window(store: AppStore) -> impl IntoElement {
                         .flex_row()
                         .items_center()
                         .gap_2()
-                        .child(caption(t, tr(tl::ImageConverterWindow_WebPCompressionEffort)))
+                        .child(caption(
+                            t,
+                            tr(tl::ImageConverterWindow_WebPCompressionEffort),
+                        ))
                         .child(view().w(px(160.0)).child(setting_slider(
                             t,
                             tr(tl::ImageConverterWindow_WebPCompressionEffort),
@@ -568,16 +682,34 @@ pub(crate) fn image_converter_window(store: AppStore) -> impl IntoElement {
                         )))
                         .child(caption(t, move || webp_effort.get().to_string())),
                 )
-                .child(caption(t, tr(tl::ImageConverterWindow_WebPCompressionEffortHint)))
+                .child(caption(
+                    t,
+                    tr(tl::ImageConverterWindow_WebPCompressionEffortHint),
+                ))
                 .child(
                     view()
                         .flex_row()
                         .items_center()
                         .gap_1()
                         .child(caption(t, tr(tl::ImageConverterWindow_BMPBitDepth)))
-                        .child(choice_chip(t, "Auto", move || bmp_bit_depth.get() == BmpBitDepth::Automatic, move || bmp_bit_depth.set(BmpBitDepth::Automatic)))
-                        .child(choice_chip(t, "32-bit", move || bmp_bit_depth.get() == BmpBitDepth::Bit32, move || bmp_bit_depth.set(BmpBitDepth::Bit32)))
-                        .child(choice_chip(t, "24-bit", move || bmp_bit_depth.get() == BmpBitDepth::Bit24, move || bmp_bit_depth.set(BmpBitDepth::Bit24))),
+                        .child(choice_chip(
+                            t,
+                            "Auto",
+                            move || bmp_bit_depth.get() == BmpBitDepth::Automatic,
+                            move || bmp_bit_depth.set(BmpBitDepth::Automatic),
+                        ))
+                        .child(choice_chip(
+                            t,
+                            "32-bit",
+                            move || bmp_bit_depth.get() == BmpBitDepth::Bit32,
+                            move || bmp_bit_depth.set(BmpBitDepth::Bit32),
+                        ))
+                        .child(choice_chip(
+                            t,
+                            "24-bit",
+                            move || bmp_bit_depth.get() == BmpBitDepth::Bit24,
+                            move || bmp_bit_depth.set(BmpBitDepth::Bit24),
+                        )),
                 )
                 .child(
                     view()
@@ -631,7 +763,8 @@ pub(crate) fn image_converter_window(store: AppStore) -> impl IntoElement {
                             || true,
                             move || {
                                 pick_folder(
-                                    tr(tl::ImageThumbnailerWindow_Choose_output_folder_dialog).to_owned(),
+                                    tr(tl::ImageThumbnailerWindow_Choose_output_folder_dialog)
+                                        .to_owned(),
                                     move |p| output_folder.set(p.display().to_string()),
                                 );
                             },
@@ -673,8 +806,15 @@ pub(crate) fn image_converter_window(store: AppStore) -> impl IntoElement {
                                 };
                                 let list = files.get_untracked();
                                 let out_dir = PathBuf::from(output_folder.get_untracked().trim());
-                                match conv::convert_images(&list, &opts, &out_dir, &template.get_untracked()) {
-                                    Ok(out) => status.set(format!("Converted {} image(s).", out.len())),
+                                match conv::convert_images(
+                                    &list,
+                                    &opts,
+                                    &out_dir,
+                                    &template.get_untracked(),
+                                ) {
+                                    Ok(out) => {
+                                        status.set(format!("Converted {} image(s).", out.len()))
+                                    }
                                     Err(e) => status.set(e.to_string()),
                                 }
                             },
@@ -750,7 +890,10 @@ pub(crate) fn image_thumbnailer_window(store: AppStore) -> impl IntoElement {
             let options_card = card(t)
                 .flex_1()
                 .gap_3()
-                .child(panel_heading(t, tr(tl::ImageThumbnailerWindow_Thumbnail_size)))
+                .child(panel_heading(
+                    t,
+                    tr(tl::ImageThumbnailerWindow_Thumbnail_size),
+                ))
                 .child(
                     view()
                         .flex_row()
@@ -804,7 +947,10 @@ pub(crate) fn image_thumbnailer_window(store: AppStore) -> impl IntoElement {
                         .flex_row()
                         .items_center()
                         .gap_2()
-                        .child(caption(t, tr(tl::ImageThumbnailerWindow_File_name_template)))
+                        .child(caption(
+                            t,
+                            tr(tl::ImageThumbnailerWindow_File_name_template),
+                        ))
                         .child(view().flex_1().child(tool_input_fn(
                             t,
                             move || template.get(),
@@ -833,7 +979,8 @@ pub(crate) fn image_thumbnailer_window(store: AppStore) -> impl IntoElement {
                             || true,
                             move || {
                                 pick_folder(
-                                    tr(tl::ImageThumbnailerWindow_Choose_output_folder_dialog).to_owned(),
+                                    tr(tl::ImageThumbnailerWindow_Choose_output_folder_dialog)
+                                        .to_owned(),
                                     move |p| output_folder.set(p.display().to_string()),
                                 );
                             },
@@ -875,9 +1022,11 @@ pub(crate) fn image_thumbnailer_window(store: AppStore) -> impl IntoElement {
                                     Ok(out) => {
                                         let n = out.len();
                                         let msg = if n == 1 {
-                                            tr(tl::ImageThumbnailerViewModel_Generated_one).replace("{0}", "1")
+                                            tr(tl::ImageThumbnailerViewModel_Generated_one)
+                                                .replace("{0}", "1")
                                         } else {
-                                            tr(tl::ImageThumbnailerViewModel_Generated_many).replace("{0}", &n.to_string())
+                                            tr(tl::ImageThumbnailerViewModel_Generated_many)
+                                                .replace("{0}", &n.to_string())
                                         };
                                         status.set(msg);
                                     }
@@ -897,7 +1046,15 @@ pub(crate) fn image_thumbnailer_window(store: AppStore) -> impl IntoElement {
             scroll()
                 .flex_1()
                 .bg(move || t.bg_main())
-                .child(view().flex_1().flex_row().p_4().gap_4().child(file_panel).child(options_card))
+                .child(
+                    view()
+                        .flex_1()
+                        .flex_row()
+                        .p_4()
+                        .gap_4()
+                        .child(file_panel)
+                        .child(options_card),
+                )
                 .into_element()
         },
     )
@@ -1085,7 +1242,8 @@ pub(crate) fn image_watermark_window(store: AppStore) -> impl IntoElement {
                                         || true,
                                         move || {
                                             pick_image_file(
-                                                tr(tl::IconConverterViewModel_Select_image_dialog).to_owned(),
+                                                tr(tl::IconConverterViewModel_Select_image_dialog)
+                                                    .to_owned(),
                                                 move |p| wm_image_path.set(p.display().to_string()),
                                             );
                                         },
@@ -1163,8 +1321,18 @@ pub(crate) fn image_watermark_window(store: AppStore) -> impl IntoElement {
                         .items_center()
                         .gap_2()
                         .child(caption(t, tr(tl::DirectoryIndexerWindow_Output_format)))
-                        .child(choice_chip(t, "PNG", move || format.get() == ImageWatermarkOutputFormat::Png, move || format.set(ImageWatermarkOutputFormat::Png)))
-                        .child(choice_chip(t, "JPEG", move || format.get() == ImageWatermarkOutputFormat::Jpeg, move || format.set(ImageWatermarkOutputFormat::Jpeg)))
+                        .child(choice_chip(
+                            t,
+                            "PNG",
+                            move || format.get() == ImageWatermarkOutputFormat::Png,
+                            move || format.set(ImageWatermarkOutputFormat::Png),
+                        ))
+                        .child(choice_chip(
+                            t,
+                            "JPEG",
+                            move || format.get() == ImageWatermarkOutputFormat::Jpeg,
+                            move || format.set(ImageWatermarkOutputFormat::Jpeg),
+                        ))
                         .child(caption(t, tr(tl::ImageThumbnailerWindow_JPEG_quality)))
                         .child(view().w(px(64.0)).child(tool_input_fn(
                             t,
@@ -1177,7 +1345,10 @@ pub(crate) fn image_watermark_window(store: AppStore) -> impl IntoElement {
                             "90",
                             || false,
                         )))
-                        .child(caption(t, tr(tl::PinToScreenOptionsWindow_Background_color)))
+                        .child(caption(
+                            t,
+                            tr(tl::PinToScreenOptionsWindow_Background_color),
+                        ))
                         .child(view().w(px(90.0)).child(tool_input_fn(
                             t,
                             move || bg_color.get(),
@@ -1191,7 +1362,10 @@ pub(crate) fn image_watermark_window(store: AppStore) -> impl IntoElement {
                         .flex_row()
                         .items_center()
                         .gap_2()
-                        .child(caption(t, tr(tl::ImageThumbnailerWindow_File_name_template)))
+                        .child(caption(
+                            t,
+                            tr(tl::ImageThumbnailerWindow_File_name_template),
+                        ))
                         .child(view().flex_1().child(tool_input_fn(
                             t,
                             move || template.get(),
@@ -1220,7 +1394,8 @@ pub(crate) fn image_watermark_window(store: AppStore) -> impl IntoElement {
                             || true,
                             move || {
                                 pick_folder(
-                                    tr(tl::ImageThumbnailerWindow_Choose_output_folder_dialog).to_owned(),
+                                    tr(tl::ImageThumbnailerWindow_Choose_output_folder_dialog)
+                                        .to_owned(),
                                     move |p| output_folder.set(p.display().to_string()),
                                 );
                             },
@@ -1244,7 +1419,10 @@ pub(crate) fn image_watermark_window(store: AppStore) -> impl IntoElement {
                                     margin: margin.get(),
                                     opacity: opacity.get(),
                                     text_size: font_size.get().max(8) as f32,
-                                    text_color: parse_hex_rgba(&color_hex.get(), wm::DEFAULT_TEXT_COLOR),
+                                    text_color: parse_hex_rgba(
+                                        &color_hex.get(),
+                                        wm::DEFAULT_TEXT_COLOR,
+                                    ),
                                     image_scale: scale.get().clamp(1, 200),
                                     rotation: rotation.get() as f32,
                                 };
@@ -1264,13 +1442,19 @@ pub(crate) fn image_watermark_window(store: AppStore) -> impl IntoElement {
                                     margin: margin.get_untracked(),
                                     opacity: opacity.get_untracked(),
                                     text_size: font_size.get_untracked().max(8) as f32,
-                                    text_color: parse_hex_rgba(&color_hex.get_untracked(), wm::DEFAULT_TEXT_COLOR),
+                                    text_color: parse_hex_rgba(
+                                        &color_hex.get_untracked(),
+                                        wm::DEFAULT_TEXT_COLOR,
+                                    ),
                                     image_scale: scale.get_untracked().clamp(1, 200),
                                     rotation: rotation.get_untracked() as f32,
                                 };
                                 let list = files.get_untracked();
                                 let out_dir = PathBuf::from(output_folder.get_untracked().trim());
-                                let bg = parse_hex_rgba(&bg_color.get_untracked(), wm::DEFAULT_BACKGROUND_COLOR);
+                                let bg = parse_hex_rgba(
+                                    &bg_color.get_untracked(),
+                                    wm::DEFAULT_BACKGROUND_COLOR,
+                                );
                                 match wm::watermark_images(
                                     &list,
                                     Path::new(wm_image_path.get_untracked().trim()),
@@ -1281,7 +1465,9 @@ pub(crate) fn image_watermark_window(store: AppStore) -> impl IntoElement {
                                     &out_dir,
                                     &template.get_untracked(),
                                 ) {
-                                    Ok(out) => status.set(format!("Watermarked {} image(s).", out.len())),
+                                    Ok(out) => {
+                                        status.set(format!("Watermarked {} image(s).", out.len()))
+                                    }
                                     Err(e) => status.set(e.to_string()),
                                 }
                             },
@@ -1303,7 +1489,8 @@ pub(crate) fn image_watermark_window(store: AppStore) -> impl IntoElement {
                             canvas(move || {
                                 let mut p = Painter::new();
                                 if let Some((ref src, iw, ih)) = preview_src.get() {
-                                    let (ox, oy, dw, dh) = fit_rect(iw as f32, ih as f32, 240.0, 240.0);
+                                    let (ox, oy, dw, dh) =
+                                        fit_rect(iw as f32, ih as f32, 240.0, 240.0);
                                     p = p.draw_image_src(
                                         src,
                                         bounds(point(px(ox), px(oy)), size(px(dw), px(dh))),

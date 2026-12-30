@@ -5,10 +5,12 @@
 //! on lock and premultiplies it again on unlock. [`lock`] and [`unlock`] do the same round trip, so the loops see the
 //! values the C# loops see.
 
-use crate::{Px, color, next_inclusive, stop_px, Applied};
+use crate::{Applied, Px, color, next_inclusive, stop_px};
 use image::RgbaImage;
 use sharex_core::image_effects::{Gradient, GradientMode, PresetEffect};
-use sharex_imaging::effects::skia::{self, from_pixmap, par_rows_px as par_rows, skia_round_trip, to_pixmap, DotNetRandom};
+use sharex_imaging::effects::skia::{
+    self, DotNetRandom, from_pixmap, par_rows_px as par_rows, skia_round_trip, to_pixmap,
+};
 use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Transform};
 
 const TRANSPARENT: Px = [0, 0, 0, 0];
@@ -29,9 +31,25 @@ pub(crate) fn apply(effect: &PresetEffect, image: RgbaImage) -> Applied {
         "Glow" => glow(effect, image),
         "MatrixConvolution" => matrix_convolution(effect, &image),
         "MeanRemoval" => convolve(&image, &Kernel::mean_removal(9)),
-        "Outline" => outline(&image, effect.int("Size"), color(effect, "Color"), effect.int("Padding"), effect.bool("OutlineOnly")),
-        "Pixelate" => pixelate(&image, effect.int("Size"), effect.int("BorderSize"), color(effect, "BorderColor")),
-        "RGBSplit" => rgb_split(&image, effect.pair("OffsetRed"), effect.pair("OffsetGreen"), effect.pair("OffsetBlue")),
+        "Outline" => outline(
+            &image,
+            effect.int("Size"),
+            color(effect, "Color"),
+            effect.int("Padding"),
+            effect.bool("OutlineOnly"),
+        ),
+        "Pixelate" => pixelate(
+            &image,
+            effect.int("Size"),
+            effect.int("BorderSize"),
+            color(effect, "BorderColor"),
+        ),
+        "RGBSplit" => rgb_split(
+            &image,
+            effect.pair("OffsetRed"),
+            effect.pair("OffsetGreen"),
+            effect.pair("OffsetBlue"),
+        ),
         "Reflection" => draw_reflection(
             &image,
             effect.int("Percentage"),
@@ -53,8 +71,19 @@ pub(crate) fn apply(effect: &PresetEffect, image: RgbaImage) -> Applied {
         "Sharpen" => convolve(&image, &Kernel::sharpen(11)),
         "Slice" => slice(effect, &image),
         "Smooth" => convolve(&image, &Kernel::smooth(1)),
-        "TornEdge" => torn_edges(&image, effect.int("Depth"), effect.int("Range"), effect.enum_value("Sides"), effect.bool("CurvedEdges")),
-        "WaveEdge" => wavy_edges(&image, effect.int("Depth"), effect.int("Range"), effect.enum_value("Sides")),
+        "TornEdge" => torn_edges(
+            &image,
+            effect.int("Depth"),
+            effect.int("Range"),
+            effect.enum_value("Sides"),
+            effect.bool("CurvedEdges"),
+        ),
+        "WaveEdge" => wavy_edges(
+            &image,
+            effect.int("Depth"),
+            effect.int("Range"),
+            effect.enum_value("Sides"),
+        ),
         _ => return Applied::NotPorted(image),
     };
     Applied::Done(Some(out))
@@ -65,15 +94,18 @@ pub(crate) fn apply(effect: &PresetEffect, image: RgbaImage) -> Applied {
 
 /// `new SkiaPixelBuffer(bmp, true)`: the straight pixels of the premultiplied bitmap.
 pub(crate) fn lock(image: &RgbaImage) -> Vec<Px> {
-    image.as_raw().chunks_exact(4).map(|c| skia_round_trip([c[0], c[1], c[2], c[3]])).collect()
+    image
+        .as_raw()
+        .chunks_exact(4)
+        .map(|c| skia_round_trip([c[0], c[1], c[2], c[3]]))
+        .collect()
 }
 
 /// `SkiaPixelBuffer.Unlock`: the pixels written back to a premultiplied bitmap.
 pub(crate) fn unlock(w: u32, h: u32, px: Vec<Px>) -> RgbaImage {
-    RgbaImage::from_raw(w, h, px.into_iter().flat_map(skia_round_trip).collect()).expect("pixel count matches the size")
+    RgbaImage::from_raw(w, h, px.into_iter().flat_map(skia_round_trip).collect())
+        .expect("pixel count matches the size")
 }
-
-
 
 /// `SkiaImageHelpers.CreateBitmap(width, height)`: a transparent canvas (at least 1 x 1).
 fn canvas(w: i32, h: i32) -> Pixmap {
@@ -83,7 +115,12 @@ fn canvas(w: i32, h: i32) -> Pixmap {
 
 /// `ImageColorMatrix.Apply` of a GDI+ style matrix given by its Skia 4 x 5 form (`CreateFilter`'s transpose).
 fn color_matrix(image: &RgbaImage, m: &[f32; 20]) -> RgbaImage {
-    let read = RgbaImage::from_raw(image.width(), image.height(), lock(image).into_iter().flatten().collect()).expect("same size");
+    let read = RgbaImage::from_raw(
+        image.width(),
+        image.height(),
+        lock(image).into_iter().flatten().collect(),
+    )
+    .expect("same size");
     skia::color_matrix(&read, m)
 }
 
@@ -92,7 +129,28 @@ fn color_matrix(image: &RgbaImage, m: &[f32; 20]) -> RgbaImage {
 fn mask_matrix(opacity: f32, color: Px) -> [f32; 20] {
     let remap = |v: u8| v as f32 / 255.0;
     let a = color[3] as f32 / 255.0 * opacity;
-    [0.0, 0.0, 0.0, 0.0, remap(color[0]), 0.0, 0.0, 0.0, 0.0, remap(color[1]), 0.0, 0.0, 0.0, 0.0, remap(color[2]), 0.0, 0.0, 0.0, a, 0.0]
+    [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        remap(color[0]),
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        remap(color[1]),
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        remap(color[2]),
+        0.0,
+        0.0,
+        0.0,
+        a,
+        0.0,
+    ]
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -180,7 +238,9 @@ fn color_depth(image: &RgbaImage, bits: i32) -> RgbaImage {
     }
     let colors = 2f64.powi(bits);
     let interval = 255.0 / (colors - 1.0);
-    let table: Vec<u8> = (0..256).map(|c| ((c as f64 / interval).round_ties_even() * interval).round_ties_even() as u8).collect();
+    let table: Vec<u8> = (0..256)
+        .map(|c| ((c as f64 / interval).round_ties_even() * interval).round_ties_even() as u8)
+        .collect();
     let mut px = lock(image);
     for p in &mut px {
         for c in 0..3 {
@@ -204,7 +264,13 @@ struct Kernel {
 
 impl Kernel {
     fn new(h: usize, w: usize) -> Self {
-        Self { w, h, m: vec![0.0; w * h], offset: 0, consider_alpha: false }
+        Self {
+            w,
+            h,
+            m: vec![0.0; w * h],
+            offset: 0,
+            consider_alpha: false,
+        }
     }
 
     fn set(&mut self, y: usize, x: usize, v: f64) {
@@ -277,7 +343,8 @@ impl Kernel {
         let mut sum = 0.0;
         for y in 0..h {
             for x in 0..w {
-                let v = gaussian_function(x as f64 - mid_x, sigma) * gaussian_function(y as f64 - mid_y, sigma);
+                let v = gaussian_function(x as f64 - mid_x, sigma)
+                    * gaussian_function(y as f64 - mid_y, sigma);
                 k.set(y, x, v);
                 sum += v;
             }
@@ -318,7 +385,11 @@ fn convolve(image: &RgbaImage, k: &Kernel) -> RgbaImage {
                 }
             }
             let ch = |v: f64| (v + offset).clamp(0.0, 255.0) as u8;
-            let alpha = if k.consider_alpha { ch(a) } else { src[y * w + x][3] };
+            let alpha = if k.consider_alpha {
+                ch(a)
+            } else {
+                src[y * w + x][3]
+            };
             *out = [ch(r), ch(g), ch(b), alpha];
         }
     });
@@ -328,7 +399,10 @@ fn convolve(image: &RgbaImage, k: &Kernel) -> RgbaImage {
 /// `MatrixConvolution.Apply`: the nine weights divided by `Factor`, plus `Offset`.
 fn matrix_convolution(effect: &PresetEffect, image: &RgbaImage) -> RgbaImage {
     // `Factor` is a double in C#; read it unrounded.
-    let factor = effect.raw("Factor").and_then(|v| v.as_f64()).unwrap_or_else(|| effect.float("Factor") as f64);
+    let factor = effect
+        .raw("Factor")
+        .and_then(|v| v.as_f64())
+        .unwrap_or_else(|| effect.float("Factor") as f64);
     let mut k = Kernel::new(3, 3);
     for y in 0..3 {
         for x in 0..3 {
@@ -360,8 +434,17 @@ fn gaussian_blur(image: &RgbaImage, radius: i32) -> RgbaImage {
 // Glow (`SkiaImageHelpers.AddGlow`)
 
 fn glow(effect: &PresetEffect, image: RgbaImage) -> RgbaImage {
-    let gradient = effect.bool("UseGradient").then(|| effect.gradient("Gradient"));
-    add_glow(&image, effect.int("Size"), effect.float("Strength"), color(effect, "Color"), effect.pair("Offset"), gradient.as_ref())
+    let gradient = effect
+        .bool("UseGradient")
+        .then(|| effect.gradient("Gradient"));
+    add_glow(
+        &image,
+        effect.int("Size"),
+        effect.float("Strength"),
+        color(effect, "Color"),
+        effect.pair("Offset"),
+        gradient.as_ref(),
+    )
 }
 
 /// `SkiaImageHelpers.AddGlow`: the image box blurred on a canvas `size` larger on every side, turned into a mask of
@@ -391,16 +474,30 @@ fn add_glow(
         _ => color_matrix(&blurred, &mask_matrix(strength, color)),
     };
     let (ox, oy) = offset;
-    let mut result = canvas(mask.width() as i32 + ox.abs(), mask.height() as i32 + oy.abs());
+    let mut result = canvas(
+        mask.width() as i32 + ox.abs(),
+        mask.height() as i32 + oy.abs(),
+    );
     skia::draw_bitmap(&mut result, &mask, ox.max(0), oy.max(0));
-    skia::draw_bitmap(&mut result, image, size.max(-ox + size), size.max(-oy + size));
+    skia::draw_bitmap(
+        &mut result,
+        image,
+        size.max(-ox + size),
+        size.max(-oy + size),
+    );
     from_pixmap(&result)
 }
 
 /// `SkiaImageHelpers.AddCanvas(img, margin)`: the image on a transparent canvas `margin` larger on every side.
 fn add_canvas(image: &RgbaImage, margin: i32) -> RgbaImage {
-    crate::check_size(image.width() as i64 + margin as i64 * 2, image.height() as i64 + margin as i64 * 2);
-    let (w, h) = (image.width() as i32 + margin * 2, image.height() as i32 + margin * 2);
+    crate::check_size(
+        image.width() as i64 + margin as i64 * 2,
+        image.height() as i64 + margin as i64 * 2,
+    );
+    let (w, h) = (
+        image.width() as i32 + margin * 2,
+        image.height() as i32 + margin * 2,
+    );
     let mut out = RgbaImage::new(w.max(1) as u32, h.max(1) as u32);
     for (x, y, p) in image.enumerate_pixels() {
         let (dx, dy) = (x as i32 + margin, y as i32 + margin);
@@ -433,9 +530,16 @@ fn create_gradient_mask(image: &RgbaImage, gradient: &Gradient, opacity: f32) ->
 fn draw_gradient(target: &mut Pixmap, gradient: &Gradient) {
     let mut stops = gradient.stops.clone();
     // `OrderBy` is stable.
-    stops.sort_by(|a, b| a.location.partial_cmp(&b.location).unwrap_or(std::cmp::Ordering::Equal));
+    stops.sort_by(|a, b| {
+        a.location
+            .partial_cmp(&b.location)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     let (w, h) = (target.width() as f32, target.height() as f32);
-    let mut paint = Paint { anti_alias: true, ..Default::default() };
+    let mut paint = Paint {
+        anti_alias: true,
+        ..Default::default()
+    };
     match stops.len() {
         0 => paint.set_color(tiny_skia::Color::TRANSPARENT),
         1 => paint.set_color(skia::color(stop_px(&stops[0]))),
@@ -449,7 +553,10 @@ fn draw_gradient(target: &mut Pixmap, gradient: &Gradient) {
             if gradient.mode == GradientMode::BackwardDiagonal {
                 start = (w, 0.0);
             }
-            let stops = stops.iter().map(|s| tiny_skia::GradientStop::new(s.location / 100.0, skia::color(stop_px(s)))).collect();
+            let stops = stops
+                .iter()
+                .map(|s| tiny_skia::GradientStop::new(s.location / 100.0, skia::color(stop_px(s))))
+                .collect();
             match tiny_skia::LinearGradient::new(
                 tiny_skia::Point::from_xy(start.0, start.1),
                 tiny_skia::Point::from_xy(end.0, end.1),
@@ -517,7 +624,10 @@ fn squared_distance_to_opaque(px: &[Px], w: usize, h: usize) -> Vec<i64> {
     let mut d = vec![0.0f64; n];
     let mut v = vec![0usize; n];
     let mut z = vec![0.0f64; n + 1];
-    let mut grid: Vec<f64> = px.iter().map(|c| if c[3] == 255 { 0.0 } else { BIG }).collect();
+    let mut grid: Vec<f64> = px
+        .iter()
+        .map(|c| if c[3] == 255 { 0.0 } else { BIG })
+        .collect();
     for x in 0..w {
         for y in 0..h {
             f[y] = grid[y * w + x];
@@ -532,7 +642,15 @@ fn squared_distance_to_opaque(px: &[Px], w: usize, h: usize) -> Vec<i64> {
         distance_1d(&f[..w], &mut d[..w], &mut v, &mut z);
         grid[y * w..(y + 1) * w].copy_from_slice(&d[..w]);
     }
-    grid.into_iter().map(|g| if g >= BIG / 2.0 { i64::MAX } else { g.round() as i64 }).collect()
+    grid.into_iter()
+        .map(|g| {
+            if g >= BIG / 2.0 {
+                i64::MAX
+            } else {
+                g.round() as i64
+            }
+        })
+        .collect()
 }
 
 /// The one-dimensional squared distance transform of `f` (the lower envelope of parabolas).
@@ -597,7 +715,12 @@ fn pixelate(image: &RgbaImage, size: i32, border_size: i32, border_color: Px) ->
                 }
             }
             // `(byte)(x / 0f)` is NaN cast to 0 in .NET, as in Rust.
-            let average = [(r / weighted) as u8, (g / weighted) as u8, (b / weighted) as u8, (a / count) as u8];
+            let average = [
+                (r / weighted) as u8,
+                (g / weighted) as u8,
+                (b / weighted) as u8,
+                (a / count) as u8,
+            ];
             for y2 in y..y_limit {
                 px[y2 * w..y2 * w + x_limit][x..].fill(average);
             }
@@ -624,13 +747,28 @@ fn pixelate(image: &RgbaImage, size: i32, border_size: i32, border_color: Px) ->
             }
         }
         if let Some(path) = pb.finish() {
-            texture.fill_path(&path, &skia::paint(border_color), FillRule::EvenOdd, Transform::identity(), None);
+            texture.fill_path(
+                &path,
+                &skia::paint(border_color),
+                FillRule::EvenOdd,
+                Transform::identity(),
+                None,
+            );
         }
     }
     // An empty square draws nothing (its stroke has no length).
     let mut result = to_pixmap(&pixelated);
-    let mut tiled = Paint { anti_alias: true, ..Default::default() };
-    tiled.shader = tiny_skia::Pattern::new(texture.as_ref(), tiny_skia::SpreadMode::Repeat, tiny_skia::FilterQuality::Nearest, 1.0, Transform::identity());
+    let mut tiled = Paint {
+        anti_alias: true,
+        ..Default::default()
+    };
+    tiled.shader = tiny_skia::Pattern::new(
+        texture.as_ref(),
+        tiny_skia::SpreadMode::Repeat,
+        tiny_skia::FilterQuality::Nearest,
+        1.0,
+        Transform::identity(),
+    );
     if let Some(rect) = tiny_skia::Rect::from_xywh(0.0, 0.0, w as f32, h as f32) {
         result.fill_rect(rect, &tiled, Transform::identity(), None);
     }
@@ -648,7 +786,9 @@ fn rgb_split(image: &RgbaImage, red: (i32, i32), green: (i32, i32), blue: (i32, 
         return image.clone();
     }
     let src = lock(image);
-    let at = |x: i32, y: i32, o: (i32, i32)| src[((y - o.1).clamp(0, h - 1) * w + (x - o.0).clamp(0, w - 1)) as usize];
+    let at = |x: i32, y: i32, o: (i32, i32)| {
+        src[((y - o.1).clamp(0, h - 1) * w + (x - o.0).clamp(0, w - 1)) as usize]
+    };
     let px = par_rows(w as usize, h as usize, |y, row| {
         let y = y as i32;
         for (x, out) in row.iter_mut().enumerate() {
@@ -669,13 +809,24 @@ fn rgb_split(image: &RgbaImage, red: (i32, i32), green: (i32, i32), blue: (i32, 
 // Reflection (`SkiaImageHelpers.DrawReflection`)
 
 /// `SkiaImageHelpers.DrawReflection`: the image with its fading mirror image below it.
-fn draw_reflection(image: &RgbaImage, percentage: i32, max_alpha: i32, min_alpha: i32, offset: i32, skew: bool, skew_size: i32) -> RgbaImage {
+fn draw_reflection(
+    image: &RgbaImage,
+    percentage: i32,
+    max_alpha: i32,
+    min_alpha: i32,
+    offset: i32,
+    skew: bool,
+    skew_size: i32,
+) -> RgbaImage {
     let mut reflection = add_reflection(image, percentage, max_alpha, min_alpha);
     if skew {
         reflection = add_skew(&reflection, skew_size, 0);
     }
     let h = image.height() as i32;
-    let mut result = canvas(reflection.width() as i32, h + reflection.height() as i32 + offset);
+    let mut result = canvas(
+        reflection.width() as i32,
+        h + reflection.height() as i32 + offset,
+    );
     skia::draw_bitmap(&mut result, image, 0, 0);
     skia::draw_bitmap(&mut result, &reflection, 0, h + offset);
     from_pixmap(&result)
@@ -690,7 +841,11 @@ fn add_reflection(image: &RgbaImage, percentage: i32, max_alpha: i32, min_alpha:
     // `Translate(0, h)`, `Scale(1, -1)`: row y shows source row h - 1 - y.
     let flipped = RgbaImage::from_fn(w, height, |x, y| {
         let sy = h as i64 - 1 - y as i64;
-        if sy >= 0 && sy < h as i64 { *image.get_pixel(x, sy as u32) } else { image::Rgba(TRANSPARENT) }
+        if sy >= 0 && sy < h as i64 {
+            *image.get_pixel(x, sy as u32)
+        } else {
+            image::Rgba(TRANSPARENT)
+        }
     });
     let mut px = lock(&flipped);
     let span = (height as i32 - 1).max(1) as f32;
@@ -714,7 +869,11 @@ fn add_skew(image: &RgbaImage, x: i32, y: i32) -> RgbaImage {
     let mut result = canvas(w + x.abs(), h + y.abs());
     let (start_x, start_y) = (-x.min(0), -y.min(0));
     let (end_x, end_y) = (x.max(0), y.max(0));
-    let p = [(start_x, start_y), (start_x + w - 1, end_y), (end_x, start_y + h - 1)];
+    let p = [
+        (start_x, start_y),
+        (start_x + w - 1, end_y),
+        (end_x, start_y + h - 1),
+    ];
     let (wf, hf) = (w as f32, h as f32);
     let transform = Transform::from_row(
         (p[1].0 - p[0].0) as f32 / wf,
@@ -726,10 +885,24 @@ fn add_skew(image: &RgbaImage, x: i32, y: i32) -> RgbaImage {
     );
     // The parallelogram's pixels (non-antialiased), each sampled at its center through the inverse matrix as Skia
     // computes it (`SkMatrix::invert`: double determinant, float results), nearest pixel, edges clamped.
-    let Some(rect) = tiny_skia::Rect::from_xywh(0.0, 0.0, wf, hf) else { return from_pixmap(&result) };
+    let Some(rect) = tiny_skia::Rect::from_xywh(0.0, 0.0, wf, hf) else {
+        return from_pixmap(&result);
+    };
     let mut mask = tiny_skia::Mask::new(result.width(), result.height()).expect("non-empty size");
-    mask.fill_path(&PathBuilder::from_rect(rect), FillRule::Winding, false, transform);
-    let (sx, ky, kx, sy, tx, ty) = (transform.sx as f64, transform.ky as f64, transform.kx as f64, transform.sy as f64, transform.tx as f64, transform.ty as f64);
+    mask.fill_path(
+        &PathBuilder::from_rect(rect),
+        FillRule::Winding,
+        false,
+        transform,
+    );
+    let (sx, ky, kx, sy, tx, ty) = (
+        transform.sx as f64,
+        transform.ky as f64,
+        transform.kx as f64,
+        transform.sy as f64,
+        transform.tx as f64,
+        transform.ty as f64,
+    );
     let det = sx * sy - kx * ky;
     if det == 0.0 {
         return from_pixmap(&result);
@@ -752,7 +925,9 @@ fn add_skew(image: &RgbaImage, x: i32, y: i32) -> RgbaImage {
         let (px, py) = ((i % rw) as f32 + 0.5, (i / rw) as f32 + 0.5);
         // Skia biases nearest sampling down by one 16.16 step, so an exact pixel boundary picks the pixel above
         // (`SkBitmapProcStateAutoMapper`).
-        let nearest = |v: f32, len: i32| ((v as f64 - 1.0 / 65536.0).floor() as f32).clamp(0.0, (len - 1) as f32) as usize;
+        let nearest = |v: f32, len: i32| {
+            ((v as f64 - 1.0 / 65536.0).floor() as f32).clamp(0.0, (len - 1) as f32) as usize
+        };
         let u = nearest(inv[0] * px + inv[1] * py + inv[2], w);
         let v = nearest(inv[3] * px + inv[4] * py + inv[5], h);
         let c = src[v * w as usize + u];
@@ -784,14 +959,22 @@ fn add_shadow(
         shadow = unlock(sw, sh, px);
     }
     if darkness > 1.0 {
-        let m = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, darkness, 0.0];
+        let m = [
+            1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0,
+            0.0, darkness, 0.0,
+        ];
         shadow = color_matrix(&shadow, &m);
     }
     let (ox, oy) = offset;
     let result = if auto_resize {
         let mut result = canvas(sw as i32 + ox.abs(), sh as i32 + oy.abs());
         skia::draw_bitmap(&mut result, &shadow, ox.max(0), oy.max(0));
-        skia::draw_bitmap(&mut result, image, size.max(-ox + size), size.max(-oy + size));
+        skia::draw_bitmap(
+            &mut result,
+            image,
+            size.max(-ox + size),
+            size.max(-oy + size),
+        );
         result
     } else {
         let mut result = canvas(w, h);
@@ -810,10 +993,24 @@ fn add_shadow(
 fn slice(effect: &PresetEffect, image: &RgbaImage) -> RgbaImage {
     let (min_h, max_h) = (effect.int("MinSliceHeight"), effect.int("MaxSliceHeight"));
     let (min_s, max_s) = (effect.int("MinSliceShift"), effect.int("MaxSliceShift"));
-    slice_with(image, min_h.min(max_h), min_h.max(max_h), min_s.min(max_s), min_s.max(max_s), &mut DotNetRandom::shared())
+    slice_with(
+        image,
+        min_h.min(max_h),
+        min_h.max(max_h),
+        min_s.min(max_s),
+        min_s.max(max_s),
+        &mut DotNetRandom::shared(),
+    )
 }
 
-fn slice_with(image: &RgbaImage, min_height: i32, max_height: i32, min_shift: i32, max_shift: i32, rng: &mut DotNetRandom) -> RgbaImage {
+fn slice_with(
+    image: &RgbaImage,
+    min_height: i32,
+    max_height: i32,
+    min_shift: i32,
+    max_shift: i32,
+    rng: &mut DotNetRandom,
+) -> RgbaImage {
     let (w, h) = (image.width() as i32, image.height() as i32);
     let mut out = RgbaImage::new(image.width(), image.height());
     let mut y = 0;
@@ -844,14 +1041,28 @@ fn slice_with(image: &RgbaImage, min_height: i32, max_height: i32, min_shift: i3
 /// `canvas.FillPolygon` / `FillClosedCurve` with `SkiaDrawing.Texture(bmp)`: the image cut to the shape, antialiased.
 fn fill_with_image(image: &RgbaImage, path: Option<tiny_skia::Path>) -> RgbaImage {
     let mut result = canvas(image.width() as i32, image.height() as i32);
-    let Some(path) = path else { return from_pixmap(&result) };
+    let Some(path) = path else {
+        return from_pixmap(&result);
+    };
     let src = to_pixmap(image);
     let paint = Paint {
-        shader: tiny_skia::Pattern::new(src.as_ref(), tiny_skia::SpreadMode::Repeat, tiny_skia::FilterQuality::Nearest, 1.0, Transform::identity()),
+        shader: tiny_skia::Pattern::new(
+            src.as_ref(),
+            tiny_skia::SpreadMode::Repeat,
+            tiny_skia::FilterQuality::Nearest,
+            1.0,
+            Transform::identity(),
+        ),
         anti_alias: true,
         ..Default::default()
     };
-    result.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+    result.fill_path(
+        &path,
+        &paint,
+        FillRule::Winding,
+        Transform::identity(),
+        None,
+    );
     from_pixmap(&result)
 }
 
@@ -897,10 +1108,24 @@ fn closed_curve_path(points: &[(i32, i32)]) -> Option<tiny_skia::Path> {
 /// `TornEdge.Apply`: `SkiaImageHelpers.TornEdges(bmp, Depth, Range, Sides, CurvedEdges, random: true)`. The points
 /// come from C#'s shared, unseeded `Random`, so the edge differs from run to run there as here.
 fn torn_edges(image: &RgbaImage, depth: i32, range: i32, sides: i64, curved: bool) -> RgbaImage {
-    torn_edges_with(image, depth, range, sides, curved, &mut DotNetRandom::shared())
+    torn_edges_with(
+        image,
+        depth,
+        range,
+        sides,
+        curved,
+        &mut DotNetRandom::shared(),
+    )
 }
 
-fn torn_edges_with(image: &RgbaImage, depth: i32, range: i32, sides: i64, curved: bool, rng: &mut DotNetRandom) -> RgbaImage {
+fn torn_edges_with(
+    image: &RgbaImage,
+    depth: i32,
+    range: i32,
+    sides: i64,
+    curved: bool,
+    rng: &mut DotNetRandom,
+) -> RgbaImage {
     if depth < 1 || range < 1 || sides == 0 {
         return image.clone();
     }
@@ -914,8 +1139,16 @@ fn torn_edges_with(image: &RgbaImage, depth: i32, range: i32, sides: i64, curved
     let mut points: Vec<(i32, i32)> = Vec::new();
 
     if has(TOP) && horizontal_count > 1 {
-        let start_x = if has(LEFT) && vertical_count > 1 { depth } else { 0 };
-        let end_x = if has(RIGHT) && vertical_count > 1 { w - depth } else { w };
+        let start_x = if has(LEFT) && vertical_count > 1 {
+            depth
+        } else {
+            0
+        };
+        let end_x = if has(RIGHT) && vertical_count > 1 {
+            w - depth
+        } else {
+            w
+        };
         let mut x = start_x;
         while x < end_x {
             points.push((x, next_inclusive(rng, 0, depth)));
@@ -927,8 +1160,16 @@ fn torn_edges_with(image: &RgbaImage, depth: i32, range: i32, sides: i64, curved
     }
 
     if has(RIGHT) && vertical_count > 1 {
-        let start_y = if has(TOP) && horizontal_count > 1 { depth } else { 0 };
-        let end_y = if has(BOTTOM) && horizontal_count > 1 { h - depth } else { h };
+        let start_y = if has(TOP) && horizontal_count > 1 {
+            depth
+        } else {
+            0
+        };
+        let end_y = if has(BOTTOM) && horizontal_count > 1 {
+            h - depth
+        } else {
+            h
+        };
         let mut y = start_y;
         while y < end_y {
             points.push((w - depth + next_inclusive(rng, 0, depth), y));
@@ -940,8 +1181,16 @@ fn torn_edges_with(image: &RgbaImage, depth: i32, range: i32, sides: i64, curved
     }
 
     if has(BOTTOM) && horizontal_count > 1 {
-        let start_x = if has(RIGHT) && vertical_count > 1 { w - depth } else { w };
-        let end_x = if has(LEFT) && vertical_count > 1 { depth } else { 0 };
+        let start_x = if has(RIGHT) && vertical_count > 1 {
+            w - depth
+        } else {
+            w
+        };
+        let end_x = if has(LEFT) && vertical_count > 1 {
+            depth
+        } else {
+            0
+        };
         let mut x = start_x;
         while x >= end_x {
             points.push((x, h - depth + next_inclusive(rng, 0, depth)));
@@ -953,8 +1202,16 @@ fn torn_edges_with(image: &RgbaImage, depth: i32, range: i32, sides: i64, curved
     }
 
     if has(LEFT) && vertical_count > 1 {
-        let start_y = if has(BOTTOM) && horizontal_count > 1 { h - depth } else { h };
-        let end_y = if has(TOP) && horizontal_count > 1 { depth } else { 0 };
+        let start_y = if has(BOTTOM) && horizontal_count > 1 {
+            h - depth
+        } else {
+            h
+        };
+        let end_y = if has(TOP) && horizontal_count > 1 {
+            depth
+        } else {
+            0
+        };
         let mut y = start_y;
         while y >= end_y {
             points.push((next_inclusive(rng, 0, depth), y));
@@ -973,7 +1230,11 @@ fn torn_edges_with(image: &RgbaImage, depth: i32, range: i32, sides: i64, curved
             distinct.push(p);
         }
     }
-    let path = if curved { closed_curve_path(&distinct) } else { polygon_path(&distinct) };
+    let path = if curved {
+        closed_curve_path(&distinct)
+    } else {
+        polygon_path(&distinct)
+    };
     fill_with_image(image, path)
 }
 
@@ -992,7 +1253,9 @@ fn wavy_edges(image: &RgbaImage, depth: i32, range: i32, sides: i64) -> RgbaImag
     let vertical_range = h / vertical_count;
     let step = 1.max(range / depth).min(10) as usize;
     // `(int)((1 - Math.Cos(t * Math.PI / max)) * depth / 2)`; a NaN (max 0) casts to 0 in .NET as in Rust.
-    let wave = |t: i32, max: i32| ((1.0 - (t as f64 * std::f64::consts::PI / max as f64).cos()) * depth as f64 / 2.0) as i32;
+    let wave = |t: i32, max: i32| {
+        ((1.0 - (t as f64 * std::f64::consts::PI / max as f64).cos()) * depth as f64 / 2.0) as i32
+    };
     let mut points: Vec<(i32, i32)> = Vec::new();
 
     if has(TOP) {
@@ -1059,7 +1322,9 @@ mod tests {
     use super::*;
 
     fn opaque(w: u32, h: u32) -> RgbaImage {
-        RgbaImage::from_fn(w, h, |x, y| image::Rgba([(x * 7 % 256) as u8, (y * 5 % 256) as u8, 90, 255]))
+        RgbaImage::from_fn(w, h, |x, y| {
+            image::Rgba([(x * 7 % 256) as u8, (y * 5 % 256) as u8, 90, 255])
+        })
     }
 
     #[test]
@@ -1067,7 +1332,11 @@ mod tests {
         let image = opaque(4, 4);
         for skew in [i32::MAX, i32::MIN] {
             let r = std::panic::catch_unwind(|| draw_reflection(&image, 20, 255, 0, 0, true, skew));
-            let message = r.err().and_then(|e| e.downcast::<String>().ok()).map(|s| *s).unwrap_or_default();
+            let message = r
+                .err()
+                .and_then(|e| e.downcast::<String>().ok())
+                .map(|s| *s)
+                .unwrap_or_default();
             assert!(message.contains("too large"), "{skew}: {message}");
         }
     }
@@ -1075,7 +1344,15 @@ mod tests {
     #[test]
     fn distance_transform_matches_a_brute_force_scan() {
         let (w, h) = (23usize, 17usize);
-        let px: Vec<Px> = (0..w * h).map(|i| if (i * 7919) % 13 == 0 { [0, 0, 0, 255] } else { TRANSPARENT }).collect();
+        let px: Vec<Px> = (0..w * h)
+            .map(|i| {
+                if (i * 7919) % 13 == 0 {
+                    [0, 0, 0, 255]
+                } else {
+                    TRANSPARENT
+                }
+            })
+            .collect();
         let d2 = squared_distance_to_opaque(&px, w, h);
         for y in 0..h {
             for x in 0..w {
@@ -1122,7 +1399,14 @@ mod tests {
     #[test]
     fn torn_and_wave_edges_cut_the_corners() {
         let src = opaque(120, 80);
-        let torn = torn_edges_with(&src, 15, 20, TOP | BOTTOM | LEFT | RIGHT, true, &mut DotNetRandom::new(7));
+        let torn = torn_edges_with(
+            &src,
+            15,
+            20,
+            TOP | BOTTOM | LEFT | RIGHT,
+            true,
+            &mut DotNetRandom::new(7),
+        );
         assert_eq!(torn.get_pixel(0, 0)[3], 0);
         assert_eq!(torn.get_pixel(60, 40)[3], 255);
         let wave = wavy_edges(&src, 15, 20, TOP | BOTTOM | LEFT | RIGHT);

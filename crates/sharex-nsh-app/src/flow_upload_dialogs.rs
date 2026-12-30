@@ -16,7 +16,6 @@ use nsh_core::{
         desktop::{MenuItem, popup_menu_at, window as app_window},
         scroll,
     },
-    
     geometry::{px, size},
     prelude::*,
 };
@@ -191,7 +190,10 @@ pub fn upload_confirmation_window(store: AppStore) -> impl IntoElement {
         .id("upload-confirmation")
         .title(move || {
             let _ = flow.confirm_rev.get();
-            match flow.confirm_slot.with_untracked(|s| s.as_ref().map(|x| x.kind)) {
+            match flow
+                .confirm_slot
+                .with_untracked(|s| s.as_ref().map(|x| x.kind))
+            {
                 Some(ConfirmKind::MultiUpload(_)) => {
                     tr(m::MultiUploadConfirmationWindow_Title).to_owned()
                 }
@@ -208,12 +210,10 @@ pub fn upload_confirmation_window(store: AppStore) -> impl IntoElement {
             let Some(session) = flow.confirm_slot.get_untracked() else {
                 return view().flex_1();
             };
-            let (icon_key, message, dont_label, confirm_label, cancel_label) = match session.kind
-            {
+            let (icon_key, message, dont_label, confirm_label, cancel_label) = match session.kind {
                 ConfirmKind::MultiUpload(count) => (
                     i::FILES,
-                    tr(m::MultiUploadConfirmationWindow_Message)
-                        .replace("{0}", &count.to_string()),
+                    tr(m::MultiUploadConfirmationWindow_Message).replace("{0}", &count.to_string()),
                     tr(m::MultiUploadConfirmationWindow_DontShowAgain),
                     tr(m::MultiUploadConfirmationWindow_Upload),
                     tr(m::MultiUploadConfirmationWindow_Cancel),
@@ -249,19 +249,26 @@ pub fn upload_confirmation_window(store: AppStore) -> impl IntoElement {
                                         .child(icon(icon_key, 28.0)),
                                 )
                                 .child(
-                                    view()
-                                        .flex_1()
-                                        .child(text(message).text_size(px(14.0)).text_color(move || t.text())),
+                                    view().flex_1().child(
+                                        text(message)
+                                            .text_size(px(14.0))
+                                            .text_color(move || t.text()),
+                                    ),
                                 ),
                         )
-                        .child(check_item(t, dont_label, move || checked, move || {
-                            flow.confirm_slot.update(|slot| {
-                                if let Some(s) = slot {
-                                    s.dont_show_again = !s.dont_show_again;
-                                }
-                            });
-                            flow.confirm_rev.update(|n| *n += 1);
-                        })),
+                        .child(check_item(
+                            t,
+                            dont_label,
+                            move || checked,
+                            move || {
+                                flow.confirm_slot.update(|slot| {
+                                    if let Some(s) = slot {
+                                        s.dont_show_again = !s.dont_show_again;
+                                    }
+                                });
+                                flow.confirm_rev.update(|n| *n += 1);
+                            },
+                        )),
                 )
                 .child(
                     view()
@@ -426,7 +433,9 @@ pub fn open_url_upload_dialog(store: AppStore, task: TaskSettings) {
 }
 
 pub fn open_text_upload_dialog(store: AppStore, task: TaskSettings, initial: Option<String>) {
-    let text_val = initial.or_else(read_clipboard_text_if_any).unwrap_or_default();
+    let text_val = initial
+        .or_else(read_clipboard_text_if_any)
+        .unwrap_or_default();
     store.active_flyout.set(None);
     store.flow.dialog_slot.set(Some(UploadDialogSession {
         kind: UploadDialogKind::Text,
@@ -487,7 +496,11 @@ pub fn open_upload_folder_dialog(store: AppStore, task: TaskSettings) {
             .set(format!("Upload folder target: {}", task.file_destination));
         return;
     }
-    let picked = pick_paths(OpenDialog::folders().title(crate::store::upload_dialog_title(tr(m::UploadManager_UploadFolder_Folder_upload))));
+    let picked = pick_paths(
+        OpenDialog::folders().title(crate::store::upload_dialog_title(tr(
+            m::UploadManager_UploadFolder_Folder_upload,
+        ))),
+    );
     store.spawn_on_app_owner(async move {
         let Ok(Some(paths)) = picked.await else {
             return;
@@ -547,7 +560,10 @@ pub fn upload_dialogs_window(store: AppStore) -> impl IntoElement {
         .id("upload-dialog")
         .title(move || {
             let _ = flow.dialog_rev.get();
-            match flow.dialog_slot.with_untracked(|s| s.as_ref().map(|x| x.kind)) {
+            match flow
+                .dialog_slot
+                .with_untracked(|s| s.as_ref().map(|x| x.kind))
+            {
                 Some(UploadDialogKind::ShortenUrl) => tr(m::ShortenURLWindow_Title).to_owned(),
                 Some(UploadDialogKind::UploadUrl) => tr(m::URLUploadWindow_Title).to_owned(),
                 Some(UploadDialogKind::Text) => {
@@ -601,18 +617,20 @@ pub fn upload_dialogs_window(store: AppStore) -> impl IntoElement {
                 ),
                 UploadDialogKind::Clipboard => {
                     let sub = match &session.clipboard {
-                        ClipboardPreviewData::Image { preview: (_, w, h), .. } => {
-                            tr(m::ClipboardUploadWindow_ImageSummary)
-                                .replace("{0}", &w.to_string())
-                                .replace("{1}", &h.to_string())
-                        }
+                        ClipboardPreviewData::Image {
+                            preview: (_, w, h), ..
+                        } => tr(m::ClipboardUploadWindow_ImageSummary)
+                            .replace("{0}", &w.to_string())
+                            .replace("{1}", &h.to_string()),
                         ClipboardPreviewData::Text(txt) => tr(m::ClipboardUploadWindow_TextSummary)
                             .replace("{0}", &txt.chars().count().to_string()),
                         ClipboardPreviewData::Files(files) => {
                             tr(m::ClipboardUploadWindow_FileSummary)
                                 .replace("{0}", &files.len().to_string())
                         }
-                        ClipboardPreviewData::Empty => tr(m::ClipboardUploadWindow_Empty).to_owned(),
+                        ClipboardPreviewData::Empty => {
+                            tr(m::ClipboardUploadWindow_Empty).to_owned()
+                        }
                     };
                     (
                         i::UPLOAD_CLIPBOARD,
@@ -1466,7 +1484,9 @@ pub fn prompt_box_window(store: AppStore) -> impl IntoElement {
                                         .child(
                                             input()
                                                 .value(move || to_email.get())
-                                                .on_change(move |v: &str| to_email.set(v.to_owned()))
+                                                .on_change(move |v: &str| {
+                                                    to_email.set(v.to_owned())
+                                                })
                                                 .placeholder(
                                                     tr(u::EmailWindow_name_example_com).to_owned(),
                                                 )
@@ -1541,7 +1561,8 @@ pub fn prompt_box_window(store: AppStore) -> impl IntoElement {
                                         let to = to_email.get_untracked();
                                         let subj = subject.get_untracked();
                                         let msg = body.get_untracked();
-                                        let mut cfg = crate::uploaders_views::load_uploaders_config();
+                                        let mut cfg =
+                                            crate::uploaders_views::load_uploaders_config();
                                         if cfg.email_remember_last_to {
                                             cfg.email_last_to = to.clone();
                                             crate::uploaders_views::save_uploaders_config(&cfg);
@@ -1604,15 +1625,13 @@ pub fn prompt_box_window(store: AppStore) -> impl IntoElement {
                                         t.control_border()
                                     }
                                 })
-                                .child(
-                                    text(label).text_size(px(13.0)).text_color(move || {
-                                        if visibility.get() == v {
-                                            t.accent_fg()
-                                        } else {
-                                            t.text()
-                                        }
-                                    }),
-                                ),
+                                .child(text(label).text_size(px(13.0)).text_color(move || {
+                                    if visibility.get() == v {
+                                        t.accent_fg()
+                                    } else {
+                                        t.text()
+                                    }
+                                })),
                         );
                     }
                     view()
@@ -1885,7 +1904,10 @@ pub fn drag_drop_upload_window(store: AppStore) -> impl IntoElement {
     app_window()
         .id("drag-drop-upload")
         .kind(WindowKind::Popup)
-        .title(move || { let _ = store.theme.language.get(); tr(m::DragDropUploadWindow_Title) })
+        .title(move || {
+            let _ = store.theme.language.get();
+            tr(m::DragDropUploadWindow_Title)
+        })
         .default_size(size(px(cfg.size), px(cfg.size)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -1939,11 +1961,12 @@ pub fn drag_drop_upload_window(store: AppStore) -> impl IntoElement {
                     }
                 })
                 .on_context_menu(move |e: &ContextMenuEvent| {
-                    let items = vec![MenuItem::new(tr(m::AfterUploadWindow_Close)).on_select(
-                        move || {
-                            flow.drag_drop_open.set(false);
-                        },
-                    )];
+                    let items =
+                        vec![
+                            MenuItem::new(tr(m::AfterUploadWindow_Close)).on_select(move || {
+                                flow.drag_drop_open.set(false);
+                            }),
+                        ];
                     let _ = popup_menu_at(items, e.page_position);
                 })
                 .child(when(

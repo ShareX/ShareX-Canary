@@ -39,7 +39,11 @@ static ONE: Mutex<()> = Mutex::new(());
 
 #[component]
 fn Host() -> impl IntoElement {
-    let h = Handle::new(ShareXTheme::new(true), AudioEditor::new(AudioEditorServices::default(), Player::silent), Rc::new(|| ()));
+    let h = Handle::new(
+        ShareXTheme::new(true),
+        AudioEditor::new(AudioEditorServices::default(), Player::silent),
+        Rc::new(|| ()),
+    );
     let jobs = STARTING.lock().unwrap().take();
     spawn(async move {
         while let Some(job) = async { jobs.as_ref()?.recv().await.ok() }.await {
@@ -68,7 +72,9 @@ impl Window {
     /// An editor with nothing open.
     fn empty() -> Self {
         let (jobs, given) = async_channel::unbounded();
-        let one = ONE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let one = ONE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         *STARTING.lock().unwrap() = Some(given);
         let mut config = EngineConfig::new(nsh_testing::windowed_root::<Host>());
         config.viewport = size(px(1360.0), px(820.0));
@@ -80,7 +86,10 @@ impl Window {
         Self { app, jobs }
     }
 
-    fn run<R: Send + 'static>(&mut self, f: impl FnOnce(&mut AudioEditor) -> R + Send + 'static) -> R {
+    fn run<R: Send + 'static>(
+        &mut self,
+        f: impl FnOnce(&mut AudioEditor) -> R + Send + 'static,
+    ) -> R {
         let (send, answer) = mpsc::channel();
         self.jobs
             .try_send(Box::new(move |h| {
@@ -89,7 +98,10 @@ impl Window {
                 let _ = send.send(result.into_inner());
             }))
             .unwrap();
-        let result = answer.recv_timeout(PATIENCE).expect("the editor answers").unwrap();
+        let result = answer
+            .recv_timeout(PATIENCE)
+            .expect("the editor answers")
+            .unwrap();
         self.app.settle();
         result
     }
@@ -108,7 +120,9 @@ impl Window {
     }
 
     fn press(&mut self, name: &str) {
-        self.app.press(&format!("role:button[{name}]")).unwrap_or_else(|e| panic!("{e}"));
+        self.app
+            .press(&format!("role:button[{name}]"))
+            .unwrap_or_else(|e| panic!("{e}"));
         self.app.settle();
     }
 
@@ -130,7 +144,12 @@ impl Window {
 
     /// The place at `time` on track `track`, this far down on it.
     fn at(&mut self, track: usize, time: f64, down: f32) -> Place {
-        self.run(move |e| (e.timeline.view.x(s(time)), layout::top(track, e.timeline.height) - e.timeline.view.scroll_y + down))
+        self.run(move |e| {
+            (
+                e.timeline.view.x(s(time)),
+                layout::top(track, e.timeline.height) - e.timeline.view.scroll_y + down,
+            )
+        })
     }
 
     fn click(&mut self, at: Place, toggle: bool, shift: bool) {
@@ -145,7 +164,10 @@ impl Window {
             e.timeline_down(from, false, false);
             for i in 1..=4u8 {
                 let part = f32::from(i) / 4.0;
-                e.timeline_move((from.0 + (to.0 - from.0) * part, from.1 + (to.1 - from.1) * part));
+                e.timeline_move((
+                    from.0 + (to.0 - from.0) * part,
+                    from.1 + (to.1 - from.1) * part,
+                ));
             }
             e.timeline_up();
         });
@@ -154,7 +176,18 @@ impl Window {
     /// The start and length of every track's clips, in seconds.
     fn spans(&mut self) -> Vec<Vec<(f64, f64)>> {
         let round = |t: Time| (t.seconds() * 100.0).round() / 100.0;
-        self.run(move |e| e.project().tracks.iter().map(|t| t.clips.iter().map(|c| (round(c.start), round(c.length))).collect()).collect())
+        self.run(move |e| {
+            e.project()
+                .tracks
+                .iter()
+                .map(|t| {
+                    t.clips
+                        .iter()
+                        .map(|c| (round(c.start), round(c.length)))
+                        .collect()
+                })
+                .collect()
+        })
     }
 
     fn selected(&mut self) -> Selection {
@@ -167,14 +200,24 @@ impl Window {
 }
 
 fn source(name: &str, duration: f64) -> (Source, u32) {
-    (Source { id: Id(0), path: name.into(), duration: s(duration), channels: 2 }, 48_000)
+    (
+        Source {
+            id: Id(0),
+            path: name.into(),
+            duration: s(duration),
+            channels: 2,
+        },
+        48_000,
+    )
 }
 
 /// An editor with two 4 s files on tracks of their own, at 100 pixels a second. The files don't exist: the window works
 /// without their waveforms.
 fn editor() -> (Window, [Id; 2]) {
     let mut w = Window::empty();
-    let clips = w.run(|e| e.edit(|p| add_sources(p, vec![source("a.wav", 4.0), source("b.wav", 4.0)], None)));
+    let clips = w.run(|e| {
+        e.edit(|p| add_sources(p, vec![source("a.wav", 4.0), source("b.wav", 4.0)], None))
+    });
     w.run(|e| {
         e.timeline.fit_next = false;
         e.timeline.view.zoom = 100.0;
@@ -193,7 +236,11 @@ fn every_system_takes_the_keys() {
     use nsh_core::platform::Os;
     for (command, shift, key) in KEYS {
         for os in [Os::Linux, Os::Windows, Os::MacOs] {
-            let stroke = nsh_core::keymap::Keystroke::parse_with(&stroke(command, shift, key), os == Os::MacOs).unwrap();
+            let stroke = nsh_core::keymap::Keystroke::parse_with(
+                &stroke(command, shift, key),
+                os == Os::MacOs,
+            )
+            .unwrap();
             assert_eq!(stroke.reserved(os), None, "{key}");
         }
     }
@@ -201,8 +248,17 @@ fn every_system_takes_the_keys() {
 
 #[test]
 fn it_knows_the_files_it_opens() {
-    assert!(sharex_core::files::AUDIO_EXTENSIONS.iter().all(|e| crate::opens(Path::new(&format!("a.{e}")))));
-    assert!(crate::opens(Path::new("a.M4A")) && crate::opens(Path::new("a.mp4")) && crate::opens(Path::new("a.sxae")) && !crate::opens(Path::new("a.png")));
+    assert!(
+        sharex_core::files::AUDIO_EXTENSIONS
+            .iter()
+            .all(|e| crate::opens(Path::new(&format!("a.{e}"))))
+    );
+    assert!(
+        crate::opens(Path::new("a.M4A"))
+            && crate::opens(Path::new("a.mp4"))
+            && crate::opens(Path::new("a.sxae"))
+            && !crate::opens(Path::new("a.png"))
+    );
 }
 
 #[test]
@@ -211,7 +267,14 @@ fn a_part_is_selected_and_taken_out() {
     let track = w.run(move |v| v.project().tracks[0].id);
     let (from, to) = (w.at(0, 1.0, BODY), w.at(0, 2.5, BODY));
     w.drag(from, to);
-    assert_eq!(w.selected(), Selection::Range { from: s(1.0), to: s(2.5), tracks: vec![track] });
+    assert_eq!(
+        w.selected(),
+        Selection::Range {
+            from: s(1.0),
+            to: s(2.5),
+            tracks: vec![track]
+        }
+    );
     assert_eq!(w.position(), s(1.0), "it plays from there");
     w.keys(&["delete"]);
     assert_eq!(w.spans(), [vec![(0.0, 1.0), (1.0, 1.5)], vec![(0.0, 4.0)]]);
@@ -220,11 +283,21 @@ fn a_part_is_selected_and_taken_out() {
     // Backwards, and over both tracks.
     let (from, to) = (w.at(1, 2.5, BODY), w.at(0, 1.0, BODY));
     w.drag(from, to);
-    assert!(matches!(w.selected(), Selection::Range { from, to, tracks } if from == s(1.0) && to == s(2.5) && tracks.len() == 2));
+    assert!(
+        matches!(w.selected(), Selection::Range { from, to, tracks } if from == s(1.0) && to == s(2.5) && tracks.len() == 2)
+    );
     w.keys(&["mod+l"]);
-    assert_eq!(w.spans(), [[(0.0, 1.0), (2.5, 1.5)]; 2], "silence leaves the time");
+    assert_eq!(
+        w.spans(),
+        [[(0.0, 1.0), (2.5, 1.5)]; 2],
+        "silence leaves the time"
+    );
     w.keys(&["mod+z", "mod+t"]);
-    assert_eq!(w.spans(), [[(0.0, 1.5)]; 2], "what was silenced is still selected, and all that is kept");
+    assert_eq!(
+        w.spans(),
+        [[(0.0, 1.5)]; 2],
+        "what was silenced is still selected, and all that is kept"
+    );
 }
 
 #[test]
@@ -246,7 +319,10 @@ fn the_selected_part_can_be_changed() {
     let place = w.at(1, 2.2, BODY);
     w.click(place, false, false);
     w.click(place, false, false);
-    assert_eq!(w.run(move |v| v.selection.range()), Some((Time::ZERO, s(4.0))));
+    assert_eq!(
+        w.run(move |v| v.selection.range()),
+        Some((Time::ZERO, s(4.0)))
+    );
 }
 
 #[test]
@@ -254,10 +330,16 @@ fn a_click_selects_a_clip_and_moves_the_playhead() {
     let (mut w, [a, b]) = editor();
     let place = w.at(1, 2.2, BODY);
     w.click(place, false, false);
-    assert_eq!((w.selected(), w.position()), (Selection::Clips(vec![b]), s(2.2)));
+    assert_eq!(
+        (w.selected(), w.position()),
+        (Selection::Clips(vec![b]), s(2.2))
+    );
     let place = w.at(0, 1.0, BODY);
     w.click(place, true, false);
-    assert_eq!((w.selected(), w.position()), (Selection::Clips(vec![b, a]), s(2.2)));
+    assert_eq!(
+        (w.selected(), w.position()),
+        (Selection::Clips(vec![b, a]), s(2.2))
+    );
     let place = w.at(0, 6.0, BODY);
     w.click(place, false, false);
     assert!(w.selected().is_none());
@@ -265,7 +347,10 @@ fn a_click_selects_a_clip_and_moves_the_playhead() {
     w.keys(&["mod+a"]);
     let ruler = w.at(0, 3.0, -20.0);
     w.click(ruler, false, false);
-    assert_eq!((w.selected(), w.position()), (Selection::Clips(vec![a, b]), s(3.0)));
+    assert_eq!(
+        (w.selected(), w.position()),
+        (Selection::Clips(vec![a, b]), s(3.0))
+    );
     w.keys(&["s"]);
     assert_eq!(w.spans(), [[(0.0, 3.0), (3.0, 1.0)]; 2]);
     w.keys(&["left", "home"]);
@@ -301,7 +386,10 @@ fn clips_are_moved_trimmed_and_faded() {
     w.drag(handle, to);
     assert_eq!(w.run(move |v| v.project().clip(a).unwrap().fade_in), s(1.0));
     w.keys(&["mod+z"]);
-    assert_eq!(w.run(move |v| v.project().clip(a).unwrap().fade_in), Time::ZERO);
+    assert_eq!(
+        w.run(move |v| v.project().clip(a).unwrap().fade_in),
+        Time::ZERO
+    );
 }
 
 #[test]
@@ -322,7 +410,10 @@ fn what_is_cut_is_pasted_at_the_playhead() {
     let (from, to) = (w.at(1, 0.0, BODY), w.at(1, 2.0, BODY));
     w.drag((from.0 + 20.0, from.1), to);
     w.keys(&["mod+v"]);
-    assert_eq!(w.spans()[1].iter().map(|s| s.1).sum::<f64>(), 4.0 - 1.8 + 1.0);
+    assert_eq!(
+        w.spans()[1].iter().map(|s| s.1).sum::<f64>(),
+        4.0 - 1.8 + 1.0
+    );
 }
 
 #[test]
@@ -331,7 +422,10 @@ fn a_range_becomes_a_clip_and_fades() {
     let (from, to) = (w.at(0, 1.0, BODY), w.at(0, 2.0, BODY));
     w.drag(from, to);
     w.run(move |v| v.fade(Edge::Start));
-    assert_eq!(w.run(move |v| v.project().tracks[0].clips[1].fade_in), s(1.0));
+    assert_eq!(
+        w.run(move |v| v.project().tracks[0].clips[1].fade_in),
+        s(1.0)
+    );
     w.keys(&["mod+z", "escape"]);
     w.drag(from, to);
     w.keys(&["s"]);
@@ -353,9 +447,19 @@ fn tracks_are_named_muted_and_scaled() {
     w.app.settle();
     assert_eq!(w.spans()[0].len(), 1);
     w.keys(&["enter"]);
-    assert_eq!(w.run(move |v| (v.project().track(track).unwrap().name.clone(), v.renaming.is_none())), ("sm".into(), true));
+    assert_eq!(
+        w.run(move |v| (
+            v.project().track(track).unwrap().name.clone(),
+            v.renaming.is_none()
+        )),
+        ("sm".into(), true)
+    );
     w.keys(&["m"]);
-    assert_eq!(w.run(move |v| v.project().markers.len()), 1, "the editor has the keys again");
+    assert_eq!(
+        w.run(move |v| v.project().markers.len()),
+        1,
+        "the editor has the keys again"
+    );
     let before = w.run(move |v| v.timeline.height);
     w.keys(&["alt+down"]);
     assert!(w.run(move |v| v.timeline.height) < before);
@@ -369,7 +473,10 @@ fn markers_are_dragged_on_the_ruler() {
     w.run(move |v| v.seek(s(3.0)));
     let from = w.at(0, 1.03, -14.0);
     w.run(move |v| v.timeline_down(from, false, false));
-    assert!(matches!(w.run(move |v| v.timeline.drag.clone()), Some(Drag::Marker(_))));
+    assert!(matches!(
+        w.run(move |v| v.timeline.drag.clone()),
+        Some(Drag::Marker(_))
+    ));
     let to = w.at(0, 2.0, -14.0);
     w.run(move |v| {
         v.timeline_move(to);
@@ -386,8 +493,17 @@ fn the_view_zooms_and_scrolls() {
     let (from, to) = (w.at(0, 1.0, BODY), w.at(0, 2.0, BODY));
     w.drag(from, to);
     w.keys(&["z"]);
-    let (start, end, width) = w.run(move |v| (v.timeline.view.x(s(1.0)), v.timeline.view.x(s(2.0)), v.timeline.size.0));
-    assert!((start - 20.0).abs() < 1.0 && (end - width + 20.0).abs() < 1.0, "{start} {end} {width}");
+    let (start, end, width) = w.run(move |v| {
+        (
+            v.timeline.view.x(s(1.0)),
+            v.timeline.view.x(s(2.0)),
+            v.timeline.size.0,
+        )
+    });
+    assert!(
+        (start - 20.0).abs() < 1.0 && (end - width + 20.0).abs() < 1.0,
+        "{start} {end} {width}"
+    );
     w.keys(&["mod+0"]);
     let whole = zoom(&mut w);
     assert!(w.run(move |v| v.timeline.view.x(s(4.0))) <= width);
@@ -444,7 +560,9 @@ fn it_starts_with_a_way_to_begin() {
     });
     // Nothing breaks without tracks.
     w.drag((400.0, 200.0), (450.0, 205.0));
-    w.keys(&["s", "delete", "mod+v", "mod+a", "space", "mod+e", "m", "mod+0", "z"]);
+    w.keys(&[
+        "s", "delete", "mod+v", "mod+a", "space", "mod+e", "m", "mod+0", "z",
+    ]);
     assert!(w.run(move |v| v.project().is_empty() && !v.export.is_open()));
 }
 
@@ -465,7 +583,13 @@ fn a_recording_comes_onto_a_track_of_its_own() {
         assert!(start.elapsed().as_secs() < 20);
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
-    let (tracks, name, start) = w.run(move |v| (v.project().tracks.len(), v.track_name(&v.project().tracks[2]), v.project().tracks[2].clips[0].start));
+    let (tracks, name, start) = w.run(move |v| {
+        (
+            v.project().tracks.len(),
+            v.track_name(&v.project().tracks[2]),
+            v.project().tracks[2].clips[0].start,
+        )
+    });
     assert_eq!((tracks, name.as_str(), start), (3, "Recording 1", s(1.0)));
     assert_eq!(w.position(), s(1.0));
 }
@@ -478,8 +602,15 @@ fn an_effect_on_a_range_makes_it_a_clip() {
     w.run(move |v| v.add_effect(Kind::Echo, None));
     let middle = w.run(move |v| {
         let clips = &v.project().tracks[0].clips;
-        assert_eq!(clips.iter().map(|c| c.effects.len()).collect::<Vec<_>>(), [0, 1, 0]);
-        assert_eq!(v.open_effect, Some(clips[1].effects[0].id), "its settings are shown");
+        assert_eq!(
+            clips.iter().map(|c| c.effects.len()).collect::<Vec<_>>(),
+            [0, 1, 0]
+        );
+        assert_eq!(
+            v.open_effect,
+            Some(clips[1].effects[0].id),
+            "its settings are shown"
+        );
         clips[1].id
     });
     assert_eq!(w.selected(), Selection::Clips(vec![middle]));
@@ -495,7 +626,14 @@ fn an_effect_on_a_range_makes_it_a_clip() {
     });
     w.run(move |v| {
         let track = &v.project().tracks[0];
-        assert_eq!((track.clips.len(), track.clips[0].effects.len(), track.effects[0].kind), (1, 1, Kind::Compressor));
+        assert_eq!(
+            (
+                track.clips.len(),
+                track.clips[0].effects.len(),
+                track.effects[0].kind
+            ),
+            (1, 1, Kind::Compressor)
+        );
     });
 }
 
@@ -505,8 +643,16 @@ fn the_equalizer_is_set_by_its_curve() {
     w.run(move |v| v.add_effect(Kind::Equalizer, None));
     let gain = |w: &mut Window| w.run(move |v| v.project().tracks[0].effects[0].values.clone());
     let press = |w: &mut Window, times: usize| {
-        let down = || TouchAction::Down { target: "id:equalizer".into(), position: Some(point(px(5.0), px(26.0))) };
-        w.app.touch(&[TouchPointer::new(1, (0..times).flat_map(|_| [down(), TouchAction::Up]).collect())]).unwrap();
+        let down = || TouchAction::Down {
+            target: "id:equalizer".into(),
+            position: Some(point(px(5.0), px(26.0))),
+        };
+        w.app
+            .touch(&[TouchPointer::new(
+                1,
+                (0..times).flat_map(|_| [down(), TouchAction::Up]).collect(),
+            )])
+            .unwrap();
         w.app.settle();
     };
     // The first band, above the middle.
@@ -525,11 +671,21 @@ fn pauses_are_removed_and_noise_is_learned() {
     let (mut w, [a, _]) = editor();
     // A word of a second, two seconds of quiet, and another word.
     let sound = sharex_audio_editor::library::Sound::new(2);
-    let part = |loud: f32, seconds: usize| (0..seconds * 48_000).flat_map(move |i| [(i as f32 * 0.1).sin() * loud; 2]);
-    sound.push(&part(0.5, 1).chain(part(0.001, 2)).chain(part(0.5, 1)).collect::<Vec<_>>()).unwrap();
+    let part = |loud: f32, seconds: usize| {
+        (0..seconds * 48_000).flat_map(move |i| [(i as f32 * 0.1).sin() * loud; 2])
+    };
+    sound
+        .push(
+            &part(0.5, 1)
+                .chain(part(0.001, 2))
+                .chain(part(0.5, 1))
+                .collect::<Vec<_>>(),
+        )
+        .unwrap();
     sound.finish(Ok(()));
     w.run(move |v| {
-        v.library.insert(Path::new("a.wav"), 48_000, Arc::new(sound));
+        v.library
+            .insert(Path::new("a.wav"), 48_000, Arc::new(sound));
         v.select(Selection::Clips(vec![a]));
     });
     w.keys(&["escape"]);
@@ -583,19 +739,29 @@ fn a_search_ends_when_an_export_or_a_recording_begins() {
     let mut w = with_tune();
     w.run(|e| {
         let tracks = e.project().tracks.iter().map(|t| t.id).collect();
-        e.select(Selection::Range { from: s(1.0), to: s(2.0), tracks });
+        e.select(Selection::Range {
+            from: s(1.0),
+            to: s(2.0),
+            tracks,
+        });
         e.find_ringtone();
         e.open_export();
         assert!(e.export.is_open() && !e.ringtone.is_running());
     });
     std::thread::sleep(Duration::from_millis(300));
-    assert_eq!(w.run(|e| (e.selection.range(), e.project().ringtone.is_some())), (Some((s(1.0), s(2.0))), false));
+    assert_eq!(
+        w.run(|e| (e.selection.range(), e.project().ringtone.is_some())),
+        (Some((s(1.0), s(2.0))), false)
+    );
     let path = sharex_test_support::temp_dir("audio-window-search").join("Recording 1.flac");
     w.run(|e| {
         e.close_export();
         e.find_ringtone();
         assert!(e.ringtone.is_running());
-        e.begin(sharex_audio_editor::recorder::Recorder::test_tone(path, 2), s(3.0));
+        e.begin(
+            sharex_audio_editor::recorder::Recorder::test_tone(path, 2),
+            s(3.0),
+        );
         assert!(!e.ringtone.is_running() && !e.can_find_ringtone());
     });
     std::thread::sleep(Duration::from_millis(300));
@@ -606,11 +772,18 @@ fn a_search_ends_when_an_export_or_a_recording_begins() {
 fn tune() -> Sound {
     const RATE: usize = 48_000;
     let sound = Sound::new(2);
-    let notes = [220.0, 330.0, 262.0, 392.0, 294.0, 440.0, 247.0, 349.0, 196.0, 523.0, 311.0, 415.0, 277.0, 370.0, 233.0, 466.0];
+    let notes = [
+        220.0, 330.0, 262.0, 392.0, 294.0, 440.0, 247.0, 349.0, 196.0, 523.0, 311.0, 415.0, 277.0,
+        370.0, 233.0, 466.0,
+    ];
     let samples: Vec<f32> = (0..27 * RATE)
         .flat_map(|i| {
             let t = i as f64 / RATE as f64;
-            let (within, hz) = if t < 3.0 { (t % 1.5, 110.0 + (t / 1.5).floor() * 13.0) } else { (t % 0.5, notes[((t - 3.0) % 8.0 / 0.5) as usize]) };
+            let (within, hz) = if t < 3.0 {
+                (t % 1.5, 110.0 + (t / 1.5).floor() * 13.0)
+            } else {
+                (t % 0.5, notes[((t - 3.0) % 8.0 / 0.5) as usize])
+            };
             let loud = (within * 60.0).min(1.0) * (-within * 5.0).exp() * 0.6;
             [((t * hz * std::f64::consts::TAU).sin() * loud) as f32; 2]
         })
@@ -624,7 +797,8 @@ fn tune() -> Sound {
 fn with_tune() -> Window {
     let mut w = Window::empty();
     w.run(|e| {
-        e.library.insert(Path::new("tune.wav"), 48_000, Arc::new(tune()));
+        e.library
+            .insert(Path::new("tune.wav"), 48_000, Arc::new(tune()));
         e.edit(|p| add_sources(p, vec![source("tune.wav", 27.0)], None));
     });
     w
@@ -633,25 +807,39 @@ fn with_tune() -> Window {
 #[test]
 fn the_best_part_is_found_selected_and_undone_in_one_step() {
     let mut w = with_tune();
-    assert!(w.run(|e| e.selection.is_none()), "nothing is chosen by itself");
+    assert!(
+        w.run(|e| e.selection.is_none()),
+        "nothing is chosen by itself"
+    );
     w.press(tr(a::RingtoneFind));
     w.until(|e| !e.ringtone.is_running());
     let (from, to) = w.run(|e| e.selection.range()).expect("a part is selected");
     let length = (to - from).seconds();
-    assert!(to - from <= longest(30) && (length / 8.0 - (length / 8.0).round()).abs() < 0.02, "whole times of the tune: {length}");
+    assert!(
+        to - from <= longest(30) && (length / 8.0 - (length / 8.0).round()).abs() < 0.02,
+        "whole times of the tune: {length}"
+    );
     assert_eq!(w.position(), from);
-    assert!(w.run(|e| e.history.can_undo() && e.ringtone.found[0].loops && e.project().ringtone.is_some()));
+    assert!(w.run(|e| e.history.can_undo()
+        && e.ringtone.found[0].loops
+        && e.project().ringtone.is_some()));
     // It is looped so that the join is heard.
     w.press(tr(a::RingtonePlay));
     assert!(w.run(|e| e.player.is_playing() && e.player.is_looping()));
     w.run(|e| e.player.pause());
     w.keys(&["mod+z"]);
-    assert!(w.run(|e| e.project().ringtone.is_none() && e.selection.is_none()), "one step takes it back");
+    assert!(
+        w.run(|e| e.project().ringtone.is_none() && e.selection.is_none()),
+        "one step takes it back"
+    );
     assert_eq!(w.spans(), [[(0.0, 27.0)]]);
     w.keys(&["mod+y"]);
     assert_eq!(w.run(|e| e.selection.range()), Some((from, to)));
     // The part can still be changed by hand.
-    let (a, b) = (w.at(0, to.seconds(), BODY), w.at(0, from.seconds() + 5.0, BODY));
+    let (a, b) = (
+        w.at(0, to.seconds(), BODY),
+        w.at(0, from.seconds() + 5.0, BODY),
+    );
     w.drag(a, b);
     let now = w.run(|e| e.selection.range()).unwrap();
     assert!(now.0 == from && now.1 < to, "{now:?}");
@@ -677,10 +865,14 @@ fn a_cancelled_search_and_one_for_another_project_change_nothing() {
     });
     w.press(tr(sharex_l10n::helpers::MyMessageBox_MyMessageBox_No));
     std::thread::sleep(Duration::from_millis(300));
-    assert!(w.run(|e| e.project().is_empty() && !e.ringtone.is_running() && e.ringtone.found.is_empty() && e.selection.is_none()));
+    assert!(w.run(|e| e.project().is_empty()
+        && !e.ringtone.is_running()
+        && e.ringtone.found.is_empty()
+        && e.selection.is_none()));
     // So does closing the window.
     w.run(|e| {
-        e.library.insert(Path::new("tune.wav"), 48_000, Arc::new(tune()));
+        e.library
+            .insert(Path::new("tune.wav"), 48_000, Arc::new(tune()));
         e.edit(|p| add_sources(p, vec![source("tune.wav", 27.0)], None));
         e.find_ringtone();
         e.answer_dialog(None);
@@ -695,17 +887,27 @@ fn silence_and_very_short_sound_leave_the_selection() {
     for (length, loud, note) in [(20usize, 0.0f32, Note::Silent), (1, 0.5, Note::TooShort)] {
         let mut w = Window::empty();
         let sound = Sound::new(2);
-        sound.push(&(0..length * 48_000).flat_map(|i| [(i as f32 * 0.05).sin() * loud; 2]).collect::<Vec<_>>()).unwrap();
+        sound
+            .push(
+                &(0..length * 48_000)
+                    .flat_map(|i| [(i as f32 * 0.05).sin() * loud; 2])
+                    .collect::<Vec<_>>(),
+            )
+            .unwrap();
         sound.finish(Ok(()));
         w.run(move |e| {
-            e.library.insert(Path::new("a.wav"), 48_000, Arc::new(sound));
+            e.library
+                .insert(Path::new("a.wav"), 48_000, Arc::new(sound));
             let clips = e.edit(|p| add_sources(p, vec![source("a.wav", length as f64)], None));
             e.select(Selection::Clips(clips));
             e.find_ringtone();
         });
         let before = w.selected();
         w.until(|e| !e.ringtone.is_running());
-        assert_eq!((w.run(|e| e.ringtone.note.clone()), w.selected()), (Some(note), before));
+        assert_eq!(
+            (w.run(|e| e.ringtone.note.clone()), w.selected()),
+            (Some(note), before)
+        );
     }
 }
 
@@ -716,7 +918,11 @@ fn a_part_that_is_too_long_is_shortened_to_the_limit() {
         e.edit(|p| add_sources(p, vec![source("long.wav", 60.0)], None));
         e.select_all();
         let tracks = e.project().tracks.iter().map(|t| t.id).collect();
-        e.select(Selection::Range { from: s(2.0), to: s(50.0), tracks });
+        e.select(Selection::Range {
+            from: s(2.0),
+            to: s(50.0),
+            tracks,
+        });
     });
     assert!(w.shows(&tr(a::RingtoneTooLong).replace("{0}", "30")));
     w.press(&tr(a::ShortenTo).replace("{0}", "29"));
@@ -725,7 +931,11 @@ fn a_part_that_is_too_long_is_shortened_to_the_limit() {
     w.run(|e| {
         let tracks = e.project().tracks.iter().map(|t| t.id).collect();
         e.set_ringtone_limit(40);
-        e.select(Selection::Range { from: s(2.0), to: s(50.0), tracks });
+        e.select(Selection::Range {
+            from: s(2.0),
+            to: s(50.0),
+            tracks,
+        });
     });
     w.press(&tr(a::ShortenTo).replace("{0}", "39"));
     assert_eq!(w.run(|e| e.selection.range()), Some((s(2.0), s(41.0))));
@@ -733,7 +943,9 @@ fn a_part_that_is_too_long_is_shortened_to_the_limit() {
 
 /// 16 bits, one channel, 8000 samples a second.
 fn write_wav(path: &Path, samples: impl Iterator<Item = f64>) {
-    let data: Vec<u8> = samples.flat_map(|v| ((v * 32000.0) as i16).to_le_bytes()).collect();
+    let data: Vec<u8> = samples
+        .flat_map(|v| ((v * 32000.0) as i16).to_le_bytes())
+        .collect();
     let mut file = Vec::new();
     file.extend(b"RIFF");
     file.extend((36 + data.len() as u32).to_le_bytes());
@@ -761,7 +973,10 @@ fn a_file_is_opened_and_its_ringtone_saved() {
         (0..24 * 8000).map(|i| {
             let t = f64::from(i) / 8000.0;
             let within = t % 0.5;
-            (t * (200.0 + ((t % 6.0) / 0.5).floor() * 47.0) * std::f64::consts::TAU).sin() * (within * 60.0).min(1.0) * (-within * 6.0).exp() * 0.6
+            (t * (200.0 + ((t % 6.0) / 0.5).floor() * 47.0) * std::f64::consts::TAU).sin()
+                * (within * 60.0).min(1.0)
+                * (-within * 6.0).exp()
+                * 0.6
         }),
     );
     let original = std::fs::read(&path).unwrap();
@@ -785,7 +1000,9 @@ fn a_file_is_opened_and_its_ringtone_saved() {
         e.ask_export();
         e.asks.pop_front()
     });
-    let Some(Ask::Export { extension, .. }) = &ask else { panic!("no file dialog") };
+    let Some(Ask::Export { extension, .. }) = &ask else {
+        panic!("no file dialog")
+    };
     assert_eq!(*extension, "m4r");
     let out = folder.join("ringtone.m4r");
     let chosen = out.clone();
@@ -795,6 +1012,10 @@ fn a_file_is_opened_and_its_ringtone_saved() {
     });
     w.until(|e| !e.export.is_running());
     let (saved, _) = sharex_audio_editor::library::probe(&out).unwrap();
-    assert!((saved.duration.seconds() - (to - from).seconds()).abs() < 0.1 && saved.duration.seconds() <= 30.0, "{saved:?}");
+    assert!(
+        (saved.duration.seconds() - (to - from).seconds()).abs() < 0.1
+            && saved.duration.seconds() <= 30.0,
+        "{saved:?}"
+    );
     assert_eq!(std::fs::read(&path).unwrap(), original);
 }

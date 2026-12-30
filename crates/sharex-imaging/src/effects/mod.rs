@@ -17,8 +17,8 @@ mod test_util;
 pub use helpers::premultiplied_round_trip;
 
 pub use manipulations::{
-    auto_crop, crop, flip, resize_canvas, resize_image, resize_smooth, resize_target_size, rotate, rotate_180, rotate_90_clockwise,
-    rotate_90_counter_clockwise, ResizeAnchor,
+    ResizeAnchor, auto_crop, crop, flip, resize_canvas, resize_image, resize_smooth,
+    resize_target_size, rotate, rotate_90_clockwise, rotate_90_counter_clockwise, rotate_180,
 };
 
 use image::RgbaImage;
@@ -40,7 +40,12 @@ pub enum EffectCategory {
 }
 
 impl EffectCategory {
-    pub const ALL: [EffectCategory; 4] = [Self::Manipulations, Self::Adjustments, Self::Filters, Self::Drawings];
+    pub const ALL: [EffectCategory; 4] = [
+        Self::Manipulations,
+        Self::Adjustments,
+        Self::Filters,
+        Self::Drawings,
+    ];
 
     /// The English name, also the suffix of its `EffectBrowserPanel_Category_` string.
     pub fn name(self) -> &'static str {
@@ -58,15 +63,31 @@ impl EffectCategory {
 pub enum ParamKind {
     /// `SliderEffectParameter`: dragged in steps of `tick` when `snap` is on; its value shown with `format`, a .NET
     /// composite format such as `{0:0.0}` or `{0:0}%` (`ValueStringFormat` without its leading `{}`).
-    Slider { min: f64, max: f64, default: f64, tick: f64, snap: bool, format: &'static str },
+    Slider {
+        min: f64,
+        max: f64,
+        default: f64,
+        tick: f64,
+        snap: bool,
+        format: &'static str,
+    },
     /// `CheckboxEffectParameter`, shown as a toggle switch.
     Toggle { default: bool },
     /// `EnumEffectParameter`: the option labels and the default index.
-    Choice { options: &'static [&'static str], default: usize },
+    Choice {
+        options: &'static [&'static str],
+        default: usize,
+    },
     /// `ColorEffectParameter`, straight RGBA.
     Color { default: [u8; 4] },
     /// `NumericEffectParameter`, a number box with spin buttons.
-    Number { min: f64, max: f64, default: f64, increment: f64, decimals: u8 },
+    Number {
+        min: f64,
+        max: f64,
+        default: f64,
+        increment: f64,
+        decimals: u8,
+    },
     /// `TextEffectParameter`.
     Text { default: &'static str },
     /// `FilePathEffectParameter`: a text box and a Browse... button.
@@ -89,19 +110,69 @@ impl Param {
     }
 
     /// `EffectParameters.IntSlider`: whole numbers, ticks of one.
-    pub const fn int_slider(key: &'static str, label: &'static str, min: i32, max: i32, default: i32) -> Self {
-        Self::new(key, label, ParamKind::Slider { min: min as f64, max: max as f64, default: default as f64, tick: 1.0, snap: true, format: "{0:0}" })
+    pub const fn int_slider(
+        key: &'static str,
+        label: &'static str,
+        min: i32,
+        max: i32,
+        default: i32,
+    ) -> Self {
+        Self::new(
+            key,
+            label,
+            ParamKind::Slider {
+                min: min as f64,
+                max: max as f64,
+                default: default as f64,
+                tick: 1.0,
+                snap: true,
+                format: "{0:0}",
+            },
+        )
     }
 
     /// `EffectParameters.FloatSlider` with its defaults: ticks of one, snapped, shown as a whole number.
-    pub const fn slider(key: &'static str, label: &'static str, min: f64, max: f64, default: f64) -> Self {
-        Self::new(key, label, ParamKind::Slider { min, max, default, tick: 1.0, snap: true, format: "{0:0}" })
+    pub const fn slider(
+        key: &'static str,
+        label: &'static str,
+        min: f64,
+        max: f64,
+        default: f64,
+    ) -> Self {
+        Self::new(
+            key,
+            label,
+            ParamKind::Slider {
+                min,
+                max,
+                default,
+                tick: 1.0,
+                snap: true,
+                format: "{0:0}",
+            },
+        )
     }
 
     /// A slider's `tickFrequency` and `isSnapToTickEnabled`.
     pub const fn ticks(self, tick: f64, snap: bool) -> Self {
         match self.kind {
-            ParamKind::Slider { min, max, default, format, .. } => Self { kind: ParamKind::Slider { min, max, default, tick, snap, format }, ..self },
+            ParamKind::Slider {
+                min,
+                max,
+                default,
+                format,
+                ..
+            } => Self {
+                kind: ParamKind::Slider {
+                    min,
+                    max,
+                    default,
+                    tick,
+                    snap,
+                    format,
+                },
+                ..self
+            },
             _ => self,
         }
     }
@@ -109,7 +180,24 @@ impl Param {
     /// A slider's `valueStringFormat`, without the leading `{}` (`"{0:0.0}"`).
     pub const fn format(self, format: &'static str) -> Self {
         match self.kind {
-            ParamKind::Slider { min, max, default, tick, snap, .. } => Self { kind: ParamKind::Slider { min, max, default, tick, snap, format }, ..self },
+            ParamKind::Slider {
+                min,
+                max,
+                default,
+                tick,
+                snap,
+                ..
+            } => Self {
+                kind: ParamKind::Slider {
+                    min,
+                    max,
+                    default,
+                    tick,
+                    snap,
+                    format,
+                },
+                ..self
+            },
             _ => self,
         }
     }
@@ -117,15 +205,48 @@ impl Param {
     /// A number box's `increment`.
     pub const fn increment(self, increment: f64) -> Self {
         match self.kind {
-            ParamKind::Number { min, max, default, decimals, .. } => Self { kind: ParamKind::Number { min, max, default, increment, decimals }, ..self },
+            ParamKind::Number {
+                min,
+                max,
+                default,
+                decimals,
+                ..
+            } => Self {
+                kind: ParamKind::Number {
+                    min,
+                    max,
+                    default,
+                    increment,
+                    decimals,
+                },
+                ..self
+            },
             _ => self,
         }
     }
 
     /// `EffectParameters.DoubleNumeric`: a number box with `decimals` decimals (its `formatString`, `"0.0"` by
     /// default) stepping by `increment`.
-    pub const fn number(key: &'static str, label: &'static str, min: f64, max: f64, default: f64, increment: f64, decimals: u8) -> Self {
-        Self::new(key, label, ParamKind::Number { min, max, default, increment, decimals })
+    pub const fn number(
+        key: &'static str,
+        label: &'static str,
+        min: f64,
+        max: f64,
+        default: f64,
+        increment: f64,
+        decimals: u8,
+    ) -> Self {
+        Self::new(
+            key,
+            label,
+            ParamKind::Number {
+                min,
+                max,
+                default,
+                increment,
+                decimals,
+            },
+        )
     }
 
     /// `EffectParameters.Text`.
@@ -138,7 +259,11 @@ impl Param {
         match self.kind {
             ParamKind::Slider { format, .. } => format_dotnet(format, value),
             ParamKind::Number { decimals, .. } => {
-                let pattern = if decimals == 0 { "0".to_string() } else { format!("0.{}", "0".repeat(decimals as usize)) };
+                let pattern = if decimals == 0 {
+                    "0".to_string()
+                } else {
+                    format!("0.{}", "0".repeat(decimals as usize))
+                };
                 format_custom(&pattern, value)
             }
             _ => format_custom("0.##", value),
@@ -149,7 +274,12 @@ impl Param {
         Self::new(key, label, ParamKind::Toggle { default })
     }
 
-    pub const fn choice(key: &'static str, label: &'static str, options: &'static [&'static str], default: usize) -> Self {
+    pub const fn choice(
+        key: &'static str,
+        label: &'static str,
+        options: &'static [&'static str],
+        default: usize,
+    ) -> Self {
         Self::new(key, label, ParamKind::Choice { options, default })
     }
 
@@ -158,8 +288,24 @@ impl Param {
     }
 
     /// `EffectParameters.IntNumeric`.
-    pub const fn int_number(key: &'static str, label: &'static str, min: i32, max: i32, default: i32) -> Self {
-        Self::new(key, label, ParamKind::Number { min: min as f64, max: max as f64, default: default as f64, increment: 1.0, decimals: 0 })
+    pub const fn int_number(
+        key: &'static str,
+        label: &'static str,
+        min: i32,
+        max: i32,
+        default: i32,
+    ) -> Self {
+        Self::new(
+            key,
+            label,
+            ParamKind::Number {
+                min: min as f64,
+                max: max as f64,
+                default: default as f64,
+                increment: 1.0,
+                decimals: 0,
+            },
+        )
     }
 
     pub const fn file_path(key: &'static str, label: &'static str) -> Self {
@@ -169,11 +315,15 @@ impl Param {
     /// The value the parameter starts at.
     pub fn default_value(&self) -> Value {
         match self.kind {
-            ParamKind::Slider { default, .. } | ParamKind::Number { default, .. } => Value::Number(default),
+            ParamKind::Slider { default, .. } | ParamKind::Number { default, .. } => {
+                Value::Number(default)
+            }
             ParamKind::Toggle { default } => Value::Bool(default),
             ParamKind::Choice { default, .. } => Value::Choice(default),
             ParamKind::Color { default } => Value::Color(default),
-            ParamKind::Text { default } | ParamKind::FilePath { default } => Value::Text(default.to_string()),
+            ParamKind::Text { default } | ParamKind::FilePath { default } => {
+                Value::Text(default.to_string())
+            }
         }
     }
 
@@ -181,11 +331,14 @@ impl Param {
     /// produce.
     pub fn clamp(&self, value: Value) -> Value {
         match (self.kind, value) {
-            (ParamKind::Slider { min, max, .. } | ParamKind::Number { min, max, .. }, Value::Number(v)) if v.is_finite() => {
-                Value::Number(v.clamp(min, max))
-            }
+            (
+                ParamKind::Slider { min, max, .. } | ParamKind::Number { min, max, .. },
+                Value::Number(v),
+            ) if v.is_finite() => Value::Number(v.clamp(min, max)),
             (ParamKind::Toggle { .. }, v @ Value::Bool(_)) => v,
-            (ParamKind::Choice { options, .. }, Value::Choice(i)) if i < options.len() => Value::Choice(i),
+            (ParamKind::Choice { options, .. }, Value::Choice(i)) if i < options.len() => {
+                Value::Choice(i)
+            }
             (ParamKind::Color { .. }, v @ Value::Color(_)) => v,
             (ParamKind::Text { .. } | ParamKind::FilePath { .. }, v @ Value::Text(_)) => v,
             _ => self.default_value(),
@@ -197,11 +350,19 @@ impl Param {
 /// (or `{0}`), the pattern a .NET custom numeric format of `0`, `.`, `0` and `#` digits and an optional `%`.
 pub fn format_dotnet(format: &str, value: f64) -> String {
     let format = format.strip_prefix("{}").unwrap_or(format);
-    let Some(open) = format.find("{0") else { return format.to_string() };
-    let Some(close) = format[open..].find('}').map(|c| open + c) else { return format.to_string() };
+    let Some(open) = format.find("{0") else {
+        return format.to_string();
+    };
+    let Some(close) = format[open..].find('}').map(|c| open + c) else {
+        return format.to_string();
+    };
     let inner = &format[open + 2..close];
     let pattern = inner.strip_prefix(':').unwrap_or("");
-    let body = if pattern.is_empty() { format!("{value}") } else { format_custom(pattern, value) };
+    let body = if pattern.is_empty() {
+        format!("{value}")
+    } else {
+        format_custom(pattern, value)
+    };
     format!("{}{}{}", &format[..open], body, &format[close + 1..])
 }
 
@@ -255,7 +416,12 @@ pub struct Values {
 impl Values {
     /// Every parameter at its default.
     pub fn defaults(params: &'static [Param]) -> Self {
-        Self { params, values: params.iter().map(Param::default_value).collect(), changed: vec![0; params.len()], sets: 0 }
+        Self {
+            params,
+            values: params.iter().map(Param::default_value).collect(),
+            changed: vec![0; params.len()],
+            sets: 0,
+        }
     }
 
     pub fn params(&self) -> &'static [Param] {
@@ -392,10 +558,12 @@ impl EffectDefinition {
     /// Runs the effect on `source`. An empty source, values of another effect, or an effect that fails (an image too
     /// large to make: a resize typed as 10000 x 300000) give a copy of the source.
     pub fn apply(&self, source: &RgbaImage, values: &Values) -> RgbaImage {
-        if source.width() == 0 || source.height() == 0 || !std::ptr::eq(values.params, self.params) {
+        if source.width() == 0 || source.height() == 0 || !std::ptr::eq(values.params, self.params)
+        {
             return source.clone();
         }
-        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.run(source, values))).unwrap_or_else(|_| source.clone())
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.run(source, values)))
+            .unwrap_or_else(|_| source.clone())
     }
 
     fn run(&self, source: &RgbaImage, values: &Values) -> RgbaImage {
@@ -424,7 +592,9 @@ impl EffectDefinition {
 
 impl std::fmt::Debug for EffectDefinition {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("EffectDefinition").field("id", &self.id).finish_non_exhaustive()
+        f.debug_struct("EffectDefinition")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
     }
 }
 
@@ -448,7 +618,17 @@ pub(crate) fn effect(
     params: &'static [Param],
     apply: fn(&RgbaImage, &Values) -> RgbaImage,
 ) -> EffectDefinition {
-    EffectDefinition { id, name, description, icon, category, immediate: params.is_empty(), kind: EffectKind::Image, params, apply }
+    EffectDefinition {
+        id,
+        name,
+        description,
+        icon,
+        category,
+        immediate: params.is_empty(),
+        kind: EffectKind::Image,
+        params,
+        apply,
+    }
 }
 
 /// Every effect, by category, then by English name ignoring case (`DiscoveredEffectRegistry`, `OrdinalIgnoreCase`).
@@ -459,7 +639,11 @@ pub fn catalog() -> &'static [EffectDefinition] {
         all.extend(adjustments::definitions());
         all.extend(filters::definitions());
         all.extend(drawings::definitions());
-        all.sort_by(|a, b| a.category.cmp(&b.category).then_with(|| a.name.to_uppercase().cmp(&b.name.to_uppercase())));
+        all.sort_by(|a, b| {
+            a.category
+                .cmp(&b.category)
+                .then_with(|| a.name.to_uppercase().cmp(&b.name.to_uppercase()))
+        });
         all
     })
 }
@@ -514,7 +698,10 @@ mod tests {
 
     #[test]
     fn catalog_is_sorted_by_category_then_name() {
-        let names: Vec<(EffectCategory, String)> = catalog().iter().map(|d| (d.category, d.name.to_uppercase())).collect();
+        let names: Vec<(EffectCategory, String)> = catalog()
+            .iter()
+            .map(|d| (d.category, d.name.to_uppercase()))
+            .collect();
         let mut sorted = names.clone();
         sorted.sort();
         assert_eq!(names, sorted);
@@ -528,9 +715,20 @@ mod tests {
             keys.dedup();
             assert_eq!(keys.len(), d.params.len(), "{}", d.id);
             for p in d.params {
-                assert_eq!(p.clamp(p.default_value()), p.default_value(), "{}.{}", d.id, p.key);
+                assert_eq!(
+                    p.clamp(p.default_value()),
+                    p.default_value(),
+                    "{}.{}",
+                    d.id,
+                    p.key
+                );
             }
-            assert_eq!(d.immediate, d.params.is_empty(), "{}: immediate effects are the ones without parameters", d.id);
+            assert_eq!(
+                d.immediate,
+                d.params.is_empty(),
+                "{}: immediate effects are the ones without parameters",
+                d.id
+            );
         }
     }
 
@@ -538,7 +736,9 @@ mod tests {
     fn every_effect_runs_on_tiny_images_at_its_defaults() {
         for d in catalog() {
             for (w, h) in [(1, 1), (2, 1), (1, 3), (7, 5)] {
-                let src = RgbaImage::from_fn(w, h, |x, y| image::Rgba([(x * 30) as u8, (y * 40) as u8, 100, 255]));
+                let src = RgbaImage::from_fn(w, h, |x, y| {
+                    image::Rgba([(x * 30) as u8, (y * 40) as u8, 100, 255])
+                });
                 let out = d.apply(&src, &d.defaults());
                 assert!(out.width() > 0 && out.height() > 0, "{} on {w}x{h}", d.id);
             }
@@ -548,7 +748,10 @@ mod tests {
     #[test]
     fn find_accepts_old_ids_and_any_case() {
         assert_eq!(find("Rotate 90").map(|d| d.id), Some("rotate_90_clockwise"));
-        assert_eq!(find("editor_auto_crop").map(|d| d.id), Some("auto_crop_image"));
+        assert_eq!(
+            find("editor_auto_crop").map(|d| d.id),
+            Some("auto_crop_image")
+        );
         assert_eq!(find("TWIRL").map(|d| d.id), Some("twirl"));
         assert!(find("nope").is_none());
     }
@@ -562,7 +765,10 @@ mod tests {
         assert_eq!(format_dotnet("{0:0.#}", 1.0), "1");
         assert_eq!(format_dotnet("{0:0.#}", 1.25), "1.3");
         assert_eq!(format_dotnet("{0:0}%", 40.0), "40%");
-        assert_eq!(Param::number("n", "N", 0.0, 5.0, 1.0, 0.1, 1).display(2.0), "2.0");
+        assert_eq!(
+            Param::number("n", "N", 0.0, 5.0, 1.0, 0.1, 1).display(2.0),
+            "2.0"
+        );
     }
 
     #[test]
@@ -572,6 +778,10 @@ mod tests {
         assert!(v.set_key("angle", Value::Number(10_000.0)));
         assert_eq!(v.number("angle"), 360.0);
         assert!(!v.set_key("angle", Value::Bool(true)) || v.number("angle") == 90.0);
-        assert_eq!(v.number("angle"), 90.0, "a value of the wrong type resets to the default");
+        assert_eq!(
+            v.number("angle"),
+            90.0,
+            "a value of the wrong type resets to the default"
+        );
     }
 }

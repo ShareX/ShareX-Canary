@@ -10,11 +10,19 @@
 include!("../profile_dirs.rs");
 include!("../pinned_download.rs");
 
-const RELEASE: &str = "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45";
+const RELEASE: &str =
+    "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45";
 const BUILD: &str = "ffmpeg-n9.1-7-gb19b76de55";
 
 /// Each library's name and major version, in the order they depend on each other.
-const LIBRARIES: [(&str, u32); 6] = [("avutil", 61), ("swresample", 7), ("swscale", 10), ("avcodec", 63), ("avformat", 63), ("avfilter", 12)];
+const LIBRARIES: [(&str, u32); 6] = [
+    ("avutil", 61),
+    ("swresample", 7),
+    ("swscale", 10),
+    ("avcodec", 63),
+    ("avformat", 63),
+    ("avfilter", 12),
+];
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
@@ -26,10 +34,26 @@ fn main() {
     let os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     let arch = std::env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
     let (target, extension, sha256) = match (os.as_str(), arch.as_str()) {
-        ("windows", "x86_64") => ("win64", "zip", "65b78c3dd8e2885e1ac98f8ff39ae04fde4d88e9373fe30f24b87a4644ff3df4"),
-        ("windows", "aarch64") => ("winarm64", "zip", "5345e39b2db418beea68b6a89786510136075ab01c2ac4907d2fca0a5279197a"),
-        ("linux", "x86_64") => ("linux64", "tar.xz", "85073619134aceab23f39b27e60fc7fed27a59e15b40ad12555b172bf4b595a5"),
-        ("linux", "aarch64") => ("linuxarm64", "tar.xz", "f7eafbd3f87f37ebf07e4185c1e69132476eb9f9640d36873f999307ad0be32a"),
+        ("windows", "x86_64") => (
+            "win64",
+            "zip",
+            "65b78c3dd8e2885e1ac98f8ff39ae04fde4d88e9373fe30f24b87a4644ff3df4",
+        ),
+        ("windows", "aarch64") => (
+            "winarm64",
+            "zip",
+            "5345e39b2db418beea68b6a89786510136075ab01c2ac4907d2fca0a5279197a",
+        ),
+        ("linux", "x86_64") => (
+            "linux64",
+            "tar.xz",
+            "85073619134aceab23f39b27e60fc7fed27a59e15b40ad12555b172bf4b595a5",
+        ),
+        ("linux", "aarch64") => (
+            "linuxarm64",
+            "tar.xz",
+            "f7eafbd3f87f37ebf07e4185c1e69132476eb9f9640d36873f999307ad0be32a",
+        ),
         // No pinned build: libraries the user installed are used when they are this FFmpeg version (`src/load.rs`).
         _ => return,
     };
@@ -39,11 +63,20 @@ fn main() {
         return;
     }
     let windows = os == "windows";
-    let file_name = |(name, major): (&str, u32)| if windows { format!("{name}-{major}.dll") } else { format!("lib{name}.so.{major}") };
+    let file_name = |(name, major): (&str, u32)| {
+        if windows {
+            format!("{name}-{major}.dll")
+        } else {
+            format!("lib{name}.so.{major}")
+        }
+    };
     // While one is missing the script runs again on every build, so it fills them in once the download works.
     for dir in &profile_dirs {
         for library in LIBRARIES {
-            println!("cargo:rerun-if-changed={}", dir.join(file_name(library)).display());
+            println!(
+                "cargo:rerun-if-changed={}",
+                dir.join(file_name(library)).display()
+            );
         }
     }
     let offline = std::env::var_os("CARGO_NET_OFFLINE").is_some_and(|v| v == "true")
@@ -51,19 +84,36 @@ fn main() {
     let folder = format!("{BUILD}-{target}-gpl-shared-9.1");
     let archive_name = format!("{folder}.{extension}");
     let archive = cache_dir("ffmpeg", "SHAREX_FFMPEG_CACHE").join(&archive_name);
-    let result = checked_download("the FFmpeg libraries", &format!("{RELEASE}/{archive_name}"), sha256, &archive, offline)
-        .and_then(|file| if windows { read_zip(file, &folder, &file_name) } else { read_tar(&archive, &folder, &file_name) });
+    let result = checked_download(
+        "the FFmpeg libraries",
+        &format!("{RELEASE}/{archive_name}"),
+        sha256,
+        &archive,
+        offline,
+    )
+    .and_then(|file| {
+        if windows {
+            read_zip(file, &folder, &file_name)
+        } else {
+            read_tar(&archive, &folder, &file_name)
+        }
+    });
     let files = match result {
         Ok(files) => files,
         Err(e) => {
-            println!("cargo:warning=the FFmpeg libraries could not be put next to the executables; the Video editor will not run without them: {e}");
+            println!(
+                "cargo:warning=the FFmpeg libraries could not be put next to the executables; the Video editor will not run without them: {e}"
+            );
             return;
         }
     };
     for (name, bytes) in &files {
         for dir in &profile_dirs {
             if name == LICENSE {
-                report(write_if_changed(bytes, &dir.join("Licenses").join(name)), name);
+                report(
+                    write_if_changed(bytes, &dir.join("Licenses").join(name)),
+                    name,
+                );
                 continue;
             }
             let library = dir.join(name);
@@ -88,20 +138,32 @@ fn report(result: Result<(), String>, name: &str) {
 }
 
 fn link_or_copy(from: &Path, bytes: &[u8], to: &Path) -> Result<(), String> {
-    if fs::metadata(to).is_ok_and(|m| m.len() == bytes.len() as u64) && fs::read(to).is_ok_and(|current| current == bytes) {
+    if fs::metadata(to).is_ok_and(|m| m.len() == bytes.len() as u64)
+        && fs::read(to).is_ok_and(|current| current == bytes)
+    {
         return Ok(());
     }
     let _ = fs::remove_file(to);
-    fs::hard_link(from, to).or_else(|_| fs::copy(from, to).map(|_| ())).map_err(|e| format!("{}: {e}", to.display()))
+    fs::hard_link(from, to)
+        .or_else(|_| fs::copy(from, to).map(|_| ()))
+        .map_err(|e| format!("{}: {e}", to.display()))
 }
 
 type Files = Vec<(String, Vec<u8>)>;
 
-fn read_zip(file: fs::File, folder: &str, file_name: &dyn Fn((&str, u32)) -> String) -> Result<Files, String> {
+fn read_zip(
+    file: fs::File,
+    folder: &str,
+    file_name: &dyn Fn((&str, u32)) -> String,
+) -> Result<Files, String> {
     let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
     let mut read = |entry: String| {
         let mut bytes = Vec::new();
-        archive.by_name(&entry).map_err(|e| format!("{entry}: {e}"))?.read_to_end(&mut bytes).map_err(|e| format!("{entry}: {e}"))?;
+        archive
+            .by_name(&entry)
+            .map_err(|e| format!("{entry}: {e}"))?
+            .read_to_end(&mut bytes)
+            .map_err(|e| format!("{entry}: {e}"))?;
         Ok::<_, String>(bytes)
     };
     let mut files = vec![(LICENSE.to_owned(), read(format!("{folder}/LICENSE.txt"))?)];
@@ -114,7 +176,11 @@ fn read_zip(file: fs::File, folder: &str, file_name: &dyn Fn((&str, u32)) -> Str
 }
 
 /// The Linux archives are read with the system's `tar`, as the packaging script reads them.
-fn read_tar(archive: &Path, folder: &str, file_name: &dyn Fn((&str, u32)) -> String) -> Result<Files, String> {
+fn read_tar(
+    archive: &Path,
+    folder: &str,
+    file_name: &dyn Fn((&str, u32)) -> String,
+) -> Result<Files, String> {
     let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("ffmpeg");
     fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
     let status = std::process::Command::new("tar")

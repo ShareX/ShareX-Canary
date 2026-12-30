@@ -42,14 +42,21 @@ pub struct Location {
 
 impl Location {
     fn describe(&self) -> String {
-        if self.dir.as_os_str().is_empty() { format!("pipe ShareX-{}", self.key) } else { format!("{}/{}", self.dir.display(), self.key) }
+        if self.dir.as_os_str().is_empty() {
+            format!("pipe ShareX-{}", self.key)
+        } else {
+            format!("{}/{}", self.dir.display(), self.key)
+        }
     }
 }
 
 /// Derives the single-instance channel location for a personal folder and sandbox mode.
 pub fn location_for(personal_folder: &Path, sandbox: bool) -> std::io::Result<Location> {
     let dir = sys::default_dir()?;
-    Ok(Location { dir, key: instance_key(&sys::user_id(), personal_folder, sandbox) })
+    Ok(Location {
+        dir,
+        key: instance_key(&sys::user_id(), personal_folder, sandbox),
+    })
 }
 
 /// Names the channel after the user and the data folder, so another user, a portable install and a sandboxed run each get
@@ -58,9 +65,18 @@ pub fn location_for(personal_folder: &Path, sandbox: bool) -> std::io::Result<Lo
 pub fn instance_key(user: &str, personal_folder: &Path, sandbox: bool) -> String {
     let folder = personal_folder.to_string_lossy();
     // Windows paths do not differ by case.
-    let folder = if cfg!(windows) { folder.to_lowercase() } else { folder.into_owned() };
+    let folder = if cfg!(windows) {
+        folder.to_lowercase()
+    } else {
+        folder.into_owned()
+    };
     let mut hash: u64 = 0xcbf29ce484222325;
-    for byte in user.bytes().chain([0]).chain(folder.bytes()).chain([0, sandbox as u8]) {
+    for byte in user
+        .bytes()
+        .chain([0])
+        .chain(folder.bytes())
+        .chain([0, sandbox as u8])
+    {
         hash ^= u64::from(byte);
         hash = hash.wrapping_mul(0x100000001b3);
     }
@@ -73,7 +89,10 @@ pub fn strip_location_flags(args: &[String]) -> Vec<String> {
     args.iter()
         .filter(|a| {
             let name = a.trim_start_matches(['-', '/']);
-            !(name.len() < a.len() && ["portable", "p", "sandbox"].iter().any(|n| name.eq_ignore_ascii_case(n)))
+            !(name.len() < a.len()
+                && ["portable", "p", "sandbox"]
+                    .iter()
+                    .any(|n| name.eq_ignore_ascii_case(n)))
         })
         .cloned()
         .collect()
@@ -92,14 +111,22 @@ pub fn absolutize_paths(args: &[String], cwd: &Path) -> Vec<String> {
             // `-task` or `/task`, as the command line reads them (`CLIManager`, `sharex-trigger`).
             let flag = arg.trim_start_matches(['-', '/']);
             if flag.len() < arg.len() {
-                name_follows = flag.eq_ignore_ascii_case("task") || flag.eq_ignore_ascii_case("workflow");
+                name_follows =
+                    flag.eq_ignore_ascii_case("task") || flag.eq_ignore_ascii_case("workflow");
             }
             let path = Path::new(arg);
             if is_name || option || arg.is_empty() || arg.contains("://") || path.is_absolute() {
                 return arg.clone();
             }
-            let drive_relative = matches!(path.components().next(), Some(std::path::Component::Prefix(_)));
-            let resolved = if drive_relative { std::path::absolute(path).ok() } else { Some(cwd.join(path)) };
+            let drive_relative = matches!(
+                path.components().next(),
+                Some(std::path::Component::Prefix(_))
+            );
+            let resolved = if drive_relative {
+                std::path::absolute(path).ok()
+            } else {
+                Some(cwd.join(path))
+            };
             // A `%VAR%` name that is no file here stays as typed, for the running instance to expand.
             match resolved {
                 Some(full) if full.exists() => full.to_string_lossy().into_owned(),
@@ -122,21 +149,32 @@ pub struct Request {
 /// assertion cannot leak it.
 impl fmt::Debug for Request {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let token = if self.activation_token.is_some() { "Some(<redacted>)" } else { "None" };
-        f.debug_struct("Request").field("args", &self.args).field("activation_token", &format_args!("{token}")).finish()
+        let token = if self.activation_token.is_some() {
+            "Some(<redacted>)"
+        } else {
+            "None"
+        };
+        f.debug_struct("Request")
+            .field("args", &self.args)
+            .field("activation_token", &format_args!("{token}"))
+            .finish()
     }
 }
 
 /// Whether `token` can be an xdg-activation token: at least 1 and at most [`MAX_ACTIVATION_TOKEN`] bytes of printable
 /// ASCII (no space, no control character).
 pub fn is_valid_activation_token(token: &str) -> bool {
-    !token.is_empty() && token.len() <= MAX_ACTIVATION_TOKEN && token.bytes().all(|b| b.is_ascii_graphic())
+    !token.is_empty()
+        && token.len() <= MAX_ACTIVATION_TOKEN
+        && token.bytes().all(|b| b.is_ascii_graphic())
 }
 
 /// The token the compositor gave this process for its launch (`XDG_ACTIVATION_TOKEN`), when it is a valid one. An unset,
 /// empty, non-UTF-8, long or odd value gives `None`, and the second launch then sends none (today's behaviour).
 pub fn activation_token_from_env(value: Option<std::ffi::OsString>) -> Option<String> {
-    value.and_then(|v| v.into_string().ok()).filter(|t| is_valid_activation_token(t))
+    value
+        .and_then(|v| v.into_string().ok())
+        .filter(|t| is_valid_activation_token(t))
 }
 
 /// The request line for these arguments and activation token, with its newline. A token that is not valid is left out.
@@ -153,22 +191,35 @@ pub fn encode_request(args: &[String], activation_token: Option<&str>) -> String
 /// Reads a request line. A missing activation token is fine (an old client), and one that is not a string or not valid is
 /// dropped: the arguments still run, and the window comes forward as it did before the field existed.
 pub fn parse_request(line: &str) -> Result<Request, String> {
-    let value: serde_json::Value = serde_json::from_str(line.trim()).map_err(|e| format!("bad request: {e}"))?;
-    let list = value.get("args").and_then(|a| a.as_array()).ok_or("bad request: no \"args\" list")?;
+    let value: serde_json::Value =
+        serde_json::from_str(line.trim()).map_err(|e| format!("bad request: {e}"))?;
+    let list = value
+        .get("args")
+        .and_then(|a| a.as_array())
+        .ok_or("bad request: no \"args\" list")?;
     let args = list
         .iter()
-        .map(|a| a.as_str().map(str::to_string).ok_or_else(|| "bad request: an argument is not a string".to_string()))
+        .map(|a| {
+            a.as_str()
+                .map(str::to_string)
+                .ok_or_else(|| "bad request: an argument is not a string".to_string())
+        })
         .collect::<Result<Vec<_>, _>>()?;
     let activation_token = match value.get("activation_token") {
         None | Some(serde_json::Value::Null) => None,
-        Some(serde_json::Value::String(token)) if is_valid_activation_token(token) => Some(token.clone()),
+        Some(serde_json::Value::String(token)) if is_valid_activation_token(token) => {
+            Some(token.clone())
+        }
         Some(_) => {
             // Never the value: it is the compositor's secret.
             log::debug!("single instance: dropped an activation token that is not valid");
             None
         }
     };
-    Ok(Request { args, activation_token })
+    Ok(Request {
+        args,
+        activation_token,
+    })
 }
 
 pub fn encode_reply(result: &Result<(), String>) -> String {
@@ -182,7 +233,8 @@ pub fn encode_reply(result: &Result<(), String>) -> String {
 }
 
 pub fn parse_reply(line: &str) -> Result<(), String> {
-    let value: serde_json::Value = serde_json::from_str(line.trim()).map_err(|e| format!("unrecognized reply from the running ShareX: {e}"))?;
+    let value: serde_json::Value = serde_json::from_str(line.trim())
+        .map_err(|e| format!("unrecognized reply from the running ShareX: {e}"))?;
     if let Some(message) = value.get("error").and_then(|e| e.as_str()) {
         return Err(message.to_string());
     }
@@ -218,7 +270,9 @@ pub enum SendError {
 impl fmt::Display for SendError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NotRunning(msg) | Self::PermissionDenied(msg) | Self::Failed(msg) => f.write_str(msg),
+            Self::NotRunning(msg) | Self::PermissionDenied(msg) | Self::Failed(msg) => {
+                f.write_str(msg)
+            }
         }
     }
 }
@@ -230,7 +284,11 @@ impl std::error::Error for SendError {}
 ///
 /// `activation_token` is the second launch's xdg-activation token, if it has one: it goes with the arguments, for the
 /// running instance to bring its window forward with.
-pub fn acquire(loc: &Location, args: &[String], activation_token: Option<&str>) -> Result<Outcome, Error> {
+pub fn acquire(
+    loc: &Location,
+    args: &[String],
+    activation_token: Option<&str>,
+) -> Result<Outcome, Error> {
     use std::io::ErrorKind::{ConnectionRefused, NotFound, PermissionDenied, WouldBlock};
     let deadline = Instant::now() + TIMEOUT;
     loop {
@@ -240,12 +298,29 @@ pub fn acquire(loc: &Location, args: &[String], activation_token: Option<&str>) 
             Err(e) => return Err(Error::Unavailable(e.to_string())),
         }
         match sys::connect(loc) {
-            Ok(stream) => return forward(stream, args, activation_token).map(|()| Outcome::Forwarded).map_err(Error::Failed),
-            Err(e) if matches!(e.kind(), NotFound | ConnectionRefused | WouldBlock) && Instant::now() < deadline => {
+            Ok(stream) => {
+                return forward(stream, args, activation_token)
+                    .map(|()| Outcome::Forwarded)
+                    .map_err(Error::Failed);
+            }
+            Err(e)
+                if matches!(e.kind(), NotFound | ConnectionRefused | WouldBlock)
+                    && Instant::now() < deadline =>
+            {
                 std::thread::sleep(Duration::from_millis(50));
             }
-            Err(e) if e.kind() == PermissionDenied => return Err(Error::Unavailable(format!("the channel at {} is not ours: {e}", loc.describe()))),
-            Err(e) => return Err(Error::Failed(format!("the running ShareX is not answering ({}): {e}", loc.describe()))),
+            Err(e) if e.kind() == PermissionDenied => {
+                return Err(Error::Unavailable(format!(
+                    "the channel at {} is not ours: {e}",
+                    loc.describe()
+                )));
+            }
+            Err(e) => {
+                return Err(Error::Failed(format!(
+                    "the running ShareX is not answering ({}): {e}",
+                    loc.describe()
+                )));
+            }
         }
     }
 }
@@ -254,7 +329,9 @@ pub fn acquire(loc: &Location, args: &[String], activation_token: Option<&str>) 
 pub fn send(loc: &Location, args: &[String]) -> Result<(), SendError> {
     use std::io::ErrorKind::{ConnectionRefused, NotFound, PermissionDenied, WouldBlock};
     if encode_request(args, None).len() > MAX_MESSAGE {
-        return Err(SendError::Failed("the command line is too long to forward".to_string()));
+        return Err(SendError::Failed(
+            "the command line is too long to forward".to_string(),
+        ));
     }
     let deadline = Instant::now() + TRIGGER_WOULDBLOCK_RETRY;
     loop {
@@ -264,13 +341,22 @@ pub fn send(loc: &Location, args: &[String]) -> Result<(), SendError> {
                 std::thread::sleep(Duration::from_millis(10));
             }
             Err(e) if matches!(e.kind(), NotFound | ConnectionRefused | WouldBlock) => {
-                return Err(SendError::NotRunning(format!("ShareX is not running ({}): {e}", loc.describe())));
+                return Err(SendError::NotRunning(format!(
+                    "ShareX is not running ({}): {e}",
+                    loc.describe()
+                )));
             }
             Err(e) if e.kind() == PermissionDenied => {
-                return Err(SendError::PermissionDenied(format!("the channel at {} is not ours: {e}", loc.describe())));
+                return Err(SendError::PermissionDenied(format!(
+                    "the channel at {} is not ours: {e}",
+                    loc.describe()
+                )));
             }
             Err(e) => {
-                return Err(SendError::Failed(format!("cannot reach ShareX ({}): {e}", loc.describe())));
+                return Err(SendError::Failed(format!(
+                    "cannot reach ShareX ({}): {e}",
+                    loc.describe()
+                )));
             }
         }
     }
@@ -280,7 +366,11 @@ pub fn send(loc: &Location, args: &[String]) -> Result<(), SendError> {
 /// lock on Unix, in the user's temp folder on Windows (the channel there is a pipe, with no folder of its own).
 pub fn box_lock_path(loc: &Location) -> PathBuf {
     let name = format!("{}.box.lock", loc.key);
-    if loc.dir.as_os_str().is_empty() { std::env::temp_dir().join(format!("ShareX-{name}")) } else { loc.dir.join(name) }
+    if loc.dir.as_os_str().is_empty() {
+        std::env::temp_dir().join(format!("ShareX-{name}"))
+    } else {
+        loc.dir.join(name)
+    }
 }
 
 /// Takes the error box lock at `path` without waiting: `Ok(Some)` holds it until the file is dropped (or the process
@@ -325,11 +415,19 @@ fn read_line(stream: &mut sys::Stream, deadline: Instant) -> Result<String, Stri
             return Err("message too large".to_string());
         }
     }
-    if data.is_empty() { Err("closed without a message".to_string()) } else { String::from_utf8(data).map_err(|_| "not UTF-8".to_string()) }
+    if data.is_empty() {
+        Err("closed without a message".to_string())
+    } else {
+        String::from_utf8(data).map_err(|_| "not UTF-8".to_string())
+    }
 }
 
 /// Sends the request and waits for the reply, at most [`TIMEOUT`] in all.
-fn forward(mut stream: sys::Stream, args: &[String], activation_token: Option<&str>) -> Result<(), String> {
+fn forward(
+    mut stream: sys::Stream,
+    args: &[String],
+    activation_token: Option<&str>,
+) -> Result<(), String> {
     let mut line = encode_request(args, activation_token);
     if line.len() > MAX_MESSAGE && activation_token.is_some() {
         // The token is only a help for bringing the window forward: a command line that fits without it still goes.
@@ -347,7 +445,10 @@ fn forward(mut stream: sys::Stream, args: &[String], activation_token: Option<&s
             .write_all(line.as_bytes())
             .and_then(|()| stream.flush())
             .map_err(|e| format!("cannot send to the running ShareX: {e}"))
-            .and_then(|()| read_line(&mut stream, deadline).map_err(|e| format!("the running ShareX did not answer: {e}")))
+            .and_then(|()| {
+                read_line(&mut stream, deadline)
+                    .map_err(|e| format!("the running ShareX did not answer: {e}"))
+            })
             .and_then(|reply| parse_reply(&reply));
         // The client closes as soon as it has the reply; the server waits for that before it closes its end.
         drop(stream);
@@ -438,7 +539,11 @@ pub(crate) fn test_dir(name: &str) -> TestDir {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     // The name is short and leaves `name` out: a socket path holds 103 bytes on macOS, whose temp folder alone is 49.
     let _ = name;
-    let dir = std::env::temp_dir().join(format!("sxi-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+    let dir = std::env::temp_dir().join(format!(
+        "sxi-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     TestDir(dir)
 }
@@ -456,8 +561,18 @@ mod tests {
     /// A channel in a temp directory (kept alive by the guard) with a key unique to the test.
     fn loc(name: &str) -> (Location, TestDir) {
         let dir = test_dir(name);
-        let key = instance_key("tester", &PathBuf::from(format!("/tmp/{name}-{}", std::process::id())), false);
-        (Location { dir: dir.path().join("sharex"), key }, dir)
+        let key = instance_key(
+            "tester",
+            &PathBuf::from(format!("/tmp/{name}-{}", std::process::id())),
+            false,
+        );
+        (
+            Location {
+                dir: dir.path().join("sharex"),
+                key,
+            },
+            dir,
+        )
     }
 
     fn recording() -> (Handler, Arc<Mutex<Vec<Vec<String>>>>) {
@@ -489,10 +604,23 @@ mod tests {
     fn key_depends_on_user_folder_and_sandbox_and_is_stable() {
         let a = instance_key("1000", Path::new("/home/mike/.config/ShareX"), false);
         assert_eq!(a.len(), 16);
-        assert_eq!(a, instance_key("1000", Path::new("/home/mike/.config/ShareX"), false));
-        assert_ne!(a, instance_key("1000", Path::new("/opt/ShareX/ShareX"), false), "portable differs");
-        assert_ne!(a, instance_key("1001", Path::new("/home/mike/.config/ShareX"), false));
-        assert_ne!(a, instance_key("1000", Path::new("/home/mike/.config/ShareX"), true));
+        assert_eq!(
+            a,
+            instance_key("1000", Path::new("/home/mike/.config/ShareX"), false)
+        );
+        assert_ne!(
+            a,
+            instance_key("1000", Path::new("/opt/ShareX/ShareX"), false),
+            "portable differs"
+        );
+        assert_ne!(
+            a,
+            instance_key("1001", Path::new("/home/mike/.config/ShareX"), false)
+        );
+        assert_ne!(
+            a,
+            instance_key("1000", Path::new("/home/mike/.config/ShareX"), true)
+        );
         // Pinned (FNV-1a of "\0\0\0" for empty inputs), so the name does not change between releases by accident. The inputs
         // are the effective uid (Unix) or the token's SID (Windows), not $USER, so a renamed or spoofed name changes nothing.
         assert_eq!(instance_key("", Path::new(""), false), "d94d12186c0f2fb7");
@@ -500,17 +628,39 @@ mod tests {
 
     #[test]
     fn request_round_trips_the_arguments_as_typed() {
-        let typed = args(&["-RectangleRegion", "-task", "My \"quoted\" task", "C:\\a b\\c.png", ""]);
+        let typed = args(&[
+            "-RectangleRegion",
+            "-task",
+            "My \"quoted\" task",
+            "C:\\a b\\c.png",
+            "",
+        ]);
         let line = encode_request(&typed, None);
         assert!(line.ends_with('\n') && line.matches('\n').count() == 1);
-        assert_eq!(line, "{\"args\":[\"-RectangleRegion\",\"-task\",\"My \\\"quoted\\\" task\",\"C:\\\\a b\\\\c.png\",\"\"]}\n");
-        assert_eq!(parse_request(&line).unwrap(), Request { args: typed, activation_token: None });
+        assert_eq!(
+            line,
+            "{\"args\":[\"-RectangleRegion\",\"-task\",\"My \\\"quoted\\\" task\",\"C:\\\\a b\\\\c.png\",\"\"]}\n"
+        );
+        assert_eq!(
+            parse_request(&line).unwrap(),
+            Request {
+                args: typed,
+                activation_token: None
+            }
+        );
         assert_eq!(parse_request("{\"args\":[]}").unwrap(), Request::default());
     }
 
     #[test]
     fn bad_requests_are_rejected() {
-        for bad in ["", "not json", "{}", "{\"args\":\"-x\"}", "{\"args\":[1]}", "[\"-x\"]"] {
+        for bad in [
+            "",
+            "not json",
+            "{}",
+            "{\"args\":\"-x\"}",
+            "{\"args\":[1]}",
+            "[\"-x\"]",
+        ] {
             assert!(parse_request(bad).is_err(), "{bad:?}");
         }
     }
@@ -536,15 +686,46 @@ mod tests {
         let shot = cwd.join("shot.png").to_string_lossy().into_owned();
         std::fs::write(dir.path().join("100%.png"), b"x").unwrap();
         let percent = cwd.join("100%.png").to_string_lossy().into_owned();
-        let typed = args(&["-RectangleRegion", "shot.png", "missing.png", "https://example.com/shot.png", "-task", "My task", "-silent", "/abs/shot.png", "%USERPROFILE%/shot.png", "100%.png"]);
+        let typed = args(&[
+            "-RectangleRegion",
+            "shot.png",
+            "missing.png",
+            "https://example.com/shot.png",
+            "-task",
+            "My task",
+            "-silent",
+            "/abs/shot.png",
+            "%USERPROFILE%/shot.png",
+            "100%.png",
+        ]);
         let sent = absolutize_paths(&typed, &cwd);
-        assert_eq!(sent, vec!["-RectangleRegion", &shot, "missing.png", "https://example.com/shot.png", "-task", "My task", "-silent", "/abs/shot.png", "%USERPROFILE%/shot.png", &percent]);
+        assert_eq!(
+            sent,
+            vec![
+                "-RectangleRegion",
+                &shot,
+                "missing.png",
+                "https://example.com/shot.png",
+                "-task",
+                "My task",
+                "-silent",
+                "/abs/shot.png",
+                "%USERPROFILE%/shot.png",
+                &percent
+            ]
+        );
         // A parameter of a job is a path too (`-NativeMessagingInput file.json` deletes the file it reads).
         let sent = absolutize_paths(&args(&["-NativeMessagingInput", "shot.png"]), &cwd);
         assert_eq!(sent[1], shot);
         // `/task` names a task as `-task` does, even when a file of that name is here.
-        let sent = absolutize_paths(&args(&["/task", "My task", "/WORKFLOW", "My task", "shot.png"]), &cwd);
-        assert_eq!(sent, vec!["/task", "My task", "/WORKFLOW", "My task", &shot]);
+        let sent = absolutize_paths(
+            &args(&["/task", "My task", "/WORKFLOW", "My task", "shot.png"]),
+            &cwd,
+        );
+        assert_eq!(
+            sent,
+            vec!["/task", "My task", "/WORKFLOW", "My task", &shot]
+        );
     }
 
     /// `C:shot.png` is relative to the folder this process has on drive C:, which `std::path::absolute` knows.
@@ -567,33 +748,67 @@ mod tests {
     fn the_error_box_lock_is_taken_once_and_released_on_drop() {
         let dir = test_dir("boxlock");
         std::fs::create_dir_all(dir.path()).unwrap();
-        let loc = Location { dir: dir.path(), key: "k".into() };
+        let loc = Location {
+            dir: dir.path(),
+            key: "k".into(),
+        };
         let path = box_lock_path(&loc);
         assert_eq!(path, dir.path().join("k.box.lock"));
-        let held = try_claim_box(&path).unwrap().expect("the first launch takes the lock");
+        let held = try_claim_box(&path)
+            .unwrap()
+            .expect("the first launch takes the lock");
         // Another open of the file is another lock holder, as another process would be.
-        assert!(try_claim_box(&path).unwrap().is_none(), "a second launch finds the box open");
+        assert!(
+            try_claim_box(&path).unwrap().is_none(),
+            "a second launch finds the box open"
+        );
         drop(held);
-        assert!(try_claim_box(&path).unwrap().is_some(), "the lock goes with its file");
+        assert!(
+            try_claim_box(&path).unwrap().is_some(),
+            "the lock goes with its file"
+        );
     }
 
     #[test]
     fn without_a_channel_folder_the_error_box_lock_is_in_the_temp_folder() {
-        let path = box_lock_path(&Location { dir: PathBuf::new(), key: "abc".into() });
+        let path = box_lock_path(&Location {
+            dir: PathBuf::new(),
+            key: "abc".into(),
+        });
         assert_eq!(path, std::env::temp_dir().join("ShareX-abc.box.lock"));
     }
 
     #[test]
     fn location_flags_are_not_forwarded() {
-        assert_eq!(strip_location_flags(&args(&["-portable"])), Vec::<String>::new(), "a bare `sharex -portable` shows the main window");
-        assert_eq!(strip_location_flags(&args(&["--sandbox", "/p", "-P", "/portable", "-RectangleRegion", "p", "portable.png"])), args(&["-RectangleRegion", "p", "portable.png"]));
-        assert_eq!(strip_location_flags(&args(&["-silent", "-task", "x"])), args(&["-silent", "-task", "x"]));
+        assert_eq!(
+            strip_location_flags(&args(&["-portable"])),
+            Vec::<String>::new(),
+            "a bare `sharex -portable` shows the main window"
+        );
+        assert_eq!(
+            strip_location_flags(&args(&[
+                "--sandbox",
+                "/p",
+                "-P",
+                "/portable",
+                "-RectangleRegion",
+                "p",
+                "portable.png"
+            ])),
+            args(&["-RectangleRegion", "p", "portable.png"])
+        );
+        assert_eq!(
+            strip_location_flags(&args(&["-silent", "-task", "x"])),
+            args(&["-silent", "-task", "x"])
+        );
     }
 
     #[test]
     fn second_launch_forwards_to_the_first() {
         let (loc, _guard) = loc("forward");
-        let Ok(Outcome::First(listener)) = acquire(&loc, &args(&["-silent"]), None) else { panic!("the first launch must become the first instance") };
+        let Ok(Outcome::First(listener)) = acquire(&loc, &args(&["-silent"]), None) else {
+            panic!("the first launch must become the first instance")
+        };
         let (handler, received) = recording();
         serve(listener, handler);
 
@@ -605,15 +820,31 @@ mod tests {
         assert!(started.elapsed() < TIMEOUT);
         // An empty list means "show the main window".
         assert!(matches!(acquire(&loc, &[], None), Ok(Outcome::Forwarded)));
-        assert_eq!(*received.lock().unwrap(), vec![args(&["-RectangleRegion"]), Vec::<String>::new()]);
+        assert_eq!(
+            *received.lock().unwrap(),
+            vec![args(&["-RectangleRegion"]), Vec::<String>::new()]
+        );
     }
 
     #[test]
     fn activation_tokens_are_short_printable_ascii() {
         assert!(is_valid_activation_token("a1B2-c3_d4.e5"));
         assert!(is_valid_activation_token(&"t".repeat(MAX_ACTIVATION_TOKEN)));
-        assert!(!is_valid_activation_token(&"t".repeat(MAX_ACTIVATION_TOKEN + 1)));
-        for bad in ["", " ", "a b", "a\tb", "a\nb", "a\rb", "a\0b", "caf\u{e9}", "\u{7f}", "token\u{200b}"] {
+        assert!(!is_valid_activation_token(
+            &"t".repeat(MAX_ACTIVATION_TOKEN + 1)
+        ));
+        for bad in [
+            "",
+            " ",
+            "a b",
+            "a\tb",
+            "a\nb",
+            "a\rb",
+            "a\0b",
+            "caf\u{e9}",
+            "\u{7f}",
+            "token\u{200b}",
+        ] {
             assert!(!is_valid_activation_token(bad), "{bad:?}");
         }
     }
@@ -621,34 +852,75 @@ mod tests {
     #[test]
     fn the_environment_token_is_used_only_when_valid() {
         use std::ffi::OsString;
-        assert_eq!(activation_token_from_env(Some(OsString::from("abc123"))), Some("abc123".to_string()));
+        assert_eq!(
+            activation_token_from_env(Some(OsString::from("abc123"))),
+            Some("abc123".to_string())
+        );
         assert_eq!(activation_token_from_env(None), None);
         assert_eq!(activation_token_from_env(Some(OsString::new())), None);
         assert_eq!(activation_token_from_env(Some(OsString::from("a b"))), None);
-        assert_eq!(activation_token_from_env(Some(OsString::from("t".repeat(MAX_ACTIVATION_TOKEN + 1)))), None);
+        assert_eq!(
+            activation_token_from_env(Some(OsString::from("t".repeat(MAX_ACTIVATION_TOKEN + 1)))),
+            None
+        );
         #[cfg(unix)]
-        assert_eq!(activation_token_from_env(Some(std::os::unix::ffi::OsStringExt::from_vec(vec![0xff, 0xfe]))), None, "not UTF-8");
+        assert_eq!(
+            activation_token_from_env(Some(std::os::unix::ffi::OsStringExt::from_vec(vec![
+                0xff, 0xfe
+            ]))),
+            None,
+            "not UTF-8"
+        );
     }
 
     #[test]
     fn a_request_carries_the_activation_token_only_when_there_is_a_valid_one() {
         let typed = args(&["-silent"]);
-        assert_eq!(encode_request(&typed, None), "{\"args\":[\"-silent\"]}\n", "the old format when there is no token");
+        assert_eq!(
+            encode_request(&typed, None),
+            "{\"args\":[\"-silent\"]}\n",
+            "the old format when there is no token"
+        );
         // The order of the keys depends on serde_json's features (another crate may turn on `preserve_order`).
-        let with_token: serde_json::Value = serde_json::from_str(&encode_request(&typed, Some("tok-1"))).unwrap();
-        assert_eq!(with_token, serde_json::json!({ "args": ["-silent"], "activation_token": "tok-1" }));
+        let with_token: serde_json::Value =
+            serde_json::from_str(&encode_request(&typed, Some("tok-1"))).unwrap();
+        assert_eq!(
+            with_token,
+            serde_json::json!({ "args": ["-silent"], "activation_token": "tok-1" })
+        );
         assert!(encode_request(&typed, Some("tok-1")).ends_with("}\n"));
         // A token that is not valid is never sent.
-        assert_eq!(encode_request(&typed, Some("not valid")), encode_request(&typed, None));
-        assert_eq!(encode_request(&typed, Some("")), encode_request(&typed, None));
+        assert_eq!(
+            encode_request(&typed, Some("not valid")),
+            encode_request(&typed, None)
+        );
+        assert_eq!(
+            encode_request(&typed, Some("")),
+            encode_request(&typed, None)
+        );
         let sent = parse_request(&encode_request(&typed, Some("tok-1"))).unwrap();
-        assert_eq!(sent, Request { args: typed, activation_token: Some("tok-1".to_string()) });
+        assert_eq!(
+            sent,
+            Request {
+                args: typed,
+                activation_token: Some("tok-1".to_string())
+            }
+        );
     }
 
     #[test]
     fn an_old_request_without_the_field_still_parses() {
-        assert_eq!(parse_request("{\"args\":[\"-RectangleRegion\"]}\n").unwrap(), Request { args: args(&["-RectangleRegion"]), activation_token: None });
-        assert_eq!(parse_request("{\"args\":[],\"activation_token\":null}").unwrap(), Request::default());
+        assert_eq!(
+            parse_request("{\"args\":[\"-RectangleRegion\"]}\n").unwrap(),
+            Request {
+                args: args(&["-RectangleRegion"]),
+                activation_token: None
+            }
+        );
+        assert_eq!(
+            parse_request("{\"args\":[],\"activation_token\":null}").unwrap(),
+            Request::default()
+        );
     }
 
     #[test]
@@ -669,7 +941,14 @@ mod tests {
         for token in bad {
             let line = format!("{{\"args\":[\"-silent\"],\"activation_token\":{token}}}");
             let request = parse_request(&line).unwrap_or_else(|e| panic!("{token}: {e}"));
-            assert_eq!(request, Request { args: args(&["-silent"]), activation_token: None }, "{token}");
+            assert_eq!(
+                request,
+                Request {
+                    args: args(&["-silent"]),
+                    activation_token: None
+                },
+                "{token}"
+            );
         }
         // The arguments are still checked as before.
         assert!(parse_request("{\"args\":[1],\"activation_token\":\"tok\"}").is_err());
@@ -678,19 +957,36 @@ mod tests {
 
     #[test]
     fn debug_never_prints_the_activation_token() {
-        let with_token = Request { args: args(&["-silent"]), activation_token: Some("super-secret-token".to_string()) };
+        let with_token = Request {
+            args: args(&["-silent"]),
+            activation_token: Some("super-secret-token".to_string()),
+        };
         let text = format!("{with_token:?}");
         assert!(!text.contains("super-secret-token"), "{text}");
-        assert!(text.contains("Some(<redacted>)") && text.contains("-silent"), "{text}");
+        assert!(
+            text.contains("Some(<redacted>)") && text.contains("-silent"),
+            "{text}"
+        );
         assert!(!format!("{with_token:#?}").contains("super-secret-token"));
-        let without = format!("{:?}", Request { args: vec![], activation_token: None });
-        assert!(without.contains("None") && !without.contains("redacted"), "{without}");
+        let without = format!(
+            "{:?}",
+            Request {
+                args: vec![],
+                activation_token: None
+            }
+        );
+        assert!(
+            without.contains("None") && !without.contains("redacted"),
+            "{without}"
+        );
     }
 
     #[test]
     fn a_command_line_that_fits_only_without_the_token_is_forwarded_without_it() {
         let (loc, _guard) = loc("bigtoken");
-        let Ok(Outcome::First(listener)) = acquire(&loc, &[], None) else { panic!("first") };
+        let Ok(Outcome::First(listener)) = acquire(&loc, &[], None) else {
+            panic!("first")
+        };
         let (handler, received) = recording_requests();
         serve(listener, handler);
 
@@ -701,44 +997,87 @@ mod tests {
         big[0] = "a".repeat(MAX_MESSAGE - 10 - overhead);
         assert_eq!(encode_request(&big, None).len(), MAX_MESSAGE - 10);
         assert!(encode_request(&big, Some(&token)).len() > MAX_MESSAGE);
-        assert!(matches!(acquire(&loc, &big, Some(&token)), Ok(Outcome::Forwarded)));
+        assert!(matches!(
+            acquire(&loc, &big, Some(&token)),
+            Ok(Outcome::Forwarded)
+        ));
         // Without the token it is the same line as before the field existed.
         assert!(matches!(acquire(&loc, &big, None), Ok(Outcome::Forwarded)));
         // A short command line keeps its token.
-        assert!(matches!(acquire(&loc, &args(&["-x"]), Some(&token)), Ok(Outcome::Forwarded)));
+        assert!(matches!(
+            acquire(&loc, &args(&["-x"]), Some(&token)),
+            Ok(Outcome::Forwarded)
+        ));
         // Still over the cap without the token: refused as before.
         let huge = args(&[&"a".repeat(MAX_MESSAGE)]);
-        assert!(matches!(acquire(&loc, &huge, Some(&token)), Err(Error::Failed(m)) if m.contains("too long")));
+        assert!(
+            matches!(acquire(&loc, &huge, Some(&token)), Err(Error::Failed(m)) if m.contains("too long"))
+        );
 
         let received = received.lock().unwrap();
-        let got: Vec<_> = received.iter().map(|r| (r.args.clone(), r.activation_token.clone())).collect();
-        assert_eq!(got, vec![(big.clone(), None), (big, None), (args(&["-x"]), Some(token))]);
+        let got: Vec<_> = received
+            .iter()
+            .map(|r| (r.args.clone(), r.activation_token.clone()))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                (big.clone(), None),
+                (big, None),
+                (args(&["-x"]), Some(token))
+            ]
+        );
     }
 
     #[test]
     fn the_activation_token_reaches_the_first_instance() {
         let (loc, _guard) = loc("token");
-        let Ok(Outcome::First(listener)) = acquire(&loc, &[], None) else { panic!("first") };
+        let Ok(Outcome::First(listener)) = acquire(&loc, &[], None) else {
+            panic!("first")
+        };
         let (handler, received) = recording_requests();
         serve(listener, handler);
 
-        assert!(matches!(acquire(&loc, &[], Some("tok-valid_1")), Ok(Outcome::Forwarded)));
-        assert!(matches!(acquire(&loc, &args(&["-silent"]), None), Ok(Outcome::Forwarded)));
+        assert!(matches!(
+            acquire(&loc, &[], Some("tok-valid_1")),
+            Ok(Outcome::Forwarded)
+        ));
+        assert!(matches!(
+            acquire(&loc, &args(&["-silent"]), None),
+            Ok(Outcome::Forwarded)
+        ));
         // A client that checks nothing: the server still drops what is not valid and takes the arguments.
         let exchange = |line: &str| {
             let mut stream = sys::connect(&loc).unwrap();
             stream.set_timeout(TIMEOUT).unwrap();
             stream.write_all(line.as_bytes()).unwrap();
             let mut reply = String::new();
-            std::io::BufReader::new(&mut stream).read_line(&mut reply).unwrap();
+            std::io::BufReader::new(&mut stream)
+                .read_line(&mut reply)
+                .unwrap();
             parse_reply(&reply)
         };
         let long = "t".repeat(MAX_ACTIVATION_TOKEN + 1);
-        assert_eq!(exchange(&format!("{{\"args\":[\"-x\"],\"activation_token\":\"{long}\"}}\n")), Ok(()));
-        assert_eq!(exchange("{\"args\":[\"-y\"],\"activation_token\":\"caf\u{e9}\"}\n"), Ok(()));
-        assert_eq!(exchange("{\"args\":[\"-z\"]}\n"), Ok(()), "the format of a client from before the field");
+        assert_eq!(
+            exchange(&format!(
+                "{{\"args\":[\"-x\"],\"activation_token\":\"{long}\"}}\n"
+            )),
+            Ok(())
+        );
+        assert_eq!(
+            exchange("{\"args\":[\"-y\"],\"activation_token\":\"caf\u{e9}\"}\n"),
+            Ok(())
+        );
+        assert_eq!(
+            exchange("{\"args\":[\"-z\"]}\n"),
+            Ok(()),
+            "the format of a client from before the field"
+        );
         let received = received.lock().unwrap();
-        let got: Vec<_> = received.iter().map(|r| (r.args.clone(), r.activation_token.clone())).collect();
+        let got: Vec<_> = received
+            .iter()
+            .map(|r| (r.args.clone(), r.activation_token.clone()))
+            .collect();
         assert_eq!(
             got,
             vec![
@@ -754,7 +1093,9 @@ mod tests {
     #[test]
     fn a_rejection_by_the_first_instance_is_reported() {
         let (loc, _guard) = loc("reject");
-        let Ok(Outcome::First(listener)) = acquire(&loc, &[], None) else { panic!("first") };
+        let Ok(Outcome::First(listener)) = acquire(&loc, &[], None) else {
+            panic!("first")
+        };
         serve(listener, Arc::new(|_| Err("ShareX is busy".to_string())));
         match acquire(&loc, &args(&["-PrintScreen"]), None) {
             Err(Error::Failed(message)) => assert_eq!(message, "ShareX is busy"),
@@ -765,7 +1106,9 @@ mod tests {
     #[test]
     fn garbage_from_a_client_gets_an_error_reply_and_oversized_ones_are_refused() {
         let (loc, _guard) = loc("garbage");
-        let Ok(Outcome::First(listener)) = acquire(&loc, &[], None) else { panic!("first") };
+        let Ok(Outcome::First(listener)) = acquire(&loc, &[], None) else {
+            panic!("first")
+        };
         let (handler, received) = recording();
         serve(listener, handler);
         let exchange = |bytes: &[u8]| {
@@ -773,20 +1116,32 @@ mod tests {
             stream.set_timeout(TIMEOUT).unwrap();
             let _ = stream.write_all(bytes);
             let mut reply = String::new();
-            std::io::BufReader::new(&mut stream).read_line(&mut reply).unwrap();
+            std::io::BufReader::new(&mut stream)
+                .read_line(&mut reply)
+                .unwrap();
             reply
         };
-        assert!(parse_reply(&exchange(b"not json\n")).unwrap_err().starts_with("bad request"));
+        assert!(
+            parse_reply(&exchange(b"not json\n"))
+                .unwrap_err()
+                .starts_with("bad request")
+        );
         let mut big = vec![b'a'; MAX_MESSAGE + 4096];
         big.push(b'\n');
-        assert!(parse_reply(&exchange(&big)).unwrap_err().contains("too large"));
+        assert!(
+            parse_reply(&exchange(&big))
+                .unwrap_err()
+                .contains("too large")
+        );
         assert!(received.lock().unwrap().is_empty());
     }
 
     #[test]
     fn only_a_few_requests_are_handled_at_once() {
         let (loc, _guard) = loc("cap");
-        let Ok(Outcome::First(listener)) = acquire(&loc, &[], None) else { panic!("first") };
+        let Ok(Outcome::First(listener)) = acquire(&loc, &[], None) else {
+            panic!("first")
+        };
         let (handler, received) = recording();
         serve(listener, handler);
         // MAX_HANDLERS connections that say nothing hold every slot; the next one is closed at once.
@@ -797,7 +1152,15 @@ mod tests {
                 let deadline = Instant::now() + TIMEOUT;
                 loop {
                     match sys::connect(&loc) {
-                        Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::ConnectionRefused) && Instant::now() < deadline => std::thread::sleep(Duration::from_millis(10)),
+                        Err(e)
+                            if matches!(
+                                e.kind(),
+                                std::io::ErrorKind::WouldBlock
+                                    | std::io::ErrorKind::ConnectionRefused
+                            ) && Instant::now() < deadline =>
+                        {
+                            std::thread::sleep(Duration::from_millis(10))
+                        }
                         other => break other.unwrap(),
                     }
                 }
@@ -805,12 +1168,22 @@ mod tests {
             .collect();
         std::thread::sleep(Duration::from_millis(200));
         let started = Instant::now();
-        assert!(matches!(acquire(&loc, &args(&["-x"]), None), Err(Error::Failed(_))));
-        assert!(started.elapsed() < Duration::from_millis(500), "refused at once, took {:?}", started.elapsed());
+        assert!(matches!(
+            acquire(&loc, &args(&["-x"]), None),
+            Err(Error::Failed(_))
+        ));
+        assert!(
+            started.elapsed() < Duration::from_millis(500),
+            "refused at once, took {:?}",
+            started.elapsed()
+        );
         assert!(received.lock().unwrap().is_empty());
         drop(silent);
         std::thread::sleep(Duration::from_millis(300));
-        assert!(matches!(acquire(&loc, &args(&["-x"]), None), Ok(Outcome::Forwarded)));
+        assert!(matches!(
+            acquire(&loc, &args(&["-x"]), None),
+            Ok(Outcome::Forwarded)
+        ));
     }
 
     /// A crash leaves the socket file with nobody listening; the next launch replaces it and becomes the first instance.
@@ -818,17 +1191,25 @@ mod tests {
     #[test]
     fn a_dead_listener_is_replaced() {
         let (loc, _guard) = loc("dead");
-        let Ok(Outcome::First(first)) = acquire(&loc, &[], None) else { panic!("first") };
+        let Ok(Outcome::First(first)) = acquire(&loc, &[], None) else {
+            panic!("first")
+        };
         let socket = loc.dir.join(format!("{}.sock", loc.key));
         // The process dies: its lock goes, the socket file stays. (Dropping the listener removes the file, so put one back.)
         drop(first);
         drop(std::os::unix::net::UnixListener::bind(&socket).unwrap());
-        std::fs::set_permissions(&socket, std::os::unix::fs::PermissionsExt::from_mode(0o600)).unwrap();
+        std::fs::set_permissions(&socket, std::os::unix::fs::PermissionsExt::from_mode(0o600))
+            .unwrap();
         assert!(socket.exists());
-        let Ok(Outcome::First(second)) = acquire(&loc, &args(&["-x"]), None) else { panic!("the dead listener must be replaced, not forwarded to") };
+        let Ok(Outcome::First(second)) = acquire(&loc, &args(&["-x"]), None) else {
+            panic!("the dead listener must be replaced, not forwarded to")
+        };
         let (handler, received) = recording();
         serve(second, handler);
-        assert!(matches!(acquire(&loc, &args(&["-RectangleRegion"]), None), Ok(Outcome::Forwarded)));
+        assert!(matches!(
+            acquire(&loc, &args(&["-RectangleRegion"]), None),
+            Ok(Outcome::Forwarded)
+        ));
         assert_eq!(*received.lock().unwrap(), vec![args(&["-RectangleRegion"])]);
     }
 
@@ -838,7 +1219,9 @@ mod tests {
     fn a_socket_that_is_not_ready_yet_is_retried() {
         use std::os::unix::fs::PermissionsExt;
         let (loc, _guard) = loc("notready");
-        let Ok(Outcome::First(listener)) = acquire(&loc, &[], None) else { panic!("first") };
+        let Ok(Outcome::First(listener)) = acquire(&loc, &[], None) else {
+            panic!("first")
+        };
         let (handler, received) = recording();
         serve(listener, handler);
         let socket = loc.dir.join(format!("{}.sock", loc.key));
@@ -851,14 +1234,23 @@ mod tests {
             }
         });
         let started = Instant::now();
-        assert!(matches!(acquire(&loc, &args(&["-RectangleRegion"]), None), Ok(Outcome::Forwarded)));
-        assert!(started.elapsed() >= Duration::from_millis(250), "it waited for the permissions");
+        assert!(matches!(
+            acquire(&loc, &args(&["-RectangleRegion"]), None),
+            Ok(Outcome::Forwarded)
+        ));
+        assert!(
+            started.elapsed() >= Duration::from_millis(250),
+            "it waited for the permissions"
+        );
         fixer.join().unwrap();
         assert_eq!(*received.lock().unwrap(), vec![args(&["-RectangleRegion"])]);
 
         // Never fixed: gives up at the deadline with an error.
         std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o666)).unwrap();
-        assert!(matches!(acquire(&loc, &args(&["-x"]), None), Err(Error::Failed(_))));
+        assert!(matches!(
+            acquire(&loc, &args(&["-x"]), None),
+            Err(Error::Failed(_))
+        ));
     }
 
     #[test]
@@ -867,7 +1259,10 @@ mod tests {
 
         // No listener running -> NotRunning without acquiring lock.
         let started = Instant::now();
-        assert!(matches!(send(&send_loc, &args(&["-RectangleRegion"])), Err(SendError::NotRunning(_))));
+        assert!(matches!(
+            send(&send_loc, &args(&["-RectangleRegion"])),
+            Err(SendError::NotRunning(_))
+        ));
         assert!(started.elapsed() < Duration::from_millis(200));
         assert!(!send_loc.dir.join(format!("{}.lock", send_loc.key)).exists());
 
@@ -876,7 +1271,9 @@ mod tests {
         assert!(matches!(send(&send_loc, &huge), Err(SendError::Failed(_))));
 
         // Server running -> succeeds.
-        let Ok(Outcome::First(listener)) = acquire(&send_loc, &[], None) else { panic!("first") };
+        let Ok(Outcome::First(listener)) = acquire(&send_loc, &[], None) else {
+            panic!("first")
+        };
         let (handler, received) = recording();
         serve(listener, handler);
         assert_eq!(send(&send_loc, &args(&["-RectangleRegion"])), Ok(()));
@@ -884,9 +1281,17 @@ mod tests {
 
         // Server rejects command -> SendError::Failed with message.
         let (reject_loc, _reject_guard) = loc("trigger_reject");
-        let Ok(Outcome::First(reject_listener)) = acquire(&reject_loc, &[], None) else { panic!("first") };
-        serve(reject_listener, Arc::new(|_| Err("invalid job".to_string())));
-        assert_eq!(send(&reject_loc, &args(&["-BadJob"])), Err(SendError::Failed("invalid job".to_string())));
+        let Ok(Outcome::First(reject_listener)) = acquire(&reject_loc, &[], None) else {
+            panic!("first")
+        };
+        serve(
+            reject_listener,
+            Arc::new(|_| Err("invalid job".to_string())),
+        );
+        assert_eq!(
+            send(&reject_loc, &args(&["-BadJob"])),
+            Err(SendError::Failed("invalid job".to_string()))
+        );
     }
 
     #[test]

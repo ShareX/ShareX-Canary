@@ -36,7 +36,12 @@ pub(crate) fn parse(stderr: &str) -> Option<Probe> {
         if let Some(rest) = text.strip_prefix("Duration:") {
             let value = rest.split(',').next().unwrap_or("").trim();
             probe.duration = parse_clock(value);
-            probe.start = rest.split(", ").find_map(|p| p.trim().strip_prefix("start:")).and_then(|v| v.trim().parse::<f64>().ok()).filter(|v| v.is_finite()).unwrap_or(0.0);
+            probe.start = rest
+                .split(", ")
+                .find_map(|p| p.trim().strip_prefix("start:"))
+                .and_then(|v| v.trim().parse::<f64>().ok())
+                .filter(|v| v.is_finite())
+                .unwrap_or(0.0);
         } else if text.starts_with("Stream #0:") {
             in_chosen = false;
             if let Some(i) = text.find(": Video:") {
@@ -47,7 +52,9 @@ pub(crate) fn parse(stderr: &str) -> Option<Probe> {
                     if let Some((w, h)) = frame_size(details) {
                         (probe.width, probe.height) = (w, h);
                     }
-                    probe.fps = rate(details, " fps").or_else(|| rate(details, " tbr")).unwrap_or(0.0);
+                    probe.fps = rate(details, " fps")
+                        .or_else(|| rate(details, " tbr"))
+                        .unwrap_or(0.0);
                     in_chosen = true;
                 }
                 video_index += 1;
@@ -55,7 +62,10 @@ pub(crate) fn parse(stderr: &str) -> Option<Probe> {
                 probe.has_audio = true;
             }
         } else if in_chosen && let Some(i) = text.find("rotation of ") {
-            let degrees = text[i + "rotation of ".len()..].split_whitespace().next().and_then(|d| d.parse::<f64>().ok());
+            let degrees = text[i + "rotation of ".len()..]
+                .split_whitespace()
+                .next()
+                .and_then(|d| d.parse::<f64>().ok());
             if let Some(d) = degrees
                 && ((d.abs() / 90.0).round() as i64) % 2 == 1
             {
@@ -73,22 +83,27 @@ fn parse_clock(text: &str) -> Option<f64> {
     if parts.next().is_some() {
         return None;
     }
-    let value = h.parse::<f64>().ok()? * 3600.0 + m.parse::<f64>().ok()? * 60.0 + s.parse::<f64>().ok()?;
+    let value =
+        h.parse::<f64>().ok()? * 3600.0 + m.parse::<f64>().ok()? * 60.0 + s.parse::<f64>().ok()?;
     (value.is_finite() && value >= 0.0).then_some(value)
 }
 
 /// The `<w>x<h>` token of a video stream's details (`yuv420p(tv), 1280x720 [SAR 1:1 DAR 16:9]`), skipping codec tags
 /// such as `0x31637661`.
 fn frame_size(details: &str) -> Option<(u32, u32)> {
-    details.split([' ', ',', '[', ']', '(', ')']).find_map(|token| {
-        let (w, h) = token.split_once('x')?;
-        let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) && !s.starts_with('0');
-        if !digits(w) || !digits(h) {
-            return None;
-        }
-        let (w, h) = (w.parse::<u32>().ok()?, h.parse::<u32>().ok()?);
-        ((1..=32768).contains(&w) && (1..=32768).contains(&h)).then_some((w, h))
-    })
+    details
+        .split([' ', ',', '[', ']', '(', ')'])
+        .find_map(|token| {
+            let (w, h) = token.split_once('x')?;
+            let digits = |s: &str| {
+                !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) && !s.starts_with('0')
+            };
+            if !digits(w) || !digits(h) {
+                return None;
+            }
+            let (w, h) = (w.parse::<u32>().ok()?, h.parse::<u32>().ok()?);
+            ((1..=32768).contains(&w) && (1..=32768).contains(&h)).then_some((w, h))
+        })
 }
 
 /// The number before `unit` (`29.97 fps`, `1k tbr`).
@@ -118,15 +133,25 @@ impl ShowInfo {
             return None;
         }
         if let Some(i) = line.find("config in time_base:") {
-            let base = line[i + "config in time_base:".len()..].split([',', ' ']).find(|s| !s.is_empty())?;
+            let base = line[i + "config in time_base:".len()..]
+                .split([',', ' '])
+                .find(|s| !s.is_empty())?;
             let (num, den) = base.split_once('/')?;
             let (num, den) = (num.parse::<i64>().ok()?, den.parse::<i64>().ok()?);
             self.time_base = (num > 0 && den > 0).then_some((num, den));
             return None;
         }
         let time = &line[line.find("pts_time:")? + "pts_time:".len()..];
-        let time = time.split_whitespace().next()?.parse::<f64>().ok().filter(|t| t.is_finite())?;
-        let pts = line[line.find("pts:")? + "pts:".len()..].split_whitespace().next().and_then(|p| p.parse::<i64>().ok());
+        let time = time
+            .split_whitespace()
+            .next()?
+            .parse::<f64>()
+            .ok()
+            .filter(|t| t.is_finite())?;
+        let pts = line[line.find("pts:")? + "pts:".len()..]
+            .split_whitespace()
+            .next()
+            .and_then(|p| p.parse::<i64>().ok());
         match (pts, self.time_base) {
             (Some(pts), Some((num, den))) => Some(pts as f64 * num as f64 / den as f64),
             _ => Some(time),
@@ -152,7 +177,18 @@ At least one output file must be specified
     #[test]
     fn reads_an_mp4() {
         let p = parse(MP4).unwrap();
-        assert_eq!(p, Probe { duration: Some(6.0), start: 0.0, video: Some(0), width: 640, height: 360, fps: 30.0, has_audio: true });
+        assert_eq!(
+            p,
+            Probe {
+                duration: Some(6.0),
+                start: 0.0,
+                video: Some(0),
+                width: 640,
+                height: 360,
+                fps: 30.0,
+                has_audio: true
+            }
+        );
     }
 
     #[test]
@@ -163,7 +199,10 @@ At least one output file must be specified
   Stream #0:1: Audio: opus, 48000 Hz, mono, fltp, start -0.007000
 ";
         let p = parse(text).unwrap();
-        assert_eq!((p.duration, p.start, p.width, p.height, p.fps, p.has_audio), (Some(4.01), -0.007, 320, 240, 25.0, true));
+        assert_eq!(
+            (p.duration, p.start, p.width, p.height, p.fps, p.has_audio),
+            (Some(4.01), -0.007, 320, 240, 25.0, true)
+        );
     }
 
     #[test]
@@ -173,7 +212,10 @@ At least one output file must be specified
   Stream #0:0: Video: gif, bgra, 200x150 [SAR 64:64 DAR 4:3], 10 fps, 10 tbr, 100 tbn
 ";
         let p = parse(text).unwrap();
-        assert_eq!((p.width, p.height, p.fps, p.has_audio, p.video), (200, 150, 10.0, false, Some(0)));
+        assert_eq!(
+            (p.width, p.height, p.fps, p.has_audio, p.video),
+            (200, 150, 10.0, false, Some(0))
+        );
     }
 
     #[test]
@@ -188,7 +230,10 @@ At least one output file must be specified
         let p = parse(text).unwrap();
         assert_eq!((p.width, p.height), (360, 640));
         let half = text.replace("-90.00", "180.00");
-        assert_eq!((parse(&half).unwrap().width, parse(&half).unwrap().height), (640, 360));
+        assert_eq!(
+            (parse(&half).unwrap().width, parse(&half).unwrap().height),
+            (640, 360)
+        );
     }
 
     #[test]
@@ -199,10 +244,16 @@ At least one output file must be specified
   Stream #0:1[0x0]: Video: mjpeg (Baseline), yuvj420p(pc), 600x600 [SAR 1:1 DAR 1:1], 90k tbr, 90k tbn (attached pic)
 ";
         let p = parse(text).unwrap();
-        assert_eq!((p.video, p.has_audio, p.duration), (None, true, Some(190.5)));
+        assert_eq!(
+            (p.video, p.has_audio, p.duration),
+            (None, true, Some(190.5))
+        );
         let both = text.replace("(attached pic)\n", "(attached pic)\n  Stream #0:2: Video: h264, yuv420p, 1920x1080, 29.97 fps, 29.97 tbr\n");
         let p = parse(&both).unwrap();
-        assert_eq!((p.video, p.width, p.height, p.fps), (Some(1), 1920, 1080, 29.97));
+        assert_eq!(
+            (p.video, p.width, p.height, p.fps),
+            (Some(1), 1920, 1080, 29.97)
+        );
     }
 
     #[test]
@@ -210,7 +261,10 @@ At least one output file must be specified
         let text = "Input #0, h264, from 'raw.h264':\n  Duration: N/A, bitrate: N/A\n  Stream #0:0: Video: h264, yuv420p, 64x64, 25 tbr, 1200k tbn\n";
         let p = parse(text).unwrap();
         assert_eq!((p.duration, p.fps), (None, 25.0));
-        assert_eq!(parse("x.mp4: Invalid data found when processing input\n"), None);
+        assert_eq!(
+            parse("x.mp4: Invalid data found when processing input\n"),
+            None
+        );
     }
 
     #[test]
@@ -219,11 +273,22 @@ At least one output file must be specified
         let mut info = ShowInfo::default();
         // Before the time base, the rounded time.
         assert_eq!(info.line(frame), Some(0.0333333));
-        assert_eq!(info.line("[Parsed_showinfo_0 @ 0x1] [info] config in time_base: 1/15360, frame_rate: 30/1"), None);
-        assert_eq!(info.line("[Parsed_showinfo_0 @ 0x1] [info] config out time_base: 0/0, frame_rate: 0/0"), None);
+        assert_eq!(
+            info.line(
+                "[Parsed_showinfo_0 @ 0x1] [info] config in time_base: 1/15360, frame_rate: 30/1"
+            ),
+            None
+        );
+        assert_eq!(
+            info.line(
+                "[Parsed_showinfo_0 @ 0x1] [info] config out time_base: 0/0, frame_rate: 0/0"
+            ),
+            None
+        );
         assert_eq!(info.line(frame), Some(512.0 / 15360.0));
         assert_eq!(info.line("frame=  1 fps=0.0 pts_time:1"), None);
-        let negative = "[Parsed_showinfo_0 @ 0x1] [info] n:   0 pts:     -7 pts_time:-0.007 duration: 40";
+        let negative =
+            "[Parsed_showinfo_0 @ 0x1] [info] n:   0 pts:     -7 pts_time:-0.007 duration: 40";
         let mut ms = ShowInfo::default();
         ms.line("[Parsed_showinfo_0 @ 0x1] config in time_base: 1/1000, frame_rate: 25/1");
         assert_eq!(ms.line(negative), Some(-0.007));

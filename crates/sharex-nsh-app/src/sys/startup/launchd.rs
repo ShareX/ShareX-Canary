@@ -6,7 +6,7 @@
 //!
 //! Compiled on every system so the agent is tested everywhere; only macOS uses it.
 
-use super::{StartupState, StartupTarget, SILENT_ARGUMENT};
+use super::{SILENT_ARGUMENT, StartupState, StartupTarget};
 use std::path::{Path, PathBuf};
 
 /// The agent's label, and its file name with `.plist`.
@@ -22,11 +22,17 @@ fn file_name() -> String {
 }
 
 fn escape(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 fn unescape(text: &str) -> String {
-    text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
+    text.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
 }
 
 /// The property list `set` writes.
@@ -63,7 +69,11 @@ fn program(plist: &str) -> Option<String> {
 /// `StartupManager.State` read from `folder`: enabled while the agent starts `target`, disabled otherwise. An agent
 /// that cannot be read counts as missing, as a shortcut `CheckShortcut` cannot read does.
 pub fn state_in(folder: &Path, target: &StartupTarget) -> StartupState {
-    match std::fs::read_to_string(folder.join(file_name())).ok().as_deref().and_then(program) {
+    match std::fs::read_to_string(folder.join(file_name()))
+        .ok()
+        .as_deref()
+        .and_then(program)
+    {
         Some(program) if target.matches(Path::new(&program)) => StartupState::Enabled,
         _ => StartupState::Disabled,
     }
@@ -89,11 +99,17 @@ mod tests {
     use super::*;
 
     fn target(path: &str) -> StartupTarget {
-        StartupTarget { path: PathBuf::from(path), case_insensitive: false }
+        StartupTarget {
+            path: PathBuf::from(path),
+            case_insensitive: false,
+        }
     }
 
     fn temp_folder(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("sharex-startup-launchd-{name}-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!(
+            "sharex-startup-launchd-{name}-{}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&folder);
         folder
     }
@@ -101,7 +117,10 @@ mod tests {
     #[test]
     fn the_launch_agent_starts_sharex_silently_at_login() {
         let plist = agent(Path::new("/Applications/ShareX.app/Contents/MacOS/sharex"));
-        assert!(plist.contains("<key>Label</key>\n\t<string>com.getsharex.ShareX</string>"), "{plist}");
+        assert!(
+            plist.contains("<key>Label</key>\n\t<string>com.getsharex.ShareX</string>"),
+            "{plist}"
+        );
         assert!(
             plist.contains("<array>\n\t\t<string>/Applications/ShareX.app/Contents/MacOS/sharex</string>\n\t\t<string>-silent</string>\n\t</array>"),
             "{plist}"
@@ -113,7 +132,10 @@ mod tests {
     fn the_program_path_is_escaped_and_read_back() {
         let path = "/Users/a & b/<x>/sharex";
         let plist = agent(Path::new(path));
-        assert!(plist.contains("/Users/a &amp; b/&lt;x&gt;/sharex"), "{plist}");
+        assert!(
+            plist.contains("/Users/a &amp; b/&lt;x&gt;/sharex"),
+            "{plist}"
+        );
         assert_eq!(program(&plist).as_deref(), Some(path));
         assert_eq!(program("<dict></dict>"), None);
     }
@@ -125,7 +147,11 @@ mod tests {
         assert_eq!(state_in(&folder, &sharex), StartupState::Disabled);
         set_in(&folder, &sharex, true).unwrap();
         assert_eq!(state_in(&folder, &sharex), StartupState::Enabled);
-        assert_eq!(state_in(&folder, &target("/elsewhere/sharex")), StartupState::Disabled, "another executable's agent");
+        assert_eq!(
+            state_in(&folder, &target("/elsewhere/sharex")),
+            StartupState::Disabled,
+            "another executable's agent"
+        );
         set_in(&folder, &target("/elsewhere/sharex"), false).unwrap();
         assert!(!folder.join(file_name()).exists());
         set_in(&folder, &sharex, false).unwrap();

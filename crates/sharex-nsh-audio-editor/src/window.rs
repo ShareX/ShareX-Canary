@@ -29,17 +29,41 @@ const LEAST: (f32, f32) = (980.0, 560.0);
 
 /// What sound is read from: sound files and videos.
 pub(crate) fn extensions() -> Vec<&'static str> {
-    AUDIO_EXTENSIONS.iter().chain(&VIDEO_EXTENSIONS).copied().filter(|&e| e != "gif").collect()
+    AUDIO_EXTENSIONS
+        .iter()
+        .chain(&VIDEO_EXTENSIONS)
+        .copied()
+        .filter(|&e| e != "gif")
+        .collect()
 }
 
 /// Shows the file dialog that the editor asks for, and gives it the answer.
 pub(crate) fn pick(h: Handle, ask: Ask) {
     let project = || filter(tr(a::AudioProjects), &[file::EXTENSION]);
     let dialog = match &ask {
-        Ask::Audio { folder } => FileDialog::open(tr(a::AddAudio), filter(tr(a::AudioFiles), &extensions()), folder.clone(), true),
+        Ask::Audio { folder } => FileDialog::open(
+            tr(a::AddAudio),
+            filter(tr(a::AudioFiles), &extensions()),
+            folder.clone(),
+            true,
+        ),
         Ask::Project => FileDialog::open(tr(v::OpenProject), project(), None, false),
-        Ask::SaveProject { folder, name, .. } => FileDialog::save(tr(ph::EditorCommands_Save), project(), folder.clone(), name.clone()),
-        Ask::Export { folder, name, extension } => FileDialog::save(tr(a::ExportAudio), filter(tr(a::AudioFiles), &[*extension]), folder.clone(), name.clone()),
+        Ask::SaveProject { folder, name, .. } => FileDialog::save(
+            tr(ph::EditorCommands_Save),
+            project(),
+            folder.clone(),
+            name.clone(),
+        ),
+        Ask::Export {
+            folder,
+            name,
+            extension,
+        } => FileDialog::save(
+            tr(a::ExportAudio),
+            filter(tr(a::AudioFiles), &[*extension]),
+            folder.clone(),
+            name.clone(),
+        ),
     };
     dialog.ask(h, |e, chosen| match chosen {
         Ok(paths) => e.answer(ask, paths),
@@ -48,10 +72,31 @@ pub(crate) fn pick(h: Handle, ask: Ask) {
 }
 
 /// The window. `files` gives the files to open, each once.
-pub fn audio_editor_window(t: ShareXTheme, open: Signal<bool>, files: Signal<Vec<PathBuf>>, services: AudioEditorServices, on_close: impl Fn() + 'static) -> impl IntoElement {
-    let h = Handle::new(t, AudioEditor::new(services, Player::new), Rc::new(on_close));
-    let frame = Frame { id: "sharex-nsh-audio-editor", size: SIZE, least: LEAST };
-    editor_window(h, frame, open, files, |e| format!("{} - {}", e.marked_name(), tr(a::WindowTitle)), workspace)
+pub fn audio_editor_window(
+    t: ShareXTheme,
+    open: Signal<bool>,
+    files: Signal<Vec<PathBuf>>,
+    services: AudioEditorServices,
+    on_close: impl Fn() + 'static,
+) -> impl IntoElement {
+    let h = Handle::new(
+        t,
+        AudioEditor::new(services, Player::new),
+        Rc::new(on_close),
+    );
+    let frame = Frame {
+        id: "sharex-nsh-audio-editor",
+        size: SIZE,
+        least: LEAST,
+    };
+    editor_window(
+        h,
+        frame,
+        open,
+        files,
+        |e| format!("{} - {}", e.marked_name(), tr(a::WindowTitle)),
+        workspace,
+    )
 }
 
 /// Everything in the window.
@@ -77,7 +122,15 @@ pub(crate) fn workspace(h: Handle) -> View {
         .size_full()
         .flex_col()
         .child(top_bar(h))
-        .child(view().flex_1().min_h(px(0.0)).mt(px(2.0)).flex_row().child(timeline(h)).child(inspector(h)))
+        .child(
+            view()
+                .flex_1()
+                .min_h(px(0.0))
+                .mt(px(2.0))
+                .flex_row()
+                .child(timeline(h))
+                .child(inspector(h)),
+        )
         .child(action_bar(h, width))
         .child(deck(h))
         .child(status_bar(h));
@@ -137,7 +190,10 @@ pub(crate) const KEYS: [(bool, bool, &str); 43] = [
 
 /// Alt and a letter open a menu, and Alt with up and down makes the tracks taller and shorter.
 fn bind_menus(h: Handle) {
-    let options = || KeyOptions { when: When::NotEditing, ..KeyOptions::default() };
+    let options = || KeyOptions {
+        when: When::NotEditing,
+        ..KeyOptions::default()
+    };
     for (menu, letter) in access_keys() {
         let stroke = format!("alt+{letter}");
         if Keystroke::parse_with(&stroke, apple_keys()).is_ok() {

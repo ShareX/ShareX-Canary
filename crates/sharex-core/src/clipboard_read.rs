@@ -40,7 +40,10 @@ impl Drop for ReaderSlot {
 
 impl ReaderGate {
     pub fn new(max: usize) -> Arc<Self> {
-        Arc::new(ReaderGate { in_flight: AtomicUsize::new(0), max })
+        Arc::new(ReaderGate {
+            in_flight: AtomicUsize::new(0),
+            max,
+        })
     }
 
     /// The process's gate, [`MAX_READERS`] places.
@@ -60,7 +63,12 @@ impl ReaderGate {
             if now >= self.max {
                 return None;
             }
-            match self.in_flight.compare_exchange_weak(now, now + 1, Ordering::AcqRel, Ordering::Acquire) {
+            match self.in_flight.compare_exchange_weak(
+                now,
+                now + 1,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
                 Ok(_) => return Some(ReaderSlot(self.clone())),
                 Err(actual) => now = actual,
             }
@@ -70,35 +78,50 @@ impl ReaderGate {
 
 /// Runs the blocking clipboard `read` on a thread of its own, for at most [`READ_TIMEOUT`], with the process's
 /// [`MAX_READERS`] cap: the result, or `None` on a timeout, a panic, a full cap or a failed read.
-pub async fn read_bounded<T: Send + 'static>(read: impl FnOnce() -> Option<T> + Send + 'static) -> Option<T> {
+pub async fn read_bounded<T: Send + 'static>(
+    read: impl FnOnce() -> Option<T> + Send + 'static,
+) -> Option<T> {
     read_gated(ReaderGate::global(), READ_TIMEOUT, read).await
 }
 
 /// [`read_bounded`] with its own `gate` and `timeout`. Awaiting needs no executor of ours: the result comes through a
 /// channel, and a second small thread sends `None` into it when the reader outlasts `timeout`.
-pub async fn read_gated<T: Send + 'static>(gate: &Arc<ReaderGate>, timeout: Duration, read: impl FnOnce() -> Option<T> + Send + 'static) -> Option<T> {
+pub async fn read_gated<T: Send + 'static>(
+    gate: &Arc<ReaderGate>,
+    timeout: Duration,
+    read: impl FnOnce() -> Option<T> + Send + 'static,
+) -> Option<T> {
     let Some(slot) = gate.enter() else {
-        log::warn!("Clipboard: {} reads are still running, this one is skipped", gate.max);
+        log::warn!(
+            "Clipboard: {} reads are still running, this one is skipped",
+            gate.max
+        );
         return None;
     };
     let (sender, receiver) = async_channel::bounded::<Option<T>>(1);
     let (done_sender, done_receiver) = std::sync::mpsc::channel::<()>();
     let timeout_sender = sender.clone();
-    let reader = std::thread::Builder::new().name("clipboard-read".into()).spawn(move || {
-        // Dropped when the read ends, after its result is sent: the watchdog sees that and sends nothing.
-        let _slot = slot;
-        let _done = done_sender;
-        let _ = sender.send_blocking(read());
-    });
+    let reader = std::thread::Builder::new()
+        .name("clipboard-read".into())
+        .spawn(move || {
+            // Dropped when the read ends, after its result is sent: the watchdog sees that and sends nothing.
+            let _slot = slot;
+            let _done = done_sender;
+            let _ = sender.send_blocking(read());
+        });
     if reader.is_err() {
         return None;
     }
-    let watchdog = std::thread::Builder::new().name("clipboard-read-timeout".into()).spawn(move || {
-        if let Err(std::sync::mpsc::RecvTimeoutError::Timeout) = done_receiver.recv_timeout(timeout) {
-            log::warn!("Clipboard: a read took longer than {timeout:?}, its result is dropped");
-            let _ = timeout_sender.try_send(None);
-        }
-    });
+    let watchdog = std::thread::Builder::new()
+        .name("clipboard-read-timeout".into())
+        .spawn(move || {
+            if let Err(std::sync::mpsc::RecvTimeoutError::Timeout) =
+                done_receiver.recv_timeout(timeout)
+            {
+                log::warn!("Clipboard: a read took longer than {timeout:?}, its result is dropped");
+                let _ = timeout_sender.try_send(None);
+            }
+        });
     if watchdog.is_err() {
         // Without a watchdog the wait could never end; the reader's own result is not waited for.
         return None;
@@ -109,7 +132,10 @@ pub async fn read_gated<T: Send + 'static>(gate: &Arc<ReaderGate>, timeout: Dura
 /// Reads at most `max` bytes of `reader`, and `None` when there are more (rejected, not cut short) or the read fails.
 pub fn read_capped(reader: impl Read, max: u64) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
-    reader.take(max.saturating_add(1)).read_to_end(&mut bytes).ok()?;
+    reader
+        .take(max.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .ok()?;
     (bytes.len() as u64 <= max).then_some(bytes)
 }
 
@@ -141,7 +167,9 @@ pub fn decode_limited(bytes: &[u8]) -> Option<image::RgbaImage> {
     if bytes.len() as u64 > MAX_BYTES {
         return None;
     }
-    let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
+    let mut reader = image::ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
     reader.limits(limits());
     reader.decode().ok().map(|i| i.to_rgba8())
 }
@@ -156,18 +184,28 @@ pub fn path_is_local(path: &Path) -> bool {
 /// Whether a clipboard file list's `path` may be opened as an image: local, and a regular file (not a pipe or a
 /// device, which would block the open or never end) of at most [`MAX_BYTES`]. Nothing is opened to find out.
 pub fn clipboard_file_is_readable(path: &Path) -> bool {
-    path_is_local(path) && std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() <= MAX_BYTES)
+    path_is_local(path)
+        && std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() <= MAX_BYTES)
 }
 
 /// Whether a clipboard read started for `target` at request number `started` still has a place to land: no newer
 /// request began (`now`) and the editor's target (the active document, or "a new one") is the same.
-pub fn is_current<T: PartialEq>(started: u64, now: u64, target_started: &T, target_now: &T) -> bool {
+pub fn is_current<T: PartialEq>(
+    started: u64,
+    now: u64,
+    target_started: &T,
+    target_now: &T,
+) -> bool {
     started == now && target_started == target_now
 }
 
 /// Whether the editor's own copy is what the system clipboard still holds: the signature read after the copy when
 /// there is one, else (the read timed out or failed) the signature of the copy's own pixels, worked out locally.
-pub fn own_copy_matches<S: PartialEq>(recorded: Option<S>, local: impl FnOnce() -> S, system: &S) -> bool {
+pub fn own_copy_matches<S: PartialEq>(
+    recorded: Option<S>,
+    local: impl FnOnce() -> S,
+    system: &S,
+) -> bool {
     match recorded {
         Some(recorded) => recorded == *system,
         None => local() == *system,
@@ -212,8 +250,14 @@ mod tests {
     #[test]
     fn a_read_gives_its_result_and_frees_its_place() {
         let gate = ReaderGate::new(1);
-        assert_eq!(block_on(read_gated(&gate, Duration::from_secs(5), || Some(7))), Some(7));
-        assert_eq!(block_on(read_gated(&gate, Duration::from_secs(5), || None::<u8>)), None);
+        assert_eq!(
+            block_on(read_gated(&gate, Duration::from_secs(5), || Some(7))),
+            Some(7)
+        );
+        assert_eq!(
+            block_on(read_gated(&gate, Duration::from_secs(5), || None::<u8>)),
+            None
+        );
         wait_until(|| gate.in_flight() == 0);
     }
 
@@ -268,19 +312,32 @@ mod tests {
             let _ = t.join();
         }
         wait_until(|| gate.in_flight() == 0);
-        assert_eq!(block_on(read_gated(&gate, Duration::from_secs(5), || Some(3))), Some(3));
+        assert_eq!(
+            block_on(read_gated(&gate, Duration::from_secs(5), || Some(3))),
+            Some(3)
+        );
     }
 
     #[test]
     fn a_panicking_read_gives_its_place_back() {
         let gate = ReaderGate::new(1);
-        assert_eq!(block_on(read_gated(&gate, Duration::from_secs(5), || -> Option<u8> { panic!("the read failed") })), None);
+        assert_eq!(
+            block_on(read_gated(
+                &gate,
+                Duration::from_secs(5),
+                || -> Option<u8> { panic!("the read failed") }
+            )),
+            None
+        );
         wait_until(|| gate.in_flight() == 0);
     }
 
     #[test]
     fn a_stream_over_the_cap_is_rejected_not_cut() {
-        assert_eq!(read_capped(Cursor::new(vec![1u8; 10]), 10), Some(vec![1u8; 10]));
+        assert_eq!(
+            read_capped(Cursor::new(vec![1u8; 10]), 10),
+            Some(vec![1u8; 10])
+        );
         assert_eq!(read_capped(Cursor::new(vec![1u8; 11]), 10), None);
         assert_eq!(read_capped(std::io::repeat(0).take(1 << 20), 1000), None);
         assert_eq!(read_capped(Cursor::new(Vec::new()), 10), Some(Vec::new()));
@@ -294,17 +351,35 @@ mod tests {
         assert!(rgba_from_raw(5, 0, Vec::new()).is_none());
         assert!(rgba_from_raw(2, 3, vec![0; 23]).is_none());
         assert!(rgba_from_raw(2, 3, vec![0; 25]).is_none());
-        assert!(rgba_from_raw(MAX_DIMENSION as usize + 1, 1, vec![0; (MAX_DIMENSION as usize + 1) * 4]).is_none());
-        assert!(rgba_from_raw(1, MAX_DIMENSION as usize + 1, vec![0; (MAX_DIMENSION as usize + 1) * 4]).is_none());
+        assert!(
+            rgba_from_raw(
+                MAX_DIMENSION as usize + 1,
+                1,
+                vec![0; (MAX_DIMENSION as usize + 1) * 4]
+            )
+            .is_none()
+        );
+        assert!(
+            rgba_from_raw(
+                1,
+                MAX_DIMENSION as usize + 1,
+                vec![0; (MAX_DIMENSION as usize + 1) * 4]
+            )
+            .is_none()
+        );
         assert!(rgba_from_raw(usize::MAX, 1, Vec::new()).is_none());
         assert!(rgba_from_raw(u32::MAX as usize + 1, 1, Vec::new()).is_none());
         // Within the dimensions but over the byte cap: 16384 x 16384 x 4 is 1 GiB.
-        assert!(rgba_from_raw(MAX_DIMENSION as usize, MAX_DIMENSION as usize, Vec::new()).is_none());
+        assert!(
+            rgba_from_raw(MAX_DIMENSION as usize, MAX_DIMENSION as usize, Vec::new()).is_none()
+        );
     }
 
     fn png(width: u32, height: u32) -> Vec<u8> {
         let mut out = Vec::new();
-        image::RgbaImage::new(width, height).write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
+        image::RgbaImage::new(width, height)
+            .write_to(&mut Cursor::new(&mut out), image::ImageFormat::Png)
+            .unwrap();
         out
     }
 
@@ -334,7 +409,8 @@ mod tests {
     #[test]
     fn a_device_or_pipe_is_not_opened() {
         assert!(!clipboard_file_is_readable(Path::new("/dev/null")));
-        let fifo = std::env::temp_dir().join(format!("sharex-clipboard-fifo-{}.png", std::process::id()));
+        let fifo =
+            std::env::temp_dir().join(format!("sharex-clipboard-fifo-{}.png", std::process::id()));
         let path = std::ffi::CString::new(fifo.to_str().unwrap()).unwrap();
         // SAFETY: `path` is a valid C string.
         assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
@@ -352,7 +428,12 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn network_shares_and_devices_are_not_local() {
-        for bad in [r"\\server\share\a.png", r"\\?\UNC\server\share\a.png", r"\\.\pipe\a", r"\\.\C:\a.png"] {
+        for bad in [
+            r"\\server\share\a.png",
+            r"\\?\UNC\server\share\a.png",
+            r"\\.\pipe\a",
+            r"\\.\C:\a.png",
+        ] {
             assert!(!path_is_local(Path::new(bad)), "{bad}");
         }
         for good in [r"C:\a\b.png", r"\\?\C:\a\b.png", r"a\b.png"] {
@@ -374,7 +455,11 @@ mod tests {
 
     #[test]
     fn our_copy_is_matched_by_the_recorded_signature_or_else_the_local_one() {
-        assert!(own_copy_matches(Some(5u64), || panic!("worked out though recorded"), &5));
+        assert!(own_copy_matches(
+            Some(5u64),
+            || panic!("worked out though recorded"),
+            &5
+        ));
         assert!(!own_copy_matches(Some(5u64), || 9, &9));
         // The read after the copy timed out: the copy's own pixels' signature decides.
         assert!(own_copy_matches(None, || 9u64, &9));

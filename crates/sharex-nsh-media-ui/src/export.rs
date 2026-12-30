@@ -10,11 +10,11 @@ use nsh_core::geometry::{px, relative};
 use nsh_core::prelude::*;
 use sharex_icons::app as i;
 use sharex_l10n::{main as mn, photo_editor as ph, tools as t, tr, video_editor as v};
+use sharex_media::save::Outcome;
+use sharex_media::time::{Time, format_time};
 use sharex_nsh_ui::Rgba8Ext;
 use sharex_theme::Rgba8;
 use sharex_theme::photo_editor::colors as c;
-use sharex_media::save::Outcome;
-use sharex_media::time::{Time, format_time};
 
 use crate::controls::{label, text_button};
 use crate::dialog::{dialog, dialog_buttons, message};
@@ -59,7 +59,10 @@ pub type Exported = Result<Outcome, String>;
 impl Export {
     /// An export whose dialog starts with settings.
     pub fn with_settings() -> Self {
-        Self { has_settings: true, ..Self::default() }
+        Self {
+            has_settings: true,
+            ..Self::default()
+        }
     }
 
     /// Whether the dialog is there.
@@ -99,21 +102,37 @@ impl Export {
         if self.is_running() {
             return;
         }
-        let (cancel, progress) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicU64::new(0)));
+        let (cancel, progress) = (
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicU64::new(0)),
+        );
         self.runs += 1;
-        self.state = Some(State::Running { path: path.clone(), cancel: cancel.clone(), progress: progress.clone(), since: Instant::now() });
+        self.state = Some(State::Running {
+            path: path.clone(),
+            cancel: cancel.clone(),
+            progress: progress.clone(),
+            since: Instant::now(),
+        });
         let run = self.runs;
         thread(name, move || {
-            let work = || work(&path, &cancel, &|done| progress.store(done.to_bits(), Ordering::Relaxed));
+            let work = || {
+                work(&path, &cancel, &|done| {
+                    progress.store(done.to_bits(), Ordering::Relaxed)
+                })
+            };
             // The dialog must not run on for good when an encoder fails badly.
-            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or_else(|_| Err(anyhow::anyhow!("the export stopped unexpectedly")));
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work))
+                .unwrap_or_else(|_| Err(anyhow::anyhow!("the export stopped unexpectedly")));
             report(run, result.map_err(|e| format!("{e:#}")));
         });
     }
 
     /// Takes in how a run ended. Gives the file when it was saved.
     pub fn finish(&mut self, run: u64, result: Exported) -> Option<PathBuf> {
-        let Some(State::Running { path, .. }) = self.state.as_ref().filter(|_| run == self.runs) else { return None };
+        let Some(State::Running { path, .. }) = self.state.as_ref().filter(|_| run == self.runs)
+        else {
+            return None;
+        };
         let path = path.clone();
         let saved = matches!(result, Ok(Outcome::Saved));
         self.state = match result {
@@ -140,7 +159,12 @@ impl Export {
     /// How much is done, and the seconds it took.
     fn progress(&self) -> (f64, f64) {
         match &self.state {
-            Some(State::Running { progress, since, .. }) => (f64::from_bits(progress.load(Ordering::Relaxed)), since.elapsed().as_secs_f64()),
+            Some(State::Running {
+                progress, since, ..
+            }) => (
+                f64::from_bits(progress.load(Ordering::Relaxed)),
+                since.elapsed().as_secs_f64(),
+            ),
             _ => (0.0, 0.0),
         }
     }
@@ -171,7 +195,13 @@ pub trait Exports: Editor {
 /// The time left as it is shown, once there is something to judge it by.
 fn time_left(done: f64, taken: f64) -> Option<String> {
     let left = Time::from_seconds(taken / done * (1.0 - done));
-    (done > 0.03 && taken > 1.0).then(|| format_time(left).split('.').next().unwrap_or_default().to_owned())
+    (done > 0.03 && taken > 1.0).then(|| {
+        format_time(left)
+            .split('.')
+            .next()
+            .unwrap_or_default()
+            .to_owned()
+    })
 }
 
 /// What the dialog shows, without what only its thread needs.
@@ -183,7 +213,11 @@ enum Shown {
 }
 
 /// The dialog, when there is one. `settings` is what it starts with.
-pub fn export_dialog<E: Exports>(h: Handle<E>, title: &'static str, settings: impl FnOnce() -> View) -> View {
+pub fn export_dialog<E: Exports>(
+    h: Handle<E>,
+    title: &'static str,
+    settings: impl FnOnce() -> View,
+) -> View {
     let shown = h.edit(|e| {
         Some(match e.export().state.as_ref()? {
             State::Settings => Shown::Settings,
@@ -204,9 +238,19 @@ pub fn export_dialog<E: Exports>(h: Handle<E>, title: &'static str, settings: im
                 let (done, taken) = e.export().progress();
                 time_left(done, taken).unwrap_or_default()
             });
-            let state = move || SharedString::from(tr(v::Exporting).replace("{0}", &format!("{:.0}", done.get() * 100.0)));
+            let state = move || {
+                SharedString::from(
+                    tr(v::Exporting).replace("{0}", &format!("{:.0}", done.get() * 100.0)),
+                )
+            };
             view()
-                .child(view().flex_row().justify_between().child(label(state, c::TEXT)).child(label(move || SharedString::from(left.get()), c::TEXT_DIM)))
+                .child(
+                    view()
+                        .flex_row()
+                        .justify_between()
+                        .child(label(state, c::TEXT))
+                        .child(label(move || SharedString::from(left.get()), c::TEXT_DIM)),
+                )
                 .child(
                     view()
                         .h(px(6.0))
@@ -214,33 +258,78 @@ pub fn export_dialog<E: Exports>(h: Handle<E>, title: &'static str, settings: im
                         .rounded(px(3.0))
                         .overflow_hidden()
                         .bg(Rgba8 { a: 0x30, ..c::TEXT }.to_hsla())
-                        .child(view().h_full().w(move || relative(done.get() as f32)).bg(move || h.t.accent())),
+                        .child(
+                            view()
+                                .h_full()
+                                .w(move || relative(done.get() as f32))
+                                .bg(move || h.t.accent()),
+                        ),
                 )
-                .child(dialog_buttons(vec![button(tr(ph::DialogBuilder_Cancel), false, |e| e.export().cancel())]))
+                .child(dialog_buttons(vec![button(
+                    tr(ph::DialogBuilder_Cancel),
+                    false,
+                    |e| e.export().cancel(),
+                )]))
         }
         Some(Shown::Done(path)) => {
             let does = h.edit(|e| e.file_actions());
             let act = |name, does: Option<Callback<PathBuf>>, closes: bool| {
                 let path = path.clone();
                 does.map(|does| {
-                    text_button(h, name, false, |_| true, move |e: &mut E| {
-                        does(path.clone());
-                        if closes {
-                            e.close_export();
-                        }
-                    })
+                    text_button(
+                        h,
+                        name,
+                        false,
+                        |_| true,
+                        move |e: &mut E| {
+                            does(path.clone());
+                            if closes {
+                                e.close_export();
+                            }
+                        },
+                    )
                 })
             };
-            let mut buttons: Vec<View> =
-                [act(tr(mn::ApplicationSettingsWindow_Upload), does.upload_file, true), act(tr(v::ShowFile), does.show_file, false), act(tr(t::AnimatedGifTrimmer_Play), does.open_file, false)].into_iter().flatten().collect();
-            buttons.push(button(tr(ph::ToolbarCustomizeDialog_Done), true, E::close_export));
-            view().child(message(i::CIRCLE_CHECK, palette.status_success, tr(v::Exported).replace("{0}", &path.display().to_string()))).child(dialog_buttons(buttons))
+            let mut buttons: Vec<View> = [
+                act(
+                    tr(mn::ApplicationSettingsWindow_Upload),
+                    does.upload_file,
+                    true,
+                ),
+                act(tr(v::ShowFile), does.show_file, false),
+                act(tr(t::AnimatedGifTrimmer_Play), does.open_file, false),
+            ]
+            .into_iter()
+            .flatten()
+            .collect();
+            buttons.push(button(
+                tr(ph::ToolbarCustomizeDialog_Done),
+                true,
+                E::close_export,
+            ));
+            view()
+                .child(message(
+                    i::CIRCLE_CHECK,
+                    palette.status_success,
+                    tr(v::Exported).replace("{0}", &path.display().to_string()),
+                ))
+                .child(dialog_buttons(buttons))
         }
-        Some(Shown::Failed(why)) => view().child(message(i::CIRCLE_X, palette.status_error, tr(v::ExportFailed).replace("{0}", &why))).child(dialog_buttons(vec![button(tr(ph::EditorCommands_Close), false, |e| {
-            let export = e.export();
-            export.state = export.start_state();
-            e.rebuild();
-        })])),
+        Some(Shown::Failed(why)) => view()
+            .child(message(
+                i::CIRCLE_X,
+                palette.status_error,
+                tr(v::ExportFailed).replace("{0}", &why),
+            ))
+            .child(dialog_buttons(vec![button(
+                tr(ph::EditorCommands_Close),
+                false,
+                |e| {
+                    let export = e.export();
+                    export.state = export.start_state();
+                    e.rebuild();
+                },
+            )])),
     };
     dialog(h, "export-dialog", title, WIDTH, body, E::close_export)
 }
@@ -257,20 +346,34 @@ mod tests {
 
     #[test]
     fn only_the_last_run_ends_the_export() {
-        for (settings, mut export) in [(true, Export::with_settings()), (false, Export::default())] {
+        for (settings, mut export) in [(true, Export::with_settings()), (false, Export::default())]
+        {
             let (send, ended) = std::sync::mpsc::channel();
             let report = move |run, result| send.send((run, result)).unwrap();
-            export.start("test", "a.m4r".into(), |_, _, progress| {
-                progress(0.5);
-                Ok(Outcome::Saved)
-            }, report.clone());
+            export.start(
+                "test",
+                "a.m4r".into(),
+                |_, _, progress| {
+                    progress(0.5);
+                    Ok(Outcome::Saved)
+                },
+                report.clone(),
+            );
             let (run, result) = ended.recv().unwrap();
             assert_eq!(export.finish(run + 1, Ok(Outcome::Saved)), None);
             assert!(export.is_running());
             assert_eq!(export.finish(run, result), Some("a.m4r".into()));
-            export.start("test", "a.m4r".into(), |_, _, _| Ok(Outcome::Cancelled), report);
+            export.start(
+                "test",
+                "a.m4r".into(),
+                |_, _, _| Ok(Outcome::Cancelled),
+                report,
+            );
             let (run, result) = ended.recv().unwrap();
-            assert_eq!((export.finish(run, result), export.is_open()), (None, settings));
+            assert_eq!(
+                (export.finish(run, result), export.is_open()),
+                (None, settings)
+            );
         }
     }
 }

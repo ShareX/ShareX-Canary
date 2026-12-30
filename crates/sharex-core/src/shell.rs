@@ -19,7 +19,11 @@ pub fn set_browser_path(path: &str) {
 
 /// The program links open in, when one is set.
 pub fn browser_path() -> Option<String> {
-    BROWSER_PATH.read().ok().map(|p| p.trim().to_string()).filter(|p| !p.is_empty())
+    BROWSER_PATH
+        .read()
+        .ok()
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty())
 }
 
 /// How [`open_url`] opens `url`: with the chosen browser, the URL its one argument, or with the system.
@@ -36,9 +40,15 @@ pub fn validate_open_url(raw: &str) -> Option<&str> {
     if trimmed.is_empty() || trimmed.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return None;
     }
-    let rest = if trimmed.get(..7).is_some_and(|s| s.eq_ignore_ascii_case("http://")) {
+    let rest = if trimmed
+        .get(..7)
+        .is_some_and(|s| s.eq_ignore_ascii_case("http://"))
+    {
         &trimmed[7..]
-    } else if trimmed.get(..8).is_some_and(|s| s.eq_ignore_ascii_case("https://")) {
+    } else if trimmed
+        .get(..8)
+        .is_some_and(|s| s.eq_ignore_ascii_case("https://"))
+    {
         &trimmed[8..]
     } else {
         return None;
@@ -84,7 +94,11 @@ pub fn redact_url_for_log(raw: &str) -> String {
     let Some((scheme, rest)) = trimmed.split_once("://") else {
         return "<redacted>".into();
     };
-    if scheme.is_empty() || !scheme.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.')) {
+    if scheme.is_empty()
+        || !scheme
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'))
+    {
         return "<redacted>".into();
     }
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
@@ -123,7 +137,10 @@ pub fn open_url(url: &str) {
     // `URLHelpers.OpenURL`: the chosen browser with the URL, and nothing else when it fails to start.
     if let Some(mut command) = url_opener(valid, browser_path()) {
         if let Err(e) = command.spawn() {
-            log::error!("cannot open {} in the chosen browser: {e}", redact_url_for_log(valid));
+            log::error!(
+                "cannot open {} in the chosen browser: {e}",
+                redact_url_for_log(valid)
+            );
         }
         return;
     }
@@ -166,7 +183,8 @@ pub fn is_local_path(path: &str, windows: bool) -> bool {
         [a, b, b'?', c, ..] if [a, b, c].iter().all(|&&x| is_separator(x as char)) => &path[4..],
         _ => path,
     };
-    let drive = rest.len() >= 2 && rest.as_bytes()[0].is_ascii_alphabetic() && rest.as_bytes()[1] == b':';
+    let drive =
+        rest.len() >= 2 && rest.as_bytes()[0].is_ascii_alphabetic() && rest.as_bytes()[1] == b':';
     let after_drive = if drive { &rest[2..] } else { rest };
     if !drive && (rest.len() < path.len() || rest.starts_with(is_separator)) {
         // `\\?\` followed by anything but a drive, a network path, a device path, or the root of the current drive.
@@ -174,21 +192,33 @@ pub fn is_local_path(path: &str, windows: bool) -> bool {
     }
     // A colon past the drive's is a URL or another program's syntax, and two separators in a row are not part of any
     // local path: the file manager could read either as the start of another path.
-    !after_drive.contains(':') && !after_drive.chars().zip(after_drive.chars().skip(1)).any(|(a, b)| is_separator(a) && is_separator(b))
+    !after_drive.contains(':')
+        && !after_drive
+            .chars()
+            .zip(after_drive.chars().skip(1))
+            .any(|(a, b)| is_separator(a) && is_separator(b))
 }
 
 /// Whether `path` starts as a URL does (`smb:`, `file:`, `https:`): a letter, then letters, digits, `+`, `-` or `.`,
 /// then a colon.
 fn starts_with_url_scheme(path: &str) -> bool {
-    let Some((scheme, _)) = path.split_once(':') else { return false };
-    scheme.starts_with(|c: char| c.is_ascii_alphabetic()) && scheme.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+    let Some((scheme, _)) = path.split_once(':') else {
+        return false;
+    };
+    scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+        && scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
 }
 
 /// [`is_local_path`] for this system, logging a refusal.
 fn local_or_refused(path: &Path) -> bool {
     let local = is_local_path(&path.to_string_lossy(), cfg!(windows));
     if !local {
-        log::warn!("refused to open a path that is not on this computer: {}", path.display());
+        log::warn!(
+            "refused to open a path that is not on this computer: {}",
+            path.display()
+        );
     }
     local
 }
@@ -199,7 +229,9 @@ pub fn open_path(path: &Path) {
         return;
     }
     #[cfg(target_os = "windows")]
-    let result = Command::new(explorer_path(&windows_folder())).arg(path).spawn();
+    let result = Command::new(explorer_path(&windows_folder()))
+        .arg(path)
+        .spawn();
     #[cfg(target_os = "macos")]
     let result = Command::new("open").arg(path).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
@@ -237,8 +269,14 @@ mod tests {
     #[test]
     fn windows_programs_start_from_the_windows_folder() {
         let windows = Path::new(r"D:\Windows");
-        assert_eq!(rundll32_path(windows), Path::new(r"D:\Windows\System32\rundll32.exe"));
-        assert_eq!(explorer_path(windows), Path::new(r"D:\Windows\explorer.exe"));
+        assert_eq!(
+            rundll32_path(windows),
+            Path::new(r"D:\Windows\System32\rundll32.exe")
+        );
+        assert_eq!(
+            explorer_path(windows),
+            Path::new(r"D:\Windows\explorer.exe")
+        );
     }
 
     #[cfg(windows)]
@@ -246,24 +284,51 @@ mod tests {
     fn the_windows_folder_is_the_systems() {
         let windows = windows_folder();
         assert!(windows.is_absolute(), "{}", windows.display());
-        assert!(explorer_path(&windows).is_file(), "{}", explorer_path(&windows).display());
-        assert!(rundll32_path(&windows).is_file(), "{}", rundll32_path(&windows).display());
+        assert!(
+            explorer_path(&windows).is_file(),
+            "{}",
+            explorer_path(&windows).display()
+        );
+        assert!(
+            rundll32_path(&windows).is_file(),
+            "{}",
+            rundll32_path(&windows).display()
+        );
     }
 
     #[test]
     fn links_open_in_the_chosen_browser_when_there_is_one() {
-        assert!(url_opener("https://example.com/", None).is_none(), "the system opens it");
-        let command = url_opener("https://example.com/a b", Some("C:/Browsers/firefox.exe".into())).expect("the browser");
+        assert!(
+            url_opener("https://example.com/", None).is_none(),
+            "the system opens it"
+        );
+        let command = url_opener(
+            "https://example.com/a b",
+            Some("C:/Browsers/firefox.exe".into()),
+        )
+        .expect("the browser");
         assert_eq!(command.get_program(), "C:/Browsers/firefox.exe");
         // The URL is one argument, spaces and all.
-        assert_eq!(command.get_args().collect::<Vec<_>>(), ["https://example.com/a b"]);
+        assert_eq!(
+            command.get_args().collect::<Vec<_>>(),
+            ["https://example.com/a b"]
+        );
     }
 
     #[test]
     fn validate_open_url_accepts_http_and_https_and_trims() {
-        assert_eq!(validate_open_url("https://getsharex.com"), Some("https://getsharex.com"));
-        assert_eq!(validate_open_url("  HTTP://Example.COM:8080/a/b?c=1#d  "), Some("HTTP://Example.COM:8080/a/b?c=1#d"));
-        assert_eq!(validate_open_url("Https://[::1]:3000/callback"), Some("Https://[::1]:3000/callback"));
+        assert_eq!(
+            validate_open_url("https://getsharex.com"),
+            Some("https://getsharex.com")
+        );
+        assert_eq!(
+            validate_open_url("  HTTP://Example.COM:8080/a/b?c=1#d  "),
+            Some("HTTP://Example.COM:8080/a/b?c=1#d")
+        );
+        assert_eq!(
+            validate_open_url("Https://[::1]:3000/callback"),
+            Some("Https://[::1]:3000/callback")
+        );
     }
 
     #[test]
@@ -294,7 +359,11 @@ mod tests {
             "abcdefgé",
             "éhttp://example.com",
         ] {
-            assert_eq!(validate_open_url(bad), None, "expected rejection for {bad:?}");
+            assert_eq!(
+                validate_open_url(bad),
+                None,
+                "expected rejection for {bad:?}"
+            );
         }
     }
 
@@ -347,11 +416,19 @@ mod tests {
     #[test]
     fn redact_url_for_log_strips_userinfo_path_query_and_fragment() {
         assert_eq!(
-            redact_url_for_log("https://user:secret@api.example.com:8443/oauth/callback?code=abc&state=xyz#frag"),
+            redact_url_for_log(
+                "https://user:secret@api.example.com:8443/oauth/callback?code=abc&state=xyz#frag"
+            ),
             "https://api.example.com:8443"
         );
-        assert_eq!(redact_url_for_log("http://example.com?token=secret"), "http://example.com");
-        assert_eq!(redact_url_for_log("https://example.com/a/b"), "https://example.com");
+        assert_eq!(
+            redact_url_for_log("http://example.com?token=secret"),
+            "http://example.com"
+        );
+        assert_eq!(
+            redact_url_for_log("https://example.com/a/b"),
+            "https://example.com"
+        );
         assert_eq!(
             redact_url_for_log("https://imgur.com/delete/SECRET_DELETE_HASH"),
             "https://imgur.com"
@@ -360,6 +437,9 @@ mod tests {
         assert_eq!(redact_url_for_log("-aCalculator"), "<redacted>");
         assert_eq!(redact_url_for_log("not a url"), "<redacted>");
         assert_eq!(redact_url_for_log("https://user@"), "<redacted>");
-        assert_eq!(redact_url_for_log("https://attacker\\share/path"), "<redacted>");
+        assert_eq!(
+            redact_url_for_log("https://attacker\\share/path"),
+            "<redacted>"
+        );
     }
 }

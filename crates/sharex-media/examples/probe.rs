@@ -32,10 +32,33 @@ fn main() {
     };
     println!("ready in {:?}: {info:?}", t.elapsed());
     let t = Instant::now();
-    match sharex_media::thumbnails(path.as_ref(), ffmpeg.as_ref(), info.duration, 12, (160, 90), &Default::default()) {
+    match sharex_media::thumbnails(
+        path.as_ref(),
+        ffmpeg.as_ref(),
+        info.duration,
+        12,
+        (160, 90),
+        &Default::default(),
+    ) {
         Ok(frames) => {
-            let summary: Vec<String> = frames.iter().map(|f| format!("{:.2}s {}x{} first {:?}", f.position, f.width, f.height, &f.bgra[..4])).collect();
-            println!("{} thumbnails in {:?}: {}", frames.len(), t.elapsed(), summary.join(", "));
+            let summary: Vec<String> = frames
+                .iter()
+                .map(|f| {
+                    format!(
+                        "{:.2}s {}x{} first {:?}",
+                        f.position,
+                        f.width,
+                        f.height,
+                        &f.bgra[..4]
+                    )
+                })
+                .collect();
+            println!(
+                "{} thumbnails in {:?}: {}",
+                frames.len(),
+                t.elapsed(),
+                summary.join(", ")
+            );
             if let (Some(f), Ok(out)) = (frames.get(4), std::env::var("PROBE_BMP")) {
                 // A 32-bit top-down BMP of the fifth frame.
                 let mut bmp = Vec::new();
@@ -61,16 +84,28 @@ fn main() {
     println!("paused 0.5s: {frames} frames, {changes} changes");
     p.play();
     let (frames, _) = wait(&p, 2.0);
-    println!("played 2s: {frames} frames, at {:.3}, playing {}", p.position(), p.is_playing());
+    println!(
+        "played 2s: {frames} frames, at {:.3}, playing {}",
+        p.position(),
+        p.is_playing()
+    );
     p.seek(info.duration + 5.0);
     let (frames, _) = wait(&p, 1.0);
-    println!("seek past end: {frames} frames, at {:.6}, ended {}, playing {}", p.position(), p.is_ended(), p.is_playing());
+    println!(
+        "seek past end: {frames} frames, at {:.6}, ended {}, playing {}",
+        p.position(),
+        p.is_ended(),
+        p.is_playing()
+    );
     p.pause();
     p.seek(10.0);
     wait(&p, 0.5);
     p.step(false);
     let (frames, _) = wait(&p, 0.5);
-    println!("seek 10 then step back: {frames} frames, at {:.3}", p.position());
+    println!(
+        "seek 10 then step back: {frames} frames, at {:.3}",
+        p.position()
+    );
     let (frames, changes) = wait(&p, 1.0);
     println!("idle 1s: {frames} frames, {changes} changes");
 }

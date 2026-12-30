@@ -216,7 +216,8 @@ pub fn start_screen_window(store: AppStore) -> impl IntoElement {
         crate::store_settings::load_app_config()
     };
 
-    let update_cfg = move |f: fn(&mut ApplicationConfig) -> bool, arg_update: Box<dyn Fn(&mut ApplicationConfig)>| {
+    let update_cfg = move |f: fn(&mut ApplicationConfig) -> bool,
+                           arg_update: Box<dyn Fn(&mut ApplicationConfig)>| {
         let _ = f;
         crate::store_settings::update_app_config(|cfg| {
             arg_update(cfg);
@@ -236,7 +237,10 @@ pub fn start_screen_window(store: AppStore) -> impl IntoElement {
         .kind(WindowKind::Dialog)
         .parent("main")
         .default_size(size(px(700.0), px(720.0)))
-        .title(move || { let _ = store.theme.language.get(); tr(m::StartScreen_Welcome) })
+        .title(move || {
+            let _ = store.theme.language.get();
+            tr(m::StartScreen_Welcome)
+        })
         .open(move || store.start_screen_open.get())
         .on_open_change(move |change| {
             if !change.open {
@@ -282,7 +286,11 @@ pub fn start_screen_window(store: AppStore) -> impl IntoElement {
                                 crate::settings_app::apply_saved(t);
                                 rev.update(|v| *v += 1);
                             })
-                            .child(nsh_svg(move || ImageSrc::svg_markup(&svg_markup())).w(px(140.0)).h(px(63.0)))
+                            .child(
+                                nsh_svg(move || ImageSrc::svg_markup(&svg_markup()))
+                                    .w(px(140.0))
+                                    .h(px(63.0)),
+                            )
                             .child(
                                 text(choice.label())
                                     .text_size(px(13.0))
@@ -380,8 +388,19 @@ pub fn start_screen_window(store: AppStore) -> impl IntoElement {
                             .h(px(20.0))
                             .rounded(px(10.0))
                             .p(px(2.0))
-                            .bg(move || if follow() { t.accent() } else { t.control_border() })
-                            .child(view().size(px(16.0)).rounded(px(8.0)).bg(move || t.bg_main())),
+                            .bg(move || {
+                                if follow() {
+                                    t.accent()
+                                } else {
+                                    t.control_border()
+                                }
+                            })
+                            .child(
+                                view()
+                                    .size(px(16.0))
+                                    .rounded(px(8.0))
+                                    .bg(move || t.bg_main()),
+                            ),
                     )
                     .child(
                         text(tr(m::ApplicationSettingsWindow_FollowSystemAccentColor))
@@ -397,7 +416,14 @@ pub fn start_screen_window(store: AppStore) -> impl IntoElement {
                             .items_center()
                             .justify_between()
                             .gap_3()
-                            .child(view().flex_row().items_center().gap_2().child(swatches).child(custom_btn))
+                            .child(
+                                view()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(swatches)
+                                    .child(custom_btn),
+                            )
                             .child(follow_check),
                     )
                     .child(when(
@@ -427,8 +453,14 @@ pub fn start_screen_window(store: AppStore) -> impl IntoElement {
             let icon_pack_tiles = {
                 let mut row = view().flex_row().gap_3();
                 for (pack, key) in [
-                    (IconPack::Modern, m::ApplicationSettingsWindow_IconPackModern),
-                    (IconPack::Legacy, m::ApplicationSettingsWindow_IconPackLegacy),
+                    (
+                        IconPack::Modern,
+                        m::ApplicationSettingsWindow_IconPackModern,
+                    ),
+                    (
+                        IconPack::Legacy,
+                        m::ApplicationSettingsWindow_IconPackLegacy,
+                    ),
                 ] {
                     let selected = move || icon_pack(&cfg_read().theme_options) == pack;
                     row = row.child(
@@ -461,11 +493,36 @@ pub fn start_screen_window(store: AppStore) -> impl IntoElement {
                                     .items_center()
                                     .gap_2()
                                     .text_color(move || t.text())
-                                    .child(sharex_nsh_ui::icon_in_pack(i::CAMERA, pack, pack == IconPack::Modern, 18.0))
-                                    .child(sharex_nsh_ui::icon_in_pack(i::SCREEN_RECORDING, pack, pack == IconPack::Modern, 18.0))
-                                    .child(sharex_nsh_ui::icon_in_pack(i::IMAGE_EDITOR, pack, pack == IconPack::Modern, 18.0))
-                                    .child(sharex_nsh_ui::icon_in_pack(i::CLOUD_UPLOAD, pack, pack == IconPack::Modern, 18.0))
-                                    .child(sharex_nsh_ui::icon_in_pack(i::HISTORY, pack, pack == IconPack::Modern, 18.0)),
+                                    .child(sharex_nsh_ui::icon_in_pack(
+                                        i::CAMERA,
+                                        pack,
+                                        pack == IconPack::Modern,
+                                        18.0,
+                                    ))
+                                    .child(sharex_nsh_ui::icon_in_pack(
+                                        i::SCREEN_RECORDING,
+                                        pack,
+                                        pack == IconPack::Modern,
+                                        18.0,
+                                    ))
+                                    .child(sharex_nsh_ui::icon_in_pack(
+                                        i::IMAGE_EDITOR,
+                                        pack,
+                                        pack == IconPack::Modern,
+                                        18.0,
+                                    ))
+                                    .child(sharex_nsh_ui::icon_in_pack(
+                                        i::CLOUD_UPLOAD,
+                                        pack,
+                                        pack == IconPack::Modern,
+                                        18.0,
+                                    ))
+                                    .child(sharex_nsh_ui::icon_in_pack(
+                                        i::HISTORY,
+                                        pack,
+                                        pack == IconPack::Modern,
+                                        18.0,
+                                    )),
                             )
                             .child(
                                 text(tr(key))
@@ -553,11 +610,9 @@ pub fn start_screen_window(store: AppStore) -> impl IntoElement {
                                     Hsla::transparent_black()
                                 }
                             })
-                            .child(
-                                text(label)
-                                    .text_size(px(13.0))
-                                    .text_color(move || if active() { t.accent_fg() } else { t.text() }),
-                            ),
+                            .child(text(label).text_size(px(13.0)).text_color(move || {
+                                if active() { t.accent_fg() } else { t.text() }
+                            })),
                     );
                 }
                 view()
@@ -589,7 +644,11 @@ pub fn start_screen_window(store: AppStore) -> impl IntoElement {
                     )
                     .child(when(
                         move || lang_open.get(),
-                        move || card(t).max_h(px(180.0)).child(scroll().flex_1().child(dropdown_items.clone())),
+                        move || {
+                            card(t)
+                                .max_h(px(180.0))
+                                .child(scroll().flex_1().child(dropdown_items.clone()))
+                        },
                     ))
             };
 
@@ -617,7 +676,8 @@ pub fn start_screen_window(store: AppStore) -> impl IntoElement {
                         if crate::store_settings::headless() {
                             startup_ui.update(|u| u.checked = on);
                         } else {
-                            startup_ui.set(crate::settings_integration::read_startup_ui(now.checked));
+                            startup_ui
+                                .set(crate::settings_integration::read_startup_ui(now.checked));
                         }
                     },
                 ));

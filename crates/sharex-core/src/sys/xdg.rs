@@ -13,9 +13,18 @@ use std::path::{Path, PathBuf};
 pub fn documents_dir() -> Option<PathBuf> {
     let home = dirs::home_dir()?;
     let config_home = std::env::var("XDG_CONFIG_HOME").ok();
-    let user_dirs = std::fs::read_to_string(config_folder(&home, config_home.as_deref()).join("user-dirs.dirs")).ok();
+    let user_dirs = std::fs::read_to_string(
+        config_folder(&home, config_home.as_deref()).join("user-dirs.dirs"),
+    )
+    .ok();
     let env = std::env::var("XDG_DOCUMENTS_DIR").ok();
-    Some(read_xdg_directory(&home, "XDG_DOCUMENTS_DIR", "Documents", env.as_deref(), user_dirs.as_deref()))
+    Some(read_xdg_directory(
+        &home,
+        "XDG_DOCUMENTS_DIR",
+        "Documents",
+        env.as_deref(),
+        user_dirs.as_deref(),
+    ))
 }
 
 /// `GetXdgConfig`: `XDG_CONFIG_HOME` when it is an absolute path, else `~/.config`.
@@ -28,7 +37,13 @@ pub(crate) fn config_folder(home: &Path, xdg_config_home: Option<&str>) -> PathB
 
 /// `ReadXdgDirectory`: `env` (the variable `key`) when it is an absolute path; else the first line of `user_dirs`
 /// (`user-dirs.dirs`) that reads `key="$HOME/..."` or `key="/..."`; else `home/fallback`.
-pub(crate) fn read_xdg_directory(home: &Path, key: &str, fallback: &str, env: Option<&str>, user_dirs: Option<&str>) -> PathBuf {
+pub(crate) fn read_xdg_directory(
+    home: &Path,
+    key: &str,
+    fallback: &str,
+    env: Option<&str>,
+    user_dirs: Option<&str>,
+) -> PathBuf {
     if let Some(path) = env.filter(|p| p.starts_with('/')) {
         return PathBuf::from(path);
     }
@@ -90,7 +105,13 @@ mod tests {
     const HOME: &str = "/home/u";
 
     fn read(env: Option<&str>, user_dirs: Option<&str>) -> PathBuf {
-        read_xdg_directory(Path::new(HOME), "XDG_DOCUMENTS_DIR", "Documents", env, user_dirs)
+        read_xdg_directory(
+            Path::new(HOME),
+            "XDG_DOCUMENTS_DIR",
+            "Documents",
+            env,
+            user_dirs,
+        )
     }
 
     #[test]
@@ -102,8 +123,14 @@ mod tests {
     #[test]
     fn an_absolute_variable_wins_and_a_relative_one_is_ignored() {
         let file = "XDG_DOCUMENTS_DIR=\"$HOME/Docs\"\n";
-        assert_eq!(read(Some("/data/docs"), Some(file)), PathBuf::from("/data/docs"));
-        assert_eq!(read(Some("docs"), Some(file)), PathBuf::from("/home/u/Docs"));
+        assert_eq!(
+            read(Some("/data/docs"), Some(file)),
+            PathBuf::from("/data/docs")
+        );
+        assert_eq!(
+            read(Some("docs"), Some(file)),
+            PathBuf::from("/home/u/Docs")
+        );
     }
 
     #[test]
@@ -112,9 +139,15 @@ mod tests {
                     XDG_DESKTOP_DIR=\"$HOME/Desktop\"\n\
                     \x20 XDG_DOCUMENTS_DIR = \"$HOME/Dokumenter\"\n";
         assert_eq!(read(None, Some(file)), PathBuf::from("/home/u/Dokumenter"));
-        assert_eq!(read(None, Some("XDG_DOCUMENTS_DIR=\"/srv/docs\"")), PathBuf::from("/srv/docs"));
+        assert_eq!(
+            read(None, Some("XDG_DOCUMENTS_DIR=\"/srv/docs\"")),
+            PathBuf::from("/srv/docs")
+        );
         // `Path.Join` keeps a doubled slash inside home, where `Path::join` would start again at the root.
-        assert_eq!(read(None, Some("XDG_DOCUMENTS_DIR=\"$HOME//Docs\"")), PathBuf::from("/home/u//Docs"));
+        assert_eq!(
+            read(None, Some("XDG_DOCUMENTS_DIR=\"$HOME//Docs\"")),
+            PathBuf::from("/home/u//Docs")
+        );
         // Not `$HOME/` nor absolute, commented out, or with no closing quote: .NET skips the line.
         for skipped in [
             "XDG_DOCUMENTS_DIR=\"Documents2\"",
@@ -123,7 +156,11 @@ mod tests {
             "XDG_DOCUMENTS_DIR=$HOME/Other",
             "XDG_DOCUMENTS_DIR=\"$HOME/\"",
         ] {
-            assert_eq!(read(None, Some(skipped)), PathBuf::from("/home/u/Documents"), "{skipped}");
+            assert_eq!(
+                read(None, Some(skipped)),
+                PathBuf::from("/home/u/Documents"),
+                "{skipped}"
+            );
         }
         // The first line that parses wins.
         let two = "XDG_DOCUMENTS_DIR=\"bad\"\nXDG_DOCUMENTS_DIR=\"$HOME/A\"\nXDG_DOCUMENTS_DIR=\"$HOME/B\"";
@@ -132,8 +169,17 @@ mod tests {
 
     #[test]
     fn the_config_folder_follows_an_absolute_xdg_config_home() {
-        assert_eq!(config_folder(Path::new(HOME), None), PathBuf::from("/home/u/.config"));
-        assert_eq!(config_folder(Path::new(HOME), Some("rel")), PathBuf::from("/home/u/.config"));
-        assert_eq!(config_folder(Path::new(HOME), Some("/etc/u")), PathBuf::from("/etc/u"));
+        assert_eq!(
+            config_folder(Path::new(HOME), None),
+            PathBuf::from("/home/u/.config")
+        );
+        assert_eq!(
+            config_folder(Path::new(HOME), Some("rel")),
+            PathBuf::from("/home/u/.config")
+        );
+        assert_eq!(
+            config_folder(Path::new(HOME), Some("/etc/u")),
+            PathBuf::from("/etc/u")
+        );
     }
 }

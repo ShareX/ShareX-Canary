@@ -27,7 +27,9 @@ pub fn short_time(dt: &NaiveDateTime) -> String {
 /// The short date (`d`).
 fn short_date(date: &NaiveDate) -> String {
     sys::format_date(date, None)
-        .or_else(|| sys::locale_info(LocaleItem::ShortDatePattern).map(|p| format_date_picture(date, &p)))
+        .or_else(|| {
+            sys::locale_info(LocaleItem::ShortDatePattern).map(|p| format_date_picture(date, &p))
+        })
         .unwrap_or_else(|| date.format("%Y-%m-%d").to_string())
 }
 
@@ -39,10 +41,21 @@ fn time(time: &NaiveTime, seconds: bool) -> String {
             sys::locale_info(LocaleItem::LongTimePattern)
                 .map(|p| format_time_picture(time, &if seconds { p } else { without_seconds(&p) }))
         })
-        .unwrap_or_else(|| time.format(if seconds { "%H:%M:%S" } else { "%H:%M" }).to_string())
+        .unwrap_or_else(|| {
+            time.format(if seconds { "%H:%M:%S" } else { "%H:%M" })
+                .to_string()
+        })
 }
 
-const ENGLISH_DAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const ENGLISH_DAYS: [&str; 7] = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+];
 const ENGLISH_MONTHS: [&str; 12] = [
     "January",
     "February",
@@ -67,19 +80,31 @@ pub fn first_day_of_week() -> chrono::Weekday {
 /// The name of a day of the week, abbreviated or full.
 pub fn day_name(day: chrono::Weekday, abbreviated: bool) -> String {
     let i = day.num_days_from_monday() as u8;
-    let item = if abbreviated { LocaleItem::AbbreviatedDayName(i) } else { LocaleItem::DayName(i) };
+    let item = if abbreviated {
+        LocaleItem::AbbreviatedDayName(i)
+    } else {
+        LocaleItem::DayName(i)
+    };
     sys::locale_info(item).unwrap_or_else(|| english_name(ENGLISH_DAYS[i as usize], abbreviated))
 }
 
 /// The name of a month (1 to 12), abbreviated or full.
 pub fn month_name(month: u32, abbreviated: bool) -> String {
     let i = (month.clamp(1, 12) - 1) as u8;
-    let item = if abbreviated { LocaleItem::AbbreviatedMonthName(i) } else { LocaleItem::MonthName(i) };
+    let item = if abbreviated {
+        LocaleItem::AbbreviatedMonthName(i)
+    } else {
+        LocaleItem::MonthName(i)
+    };
     sys::locale_info(item).unwrap_or_else(|| english_name(ENGLISH_MONTHS[i as usize], abbreviated))
 }
 
 fn english_name(name: &str, abbreviated: bool) -> String {
-    if abbreviated { name[..3].to_string() } else { name.to_string() }
+    if abbreviated {
+        name[..3].to_string()
+    } else {
+        name.to_string()
+    }
 }
 
 /// The short date pattern of the user's region (`ShortDatePattern`), in .NET/Win32 picture syntax. Without one it
@@ -99,7 +124,12 @@ pub fn long_date_pattern() -> String {
                 _ => None,
             }) == Some('M')
         });
-        if month_first { "dddd, MMMM d, yyyy" } else { "dddd, d MMMM yyyy" }.into()
+        if month_first {
+            "dddd, MMMM d, yyyy"
+        } else {
+            "dddd, d MMMM yyyy"
+        }
+        .into()
     })
 }
 
@@ -260,14 +290,30 @@ fn format_date_picture(date: &NaiveDate, pattern: &str) -> String {
 fn format_time_picture(time: &NaiveTime, pattern: &str) -> String {
     let pm = time.hour() >= 12;
     let designator = || {
-        let item = if pm { LocaleItem::PmDesignator } else { LocaleItem::AmDesignator };
+        let item = if pm {
+            LocaleItem::PmDesignator
+        } else {
+            LocaleItem::AmDesignator
+        };
         sys::locale_info(item).unwrap_or_else(|| if pm { "PM" } else { "AM" }.into())
     };
-    let number = |v: u32, n: usize| if n == 1 { v.to_string() } else { format!("{v:02}") };
+    let number = |v: u32, n: usize| {
+        if n == 1 {
+            v.to_string()
+        } else {
+            format!("{v:02}")
+        }
+    };
     let mut out = String::new();
     for part in parse_picture(pattern, TIME_FIELDS) {
         match part {
-            Part::Field('h', n) => out.push_str(&number(match time.hour() % 12 { 0 => 12, h => h }, n)),
+            Part::Field('h', n) => out.push_str(&number(
+                match time.hour() % 12 {
+                    0 => 12,
+                    h => h,
+                },
+                n,
+            )),
             Part::Field('H', n) => out.push_str(&number(time.hour(), n)),
             Part::Field('m', n) => out.push_str(&number(time.minute(), n)),
             Part::Field('s', n) => out.push_str(&number(time.second().min(59), n)),
@@ -290,8 +336,14 @@ pub fn decimal_separator() -> String {
 /// The region's digit group separator (`NumberGroupSeparator`). When the system has none it is a comma, or a
 /// no-break space where the decimal separator is already a comma.
 pub fn group_separator() -> String {
-    sys::locale_info(LocaleItem::GroupSeparator)
-        .unwrap_or_else(|| if decimal_separator() == "," { "\u{a0}" } else { "," }.into())
+    sys::locale_info(LocaleItem::GroupSeparator).unwrap_or_else(|| {
+        if decimal_separator() == "," {
+            "\u{a0}"
+        } else {
+            ","
+        }
+        .into()
+    })
 }
 
 /// A number with the region's digit grouping (`N0`).
@@ -339,10 +391,16 @@ fn decimal_with(value: f64, places: u32, separator: &str) -> String {
     // `sig[0]` is at `10^exp`, so `exp + 1` digits sit before the separator and `places` after it.
     let keep = exp + 1 + places as i64;
     let digit_at = |i: i64| -> u8 {
-        if i < 0 { 0 } else { sig.get(i as usize).copied().unwrap_or(b'0') - b'0' }
+        if i < 0 {
+            0
+        } else {
+            sig.get(i as usize).copied().unwrap_or(b'0') - b'0'
+        }
     };
     let round_up = keep >= 0 && digit_at(keep) >= 5;
-    let mut digits: Vec<u8> = (0..keep.max(0) as usize).map(|i| b'0' + digit_at(i as i64)).collect();
+    let mut digits: Vec<u8> = (0..keep.max(0) as usize)
+        .map(|i| b'0' + digit_at(i as i64))
+        .collect();
     if round_up {
         let mut carry = true;
         for d in digits.iter_mut().rev() {
@@ -379,7 +437,11 @@ fn trim_decimals(text: String, separator: &str) -> String {
     match text.rfind(separator) {
         Some(at) if !separator.is_empty() => {
             let trimmed = text[at + separator.len()..].trim_end_matches('0');
-            if trimmed.is_empty() { text[..at].to_string() } else { format!("{}{separator}{trimmed}", &text[..at]) }
+            if trimmed.is_empty() {
+                text[..at].to_string()
+            } else {
+                format!("{}{separator}{trimmed}", &text[..at])
+            }
         }
         _ => text,
     }
@@ -436,7 +498,10 @@ mod tests {
         assert_eq!(group_digits(999, ","), "999");
         assert_eq!(group_digits(1000, ","), "1,000");
         assert_eq!(group_digits(1234567, "."), "1.234.567");
-        assert_eq!(group_digits(-1234567, "\u{202f}"), "-1\u{202f}234\u{202f}567");
+        assert_eq!(
+            group_digits(-1234567, "\u{202f}"),
+            "-1\u{202f}234\u{202f}567"
+        );
         assert_eq!(group_digits(i64::MIN, ","), "-9,223,372,036,854,775,808");
         assert_eq!(number(1234), format!("1{}234", group_separator()));
     }
@@ -446,13 +511,28 @@ mod tests {
         use Part::*;
         assert_eq!(
             parse_picture("dd.MM.yyyy", DATE_FIELDS),
-            vec![Field('d', 2), Text(".".into()), Field('M', 2), Text(".".into()), Field('y', 4)]
+            vec![
+                Field('d', 2),
+                Text(".".into()),
+                Field('M', 2),
+                Text(".".into()),
+                Field('y', 4)
+            ]
         );
         assert_eq!(
             parse_picture("d 'de' MMMM 'de' yyyy", DATE_FIELDS),
-            vec![Field('d', 1), Text(" de ".into()), Field('M', 4), Text(" de ".into()), Field('y', 4)]
+            vec![
+                Field('d', 1),
+                Text(" de ".into()),
+                Field('M', 4),
+                Text(" de ".into()),
+                Field('y', 4)
+            ]
         );
-        assert_eq!(parse_picture("'o''clock'", DATE_FIELDS), vec![Text("o'clock".into())]);
+        assert_eq!(
+            parse_picture("'o''clock'", DATE_FIELDS),
+            vec![Text("o'clock".into())]
+        );
         // Time letters are text in a date picture, and date letters in a time picture.
         assert_eq!(parse_picture("hh", DATE_FIELDS), vec![Text("hh".into())]);
         assert_eq!(parse_picture("d", TIME_FIELDS), vec![Text("d".into())]);
@@ -460,12 +540,28 @@ mod tests {
 
     #[test]
     fn pictures_render_back_with_letters_quoted() {
-        for pattern in ["dd/MM/yyyy", "yyyy'年'MM'月'dd'日'", "d 'de' MMMM 'de' yyyy", "'o''clock' h"] {
-            let fields = if pattern.contains('h') { TIME_FIELDS } else { DATE_FIELDS };
+        for pattern in [
+            "dd/MM/yyyy",
+            "yyyy'年'MM'月'dd'日'",
+            "d 'de' MMMM 'de' yyyy",
+            "'o''clock' h",
+        ] {
+            let fields = if pattern.contains('h') {
+                TIME_FIELDS
+            } else {
+                DATE_FIELDS
+            };
             let parts = parse_picture(pattern, fields);
-            assert_eq!(parse_picture(&render_picture(&parts), fields), parts, "{pattern}");
+            assert_eq!(
+                parse_picture(&render_picture(&parts), fields),
+                parts,
+                "{pattern}"
+            );
         }
-        assert_eq!(render_picture(&[Part::Field('y', 4), Part::Text("年".into())]), "yyyy年");
+        assert_eq!(
+            render_picture(&[Part::Field('y', 4), Part::Text("年".into())]),
+            "yyyy年"
+        );
         assert_eq!(render_picture(&[Part::Text("at".into())]), "'at'");
         assert_eq!(render_picture(&[Part::Text("'".into())]), "''''");
     }
@@ -488,7 +584,10 @@ mod tests {
         assert_eq!(format_date_picture(&date, "yyyy-MM-dd"), "2026-03-07");
         assert_eq!(format_date_picture(&date, "d/M/yy"), "7/3/26");
         assert_eq!(format_date_picture(&date, "dd.MM.yyyy"), "07.03.2026");
-        assert_eq!(format_date_picture(&date, "yyyy'年'MM'月'dd'日'"), "2026年03月07日");
+        assert_eq!(
+            format_date_picture(&date, "yyyy'年'MM'月'dd'日'"),
+            "2026年03月07日"
+        );
         assert_eq!(format_date_picture(&date, "y"), "26");
         assert_eq!(format_date_picture(&date, "'It''s' d"), "It's 7");
         let named = format_date_picture(&date, "ddd dddd MMM MMMM");
@@ -512,14 +611,26 @@ mod tests {
         assert_eq!(format_time_picture(&midnight, "HH:mm"), "00:00");
         let pm = am(LocaleItem::PmDesignator).unwrap_or_else(|| "PM".into());
         let morning = am(LocaleItem::AmDesignator).unwrap_or_else(|| "AM".into());
-        assert_eq!(format_time_picture(&evening, "h:mm tt"), format!("8:05 {pm}"));
-        assert_eq!(format_time_picture(&evening, "hh:mm:ss t"), format!("08:05:09 {}", pm.chars().next().unwrap()));
-        assert_eq!(format_time_picture(&midnight, "h:mm tt"), format!("12:00 {morning}"));
+        assert_eq!(
+            format_time_picture(&evening, "h:mm tt"),
+            format!("8:05 {pm}")
+        );
+        assert_eq!(
+            format_time_picture(&evening, "hh:mm:ss t"),
+            format!("08:05:09 {}", pm.chars().next().unwrap())
+        );
+        assert_eq!(
+            format_time_picture(&midnight, "h:mm tt"),
+            format!("12:00 {morning}")
+        );
     }
 
     #[test]
     fn dates_and_times_put_the_date_first() {
-        let dt = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap().and_hms_opt(9, 30, 15).unwrap();
+        let dt = NaiveDate::from_ymd_opt(2026, 12, 1)
+            .unwrap()
+            .and_hms_opt(9, 30, 15)
+            .unwrap();
         let short = short_date_time(&dt);
         let long = date_time(&dt);
         assert!(short.starts_with(&short_date(&dt.date())), "{short}");
@@ -527,7 +638,10 @@ mod tests {
         assert!(long.ends_with(&time(&dt.time(), true)), "{long}");
         assert_eq!(short_time(&dt), time(&dt.time(), false));
         assert!(long.contains("15"), "the long time has the seconds: {long}");
-        assert!(!short_time(&dt).contains("15"), "the short time has no seconds: {short}");
+        assert!(
+            !short_time(&dt).contains("15"),
+            "the short time has no seconds: {short}"
+        );
     }
 
     #[test]

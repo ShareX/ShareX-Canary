@@ -19,14 +19,22 @@ pub(super) fn cursor_position_at(scale: f32) -> Option<(i32, i32)> {
 
 /// The mouse buttons that are down: 1 the left, 2 the right, 4 the middle one.
 pub fn pressed_buttons() -> u8 {
-    let down = |button| u8::from(CGEventSource::button_state(CGEventSourceStateID::CombinedSessionState, button));
+    let down = |button| {
+        u8::from(CGEventSource::button_state(
+            CGEventSourceStateID::CombinedSessionState,
+            button,
+        ))
+    };
     down(CGMouseButton::Left) | down(CGMouseButton::Right) << 1 | down(CGMouseButton::Center) << 2
 }
 
 /// Global points to desktop pixels at `scale`; a point between pixels belongs to the pixel it falls in.
 fn to_desktop_pixels(points: (f64, f64), scale: f32) -> (i32, i32) {
     let scale = f64::from(scale);
-    ((points.0 * scale).floor() as i32, (points.1 * scale).floor() as i32)
+    (
+        (points.0 * scale).floor() as i32,
+        (points.1 * scale).floor() as i32,
+    )
 }
 
 #[cfg(test)]

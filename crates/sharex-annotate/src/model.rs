@@ -1,6 +1,6 @@
 //! The annotation model, matching `ShareX.ImageEditor/Core/Annotations`.
 
-use crate::geometry::{distance_to_segment, sample_quadratic, Point, Rect};
+use crate::geometry::{Point, Rect, distance_to_segment, sample_quadratic};
 use sharex_theme::Rgba8;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -66,7 +66,10 @@ pub enum EditorTool {
 impl EditorTool {
     /// Whether the tool draws a new annotation by dragging.
     pub fn creates_annotation(self) -> bool {
-        !matches!(self, EditorTool::Select | EditorTool::Crop | EditorTool::CutOut)
+        !matches!(
+            self,
+            EditorTool::Select | EditorTool::Crop | EditorTool::CutOut
+        )
     }
 }
 
@@ -97,8 +100,13 @@ impl BorderStyle {
         self == BorderStyle::Solid
     }
 
-    pub const ALL: [BorderStyle; 5] =
-        [BorderStyle::Solid, BorderStyle::Dash, BorderStyle::Dot, BorderStyle::DashDot, BorderStyle::DashDotDot];
+    pub const ALL: [BorderStyle; 5] = [
+        BorderStyle::Solid,
+        BorderStyle::Dash,
+        BorderStyle::Dot,
+        BorderStyle::DashDot,
+        BorderStyle::DashDotDot,
+    ];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -112,8 +120,13 @@ pub enum ArrowStyle {
 }
 
 impl ArrowStyle {
-    pub const ALL: [ArrowStyle; 5] =
-        [ArrowStyle::Classic, ArrowStyle::Modern, ArrowStyle::Double, ArrowStyle::Basic, ArrowStyle::Line];
+    pub const ALL: [ArrowStyle; 5] = [
+        ArrowStyle::Classic,
+        ArrowStyle::Modern,
+        ArrowStyle::Double,
+        ArrowStyle::Basic,
+        ArrowStyle::Line,
+    ];
 
     /// Head size as a multiple of the stroke width.
     pub fn head_width_multiplier(self) -> f32 {
@@ -295,7 +308,13 @@ pub struct Shadow {
 
 impl Default for Shadow {
     fn default() -> Self {
-        Self { color: Rgba8::argb(0x80000000), blur_radius: 4.0, opacity: 1.0, offset_x: 3.0, offset_y: 3.0 }
+        Self {
+            color: Rgba8::argb(0x80000000),
+            blur_radius: 4.0,
+            opacity: 1.0,
+            offset_x: 3.0,
+            offset_y: 3.0,
+        }
     }
 }
 
@@ -321,20 +340,61 @@ pub struct Curve {
 /// Per-kind annotation data.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
-    Rectangle { corner_radius: f32, border_style: BorderStyle },
-    Ellipse { border_style: BorderStyle },
-    Line { border_style: BorderStyle, curve: Curve },
-    Arrow { style: ArrowStyle, rounded_corners: bool, curve: Curve },
-    Freehand { points: Vec<Point>, border_style: BorderStyle, arrow_head: bool },
+    Rectangle {
+        corner_radius: f32,
+        border_style: BorderStyle,
+    },
+    Ellipse {
+        border_style: BorderStyle,
+    },
+    Line {
+        border_style: BorderStyle,
+        curve: Curve,
+    },
+    Arrow {
+        style: ArrowStyle,
+        rounded_corners: bool,
+        curve: Curve,
+    },
+    Freehand {
+        points: Vec<Point>,
+        border_style: BorderStyle,
+        arrow_head: bool,
+    },
     Highlight,
-    Blur { amount: f32, ellipse: bool },
-    Pixelate { amount: f32, ellipse: bool },
-    Magnify { zoom: f32, ellipse: bool, border_style: BorderStyle },
-    Spotlight { darken_opacity: u8, blur: f32, ellipse: bool },
+    Blur {
+        amount: f32,
+        ellipse: bool,
+    },
+    Pixelate {
+        amount: f32,
+        ellipse: bool,
+    },
+    Magnify {
+        zoom: f32,
+        ellipse: bool,
+        border_style: BorderStyle,
+    },
+    Spotlight {
+        darken_opacity: u8,
+        blur: f32,
+        ellipse: bool,
+    },
     /// Hides content with a matching pair of stretched edges, or a solid color (`SmartEraserAnnotation`).
-    SmartEraser { fill: EraserFill },
-    Step { number: i32, step_type: StepType, text: TextStyle, tail: Option<Point>, tail_enabled: bool },
-    Text { text: String, style: TextStyle },
+    SmartEraser {
+        fill: EraserFill,
+    },
+    Step {
+        number: i32,
+        step_type: StepType,
+        text: TextStyle,
+        tail: Option<Point>,
+        tail_enabled: bool,
+    },
+    Text {
+        text: String,
+        style: TextStyle,
+    },
     /// A rounded box of text with a tail pointing at `tail` (`SpeechBalloonAnnotation`). `tail` is `None` until it is
     /// first set, and then sits under the body ([`crate::balloon::default_tail`]); `tail_placed` once the user drags
     /// it, after which it stays where it is on the canvas while the body moves. The tail is in the body's unrotated
@@ -349,10 +409,16 @@ pub enum Kind {
     },
     /// A bitmap stretched over the annotation's rectangle: the Image, Clone, Emoji and Cursor tools
     /// (`ImageAnnotation` and its subclasses); `path` is the source file, if any.
-    Image { image: SharedImage, path: Option<String> },
+    Image {
+        image: SharedImage,
+        path: Option<String>,
+    },
     /// An emoji sticker (`EmojiAnnotation`): the emoji's code points as hex (`1f600`, sequences joined by spaces or
     /// dashes) and its catalog name. The renderer draws the glyph at the annotation's size, so it stays sharp.
-    Emoji { unicode: String, name: String },
+    Emoji {
+        unicode: String,
+        name: String,
+    },
 }
 
 /// One annotation drawn on the image. Coordinates are image pixels.
@@ -390,7 +456,11 @@ impl Annotation {
     pub fn is_effect(&self) -> bool {
         matches!(
             self.kind,
-            Kind::Highlight | Kind::Blur { .. } | Kind::Pixelate { .. } | Kind::Magnify { .. } | Kind::Spotlight { .. }
+            Kind::Highlight
+                | Kind::Blur { .. }
+                | Kind::Pixelate { .. }
+                | Kind::Magnify { .. }
+                | Kind::Spotlight { .. }
         )
     }
 
@@ -424,7 +494,10 @@ impl Annotation {
             Some(c) if c.activated => c.point,
             _ => self.start.midpoint(self.end),
         };
-        Point::new(2.0 * anchor.x - 0.5 * (self.start.x + self.end.x), 2.0 * anchor.y - 0.5 * (self.start.y + self.end.y))
+        Point::new(
+            2.0 * anchor.x - 0.5 * (self.start.x + self.end.x),
+            2.0 * anchor.y - 0.5 * (self.start.y + self.end.y),
+        )
     }
 
     /// The points along a segment annotation (a sampled curve or its two ends).
@@ -455,42 +528,69 @@ impl Annotation {
             Kind::Line { .. } | Kind::Arrow { .. } => {
                 Rect::bounding(self.segment_points()).unwrap_or(Rect::EMPTY)
             }
-            Kind::Freehand { points, .. } => Rect::bounding(points.iter().copied()).unwrap_or(Rect::EMPTY),
+            Kind::Freehand { points, .. } => {
+                Rect::bounding(points.iter().copied()).unwrap_or(Rect::EMPTY)
+            }
             Kind::Step { .. } => {
                 let r = step_radius(self);
-                Rect::new(self.start.x - r, self.start.y - r, self.start.x + r, self.start.y + r)
+                Rect::new(
+                    self.start.x - r,
+                    self.start.y - r,
+                    self.start.x + r,
+                    self.start.y + r,
+                )
             }
             _ => self.rect(),
         }
     }
 
     /// Hit test in image pixels, as each annotation's `HitTest` in ShareX.
-    pub fn hit_test(&self, p: Point, tolerance: f32, step_radius: impl Fn(&Annotation) -> f32) -> bool {
+    pub fn hit_test(
+        &self,
+        p: Point,
+        tolerance: f32,
+        step_radius: impl Fn(&Annotation) -> f32,
+    ) -> bool {
         let bounds = self.bounds(&step_radius);
-        let unrotated = if self.rotation != 0.0 { p.rotate_around(bounds.center(), -self.rotation) } else { p };
+        let unrotated = if self.rotation != 0.0 {
+            p.rotate_around(bounds.center(), -self.rotation)
+        } else {
+            p
+        };
         match &self.kind {
             Kind::Line { .. } | Kind::Arrow { .. } => {
                 let pts = self.segment_points();
-                pts.windows(2).any(|w| distance_to_segment(p, w[0], w[1]) <= tolerance)
+                pts.windows(2)
+                    .any(|w| distance_to_segment(p, w[0], w[1]) <= tolerance)
             }
             Kind::Freehand { points, .. } => {
                 if !bounds.inflate(tolerance, tolerance).contains(p) {
                     return false;
                 }
-                points.windows(2).any(|w| distance_to_segment(p, w[0], w[1]) <= tolerance)
+                points
+                    .windows(2)
+                    .any(|w| distance_to_segment(p, w[0], w[1]) <= tolerance)
             }
             Kind::Ellipse { .. } => ellipse_contains(bounds, unrotated, tolerance),
-            Kind::Blur { ellipse, .. } | Kind::Pixelate { ellipse, .. } | Kind::Magnify { ellipse, .. } if *ellipse => {
+            Kind::Blur { ellipse, .. }
+            | Kind::Pixelate { ellipse, .. }
+            | Kind::Magnify { ellipse, .. }
+                if *ellipse =>
+            {
                 ellipse_contains(bounds.inflate(tolerance, tolerance), unrotated, 0.0)
             }
-            Kind::Spotlight { ellipse: true, .. } => ellipse_contains(bounds.inflate(tolerance, tolerance), p, 0.0),
+            Kind::Spotlight { ellipse: true, .. } => {
+                ellipse_contains(bounds.inflate(tolerance, tolerance), p, 0.0)
+            }
             Kind::Step { .. } => {
                 let r = step_radius(self);
                 p.distance(self.start) <= r + tolerance
             }
             Kind::SpeechBalloon { .. } => {
                 bounds.inflate(tolerance, tolerance).contains(unrotated)
-                    || self.balloon_tail_polygon().is_some_and(|t| crate::balloon::tail_hit_test(unrotated, t, tolerance))
+                    || self
+                        .balloon_tail_polygon()
+                        .is_some_and(|t| crate::balloon::tail_hit_test(unrotated, t, tolerance))
             }
             _ => bounds.inflate(tolerance, tolerance).contains(unrotated),
         }
@@ -500,7 +600,10 @@ impl Annotation {
     pub fn move_by(&mut self, dx: f32, dy: f32) {
         let d = Point::new(dx, dy);
         // A placed tail stays where it is on the canvas (`SpeechBalloonAnnotation.MoveBy`).
-        if let Kind::SpeechBalloon { tail_placed: true, .. } = self.kind {
+        if let Kind::SpeechBalloon {
+            tail_placed: true, ..
+        } = self.kind
+        {
             let world = self.balloon_world_tail();
             self.start = self.start + d;
             self.end = self.end + d;
@@ -513,8 +616,12 @@ impl Annotation {
         self.end = self.end + d;
         match &mut self.kind {
             Kind::Freehand { points, .. } => points.iter_mut().for_each(|p| *p = *p + d),
-            Kind::Line { curve, .. } | Kind::Arrow { curve, .. } if curve.activated => curve.point = curve.point + d,
-            Kind::Step { tail: Some(t), .. } | Kind::SpeechBalloon { tail: Some(t), .. } => *t = *t + d,
+            Kind::Line { curve, .. } | Kind::Arrow { curve, .. } if curve.activated => {
+                curve.point = curve.point + d
+            }
+            Kind::Step { tail: Some(t), .. } | Kind::SpeechBalloon { tail: Some(t), .. } => {
+                *t = *t + d
+            }
             _ => {}
         }
     }
@@ -528,14 +635,18 @@ impl Annotation {
     /// The text formatting of text, step and speech balloon annotations.
     pub fn text_style(&self) -> Option<&TextStyle> {
         match &self.kind {
-            Kind::Text { style, .. } | Kind::Step { text: style, .. } | Kind::SpeechBalloon { style, .. } => Some(style),
+            Kind::Text { style, .. }
+            | Kind::Step { text: style, .. }
+            | Kind::SpeechBalloon { style, .. } => Some(style),
             _ => None,
         }
     }
 
     pub fn text_style_mut(&mut self) -> Option<&mut TextStyle> {
         match &mut self.kind {
-            Kind::Text { style, .. } | Kind::Step { text: style, .. } | Kind::SpeechBalloon { style, .. } => Some(style),
+            Kind::Text { style, .. }
+            | Kind::Step { text: style, .. }
+            | Kind::SpeechBalloon { style, .. } => Some(style),
             _ => None,
         }
     }
@@ -553,7 +664,9 @@ impl Annotation {
         match &mut self.kind {
             Kind::Freehand { points, .. } => points.iter_mut().for_each(|p| *p = f(*p)),
             Kind::Line { curve, .. } | Kind::Arrow { curve, .. } => curve.point = f(curve.point),
-            Kind::Step { tail: Some(t), .. } | Kind::SpeechBalloon { tail: Some(t), .. } => *t = f(*t),
+            Kind::Step { tail: Some(t), .. } | Kind::SpeechBalloon { tail: Some(t), .. } => {
+                *t = f(*t)
+            }
             _ => {}
         }
     }
@@ -596,7 +709,14 @@ mod tests {
 
     #[test]
     fn rectangle_hit_test() {
-        let mut a = Annotation::new(EditorTool::Rectangle, Kind::Rectangle { corner_radius: 0.0, border_style: BorderStyle::Solid }, Point::new(10.0, 10.0));
+        let mut a = Annotation::new(
+            EditorTool::Rectangle,
+            Kind::Rectangle {
+                corner_radius: 0.0,
+                border_style: BorderStyle::Solid,
+            },
+            Point::new(10.0, 10.0),
+        );
         a.end = Point::new(50.0, 40.0);
         assert!(a.hit_test(Point::new(30.0, 20.0), 5.0, |_| 0.0));
         assert!(!a.hit_test(Point::new(60.0, 20.0), 5.0, |_| 0.0));
@@ -604,9 +724,19 @@ mod tests {
 
     #[test]
     fn curve_through_anchor() {
-        let mut a = Annotation::new(EditorTool::Line, Kind::Line { border_style: BorderStyle::Solid, curve: Curve::default() }, Point::new(0.0, 0.0));
+        let mut a = Annotation::new(
+            EditorTool::Line,
+            Kind::Line {
+                border_style: BorderStyle::Solid,
+                curve: Curve::default(),
+            },
+            Point::new(0.0, 0.0),
+        );
         a.end = Point::new(100.0, 0.0);
-        *a.curve_mut().unwrap() = Curve { point: Point::new(50.0, 40.0), activated: true };
+        *a.curve_mut().unwrap() = Curve {
+            point: Point::new(50.0, 40.0),
+            activated: true,
+        };
         assert!(a.has_curve());
         let pts = a.segment_points();
         // The middle sample lies on the anchor.
@@ -658,16 +788,25 @@ mod eraser_tests {
     #[test]
     fn eraser_prefers_matching_columns_then_rows() {
         // Horizontal stripes: left and right columns match, so rows are stretched across.
-        let stripes = image::RgbaImage::from_fn(10, 10, |_, y| image::Rgba([y as u8 * 20, 0, 0, 255]));
+        let stripes =
+            image::RgbaImage::from_fn(10, 10, |_, y| image::Rgba([y as u8 * 20, 0, 0, 255]));
         match EraserFill::configure(&stripes, Rect::new(2.0, 2.0, 6.0, 5.0)) {
-            EraserFill::StretchHorizontally(c) => assert_eq!(c.iter().map(|c| c.r).collect::<Vec<_>>(), vec![40, 60, 80]),
+            EraserFill::StretchHorizontally(c) => {
+                assert_eq!(c.iter().map(|c| c.r).collect::<Vec<_>>(), vec![40, 60, 80])
+            }
             other => panic!("{other:?}"),
         }
         // Vertical stripes: columns differ, rows match.
         let bars = image::RgbaImage::from_fn(10, 10, |x, _| image::Rgba([0, x as u8 * 20, 0, 255]));
-        assert!(matches!(EraserFill::configure(&bars, Rect::new(2.0, 2.0, 6.0, 5.0)), EraserFill::StretchVertically(c) if c.len() == 4));
+        assert!(
+            matches!(EraserFill::configure(&bars, Rect::new(2.0, 2.0, 6.0, 5.0)), EraserFill::StretchVertically(c) if c.len() == 4)
+        );
         // A diagonal gradient matches neither.
-        let diag = image::RgbaImage::from_fn(10, 10, |x, y| image::Rgba([(x + y) as u8 * 10, 0, 0, 255]));
-        assert_eq!(EraserFill::configure(&diag, Rect::new(2.0, 2.0, 6.0, 5.0)), EraserFill::Solid);
+        let diag =
+            image::RgbaImage::from_fn(10, 10, |x, y| image::Rgba([(x + y) as u8 * 10, 0, 0, 255]));
+        assert_eq!(
+            EraserFill::configure(&diag, Rect::new(2.0, 2.0, 6.0, 5.0)),
+            EraserFill::Solid
+        );
     }
 }

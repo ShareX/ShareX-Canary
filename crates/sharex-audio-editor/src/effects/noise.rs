@@ -1,7 +1,7 @@
 //! Noise reduction: the sound is taken apart into its frequencies many times a second, and those that are no louder than
 //! the noise are turned down.
 
-use super::{from_db, Processor};
+use super::{Processor, from_db};
 use crate::fft::Fft;
 use crate::measure::Answer;
 use std::sync::Arc;
@@ -16,7 +16,9 @@ fn frame_size(rate: f64) -> usize {
 
 /// A window whose square, four times overlapped, adds up to two.
 fn window(size: usize) -> Vec<f32> {
-    (0..size).map(|i| (0.5 - 0.5 * (i as f64 / size as f64 * std::f64::consts::TAU).cos()).sqrt() as f32).collect()
+    (0..size)
+        .map(|i| (0.5 - 0.5 * (i as f64 / size as f64 * std::f64::consts::TAU).cos()).sqrt() as f32)
+        .collect()
 }
 
 /// How loud each frequency of the noise in `sound` is: what it stays above for all but `part` of the time. In a recording
@@ -47,7 +49,14 @@ const LEAST: f32 = -150.0;
 impl Learner {
     pub fn new(rate: u32) -> Self {
         let size = frame_size(f64::from(rate));
-        Self { fft: Fft::new(size), window: window(size), waiting: Vec::new(), counts: vec![[0; STEPS]; size / 2 + 1], pieces: 0, same: true }
+        Self {
+            fft: Fft::new(size),
+            window: window(size),
+            waiting: Vec::new(),
+            counts: vec![[0; STEPS]; size / 2 + 1],
+            pieces: 0,
+            same: true,
+        }
     }
 
     pub fn add(&mut self, sound: &[f32]) {
@@ -85,7 +94,9 @@ impl Learner {
                 if seen + f64::from(*count) >= wanted {
                     // Where in the step it is.
                     let within = (wanted - seen) / f64::from(*count);
-                    return (10f64.powf((f64::from(LEAST) + (step as f64 + within) * f64::from(STEP)) / 10.0) * mean) as f32;
+                    return (10f64
+                        .powf((f64::from(LEAST) + (step as f64 + within) * f64::from(STEP)) / 10.0)
+                        * mean) as f32;
                 }
                 seen += f64::from(*count);
             }
@@ -93,7 +104,12 @@ impl Learner {
         });
         let levels: Vec<f32> = levels.collect();
         // A frequency learnt by chance too loud or too quiet is evened out by its neighbours.
-        (0..levels.len()).map(|n| { let near = &levels[n.saturating_sub(2)..(n + 3).min(levels.len())]; near.iter().sum::<f32>() / near.len() as f32 }).collect()
+        (0..levels.len())
+            .map(|n| {
+                let near = &levels[n.saturating_sub(2)..(n + 3).min(levels.len())];
+                near.iter().sum::<f32>() / near.len() as f32
+            })
+            .collect()
     }
 }
 
@@ -107,7 +123,11 @@ fn mean_above(part: f64, one: bool) -> f64 {
     let (mut low, mut high) = (0.0f64, 50.0f64);
     for _ in 0..60 {
         let x = (low + high) / 2.0;
-        if 1.0 - (1.0 + x) * (-x).exp() < part { low = x } else { high = x }
+        if 1.0 - (1.0 + x) * (-x).exp() < part {
+            low = x
+        } else {
+            high = x
+        }
     }
     2.0 / high
 }
@@ -163,7 +183,11 @@ impl NoiseReduction {
         for ((to, from), w) in self.piece.iter_mut().zip(&self.input).zip(&self.window) {
             *to = [from[0] * w, from[1] * w];
         }
-        if let Some(noise) = self.noise.as_ref().filter(|n| n.len() == self.gains.len() && self.floor < 1.0) {
+        if let Some(noise) = self
+            .noise
+            .as_ref()
+            .filter(|n| n.len() == self.gains.len() && self.floor < 1.0)
+        {
             self.fft.forward(&mut self.piece);
             for bin in 0..self.gains.len() {
                 let above = power(&self.piece, bin) / (noise[bin] * self.over).max(1e-20);
@@ -177,7 +201,8 @@ impl NoiseReduction {
             let (size, count) = (self.size, self.gains.len());
             for bin in 0..count {
                 let near = &self.gains[bin.saturating_sub(1)..(bin + 2).min(count)];
-                let gain = self.floor + (1.0 - self.floor) * near.iter().sum::<f32>() / near.len() as f32;
+                let gain =
+                    self.floor + (1.0 - self.floor) * near.iter().sum::<f32>() / near.len() as f32;
                 self.piece[bin] = self.piece[bin].map(|v| v * gain);
                 if bin > 0 && bin < size / 2 {
                     self.piece[size - bin] = self.piece[size - bin].map(|v| v * gain);
@@ -197,7 +222,11 @@ impl Processor for NoiseReduction {
         self.floor = from_db(-v[0]);
         // From just the noise to well over it.
         self.over = (0.7 * (v[1] / 100.0 * 2.2).exp2().powf(1.3)) as f32;
-        self.noise = if let Some(Answer::Noise(noise)) = answer { Some(noise.clone()) } else { None };
+        self.noise = if let Some(Answer::Noise(noise)) = answer {
+            Some(noise.clone())
+        } else {
+            None
+        };
     }
 
     fn process(&mut self, sound: &mut [f32]) {
@@ -224,18 +253,33 @@ impl Processor for NoiseReduction {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{db, hiss, loudness, run, tone, usual, RATE};
     use super::super::Kind;
+    use super::super::tests::{RATE, db, hiss, loudness, run, tone, usual};
     use super::*;
 
     #[test]
     fn without_noise_known_the_sound_only_comes_later() {
         let sound = hiss(0.3, 0.5);
-        let same = run(Kind::NoiseReduction, &usual(Kind::NoiseReduction), None, &sound, 512);
+        let same = run(
+            Kind::NoiseReduction,
+            &usual(Kind::NoiseReduction),
+            None,
+            &sound,
+            512,
+        );
         assert_eq!(same.len(), sound.len());
-        let off = sound.iter().zip(&same).fold(0f32, |m, (a, b)| m.max((a - b).abs()));
+        let off = sound
+            .iter()
+            .zip(&same)
+            .fold(0f32, |m, (a, b)| m.max((a - b).abs()));
         assert!(off < 1e-5, "{off}");
-        let none = run(Kind::NoiseReduction, &[0.0, 50.0], Some(Answer::Noise(learn(&sound, RATE as u32, 0.5).into())), &sound, 512);
+        let none = run(
+            Kind::NoiseReduction,
+            &[0.0, 50.0],
+            Some(Answer::Noise(learn(&sound, RATE as u32, 0.5).into())),
+            &sound,
+            512,
+        );
         assert!(sound.iter().zip(&none).all(|(a, b)| (a - b).abs() < 1e-5));
     }
 
@@ -243,37 +287,72 @@ mod tests {
     fn hiss_goes_down_and_a_voice_stays() {
         // Four seconds of hiss, with a chord in the second half of every second.
         let noise = hiss(0.02, 4.0);
-        let chord: Vec<f32> = (0..RATE * 4).flat_map(|i| {
-            let on = if i % RATE >= RATE / 2 { 0.12 } else { 0.0 };
-            [[220.0, 554.0, 1318.0].iter().map(|hz| (i as f32 * hz / RATE as f32 * std::f32::consts::TAU).sin()).sum::<f32>() * on; 2]
-        }).collect();
+        let chord: Vec<f32> = (0..RATE * 4)
+            .flat_map(|i| {
+                let on = if i % RATE >= RATE / 2 { 0.12 } else { 0.0 };
+                [[220.0, 554.0, 1318.0]
+                    .iter()
+                    .map(|hz| (i as f32 * hz / RATE as f32 * std::f32::consts::TAU).sin())
+                    .sum::<f32>()
+                    * on; 2]
+            })
+            .collect();
         let sound: Vec<f32> = noise.iter().zip(&chord).map(|(a, b)| a + b).collect();
         // The noise is found in the pauses by itself.
         let found = Answer::Noise(learn(&sound, RATE as u32, 0.12).into());
-        let out = run(Kind::NoiseReduction, &[20.0, 50.0], Some(found), &sound, 512);
+        let out = run(
+            Kind::NoiseReduction,
+            &[20.0, 50.0],
+            Some(found),
+            &sound,
+            512,
+        );
         let hiss = db(loudness(&out, 3.15, 3.4) / loudness(&sound, 3.15, 3.4));
         let voice = db(loudness(&out, 3.6, 3.9) / loudness(&sound, 3.6, 3.9));
         assert!(hiss < -14.0 && voice.abs() < 0.8, "{hiss} {voice}");
         // What is left of the voice is the voice.
         let off: Vec<f32> = out.iter().zip(&chord).map(|(a, b)| a - b).collect();
-        assert!(loudness(&off, 3.6, 3.9) < loudness(&noise, 3.6, 3.9), "less noise is over it than before");
+        assert!(
+            loudness(&off, 3.6, 3.9) < loudness(&noise, 3.6, 3.9),
+            "less noise is over it than before"
+        );
     }
 
     #[test]
     fn noise_is_learnt_as_loud_as_it_is() {
         let sound = hiss(0.1, 3.0);
         let mean = |v: &[f32]| v[10..v.len() - 10].iter().sum::<f32>() / (v.len() - 20) as f32;
-        let (half, pauses) = (learn(&sound, RATE as u32, 0.5), learn(&sound, RATE as u32, 0.12));
+        let (half, pauses) = (
+            learn(&sound, RATE as u32, 0.5),
+            learn(&sound, RATE as u32, 0.12),
+        );
         assert_eq!(half.len(), frame_size(RATE as f64) / 2 + 1);
         // The power of a window is half of its size, and that of this hiss a third of its loudest.
         let wanted = 0.1f32 * 0.1 / 3.0 * frame_size(RATE as f64) as f32 / 2.0;
         // The same in both channels it spreads otherwise, but is as loud.
         let one: Vec<f32> = sound.chunks(2).flat_map(|s| [s[0]; 2]).collect();
-        for found in [mean(&half), mean(&pauses), mean(&learn(&one, RATE as u32, 0.5)), mean(&learn(&one, RATE as u32, 0.12))] {
-            assert!((0.7..1.4).contains(&(found / wanted)), "{found} and not {wanted}");
+        for found in [
+            mean(&half),
+            mean(&pauses),
+            mean(&learn(&one, RATE as u32, 0.5)),
+            mean(&learn(&one, RATE as u32, 0.12)),
+        ] {
+            assert!(
+                (0.7..1.4).contains(&(found / wanted)),
+                "{found} and not {wanted}"
+            );
         }
         // One tone is no noise, but silence is nothing at all.
-        assert!(learn(&vec![0.0; 100_000], RATE as u32, 0.5).iter().all(|n| *n == 0.0));
-        assert!(learn(&tone(440.0, 0.1, 0.01), RATE as u32, 0.5).iter().all(|n| *n == 0.0), "too short to learn from");
+        assert!(
+            learn(&vec![0.0; 100_000], RATE as u32, 0.5)
+                .iter()
+                .all(|n| *n == 0.0)
+        );
+        assert!(
+            learn(&tone(440.0, 0.1, 0.01), RATE as u32, 0.5)
+                .iter()
+                .all(|n| *n == 0.0),
+            "too short to learn from"
+        );
     }
 }

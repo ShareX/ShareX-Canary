@@ -105,7 +105,10 @@ pub struct ColumnLayout {
 
 impl Default for ColumnLayout {
     fn default() -> Self {
-        let mut layout = Self { visible: [false; 11], widths: [0.0; 11] };
+        let mut layout = Self {
+            visible: [false; 11],
+            widths: [0.0; 11],
+        };
         layout.reset();
         layout
     }
@@ -117,21 +120,32 @@ impl ColumnLayout {
     }
 
     pub fn width(&self, column: HistoryColumn) -> f32 {
-        if column == HistoryColumn::Icon { ICON_WIDTH } else { self.widths[column.index()] }
+        if column == HistoryColumn::Icon {
+            ICON_WIDTH
+        } else {
+            self.widths[column.index()]
+        }
     }
 
     /// The last visible column, which fills the remaining width.
     pub fn fill_column(&self) -> Option<HistoryColumn> {
-        HistoryColumn::configurable().filter(|c| self.is_visible(*c)).last()
+        HistoryColumn::configurable()
+            .filter(|c| self.is_visible(*c))
+            .last()
     }
 
     pub fn visible_count(&self) -> usize {
-        HistoryColumn::configurable().filter(|c| self.is_visible(*c)).count()
+        HistoryColumn::configurable()
+            .filter(|c| self.is_visible(*c))
+            .count()
     }
 
     /// Shows or hides a column; the last visible column cannot be hidden.
     pub fn set_visible(&mut self, column: HistoryColumn, visible: bool) {
-        if column == HistoryColumn::Icon || self.is_visible(column) == visible || (!visible && self.visible_count() <= 1) {
+        if column == HistoryColumn::Icon
+            || self.is_visible(column) == visible
+            || (!visible && self.visible_count() <= 1)
+        {
             return;
         }
         self.visible[column.index()] = visible;
@@ -155,7 +169,10 @@ impl ColumnLayout {
         let mut layout = Self::default();
         if let Some(settings) = settings {
             for s in settings {
-                let Some(column) = HistoryColumn::configurable().find(|c| c.name() == s.name) else { continue };
+                let Some(column) = HistoryColumn::configurable().find(|c| c.name() == s.name)
+                else {
+                    continue;
+                };
                 layout.visible[column.index()] = s.visible;
                 if s.width > 0.0 {
                     layout.widths[column.index()] = (s.width as f32).max(MIN_COLUMN_WIDTH);
@@ -170,22 +187,37 @@ impl ColumnLayout {
 
     pub fn to_settings(&self) -> Vec<HistoryColumnSettings> {
         HistoryColumn::configurable()
-            .map(|c| HistoryColumnSettings { name: c.name().into(), visible: self.is_visible(c), width: self.width(c).round() as f64 })
+            .map(|c| HistoryColumnSettings {
+                name: c.name().into(),
+                visible: self.is_visible(c),
+                width: self.width(c).round() as f64,
+            })
             .collect()
     }
 
     /// The visible columns with their x offset and width in a row `available` wide.
     pub fn arrange(&self, available: f32) -> Vec<(HistoryColumn, f32, f32)> {
         let fill = self.fill_column();
-        let visible: Vec<HistoryColumn> = HistoryColumn::ALL.into_iter().filter(|c| self.is_visible(*c)).collect();
-        let used: f32 = visible.iter().filter(|c| Some(**c) != fill).map(|c| self.width(*c)).sum::<f32>()
+        let visible: Vec<HistoryColumn> = HistoryColumn::ALL
+            .into_iter()
+            .filter(|c| self.is_visible(*c))
+            .collect();
+        let used: f32 = visible
+            .iter()
+            .filter(|c| Some(**c) != fill)
+            .map(|c| self.width(*c))
+            .sum::<f32>()
             + visible.len().saturating_sub(1) as f32 * SPACING;
         let fill_width = (available - used).max(MIN_COLUMN_WIDTH);
         let mut x = 0.0;
         visible
             .into_iter()
             .map(|c| {
-                let w = if Some(c) == fill { fill_width } else { self.width(c) };
+                let w = if Some(c) == fill {
+                    fill_width
+                } else {
+                    self.width(c)
+                };
                 let cell = (c, x, w);
                 x += w + SPACING;
                 cell

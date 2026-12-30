@@ -10,9 +10,7 @@ use nsh_engine::{EngineConfig, Root};
 use nsh_testing::Headless;
 use sharex_annotate::{EditorOptions, EditorTool, Kind, Modifiers, Point as AnnotPoint};
 use sharex_nsh_editor::{
-    EditorConfig, EditorSession,
-    canvas_size::CanvasResizeState,
-    editor_window,
+    EditorConfig, EditorSession, canvas_size::CanvasResizeState, editor_window,
 };
 use sharex_nsh_ui::ShareXTheme;
 use std::cell::RefCell;
@@ -77,7 +75,10 @@ fn after_4k_steady_arrow_drag_zero_flattens_and_zero_uploads() {
     }
     let after = sess.layers.stats;
     let _ = sess.finish_active_drag(
-        Some(AnnotPoint::new(1002.0 + frames as f32 * 4.0, 752.0 + frames as f32 * 2.0)),
+        Some(AnnotPoint::new(
+            1002.0 + frames as f32 * 4.0,
+            752.0 + frames as f32 * 2.0,
+        )),
         mods,
     );
 
@@ -91,11 +92,26 @@ fn after_4k_steady_arrow_drag_zero_flattens_and_zero_uploads() {
         after.active_moves - snap.active_moves,
     );
 
-    assert_eq!(after.base_uploads, snap.base_uploads, "no base re-uploads during drag");
-    assert_eq!(after.below_renders, snap.below_renders, "below layer must stay frozen");
-    assert_eq!(after.above_renders, snap.above_renders, "above layer must stay frozen");
-    assert_eq!(after.active_renders, snap.active_renders, "translated arrow must not re-rasterize");
-    assert_eq!(after.active_uploads, snap.active_uploads, "translated arrow must not re-upload");
+    assert_eq!(
+        after.base_uploads, snap.base_uploads,
+        "no base re-uploads during drag"
+    );
+    assert_eq!(
+        after.below_renders, snap.below_renders,
+        "below layer must stay frozen"
+    );
+    assert_eq!(
+        after.above_renders, snap.above_renders,
+        "above layer must stay frozen"
+    );
+    assert_eq!(
+        after.active_renders, snap.active_renders,
+        "translated arrow must not re-rasterize"
+    );
+    assert_eq!(
+        after.active_uploads, snap.active_uploads,
+        "translated arrow must not re-upload"
+    );
     assert_eq!(after.active_moves, snap.active_moves + frames as u64);
 }
 
@@ -146,7 +162,10 @@ fn cut_out_vertical_horizontal_subthreshold_press_release_and_clone_preview() {
     sess.editor.set_tool(EditorTool::CutOut);
     sess.editor.press(AnnotPoint::new(150.0, 40.0), mods);
     sess.editor.drag(AnnotPoint::new(150.0, 100.0), mods);
-    assert!(matches!(sess.editor.region_rect(), Some((EditorTool::CutOut, _))));
+    assert!(matches!(
+        sess.editor.region_rect(),
+        Some((EditorTool::CutOut, _))
+    ));
     let (ch, _, cut_done) = sess.finish_active_drag(Some(AnnotPoint::new(150.0, 100.0)), mods);
     assert!(ch.image && cut_done);
     assert_eq!(sess.editor.document.width(), 300);
@@ -169,7 +188,10 @@ fn cut_out_vertical_horizontal_subthreshold_press_release_and_clone_preview() {
     sess.editor.drag(AnnotPoint::new(108.0, 108.0), mods);
     let (_, _, cut_done) = sess.finish_active_drag(Some(AnnotPoint::new(108.0, 108.0)), mods);
     assert!(!cut_done);
-    assert_eq!((sess.editor.document.width(), sess.editor.document.height()), (300, 200));
+    assert_eq!(
+        (sess.editor.document.width(), sess.editor.document.height()),
+        (300, 200)
+    );
 
     // 4. Press + release WITHOUT intermediate drag still cuts cleanly via finish_active_drag.
     let mut sess = EditorSession::new(gradient_image(300, 200));
@@ -186,7 +208,9 @@ fn cut_out_vertical_horizontal_subthreshold_press_release_and_clone_preview() {
     sess.editor.press(AnnotPoint::new(20.0, 20.0), mods);
     sess.editor.drag(AnnotPoint::new(100.0, 90.0), mods);
     let preview = sess.editor.region_rect();
-    assert!(matches!(preview, Some((EditorTool::Clone, r)) if r.width() == 80.0 && r.height() == 70.0));
+    assert!(
+        matches!(preview, Some((EditorTool::Clone, r)) if r.width() == 80.0 && r.height() == 70.0)
+    );
 }
 
 use std::sync::Mutex;
@@ -256,10 +280,18 @@ fn inline_text_typing_hello_commits_on_ok_and_enter_with_nonzero_bounds() {
             sharex_annotate::TextMeasure::measure_styled(&sharex_render::EngineMeasure, "Hello", ts)
         })
     });
-    let balloon = sess.editor.document.annotations.last().expect("committed balloon");
+    let balloon = sess
+        .editor
+        .document
+        .annotations
+        .last()
+        .expect("committed balloon");
     assert!(matches!(&balloon.kind, Kind::SpeechBalloon { text, .. } if text == "Hello"));
     let bb = sess.editor.bounds_of(balloon);
-    assert!(bb.width() > 0.0 && bb.height() > 0.0, "non-empty balloon bounds: {bb:?}");
+    assert!(
+        bb.width() > 0.0 && bb.height() > 0.0,
+        "non-empty balloon bounds: {bb:?}"
+    );
 
     // 2. Verify `text_natural_size` includes padding + stroke width so 48pt bold "Hello" with 8px
     // outline fits on one line (never wraps/clips to "Hel").
@@ -271,8 +303,11 @@ fn inline_text_typing_hello_commits_on_ok_and_enter_with_nonzero_bounds() {
         color: sharex_annotate::Rgba8::WHITE,
         alignment: sharex_annotate::TextAlignment::Left,
     };
-    let (raw_w, raw_h) =
-        sharex_annotate::TextMeasure::measure_styled(&sharex_render::EngineMeasure, "Hello", &style);
+    let (raw_w, raw_h) = sharex_annotate::TextMeasure::measure_styled(
+        &sharex_render::EngineMeasure,
+        "Hello",
+        &style,
+    );
     let (nat_w, nat_h) = sharex_render::text_natural_size("Hello", &style, 8.0);
     assert!(
         nat_w >= raw_w + 31.0 && nat_h >= raw_h + 31.0,
@@ -284,26 +319,45 @@ fn inline_text_typing_hello_commits_on_ok_and_enter_with_nonzero_bounds() {
     *LAST_TEXT_SAVE.lock().unwrap() = None;
     *TEXT_SESSION_SPLIT.lock().unwrap() = None;
     let mut app = start_headless(Root::of::<TextEditorHost>());
-    app.press_at("id:editor-canvas", point(px(150.0), px(150.0))).unwrap();
+    app.press_at("id:editor-canvas", point(px(150.0), px(150.0)))
+        .unwrap();
     app.settle();
-    assert!(app.screen().layout("id:inline-text-editor").unwrap().is_some());
+    assert!(
+        app.screen()
+            .layout("id:inline-text-editor")
+            .unwrap()
+            .is_some()
+    );
     app.type_text("id:inline-text-input", "Hello").unwrap();
     app.settle();
     let typed = app.screen().input_text("id:inline-text-input").unwrap();
     assert_eq!(typed.as_deref(), Some("Hello"));
-    app.press("id:inline-text-editor >> role:button[OK]").unwrap();
+    app.press("id:inline-text-editor >> role:button[OK]")
+        .unwrap();
     app.settle();
-    assert!(app.screen().layout("id:inline-text-editor").unwrap().is_none());
+    assert!(
+        app.screen()
+            .layout("id:inline-text-editor")
+            .unwrap()
+            .is_none()
+    );
     app.press("role:button[/^Save image \\(/]").unwrap();
     app.settle();
-    let after_ok = LAST_TEXT_SAVE.lock().unwrap().clone().expect("saved after OK");
+    let after_ok = LAST_TEXT_SAVE
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("saved after OK");
     assert_eq!(
         *TEXT_SESSION_SPLIT.lock().unwrap(),
         Some(false),
         "committing text must collapse layers to rest"
     );
     let ok_diff = diff_pixel_count(&base, &after_ok);
-    assert!(ok_diff > 50, "expected rendered Hello pixels after OK, got {ok_diff} diff pixels");
+    assert!(
+        ok_diff > 50,
+        "expected rendered Hello pixels after OK, got {ok_diff} diff pixels"
+    );
     let (mut min_x, mut max_x) = (u32::MAX, 0u32);
     for y in 0..base.height() {
         for x in 0..base.width() {
@@ -322,26 +376,44 @@ fn inline_text_typing_hello_commits_on_ok_and_enter_with_nonzero_bounds() {
     // 4. Repeat with Enter submit at another location.
     *LAST_TEXT_SAVE.lock().unwrap() = None;
     *TEXT_SESSION_SPLIT.lock().unwrap() = None;
-    app.press_at("id:editor-canvas", point(px(260.0), px(260.0))).unwrap();
+    app.press_at("id:editor-canvas", point(px(260.0), px(260.0)))
+        .unwrap();
     app.settle();
-    assert!(app.screen().layout("id:inline-text-editor").unwrap().is_some());
+    assert!(
+        app.screen()
+            .layout("id:inline-text-editor")
+            .unwrap()
+            .is_some()
+    );
     app.type_text("id:inline-text-input", "Hello").unwrap();
     app.settle();
     let typed2 = app.screen().input_text("id:inline-text-input").unwrap();
     assert_eq!(typed2.as_deref(), Some("Hello"));
     app.press_key("enter").unwrap();
     app.settle();
-    assert!(app.screen().layout("id:inline-text-editor").unwrap().is_none());
+    assert!(
+        app.screen()
+            .layout("id:inline-text-editor")
+            .unwrap()
+            .is_none()
+    );
     app.press("role:button[/^Save image \\(/]").unwrap();
     app.settle();
-    let after_enter = LAST_TEXT_SAVE.lock().unwrap().clone().expect("saved after Enter");
+    let after_enter = LAST_TEXT_SAVE
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("saved after Enter");
     assert_eq!(
         *TEXT_SESSION_SPLIT.lock().unwrap(),
         Some(false),
         "committing text via Enter must collapse layers to rest"
     );
     let enter_diff = diff_pixel_count(&after_ok, &after_enter);
-    assert!(enter_diff > 50, "expected rendered Hello pixels after Enter, got {enter_diff} diff pixels");
+    assert!(
+        enter_diff > 50,
+        "expected rendered Hello pixels after Enter, got {enter_diff} diff pixels"
+    );
     let (mut min_x2, mut max_x2) = (u32::MAX, 0u32);
     for y in 0..after_ok.height() {
         for x in 0..after_ok.width() {
@@ -372,20 +444,17 @@ fn CanvasSizeCancelHost() -> impl IntoElement {
     let stored_sess = stored(RefCell::new(Some(sess)));
     let rendered = signal(None);
     let tool = signal(EditorTool::Rectangle);
-    view()
-        .flex_1()
-        .relative()
-        .child(editor_window(
-            theme,
-            open,
-            stored_sess,
-            rendered,
-            tool,
-            |img| {
-                *LAST_CANCEL_SAVE.lock().unwrap() = Some(img);
-            },
-            || {},
-        ))
+    view().flex_1().relative().child(editor_window(
+        theme,
+        open,
+        stored_sess,
+        rendered,
+        tool,
+        |img| {
+            *LAST_CANCEL_SAVE.lock().unwrap() = Some(img);
+        },
+        || {},
+    ))
 }
 
 #[test]
@@ -393,19 +462,35 @@ fn canvas_size_cancel_dismisses_cleanly_even_with_bottom_toast() {
     let base = gradient_image(640, 480);
     *LAST_CANCEL_SAVE.lock().unwrap() = None;
     let mut app = start_headless(Root::of::<CanvasSizeCancelHost>());
-    assert!(app.screen().layout("id:canvas-size-panel").unwrap().is_some());
+    assert!(
+        app.screen()
+            .layout("id:canvas-size-panel")
+            .unwrap()
+            .is_some()
+    );
     // Trigger a real bottom-band toast inside the editor window via the Copy toolbar button.
-    app.press("role:button[/^Copy image to clipboard \\(/]").unwrap();
+    app.press("role:button[/^Copy image to clipboard \\(/]")
+        .unwrap();
     app.settle();
     assert!(app.screen().layout("id:toast-overlay").unwrap().is_some());
     // One plain click on Cancel must dismiss without resizing, drawing, or adding undo history.
-    app.press("id:canvas-size-panel >> role:button[Cancel]").unwrap();
+    app.press("id:canvas-size-panel >> role:button[Cancel]")
+        .unwrap();
     app.settle();
-    assert!(app.screen().layout("id:canvas-size-panel").unwrap().is_none());
+    assert!(
+        app.screen()
+            .layout("id:canvas-size-panel")
+            .unwrap()
+            .is_none()
+    );
     // Verify image dimensions and pixels are completely untouched (no resize, no draw underneath).
     app.press("role:button[/^Save image \\(/]").unwrap();
     app.settle();
-    let saved = LAST_CANCEL_SAVE.lock().unwrap().clone().expect("saved image");
+    let saved = LAST_CANCEL_SAVE
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("saved image");
     assert_eq!(saved.dimensions(), (640, 480));
     assert_eq!(diff_pixel_count(&base, &saved), 0);
 }
@@ -428,7 +513,10 @@ fn escape_during_draw_clears_ghost_shape_and_collapses_layers() {
     let _ = sess.update_layers();
     assert!(sess.layers.is_split());
     let ch = sess.cancel_active_drag();
-    assert!(ch.selection && !ch.image, "unexpected cancel changes: {ch:?}");
+    assert!(
+        ch.selection && !ch.image,
+        "unexpected cancel changes: {ch:?}"
+    );
     assert!(sess.editor.document.annotations.is_empty());
     // Re-mirror editor `apply_changes` condition: `st.layers.is_split()` forces layer update.
     if ch.image || ch.content || sess.layers.is_split() || sess.editor.editing_text().is_some() {
@@ -486,9 +574,17 @@ fn ReplaceSessionHost() -> impl IntoElement {
 fn replacing_session_while_open_refreshes_canvas_and_layers() {
     *LAST_REPLACE_SAVE.lock().unwrap() = None;
     let mut app = start_headless(Root::of::<ReplaceSessionHost>());
-    let before_bounds = app.screen().layout("id:editor-canvas").unwrap().unwrap().bounds;
+    let before_bounds = app
+        .screen()
+        .layout("id:editor-canvas")
+        .unwrap()
+        .unwrap()
+        .bounds;
     assert_eq!(
-        (before_bounds.size.width.0.round() as i32, before_bounds.size.height.0.round() as i32),
+        (
+            before_bounds.size.width.0.round() as i32,
+            before_bounds.size.height.0.round() as i32
+        ),
         (320, 240)
     );
 
@@ -497,14 +593,26 @@ fn replacing_session_while_open_refreshes_canvas_and_layers() {
     app.press("role:button[/^Save image \\(/]").unwrap();
     app.settle();
 
-    let after_bounds = app.screen().layout("id:editor-canvas").unwrap().unwrap().bounds;
+    let after_bounds = app
+        .screen()
+        .layout("id:editor-canvas")
+        .unwrap()
+        .unwrap()
+        .bounds;
     assert_eq!(
-        (after_bounds.size.width.0.round() as i32, after_bounds.size.height.0.round() as i32),
+        (
+            after_bounds.size.width.0.round() as i32,
+            after_bounds.size.height.0.round() as i32
+        ),
         (500, 300)
     );
     app.press("role:button[/^Save image \\(/]").unwrap();
     app.settle();
-    let saved = LAST_REPLACE_SAVE.lock().unwrap().clone().expect("saved replaced image");
+    let saved = LAST_REPLACE_SAVE
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("saved replaced image");
     assert_eq!(saved.dimensions(), (500, 300));
     assert_eq!(diff_pixel_count(&replacement, &saved), 0);
 }

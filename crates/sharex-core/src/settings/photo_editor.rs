@@ -6,24 +6,38 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// A `null` reads as the default (`RecentFiles ??= []` and the other `??=` of `Normalize`).
-fn nullable<'de, D: serde::Deserializer<'de>, T: Deserialize<'de> + Default>(d: D) -> Result<T, D::Error> {
+fn nullable<'de, D: serde::Deserializer<'de>, T: Deserialize<'de> + Default>(
+    d: D,
+) -> Result<T, D::Error> {
     Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
 }
 
 /// A list of strings: `null` reads as empty, and a `null` entry is left out (C# keeps it, and every use of these
 /// lists skips it).
 fn strings<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
-    Ok(Option::<Vec<Option<String>>>::deserialize(d)?.unwrap_or_default().into_iter().flatten().collect())
+    Ok(Option::<Vec<Option<String>>>::deserialize(d)?
+        .unwrap_or_default()
+        .into_iter()
+        .flatten()
+        .collect())
 }
 
 /// `Shortcuts`: a `null` gesture means no shortcut, as an empty one does (`GetGesture`'s `IsNullOrWhiteSpace`).
 fn shortcuts<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<String, String>, D::Error> {
-    Ok(Option::<BTreeMap<String, Option<String>>>::deserialize(d)?.unwrap_or_default().into_iter().map(|(k, v)| (k, v.unwrap_or_default())).collect())
+    Ok(Option::<BTreeMap<String, Option<String>>>::deserialize(d)?
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(k, v)| (k, v.unwrap_or_default()))
+        .collect())
 }
 
 /// `Panels ??= []` and `Panels.RemoveAll(p => p == null)`.
 fn panel_groups<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<PanelGroupLayout>, D::Error> {
-    Ok(Option::<Vec<Option<PanelGroupLayout>>>::deserialize(d)?.unwrap_or_default().into_iter().flatten().collect())
+    Ok(Option::<Vec<Option<PanelGroupLayout>>>::deserialize(d)?
+        .unwrap_or_default()
+        .into_iter()
+        .flatten()
+        .collect())
 }
 
 /// `ToolbarGroupLayout`.
@@ -47,7 +61,12 @@ pub struct PanelGroupLayout {
 
 impl Default for PanelGroupLayout {
     fn default() -> Self {
-        Self { panels: Vec::new(), selected: None, collapsed: false, height: 1.0 }
+        Self {
+            panels: Vec::new(),
+            selected: None,
+            collapsed: false,
+            height: 1.0,
+        }
     }
 }
 
@@ -64,7 +83,11 @@ pub struct DrawingPoint {
 
 impl DrawingPoint {
     pub fn new(x: i32, y: i32) -> Self {
-        Self { is_empty: x == 0 && y == 0, x, y }
+        Self {
+            is_empty: x == 0 && y == 0,
+            x,
+            y,
+        }
     }
 
     pub fn empty(&self) -> bool {
@@ -84,7 +107,11 @@ pub struct DrawingSize {
 
 impl DrawingSize {
     pub fn new(width: i32, height: i32) -> Self {
-        Self { is_empty: width == 0 && height == 0, width, height }
+        Self {
+            is_empty: width == 0 && height == 0,
+            width,
+            height,
+        }
     }
 
     pub fn empty(&self) -> bool {
@@ -139,8 +166,22 @@ pub enum Resample {
 }
 
 impl Resample {
-    pub const ALL: [Resample; 6] = [Resample::NearestNeighbor, Resample::Bilinear, Resample::Bicubic, Resample::BicubicSmoother, Resample::BicubicSharper, Resample::Lanczos];
-    const NAMES: [&'static str; 6] = ["NearestNeighbor", "Bilinear", "Bicubic", "BicubicSmoother", "BicubicSharper", "Lanczos"];
+    pub const ALL: [Resample; 6] = [
+        Resample::NearestNeighbor,
+        Resample::Bilinear,
+        Resample::Bicubic,
+        Resample::BicubicSmoother,
+        Resample::BicubicSharper,
+        Resample::Lanczos,
+    ];
+    const NAMES: [&'static str; 6] = [
+        "NearestNeighbor",
+        "Bilinear",
+        "Bicubic",
+        "BicubicSmoother",
+        "BicubicSharper",
+        "Lanczos",
+    ];
 }
 
 impl<'de> Deserialize<'de> for Resample {
@@ -149,12 +190,20 @@ impl<'de> Deserialize<'de> for Resample {
         match serde_json::Value::deserialize(d)? {
             serde_json::Value::String(s) => {
                 let s = s.trim();
-                Resample::NAMES.iter().position(|n| n.eq_ignore_ascii_case(s)).map(|i| Resample::ALL[i]).ok_or_else(|| D::Error::custom(format!("unknown ResampleMethod {s:?}")))
+                Resample::NAMES
+                    .iter()
+                    .position(|n| n.eq_ignore_ascii_case(s))
+                    .map(|i| Resample::ALL[i])
+                    .ok_or_else(|| D::Error::custom(format!("unknown ResampleMethod {s:?}")))
             }
-            serde_json::Value::Number(n) => {
-                n.as_u64().and_then(|n| usize::try_from(n).ok()).and_then(|n| Resample::ALL.get(n).copied()).ok_or_else(|| D::Error::custom(format!("unknown ResampleMethod {n}")))
-            }
-            other => Err(D::Error::custom(format!("unexpected ResampleMethod {other}"))),
+            serde_json::Value::Number(n) => n
+                .as_u64()
+                .and_then(|n| usize::try_from(n).ok())
+                .and_then(|n| Resample::ALL.get(n).copied())
+                .ok_or_else(|| D::Error::custom(format!("unknown ResampleMethod {n}"))),
+            other => Err(D::Error::custom(format!(
+                "unexpected ResampleMethod {other}"
+            ))),
         }
     }
 }
@@ -323,9 +372,22 @@ mod tests {
     #[test]
     fn defaults_match_the_csharp_class() {
         let s = EditorSettings::default();
-        assert_eq!((s.history_states, s.grid_spacing, s.grid_subdivisions, s.checker_size), (50, 64.0, 4, 8));
-        assert!(s.show_rulers && !s.show_grid && s.snap && !s.snap_to_grid && s.remember_window_state);
-        assert_eq!((s.right_dock_width, s.export_format.as_str()), (300.0, ".png"));
+        assert_eq!(
+            (
+                s.history_states,
+                s.grid_spacing,
+                s.grid_subdivisions,
+                s.checker_size
+            ),
+            (50, 64.0, 4, 8)
+        );
+        assert!(
+            s.show_rulers && !s.show_grid && s.snap && !s.snap_to_grid && s.remember_window_state
+        );
+        assert_eq!(
+            (s.right_dock_width, s.export_format.as_str()),
+            (300.0, ".png")
+        );
     }
 
     #[test]
@@ -337,10 +399,20 @@ mod tests {
         assert!(!s.show_rulers);
         assert_eq!(s.default_resample, Resample::Lanczos);
         assert_eq!(s.recent_files, vec![r"C:\a.png".to_string()]);
-        assert_eq!(s.shortcuts.get("edit.undo").map(String::as_str), Some("Ctrl+Alt+Z"));
+        assert_eq!(
+            s.shortcuts.get("edit.undo").map(String::as_str),
+            Some("Ctrl+Alt+Z")
+        );
         assert_eq!(s.panels[0].height, 2.0);
         assert_eq!(s.right_dock_width, 412.5);
-        assert_eq!((s.window_state.location.x, s.window_state.size.height, s.window_state.is_maximized), (10, 920, true));
+        assert_eq!(
+            (
+                s.window_state.location.x,
+                s.window_state.size.height,
+                s.window_state.is_maximized
+            ),
+            (10, 920, true)
+        );
         assert_eq!(s.export_jpeg_quality, 1);
         // Missing keys keep the defaults.
         assert!(s.show_guides);
@@ -348,7 +420,10 @@ mod tests {
 
     #[test]
     fn null_or_broken_settings_give_the_defaults() {
-        assert_eq!(EditorSettings::parse(b"null").unwrap(), EditorSettings::default());
+        assert_eq!(
+            EditorSettings::parse(b"null").unwrap(),
+            EditorSettings::default()
+        );
         assert!(EditorSettings::parse(b"{").is_err());
         let nulls = EditorSettings::parse(br#"{"RecentFiles":null,"Panels":[null,{"Panels":null}],"ExportFormat":null,"WindowState":null}"#).unwrap();
         assert!(nulls.recent_files.is_empty());
@@ -357,18 +432,41 @@ mod tests {
         let lenient = EditorSettings::parse(br#"{"DefaultResample":"lanczos","RecentFiles":["a.png",null],"Shortcuts":{"edit.undo":null}}"#).unwrap();
         assert_eq!(lenient.default_resample, Resample::Lanczos);
         assert_eq!(lenient.recent_files, vec!["a.png".to_string()]);
-        assert_eq!(lenient.shortcuts.get("edit.undo").map(String::as_str), Some(""));
-        assert_eq!(EditorSettings::parse(br#"{"DefaultResample":1}"#).unwrap().default_resample, Resample::Bilinear);
+        assert_eq!(
+            lenient.shortcuts.get("edit.undo").map(String::as_str),
+            Some("")
+        );
+        assert_eq!(
+            EditorSettings::parse(br#"{"DefaultResample":1}"#)
+                .unwrap()
+                .default_resample,
+            Resample::Bilinear
+        );
         assert!(EditorSettings::parse(br#"{"DefaultResample":"Box"}"#).is_err());
     }
 
     #[test]
     fn writes_the_csharp_names_and_reads_back() {
         let mut s = EditorSettings::default();
-        s.window_state = WindowState { location: DrawingPoint::new(5, 6), size: DrawingSize::new(1200, 800), is_maximized: false };
+        s.window_state = WindowState {
+            location: DrawingPoint::new(5, 6),
+            size: DrawingSize::new(1200, 800),
+            is_maximized: false,
+        };
         let text = serde_json::to_string_pretty(&s).unwrap();
-        assert!(text.contains("\"ExportWebPQuality\": 90") && text.contains("\"RightDockWidth\"") && text.contains("\"IsEmpty\": false"), "{text}");
-        assert_eq!(EditorSettings::parse(text.as_bytes()).unwrap().window_state.size, DrawingSize::new(1200, 800));
+        assert!(
+            text.contains("\"ExportWebPQuality\": 90")
+                && text.contains("\"RightDockWidth\"")
+                && text.contains("\"IsEmpty\": false"),
+            "{text}"
+        );
+        assert_eq!(
+            EditorSettings::parse(text.as_bytes())
+                .unwrap()
+                .window_state
+                .size,
+            DrawingSize::new(1200, 800)
+        );
     }
 
     #[test]
@@ -377,17 +475,24 @@ mod tests {
         let mut task = TaskSettings::default();
         assert_eq!(task.photo_editor_options(), None);
         let json = serde_json::to_value(&task).unwrap();
-        assert!(json["ToolsSettings"].get("PhotoEditorOptions").is_none(), "nothing written before the editor saves");
+        assert!(
+            json["ToolsSettings"].get("PhotoEditorOptions").is_none(),
+            "nothing written before the editor saves"
+        );
 
         let mut s = EditorSettings::default();
         s.show_grid = true;
         task.set_photo_editor_options(&s);
         let json = serde_json::to_value(&task).unwrap();
-        assert_eq!(json["ToolsSettings"]["PhotoEditorOptions"]["ShowGrid"], true);
+        assert_eq!(
+            json["ToolsSettings"]["PhotoEditorOptions"]["ShowGrid"],
+            true
+        );
         let read: TaskSettings = serde_json::from_value(json).unwrap();
         assert_eq!(read.photo_editor_options(), Some(s));
 
-        let null: TaskSettings = serde_json::from_str(r#"{"ToolsSettings":{"PhotoEditorOptions":null}}"#).unwrap();
+        let null: TaskSettings =
+            serde_json::from_str(r#"{"ToolsSettings":{"PhotoEditorOptions":null}}"#).unwrap();
         assert_eq!(null.photo_editor_options(), None);
     }
 
@@ -401,16 +506,31 @@ mod tests {
         s.add_recent_file("c:\\F10.PNG");
         assert_eq!(s.recent_files[0], "c:\\F10.PNG");
         assert_eq!(s.recent_files.len(), 15);
-        assert_eq!(s.recent_files.iter().filter(|p| p.to_lowercase() == "c:\\f10.png").count(), 1);
+        assert_eq!(
+            s.recent_files
+                .iter()
+                .filter(|p| p.to_lowercase() == "c:\\f10.png")
+                .count(),
+            1
+        );
     }
 
     #[test]
     fn empty_points_and_sizes_say_so_as_csharp_writes_them() {
         let written = serde_json::to_value(WindowState::default()).unwrap();
-        assert_eq!(written["Location"], serde_json::json!({"IsEmpty": true, "X": 0, "Y": 0}));
-        assert_eq!(written["Size"], serde_json::json!({"IsEmpty": true, "Width": 0, "Height": 0}));
+        assert_eq!(
+            written["Location"],
+            serde_json::json!({"IsEmpty": true, "X": 0, "Y": 0})
+        );
+        assert_eq!(
+            written["Size"],
+            serde_json::json!({"IsEmpty": true, "Width": 0, "Height": 0})
+        );
         let read: WindowState = serde_json::from_value(written).unwrap();
         assert_eq!(serde_json::to_value(read).unwrap()["Size"]["IsEmpty"], true);
-        assert_eq!(serde_json::to_value(DrawingPoint::new(3, 0)).unwrap()["IsEmpty"], false);
+        assert_eq!(
+            serde_json::to_value(DrawingPoint::new(3, 0)).unwrap()["IsEmpty"],
+            false
+        );
     }
 }

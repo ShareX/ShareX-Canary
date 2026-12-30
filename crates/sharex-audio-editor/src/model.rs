@@ -7,7 +7,7 @@
 use crate::effects::Effect;
 use serde::{Deserialize, Serialize};
 use sharex_media::history::Edited;
-use sharex_media::time::{Time, TICKS};
+use sharex_media::time::{TICKS, Time};
 use std::collections::HashSet;
 use std::path::PathBuf;
 
@@ -25,7 +25,11 @@ pub const COLORS: u8 = 8;
 
 /// What a volume in decibels multiplies samples with.
 pub fn gain(volume: f64) -> f32 {
-    if volume <= VOLUMES.0 { 0.0 } else { 10f64.powf(volume / 20.0) as f32 }
+    if volume <= VOLUMES.0 {
+        0.0
+    } else {
+        10f64.powf(volume / 20.0) as f32
+    }
 }
 
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {
@@ -45,7 +49,10 @@ pub struct Source {
 impl Source {
     /// The file's name without its extension.
     pub fn name(&self) -> String {
-        self.path.file_stem().map_or_else(|| self.path.display().to_string(), |n| n.to_string_lossy().into_owned())
+        self.path.file_stem().map_or_else(
+            || self.path.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        )
     }
 }
 
@@ -130,18 +137,34 @@ impl Clip {
     /// Where in its file it is at `time` of the timeline.
     pub fn source_time(&self, time: Time) -> Time {
         let into = (time - self.start).scale(self.speed);
-        if self.reversed { self.offset + self.span() - into } else { self.offset + into }
+        if self.reversed {
+            self.offset + self.span() - into
+        } else {
+            self.offset + into
+        }
     }
 
     /// Whether `next` goes on where this ends, so that there is no cut to hear between them.
     pub fn continues_in(&self, next: &Clip) -> bool {
-        let alike = Clip { id: self.id, start: self.start, length: self.length, offset: self.offset, fade_in: self.fade_in, fade_out: self.fade_out, ..next.clone() } == *self;
+        let alike = Clip {
+            id: self.id,
+            start: self.start,
+            length: self.length,
+            offset: self.offset,
+            fade_in: self.fade_in,
+            fade_out: self.fade_out,
+            ..next.clone()
+        } == *self;
         let joined = |a: Time, b: Time| (a - b).0.abs() < TICKS / 10_000;
         self.end() == next.start
             && self.fade_out.is_zero()
             && next.fade_in.is_zero()
             && alike
-            && if self.reversed { joined(next.offset + next.span(), self.offset) } else { joined(self.offset + self.span(), next.offset) }
+            && if self.reversed {
+                joined(next.offset + next.span(), self.offset)
+            } else {
+                joined(self.offset + self.span(), next.offset)
+            }
     }
 
     /// Keeps the fades within the clip.
@@ -204,7 +227,10 @@ impl Track {
             end = c.end();
             after && c.is_valid()
         });
-        placed && self.effects.iter().all(Effect::is_valid) && (VOLUMES.0..=VOLUMES.1).contains(&self.volume) && (-1.0..=1.0).contains(&self.pan)
+        placed
+            && self.effects.iter().all(Effect::is_valid)
+            && (VOLUMES.0..=VOLUMES.1).contains(&self.volume)
+            && (-1.0..=1.0).contains(&self.pan)
     }
 }
 
@@ -253,7 +279,16 @@ pub struct Ringtone {
 
 impl Default for Project {
     fn default() -> Self {
-        Self { rate: 48_000, sources: Vec::new(), tracks: Vec::new(), markers: Vec::new(), volume: 0.0, effects: Vec::new(), ringtone: None, last_id: 0 }
+        Self {
+            rate: 48_000,
+            sources: Vec::new(),
+            tracks: Vec::new(),
+            markers: Vec::new(),
+            volume: 0.0,
+            effects: Vec::new(),
+            ringtone: None,
+            last_id: 0,
+        }
     }
 }
 
@@ -271,8 +306,16 @@ impl Project {
     pub fn heard_duration(&self) -> Time {
         let tail = |effects: &[Effect]| self.time_of(crate::chain::tail(effects, self.rate));
         let tracks = self.tracks.iter().filter(|t| !t.clips.is_empty());
-        let ends = tracks.map(|t| t.clips.iter().map(|c| c.end() + tail(&c.effects)).max().unwrap_or_default() + tail(&t.effects));
-        ends.max().map_or(Time::ZERO, |end| end + tail(&self.effects))
+        let ends = tracks.map(|t| {
+            t.clips
+                .iter()
+                .map(|c| c.end() + tail(&c.effects))
+                .max()
+                .unwrap_or_default()
+                + tail(&t.effects)
+        });
+        ends.max()
+            .map_or(Time::ZERO, |end| end + tail(&self.effects))
     }
 
     /// Whether there is nothing to hear.
@@ -314,7 +357,13 @@ impl Project {
 
     /// Where a clip is: its track and its place there.
     pub fn find(&self, clip: Id) -> Option<(usize, usize)> {
-        self.tracks.iter().enumerate().find_map(|(t, track)| track.clips.iter().position(|c| c.id == clip).map(|c| (t, c)))
+        self.tracks.iter().enumerate().find_map(|(t, track)| {
+            track
+                .clips
+                .iter()
+                .position(|c| c.id == clip)
+                .map(|c| (t, c))
+        })
     }
 
     pub fn clip(&self, id: Id) -> Option<&Clip> {
@@ -336,23 +385,42 @@ impl Project {
 
     /// Whether nothing in it contradicts itself: no edit may break that, and a file that does isn't opened.
     pub fn is_valid(&self) -> bool {
-        let ids = self.sources.iter().map(|s| s.id).chain(self.tracks.iter().flat_map(|t| t.clips.iter().map(|c| c.id).chain([t.id]))).chain(self.markers.iter().map(|m| m.id));
+        let ids = self
+            .sources
+            .iter()
+            .map(|s| s.id)
+            .chain(
+                self.tracks
+                    .iter()
+                    .flat_map(|t| t.clips.iter().map(|c| c.id).chain([t.id])),
+            )
+            .chain(self.markers.iter().map(|m| m.id));
         let mut seen = HashSet::new();
         RATES.contains(&self.rate)
             && ids.into_iter().all(|id| seen.insert(id))
-            && self.sources.iter().all(|s| (Time(1)..=Time::MAX).contains(&s.duration) && (1..=2).contains(&s.channels))
+            && self.sources.iter().all(|s| {
+                (Time(1)..=Time::MAX).contains(&s.duration) && (1..=2).contains(&s.channels)
+            })
             && self.tracks.iter().all(Track::is_valid)
             && self.clips().all(|c| self.source(c.source).is_some())
-            && self.markers.iter().all(|m| (Time::ZERO..=Time::MAX).contains(&m.time))
+            && self
+                .markers
+                .iter()
+                .all(|m| (Time::ZERO..=Time::MAX).contains(&m.time))
             && self.markers.is_sorted_by_key(|m| m.time)
             && self.effects.iter().all(Effect::is_valid)
             && (VOLUMES.0..=VOLUMES.1).contains(&self.volume)
-            && self.ringtone.is_none_or(|r| Time::ZERO <= r.from && r.from < r.to && r.to <= Time::MAX)
+            && self
+                .ringtone
+                .is_none_or(|r| Time::ZERO <= r.from && r.from < r.to && r.to <= Time::MAX)
     }
 
     /// The rate a project takes from its first file: that rate, or one that it goes into evenly.
     pub fn usual_rate(rate: u32) -> u32 {
-        RATES.into_iter().find(|&r| r >= rate && r.is_multiple_of(rate.max(1))).unwrap_or(if rate > 48_000 { 96_000 } else { 48_000 })
+        RATES
+            .into_iter()
+            .find(|&r| r >= rate && r.is_multiple_of(rate.max(1)))
+            .unwrap_or(if rate > 48_000 { 96_000 } else { 48_000 })
     }
 }
 
@@ -368,7 +436,17 @@ mod tests {
 
     #[test]
     fn a_project_takes_a_rate_its_file_goes_into() {
-        for (rate, takes) in [(44_100, 44_100), (48_000, 48_000), (22_050, 44_100), (8_000, 48_000), (16_000, 48_000), (96_000, 96_000), (192_000, 96_000), (37_800, 48_000), (0, 44_100)] {
+        for (rate, takes) in [
+            (44_100, 44_100),
+            (48_000, 48_000),
+            (22_050, 44_100),
+            (8_000, 48_000),
+            (16_000, 48_000),
+            (96_000, 96_000),
+            (192_000, 96_000),
+            (37_800, 48_000),
+            (0, 44_100),
+        ] {
             assert_eq!(Project::usual_rate(rate), takes, "{rate}");
         }
         for rate in RATES {
@@ -385,9 +463,20 @@ mod tests {
     #[test]
     fn a_reversed_clip_goes_back_through_its_file() {
         let s = Time::from_seconds;
-        let mut c = Clip { start: s(1.0), offset: s(10.0), speed: 2.0, ..Clip::new(Id(1), Id(2), s(3.0)) };
-        assert_eq!((c.source_time(s(1.0)), c.source_time(s(2.0))), (s(10.0), s(12.0)));
+        let mut c = Clip {
+            start: s(1.0),
+            offset: s(10.0),
+            speed: 2.0,
+            ..Clip::new(Id(1), Id(2), s(3.0))
+        };
+        assert_eq!(
+            (c.source_time(s(1.0)), c.source_time(s(2.0))),
+            (s(10.0), s(12.0))
+        );
         c.reversed = true;
-        assert_eq!((c.source_time(s(1.0)), c.source_time(s(2.0))), (s(16.0), s(14.0)));
+        assert_eq!(
+            (c.source_time(s(1.0)), c.source_time(s(2.0))),
+            (s(16.0), s(14.0))
+        );
     }
 }

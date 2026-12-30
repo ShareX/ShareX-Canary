@@ -2,7 +2,7 @@
 //! `SkiaImageHelpers`, drawn as SkiaSharp draws them (`SkiaDrawing.DrawImage` picks a plain copy for a same-size,
 //! whole-pixel draw and Mitchell cubic sampling for anything else).
 
-use crate::{Px, apply_aspect_ratio, round_f32, Applied};
+use crate::{Applied, Px, apply_aspect_ratio, round_f32};
 use image::{Rgba, RgbaImage};
 use sharex_core::image_effects::{Margins, PresetEffect};
 use sharex_imaging::effects::skia::{filled_pixmap, from_pixmap, to_pixmap};
@@ -16,8 +16,6 @@ const SIDE_RIGHT: i64 = 8;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Skia drawing
-
-
 
 /// The `w` x `h` image rectangle mapped through `matrix`, as a path.
 fn image_quad(w: f32, h: f32, matrix: Transform) -> Option<tiny_skia::Path> {
@@ -42,17 +40,31 @@ fn image_quad(w: f32, h: f32, matrix: Transform) -> Option<tiny_skia::Path> {
 /// neighbours, but tiny-skia switches to the nearest pixel then, so a translate gets a scale one float step below
 /// 1, which moves no sample by a measurable amount.
 fn draw_image(target: &mut Pixmap, src: &Pixmap, matrix: Transform) {
-    let Some(path) = image_quad(src.width() as f32, src.height() as f32, matrix) else { return };
+    let Some(path) = image_quad(src.width() as f32, src.height() as f32, matrix) else {
+        return;
+    };
     let mut shader_matrix = matrix;
     if matrix.is_identity() || matrix.is_translate() {
         shader_matrix.sx = 1.0 - f32::EPSILON / 2.0;
     }
     let paint = Paint {
-        shader: Pattern::new(src.as_ref(), SpreadMode::Pad, FilterQuality::Bicubic, 1.0, shader_matrix),
+        shader: Pattern::new(
+            src.as_ref(),
+            SpreadMode::Pad,
+            FilterQuality::Bicubic,
+            1.0,
+            shader_matrix,
+        ),
         anti_alias: false,
         ..Default::default()
     };
-    target.fill_path(&path, &paint, tiny_skia::FillRule::Winding, Transform::identity(), None);
+    target.fill_path(
+        &path,
+        &paint,
+        tiny_skia::FillRule::Winding,
+        Transform::identity(),
+        None,
+    );
 }
 
 /// `SkiaDrawing.DrawImage(canvas, bitmap, x, y, width, height)` on a canvas with no transform: a same-size draw at
@@ -60,10 +72,21 @@ fn draw_image(target: &mut Pixmap, src: &Pixmap, matrix: Transform) {
 fn draw_image_rect(target: &mut Pixmap, src: &Pixmap, x: f32, y: f32, width: f32, height: f32) {
     let (sw, sh) = (src.width() as f32, src.height() as f32);
     if sw == width && sh == height && x == x.trunc() && y == y.trunc() {
-        target.draw_pixmap(x as i32, y as i32, src.as_ref(), &tiny_skia::PixmapPaint::default(), Transform::identity(), None);
+        target.draw_pixmap(
+            x as i32,
+            y as i32,
+            src.as_ref(),
+            &tiny_skia::PixmapPaint::default(),
+            Transform::identity(),
+            None,
+        );
         return;
     }
-    draw_image(target, src, Transform::from_row(width / sw, 0.0, 0.0, height / sh, x, y));
+    draw_image(
+        target,
+        src,
+        Transform::from_row(width / sw, 0.0, 0.0, height / sh, x, y),
+    );
 }
 
 /// `SkiaImageHelpers.CropBitmap`: `None` for an empty rectangle or one not inside the image.
@@ -84,14 +107,24 @@ fn resize_image(src: RgbaImage, width: i32, height: i32) -> RgbaImage {
     }
     let mut out = filled_pixmap(width as u32, height as u32, [0; 4]);
     let pm = to_pixmap(&src);
-    let m = Transform::from_scale(width as f32 / src.width() as f32, height as f32 / src.height() as f32);
+    let m = Transform::from_scale(
+        width as f32 / src.width() as f32,
+        height as f32 / src.height() as f32,
+    );
     draw_image(&mut out, &pm, m);
     from_pixmap(&out)
 }
 
 /// `ResizeImage(source, width, height, allowEnlarge, centerImage, backColor)`: the source fitted into the new
 /// size (never enlarged unless `allow_enlarge`), centered on `back_color`.
-fn resize_image_fit(src: &RgbaImage, width: i32, height: i32, allow_enlarge: bool, center: bool, back_color: Px) -> RgbaImage {
+fn resize_image_fit(
+    src: &RgbaImage,
+    width: i32,
+    height: i32,
+    allow_enlarge: bool,
+    center: bool,
+    back_color: Px,
+) -> RgbaImage {
     let (sw, sh) = (src.width() as f64, src.height() as f64);
     let mut scale = (width as f64 / sw).min(height as f64 / sh);
     if !allow_enlarge {
@@ -102,7 +135,14 @@ fn resize_image_fit(src: &RgbaImage, width: i32, height: i32, allow_enlarge: boo
     let x = if center { (width - rw) / 2 } else { 0 };
     let y = if center { (height - rh) / 2 } else { 0 };
     let mut out = filled_pixmap(width.max(1) as u32, height.max(1) as u32, back_color);
-    draw_image_rect(&mut out, &to_pixmap(src), x as f32, y as f32, rw as f32, rh as f32);
+    draw_image_rect(
+        &mut out,
+        &to_pixmap(src),
+        x as f32,
+        y as f32,
+        rw as f32,
+        rh as f32,
+    );
     from_pixmap(&out)
 }
 
@@ -165,7 +205,11 @@ fn skia_unpremul(c: Px) -> Px {
 
 /// `SkiaImageHelpers.FindAutoCropRectangle`: the rectangle (x, y, w, h) inside the border of the top-left pixel's
 /// color (only its alpha when that is transparent), on the given `sides`.
-fn find_auto_crop_rectangle(src: &RgbaImage, same_color_crop: bool, sides: i64) -> (i32, i32, i32, i32) {
+fn find_auto_crop_rectangle(
+    src: &RgbaImage,
+    same_color_crop: bool,
+    sides: i64,
+) -> (i32, i32, i32, i32) {
     let (w, h) = (src.width() as i32, src.height() as i32);
     let mut crop = (0, 0, w, h);
     if sides == 0 {
@@ -179,7 +223,13 @@ fn find_auto_crop_rectangle(src: &RgbaImage, same_color_crop: bool, sides: i64) 
         })
         .collect();
     let at = |x: i32, y: i32| px[(y * w + x) as usize];
-    let mask_of = |c: u32| if c >> 24 == 0 { 0xFF00_0000 } else { 0xFFFF_FFFF };
+    let mask_of = |c: u32| {
+        if c >> 24 == 0 {
+            0xFF00_0000
+        } else {
+            0xFFFF_FFFF
+        }
+    };
     let mut mask = mask_of(at(0, 0));
     let mut check = at(0, 0) & mask;
 
@@ -247,7 +297,9 @@ fn auto_crop(src: RgbaImage, sides: i64, padding: i32) -> RgbaImage {
     if rect == (0, 0, w, h) {
         return src;
     }
-    let Some(cropped) = crop_bitmap(&src, rect.0, rect.1, rect.2, rect.3) else { return src };
+    let Some(cropped) = crop_bitmap(&src, rect.0, rect.1, rect.2, rect.3) else {
+        return src;
+    };
     if padding > 0 {
         let color = skia_unpremul(src.get_pixel(0, 0).0);
         return add_canvas(&cropped, Margins::all(padding), color).unwrap_or(cropped);
@@ -280,7 +332,13 @@ fn crop(effect: &PresetEffect, src: RgbaImage) -> Option<RgbaImage> {
         return Some(src);
     }
     let (w, h) = (src.width() as i32, src.height() as i32);
-    crop_bitmap(&src, m.left, m.top, w - (m.left + m.right), h - (m.top + m.bottom))
+    crop_bitmap(
+        &src,
+        m.left,
+        m.top,
+        w - (m.left + m.right),
+        h - (m.top + m.bottom),
+    )
 }
 
 /// `Flip.Apply` (`FlipInPlace`): mirrored exactly.
@@ -299,7 +357,8 @@ fn flip(src: RgbaImage, horizontally: bool, vertically: bool) -> RgbaImage {
 fn force_proportions(effect: &PresetEffect, src: RgbaImage) -> Option<RgbaImage> {
     let (w, h) = (src.width() as i32, src.height() as i32);
     let current_ratio = w as f32 / h as f32;
-    let target_ratio = effect.int("ProportionalWidth").max(1) as f32 / effect.int("ProportionalHeight").max(1) as f32;
+    let target_ratio = effect.int("ProportionalWidth").max(1) as f32
+        / effect.int("ProportionalHeight").max(1) as f32;
     let is_target_wider = target_ratio > current_ratio;
     let (mut target_w, mut target_h) = (w, h);
     match effect.enum_name("Method") {
@@ -321,7 +380,14 @@ fn force_proportions(effect: &PresetEffect, src: RgbaImage) -> Option<RgbaImage>
                 target_h = round_f32(w as f32 / target_ratio);
             }
             let c = effect.color("GrowFillColor");
-            Some(resize_image_fit(&src, target_w, target_h, false, true, c.to_array()))
+            Some(resize_image_fit(
+                &src,
+                target_w,
+                target_h,
+                false,
+                true,
+                c.to_array(),
+            ))
         }
         _ => Some(src),
     }
@@ -378,7 +444,9 @@ fn rotate_image(src: &RgbaImage, angle: f32, upsize: bool, clip: bool) -> RgbaIm
     if scale != 1.0 {
         m = m.pre_scale(scale, scale);
     }
-    m = m.pre_concat(skia_rotation(angle)).pre_translate(-ow as f32 / 2.0, -oh as f32 / 2.0);
+    m = m
+        .pre_concat(skia_rotation(angle))
+        .pre_translate(-ow as f32 / 2.0, -oh as f32 / 2.0);
     if m.is_identity() {
         // `SkiaDrawing.DrawImage` copies a same-size image when the canvas has no transform (a whole turn).
         return src.clone();
@@ -400,7 +468,9 @@ fn rounded_corners(src: &RgbaImage, radius: i32) -> RgbaImage {
     // Only the corner boxes have partly covered pixels: the straight sides lie on pixel edges.
     let box_of = |len: u32, r: f32| {
         let r = (r.ceil() as u32).min(len);
-        (0..r).chain(len.saturating_sub(r).max(r)..len).collect::<Vec<u32>>()
+        (0..r)
+            .chain(len.saturating_sub(r).max(r)..len)
+            .collect::<Vec<u32>>()
     };
     let (xs, ys) = (box_of(iw, rx), box_of(ih, ry));
     for &y in &ys {
@@ -458,7 +528,12 @@ fn aaa_push_line(out: &mut Vec<AaaLine>, x0: i64, y0: i64, y1: i64, slope: i64) 
 /// `SkAnalyticEdge::setLine`: the ends rounded to 1/256 pixel and y snapped to a quarter pixel.
 fn aaa_line(p0: Pt, p1: Pt, out: &mut Vec<AaaLine>) {
     let fixed = |v: f32| ((v as f64 * 256.0).round_ties_even() as i64) << 8;
-    let (mut x0, mut y0, mut x1, mut y1) = (fixed(p0.0), snap_y(fixed(p0.1)), fixed(p1.0), snap_y(fixed(p1.1)));
+    let (mut x0, mut y0, mut x1, mut y1) = (
+        fixed(p0.0),
+        snap_y(fixed(p0.1)),
+        fixed(p1.0),
+        snap_y(fixed(p1.1)),
+    );
     if y0 > y1 {
         std::mem::swap(&mut x0, &mut x1);
         std::mem::swap(&mut y0, &mut y1);
@@ -475,7 +550,14 @@ fn aaa_line(p0: Pt, p1: Pt, out: &mut Vec<AaaLine>) {
 /// step's slope, when the step is 2 pixels or more tall); a step that snaps to no height joins the next.
 fn aaa_quad(q: [Pt; 3], out: &mut Vec<AaaLine>) {
     let s = |v: f32| (v * 256.0) as i64;
-    let (mut x0, mut y0, x1, y1, mut x2, mut y2) = (s(q[0].0), s(q[0].1), s(q[1].0), s(q[1].1), s(q[2].0), s(q[2].1));
+    let (mut x0, mut y0, x1, y1, mut x2, mut y2) = (
+        s(q[0].0),
+        s(q[0].1),
+        s(q[1].0),
+        s(q[1].1),
+        s(q[2].0),
+        s(q[2].1),
+    );
     if y0 > y2 {
         std::mem::swap(&mut x0, &mut x2);
         std::mem::swap(&mut y0, &mut y2);
@@ -486,15 +568,27 @@ fn aaa_quad(q: [Pt; 3], out: &mut Vec<AaaLine>) {
     let dx = ((x1 << 1) - x0 - x2) >> 2;
     let dy = ((y1 << 1) - y0 - y2) >> 2;
     let (adx, ady) = (dx.abs(), dy.abs());
-    let dist = if adx > ady { adx + (ady >> 1) } else { ady + (adx >> 1) };
+    let dist = if adx > ady {
+        adx + (ady >> 1)
+    } else {
+        ady + (adx >> 1)
+    };
     let dist = ((dist + (1 << 4)) >> 5) as u32;
     let shift = (((32 - dist.leading_zeros()) >> 1) as i64).clamp(1, 6);
     let mut count = 1i64 << shift;
     let cshift = shift - 1;
     let (ax, bx) = ((x0 - x1 - x1 + x2) << 9, (x1 - x0) << 10);
     let (ay, by) = ((y0 - y1 - y1 + y2) << 9, (y1 - y0) << 10);
-    let (mut qx, mut qdx, qddx) = ((x0 << 10) >> 2, (bx + (ax >> shift)) >> 2, (ax >> (shift - 1)) >> 2);
-    let (mut qy, mut qdy, qddy) = ((y0 << 10) >> 2, (by + (ay >> shift)) >> 2, (ay >> (shift - 1)) >> 2);
+    let (mut qx, mut qdx, qddx) = (
+        (x0 << 10) >> 2,
+        (bx + (ax >> shift)) >> 2,
+        (ax >> (shift - 1)) >> 2,
+    );
+    let (mut qy, mut qdy, qddy) = (
+        (y0 << 10) >> 2,
+        (by + (ay >> shift)) >> 2,
+        (ay >> (shift - 1)) >> 2,
+    );
     let last_x = (x2 << 10) >> 2;
     let last_y = snap_y((y2 << 10) >> 2);
     qy = snap_y(qy);
@@ -511,14 +605,22 @@ fn aaa_quad(q: [Pt; 3], out: &mut Vec<AaaLine>) {
                 newy = oldy + (dy >> cshift);
                 if (dy >> cshift).abs() >= 2 * FIXED_ONE {
                     let diff_y = (newy - snapped_y) >> 10;
-                    slope = if diff_y != 0 { fdot6_div((newx - snapped_x) >> 10, diff_y) } else { MAX_S32 };
+                    slope = if diff_y != 0 {
+                        fdot6_div((newx - snapped_x) >> 10, diff_y)
+                    } else {
+                        MAX_S32
+                    };
                     new_sy = last_y.min((newy + 0x8000) & !0xFFFF);
                     new_sx = newx - ((slope * (newy - new_sy)) >> 16);
                 } else {
                     new_sy = last_y.min(snap_y(newy));
                     new_sx = newx;
                     let diff_y = (new_sy - snapped_y) >> 10;
-                    slope = if diff_y != 0 { fdot6_div((newx - snapped_x) >> 10, diff_y) } else { MAX_S32 };
+                    slope = if diff_y != 0 {
+                        fdot6_div((newx - snapped_x) >> 10, diff_y)
+                    } else {
+                        MAX_S32
+                    };
                 }
                 dx += qddx;
                 dy += qddy;
@@ -528,9 +630,14 @@ fn aaa_quad(q: [Pt; 3], out: &mut Vec<AaaLine>) {
                 new_sy = newy;
                 new_sx = newx;
                 let diff_y = (newy - snapped_y) >> 10;
-                slope = if diff_y != 0 { fdot6_div((newx - snapped_x) >> 10, diff_y) } else { MAX_S32 };
+                slope = if diff_y != 0 {
+                    fdot6_div((newx - snapped_x) >> 10, diff_y)
+                } else {
+                    MAX_S32
+                };
             }
-            let success = slope < MAX_S32 && aaa_push_line(out, snapped_x, snapped_y, new_sy, slope);
+            let success =
+                slope < MAX_S32 && aaa_push_line(out, snapped_x, snapped_y, new_sy, slope);
             oldx = newx;
             oldy = newy;
             if !(count > 0 && !success) {
@@ -561,7 +668,11 @@ fn round_rect_edges(w: f32, h: f32, r: f32) -> (Vec<AaaLine>, f32, f32) {
         rx = (rx as f64 * scale) as f32;
         ry = (ry as f64 * scale) as f32;
     }
-    let (rx, ry) = if rx >= w / 2.0 && ry >= h / 2.0 { (w / 2.0, h / 2.0) } else { (rx, ry) };
+    let (rx, ry) = if rx >= w / 2.0 && ry >= h / 2.0 {
+        (w / 2.0, h / 2.0)
+    } else {
+        (rx, ry)
+    };
     // Corners clockwise from the top right: start, conic control (the box corner), end.
     let corners = [
         ((w - rx, 0.0), (w, 0.0), (w, ry)),
@@ -605,13 +716,21 @@ fn aaa_row_strips(edges: &[AaaLine], row: i64) -> Vec<AaaStrip> {
     let mut strips = Vec::new();
     for pair in ys.windows(2) {
         let (y0, y1) = (pair[0], pair[1]);
-        let mut active: Vec<(f64, f64)> =
-            edges.iter().filter(|e| e.y0 <= y0 && e.y1 >= y1).map(|e| (e.x_at(y0), e.x_at(y1))).collect();
+        let mut active: Vec<(f64, f64)> = edges
+            .iter()
+            .filter(|e| e.y0 <= y0 && e.y1 >= y1)
+            .map(|e| (e.x_at(y0), e.x_at(y1)))
+            .collect();
         if active.len() < 2 {
             continue;
         }
         active.sort_by(|a, b| (a.0 + a.1).total_cmp(&(b.0 + b.1)));
-        strips.push(AaaStrip { y0, y1, left: active[0], right: active[active.len() - 1] });
+        strips.push(AaaStrip {
+            y0,
+            y1,
+            left: active[0],
+            right: active[active.len() - 1],
+        });
     }
     strips
 }
@@ -622,11 +741,20 @@ fn aaa_pixel_alpha(strips: &[AaaStrip], x: f64) -> u32 {
     let mut sum = 0u32;
     for s in strips {
         let (ya, yb) = (s.y0 as f64 / 65536.0, s.y1 as f64 / 65536.0);
-        let quad = [(s.left.0, ya), (s.right.0, ya), (s.right.1, yb), (s.left.1, yb)];
+        let quad = [
+            (s.left.0, ya),
+            (s.right.0, ya),
+            (s.right.1, yb),
+            (s.left.1, yb),
+        ];
         let area = pixel_coverage(&quad, x, ya.floor());
         let full = ((255 * (s.y1 - s.y0) + 0x8000) >> 16) as u32;
         let frac = area / (yb - ya);
-        let alpha = if frac >= 1.0 - 1e-9 { full } else { (full as f64 * frac).round() as u32 };
+        let alpha = if frac >= 1.0 - 1e-9 {
+            full
+        } else {
+            (full as f64 * frac).round() as u32
+        };
         sum = (sum + alpha).min(255);
     }
     sum
@@ -641,7 +769,12 @@ fn blend_coverage(c: Px, coverage: u32) -> Px {
     let pm = tiny_skia::ColorU8::from_rgba(c[0], c[1], c[2], c[3]).premultiply();
     let scale = coverage + 1;
     let ch = |v: u8| ((v as u32 * scale) >> 8) as u8;
-    match tiny_skia::PremultipliedColorU8::from_rgba(ch(pm.red()), ch(pm.green()), ch(pm.blue()), ch(pm.alpha())) {
+    match tiny_skia::PremultipliedColorU8::from_rgba(
+        ch(pm.red()),
+        ch(pm.green()),
+        ch(pm.blue()),
+        ch(pm.alpha()),
+    ) {
         Some(p) => {
             let d = p.demultiply();
             [d.red(), d.green(), d.blue(), d.alpha()]
@@ -677,7 +810,10 @@ fn subdivide_conic(p: [Pt; 3], w: f32, level: u32, out: &mut Vec<[Pt; 3]>) {
     }
     let scale = 1.0 / (1.0 + w);
     let wp1 = (w * p[1].0, w * p[1].1);
-    let m = ((p[0].0 + (wp1.0 + wp1.0) + p[2].0) * scale * 0.5, (p[0].1 + (wp1.1 + wp1.1) + p[2].1) * scale * 0.5);
+    let m = (
+        (p[0].0 + (wp1.0 + wp1.0) + p[2].0) * scale * 0.5,
+        (p[0].1 + (wp1.1 + wp1.1) + p[2].1) * scale * 0.5,
+    );
     let a = ((p[0].0 + wp1.0) * scale, (p[0].1 + wp1.1) * scale);
     let b = ((wp1.0 + p[2].0) * scale, (wp1.1 + p[2].1) * scale);
     let new_w = (0.5 + w * 0.5).sqrt();
@@ -688,13 +824,24 @@ fn subdivide_conic(p: [Pt; 3], w: f32, level: u32, out: &mut Vec<[Pt; 3]>) {
 /// The area of the pixel at (`x`, `y`) inside the polygon (Sutherland-Hodgman clipping to the pixel square).
 fn pixel_coverage(poly: &[(f64, f64)], x: f64, y: f64) -> f64 {
     let mut pts: Vec<(f64, f64)> = poly.to_vec();
-    let edges: [(usize, f64, bool); 4] = [(0, x, true), (0, x + 1.0, false), (1, y, true), (1, y + 1.0, false)];
+    let edges: [(usize, f64, bool); 4] = [
+        (0, x, true),
+        (0, x + 1.0, false),
+        (1, y, true),
+        (1, y + 1.0, false),
+    ];
     for (axis, bound, keep_greater) in edges {
         if pts.is_empty() {
             return 0.0;
         }
         let get = |p: (f64, f64)| if axis == 0 { p.0 } else { p.1 };
-        let inside = |p: (f64, f64)| if keep_greater { get(p) >= bound } else { get(p) <= bound };
+        let inside = |p: (f64, f64)| {
+            if keep_greater {
+                get(p) >= bound
+            } else {
+                get(p) <= bound
+            }
+        };
         let mut next = Vec::with_capacity(pts.len() + 4);
         for i in 0..pts.len() {
             let cur = pts[i];
@@ -720,7 +867,10 @@ fn pixel_coverage(poly: &[(f64, f64)], x: f64, y: f64) -> f64 {
 
 /// `Scale.Apply`: by percentages of the size (0 keeps the aspect ratio).
 fn scale(effect: &PresetEffect, src: RgbaImage) -> RgbaImage {
-    let (wp, hp) = (effect.float("WidthPercentage"), effect.float("HeightPercentage"));
+    let (wp, hp) = (
+        effect.float("WidthPercentage"),
+        effect.float("HeightPercentage"),
+    );
     if wp <= 0.0 && hp <= 0.0 {
         return src;
     }
@@ -737,10 +887,18 @@ fn add_skew(src: &RgbaImage, x: i32, y: i32) -> RgbaImage {
     let (w, h) = (src.width() as i32, src.height() as i32);
     // In i64: `w + x.abs()` wraps for a skew near `i32::MAX`, which `.max(1)` would hide.
     crate::check_size(w as i64 + (x as i64).abs(), h as i64 + (y as i64).abs());
-    let mut out = filled_pixmap((w + x.abs()).max(1) as u32, (h + y.abs()).max(1) as u32, [0; 4]);
+    let mut out = filled_pixmap(
+        (w + x.abs()).max(1) as u32,
+        (h + y.abs()).max(1) as u32,
+        [0; 4],
+    );
     let (start_x, start_y) = (-x.min(0), -y.min(0));
     let (end_x, end_y) = (x.max(0), y.max(0));
-    let p = [(start_x, start_y), (start_x + w - 1, end_y), (end_x, start_y + h - 1)];
+    let p = [
+        (start_x, start_y),
+        (start_x + w - 1, end_y),
+        (end_x, start_y + h - 1),
+    ];
     let m = Transform::from_row(
         (p[1].0 - p[0].0) as f32 / w as f32,
         (p[1].1 - p[0].1) as f32 / w as f32,
@@ -756,7 +914,14 @@ fn add_skew(src: &RgbaImage, x: i32, y: i32) -> RgbaImage {
 /// `SkMatrix::invert` of an affine matrix: the determinant and products in double, the entries stored as float.
 /// `[sx, kx, tx, ky, sy, ty]` in Skia's order.
 fn skia_invert(m: Transform) -> Option<[f32; 6]> {
-    let (sx, kx, tx, ky, sy, ty) = (m.sx as f64, m.kx as f64, m.tx as f64, m.ky as f64, m.sy as f64, m.ty as f64);
+    let (sx, kx, tx, ky, sy, ty) = (
+        m.sx as f64,
+        m.kx as f64,
+        m.tx as f64,
+        m.ky as f64,
+        m.sy as f64,
+        m.ty as f64,
+    );
     let det = sx * sy - kx * ky;
     if ((det as f32).abs() as f64) <= (1.0f64 / 4096.0).powi(3) {
         return None;
@@ -778,11 +943,22 @@ fn skia_invert(m: Transform) -> Option<[f32; 6]> {
 /// on a pixel edge takes the pixel before it; edges clamped. Coverage is that of the rectangle without
 /// antialiasing.
 fn draw_bitmap_nearest(target: &mut Pixmap, src: &Pixmap, matrix: Transform) {
-    let Some(inv) = skia_invert(matrix) else { return };
-    let Some(path) = image_quad(src.width() as f32, src.height() as f32, matrix) else { return };
+    let Some(inv) = skia_invert(matrix) else {
+        return;
+    };
+    let Some(path) = image_quad(src.width() as f32, src.height() as f32, matrix) else {
+        return;
+    };
     let (tw, th) = (target.width(), target.height());
-    let Some(mut mask) = tiny_skia::Mask::new(tw, th) else { return };
-    mask.fill_path(&path, tiny_skia::FillRule::Winding, false, Transform::identity());
+    let Some(mut mask) = tiny_skia::Mask::new(tw, th) else {
+        return;
+    };
+    mask.fill_path(
+        &path,
+        tiny_skia::FillRule::Winding,
+        false,
+        Transform::identity(),
+    );
     let to_frac = |v: f32| (v as f64 * 4_294_967_296.0) as i64;
     let bias = 1i64 << 16;
     let (max_x, max_y) = (src.width() as i64 - 1, src.height() as i64 - 1);
@@ -817,14 +993,22 @@ fn draw_bitmap_nearest(target: &mut Pixmap, src: &Pixmap, matrix: Transform) {
 }
 
 /// Premultiplied source over (`S32A_Opaque_BlitRow32`: the destination scaled by `256 - source alpha`).
-fn source_over(s: tiny_skia::PremultipliedColorU8, d: tiny_skia::PremultipliedColorU8) -> tiny_skia::PremultipliedColorU8 {
+fn source_over(
+    s: tiny_skia::PremultipliedColorU8,
+    d: tiny_skia::PremultipliedColorU8,
+) -> tiny_skia::PremultipliedColorU8 {
     if s.alpha() == 255 || d.alpha() == 0 {
         return s;
     }
     let scale = 256 - s.alpha() as u32;
     let ch = |a: u8, b: u8| (a as u32 + ((b as u32 * scale) >> 8)).min(255) as u8;
-    tiny_skia::PremultipliedColorU8::from_rgba(ch(s.red(), d.red()), ch(s.green(), d.green()), ch(s.blue(), d.blue()), ch(s.alpha(), d.alpha()))
-        .unwrap_or(s)
+    tiny_skia::PremultipliedColorU8::from_rgba(
+        ch(s.red(), d.red()),
+        ch(s.green(), d.green()),
+        ch(s.blue(), d.blue()),
+        ch(s.alpha(), d.alpha()),
+    )
+    .unwrap_or(s)
 }
 
 pub(crate) fn apply(effect: &PresetEffect, image: RgbaImage) -> Applied {
@@ -832,7 +1016,11 @@ pub(crate) fn apply(effect: &PresetEffect, image: RgbaImage) -> Applied {
         "AutoCrop" => auto_crop(image, effect.enum_value("Sides"), effect.int("Padding")),
         "Canvas" => canvas(effect, image),
         "Crop" => return Applied::Done(crop(effect, image)),
-        "Flip" => flip(image, effect.bool("Horizontally"), effect.bool("Vertically")),
+        "Flip" => flip(
+            image,
+            effect.bool("Horizontally"),
+            effect.bool("Vertically"),
+        ),
         "ForceProportions" => return Applied::Done(force_proportions(effect, image)),
         "Resize" => resize(effect, image),
         "Rotate" => {

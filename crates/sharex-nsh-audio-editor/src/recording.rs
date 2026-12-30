@@ -47,24 +47,45 @@ impl AudioEditor {
         }
         self.player.pause();
         let at = self.player.position();
-        let folder = self.services.recordings_folder.clone().or_else(|| self.services.default_folder.clone()).unwrap_or_else(std::env::temp_dir);
-        let name = format!("{} {}", tr(mn::TaskSettingsWindow_Recording), chrono::Local::now().format("%Y-%m-%d %H-%M-%S"));
-        self.begin(Recorder::start(self.record_sources.clone(), free_path(folder, &name), || {}), at);
+        let folder = self
+            .services
+            .recordings_folder
+            .clone()
+            .or_else(|| self.services.default_folder.clone())
+            .unwrap_or_else(std::env::temp_dir);
+        let name = format!(
+            "{} {}",
+            tr(mn::TaskSettingsWindow_Recording),
+            chrono::Local::now().format("%Y-%m-%d %H-%M-%S")
+        );
+        self.begin(
+            Recorder::start(self.record_sources.clone(), free_path(folder, &name), || {}),
+            at,
+        );
     }
 
     pub fn begin(&mut self, recorder: Recorder, at: Time) {
         // What it finds would move the playhead.
         self.cancel_ringtone();
         // What the computer plays would be recorded again.
-        let along = self.play_along && !self.record_sources.system_audio && at < self.project().duration();
-        self.recording = Some(Recording { recorder, at, along, lead_in: None, started: false });
+        let along =
+            self.play_along && !self.record_sources.system_audio && at < self.project().duration();
+        self.recording = Some(Recording {
+            recorder,
+            at,
+            along,
+            lead_in: None,
+            started: false,
+        });
         self.select(Selection::None);
         self.rebuild = true;
     }
 
     /// Follows the recording, as often as the window is drawn.
     pub fn poll_recording(&mut self) {
-        let Some(recording) = &mut self.recording else { return };
+        let Some(recording) = &mut self.recording else {
+            return;
+        };
         match recording.recorder.phase() {
             Phase::Starting => {}
             Phase::Running(since) => {
@@ -74,7 +95,10 @@ impl AudioEditor {
                 }
                 if recording.along && recording.lead_in.is_none() && self.player.is_heard() {
                     let played = self.player.position() - recording.at;
-                    recording.lead_in = Some((Time::from_seconds(since.elapsed().as_secs_f64()) - played).max(Time::ZERO));
+                    recording.lead_in = Some(
+                        (Time::from_seconds(since.elapsed().as_secs_f64()) - played)
+                            .max(Time::ZERO),
+                    );
                 }
             }
             Phase::Done(source, reason) => {
@@ -92,20 +116,32 @@ impl AudioEditor {
     }
 
     fn finish_recording(&mut self, source: Source) {
-        let Some(recording) = self.recording.take() else { return };
+        let Some(recording) = self.recording.take() else {
+            return;
+        };
         self.player.pause();
         let first = self.project().sources.is_empty();
-        let rate = if first { recorder::RATE } else { self.project().rate };
+        let rate = if first {
+            recorder::RATE
+        } else {
+            self.project().rate
+        };
         // Its sound is here already.
         if rate == recorder::RATE {
-            self.library.insert(&source.path, rate, recording.recorder.sound().clone());
+            self.library
+                .insert(&source.path, rate, recording.recorder.sound().clone());
         }
         self.timeline.fit_next |= self.project().is_empty();
         let made = self.edit(|p| {
             if first {
                 p.set_rate(rate);
             }
-            add_recording(p, source, recording.at, recording.lead_in.unwrap_or_default())
+            add_recording(
+                p,
+                source,
+                recording.at,
+                recording.lead_in.unwrap_or_default(),
+            )
         });
         if let Some((track, clip)) = made {
             self.track = Some(track);
@@ -116,7 +152,10 @@ impl AudioEditor {
 
     /// Where the recording that goes on has come to.
     pub fn recording_end(&self) -> Time {
-        self.recorded_so_far().map_or_else(|| self.recording.as_ref().map_or(Time::ZERO, |r| r.at), |(clip, ..)| clip.end())
+        self.recorded_so_far().map_or_else(
+            || self.recording.as_ref().map_or(Time::ZERO, |r| r.at),
+            |(clip, ..)| clip.end(),
+        )
     }
 
     /// The recording that goes on as a clip, and what it takes to draw that.
@@ -127,7 +166,17 @@ impl AudioEditor {
         let length = Time(sound.frames() * (TICKS / i64::from(recorder::RATE))) - lead_in;
         let mut project = Project::default();
         project.rate = recorder::RATE;
-        (length > Time::ZERO).then(|| (Clip { start: project.snap(recording.at), offset: project.snap(lead_in), ..Clip::new(Id(0), Id(0), length) }, project, sound))
+        (length > Time::ZERO).then(|| {
+            (
+                Clip {
+                    start: project.snap(recording.at),
+                    offset: project.snap(lead_in),
+                    ..Clip::new(Id(0), Id(0), length)
+                },
+                project,
+                sound,
+            )
+        })
     }
 
     /// How loud the recording that goes on is.
@@ -158,8 +207,17 @@ fn add_recording(p: &mut Project, source: Source, at: Time, lead_in: Time) -> Op
 
 /// A file in `folder` that isn't there yet.
 fn free_path(folder: PathBuf, name: &str) -> PathBuf {
-    let numbered = |n: u32| folder.join(if n == 1 { format!("{name}.{}", recorder::EXTENSION) } else { format!("{name} ({n}).{}", recorder::EXTENSION) });
-    (1..).map(numbered).find(|p| !p.exists()).unwrap_or_else(|| numbered(1))
+    let numbered = |n: u32| {
+        folder.join(if n == 1 {
+            format!("{name}.{}", recorder::EXTENSION)
+        } else {
+            format!("{name} ({n}).{}", recorder::EXTENSION)
+        })
+    };
+    (1..)
+        .map(numbered)
+        .find(|p| !p.exists())
+        .unwrap_or_else(|| numbered(1))
 }
 
 #[cfg(test)]
@@ -170,7 +228,12 @@ mod tests {
     fn a_recording_starts_with_what_was_heard() {
         let s = Time::from_seconds;
         let mut p = Project::default();
-        let source = Source { id: Id(0), path: "Recording.flac".into(), duration: s(5.0), channels: 2 };
+        let source = Source {
+            id: Id(0),
+            path: "Recording.flac".into(),
+            duration: s(5.0),
+            channels: 2,
+        };
         let (track, clip) = add_recording(&mut p, source, s(2.0), s(0.25)).unwrap();
         let c = p.clip(clip).unwrap();
         assert_eq!((c.start, c.offset, c.length), (s(2.0), s(0.25), s(4.75)));

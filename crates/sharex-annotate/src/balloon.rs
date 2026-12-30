@@ -1,7 +1,7 @@
 //! Speech balloon geometry: the tail triangle, its hit test and how the tail follows the body
 //! (`SpeechBalloonAnnotation`, `TailGeometryHelper`, `SpeechBalloonAnnotation.TextFit`).
 
-use crate::geometry::{distance_to_segment, Point, Rect};
+use crate::geometry::{Point, Rect, distance_to_segment};
 use crate::model::{Annotation, Kind};
 
 /// How far below the body a tail that was never placed points (`DefaultTailOffset`).
@@ -29,7 +29,11 @@ fn body_contains(body: Rect, p: Point) -> bool {
 /// where its sides leave the body. `None` when the tip is inside the body.
 pub fn tail_polygon(body: Rect, tip: Point) -> Option<[Point; 3]> {
     let [base_start, tip, base_end] = tail_from_center(body, tip)?;
-    Some([segment_exit_point(body, base_start, tip)?, tip, segment_exit_point(body, base_end, tip)?])
+    Some([
+        segment_exit_point(body, base_start, tip)?,
+        tip,
+        segment_exit_point(body, base_end, tip)?,
+    ])
 }
 
 /// The tail triangle before it is cut at the body's edges: its base across the body center. The body joined with it
@@ -45,7 +49,8 @@ pub fn tail_from_center(body: Rect, tip: Point) -> Option<[Point; 3]> {
         return None;
     }
     let n = d * (1.0 / len);
-    let tail_width = (TAIL_WIDTH_MULTIPLIER * (body.width() + body.height()) / 2.0).min(body.width().min(body.height()));
+    let tail_width = (TAIL_WIDTH_MULTIPLIER * (body.width() + body.height()) / 2.0)
+        .min(body.width().min(body.height()));
     if tail_width <= EPSILON {
         return None;
     }
@@ -62,10 +67,20 @@ fn segment_exit_point(body: Rect, start: Point, end: Point) -> Option<Point> {
             return;
         }
         let (x, y) = (start.x + dx * t, start.y + dy * t);
-        if x < body.left - EPSILON || x > body.right + EPSILON || y < body.top - EPSILON || y > body.bottom + EPSILON {
+        if x < body.left - EPSILON
+            || x > body.right + EPSILON
+            || y < body.top - EPSILON
+            || y > body.bottom + EPSILON
+        {
             return;
         }
-        best = Some((t.clamp(0.0, 1.0), Point::new(x.clamp(body.left, body.right), y.clamp(body.top, body.bottom))));
+        best = Some((
+            t.clamp(0.0, 1.0),
+            Point::new(
+                x.clamp(body.left, body.right),
+                y.clamp(body.top, body.bottom),
+            ),
+        ));
     };
     if dx.abs() > EPSILON {
         consider((body.left - start.x) / dx);
@@ -80,7 +95,9 @@ fn segment_exit_point(body: Rect, start: Point, end: Point) -> Option<Point> {
 
 /// Whether `p` is on the tail triangle or within `tolerance` of its sides (`TailGeometryHelper.HitTest`).
 pub fn tail_hit_test(p: Point, [a, b, c]: [Point; 3], tolerance: f32) -> bool {
-    let sign = |p1: Point, p2: Point, p3: Point| (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
+    let sign = |p1: Point, p2: Point, p3: Point| {
+        (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y)
+    };
     let (d1, d2, d3) = (sign(p, a, b), sign(p, b, c), sign(p, c, a));
     let negative = d1 < 0.0 || d2 < 0.0 || d3 < 0.0;
     let positive = d1 > 0.0 || d2 > 0.0 || d3 > 0.0;
@@ -93,7 +110,10 @@ pub fn tail_hit_test(p: Point, [a, b, c]: [Point; 3], tolerance: f32) -> bool {
 /// The body size that fits text measuring `text_width` by `text_height`, with [`TEXT_PADDING`] on every side
 /// (`MeasureTextFitSize`; one spare pixel so rounding never wraps the last word).
 pub fn text_fit_size(text_width: f32, text_height: f32, stroke_width: f32) -> (f32, f32) {
-    ((text_width + TEXT_PADDING * 2.0 + stroke_width + 1.0).ceil(), (text_height + TEXT_PADDING * 2.0 + stroke_width).ceil())
+    (
+        (text_width + TEXT_PADDING * 2.0 + stroke_width + 1.0).ceil(),
+        (text_height + TEXT_PADDING * 2.0 + stroke_width).ceil(),
+    )
 }
 
 /// The text measured for auto size: a space for empty text (one line high, no width) and after a trailing line break,
@@ -113,7 +133,9 @@ impl Annotation {
     /// The tail point of a balloon, set or default (`GetEffectiveTailPoint`), in the body's unrotated frame.
     pub fn balloon_tail(&self) -> Option<Point> {
         match &self.kind {
-            Kind::SpeechBalloon { tail, .. } => Some(tail.unwrap_or_else(|| default_tail(self.rect()))),
+            Kind::SpeechBalloon { tail, .. } => {
+                Some(tail.unwrap_or_else(|| default_tail(self.rect())))
+            }
             _ => None,
         }
     }
@@ -121,7 +143,9 @@ impl Annotation {
     /// The tail triangle of a balloon whose tail is shown and outside the body, unrotated.
     pub fn balloon_tail_polygon(&self) -> Option<[Point; 3]> {
         match &self.kind {
-            Kind::SpeechBalloon { tail_enabled: true, .. } => tail_polygon(self.rect(), self.balloon_tail()?),
+            Kind::SpeechBalloon {
+                tail_enabled: true, ..
+            } => tail_polygon(self.rect(), self.balloon_tail()?),
             _ => None,
         }
     }
@@ -135,7 +159,10 @@ impl Annotation {
     /// Places the tail at a canvas point (`SetTailPointFromWorld`); it then stays there while the body moves.
     pub fn set_balloon_tail_from_world(&mut self, world: Point) {
         let local = world.rotate_around(self.rect().center(), -self.rotation);
-        if let Kind::SpeechBalloon { tail, tail_placed, .. } = &mut self.kind {
+        if let Kind::SpeechBalloon {
+            tail, tail_placed, ..
+        } = &mut self.kind
+        {
             *tail = Some(local);
             *tail_placed = true;
         }
@@ -144,7 +171,10 @@ impl Annotation {
     /// Fixes a tail that was never set at its default point (`EnsureTailPointInitialized`).
     pub fn ensure_balloon_tail(&mut self) {
         let default = default_tail(self.rect());
-        if let Kind::SpeechBalloon { tail: tail @ None, .. } = &mut self.kind {
+        if let Kind::SpeechBalloon {
+            tail: tail @ None, ..
+        } = &mut self.kind
+        {
             *tail = Some(default);
         }
     }
@@ -154,21 +184,37 @@ impl Annotation {
     pub fn resize_balloon_tail(&mut self, previous: Rect) {
         let new = self.rect();
         let rotation = self.rotation;
-        let Kind::SpeechBalloon { tail, tail_placed, .. } = &mut self.kind else { return };
+        let Kind::SpeechBalloon {
+            tail, tail_placed, ..
+        } = &mut self.kind
+        else {
+            return;
+        };
         if !*tail_placed {
             let Some(t) = *tail else { return };
-            if t.distance(default_tail(previous)) < EPSILON || previous.width() <= 0.0 || previous.height() <= 0.0 {
+            if t.distance(default_tail(previous)) < EPSILON
+                || previous.width() <= 0.0
+                || previous.height() <= 0.0
+            {
                 *tail = Some(default_tail(new));
             } else {
-                let (sx, sy) = (new.width() / previous.width(), new.height() / previous.height());
-                *tail = Some(Point::new(new.left + (t.x - previous.left) * sx, new.top + (t.y - previous.top) * sy));
+                let (sx, sy) = (
+                    new.width() / previous.width(),
+                    new.height() / previous.height(),
+                );
+                *tail = Some(Point::new(
+                    new.left + (t.x - previous.left) * sx,
+                    new.top + (t.y - previous.top) * sy,
+                ));
             }
             return;
         }
         if rotation == 0.0 {
             return;
         }
-        let world = tail.unwrap_or_else(|| default_tail(previous)).rotate_around(previous.center(), rotation);
+        let world = tail
+            .unwrap_or_else(|| default_tail(previous))
+            .rotate_around(previous.center(), rotation);
         self.set_balloon_tail_from_world(world);
     }
 
@@ -197,8 +243,22 @@ mod tests {
     use crate::model::{EditorTool, TextAlignment, TextStyle};
 
     fn balloon(tail: Option<Point>, placed: bool) -> Annotation {
-        let style = TextStyle { color: crate::Rgba8::BLACK, font_family: "Segoe UI".into(), font_size: 20.0, bold: false, italic: false, alignment: TextAlignment::Center };
-        let kind = Kind::SpeechBalloon { text: String::new(), style, corner_radius: 10.0, tail, tail_placed: placed, tail_enabled: true };
+        let style = TextStyle {
+            color: crate::Rgba8::BLACK,
+            font_family: "Segoe UI".into(),
+            font_size: 20.0,
+            bold: false,
+            italic: false,
+            alignment: TextAlignment::Center,
+        };
+        let kind = Kind::SpeechBalloon {
+            text: String::new(),
+            style,
+            corner_radius: 10.0,
+            tail,
+            tail_placed: placed,
+            tail_enabled: true,
+        };
         let mut a = Annotation::new(EditorTool::SpeechBalloon, kind, Point::new(0.0, 0.0));
         a.end = Point::new(100.0, 60.0);
         a
@@ -217,7 +277,11 @@ mod tests {
 
     #[test]
     fn no_tail_inside_the_body() {
-        assert!(balloon(Some(Point::new(50.0, 30.0)), true).balloon_tail_polygon().is_none());
+        assert!(
+            balloon(Some(Point::new(50.0, 30.0)), true)
+                .balloon_tail_polygon()
+                .is_none()
+        );
     }
 
     #[test]

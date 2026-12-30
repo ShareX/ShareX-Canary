@@ -27,19 +27,43 @@ fn apply_matrix(image: &RgbaImage, m: &GdiMatrix) -> RgbaImage {
 }
 
 fn diagonal_rgb(r: [f32; 3], g: [f32; 3], b: [f32; 3]) -> GdiMatrix {
-    [[r[0], r[1], r[2], 0.0, 0.0], [g[0], g[1], g[2], 0.0, 0.0], [b[0], b[1], b[2], 0.0, 0.0], [0.0, 0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 0.0, 1.0]]
+    [
+        [r[0], r[1], r[2], 0.0, 0.0],
+        [g[0], g[1], g[2], 0.0, 0.0],
+        [b[0], b[1], b[2], 0.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0, 0.0],
+        [0.0, 0.0, 0.0, 0.0, 1.0],
+    ]
 }
 
 fn inverse() -> GdiMatrix {
-    [[-1.0, 0.0, 0.0, 0.0, 0.0], [0.0, -1.0, 0.0, 0.0, 0.0], [0.0, 0.0, -1.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0, 0.0], [1.0, 1.0, 1.0, 0.0, 1.0]]
+    [
+        [-1.0, 0.0, 0.0, 0.0, 0.0],
+        [0.0, -1.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, -1.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0, 0.0],
+        [1.0, 1.0, 1.0, 0.0, 1.0],
+    ]
 }
 
 fn alpha(value: f32, add: f32) -> GdiMatrix {
-    [[1.0, 0.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 0.0, value, 0.0], [0.0, 0.0, 0.0, add, 1.0]]
+    [
+        [1.0, 0.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, value, 0.0],
+        [0.0, 0.0, 0.0, add, 1.0],
+    ]
 }
 
 fn brightness(v: f32) -> GdiMatrix {
-    [[1.0, 0.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0, 0.0], [v, v, v, 0.0, 1.0]]
+    [
+        [1.0, 0.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0, 0.0],
+        [v, v, v, 0.0, 1.0],
+    ]
 }
 
 fn contrast(v: f32) -> GdiMatrix {
@@ -53,7 +77,11 @@ fn black_white() -> GdiMatrix {
 }
 
 fn polaroid() -> GdiMatrix {
-    let mut m = diagonal_rgb([1.438, -0.062, -0.062], [-0.122, 1.378, -0.122], [-0.016, -0.016, 1.483]);
+    let mut m = diagonal_rgb(
+        [1.438, -0.062, -0.062],
+        [-0.122, 1.378, -0.122],
+        [-0.016, -0.016, 1.483],
+    );
     m[4] = [-0.03, 0.05, -0.02, 0.0, 1.0];
     m
 }
@@ -63,22 +91,42 @@ fn grayscale(v: f32) -> GdiMatrix {
 }
 
 fn sepia(v: f32) -> GdiMatrix {
-    diagonal_rgb([0.393 * v, 0.349 * v, 0.272 * v], [0.769 * v, 0.686 * v, 0.534 * v], [0.189 * v, 0.168 * v, 0.131 * v])
+    diagonal_rgb(
+        [0.393 * v, 0.349 * v, 0.272 * v],
+        [0.769 * v, 0.686 * v, 0.534 * v],
+        [0.189 * v, 0.168 * v, 0.131 * v],
+    )
 }
 
 fn hue(angle: f32) -> GdiMatrix {
     let a = angle * (std::f64::consts::PI / 180.0) as f32;
     let (c, s) = ((a as f64).cos() as f32, (a as f64).sin() as f32);
     diagonal_rgb(
-        [(RW + (c * (1.0 - RW))) + (s * -RW), (RW + (c * -RW)) + (s * 0.143), (RW + (c * -RW)) + (s * -(1.0 - RW))],
-        [(GW + (c * -GW)) + (s * -GW), (GW + (c * (1.0 - GW))) + (s * 0.14), (GW + (c * -GW)) + (s * GW)],
-        [(BW + (c * -BW)) + (s * (1.0 - BW)), (BW + (c * -BW)) + (s * -0.283), (BW + (c * (1.0 - BW))) + (s * BW)],
+        [
+            (RW + (c * (1.0 - RW))) + (s * -RW),
+            (RW + (c * -RW)) + (s * 0.143),
+            (RW + (c * -RW)) + (s * -(1.0 - RW)),
+        ],
+        [
+            (GW + (c * -GW)) + (s * -GW),
+            (GW + (c * (1.0 - GW))) + (s * 0.14),
+            (GW + (c * -GW)) + (s * GW),
+        ],
+        [
+            (BW + (c * -BW)) + (s * (1.0 - BW)),
+            (BW + (c * -BW)) + (s * -0.283),
+            (BW + (c * (1.0 - BW))) + (s * BW),
+        ],
     )
 }
 
 fn saturation(v: f32) -> GdiMatrix {
     let i = 1.0 - v;
-    diagonal_rgb([(i * RW) + v, i * RW, i * RW], [i * GW, (i * GW) + v, i * GW], [i * BW, i * BW, (i * BW) + v])
+    diagonal_rgb(
+        [(i * RW) + v, i * RW, i * RW],
+        [i * GW, (i * GW) + v, i * GW],
+        [i * BW, i * BW, (i * BW) + v],
+    )
 }
 
 fn colorize(color: [u8; 3], v: f32) -> GdiMatrix {
@@ -106,7 +154,13 @@ fn matrix_color(e: &PresetEffect) -> GdiMatrix {
 /// `SkiaColorMatrixManager.ChangeGamma`: a lookup table on the color channels, the value clamped to 0.1..5.
 fn change_gamma(image: &RgbaImage, value: f32) -> RgbaImage {
     let value = value.clamp(0.1, 5.0);
-    let table: Vec<u8> = (0..256).map(|x| (255.0 * (x as f64 / 255.0).powf(1.0 / value as f64)).round_ties_even().clamp(0.0, 255.0) as u8).collect();
+    let table: Vec<u8> = (0..256)
+        .map(|x| {
+            (255.0 * (x as f64 / 255.0).powf(1.0 / value as f64))
+                .round_ties_even()
+                .clamp(0.0, 255.0) as u8
+        })
+        .collect();
     let mut out = image.clone();
     for p in out.pixels_mut() {
         for c in 0..3 {
@@ -118,15 +172,28 @@ fn change_gamma(image: &RgbaImage, value: f32) -> RgbaImage {
 
 /// `SkiaImageHelpers.ReplaceColor`: every pixel equal to the source color (or, with a threshold, within that sum of
 /// RGB differences of it) becomes the target color. The source is the first pixel with `auto_source`.
-fn replace_color(image: &RgbaImage, source: [u8; 4], target: [u8; 4], auto_source: bool, threshold: i32) -> RgbaImage {
+fn replace_color(
+    image: &RgbaImage,
+    source: [u8; 4],
+    target: [u8; 4],
+    auto_source: bool,
+    threshold: i32,
+) -> RgbaImage {
     let mut px = crate::filters::lock(image);
-    let source = if auto_source { px.first().copied().unwrap_or(source) } else { source };
+    let source = if auto_source {
+        px.first().copied().unwrap_or(source)
+    } else {
+        source
+    };
     for c in px.iter_mut() {
         let hit = if threshold == 0 {
             *c == source
         } else {
             // `ColorHelpers.ColorsAreClose`: the sum of the RGB differences, alpha left out.
-            (0..3).map(|i| (c[i] as i32 - source[i] as i32).abs()).sum::<i32>() <= threshold
+            (0..3)
+                .map(|i| (c[i] as i32 - source[i] as i32).abs())
+                .sum::<i32>()
+                <= threshold
         };
         if hit {
             *c = target;
@@ -143,13 +210,19 @@ fn perceived_brightness(c: [u8; 3]) -> i32 {
 
 /// `SkiaImageHelpers.SelectiveColor`: each pixel takes the color of the palette (light to dark in `palette_size`
 /// steps, one per perceived brightness) nearest to its own perceived brightness, keeping its alpha.
-fn selective_color(image: &RgbaImage, light: [u8; 3], dark: [u8; 3], palette_size: i32) -> RgbaImage {
+fn selective_color(
+    image: &RgbaImage,
+    light: [u8; 3],
+    dark: [u8; 3],
+    palette_size: i32,
+) -> RgbaImage {
     let size = palette_size.max(2);
     let mut palette: Vec<(i32, [u8; 3])> = Vec::new();
     for i in 0..size {
         let t = i as f32 / (size - 1) as f32;
         // `ColorHelpers.Lerp`, truncating each channel.
-        let color = [0, 1, 2].map(|c| (light[c] as f32 + (dark[c] as f32 - light[c] as f32) * t) as i32 as u8);
+        let color = [0, 1, 2]
+            .map(|c| (light[c] as f32 + (dark[c] as f32 - light[c] as f32) * t) as i32 as u8);
         let key = perceived_brightness(color);
         if !palette.iter().any(|(k, _)| *k == key) {
             palette.push((key, color));
@@ -190,13 +263,24 @@ pub(crate) fn apply(effect: &PresetEffect, image: RgbaImage) -> Applied {
         "Gamma" => return Applied::Done(Some(change_gamma(&image, effect.float("Value")))),
         "ReplaceColor" => {
             let (s, t) = (effect.color("SourceColor"), effect.color("TargetColor"));
-            let out = replace_color(&image, s.to_array(), t.to_array(), effect.bool("AutoSourceColor"), effect.int("Threshold"));
+            let out = replace_color(
+                &image,
+                s.to_array(),
+                t.to_array(),
+                effect.bool("AutoSourceColor"),
+                effect.int("Threshold"),
+            );
             return Applied::Done(Some(out));
         }
         "SelectiveColor" => {
             let (l, d) = (effect.color("LightColor"), effect.color("DarkColor"));
             // `MathHelpers.Clamp(PaletteSize, 2, 100)` in `Apply`.
-            let out = selective_color(&image, [l.r, l.g, l.b], [d.r, d.g, d.b], effect.int("PaletteSize").clamp(2, 100));
+            let out = selective_color(
+                &image,
+                [l.r, l.g, l.b],
+                [d.r, d.g, d.b],
+                effect.int("PaletteSize").clamp(2, 100),
+            );
             return Applied::Done(Some(out));
         }
         _ => return Applied::NotPorted(image),

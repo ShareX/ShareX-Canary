@@ -29,17 +29,29 @@ pub fn package_json(preset: &ImageEffectPreset) -> String {
 pub fn package(output: &Path, json: &str, assets: Option<&Path>) -> std::io::Result<()> {
     let file = std::fs::File::create(output)?;
     let mut zip = zip::ZipWriter::new(file);
-    let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    zip.start_file(CONFIG_FILE_NAME, options).map_err(std::io::Error::other)?;
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    zip.start_file(CONFIG_FILE_NAME, options)
+        .map_err(std::io::Error::other)?;
     zip.write_all(json.as_bytes())?;
     if let Some(assets) = assets.filter(|a| a.is_dir()) {
         let parent = assets.parent().unwrap_or(assets);
         let mut files = Vec::new();
         collect_files(assets, &mut files);
-        for path in files.into_iter().filter(|p| sharex_core::files::is_image_file(p)) {
-            let Ok(relative) = path.strip_prefix(parent) else { continue };
-            let name = relative.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
-            zip.start_file(name, options).map_err(std::io::Error::other)?;
+        for path in files
+            .into_iter()
+            .filter(|p| sharex_core::files::is_image_file(p))
+        {
+            let Ok(relative) = path.strip_prefix(parent) else {
+                continue;
+            };
+            let name = relative
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/");
+            zip.start_file(name, options)
+                .map_err(std::io::Error::other)?;
             zip.write_all(&std::fs::read(&path)?)?;
         }
     }
@@ -48,7 +60,9 @@ pub fn package(output: &Path, json: &str, assets: Option<&Path>) -> std::io::Res
 }
 
 fn collect_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     let mut entries: Vec<_> = entries.flatten().collect();
     entries.sort_by_key(|e| e.file_name());
     for entry in entries {
@@ -77,7 +91,11 @@ impl StagedPackage {
 
     /// Publishes staged assets into a freshly created, package-owned folder inside `effects_folder`.
     /// Returns `Ok(None)` when the package had no image assets (and cleans up the staging directory).
-    pub fn commit_into(mut self, effects_folder: &Path, slug: &str) -> std::io::Result<Option<PathBuf>> {
+    pub fn commit_into(
+        mut self,
+        effects_folder: &Path,
+        slug: &str,
+    ) -> std::io::Result<Option<PathBuf>> {
         if !self.has_assets {
             let _ = std::fs::remove_dir_all(&self.staging_dir);
             self.committed = true;
@@ -109,13 +127,19 @@ fn sanitize_slug(raw: &str) -> String {
         .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
         .take(48)
         .collect();
-    if cleaned.is_empty() { "effect".to_owned() } else { cleaned }
+    if cleaned.is_empty() {
+        "effect".to_owned()
+    } else {
+        cleaned
+    }
 }
 
 fn create_unique_dir(parent: &Path, prefix: &str) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(parent)?;
     if std::fs::symlink_metadata(parent).is_ok_and(|m| m.file_type().is_symlink()) {
-        return Err(std::io::Error::other("refusing to create directory inside a symlink"));
+        return Err(std::io::Error::other(
+            "refusing to create directory inside a symlink",
+        ));
     }
     let slug = sanitize_slug(prefix);
     let pid = std::process::id();
@@ -166,7 +190,9 @@ fn check_no_symlink_under(root: &Path, relative: &Path) -> std::io::Result<()> {
         if let Ok(meta) = std::fs::symlink_metadata(&current)
             && meta.file_type().is_symlink()
         {
-            return Err(std::io::Error::other("refusing to extract through a symlink"));
+            return Err(std::io::Error::other(
+                "refusing to extract through a symlink",
+            ));
         }
     }
     Ok(())
@@ -199,15 +225,28 @@ pub fn extract(package: &Path, destination: &Path) -> std::io::Result<Option<Str
 }
 
 #[cfg(test)]
-fn extract_within(package: &Path, destination: &Path, limit: u64) -> std::io::Result<Option<String>> {
+fn extract_within(
+    package: &Path,
+    destination: &Path,
+    limit: u64,
+) -> std::io::Result<Option<String>> {
     Ok(extract_within_counting(package, destination, limit)?.0)
 }
 
-fn extract_within_counting(package: &Path, destination: &Path, limit: u64) -> std::io::Result<(Option<String>, bool)> {
-    let mut archive = zip::ZipArchive::new(std::io::BufReader::new(std::fs::File::open(package)?)).map_err(std::io::Error::other)?;
-    let total: u64 = (0..archive.len()).filter_map(|i| archive.by_index_raw(i).ok().map(|e| e.size())).sum();
+fn extract_within_counting(
+    package: &Path,
+    destination: &Path,
+    limit: u64,
+) -> std::io::Result<(Option<String>, bool)> {
+    let mut archive = zip::ZipArchive::new(std::io::BufReader::new(std::fs::File::open(package)?))
+        .map_err(std::io::Error::other)?;
+    let total: u64 = (0..archive.len())
+        .filter_map(|i| archive.by_index_raw(i).ok().map(|e| e.size()))
+        .sum();
     if total > limit {
-        return Err(std::io::Error::other(format!("the package is {total} bytes unpacked, more than {limit}")));
+        return Err(std::io::Error::other(format!(
+            "the package is {total} bytes unpacked, more than {limit}"
+        )));
     }
     std::fs::create_dir_all(destination)?;
     if std::fs::symlink_metadata(destination).is_ok_and(|m| m.file_type().is_symlink()) {
@@ -222,12 +261,19 @@ fn extract_within_counting(package: &Path, destination: &Path, limit: u64) -> st
         if entry.is_dir() || entry.unix_mode().is_some_and(|m| m & 0o170000 == 0o120000) {
             continue;
         }
-        let name = entry.name().map_err(std::io::Error::other)?.replace('\\', "/");
+        let name = entry
+            .name()
+            .map_err(std::io::Error::other)?
+            .replace('\\', "/");
         let file_name = name.rsplit('/').next().unwrap_or("").to_string();
         if sharex_core::files::is_image_file(Path::new(&file_name)) {
             // Only plain relative names: no root, no drive, no `..` (`fullPath.StartsWith(destination)`).
             let relative = Path::new(&name);
-            if file_name.is_empty() || !relative.components().all(|c| matches!(c, Component::Normal(_))) {
+            if file_name.is_empty()
+                || !relative
+                    .components()
+                    .all(|c| matches!(c, Component::Normal(_)))
+            {
                 continue;
             }
             check_no_symlink_under(destination, relative)?;
@@ -236,10 +282,15 @@ fn extract_within_counting(package: &Path, destination: &Path, limit: u64) -> st
                 std::fs::create_dir_all(parent)?;
                 check_no_symlink_under(destination, relative.parent().unwrap_or(Path::new("")))?;
             }
-            let mut out = match std::fs::OpenOptions::new().write(true).create_new(true).open(&target) {
+            let mut out = match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&target)
+            {
                 Ok(f) => f,
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                    if std::fs::symlink_metadata(&target).is_ok_and(|m| m.file_type().is_symlink()) {
+                    if std::fs::symlink_metadata(&target).is_ok_and(|m| m.file_type().is_symlink())
+                    {
                         return Err(std::io::Error::other("refusing to extract over a symlink"));
                     }
                     continue;
@@ -250,7 +301,9 @@ fn extract_within_counting(package: &Path, destination: &Path, limit: u64) -> st
             if written > budget {
                 drop(out);
                 let _ = std::fs::remove_file(&target);
-                return Err(std::io::Error::other(format!("the package unpacks to more than {limit} bytes")));
+                return Err(std::io::Error::other(format!(
+                    "the package unpacks to more than {limit} bytes"
+                )));
             }
             budget -= written;
             has_assets = true;
@@ -258,7 +311,9 @@ fn extract_within_counting(package: &Path, destination: &Path, limit: u64) -> st
             let mut text = String::new();
             let read = entry.by_ref().take(budget + 1).read_to_string(&mut text)? as u64;
             if read > budget {
-                return Err(std::io::Error::other(format!("the package unpacks to more than {limit} bytes")));
+                return Err(std::io::Error::other(format!(
+                    "the package unpacks to more than {limit} bytes"
+                )));
             }
             budget -= read;
             config = Some(sharex_core::settings::strip_bom(&text).to_string());
@@ -342,7 +397,7 @@ fn resolve_package_var(raw: &str, effects_folder: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sharex_core::image_effects::{effect_def, PresetEffect};
+    use sharex_core::image_effects::{PresetEffect, effect_def};
 
     fn temp_dir(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("sharex-sxie-{name}-{}", std::process::id()));
@@ -354,7 +409,10 @@ mod tests {
     #[test]
     fn package_json_names_types_by_class_only() {
         let mut preset = sharex_core::image_effects::default_presets().remove(0);
-        preset.other.push(("CatalogFile".to_owned(), serde_json::Value::String("Demo.sxie".to_owned())));
+        preset.other.push((
+            "CatalogFile".to_owned(),
+            serde_json::Value::String("Demo.sxie".to_owned()),
+        ));
         let json = package_json(&preset);
         assert!(json.contains(r#""$type": "Canvas""#), "{json}");
         assert!(!json.contains("CatalogFile"), "{json}");
@@ -378,8 +436,14 @@ mod tests {
         let out = dir.join("out");
         let json = extract(&file, &out).unwrap();
         assert_eq!(json.as_deref(), Some("{\"Name\":\"Frame\"}"));
-        assert_eq!(std::fs::read(out.join("Frame").join("logo.png")).unwrap(), b"png");
-        assert_eq!(std::fs::read(out.join("Frame").join("sub").join("bg.jpg")).unwrap(), b"jpg");
+        assert_eq!(
+            std::fs::read(out.join("Frame").join("logo.png")).unwrap(),
+            b"png"
+        );
+        assert_eq!(
+            std::fs::read(out.join("Frame").join("sub").join("bg.jpg")).unwrap(),
+            b"jpg"
+        );
         assert!(!out.join("Frame").join("notes.txt").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -427,12 +491,19 @@ mod tests {
         let dir = temp_dir("sanitize");
         // A path through a link is refused (as C# `HasReparsePoint`), and macOS's temp folder is under the `/var` link.
         // Only there: on Windows `canonicalize` gives a `\\?\` path, which is refused as a device path.
-        let dir = if cfg!(target_os = "macos") { dir.canonicalize().unwrap() } else { dir };
+        let dir = if cfg!(target_os = "macos") {
+            dir.canonicalize().unwrap()
+        } else {
+            dir
+        };
         let effects = dir.join("ImageEffects");
         std::fs::create_dir_all(effects.join("Frame")).unwrap();
         let mut preset = ImageEffectPreset::default();
         let mut inside = PresetEffect::new(effect_def("DrawImage").unwrap());
-        inside.set_text("ImageLocation", &effects.join("Frame").join("logo.png").to_string_lossy());
+        inside.set_text(
+            "ImageLocation",
+            &effects.join("Frame").join("logo.png").to_string_lossy(),
+        );
         let mut outside = PresetEffect::new(effect_def("DrawBackgroundImage").unwrap());
         outside.set_text("ImageFilePath", &dir.join("secret.png").to_string_lossy());
         preset.effects = vec![inside, outside];
@@ -445,7 +516,11 @@ mod tests {
     #[test]
     fn windows_package_var_paths_resolve_inside_effects_folder_and_reject_escapes() {
         let dir = temp_dir("pkgvar");
-        let dir = if cfg!(target_os = "macos") { dir.canonicalize().unwrap() } else { dir };
+        let dir = if cfg!(target_os = "macos") {
+            dir.canonicalize().unwrap()
+        } else {
+            dir
+        };
         let effects = dir.join("ImageEffects");
         std::fs::create_dir_all(effects.join("Frame")).unwrap();
         let mut preset = ImageEffectPreset::default();
@@ -456,7 +531,10 @@ mod tests {
         preset.effects = vec![ok_img, escape];
         sanitize_imported(&mut preset, &effects);
         let resolved = preset.effects[0].text("ImageLocation");
-        assert_eq!(resolved, effects.join("Frame").join("logo.png").to_string_lossy());
+        assert_eq!(
+            resolved,
+            effects.join("Frame").join("logo.png").to_string_lossy()
+        );
         assert_eq!(preset.effects[1].text("ImageFilePath"), "");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -512,7 +590,11 @@ mod tests {
     #[test]
     fn case_sensitive_containment_does_not_fold_case() {
         let dir = temp_dir("case-exact");
-        let dir = if cfg!(target_os = "macos") { dir.canonicalize().unwrap() } else { dir };
+        let dir = if cfg!(target_os = "macos") {
+            dir.canonicalize().unwrap()
+        } else {
+            dir
+        };
         let effects = dir.join("ImageEffects");
         let sibling = dir.join("imageeffects");
         std::fs::create_dir_all(&effects).unwrap();
@@ -534,13 +616,20 @@ mod tests {
         let mut sxies: Vec<_> = std::fs::read_dir(corpus_dir)
             .unwrap()
             .filter_map(|e| e.ok().map(|e| e.path()))
-            .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("sxie")))
+            .filter(|p| {
+                p.extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("sxie"))
+            })
             .collect();
         sxies.sort();
         assert!(!sxies.is_empty(), "No .sxie files in {corpus}");
 
         let work = temp_dir("corpus");
-        let work = if cfg!(target_os = "macos") { work.canonicalize().unwrap() } else { work };
+        let work = if cfg!(target_os = "macos") {
+            work.canonicalize().unwrap()
+        } else {
+            work
+        };
         let effects_dir = work.join("ImageEffects");
         let mut sample = image::RgbaImage::new(320, 200);
         for (x, y, px) in sample.enumerate_pixels_mut() {
@@ -591,6 +680,12 @@ mod tests {
             }
         }
         let _ = std::fs::remove_dir_all(&work);
-        assert!(failures.is_empty(), "Corpus failures ({}/{}):\n{}", failures.len(), sxies.len(), failures.join("\n"));
+        assert!(
+            failures.is_empty(),
+            "Corpus failures ({}/{}):\n{}",
+            failures.len(),
+            sxies.len(),
+            failures.join("\n")
+        );
     }
 }

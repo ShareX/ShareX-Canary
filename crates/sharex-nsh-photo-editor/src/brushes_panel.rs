@@ -5,7 +5,12 @@ pub(crate) const ROWS: [(&str, sharex_l10n::Key, f64, f64); 7] = [
     ("panel-brush-hardness", s::BrushesPanel_Hardness, 0.0, 100.0),
     ("panel-brush-spacing", s::BrushesPanel_Spacing, 1.0, 1000.0),
     ("panel-brush-angle", s::BrushesPanel_Angle, -180.0, 180.0),
-    ("panel-brush-roundness", s::BrushesPanel_Roundness, 5.0, 100.0),
+    (
+        "panel-brush-roundness",
+        s::BrushesPanel_Roundness,
+        5.0,
+        100.0,
+    ),
     ("panel-brush-jitter", s::BrushesPanel_SizeJitter, 0.0, 100.0),
     ("panel-brush-scatter", s::BrushesPanel_Scatter, 0.0, 1000.0),
 ];
@@ -57,11 +62,21 @@ mod tests {
             ..BrushPreset::default()
         };
         let v = row_values(&b);
-        assert_eq!((v[0] as f32, v[1], v[3], v[4], v[6]), (30.4, 25.0, -45.0, 50.0, 150.0));
+        assert_eq!(
+            (v[0] as f32, v[1], v[3], v[4], v[6]),
+            (30.4, 25.0, -45.0, 50.0, 150.0)
+        );
         // Fractions stay: 12.5 percent spacing is 0.125.
         apply_row(&mut b, 2, 12.5);
         assert_eq!(b.tip.spacing, 0.125);
-        for (row, v) in [(0, 120.0), (1, 80.0), (3, 90.0), (4, 20.0), (5, 10.0), (6, 300.0)] {
+        for (row, v) in [
+            (0, 120.0),
+            (1, 80.0),
+            (3, 90.0),
+            (4, 20.0),
+            (5, 10.0),
+            (6, 300.0),
+        ] {
             apply_row(&mut b, row, v);
         }
         assert_eq!(

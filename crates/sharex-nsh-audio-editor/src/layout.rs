@@ -2,9 +2,9 @@
 
 use sharex_audio_editor::edit::Edge;
 use sharex_audio_editor::model::{Id, Project};
-use sharex_audio_editor::time::{format_time, Time, TICKS};
+use sharex_audio_editor::time::{TICKS, Time, format_time};
 
-pub use sharex_nsh_media_ui::timeline::{is_click, View, OVERVIEW_HEIGHT, RULER_HEIGHT, SNAP};
+pub use sharex_nsh_media_ui::timeline::{OVERVIEW_HEIGHT, RULER_HEIGHT, SNAP, View, is_click};
 
 /// The heads of the tracks, on their left.
 pub const HEAD_WIDTH: f32 = 204.0;
@@ -59,7 +59,9 @@ pub enum Hit {
 pub fn hit(project: &Project, view: &View, height: f32, x: f32, y: f32) -> Hit {
     let y = y + view.scroll_y;
     let index = ((y - GAP / 2.0) / (height + GAP)).floor().max(0.0) as usize;
-    let Some(track) = project.tracks.get(index) else { return Hit::Below };
+    let Some(track) = project.tracks.get(index) else {
+        return Hit::Below;
+    };
     let down = y - top(index, height);
     // The handles of a short fade reach out of the clip a little.
     let place = |time: Time| view.x(time);
@@ -71,12 +73,22 @@ pub fn hit(project: &Project, view: &View, height: f32, x: f32, y: f32) -> Hit {
         }
         for (edge, at) in fade_handles(clip, view) {
             if (x - at).abs() <= HANDLE {
-                return Hit::Clip { track: index, clip: clip.id, part: Part::Fade(edge) };
+                return Hit::Clip {
+                    track: index,
+                    clip: clip.id,
+                    part: Part::Fade(edge),
+                };
             }
         }
     }
     // One too short to see is still a few pixels wide to grab.
-    let Some(clip) = track.clips.iter().find(|c| x >= place(c.start) && x < place(c.end()).max(place(c.start) + 3.0)) else { return Hit::Track(index) };
+    let Some(clip) = track
+        .clips
+        .iter()
+        .find(|c| x >= place(c.start) && x < place(c.end()).max(place(c.start) + 3.0))
+    else {
+        return Hit::Track(index);
+    };
     let (from, to) = (place(clip.start), place(clip.end()));
     let reach = EDGE.min((to - from) / 4.0);
     let part = if x < from + reach {
@@ -88,7 +100,11 @@ pub fn hit(project: &Project, view: &View, height: f32, x: f32, y: f32) -> Hit {
     } else {
         Part::Body
     };
-    Hit::Clip { track: index, clip: clip.id, part }
+    Hit::Clip {
+        track: index,
+        clip: clip.id,
+        part,
+    }
 }
 
 /// Where the handles of a clip's fades are. Without a fade they are just inside its corners.
@@ -102,9 +118,22 @@ pub fn fade_handles(clip: &sharex_audio_editor::model::Clip, view: &View) -> [(E
 
 /// Where the dragged times catch: the nearest of the clips' ends, the markers, the playhead and the start to any of
 /// `edges`. Gives how far to move, and what they caught on.
-pub fn snap(project: &Project, view: &View, playhead: Option<Time>, except: &[Id], edges: &[Time]) -> Option<(Time, Time)> {
-    let clips = project.clips().filter(|c| !except.contains(&c.id)).flat_map(|c| [c.start, c.end()]);
-    let markers = project.markers.iter().filter(|m| !except.contains(&m.id)).map(|m| m.time);
+pub fn snap(
+    project: &Project,
+    view: &View,
+    playhead: Option<Time>,
+    except: &[Id],
+    edges: &[Time],
+) -> Option<(Time, Time)> {
+    let clips = project
+        .clips()
+        .filter(|c| !except.contains(&c.id))
+        .flat_map(|c| [c.start, c.end()]);
+    let markers = project
+        .markers
+        .iter()
+        .filter(|m| !except.contains(&m.id))
+        .map(|m| m.time);
     let reach = Time::from_seconds(SNAP / view.zoom);
     clips
         .chain(markers)
@@ -118,17 +147,46 @@ pub fn snap(project: &Project, view: &View, playhead: Option<Time>, except: &[Id
 /// The ruler's marks: the time between two labels, at least 80 pixels, and how many parts it is divided into.
 pub fn ruler_step(zoom: f64) -> (Time, i64) {
     const BELOW: [(i64, i64); 15] = [
-        (10, 5), (20, 4), (50, 5), (100, 5), (200, 4), (500, 5), (1_000, 5), (2_000, 4), (5_000, 5), (10_000, 5), (20_000, 4), (50_000, 5), (100_000, 5), (200_000, 4), (500_000, 5),
+        (10, 5),
+        (20, 4),
+        (50, 5),
+        (100, 5),
+        (200, 4),
+        (500, 5),
+        (1_000, 5),
+        (2_000, 4),
+        (5_000, 5),
+        (10_000, 5),
+        (20_000, 4),
+        (50_000, 5),
+        (100_000, 5),
+        (200_000, 4),
+        (500_000, 5),
     ];
-    let below = BELOW.into_iter().map(|(micros, parts)| (Time(micros * TICKS / 1_000_000), parts)).find(|(t, _)| t.seconds() * zoom >= 80.0);
+    let below = BELOW
+        .into_iter()
+        .map(|(micros, parts)| (Time(micros * TICKS / 1_000_000), parts))
+        .find(|(t, _)| t.seconds() * zoom >= 80.0);
     below.unwrap_or_else(|| sharex_nsh_media_ui::timeline::ruler_step(zoom, Time(TICKS)))
 }
 
 /// A time on the ruler, with as many decimals as its marks need.
 pub fn ruler_label(time: Time, step: Time) -> String {
     let full = format_time(time);
-    let whole = full.split_once('.').map_or(full.as_str(), |(whole, _)| whole);
-    let decimals = if step.0 >= TICKS { 0 } else if step.0 >= TICKS / 10 { 1 } else if step.0 >= TICKS / 100 { 2 } else if step.0 >= TICKS / 1000 { 3 } else { 5 };
+    let whole = full
+        .split_once('.')
+        .map_or(full.as_str(), |(whole, _)| whole);
+    let decimals = if step.0 >= TICKS {
+        0
+    } else if step.0 >= TICKS / 10 {
+        1
+    } else if step.0 >= TICKS / 100 {
+        2
+    } else if step.0 >= TICKS / 1000 {
+        3
+    } else {
+        5
+    };
     if decimals == 0 {
         return whole.to_owned();
     }
@@ -154,7 +212,12 @@ mod tests {
     /// A 4 s clip at 1 s on the first of two tracks.
     fn project() -> (Project, Id) {
         let mut p = Project::default();
-        let source = p.add_source(Source { id: Id(0), path: "a.wav".into(), duration: s(4.0), channels: 2 });
+        let source = p.add_source(Source {
+            id: Id(0),
+            path: "a.wav".into(),
+            duration: s(4.0),
+            channels: 2,
+        });
         let track = p.add_track(String::new());
         p.add_track(String::new());
         let clip = p.new_clip(source).unwrap();
@@ -166,9 +229,16 @@ mod tests {
     #[test]
     fn the_pointer_finds_the_parts_of_a_clip() {
         let (mut p, clip) = project();
-        let v = View { zoom: 100.0, ..View::default() };
+        let v = View {
+            zoom: 100.0,
+            ..View::default()
+        };
         let part = |p: &Project, x: f32, y: f32| match hit(p, &v, 100.0, x, y) {
-            Hit::Clip { track: 0, clip: c, part } if c == clip => Some(part),
+            Hit::Clip {
+                track: 0,
+                clip: c,
+                part,
+            } if c == clip => Some(part),
             _ => None,
         };
         let name = GAP + 5.0;
@@ -184,26 +254,45 @@ mod tests {
         assert_eq!(hit(&p, &v, 100.0, 50.0, 60.0), Hit::Track(0));
         assert_eq!(hit(&p, &v, 100.0, 300.0, 150.0), Hit::Track(1));
         assert_eq!(hit(&p, &v, 100.0, 300.0, 250.0), Hit::Below);
-        assert_eq!((nearest_track(-50.0, 100.0, 2), nearest_track(150.0, 100.0, 2), nearest_track(900.0, 100.0, 2)), (0, 1, 1));
+        assert_eq!(
+            (
+                nearest_track(-50.0, 100.0, 2),
+                nearest_track(150.0, 100.0, 2),
+                nearest_track(900.0, 100.0, 2)
+            ),
+            (0, 1, 1)
+        );
     }
 
     #[test]
     fn edges_catch_on_what_is_near() {
         let (mut p, clip) = project();
         let marker = p.add_marker(s(3.0));
-        let v = View { zoom: 100.0, ..View::default() };
+        let v = View {
+            zoom: 100.0,
+            ..View::default()
+        };
         assert_eq!(snap(&p, &v, None, &[], &[s(4.95)]), Some((s(0.05), s(5.0))));
         assert_eq!(snap(&p, &v, None, &[clip], &[s(4.95)]), None);
-        assert_eq!(snap(&p, &v, None, &[], &[s(3.04)]), Some((s(-0.04), s(3.0))));
+        assert_eq!(
+            snap(&p, &v, None, &[], &[s(3.04)]),
+            Some((s(-0.04), s(3.0)))
+        );
         assert_eq!(snap(&p, &v, None, &[marker], &[s(3.04)]), None);
-        assert_eq!(snap(&p, &v, Some(s(3.05)), &[], &[s(3.04)]), Some((s(0.01), s(3.05))));
+        assert_eq!(
+            snap(&p, &v, Some(s(3.05)), &[], &[s(3.04)]),
+            Some((s(0.01), s(3.05)))
+        );
     }
 
     #[test]
     fn the_ruler_goes_down_to_samples() {
         for zoom in [0.05, 1.0, 60.0, 400.0, 30_000.0, NEAREST] {
             let (step, parts) = ruler_step(zoom);
-            assert!((step.seconds() * zoom >= 79.9 || step.seconds() >= 36_000.0) && parts > 1, "{zoom}: {step:?}");
+            assert!(
+                (step.seconds() * zoom >= 79.9 || step.seconds() >= 36_000.0) && parts > 1,
+                "{zoom}: {step:?}"
+            );
         }
         assert_eq!(ruler_label(s(65.0), s(1.0)), "01:05");
         assert_eq!(ruler_label(s(1.5), s(0.5)), "00:01.5");

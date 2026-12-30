@@ -35,7 +35,10 @@ impl Point {
         }
         let (sin, cos) = degrees.to_radians().sin_cos();
         let d = self - center;
-        Point::new(center.x + d.x * cos - d.y * sin, center.y + d.x * sin + d.y * cos)
+        Point::new(
+            center.x + d.x * cos - d.y * sin,
+            center.y + d.x * sin + d.y * cos,
+        )
     }
 }
 
@@ -70,10 +73,20 @@ pub struct Rect {
 }
 
 impl Rect {
-    pub const EMPTY: Rect = Rect { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 };
+    pub const EMPTY: Rect = Rect {
+        left: 0.0,
+        top: 0.0,
+        right: 0.0,
+        bottom: 0.0,
+    };
 
     pub const fn new(left: f32, top: f32, right: f32, bottom: f32) -> Self {
-        Self { left, top, right, bottom }
+        Self {
+            left,
+            top,
+            right,
+            bottom,
+        }
     }
 
     pub fn from_xywh(x: f32, y: f32, w: f32, h: f32) -> Self {
@@ -94,7 +107,10 @@ impl Rect {
     }
 
     pub fn center(&self) -> Point {
-        Point::new((self.left + self.right) * 0.5, (self.top + self.bottom) * 0.5)
+        Point::new(
+            (self.left + self.right) * 0.5,
+            (self.top + self.bottom) * 0.5,
+        )
     }
 
     pub fn top_left(&self) -> Point {
@@ -110,11 +126,21 @@ impl Rect {
     }
 
     pub fn inflate(&self, dx: f32, dy: f32) -> Rect {
-        Rect::new(self.left - dx, self.top - dy, self.right + dx, self.bottom + dy)
+        Rect::new(
+            self.left - dx,
+            self.top - dy,
+            self.right + dx,
+            self.bottom + dy,
+        )
     }
 
     pub fn offset(&self, dx: f32, dy: f32) -> Rect {
-        Rect::new(self.left + dx, self.top + dy, self.right + dx, self.bottom + dy)
+        Rect::new(
+            self.left + dx,
+            self.top + dy,
+            self.right + dx,
+            self.bottom + dy,
+        )
     }
 
     pub fn contains(&self, p: Point) -> bool {
@@ -192,11 +218,21 @@ impl IntRect {
         let y = self.y.max(other.y);
         let r = self.right().min(other.right());
         let b = self.bottom().min(other.bottom());
-        (r > x && b > y).then(|| IntRect { x, y, width: (r - x) as u32, height: (b - y) as u32 })
+        (r > x && b > y).then(|| IntRect {
+            x,
+            y,
+            width: (r - x) as u32,
+            height: (b - y) as u32,
+        })
     }
 
     pub fn to_rect(&self) -> Rect {
-        Rect::from_xywh(self.x as f32, self.y as f32, self.width as f32, self.height as f32)
+        Rect::from_xywh(
+            self.x as f32,
+            self.y as f32,
+            self.width as f32,
+            self.height as f32,
+        )
     }
 }
 

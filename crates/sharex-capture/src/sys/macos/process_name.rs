@@ -10,7 +10,9 @@ unsafe extern "C" {
 /// The executable's file name without its folder (`Safari`, `Google Chrome`), as .NET's `Process.ProcessName` gives
 /// it; the (32 character) short name when the path can't be read. Empty when the process is gone.
 pub fn process_name(pid: u32) -> String {
-    let Ok(pid) = c_int::try_from(pid) else { return String::new() };
+    let Ok(pid) = c_int::try_from(pid) else {
+        return String::new();
+    };
     if pid <= 0 {
         return String::new();
     }
@@ -24,7 +26,11 @@ pub fn process_name(pid: u32) -> String {
         }
     }
     let n = unsafe { proc_name(pid, buf.as_mut_ptr().cast(), buf.len() as u32) };
-    if n > 0 { String::from_utf8_lossy(&buf[..n as usize]).into_owned() } else { String::new() }
+    if n > 0 {
+        String::from_utf8_lossy(&buf[..n as usize]).into_owned()
+    } else {
+        String::new()
+    }
 }
 
 #[cfg(test)]
@@ -32,7 +38,10 @@ mod tests {
     #[test]
     fn names_this_process() {
         let exe = std::env::current_exe().unwrap();
-        assert_eq!(super::process_name(std::process::id()), exe.file_name().unwrap().to_string_lossy());
+        assert_eq!(
+            super::process_name(std::process::id()),
+            exe.file_name().unwrap().to_string_lossy()
+        );
     }
 
     #[test]

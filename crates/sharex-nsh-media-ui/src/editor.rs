@@ -12,8 +12,8 @@ use nsh_core::element::desktop::{MenuItem, popup_menu, popup_menu_at};
 use nsh_core::element::{ElementRef, Memo, Owner, View, dynamic};
 use nsh_core::prelude::*;
 use sharex_l10n::{tr, video_editor as v};
-use sharex_nsh_ui::ShareXTheme;
 use sharex_media::time::Time;
+use sharex_nsh_ui::ShareXTheme;
 
 use crate::transport::Loudness;
 
@@ -128,7 +128,17 @@ impl<E: Editor> Handle<E> {
     /// The editor behind signals, and what drives it as long as the window is there.
     pub fn new(t: ShareXTheme, editor: E, close: Rc<dyn Fn()>) -> Self {
         let events = editor.events();
-        let h = Self { ed: stored(RefCell::new(editor)), rev: signal(0), paint: signal(0), t, close: stored(close), typing: signal(false), root: element_ref(), menus: std::array::from_fn(|_| element_ref()), owner: stored(Owner::current()) };
+        let h = Self {
+            ed: stored(RefCell::new(editor)),
+            rev: signal(0),
+            paint: signal(0),
+            t,
+            close: stored(close),
+            typing: signal(false),
+            root: element_ref(),
+            menus: std::array::from_fn(|_| element_ref()),
+            owner: stored(Owner::current()),
+        };
         spawn(async move {
             while let Ok(event) = events.recv().await {
                 h.run(|e| e.take(event));
@@ -233,7 +243,11 @@ pub struct Waker(Arc<AtomicBool>);
 
 impl Waker {
     /// What a thread calls: it sends `event` unless the last one was not taken yet.
-    pub fn wakes<T: Send + 'static>(&self, send: async_channel::Sender<T>, event: fn() -> T) -> impl Fn() + Send + Sync + 'static {
+    pub fn wakes<T: Send + 'static>(
+        &self,
+        send: async_channel::Sender<T>,
+        event: fn() -> T,
+    ) -> impl Fn() + Send + Sync + 'static {
         let woken = self.0.clone();
         move || {
             if !woken.swap(true, Ordering::AcqRel) {
@@ -250,14 +264,21 @@ impl Waker {
 
 /// Reading files and exporting need more stack than a thread gets.
 pub fn thread(name: &str, work: impl FnOnce() + Send + 'static) {
-    if let Err(e) = std::thread::Builder::new().name(name.into()).stack_size(8 << 20).spawn(work) {
+    if let Err(e) = std::thread::Builder::new()
+        .name(name.into())
+        .stack_size(8 << 20)
+        .spawn(work)
+    {
         log::error!("the thread {name} could not be started: {e}");
     }
 }
 
 /// The dialogs of some desktops give the name as typed.
 pub fn with_extension(path: PathBuf, extension: &str) -> PathBuf {
-    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case(extension)) {
+    if path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case(extension))
+    {
         return path;
     }
     let mut name = path.into_os_string();
@@ -268,10 +289,18 @@ pub fn with_extension(path: PathBuf, extension: &str) -> PathBuf {
 
 /// Why a file could not be opened, for the user. `libraries` says that FFmpeg's libraries are missing.
 pub fn describe_failure(path: &Path, e: &anyhow::Error, libraries: &str) -> String {
-    let missing = e.chain().any(|c| c.downcast_ref::<sharex_ffmpeg::Error>().is_some_and(sharex_ffmpeg::Error::is_missing_library));
+    let missing = e.chain().any(|c| {
+        c.downcast_ref::<sharex_ffmpeg::Error>()
+            .is_some_and(sharex_ffmpeg::Error::is_missing_library)
+    });
     if missing {
         return libraries.replace("{0}", &format!("{e:#}"));
     }
-    let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
-    tr(v::CannotOpen).replace("{0}", &name).replace("{1}", &format!("{e:#}"))
+    let name = path.file_name().map_or_else(
+        || path.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    );
+    tr(v::CannotOpen)
+        .replace("{0}", &name)
+        .replace("{1}", &format!("{e:#}"))
 }

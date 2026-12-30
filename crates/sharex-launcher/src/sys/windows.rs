@@ -13,18 +13,20 @@ pub type Pinned = std::fs::File;
 /// from a folder of the PATH. The standard library does not do this, so the launcher has to.
 pub fn restrict_dll_search_path() {
     use windows_sys::Win32::System::LibraryLoader::{
-        SetDefaultDllDirectories, LOAD_LIBRARY_SEARCH_APPLICATION_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32,
+        LOAD_LIBRARY_SEARCH_APPLICATION_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32, SetDefaultDllDirectories,
     };
 
     unsafe {
-        SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32 | LOAD_LIBRARY_SEARCH_APPLICATION_DIR);
+        SetDefaultDllDirectories(
+            LOAD_LIBRARY_SEARCH_SYSTEM32 | LOAD_LIBRARY_SEARCH_APPLICATION_DIR,
+        );
     }
 }
 
 /// Takes the console of the terminal that started the launcher, when there is one, so that ShareX, which looks for
 /// the console of its parent, can still print there.
 pub fn attach_parent_console() {
-    use windows_sys::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+    use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 
     unsafe {
         AttachConsole(ATTACH_PARENT_PROCESS);
@@ -50,11 +52,15 @@ pub fn run(
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Foundation::{CloseHandle, TRUE, WAIT_OBJECT_0};
     use windows_sys::Win32::System::Threading::{
-        CreateProcessW, GetExitCodeProcess, GetStartupInfoW, WaitForSingleObject, CREATE_UNICODE_ENVIRONMENT,
-        INFINITE, PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOW,
+        CREATE_UNICODE_ENVIRONMENT, CreateProcessW, GetExitCodeProcess, GetStartupInfoW, INFINITE,
+        PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOW, WaitForSingleObject,
     };
 
-    let application: Vec<u16> = program.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let application: Vec<u16> = program
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
 
     // The command line starts with the program in quotes, so that a path with spaces is one program and not
     // several arguments.
@@ -147,7 +153,12 @@ pub fn default_slot_root(_launcher: &Path) -> Option<PathBuf> {
 /// whatever it was written as: the names of Windows are not case sensitive.
 fn environment_block(overrides: &[(String, String)]) -> Vec<u16> {
     let mut variables: Vec<(String, String)> = std::env::vars_os()
-        .map(|(name, value)| (name.to_string_lossy().into_owned(), value.to_string_lossy().into_owned()))
+        .map(|(name, value)| {
+            (
+                name.to_string_lossy().into_owned(),
+                value.to_string_lossy().into_owned(),
+            )
+        })
         .collect();
     for (name, value) in overrides {
         variables.retain(|(existing, _)| !existing.eq_ignore_ascii_case(name));
@@ -205,7 +216,10 @@ fn quote(argument: &str) -> Vec<u16> {
 fn wide(path: &Path) -> Vec<u16> {
     use std::os::windows::ffi::OsStrExt;
 
-    path.as_os_str().encode_wide().chain(std::iter::once(0)).collect()
+    path.as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect()
 }
 
 #[cfg(test)]
@@ -214,7 +228,8 @@ mod tests {
 
     #[test]
     fn a_checked_program_cannot_be_changed_until_it_has_started() {
-        let folder = std::env::temp_dir().join(format!("sharex-launcher-pin-{}", std::process::id()));
+        let folder =
+            std::env::temp_dir().join(format!("sharex-launcher-pin-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).expect("the folder is made");
         let program = folder.join("sharex.exe");

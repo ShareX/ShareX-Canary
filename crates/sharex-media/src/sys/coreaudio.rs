@@ -13,7 +13,8 @@ use std::time::{Duration, Instant};
 type OSStatus = i32;
 type AudioQueueRef = *mut c_void;
 type AudioQueueBufferRef = *mut AudioQueueBuffer;
-type OutputCallback = extern "C" fn(user: *mut c_void, queue: AudioQueueRef, buffer: AudioQueueBufferRef);
+type OutputCallback =
+    extern "C" fn(user: *mut c_void, queue: AudioQueueRef, buffer: AudioQueueBufferRef);
 
 /// `kAudioFormatLinearPCM` (`'lpcm'`).
 const LINEAR_PCM: u32 = u32::from_be_bytes(*b"lpcm");
@@ -87,11 +88,24 @@ unsafe extern "C" {
 
 /// A fixed-size property of an audio object, or `None` when the object doesn't have it.
 fn property<T: Copy + Default>(object: u32, selector: u32, scope: u32) -> Option<T> {
-    let address = PropertyAddress { selector, scope, element: 0 };
+    let address = PropertyAddress {
+        selector,
+        scope,
+        element: 0,
+    };
     let mut value = T::default();
     let mut size = std::mem::size_of::<T>() as u32;
     // SAFETY: `value` holds `size` bytes, and Core Audio writes at most that many.
-    let status = unsafe { AudioObjectGetPropertyData(object, &address, 0, std::ptr::null(), &mut size, (&raw mut value).cast()) };
+    let status = unsafe {
+        AudioObjectGetPropertyData(
+            object,
+            &address,
+            0,
+            std::ptr::null(),
+            &mut size,
+            (&raw mut value).cast(),
+        )
+    };
     (status == 0 && size as usize == std::mem::size_of::<T>()).then_some(value)
 }
 
@@ -99,13 +113,22 @@ fn property<T: Copy + Default>(object: u32, selector: u32, scope: u32) -> Option
 /// on: the device's latency, safety offset and I/O buffer and its first output stream's latency, at the device's rate.
 /// Zero when the device can't say.
 fn device_latency() -> f64 {
-    let Some(device) = property::<u32>(SYSTEM_OBJECT, DEFAULT_OUTPUT_DEVICE, SCOPE_GLOBAL).filter(|&d| d != 0) else { return 0.0 };
+    let Some(device) =
+        property::<u32>(SYSTEM_OBJECT, DEFAULT_OUTPUT_DEVICE, SCOPE_GLOBAL).filter(|&d| d != 0)
+    else {
+        return 0.0;
+    };
     let rate = property::<f64>(device, NOMINAL_SAMPLE_RATE, SCOPE_GLOBAL).filter(|r| *r > 0.0);
     let Some(rate) = rate else { return 0.0 };
     let frames = |selector| property::<u32>(device, selector, SCOPE_OUTPUT).unwrap_or(0);
     // The first output stream, the one the device's own figures leave out.
-    let stream = property::<u32>(device, STREAMS, SCOPE_OUTPUT).map_or(0, |s| property::<u32>(s, STREAM_LATENCY, SCOPE_GLOBAL).unwrap_or(0));
-    let total = u64::from(frames(DEVICE_LATENCY)) + u64::from(frames(SAFETY_OFFSET)) + u64::from(frames(BUFFER_FRAME_SIZE)) + u64::from(stream);
+    let stream = property::<u32>(device, STREAMS, SCOPE_OUTPUT).map_or(0, |s| {
+        property::<u32>(s, STREAM_LATENCY, SCOPE_GLOBAL).unwrap_or(0)
+    });
+    let total = u64::from(frames(DEVICE_LATENCY))
+        + u64::from(frames(SAFETY_OFFSET))
+        + u64::from(frames(BUFFER_FRAME_SIZE))
+        + u64::from(stream);
     total as f64 / rate
 }
 
@@ -120,8 +143,17 @@ unsafe extern "C" {
         flags: u32,
         queue: *mut AudioQueueRef,
     ) -> OSStatus;
-    fn AudioQueueAllocateBuffer(queue: AudioQueueRef, bytes: u32, buffer: *mut AudioQueueBufferRef) -> OSStatus;
-    fn AudioQueueEnqueueBuffer(queue: AudioQueueRef, buffer: AudioQueueBufferRef, packets: u32, descriptions: *const c_void) -> OSStatus;
+    fn AudioQueueAllocateBuffer(
+        queue: AudioQueueRef,
+        bytes: u32,
+        buffer: *mut AudioQueueBufferRef,
+    ) -> OSStatus;
+    fn AudioQueueEnqueueBuffer(
+        queue: AudioQueueRef,
+        buffer: AudioQueueBufferRef,
+        packets: u32,
+        descriptions: *const c_void,
+    ) -> OSStatus;
     fn AudioQueueStart(queue: AudioQueueRef, start_time: *const c_void) -> OSStatus;
     fn AudioQueueDispose(queue: AudioQueueRef, immediate: u8) -> OSStatus;
 }
@@ -142,7 +174,10 @@ struct Shared {
 }
 
 fn lock(shared: &Shared) -> std::sync::MutexGuard<'_, Pool> {
-    shared.pool.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    shared
+        .pool
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// The queue played `buffer`: it goes back to the pool, and a waiting write goes on.
@@ -199,22 +234,47 @@ impl Output {
         let mut queue: AudioQueueRef = std::ptr::null_mut();
         // SAFETY: `format` and `queue` are valid for the call; without a run loop the queue calls back on a thread of
         // its own, and `user` stays alive until the queue is disposed of (`Drop`).
-        let status = unsafe { AudioQueueNewOutput(&format, played, user.cast_mut().cast(), std::ptr::null(), std::ptr::null(), 0, &mut queue) };
+        let status = unsafe {
+            AudioQueueNewOutput(
+                &format,
+                played,
+                user.cast_mut().cast(),
+                std::ptr::null(),
+                std::ptr::null(),
+                0,
+                &mut queue,
+            )
+        };
         if status != 0 || queue.is_null() {
-            log::info!("no sound output to play on (Audio Queue error {status}): the video plays without sound");
+            log::info!(
+                "no sound output to play on (Audio Queue error {status}): the video plays without sound"
+            );
             // SAFETY: the queue was not made, so nothing else holds this reference.
             drop(unsafe { Arc::from_raw(user) });
             return None;
         }
         let target = ((f64::from(rate) * buffer) as usize).max(BUFFER_FRAMES);
-        let output = Output { queue, user, shared, rate, channels, target, started: false, device_latency: device_latency() };
+        let output = Output {
+            queue,
+            user,
+            shared,
+            rate,
+            channels,
+            target,
+            started: false,
+            device_latency: device_latency(),
+        };
         // Enough buffers to hold `target` frames and one more that is being filled.
         for _ in 0..target.div_ceil(BUFFER_FRAMES) + 1 {
             let mut buffer: AudioQueueBufferRef = std::ptr::null_mut();
             // SAFETY: a live queue; the buffer belongs to it and goes with it.
-            let status = unsafe { AudioQueueAllocateBuffer(queue, BUFFER_FRAMES as u32 * bytes_per_frame, &mut buffer) };
+            let status = unsafe {
+                AudioQueueAllocateBuffer(queue, BUFFER_FRAMES as u32 * bytes_per_frame, &mut buffer)
+            };
             if status != 0 || buffer.is_null() {
-                log::info!("the sound output has no buffers (Audio Queue error {status}): the video plays without sound");
+                log::info!(
+                    "the sound output has no buffers (Audio Queue error {status}): the video plays without sound"
+                );
                 return None;
             }
             lock(&output.shared).free.push(buffer as usize);
@@ -229,11 +289,17 @@ impl Output {
             if frames == 0 {
                 break;
             }
-            let Some(buffer) = self.free_buffer(frames) else { return false };
+            let Some(buffer) = self.free_buffer(frames) else {
+                return false;
+            };
             let buffer = buffer as AudioQueueBufferRef;
             // SAFETY: a free buffer of the queue holds `BUFFER_FRAMES` frames, and `chunk` is at most that many.
             let status = unsafe {
-                std::ptr::copy_nonoverlapping(chunk.as_ptr(), (*buffer).audio_data.cast::<f32>(), frames * self.channels);
+                std::ptr::copy_nonoverlapping(
+                    chunk.as_ptr(),
+                    (*buffer).audio_data.cast::<f32>(),
+                    frames * self.channels,
+                );
                 (*buffer).audio_data_byte_size = (frames * self.channels * 4) as u32;
                 (*buffer).user_data = frames as *mut c_void;
                 AudioQueueEnqueueBuffer(self.queue, buffer, 0, std::ptr::null())
@@ -270,7 +336,12 @@ impl Output {
                 return Some(buffer);
             }
             let left = deadline.checked_duration_since(Instant::now())?;
-            pool = self.shared.played.wait_timeout(pool, left).unwrap_or_else(std::sync::PoisonError::into_inner).0;
+            pool = self
+                .shared
+                .played
+                .wait_timeout(pool, left)
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .0;
         }
     }
 
@@ -339,13 +410,24 @@ mod tests {
         }
         assert!(out.write(&silence));
         let held = out.queued();
-        assert!(held > 0.0 && held <= 0.1 + BUFFER_FRAMES as f64 / 48_000.0, "{held}");
+        assert!(
+            held > 0.0 && held <= 0.1 + BUFFER_FRAMES as f64 / 48_000.0,
+            "{held}"
+        );
         // A loose bound: an AirPlay device as the default output adds about two seconds.
-        assert!((0.0..10.0).contains(&out.device_latency), "{}", out.device_latency);
+        assert!(
+            (0.0..10.0).contains(&out.device_latency),
+            "{}",
+            out.device_latency
+        );
         // The queue plays on meanwhile, so the latency lies between what it held before and after.
         let latency = out.latency();
         let after = out.queued();
-        assert!(latency >= after + out.device_latency - 1e-9 && latency <= held + out.device_latency + 1e-9, "{latency}");
+        assert!(
+            latency >= after + out.device_latency - 1e-9
+                && latency <= held + out.device_latency + 1e-9,
+            "{latency}"
+        );
         let until = Instant::now() + Duration::from_secs(2);
         while out.queued() > 0.0 && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(10));

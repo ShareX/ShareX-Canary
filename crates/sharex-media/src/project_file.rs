@@ -1,7 +1,7 @@
 //! Project files: JSON that names the files a project uses, relative to itself where they are in its folder or below, so
 //! a project folder can be moved or given to someone.
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
@@ -55,7 +55,12 @@ fn relative(path: &Path, folder: &Path) -> Option<PathBuf> {
 }
 
 /// Writes `project` to `path` as `version` of its kind of file. The old file stays until the new one is whole.
-pub fn save<P: Serialize + Clone>(project: &P, version: u32, files: Files<P>, path: &Path) -> Result<()> {
+pub fn save<P: Serialize + Clone>(
+    project: &P,
+    version: u32,
+    files: Files<P>,
+    path: &Path,
+) -> Result<()> {
     let mut project = project.clone();
     if let Some(folder) = path.parent() {
         for file in files(&mut project) {
@@ -64,13 +69,21 @@ pub fn save<P: Serialize + Clone>(project: &P, version: u32, files: Files<P>, pa
             }
         }
     }
-    let json = serde_json::to_vec_pretty(&Written { version, project: &project })?;
-    let mut name = path.file_name().context("the file has no name")?.to_os_string();
+    let json = serde_json::to_vec_pretty(&Written {
+        version,
+        project: &project,
+    })?;
+    let mut name = path
+        .file_name()
+        .context("the file has no name")?
+        .to_os_string();
     name.push(".tmp");
     let temp = path.with_file_name(name);
-    std::fs::write(&temp, json).and_then(|()| std::fs::rename(&temp, path)).inspect_err(|_| {
-        let _ = std::fs::remove_file(&temp);
-    })?;
+    std::fs::write(&temp, json)
+        .and_then(|()| std::fs::rename(&temp, path))
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(&temp);
+        })?;
     Ok(())
 }
 
@@ -82,11 +95,16 @@ pub fn open<P: DeserializeOwned>(path: &Path, version: u32, files: Files<P>) -> 
     if header.version > version {
         return Err(Newer.into());
     }
-    let mut project = serde_json::from_slice::<Read<P>>(&json).context("the project is damaged")?.project;
+    let mut project = serde_json::from_slice::<Read<P>>(&json)
+        .context("the project is damaged")?
+        .project;
     if let Some(folder) = path.parent() {
         for file in files(&mut project).into_iter().filter(|f| f.is_relative()) {
             // Only a place below the project's own folder.
-            if file.components().any(|c| !matches!(c, Component::Normal(_) | Component::CurDir)) {
+            if file
+                .components()
+                .any(|c| !matches!(c, Component::Normal(_) | Component::CurDir))
+            {
                 bail!("the project is damaged: {}", file.display());
             }
             // Part by part, with the slashes of this system.

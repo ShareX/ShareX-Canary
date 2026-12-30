@@ -98,9 +98,10 @@ fn preset_catalog_file(preset: &ImageEffectPreset) -> Option<&str> {
 
 fn set_preset_catalog_file(preset: &mut ImageEffectPreset, file_name: &str) {
     preset.other.retain(|(k, _)| k != CATALOG_ID_KEY);
-    preset
-        .other
-        .push((CATALOG_ID_KEY.to_owned(), Value::String(file_name.to_owned())));
+    preset.other.push((
+        CATALOG_ID_KEY.to_owned(),
+        Value::String(file_name.to_owned()),
+    ));
 }
 
 fn find_preset_by_catalog_file(presets: &[ImageEffectPreset], file_name: &str) -> Option<usize> {
@@ -108,9 +109,9 @@ fn find_preset_by_catalog_file(presets: &[ImageEffectPreset], file_name: &str) -
     if target.is_empty() {
         return None;
     }
-    presets.iter().position(|p| {
-        preset_catalog_file(p).is_some_and(|id| id.eq_ignore_ascii_case(target))
-    })
+    presets
+        .iter()
+        .position(|p| preset_catalog_file(p).is_some_and(|id| id.eq_ignore_ascii_case(target)))
 }
 
 fn find_preset_by_name(presets: &[ImageEffectPreset], name: &str) -> Option<usize> {
@@ -125,7 +126,11 @@ fn find_preset_by_name(presets: &[ImageEffectPreset], name: &str) -> Option<usiz
 
 fn unique_preset_name(presets: &[ImageEffectPreset], base: &str) -> String {
     let trimmed = base.trim();
-    let base = if trimmed.is_empty() { "Imported preset" } else { trimmed };
+    let base = if trimmed.is_empty() {
+        "Imported preset"
+    } else {
+        trimmed
+    };
     if find_preset_by_name(presets, base).is_none() {
         return base.to_owned();
     }
@@ -156,7 +161,11 @@ fn create_exclusive_temp_sxie(stem: &str, bytes: &[u8]) -> std::io::Result<TempF
         .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
         .take(64)
         .collect();
-    let stem = if safe_stem.is_empty() { "effect" } else { &safe_stem };
+    let stem = if safe_stem.is_empty() {
+        "effect"
+    } else {
+        &safe_stem
+    };
     let pid = std::process::id();
     for attempt in 0..1000u32 {
         let nanos = std::time::SystemTime::now()
@@ -202,8 +211,8 @@ fn import_sxie_file_inner(
     let staged = sharex_image_effects::package::stage(path, effects_folder)
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "Package is missing Config.json.".to_owned())?;
-    let mut preset: ImageEffectPreset =
-        serde_json::from_str(&staged.config_json).map_err(|e| format!("Invalid Config.json: {e}"))?;
+    let mut preset: ImageEffectPreset = serde_json::from_str(&staged.config_json)
+        .map_err(|e| format!("Invalid Config.json: {e}"))?;
     let fallback_name = path
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
@@ -374,11 +383,17 @@ impl std::fmt::Display for FetchError {
 pub(crate) fn validate_getsharex_https_url(url: &str) -> Result<String, FetchError> {
     if url.is_empty()
         || url.len() > 2048
-        || url.chars().any(|c| c.is_control() || c.is_whitespace() || c == '\\')
+        || url
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || c == '\\')
     {
         return Err(FetchError::DisallowedUrl(url.to_owned()));
     }
-    let Some(rest) = url.get(..8).filter(|s| s.eq_ignore_ascii_case("https://")).map(|_| &url[8..]) else {
+    let Some(rest) = url
+        .get(..8)
+        .filter(|s| s.eq_ignore_ascii_case("https://"))
+        .map(|_| &url[8..])
+    else {
         return Err(FetchError::DisallowedUrl(url.to_owned()));
     };
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
@@ -397,7 +412,10 @@ pub(crate) fn validate_getsharex_https_url(url: &str) -> Result<String, FetchErr
 }
 
 /// Resolves a redirect `Location` header and enforces that the destination stays on `https://getsharex.com`.
-pub(crate) fn resolve_same_origin_redirect(current: &str, location: &str) -> Result<String, FetchError> {
+pub(crate) fn resolve_same_origin_redirect(
+    current: &str,
+    location: &str,
+) -> Result<String, FetchError> {
     let resolved = http::resolve_location_url(current, location);
     validate_getsharex_https_url(&resolved)
 }
@@ -525,7 +543,9 @@ pub(crate) fn parse_catalog(bytes: &[u8]) -> Result<Catalog, FetchError> {
     let root: Value =
         serde_json::from_slice(bytes).map_err(|e| FetchError::InvalidCatalog(e.to_string()))?;
     let Some(obj) = root.as_object() else {
-        return Err(FetchError::InvalidCatalog("Expected JSON object.".to_owned()));
+        return Err(FetchError::InvalidCatalog(
+            "Expected JSON object.".to_owned(),
+        ));
     };
     let version = obj
         .get("version")
@@ -540,7 +560,12 @@ pub(crate) fn parse_catalog(bytes: &[u8]) -> Result<Catalog, FetchError> {
     if let Some(items) = obj.get("categories").and_then(Value::as_array) {
         for item in items {
             let Some(o) = item.as_object() else { continue };
-            let Some(id) = o.get("id").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) else {
+            let Some(id) = o
+                .get("id")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            else {
                 continue;
             };
             if !seen_cats.insert(id.to_ascii_lowercase()) {
@@ -565,7 +590,12 @@ pub(crate) fn parse_catalog(bytes: &[u8]) -> Result<Catalog, FetchError> {
     if let Some(items) = obj.get("effects").and_then(Value::as_array) {
         for item in items {
             let Some(o) = item.as_object() else { continue };
-            let Some(name) = o.get("name").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) else {
+            let Some(name) = o
+                .get("name")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            else {
                 continue;
             };
             let Some(file_raw) = o.get("file").and_then(Value::as_str) else {
@@ -749,7 +779,10 @@ impl CacheStore {
 #[derive(Debug)]
 pub(crate) enum FetchOutcome {
     NotModified,
-    Bytes { bytes: Vec<u8>, etag: Option<String> },
+    Bytes {
+        bytes: Vec<u8>,
+        etag: Option<String>,
+    },
 }
 
 /// Fetches a single resource on `https://getsharex.com`, validating every redirect hop before following.
@@ -758,7 +791,12 @@ fn fetch_checked_with(
     etag: Option<&str>,
     max_bytes: usize,
     timeout: Duration,
-    mut send: impl FnMut(&str, &[(String, String)], usize, Duration) -> Result<http::ResponseInfo, String>,
+    mut send: impl FnMut(
+        &str,
+        &[(String, String)],
+        usize,
+        Duration,
+    ) -> Result<http::ResponseInfo, String>,
 ) -> Result<FetchOutcome, FetchError> {
     let mut current = validate_getsharex_https_url(url)?;
     let mut headers = Vec::new();
@@ -839,7 +877,9 @@ pub(crate) fn load_catalog_with(
                     offline: false,
                 })
             } else {
-                Err(FetchError::InvalidCatalog("Server returned 304 with no cache.".to_owned()))
+                Err(FetchError::InvalidCatalog(
+                    "Server returned 304 with no cache.".to_owned(),
+                ))
             }
         }
         Ok(FetchOutcome::Bytes { bytes, etag }) => {
@@ -867,7 +907,10 @@ pub(crate) fn load_catalog_with(
     }
 }
 
-fn load_catalog(cache: Option<&CacheStore>, proxy: Option<ProxySettings>) -> Result<CatalogLoad, FetchError> {
+fn load_catalog(
+    cache: Option<&CacheStore>,
+    proxy: Option<ProxySettings>,
+) -> Result<CatalogLoad, FetchError> {
     load_catalog_with(cache, proxy, fetch_checked)
 }
 
@@ -878,10 +921,8 @@ pub(crate) fn decode_preview_bounded(bytes: &[u8]) -> Option<RgbaImage> {
     if bytes.len() > MAX_PREVIEW_BYTES {
         return None;
     }
-    let mut reader = image::ImageReader::with_format(
-        std::io::Cursor::new(bytes),
-        image::ImageFormat::Png,
-    );
+    let mut reader =
+        image::ImageReader::with_format(std::io::Cursor::new(bytes), image::ImageFormat::Png);
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(MAX_PREVIEW_DIM);
     limits.max_image_height = Some(MAX_PREVIEW_DIM);
@@ -1006,7 +1047,9 @@ impl PreviewCache {
                 || self.total_bytes > MAX_PREVIEW_MEMORY_BYTES)
         {
             attempts -= 1;
-            let Some(oldest) = self.order.pop_front() else { break };
+            let Some(oldest) = self.order.pop_front() else {
+                break;
+            };
             if protected == Some(oldest.as_str()) {
                 self.order.push_back(oldest);
                 continue;
@@ -1159,27 +1202,31 @@ pub(crate) fn image_effects_browser_window(store: AppStore) -> impl IntoElement 
         let file_name = eff.file_name.clone();
         let file_name_for_cfg = file_name.clone();
         busy_loading_effect.set(Some(name.clone()));
-        action_status.set(
-            tr(s::ImageEffectsBrowserWindow_Loading_effect).replace("{0}", &title),
-        );
+        action_status.set(tr(s::ImageEffectsBrowserWindow_Loading_effect).replace("{0}", &title));
         let proxy = crate::store_settings::job_proxy();
         let dir = effects_folder();
         // Run under `task_owner` so setting `busy_loading_effect` (which redraws `dynamic`) never cancels the load.
         task_owner.run(|| {
-            let job = blocking(move || -> Result<(ImageEffectPreset, Option<PathBuf>), String> {
-                let bytes = download_package_bytes(proxy, &file_name).map_err(|e| e.to_string())?;
-                let mut single = Vec::new();
-                let (_outcome, pkg_dir) = import_sxie_bytes_with_catalog(
-                    &bytes,
-                    &name,
-                    Some(&file_name),
-                    &mut single,
-                    &dir,
-                    DuplicatePolicy::AddUnique,
-                )?;
-                let preset = single.into_iter().next().ok_or_else(|| "Empty preset.".to_owned())?;
-                Ok((preset, pkg_dir))
-            });
+            let job = blocking(
+                move || -> Result<(ImageEffectPreset, Option<PathBuf>), String> {
+                    let bytes =
+                        download_package_bytes(proxy, &file_name).map_err(|e| e.to_string())?;
+                    let mut single = Vec::new();
+                    let (_outcome, pkg_dir) = import_sxie_bytes_with_catalog(
+                        &bytes,
+                        &name,
+                        Some(&file_name),
+                        &mut single,
+                        &dir,
+                        DuplicatePolicy::AddUnique,
+                    )?;
+                    let preset = single
+                        .into_iter()
+                        .next()
+                        .ok_or_else(|| "Empty preset.".to_owned())?;
+                    Ok((preset, pkg_dir))
+                },
+            );
             spawn(async move {
                 match job.await {
                     Ok(Ok((mut preset, pkg_dir))) => {
@@ -1197,7 +1244,8 @@ pub(crate) fn image_effects_browser_window(store: AppStore) -> impl IntoElement 
                             {
                                 discard_pkg_dir = true;
                                 let existing = presets[idx].name.clone();
-                                synced_names = Some(presets.iter().map(|p| p.name.clone()).collect());
+                                synced_names =
+                                    Some(presets.iter().map(|p| p.name.clone()).collect());
                                 img.image_effect_presets = presets;
                                 img.selected_image_effect_preset = idx as i32;
                                 cfg.default_task_settings.image_settings = Some(img);
@@ -1210,7 +1258,8 @@ pub(crate) fn image_effects_browser_window(store: AppStore) -> impl IntoElement 
                                 preset.name = final_name.clone();
                                 let idx = presets.len();
                                 presets.push(preset);
-                                synced_names = Some(presets.iter().map(|p| p.name.clone()).collect());
+                                synced_names =
+                                    Some(presets.iter().map(|p| p.name.clone()).collect());
                                 img.image_effect_presets = presets;
                                 img.selected_image_effect_preset = idx as i32;
                                 cfg.default_task_settings.image_settings = Some(img);
@@ -1220,16 +1269,17 @@ pub(crate) fn image_effects_browser_window(store: AppStore) -> impl IntoElement 
                                 });
                             }
                         });
-                        if discard_pkg_dir
-                            && let Some(dir) = pkg_dir
-                        {
+                        if discard_pkg_dir && let Some(dir) = pkg_dir {
                             let _ = std::fs::remove_dir_all(dir);
                         }
                         if let Some(names) = synced_names {
                             store.image_effect_presets.set(names);
                         }
                         match outcome_res {
-                            Some(ImportOutcome::Added { name: imported_name, index }) => {
+                            Some(ImportOutcome::Added {
+                                name: imported_name,
+                                index,
+                            }) => {
                                 store.selected_image_effect_preset.set(index as i32);
                                 tools.image_effects_presets_rev.update(|n| *n += 1);
                                 tools.image_effects_open.set(true);
@@ -1239,7 +1289,10 @@ pub(crate) fn image_effects_browser_window(store: AppStore) -> impl IntoElement 
                                         .replace("{0}", &imported_name),
                                 );
                             }
-                            Some(ImportOutcome::AlreadyLoaded { name: existing_name, index }) => {
+                            Some(ImportOutcome::AlreadyLoaded {
+                                name: existing_name,
+                                index,
+                            }) => {
                                 store.selected_image_effect_preset.set(index as i32);
                                 tools.image_effects_presets_rev.update(|n| *n += 1);
                                 tools.image_effects_open.set(true);
@@ -1333,15 +1386,11 @@ pub(crate) fn image_effects_browser_window(store: AppStore) -> impl IntoElement 
                         .flex_row()
                         .items_center()
                         .gap_2()
-                        .child(
-                            view().flex_1().child(
-                                tool_input(
-                                    t,
-                                    search_query,
-                                    tr(s::ImageEffectsBrowserWindow_Search_placeholder),
-                                ),
-                            ),
-                        )
+                        .child(view().flex_1().child(tool_input(
+                            t,
+                            search_query,
+                            tr(s::ImageEffectsBrowserWindow_Search_placeholder),
+                        )))
                         .child(when(
                             move || offline.get(),
                             move || {
@@ -1514,9 +1563,21 @@ pub(crate) fn image_effects_browser_window(store: AppStore) -> impl IntoElement 
                             .p_2()
                             .gap_1()
                             .rounded(px(6.0))
-                            .bg(move || if is_selected { t.control_bg_hover() } else { t.control_bg() })
+                            .bg(move || {
+                                if is_selected {
+                                    t.control_bg_hover()
+                                } else {
+                                    t.control_bg()
+                                }
+                            })
                             .border_1()
-                            .border_color(move || if is_selected { t.accent_border() } else { t.control_border() })
+                            .border_color(move || {
+                                if is_selected {
+                                    t.accent_border()
+                                } else {
+                                    t.control_border()
+                                }
+                            })
                             .child(thumb)
                             .child(
                                 view()
@@ -1524,7 +1585,11 @@ pub(crate) fn image_effects_browser_window(store: AppStore) -> impl IntoElement 
                                     .items_center()
                                     .justify_between()
                                     .gap_1()
-                                    .child(text(eff_title).text_size(px(12.0)).text_color(move || t.text()))
+                                    .child(
+                                        text(eff_title)
+                                            .text_size(px(12.0))
+                                            .text_color(move || t.text()),
+                                    )
                                     .child(when(
                                         move || is_loaded,
                                         move || {
@@ -1668,7 +1733,11 @@ pub(crate) fn image_effects_browser_window(store: AppStore) -> impl IntoElement 
                 .flex_row()
                 .items_center()
                 .gap_2()
-                .child(view().flex_1().child(caption(t, move || action_status.get())))
+                .child(
+                    view()
+                        .flex_1()
+                        .child(caption(t, move || action_status.get())),
+                )
                 .child(tool_btn(
                     t,
                     None,
@@ -1696,10 +1765,8 @@ mod tests {
     use super::*;
 
     fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "sharex-ie-browser-{name}-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("sharex-ie-browser-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -1708,7 +1775,9 @@ mod tests {
     #[test]
     fn url_validation_allows_only_exact_https_getsharex_com() {
         assert!(validate_getsharex_https_url("https://getsharex.com/image-effects.json").is_ok());
-        assert!(validate_getsharex_https_url("https://GETSHAREX.COM:443/image-effects/A.sxie").is_ok());
+        assert!(
+            validate_getsharex_https_url("https://GETSHAREX.COM:443/image-effects/A.sxie").is_ok()
+        );
         assert!(validate_getsharex_https_url("http://getsharex.com/image-effects.json").is_err());
         assert!(validate_getsharex_https_url("https://evil.example/image-effects.json").is_err());
         assert!(validate_getsharex_https_url("https://getsharex.com.evil.example/a.sxie").is_err());
@@ -1725,35 +1794,53 @@ mod tests {
             "https://getsharex.com/v2/image-effects.json"
         );
         assert!(resolve_same_origin_redirect(base, "https://other.example/evil.sxie").is_err());
-        assert!(resolve_same_origin_redirect(base, "http://getsharex.com/image-effects.json").is_err());
+        assert!(
+            resolve_same_origin_redirect(base, "http://getsharex.com/image-effects.json").is_err()
+        );
         assert!(resolve_same_origin_redirect(base, "//evil.example/x.sxie").is_err());
     }
 
     #[test]
     fn plain_asset_names_reject_traversal_and_build_from_fixed_base() {
         assert_eq!(
-            parse_plain_asset_name("/image-effects/RegionCapture.sxie", EFFECTS_PREFIX, "sxie").as_deref(),
+            parse_plain_asset_name("/image-effects/RegionCapture.sxie", EFFECTS_PREFIX, "sxie")
+                .as_deref(),
             Some("RegionCapture.sxie")
         );
         assert_eq!(
-            parse_plain_asset_name("/image-effects/Windows3.1.sxie", EFFECTS_PREFIX, "sxie").as_deref(),
+            parse_plain_asset_name("/image-effects/Windows3.1.sxie", EFFECTS_PREFIX, "sxie")
+                .as_deref(),
             Some("Windows3.1.sxie")
         );
         assert_eq!(
-            parse_plain_asset_name("/image-effects/My%20Effect.sxie", EFFECTS_PREFIX, "sxie").as_deref(),
+            parse_plain_asset_name("/image-effects/My%20Effect.sxie", EFFECTS_PREFIX, "sxie")
+                .as_deref(),
             Some("My Effect.sxie")
         );
         assert_eq!(
             build_asset_url(EFFECTS_PREFIX, "My Effect.sxie"),
             "https://getsharex.com/image-effects/My%20Effect.sxie"
         );
-        assert!(parse_plain_asset_name("/image-effects/../evil.sxie", EFFECTS_PREFIX, "sxie").is_none());
-        assert!(parse_plain_asset_name("/image-effects/%2e%2e/evil.sxie", EFFECTS_PREFIX, "sxie").is_none());
-        assert!(parse_plain_asset_name("/image-effects/sub/a.sxie", EFFECTS_PREFIX, "sxie").is_none());
-        assert!(parse_plain_asset_name("/image-effects/a\\b.sxie", EFFECTS_PREFIX, "sxie").is_none());
-        assert!(parse_plain_asset_name("https://evil.example/a.sxie", EFFECTS_PREFIX, "sxie").is_none());
+        assert!(
+            parse_plain_asset_name("/image-effects/../evil.sxie", EFFECTS_PREFIX, "sxie").is_none()
+        );
+        assert!(
+            parse_plain_asset_name("/image-effects/%2e%2e/evil.sxie", EFFECTS_PREFIX, "sxie")
+                .is_none()
+        );
+        assert!(
+            parse_plain_asset_name("/image-effects/sub/a.sxie", EFFECTS_PREFIX, "sxie").is_none()
+        );
+        assert!(
+            parse_plain_asset_name("/image-effects/a\\b.sxie", EFFECTS_PREFIX, "sxie").is_none()
+        );
+        assert!(
+            parse_plain_asset_name("https://evil.example/a.sxie", EFFECTS_PREFIX, "sxie").is_none()
+        );
         assert!(parse_plain_asset_name("/image-effects/a.png", EFFECTS_PREFIX, "sxie").is_none());
-        assert!(parse_plain_asset_name("/image-effects/.hidden.sxie", EFFECTS_PREFIX, "sxie").is_none());
+        assert!(
+            parse_plain_asset_name("/image-effects/.hidden.sxie", EFFECTS_PREFIX, "sxie").is_none()
+        );
     }
 
     #[test]
@@ -1808,10 +1895,11 @@ mod tests {
         assert_eq!(loaded.catalog.effects.len(), 1);
 
         // Network error falls back to cache and marks offline.
-        let loaded_offline = load_catalog_with(Some(&cache), None, |_job, _url, _etag, _max, _timeout| {
-            Err(FetchError::Network("offline".to_owned()))
-        })
-        .unwrap();
+        let loaded_offline =
+            load_catalog_with(Some(&cache), None, |_job, _url, _etag, _max, _timeout| {
+                Err(FetchError::Network("offline".to_owned()))
+            })
+            .unwrap();
         assert!(loaded_offline.offline);
         assert_eq!(loaded_offline.catalog.effects[0].name, "Demo");
 
@@ -1823,24 +1911,78 @@ mod tests {
         let dir = temp_dir("import");
         let effects_dir = dir.join("ImageEffects");
         let sxie = dir.join("Demo.sxie");
-        sharex_image_effects::package::package(&sxie, r#"{"Name":"Demo","Effects":[]}"#, None).unwrap();
+        sharex_image_effects::package::package(&sxie, r#"{"Name":"Demo","Effects":[]}"#, None)
+            .unwrap();
         let mut presets = Vec::new();
-        let first = import_sxie_file(&sxie, &mut presets, &effects_dir, DuplicatePolicy::AddUnique).unwrap();
-        assert_eq!(first, ImportOutcome::Added { index: 0, name: "Demo".to_owned() });
-        let second = import_sxie_file(&sxie, &mut presets, &effects_dir, DuplicatePolicy::AddUnique).unwrap();
-        assert_eq!(second, ImportOutcome::Added { index: 1, name: "Demo (2)".to_owned() });
-        let browser = import_sxie_file(&sxie, &mut presets, &effects_dir, DuplicatePolicy::SelectExisting).unwrap();
-        assert_eq!(browser, ImportOutcome::AlreadyLoaded { index: 0, name: "Demo".to_owned() });
+        let first = import_sxie_file(
+            &sxie,
+            &mut presets,
+            &effects_dir,
+            DuplicatePolicy::AddUnique,
+        )
+        .unwrap();
+        assert_eq!(
+            first,
+            ImportOutcome::Added {
+                index: 0,
+                name: "Demo".to_owned()
+            }
+        );
+        let second = import_sxie_file(
+            &sxie,
+            &mut presets,
+            &effects_dir,
+            DuplicatePolicy::AddUnique,
+        )
+        .unwrap();
+        assert_eq!(
+            second,
+            ImportOutcome::Added {
+                index: 1,
+                name: "Demo (2)".to_owned()
+            }
+        );
+        let browser = import_sxie_file(
+            &sxie,
+            &mut presets,
+            &effects_dir,
+            DuplicatePolicy::SelectExisting,
+        )
+        .unwrap();
+        assert_eq!(
+            browser,
+            ImportOutcome::AlreadyLoaded {
+                index: 0,
+                name: "Demo".to_owned()
+            }
+        );
         assert_eq!(presets.len(), 2);
 
         // Broken zip fails cleanly.
         let broken = dir.join("broken.sxie");
         std::fs::write(&broken, b"not a zip").unwrap();
-        assert!(import_sxie_file(&broken, &mut presets, &effects_dir, DuplicatePolicy::AddUnique).is_err());
+        assert!(
+            import_sxie_file(
+                &broken,
+                &mut presets,
+                &effects_dir,
+                DuplicatePolicy::AddUnique
+            )
+            .is_err()
+        );
 
         // Oversize bytes rejected.
         let huge = vec![0u8; MAX_PACKAGE_BYTES + 1];
-        assert!(import_sxie_bytes(&huge, "huge", &mut presets, &effects_dir, DuplicatePolicy::SelectExisting).is_err());
+        assert!(
+            import_sxie_bytes(
+                &huge,
+                "huge",
+                &mut presets,
+                &effects_dir,
+                DuplicatePolicy::SelectExisting
+            )
+            .is_err()
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1863,7 +2005,11 @@ mod tests {
             MAX_LIST_BYTES,
             LIST_TIMEOUT,
             |_url, headers, _limit, _timeout| {
-                assert!(headers.iter().any(|(k, v)| k == "If-None-Match" && v == "\"etag-1\""));
+                assert!(
+                    headers
+                        .iter()
+                        .any(|(k, v)| k == "If-None-Match" && v == "\"etag-1\"")
+                );
                 Ok(http::ResponseInfo {
                     status: 304,
                     status_text: "Not Modified".to_owned(),
@@ -1890,7 +2036,8 @@ mod tests {
     fn bounded_preview_decode_downscales_large_images() {
         let big = image::RgbaImage::new(1200, 900);
         let mut png = Vec::new();
-        big.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        big.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
         let decoded = decode_preview_bounded(&png).unwrap();
         assert!(decoded.width() <= PREVIEW_THUMB_MAX_W);
         assert!(decoded.height() <= PREVIEW_THUMB_MAX_H);
@@ -1901,7 +2048,8 @@ mod tests {
         let dir = temp_dir("catalog-id");
         let effects_dir = dir.join("ImageEffects");
         let sxie_path = dir.join("Demo.sxie");
-        sharex_image_effects::package::package(&sxie_path, r#"{"Name":"Demo","Effects":[]}"#, None).unwrap();
+        sharex_image_effects::package::package(&sxie_path, r#"{"Name":"Demo","Effects":[]}"#, None)
+            .unwrap();
         let zip_bytes = std::fs::read(&sxie_path).unwrap();
 
         // Unrelated local preset with the same display name.
@@ -1922,7 +2070,13 @@ mod tests {
             DuplicatePolicy::SelectExisting,
         )
         .unwrap();
-        assert_eq!(first, ImportOutcome::Added { index: 1, name: "Demo (2)".to_owned() });
+        assert_eq!(
+            first,
+            ImportOutcome::Added {
+                index: 1,
+                name: "Demo (2)".to_owned()
+            }
+        );
         assert_eq!(find_preset_by_catalog_file(&presets, "Demo.sxie"), Some(1));
 
         // Renaming the imported preset still tracks it by CatalogFile.
@@ -1936,7 +2090,13 @@ mod tests {
             DuplicatePolicy::SelectExisting,
         )
         .unwrap();
-        assert_eq!(repeat, ImportOutcome::AlreadyLoaded { index: 1, name: "My Renamed Demo".to_owned() });
+        assert_eq!(
+            repeat,
+            ImportOutcome::AlreadyLoaded {
+                index: 1,
+                name: "My Renamed Demo".to_owned()
+            }
+        );
         assert_eq!(presets.len(), 2);
 
         // Invalid package with bundled image leaves zero files in effects_folder.
@@ -1946,16 +2106,22 @@ mod tests {
         let bad_path = dir.join("Bad.sxie");
         sharex_image_effects::package::package(&bad_path, "{broken", Some(&asset_dir)).unwrap();
         let bad_zip = std::fs::read(&bad_path).unwrap();
-        assert!(import_sxie_bytes_with_catalog(
-            &bad_zip,
-            "Bad",
-            Some("Bad.sxie"),
-            &mut presets,
-            &effects_dir,
-            DuplicatePolicy::AddUnique,
-        ).is_err());
+        assert!(
+            import_sxie_bytes_with_catalog(
+                &bad_zip,
+                "Bad",
+                Some("Bad.sxie"),
+                &mut presets,
+                &effects_dir,
+                DuplicatePolicy::AddUnique,
+            )
+            .is_err()
+        );
         let leftover: Vec<_> = std::fs::read_dir(&effects_dir).unwrap().flatten().collect();
-        assert!(leftover.is_empty(), "expected clean effects folder, got {leftover:?}");
+        assert!(
+            leftover.is_empty(),
+            "expected clean effects folder, got {leftover:?}"
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1972,7 +2138,13 @@ mod tests {
         )
         .unwrap();
         let mut presets = Vec::new();
-        import_sxie_file(&sxie_path, &mut presets, &effects_dir, DuplicatePolicy::AddUnique).unwrap();
+        import_sxie_file(
+            &sxie_path,
+            &mut presets,
+            &effects_dir,
+            DuplicatePolicy::AddUnique,
+        )
+        .unwrap();
         assert!(find_preset_by_catalog_file(&presets, "RegionCapture.sxie").is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -19,8 +19,13 @@ fn a_language_change_updates_navigation_headings_and_search_placeholder_at_once(
     assert!(app.shows(english_nav));
 
     app.press("role:button[Application settings...]").unwrap();
-    app.wait_for(tr(m::ApplicationSettingsWindow_Application)).unwrap();
-    app.press(&format!("role:combobox[{}]", tr(m::ApplicationSettingsWindow_LanguageLabel))).unwrap();
+    app.wait_for(tr(m::ApplicationSettingsWindow_Application))
+        .unwrap();
+    app.press(&format!(
+        "role:combobox[{}]",
+        tr(m::ApplicationSettingsWindow_LanguageLabel)
+    ))
+    .unwrap();
     app.press("role:option[Deutsch (German)]").unwrap();
 
     sharex_l10n::set_language("de");
@@ -30,10 +35,14 @@ fn a_language_change_updates_navigation_headings_and_search_placeholder_at_once(
     assert_ne!(german_placeholder, english_placeholder);
     app.wait_for(german_nav).unwrap();
     app.wait_for(tr(m::MainMenuBuilder_Upload)).unwrap();
-    app.wait_for(tr(sharex_l10n::tools::VideoThumbnailerWindow_Thumbnails)).unwrap();
-    assert!(app.shows(tr(m::ApplicationSettingsWindow_Dark))
-        || app.shows(tr(m::ApplicationSettingsWindow_Light)));
+    app.wait_for(tr(sharex_l10n::tools::VideoThumbnailerWindow_Thumbnails))
+        .unwrap();
+    assert!(
+        app.shows(tr(m::ApplicationSettingsWindow_Dark))
+            || app.shows(tr(m::ApplicationSettingsWindow_Light))
+    );
     // The settings page stays open and its heading is German too.
-    app.wait_for(tr(m::MainMenuBuilder_ApplicationSettings)).unwrap();
+    app.wait_for(tr(m::MainMenuBuilder_ApplicationSettings))
+        .unwrap();
     app.type_text(german_placeholder, "proxy").unwrap();
 }

@@ -18,11 +18,22 @@ fn name_in(proc_root: &Path, pid: u32) -> String {
     }
     let dir = proc_root.join(pid.to_string());
     let cmdline = std::fs::read(dir.join("cmdline")).unwrap_or_default();
-    let args: Vec<String> = cmdline.split(|b| *b == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect();
-    let exe = std::fs::read_link(dir.join("exe")).ok().and_then(|p| base(&p.to_string_lossy().replace(" (deleted)", "")));
+    let args: Vec<String> = cmdline
+        .split(|b| *b == 0)
+        .filter(|a| !a.is_empty())
+        .map(|a| String::from_utf8_lossy(a).into_owned())
+        .collect();
+    let exe = std::fs::read_link(dir.join("exe"))
+        .ok()
+        .and_then(|p| base(&p.to_string_lossy().replace(" (deleted)", "")));
     let name = exe
         .or_else(|| args.first().and_then(|a| base(a)))
-        .or_else(|| std::fs::read_to_string(dir.join("comm")).ok().map(|c| c.trim().to_string()).filter(|c| !c.is_empty()))
+        .or_else(|| {
+            std::fs::read_to_string(dir.join("comm"))
+                .ok()
+                .map(|c| c.trim().to_string())
+                .filter(|c| !c.is_empty())
+        })
         .unwrap_or_default();
     if matches!(name.as_str(), "bwrap" | "bubblewrap") {
         if let Some(app) = sandboxed_command(&args) {
@@ -34,7 +45,10 @@ fn name_in(proc_root: &Path, pid: u32) -> String {
 
 /// The file name of a path or command (`/app/bin/firefox` gives `firefox`).
 fn base(path: &str) -> Option<String> {
-    path.rsplit('/').next().filter(|n| !n.is_empty()).map(str::to_string)
+    path.rsplit('/')
+        .next()
+        .filter(|n| !n.is_empty())
+        .map(str::to_string)
 }
 
 /// The program `bwrap` runs: the first argument after `--`.
@@ -72,9 +86,17 @@ mod tests {
             std::fs::write(d.join("cmdline"), cmdline).unwrap();
             std::fs::write(d.join("comm"), comm).unwrap();
         };
-        mk("11", b"/usr/lib/firefox/firefox\0--new-window\0", "firefox\n");
+        mk(
+            "11",
+            b"/usr/lib/firefox/firefox\0--new-window\0",
+            "firefox\n",
+        );
         mk("12", b"", "kworker/0:1\n");
-        mk("13", b"bwrap\0--args\041\0--\0/app/bin/obs\0-x\0", "bwrap\n");
+        mk(
+            "13",
+            b"bwrap\0--args\041\0--\0/app/bin/obs\0-x\0",
+            "bwrap\n",
+        );
         assert_eq!(name_in(&root, 11), "firefox");
         assert_eq!(name_in(&root, 12), "kworker/0:1");
         // No `exe` link here, so cmdline's first argument is `bwrap` and its command after `--` is the app.

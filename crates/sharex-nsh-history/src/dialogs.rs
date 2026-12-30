@@ -282,7 +282,8 @@ pub fn history_modal_overlay(
     on_import: impl Fn(String, bool, bool) + 'static,
     on_save_history_settings: impl Fn(bool, bool, bool) + 'static,
     on_save_image_settings: impl Fn(ImageHistorySettings) + 'static,
-    on_save_edit: impl Fn(i64, String, String, String, String, String, String, String, String, String) + 'static,
+    on_save_edit: impl Fn(i64, String, String, String, String, String, String, String, String, String)
+    + 'static,
     on_confirm_prompt: impl Fn(PromptAction, Option<String>) + 'static,
 ) -> impl IntoElement {
     let on_import = stored(on_import);

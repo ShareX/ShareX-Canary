@@ -12,11 +12,15 @@ use nsh_core::{
 };
 use sharex_annotate::{CursorType, Rgba8};
 use sharex_l10n::{image_editor as s, tr};
-use sharex_nsh_ui::{ActionVariant, Rgba8Ext, ShareXTheme, action_button, card, choice_chip, setting_slider};
+use sharex_nsh_ui::{
+    ActionVariant, Rgba8Ext, ShareXTheme, action_button, card, choice_chip, setting_slider,
+};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
-pub const FONT_SIZES: [f32; 12] = [10.0, 13.0, 16.0, 20.0, 24.0, 30.0, 48.0, 72.0, 96.0, 144.0, 216.0, 288.0];
+pub const FONT_SIZES: [f32; 12] = [
+    10.0, 13.0, 16.0, 20.0, 24.0, 30.0, 48.0, 72.0, 96.0, 144.0, 216.0, 288.0,
+];
 
 pub fn matches_font_search(family: &str, query: &str) -> bool {
     let fold = |text: &str| {
@@ -128,37 +132,39 @@ pub fn font_family_picker_panel(
                     .text_color(move || t.text_secondary())
             },
         ))
-        .child(
-            scroll()
-                .max_h(px(260.0))
-                .child(dynamic(move || {
-                    let cur = selected();
-                    matches.with(|list| {
-                        list.iter()
-                            .take(120)
-                            .map(|family| {
-                                let fam = family.clone();
-                                let fam_click = fam.clone();
-                                let active = fam == cur;
-                                button()
-                                    .on_press(move || on_pick(fam_click.clone()))
-                                    .w_full()
-                                    .h(px(28.0))
-                                    .px_2()
-                                    .rounded(px(4.0))
-                                    .flex_row()
-                                    .items_center()
-                                    .bg(move || if active { t.accent() } else { Hsla::transparent_black() })
-                                    .child(
-                                        text(fam)
-                                            .text_size(px(13.0))
-                                            .text_color(move || if active { t.accent_fg() } else { t.text() }),
-                                    )
+        .child(scroll().max_h(px(260.0)).child(dynamic(move || {
+            let cur = selected();
+            matches.with(|list| {
+                list.iter()
+                    .take(120)
+                    .map(|family| {
+                        let fam = family.clone();
+                        let fam_click = fam.clone();
+                        let active = fam == cur;
+                        button()
+                            .on_press(move || on_pick(fam_click.clone()))
+                            .w_full()
+                            .h(px(28.0))
+                            .px_2()
+                            .rounded(px(4.0))
+                            .flex_row()
+                            .items_center()
+                            .bg(move || {
+                                if active {
+                                    t.accent()
+                                } else {
+                                    Hsla::transparent_black()
+                                }
                             })
-                            .collect::<Vec<_>>()
+                            .child(
+                                text(fam).text_size(px(13.0)).text_color(move || {
+                                    if active { t.accent_fg() } else { t.text() }
+                                }),
+                            )
                     })
-                })),
-        )
+                    .collect::<Vec<_>>()
+            })
+        })))
 }
 
 /// Font size picker dropdown panel (`FontSizePickerDropdown`).
@@ -251,12 +257,20 @@ pub fn cursor_type_picker_panel(
                 .items_center()
                 .justify_between()
                 .gap_2()
-                .bg(move || if selected() == ct { t.accent() } else { Hsla::transparent_black() })
-                .child(
-                    text(name)
-                        .text_size(px(13.0))
-                        .text_color(move || if selected() == ct { t.accent_fg() } else { t.text() }),
-                )
+                .bg(move || {
+                    if selected() == ct {
+                        t.accent()
+                    } else {
+                        Hsla::transparent_black()
+                    }
+                })
+                .child(text(name).text_size(px(13.0)).text_color(move || {
+                    if selected() == ct {
+                        t.accent_fg()
+                    } else {
+                        t.text()
+                    }
+                }))
                 .children(preview.map(|src| nsh_image(src).size(px(20.0)))),
         );
     }
@@ -319,7 +333,10 @@ pub fn shadow_options_panel(
                     button()
                         .on_press(move || color_open.set(!color_open.get_untracked()))
                         .accessibility_label(tr(s::AnnotationToolbar_Shadowcolor))
-                        .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(s::AnnotationToolbar_Shadowcolor)))
+                        .tooltip(sharex_nsh_ui::styled_tooltip(
+                            t,
+                            tr(s::AnnotationToolbar_Shadowcolor),
+                        ))
                         .w(px(48.0))
                         .h(px(26.0))
                         .rounded(px(4.0))
@@ -423,142 +440,158 @@ pub fn emoji_picker_modal(
         emoji::query(group, &q)
     });
 
-    when(move || open.get(), move || {
-        let mut group_chips = view().flex_row().flex_wrap().gap_1();
-        for (idx, name) in groups.iter().enumerate() {
-            let label = name.clone();
-            group_chips = group_chips.child(choice_chip(
-                t,
-                label,
-                move || group_idx.get() == idx,
-                move || group_idx.set(idx),
-            ));
-        }
+    when(
+        move || open.get(),
+        move || {
+            let mut group_chips = view().flex_row().flex_wrap().gap_1();
+            for (idx, name) in groups.iter().enumerate() {
+                let label = name.clone();
+                group_chips = group_chips.child(choice_chip(
+                    t,
+                    label,
+                    move || group_idx.get() == idx,
+                    move || group_idx.set(idx),
+                ));
+            }
 
-        view()
-            .absolute()
-            .inset_0()
-            .bg(Hsla { h: 0.0, s: 0.0, l: 0.0, a: 0.55 })
-            .items_center()
-            .justify_center()
-            .p_6()
-            .on_key_down(move |e: &KeyEvent| {
-                if e.key == "Escape" {
-                    on_cancel();
-                }
-            })
-            .child(
-                card(t)
-                    .w(px(740.0))
-                    .h(px(580.0))
-                    .p_4()
-                    .gap_3()
-                    .child(
-                        view()
-                            .flex_row()
-                            .items_center()
-                            .justify_between()
-                            .gap_2()
-                            .child(
-                                input()
-                                    .value(move || query.get())
-                                    .on_change(move |v: &str| query.set(v.to_owned()))
-                                    .placeholder(move || {
-                                        let (_, total) = queried.get();
-                                        tr(s::EmojiPickerDialogView_SearchEmojisCount)
-                                            .replace("{0}", &total.to_string())
-                                    })
-                                    .flex_1()
-                                    .h(px(34.0))
-                                    .px_3()
-                                    .rounded(px(4.0))
-                                    .bg(move || t.control_bg())
-                                    .border_1()
-                                    .border_color(move || t.control_border())
-                                    .text_color(move || t.text()),
-                            )
-                            .child(action_button(
-                                t,
-                                tr(s::EmojiPickerDialogView_Cancel),
-                                ActionVariant::Secondary,
-                                on_cancel,
-                            )),
-                    )
-                    .child(group_chips)
-                    .child(when(
-                        move || queried.with(|(list, _)| list.is_empty()),
-                        move || {
+            view()
+                .absolute()
+                .inset_0()
+                .bg(Hsla {
+                    h: 0.0,
+                    s: 0.0,
+                    l: 0.0,
+                    a: 0.55,
+                })
+                .items_center()
+                .justify_center()
+                .p_6()
+                .on_key_down(move |e: &KeyEvent| {
+                    if e.key == "Escape" {
+                        on_cancel();
+                    }
+                })
+                .child(
+                    card(t)
+                        .w(px(740.0))
+                        .h(px(580.0))
+                        .p_4()
+                        .gap_3()
+                        .child(
                             view()
-                                .flex_1()
+                                .flex_row()
                                 .items_center()
-                                .justify_center()
+                                .justify_between()
                                 .gap_2()
                                 .child(
-                                    text(tr(s::EmojiPickerDialogView_NoMatches))
-                                        .text_size(px(14.0))
+                                    input()
+                                        .value(move || query.get())
+                                        .on_change(move |v: &str| query.set(v.to_owned()))
+                                        .placeholder(move || {
+                                            let (_, total) = queried.get();
+                                            tr(s::EmojiPickerDialogView_SearchEmojisCount)
+                                                .replace("{0}", &total.to_string())
+                                        })
+                                        .flex_1()
+                                        .h(px(34.0))
+                                        .px_3()
+                                        .rounded(px(4.0))
+                                        .bg(move || t.control_bg())
+                                        .border_1()
+                                        .border_color(move || t.control_border())
                                         .text_color(move || t.text()),
-                                )
-                                .child(
-                                    text(tr(s::EmojiPickerDialogView_TryDifferentKeyword))
-                                        .text_size(px(12.0))
-                                        .text_color(move || t.text_secondary()),
                                 )
                                 .child(action_button(
                                     t,
                                     tr(s::EmojiPickerDialogView_Cancel),
                                     ActionVariant::Secondary,
                                     on_cancel,
-                                ))
-                        },
-                    ))
-                    .child(when(
-                        move || queried.with(|(list, _)| !list.is_empty()),
-                        move || {
-                            scroll().flex_1().child(
-                                view().flex_row().flex_wrap().gap_1().child(dynamic(
-                                    move || {
-                                        queried.with(|(indices, _)| {
-                                            indices
-                                                .iter()
-                                                .take(180)
-                                                .map(|&idx| {
-                                                    let entry = &emoji::catalog()[idx];
-                                                    let unicode = entry.unicode.clone();
-                                                    let name = entry.name.clone();
-                                                    let tip = name.clone();
-                                                    let glyph = sharex_render::emoji::glyph(&unicode);
-                                                    let preview = emoji_preview(idx);
-                                                    button()
-                                                        .on_press(move || {
-                                                            on_select(unicode.clone(), name.clone())
-                                                        })
-                                                        .accessibility_label(tip.clone())
-                                                        .tooltip(sharex_nsh_ui::styled_tooltip(t, tip))
-                                                        .size(px(48.0))
-                                                        .rounded(px(6.0))
-                                                        .items_center()
-                                                        .justify_center()
-                                                        .bg(move || t.control_bg())
-                                                        .border_1()
-                                                        .border_color(move || t.control_border())
-                                                        .child(match preview {
-                                                            Some(src) => nsh_image(src)
-                                                                .size(px(36.0))
-                                                                .into_element(),
-                                                            None => text(glyph)
-                                                                .text_size(px(22.0))
-                                                                .into_element(),
-                                                        })
-                                                })
-                                                .collect::<Vec<_>>()
-                                        })
-                                    },
                                 )),
-                            )
-                        },
-                    )),
-            )
-    })
+                        )
+                        .child(group_chips)
+                        .child(when(
+                            move || queried.with(|(list, _)| list.is_empty()),
+                            move || {
+                                view()
+                                    .flex_1()
+                                    .items_center()
+                                    .justify_center()
+                                    .gap_2()
+                                    .child(
+                                        text(tr(s::EmojiPickerDialogView_NoMatches))
+                                            .text_size(px(14.0))
+                                            .text_color(move || t.text()),
+                                    )
+                                    .child(
+                                        text(tr(s::EmojiPickerDialogView_TryDifferentKeyword))
+                                            .text_size(px(12.0))
+                                            .text_color(move || t.text_secondary()),
+                                    )
+                                    .child(action_button(
+                                        t,
+                                        tr(s::EmojiPickerDialogView_Cancel),
+                                        ActionVariant::Secondary,
+                                        on_cancel,
+                                    ))
+                            },
+                        ))
+                        .child(when(
+                            move || queried.with(|(list, _)| !list.is_empty()),
+                            move || {
+                                scroll().flex_1().child(
+                                    view().flex_row().flex_wrap().gap_1().child(dynamic(
+                                        move || {
+                                            queried.with(|(indices, _)| {
+                                                indices
+                                                    .iter()
+                                                    .take(180)
+                                                    .map(|&idx| {
+                                                        let entry = &emoji::catalog()[idx];
+                                                        let unicode = entry.unicode.clone();
+                                                        let name = entry.name.clone();
+                                                        let tip = name.clone();
+                                                        let glyph =
+                                                            sharex_render::emoji::glyph(&unicode);
+                                                        let preview = emoji_preview(idx);
+                                                        button()
+                                                            .on_press(move || {
+                                                                on_select(
+                                                                    unicode.clone(),
+                                                                    name.clone(),
+                                                                )
+                                                            })
+                                                            .accessibility_label(tip.clone())
+                                                            .tooltip(sharex_nsh_ui::styled_tooltip(
+                                                                t, tip,
+                                                            ))
+                                                            .size(px(48.0))
+                                                            .rounded(px(6.0))
+                                                            .items_center()
+                                                            .justify_center()
+                                                            .bg(move || t.control_bg())
+                                                            .border_1()
+                                                            .border_color(move || {
+                                                                t.control_border()
+                                                            })
+                                                            .child(match preview {
+                                                                Some(src) => nsh_image(src)
+                                                                    .size(px(36.0))
+                                                                    .into_element(),
+                                                                None => text(glyph)
+                                                                    .text_size(px(22.0))
+                                                                    .into_element(),
+                                                            })
+                                                    })
+                                                    .collect::<Vec<_>>()
+                                            })
+                                        },
+                                    )),
+                                )
+                            },
+                        )),
+                )
+        },
+    )
 }
 
 #[cfg(test)]

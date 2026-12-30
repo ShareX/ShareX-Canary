@@ -3,7 +3,7 @@
 //! offered for every file and folder. With several images selected, the `%f` entry starts the image editor once per
 //! file, as Dolphin does.
 
-use super::{exec_line, header, Action};
+use super::{Action, exec_line, header};
 use std::path::Path;
 
 /// The MIME type of each of ShareX's image extensions (`sharex_core::files::IMAGE_EXTENSIONS`), as shared-mime-info
@@ -56,7 +56,11 @@ mod tests {
 
     #[test]
     fn the_upload_entry_is_written_exactly_and_applies_to_everything() {
-        let text = build(Path::new("/opt/Share X/sharex"), Action::Upload, "Upload with ShareX");
+        let text = build(
+            Path::new("/opt/Share X/sharex"),
+            Action::Upload,
+            "Upload with ShareX",
+        );
         assert_eq!(
             text,
             "# Created by ShareX\n# ShareX-Action: upload\n[Desktop Entry]\nType=Application\nVersion=1.0\nName=Upload with ShareX\nExec=\"/opt/Share X/sharex\" %F\nTerminal=false\nStartupNotify=false\n"
@@ -72,7 +76,10 @@ mod tests {
             "{text}"
         );
         assert!(!text.contains('*'), "Thunar ignores wildcards: {text}");
-        assert!(text.contains("Exec=\"/usr/bin/sharex\" -ImageEditor %f\n"), "{text}");
+        assert!(
+            text.contains("Exec=\"/usr/bin/sharex\" -ImageEditor %f\n"),
+            "{text}"
+        );
         assert_eq!(file_name(Action::EditImage), "sharex-edit-image.desktop");
     }
 

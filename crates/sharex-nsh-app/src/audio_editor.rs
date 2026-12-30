@@ -29,7 +29,10 @@ fn recordings_folder() -> Option<PathBuf> {
 fn services(store: AppStore) -> AudioEditorServices {
     let task = store.default_task_settings();
     AudioEditorServices {
-        default_folder: Some(crate::screen_recording::resolve_recording_output_dir(&load_app_config(), &task)),
+        default_folder: Some(crate::screen_recording::resolve_recording_output_dir(
+            &load_app_config(),
+            &task,
+        )),
         recordings_folder: recordings_folder(),
         import_folder: Some(Rc::new(|| {
             let folder = load_app_config().audio_editor_import_directory;
@@ -39,12 +42,20 @@ fn services(store: AppStore) -> AudioEditorServices {
             let folder = folder.to_string_lossy().into_owned();
             update_app_config(|c| c.audio_editor_import_directory = folder);
         })),
-        on_exported: Some(Rc::new(move |_| crate::sound_service::play(sharex_core::NotificationSound::ActionCompleted, &task))),
+        on_exported: Some(Rc::new(move |_| {
+            crate::sound_service::play(sharex_core::NotificationSound::ActionCompleted, &task)
+        })),
         file_actions: crate::video_editor::file_actions(store),
     }
 }
 
 pub(crate) fn window(store: AppStore) -> impl IntoElement {
     let open = store.tools.audio_editor_open;
-    audio_editor_window(store.theme, open, store.tools.audio_editor_files, services(store), move || open.set(false))
+    audio_editor_window(
+        store.theme,
+        open,
+        store.tools.audio_editor_files,
+        services(store),
+        move || open.set(false),
+    )
 }

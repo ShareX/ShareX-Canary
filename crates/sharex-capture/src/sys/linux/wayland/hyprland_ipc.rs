@@ -21,7 +21,10 @@ pub(crate) fn cursor_position() -> Option<(f64, f64)> {
 }
 
 fn request(command: &str) -> Option<String> {
-    let path = socket_path(std::env::var_os("XDG_RUNTIME_DIR")?.into(), &std::env::var("HYPRLAND_INSTANCE_SIGNATURE").ok()?)?;
+    let path = socket_path(
+        std::env::var_os("XDG_RUNTIME_DIR")?.into(),
+        &std::env::var("HYPRLAND_INSTANCE_SIGNATURE").ok()?,
+    )?;
     let mut stream = UnixStream::connect(path).ok()?;
     stream.set_read_timeout(Some(TIMEOUT)).ok()?;
     stream.set_write_timeout(Some(TIMEOUT)).ok()?;
@@ -59,7 +62,10 @@ fn workspace_key(workspace: &Value) -> Option<String> {
         // 0 is `specialWorkspace` when none is shown.
         return (id != 0).then(|| format!("id:{id}"));
     }
-    workspace["name"].as_str().filter(|n| !n.is_empty()).map(|n| format!("name:{n}"))
+    workspace["name"]
+        .as_str()
+        .filter(|n| !n.is_empty())
+        .map(|n| format!("name:{n}"))
 }
 
 /// `ParseHyprlandClients` of the C# cross-platform app: mapped windows on a workspace that is on screen, ordered by
@@ -68,7 +74,16 @@ fn parse_windows(monitors: &str, clients: &str) -> Option<Vec<Window>> {
     let monitors: Value = serde_json::from_str(monitors).ok()?;
     let clients: Value = serde_json::from_str(clients).ok()?;
     let monitors = monitors.as_array()?;
-    let visible: Vec<String> = monitors.iter().flat_map(|m| [workspace_key(&m["activeWorkspace"]), workspace_key(&m["specialWorkspace"])]).flatten().collect();
+    let visible: Vec<String> = monitors
+        .iter()
+        .flat_map(|m| {
+            [
+                workspace_key(&m["activeWorkspace"]),
+                workspace_key(&m["specialWorkspace"]),
+            ]
+        })
+        .flatten()
+        .collect();
     let mut found: Vec<(bool, bool, i64, Window)> = clients
         .as_array()?
         .iter()
@@ -107,7 +122,12 @@ fn parse_all_windows(monitors: &str, clients: &str) -> Option<Vec<Window>> {
         .as_array()?
         .iter()
         .filter(|c| c["mapped"].as_bool() != Some(false))
-        .filter_map(|c| Some((c["focusHistoryID"].as_i64().unwrap_or(i64::MAX), on_monitor(c, monitors, false)?)))
+        .filter_map(|c| {
+            Some((
+                c["focusHistoryID"].as_i64().unwrap_or(i64::MAX),
+                on_monitor(c, monitors, false)?,
+            ))
+        })
         .collect();
     found.sort_by_key(|(focus, _)| *focus);
     Some(found.into_iter().map(|(_, w)| w).collect())
@@ -117,19 +137,27 @@ fn parse_all_windows(monitors: &str, clients: &str) -> Option<Vec<Window>> {
 /// takes an `hl.dsp` expression, a classic one the `focuswindow` dispatcher.
 pub(crate) fn focus(address: u64) -> bool {
     let ok = |command: String| request(&command).is_some_and(|r| r.trim() == "ok");
-    ok(format!("/eval hl.dispatch(hl.dsp.focus({{ window = \"address:0x{address:x}\" }}))")) || ok(format!("/dispatch focuswindow address:0x{address:x}"))
+    ok(format!(
+        "/eval hl.dispatch(hl.dsp.focus({{ window = \"address:0x{address:x}\" }}))"
+    )) || ok(format!("/dispatch focuswindow address:0x{address:x}"))
 }
 
 /// A client of `j/clients` or `j/activewindow`, with `clip` cut to its monitor; `None` when nothing is left.
 fn on_monitor(c: &Value, monitors: &[Value], clip: bool) -> Option<Window> {
-    let m = monitors.iter().find(|m| m["id"].as_i64().is_some() && m["id"].as_i64() == c["monitor"].as_i64())?;
+    let m = monitors
+        .iter()
+        .find(|m| m["id"].as_i64().is_some() && m["id"].as_i64() == c["monitor"].as_i64())?;
     let scale = m["scale"].as_f64().filter(|s| *s > 0.0)?;
     let (mut w, mut h) = (m["width"].as_f64()? / scale, m["height"].as_f64()? / scale);
     if m["transform"].as_i64().unwrap_or(0) % 2 == 1 {
         std::mem::swap(&mut w, &mut h);
     }
-    let (x, y) = (c["at"][0].as_f64()? - m["x"].as_f64()?, c["at"][1].as_f64()? - m["y"].as_f64()?);
-    let (mut left, mut top, mut right, mut bottom) = (x, y, x + c["size"][0].as_f64()?, y + c["size"][1].as_f64()?);
+    let (x, y) = (
+        c["at"][0].as_f64()? - m["x"].as_f64()?,
+        c["at"][1].as_f64()? - m["y"].as_f64()?,
+    );
+    let (mut left, mut top, mut right, mut bottom) =
+        (x, y, x + c["size"][0].as_f64()?, y + c["size"][1].as_f64()?);
     if clip {
         (left, top, right, bottom) = (left.max(0.0), top.max(0.0), right.min(w), bottom.min(h));
     }
@@ -139,8 +167,14 @@ fn on_monitor(c: &Value, monitors: &[Value], clip: bool) -> Option<Window> {
     Some(Window {
         title: c["title"].as_str().unwrap_or_default().to_owned(),
         class: c["class"].as_str().unwrap_or_default().to_owned(),
-        pid: c["pid"].as_u64().and_then(|p| u32::try_from(p).ok()).unwrap_or(0),
-        handle: c["address"].as_str().and_then(|a| u64::from_str_radix(a.trim_start_matches("0x"), 16).ok()).unwrap_or(0),
+        pid: c["pid"]
+            .as_u64()
+            .and_then(|p| u32::try_from(p).ok())
+            .unwrap_or(0),
+        handle: c["address"]
+            .as_str()
+            .and_then(|a| u64::from_str_radix(a.trim_start_matches("0x"), 16).ok())
+            .unwrap_or(0),
         monitor: m["name"].as_str()?.to_owned(),
         rect: (left, top, right - left, bottom - top),
         monitor_size: (w, h),
@@ -158,22 +192,39 @@ fn parse_active_window(monitors: &str, window: &str) -> Option<Option<Window>> {
     let window: Value = serde_json::from_str(window).ok()?;
     // With nothing focused the reply is `{}`.
     // Whole, as C# captures it, even where it reaches onto another monitor.
-    Some(on_monitor(window.as_object().map(|_| &window)?, monitors.as_array()?, false))
+    Some(on_monitor(
+        window.as_object().map(|_| &window)?,
+        monitors.as_array()?,
+        false,
+    ))
 }
 
 /// `window` in desktop pixels, `monitor` being its monitor's `(x, y, width, height)` there. Edges are converted, not
 /// sizes, so windows that touch still touch.
 pub(crate) fn to_desktop(window: &Window, monitor: (i32, i32, u32, u32)) -> (i32, i32, u32, u32) {
-    let (kx, ky) = (monitor.2 as f64 / window.monitor_size.0, monitor.3 as f64 / window.monitor_size.1);
+    let (kx, ky) = (
+        monitor.2 as f64 / window.monitor_size.0,
+        monitor.3 as f64 / window.monitor_size.1,
+    );
     let (x, y, w, h) = window.rect;
     let (left, top) = ((x * kx).round(), (y * ky).round());
     let (right, bottom) = (((x + w) * kx).round(), ((y + h) * ky).round());
-    (monitor.0 + left as i32, monitor.1 + top as i32, (right - left) as u32, (bottom - top) as u32)
+    (
+        monitor.0 + left as i32,
+        monitor.1 + top as i32,
+        (right - left) as u32,
+        (bottom - top) as u32,
+    )
 }
 
 fn socket_path(runtime_dir: PathBuf, signature: &str) -> Option<PathBuf> {
     // The signature names a folder; anything that could leave it is not a signature.
-    (!signature.is_empty() && !signature.contains('/') && signature != "..").then(|| runtime_dir.join("hypr").join(signature).join(".socket.sock"))
+    (!signature.is_empty() && !signature.contains('/') && signature != "..").then(|| {
+        runtime_dir
+            .join("hypr")
+            .join(signature)
+            .join(".socket.sock")
+    })
 }
 
 /// `{"x": 2341, "y": 1118}` (numbers may have a fraction).
@@ -185,7 +236,9 @@ fn json_number(text: &str, key: &str) -> Option<f64> {
     let quoted = format!("\"{key}\"");
     let after = &text[text.find(&quoted)? + quoted.len()..];
     let after = after.trim_start().strip_prefix(':')?.trim_start();
-    let end = after.find(|c: char| !(c.is_ascii_digit() || matches!(c, '-' | '+' | '.' | 'e' | 'E'))).unwrap_or(after.len());
+    let end = after
+        .find(|c: char| !(c.is_ascii_digit() || matches!(c, '-' | '+' | '.' | 'e' | 'E')))
+        .unwrap_or(after.len());
     after[..end].parse::<f64>().ok().filter(|v| v.is_finite())
 }
 
@@ -193,7 +246,11 @@ fn json_number(text: &str, key: &str) -> Option<f64> {
 /// monitor `i`'s output in logical coordinates and `bounds[i]` its desktop pixels `(x, y, width, height)`, both
 /// upright. `None` when no output contains the point, or when an output's pixels are not an even scale of its logical
 /// size (the two lists then disagree, and a guess would put the crosshair in the wrong place).
-pub(crate) fn logical_to_desktop(point: (f64, f64), outputs: &[(f64, f64, f64, f64)], bounds: &[(i32, i32, u32, u32)]) -> Option<(i32, i32)> {
+pub(crate) fn logical_to_desktop(
+    point: (f64, f64),
+    outputs: &[(f64, f64, f64, f64)],
+    bounds: &[(i32, i32, u32, u32)],
+) -> Option<(i32, i32)> {
     if outputs.len() != bounds.len() {
         return None;
     }
@@ -208,7 +265,9 @@ pub(crate) fn logical_to_desktop(point: (f64, f64), outputs: &[(f64, f64, f64, f
         }
     }
     let (px, py) = point;
-    let index = outputs.iter().position(|o| px >= o.0 && py >= o.1 && px < o.0 + o.2 && py < o.1 + o.3)?;
+    let index = outputs
+        .iter()
+        .position(|o| px >= o.0 && py >= o.1 && px < o.0 + o.2 && py < o.1 + o.3)?;
     let (o, b) = (outputs[index], bounds[index]);
     let x = b.0 as f64 + (px - o.0) * b.2 as f64 / o.2;
     let y = b.1 as f64 + (py - o.1) * b.3 as f64 / o.3;
@@ -223,7 +282,10 @@ mod tests {
 
     #[test]
     fn parses_cursorpos_replies() {
-        assert_eq!(parse_cursorpos("{\n    \"x\": 2341,\n    \"y\": 1118\n}\n"), Some((2341.0, 1118.0)));
+        assert_eq!(
+            parse_cursorpos("{\n    \"x\": 2341,\n    \"y\": 1118\n}\n"),
+            Some((2341.0, 1118.0))
+        );
         assert_eq!(parse_cursorpos("{\"x\":-10.5,\"y\":3}"), Some((-10.5, 3.0)));
         assert_eq!(parse_cursorpos("unknown request"), None);
         assert_eq!(parse_cursorpos("{\"x\": nan, \"y\": 1}"), None);
@@ -231,7 +293,10 @@ mod tests {
 
     #[test]
     fn socket_path_stays_in_the_runtime_folder() {
-        assert_eq!(socket_path("/run/user/1000".into(), "abc_123"), Some(PathBuf::from("/run/user/1000/hypr/abc_123/.socket.sock")));
+        assert_eq!(
+            socket_path("/run/user/1000".into(), "abc_123"),
+            Some(PathBuf::from("/run/user/1000/hypr/abc_123/.socket.sock"))
+        );
         assert_eq!(socket_path("/run/user/1000".into(), "../x"), None);
         assert_eq!(socket_path("/run/user/1000".into(), ".."), None);
         assert_eq!(socket_path("/run/user/1000".into(), ""), None);
@@ -242,41 +307,85 @@ mod tests {
         // One 3840x2160 output at 1.25: 3072x1728 logical.
         let outputs = [(0.0, 0.0, 3072.0, 1728.0)];
         let bounds = [(0, 0, 3840, 2160)];
-        assert_eq!(logical_to_desktop((2341.0, 1118.0), &outputs, &bounds), Some((2926, 1397)));
-        assert_eq!(logical_to_desktop((3071.9, 1727.9), &outputs, &bounds), Some((3839, 2159)));
+        assert_eq!(
+            logical_to_desktop((2341.0, 1118.0), &outputs, &bounds),
+            Some((2926, 1397))
+        );
+        assert_eq!(
+            logical_to_desktop((3071.9, 1727.9), &outputs, &bounds),
+            Some((3839, 2159))
+        );
         assert_eq!(logical_to_desktop((3072.0, 0.0), &outputs, &bounds), None);
         // Scale 1 and 2 side by side: each output keeps its own scale in desktop pixels.
         let outputs = [(0.0, 0.0, 1920.0, 1080.0), (1920.0, 0.0, 1920.0, 1080.0)];
         let bounds = [(0, 0, 1920, 1080), (1920, 0, 3840, 2160)];
-        assert_eq!(logical_to_desktop((100.0, 50.0), &outputs, &bounds), Some((100, 50)));
-        assert_eq!(logical_to_desktop((1920.0 + 100.0, 50.0), &outputs, &bounds), Some((1920 + 200, 100)));
+        assert_eq!(
+            logical_to_desktop((100.0, 50.0), &outputs, &bounds),
+            Some((100, 50))
+        );
+        assert_eq!(
+            logical_to_desktop((1920.0 + 100.0, 50.0), &outputs, &bounds),
+            Some((1920 + 200, 100))
+        );
         // 2560x1600 at 1.5: 1707x1067 logical (rounded by the compositor), 2560x1600 pixels.
         let outputs = [(0.0, 0.0, 1707.0, 1067.0)];
         let bounds = [(0, 0, 2560, 1600)];
-        assert_eq!(logical_to_desktop((853.5, 533.5), &outputs, &bounds), Some((1280, 800)));
+        assert_eq!(
+            logical_to_desktop((853.5, 533.5), &outputs, &bounds),
+            Some((1280, 800))
+        );
         // A portrait output turned 90 degrees: both lists are upright.
         let outputs = [(0.0, 0.0, 1080.0, 1920.0)];
         let bounds = [(0, 0, 1080, 1920)];
-        assert_eq!(logical_to_desktop((10.0, 1900.0), &outputs, &bounds), Some((10, 1900)));
+        assert_eq!(
+            logical_to_desktop((10.0, 1900.0), &outputs, &bounds),
+            Some((10, 1900))
+        );
     }
 
     #[test]
     fn refuses_lists_that_disagree() {
         // Pixels that are not an even scale of the logical size (a landscape monitor against a portrait output).
-        assert_eq!(logical_to_desktop((10.0, 10.0), &[(0.0, 0.0, 1080.0, 1920.0)], &[(0, 0, 1920, 1080)]), None);
-        assert_eq!(logical_to_desktop((10.0, 10.0), &[(0.0, 0.0, 100.0, 100.0)], &[]), None);
-        assert_eq!(logical_to_desktop((10.0, 10.0), &[(0.0, 0.0, 0.0, 100.0)], &[(0, 0, 100, 100)]), None);
+        assert_eq!(
+            logical_to_desktop(
+                (10.0, 10.0),
+                &[(0.0, 0.0, 1080.0, 1920.0)],
+                &[(0, 0, 1920, 1080)]
+            ),
+            None
+        );
+        assert_eq!(
+            logical_to_desktop((10.0, 10.0), &[(0.0, 0.0, 100.0, 100.0)], &[]),
+            None
+        );
+        assert_eq!(
+            logical_to_desktop((10.0, 10.0), &[(0.0, 0.0, 0.0, 100.0)], &[(0, 0, 100, 100)]),
+            None
+        );
     }
 
     const MONITORS: &str = r#"[{"id":0,"name":"eDP-1","x":0,"y":0,"width":3840,"height":2160,"scale":1.25,"transform":0,
         "activeWorkspace":{"address":"s4:4","name":"s4:4"},"specialWorkspace":{"address":"","name":""}}]"#;
 
-    fn client(workspace: &str, at: (i32, i32), size: (i32, i32), focus: i32, extra: &str) -> String {
-        format!(r#"{{"address":"0x1f","mapped":true,"hidden":false,"workspace":{workspace},"at":[{},{}],"size":[{},{}],"monitor":0,"class":"c","title":"t{focus}","pid":7,"focusHistoryID":{focus}{extra}}}"#, at.0, at.1, size.0, size.1)
+    fn client(
+        workspace: &str,
+        at: (i32, i32),
+        size: (i32, i32),
+        focus: i32,
+        extra: &str,
+    ) -> String {
+        format!(
+            r#"{{"address":"0x1f","mapped":true,"hidden":false,"workspace":{workspace},"at":[{},{}],"size":[{},{}],"monitor":0,"class":"c","title":"t{focus}","pid":7,"focusHistoryID":{focus}{extra}}}"#,
+            at.0, at.1, size.0, size.1
+        )
     }
 
     fn titles(monitors: &str, clients: &[String]) -> Vec<String> {
-        parse_windows(monitors, &format!("[{}]", clients.join(","))).unwrap().into_iter().map(|w| w.title).collect()
+        parse_windows(monitors, &format!("[{}]", clients.join(",")))
+            .unwrap()
+            .into_iter()
+            .map(|w| w.title)
+            .collect()
     }
 
     #[test]
@@ -287,8 +396,10 @@ mod tests {
             client(other, (0, 0), (10, 10), 0, ""),
             client(shown, (0, 0), (10, 10), 1, ""),
             client(other, (0, 0), (10, 10), 2, r#","pinned":true"#),
-            client(shown, (0, 0), (10, 10), 4, r#","hidden":true"#).replace(r#""hidden":false,"#, ""),
-            client(shown, (0, 0), (10, 10), 5, r#","mapped":false"#).replace(r#""mapped":true,"#, ""),
+            client(shown, (0, 0), (10, 10), 4, r#","hidden":true"#)
+                .replace(r#""hidden":false,"#, ""),
+            client(shown, (0, 0), (10, 10), 5, r#","mapped":false"#)
+                .replace(r#""mapped":true,"#, ""),
             client(shown, (5000, 0), (10, 10), 6, ""),
         ];
         assert_eq!(titles(MONITORS, &clients), ["t2", "t1", "t3"]);
@@ -300,7 +411,13 @@ mod tests {
         let clients = [
             client(shown, (0, 0), (100, 100), 0, r#","floating":false"#),
             client(shown, (0, 0), (100, 100), 2, r#","floating":true"#),
-            client(shown, (0, 0), (100, 100), 5, r#","floating":true,"pinned":true"#),
+            client(
+                shown,
+                (0, 0),
+                (100, 100),
+                5,
+                r#","floating":true,"pinned":true"#,
+            ),
             client(shown, (0, 0), (100, 100), 1, r#","floating":false"#),
         ];
         assert_eq!(titles(MONITORS, &clients), ["t5", "t2", "t0", "t1"]);
@@ -310,7 +427,10 @@ mod tests {
     fn matches_workspaces_by_id_where_hyprland_reports_it() {
         let monitors = r#"[{"id":0,"name":"A","x":0,"y":0,"width":100,"height":100,"scale":1,
             "activeWorkspace":{"id":2,"name":"web"},"specialWorkspace":{"id":0,"name":""}}]"#;
-        let clients = [client(r#"{"id":2,"name":"renamed"}"#, (0, 0), (9, 9), 1, ""), client(r#"{"id":3,"name":"web"}"#, (0, 0), (9, 9), 2, "")];
+        let clients = [
+            client(r#"{"id":2,"name":"renamed"}"#, (0, 0), (9, 9), 1, ""),
+            client(r#"{"id":3,"name":"web"}"#, (0, 0), (9, 9), 2, ""),
+        ];
         assert_eq!(titles(monitors, &clients), ["t1"]);
         assert_eq!(parse_windows("unknown request", "[]"), None);
     }
@@ -319,9 +439,15 @@ mod tests {
     fn converts_windows_to_desktop_pixels() {
         let shown = r#"{"name":"s4:4"}"#;
         // Side by side tiles, and one reaching past the right edge of the 3072x1728 logical monitor.
-        let clients = [client(shown, (170, 30), (1137, 1342), 0, ""), client(shown, (1307, 30), (4000, 10), 1, "")];
+        let clients = [
+            client(shown, (170, 30), (1137, 1342), 0, ""),
+            client(shown, (1307, 30), (4000, 10), 1, ""),
+        ];
         let found = parse_windows(MONITORS, &format!("[{}]", clients.join(","))).unwrap();
-        assert_eq!((found[0].handle, found[0].pid, found[0].monitor.as_str()), (0x1f, 7, "eDP-1"));
+        assert_eq!(
+            (found[0].handle, found[0].pid, found[0].monitor.as_str()),
+            (0x1f, 7, "eDP-1")
+        );
         let a = to_desktop(&found[0], (0, 0, 3840, 2160));
         let b = to_desktop(&found[1], (0, 0, 3840, 2160));
         assert_eq!(a, (213, 38, 1421, 1677));
@@ -334,10 +460,19 @@ mod tests {
     fn reads_the_active_window() {
         let reply = client(r#"{"name":"s4:4"}"#, (170, 30), (1137, 1342), 0, "");
         let window = parse_active_window(MONITORS, &reply).unwrap().unwrap();
-        assert_eq!((window.title.as_str(), to_desktop(&window, (0, 0, 3840, 2160))), ("t0", (213, 38, 1421, 1677)));
+        assert_eq!(
+            (
+                window.title.as_str(),
+                to_desktop(&window, (0, 0, 3840, 2160))
+            ),
+            ("t0", (213, 38, 1421, 1677))
+        );
         let wide = client(r#"{"name":"s4:4"}"#, (-100, 30), (4000, 100), 0, "");
         let window = parse_active_window(MONITORS, &wide).unwrap().unwrap();
-        assert_eq!(to_desktop(&window, (0, 0, 3840, 2160)), (-125, 38, 5000, 125));
+        assert_eq!(
+            to_desktop(&window, (0, 0, 3840, 2160)),
+            (-125, 38, 5000, 125)
+        );
         assert_eq!(parse_active_window(MONITORS, "{}"), Some(None));
         assert_eq!(parse_active_window(MONITORS, "unknown request"), None);
     }
@@ -348,10 +483,14 @@ mod tests {
             "[{},{},{}]",
             client(r#"{"name":"s22:1"}"#, (-50, 0), (100, 100), 2, ""),
             client(r#"{"name":"s4:4"}"#, (0, 0), (10, 10), 1, ""),
-            client(r#"{"name":"s4:4"}"#, (0, 0), (10, 10), 0, "").replace(r#""mapped":true"#, r#""mapped":false"#),
+            client(r#"{"name":"s4:4"}"#, (0, 0), (10, 10), 0, "")
+                .replace(r#""mapped":true"#, r#""mapped":false"#),
         );
         let found = parse_all_windows(MONITORS, &clients).unwrap();
-        assert_eq!(found.iter().map(|w| w.title.as_str()).collect::<Vec<_>>(), ["t1", "t2"]);
+        assert_eq!(
+            found.iter().map(|w| w.title.as_str()).collect::<Vec<_>>(),
+            ["t1", "t2"]
+        );
         assert_eq!(found[1].rect, (-50.0, 0.0, 100.0, 100.0));
     }
 }

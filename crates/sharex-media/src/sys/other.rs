@@ -1,7 +1,7 @@
 //! No playback backend on systems other than Windows, Linux and macOS.
 
 use crate::{Frame, Status};
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use std::path::Path;
 
 pub const SUPPORTED: bool = false;
@@ -46,6 +46,13 @@ impl Player {
     }
 }
 
-pub fn thumbnails(_path: &Path, _ffmpeg: &Path, _duration: f64, _count: usize, _max: (u32, u32), _cancel: &std::sync::atomic::AtomicBool) -> Result<Vec<Frame>> {
+pub fn thumbnails(
+    _path: &Path,
+    _ffmpeg: &Path,
+    _duration: f64,
+    _count: usize,
+    _max: (u32, u32),
+    _cancel: &std::sync::atomic::AtomicBool,
+) -> Result<Vec<Frame>> {
     bail!("video thumbnails are not available on this system yet")
 }

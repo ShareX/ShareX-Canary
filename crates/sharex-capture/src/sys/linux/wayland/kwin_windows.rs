@@ -45,7 +45,11 @@ impl Window {
 
 /// The handle of a KWin window: the first 64 bits of its UUID, 0 when `id` is not one.
 fn handle_of(id: &str) -> u64 {
-    let hex: String = id.chars().filter(char::is_ascii_hexdigit).take(16).collect();
+    let hex: String = id
+        .chars()
+        .filter(char::is_ascii_hexdigit)
+        .take(16)
+        .collect();
     u64::from_str_radix(&hex, 16).unwrap_or(0)
 }
 
@@ -57,7 +61,8 @@ fn window_id(match_id: &str) -> &str {
 /// A KDE Wayland session.
 pub(crate) fn available() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_some()
-        && std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.split(':').any(|p| p.eq_ignore_ascii_case("KDE")))
+        && std::env::var("XDG_CURRENT_DESKTOP")
+            .is_ok_and(|d| d.split(':').any(|p| p.eq_ignore_ascii_case("KDE")))
 }
 
 /// Every application window, topmost first. `None` outside KDE or when KWin does not answer.
@@ -68,7 +73,11 @@ pub(crate) fn windows() -> Option<Vec<Window>> {
 /// The listed windows' ids and titles, without running a script: for noticing changes.
 pub(crate) fn summary() -> Option<Vec<(u64, String)>> {
     on_bus("summary", async |conn| {
-        let mut list: Vec<(u64, String)> = matches(&conn).await?.into_iter().map(|(id, title)| (handle_of(window_id(&id)), title)).collect();
+        let mut list: Vec<(u64, String)> = matches(&conn)
+            .await?
+            .into_iter()
+            .map(|(id, title)| (handle_of(window_id(&id)), title))
+            .collect();
         list.sort();
         Ok(list)
     })
@@ -77,15 +86,29 @@ pub(crate) fn summary() -> Option<Vec<(u64, String)>> {
 /// Restores and raises the window `handle`, switching to its desktop. Whether KWin was asked to.
 pub(crate) fn activate(handle: u64) -> bool {
     on_bus("activate", async move |conn| {
-        let (id, _) = matches(&conn).await?.into_iter().find(|(id, _)| handle_of(window_id(id)) == handle).context("no such window")?;
-        conn.call_method(Some(KWIN), "/WindowsRunner", Some("org.kde.krunner1"), "Run", &(id.as_str(), "")).await?;
+        let (id, _) = matches(&conn)
+            .await?
+            .into_iter()
+            .find(|(id, _)| handle_of(window_id(id)) == handle)
+            .context("no such window")?;
+        conn.call_method(
+            Some(KWIN),
+            "/WindowsRunner",
+            Some("org.kde.krunner1"),
+            "Run",
+            &(id.as_str(), ""),
+        )
+        .await?;
         Ok(())
     })
     .is_some()
 }
 
 /// Runs `job` on the session bus, on a thread of its own so the caller's async runtime, if any, is not involved.
-fn on_bus<T: Send + 'static>(what: &'static str, job: impl AsyncFnOnce(Connection) -> Result<T> + Send + 'static) -> Option<T> {
+fn on_bus<T: Send + 'static>(
+    what: &'static str,
+    job: impl AsyncFnOnce(Connection) -> Result<T> + Send + 'static,
+) -> Option<T> {
     if !available() {
         return None;
     }
@@ -112,8 +135,23 @@ fn on_bus<T: Send + 'static>(what: &'static str, job: impl AsyncFnOnce(Connectio
 
 /// `(match id, title)` of every window KRunner's window runner lists. A match id is `<action>_{uuid}`.
 async fn matches(conn: &Connection) -> Result<Vec<(String, String)>> {
-    type Match = (String, String, String, i32, f64, HashMap<String, OwnedVariant>);
-    let reply = conn.call_method(Some(KWIN), "/WindowsRunner", Some("org.kde.krunner1"), "Match", &"").await?;
+    type Match = (
+        String,
+        String,
+        String,
+        i32,
+        f64,
+        HashMap<String, OwnedVariant>,
+    );
+    let reply = conn
+        .call_method(
+            Some(KWIN),
+            "/WindowsRunner",
+            Some("org.kde.krunner1"),
+            "Match",
+            &"",
+        )
+        .await?;
     let list: Vec<Match> = reply.body().deserialize()?;
     Ok(list.into_iter().map(|m| (m.0, m.1)).collect())
 }
@@ -145,7 +183,11 @@ callDBus("{name}", "{REPORT_PATH}", "{REPORT_INTERFACE}", "{REPORT_MEMBER}", JSO
 /// Loads the script, waits for its report and unloads it.
 async fn query(conn: Connection) -> Result<Vec<Window>> {
     static COUNT: AtomicU32 = AtomicU32::new(0);
-    let plugin = format!("sharex-windows-{}-{}", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed));
+    let plugin = format!(
+        "sharex-windows-{}-{}",
+        std::process::id(),
+        COUNT.fetch_add(1, Ordering::Relaxed)
+    );
     let name = conn.unique_name().context("no bus name")?.to_string();
     let dir = std::env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR is not set")?;
     let path = std::path::Path::new(&dir).join(format!("{plugin}.js"));
@@ -154,17 +196,36 @@ async fn query(conn: Connection) -> Result<Vec<Window>> {
     // Listening starts before the script runs, so the report can't be missed.
     let mut incoming = MessageStream::from(&conn);
     let run = async {
-        let file = path.to_str().context("the runtime folder's path is not UTF-8")?;
+        let file = path
+            .to_str()
+            .context("the runtime folder's path is not UTF-8")?;
         let id: i32 = conn
-            .call_method(Some(KWIN), "/Scripting", Some("org.kde.kwin.Scripting"), "loadScript", &(file, plugin.as_str()))
+            .call_method(
+                Some(KWIN),
+                "/Scripting",
+                Some("org.kde.kwin.Scripting"),
+                "loadScript",
+                &(file, plugin.as_str()),
+            )
             .await?
             .body()
             .deserialize()?;
         anyhow::ensure!(id >= 0, "KWin did not load the window script");
-        conn.call_method(Some(KWIN), format!("/Scripting/Script{id}").as_str(), Some("org.kde.kwin.Script"), "run", &()).await?;
+        conn.call_method(
+            Some(KWIN),
+            format!("/Scripting/Script{id}").as_str(),
+            Some("org.kde.kwin.Script"),
+            "run",
+            &(),
+        )
+        .await?;
         while let Some(message) = incoming.next().await {
             let message = message?;
-            if message.header().member().is_some_and(|m| m.as_str() == REPORT_MEMBER) {
+            if message
+                .header()
+                .member()
+                .is_some_and(|m| m.as_str() == REPORT_MEMBER)
+            {
                 let report: String = message.body().deserialize()?;
                 conn.reply(&message.header(), &()).await?;
                 return Ok(serde_json::from_str(&report)?);
@@ -173,8 +234,18 @@ async fn query(conn: Connection) -> Result<Vec<Window>> {
         anyhow::bail!("the bus closed before KWin reported")
     };
     let runtime = zruntime::SharedRuntime::running().context("no runtime")?;
-    let result = runtime.timeout(DEADLINE - Duration::from_millis(200), run).await;
-    let _ = conn.call_method(Some(KWIN), "/Scripting", Some("org.kde.kwin.Scripting"), "unloadScript", &plugin.as_str()).await;
+    let result = runtime
+        .timeout(DEADLINE - Duration::from_millis(200), run)
+        .await;
+    let _ = conn
+        .call_method(
+            Some(KWIN),
+            "/Scripting",
+            Some("org.kde.kwin.Scripting"),
+            "unloadScript",
+            &plugin.as_str(),
+        )
+        .await;
     let _ = std::fs::remove_file(&path);
     result.map_err(|_| anyhow::anyhow!("KWin's window script did not report"))?
 }
@@ -185,8 +256,14 @@ mod tests {
 
     #[test]
     fn a_handle_is_the_start_of_the_uuid() {
-        assert_eq!(handle_of("{c1b2a473-01a0-438a-8071-c40825ad4c95}"), 0xc1b2_a473_01a0_438a);
-        assert_eq!(handle_of(window_id("0_{c1b2a473-01a0-438a-8071-c40825ad4c95}")), 0xc1b2_a473_01a0_438a);
+        assert_eq!(
+            handle_of("{c1b2a473-01a0-438a-8071-c40825ad4c95}"),
+            0xc1b2_a473_01a0_438a
+        );
+        assert_eq!(
+            handle_of(window_id("0_{c1b2a473-01a0-438a-8071-c40825ad4c95}")),
+            0xc1b2_a473_01a0_438a
+        );
         assert_eq!(handle_of(""), 0);
     }
 
@@ -195,7 +272,14 @@ mod tests {
     fn lists_the_real_windows() {
         let list = windows().expect("KWin answered");
         for w in &list {
-            println!("{:x} {} {:?} active={} {:?}", w.handle(), w.app, w.frame, w.active, w.title);
+            println!(
+                "{:x} {} {:?} active={} {:?}",
+                w.handle(),
+                w.app,
+                w.frame,
+                w.active,
+                w.title
+            );
         }
         assert!(!list.is_empty());
         assert_eq!(summary().map(|s| s.is_empty()), Some(false));

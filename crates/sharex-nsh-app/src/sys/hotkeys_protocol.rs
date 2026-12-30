@@ -293,7 +293,11 @@ pub fn sanitize_hypr_description(desc: &str) -> String {
         })
         .collect();
     let trimmed = clean.trim();
-    if trimmed.is_empty() { "ShareX".to_string() } else { format!("{trimmed} (ShareX)") }
+    if trimmed.is_empty() {
+        "ShareX".to_string()
+    } else {
+        format!("{trimmed} (ShareX)")
+    }
 }
 
 /// One entry from `hyprctl -j binds`.
@@ -315,7 +319,8 @@ pub struct HyprGlobalShortcut {
 
 /// Parses `j/binds` JSON from Hyprland's IPC socket.
 pub fn parse_hypr_binds(json: &str) -> Vec<HyprBind> {
-    let Ok(serde_json::Value::Array(items)) = serde_json::from_str::<serde_json::Value>(json) else {
+    let Ok(serde_json::Value::Array(items)) = serde_json::from_str::<serde_json::Value>(json)
+    else {
         return Vec::new();
     };
     items
@@ -325,9 +330,21 @@ pub fn parse_hypr_binds(json: &str) -> Vec<HyprBind> {
             Some(HyprBind {
                 modmask: obj.get("modmask")?.as_u64()? as u32,
                 key: obj.get("key")?.as_str()?.to_string(),
-                dispatcher: obj.get("dispatcher").and_then(|d| d.as_str()).unwrap_or_default().to_string(),
-                arg: obj.get("arg").and_then(|a| a.as_str()).unwrap_or_default().to_string(),
-                description: obj.get("description").and_then(|d| d.as_str()).unwrap_or_default().to_string(),
+                dispatcher: obj
+                    .get("dispatcher")
+                    .and_then(|d| d.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                arg: obj
+                    .get("arg")
+                    .and_then(|a| a.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                description: obj
+                    .get("description")
+                    .and_then(|d| d.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
             })
         })
         .collect()
@@ -335,7 +352,8 @@ pub fn parse_hypr_binds(json: &str) -> Vec<HyprBind> {
 
 /// Parses `j/globalshortcuts` JSON from Hyprland's IPC socket.
 pub fn parse_hypr_globalshortcuts(json: &str) -> Vec<HyprGlobalShortcut> {
-    let Ok(serde_json::Value::Array(items)) = serde_json::from_str::<serde_json::Value>(json) else {
+    let Ok(serde_json::Value::Array(items)) = serde_json::from_str::<serde_json::Value>(json)
+    else {
         return Vec::new();
     };
     items
@@ -344,14 +362,22 @@ pub fn parse_hypr_globalshortcuts(json: &str) -> Vec<HyprGlobalShortcut> {
             let obj = v.as_object()?;
             Some(HyprGlobalShortcut {
                 name: obj.get("name")?.as_str()?.to_string(),
-                description: obj.get("description").and_then(|d| d.as_str()).unwrap_or_default().to_string(),
+                description: obj
+                    .get("description")
+                    .and_then(|d| d.as_str())
+                    .unwrap_or_default()
+                    .to_string(),
             })
         })
         .collect()
 }
 
 /// Finds the Hyprland `global` dispatcher target (`<app_id>:<shortcut_id>`) registered for `shortcut_id`.
-pub fn find_portal_target_name(global_shortcuts: &[HyprGlobalShortcut], shortcut_id: &str, app_id: Option<&str>) -> Option<String> {
+pub fn find_portal_target_name(
+    global_shortcuts: &[HyprGlobalShortcut],
+    shortcut_id: &str,
+    app_id: Option<&str>,
+) -> Option<String> {
     if let Some(app) = app_id {
         let exact = format!("{app}:{shortcut_id}");
         if let Some(found) = global_shortcuts.iter().find(|s| s.name == exact) {
@@ -359,7 +385,10 @@ pub fn find_portal_target_name(global_shortcuts: &[HyprGlobalShortcut], shortcut
         }
     }
     let suffix = format!(":{shortcut_id}");
-    global_shortcuts.iter().find(|s| s.name.ends_with(&suffix)).map(|s| s.name.clone())
+    global_shortcuts
+        .iter()
+        .find(|s| s.name.ends_with(&suffix))
+        .map(|s| s.name.clone())
 }
 
 /// Classification of a key chord in Hyprland before ShareX binds it.
@@ -377,14 +406,30 @@ pub enum HyprKeyState {
 
 /// Checks whether `(modmask, key)` can be bound to `target_name` without clobbering existing Hyprland bindings.
 /// `description` is what ShareX gives its binding ([`sanitize_hypr_description`]); the C# app's read "ShareX: …".
-pub fn classify_hypr_key(existing_binds: &[HyprBind], modmask: u32, key: &str, target_name: &str, description: &str) -> HyprKeyState {
-    let on_chord: Vec<&HyprBind> = existing_binds.iter().filter(|b| b.modmask == modmask && b.key.eq_ignore_ascii_case(key)).collect();
+pub fn classify_hypr_key(
+    existing_binds: &[HyprBind],
+    modmask: u32,
+    key: &str,
+    target_name: &str,
+    description: &str,
+) -> HyprKeyState {
+    let on_chord: Vec<&HyprBind> = existing_binds
+        .iter()
+        .filter(|b| b.modmask == modmask && b.key.eq_ignore_ascii_case(key))
+        .collect();
     // A Lua configuration reports `HL.Dispatcher(global)` and a number for `arg`, so only the description tells.
-    let ours = |b: &&HyprBind| b.dispatcher.contains("global") && description.ends_with(" (ShareX)") && b.description == description;
+    let ours = |b: &&HyprBind| {
+        b.dispatcher.contains("global")
+            && description.ends_with(" (ShareX)")
+            && b.description == description
+    };
     if !on_chord.is_empty() && on_chord.iter().all(ours) {
         return HyprKeyState::LeftBehind;
     }
-    if existing_binds.iter().any(|b| b.dispatcher == "global" && b.arg == target_name) {
+    if existing_binds
+        .iter()
+        .any(|b| b.dispatcher == "global" && b.arg == target_name)
+    {
         return HyprKeyState::AlreadyBoundToUs;
     }
     if !on_chord.is_empty() {
@@ -400,46 +445,88 @@ mod tests {
 
     #[test]
     fn xdg_trigger_formats_modifiers_and_xkb_keysyms() {
-        let ctrl_shift_f1 = HotkeyInfo { hotkey: InputKey::new(112, true, true, false), win: false };
-        assert_eq!(xdg_trigger(&ctrl_shift_f1).as_deref(), Some("CTRL+SHIFT+F1"));
+        let ctrl_shift_f1 = HotkeyInfo {
+            hotkey: InputKey::new(112, true, true, false),
+            win: false,
+        };
+        assert_eq!(
+            xdg_trigger(&ctrl_shift_f1).as_deref(),
+            Some("CTRL+SHIFT+F1")
+        );
 
-        let ctrl_print = HotkeyInfo { hotkey: InputKey::new(44, true, false, false), win: false };
+        let ctrl_print = HotkeyInfo {
+            hotkey: InputKey::new(44, true, false, false),
+            win: false,
+        };
         assert_eq!(xdg_trigger(&ctrl_print).as_deref(), Some("CTRL+Print"));
 
-        let super_a = HotkeyInfo { hotkey: InputKey::new(65, false, false, false), win: true };
+        let super_a = HotkeyInfo {
+            hotkey: InputKey::new(65, false, false, false),
+            win: true,
+        };
         assert_eq!(xdg_trigger(&super_a).as_deref(), Some("LOGO+a"));
 
-        let all_mods_return = HotkeyInfo { hotkey: InputKey::new(13, true, true, true), win: true };
-        assert_eq!(xdg_trigger(&all_mods_return).as_deref(), Some("CTRL+ALT+SHIFT+LOGO+Return"));
+        let all_mods_return = HotkeyInfo {
+            hotkey: InputKey::new(13, true, true, true),
+            win: true,
+        };
+        assert_eq!(
+            xdg_trigger(&all_mods_return).as_deref(),
+            Some("CTRL+ALT+SHIFT+LOGO+Return")
+        );
 
         assert_eq!(xdg_trigger(&HotkeyInfo::default()), None);
     }
 
     #[test]
     fn hypr_modifiers_and_description_sanitization() {
-        let hk = HotkeyInfo { hotkey: InputKey::new(112, true, true, false), win: false };
+        let hk = HotkeyInfo {
+            hotkey: InputKey::new(112, true, true, false),
+            win: false,
+        };
         assert_eq!(hypr_modmask(&hk), HYPR_MOD_CTRL | HYPR_MOD_SHIFT);
         assert_eq!(hypr_mods_string(&hk), "CTRL SHIFT");
 
-        let bare = HotkeyInfo { hotkey: InputKey::new(44, false, false, false), win: false };
+        let bare = HotkeyInfo {
+            hotkey: InputKey::new(44, false, false, false),
+            win: false,
+        };
         assert_eq!(hypr_modmask(&bare), 0);
         assert_eq!(hypr_mods_string(&bare), "");
 
-        assert_eq!(sanitize_hypr_description("Capture, region\nnow"), "Capture; region now (ShareX)");
+        assert_eq!(
+            sanitize_hypr_description("Capture, region\nnow"),
+            "Capture; region now (ShareX)"
+        );
         assert_eq!(sanitize_hypr_description("   "), "ShareX");
 
         assert_eq!(hypr_lua_chord(&hk).as_deref(), Some("CTRL + SHIFT + F1"));
         assert_eq!(hypr_lua_chord(&bare).as_deref(), Some("Print"));
         assert_eq!(
-            hypr_lua_bind_request("CTRL + SHIFT + F1", "Capture \"region\" (ShareX)", "com.getsharex.ShareX:sharex-RectangleRegion"),
+            hypr_lua_bind_request(
+                "CTRL + SHIFT + F1",
+                "Capture \"region\" (ShareX)",
+                "com.getsharex.ShareX:sharex-RectangleRegion"
+            ),
             "/eval hl.bind(\"CTRL + SHIFT + F1\", hl.dsp.global(\"com.getsharex.ShareX:sharex-RectangleRegion\"), { description = \"Capture \\\"region\\\" (ShareX)\" })"
         );
-        assert_eq!(hypr_lua_unbind_request("CTRL + SHIFT + F1"), "/eval hl.unbind(\"CTRL + SHIFT + F1\")");
         assert_eq!(
-            hypr_keyword_bind_request("CTRL SHIFT", "F1", "Capture region (ShareX)", "com.getsharex.ShareX:sharex-RectangleRegion"),
+            hypr_lua_unbind_request("CTRL + SHIFT + F1"),
+            "/eval hl.unbind(\"CTRL + SHIFT + F1\")"
+        );
+        assert_eq!(
+            hypr_keyword_bind_request(
+                "CTRL SHIFT",
+                "F1",
+                "Capture region (ShareX)",
+                "com.getsharex.ShareX:sharex-RectangleRegion"
+            ),
             "/keyword bindd CTRL SHIFT, F1, Capture region (ShareX), global, com.getsharex.ShareX:sharex-RectangleRegion"
         );
-        assert_eq!(hypr_keyword_unbind_request("CTRL SHIFT", "F1"), "/keyword unbind CTRL SHIFT, F1");
+        assert_eq!(
+            hypr_keyword_unbind_request("CTRL SHIFT", "F1"),
+            "/keyword unbind CTRL SHIFT, F1"
+        );
     }
 
     #[test]
@@ -452,13 +539,49 @@ mod tests {
         assert_eq!(binds.len(), 2);
 
         // Shift+F1 is owned by Omarchy screenshot -> TakenByOther (must not be stolen).
-        assert_eq!(classify_hypr_key(&binds, HYPR_MOD_SHIFT, "F1", "com.getsharex.ShareX:sharex-PrintScreen", "Capture (ShareX)"), HyprKeyState::TakenByOther);
+        assert_eq!(
+            classify_hypr_key(
+                &binds,
+                HYPR_MOD_SHIFT,
+                "F1",
+                "com.getsharex.ShareX:sharex-PrintScreen",
+                "Capture (ShareX)"
+            ),
+            HyprKeyState::TakenByOther
+        );
         // Case-insensitive key match.
-        assert_eq!(classify_hypr_key(&binds, HYPR_MOD_SHIFT, "f1", "com.getsharex.ShareX:sharex-PrintScreen", "Capture (ShareX)"), HyprKeyState::TakenByOther);
+        assert_eq!(
+            classify_hypr_key(
+                &binds,
+                HYPR_MOD_SHIFT,
+                "f1",
+                "com.getsharex.ShareX:sharex-PrintScreen",
+                "Capture (ShareX)"
+            ),
+            HyprKeyState::TakenByOther
+        );
         // Ctrl+Shift+F1 is free.
-        assert_eq!(classify_hypr_key(&binds, HYPR_MOD_CTRL | HYPR_MOD_SHIFT, "F1", "com.getsharex.ShareX:sharex-PrintScreen", "Capture (ShareX)"), HyprKeyState::Free);
+        assert_eq!(
+            classify_hypr_key(
+                &binds,
+                HYPR_MOD_CTRL | HYPR_MOD_SHIFT,
+                "F1",
+                "com.getsharex.ShareX:sharex-PrintScreen",
+                "Capture (ShareX)"
+            ),
+            HyprKeyState::Free
+        );
         // Already bound to our exact portal shortcut.
-        assert_eq!(classify_hypr_key(&binds, HYPR_MOD_CTRL | HYPR_MOD_SHIFT, "F2", "com.getsharex.ShareX:sharex-RectangleRegion", "Capture (ShareX)"), HyprKeyState::AlreadyBoundToUs);
+        assert_eq!(
+            classify_hypr_key(
+                &binds,
+                HYPR_MOD_CTRL | HYPR_MOD_SHIFT,
+                "F2",
+                "com.getsharex.ShareX:sharex-RectangleRegion",
+                "Capture (ShareX)"
+            ),
+            HyprKeyState::AlreadyBoundToUs
+        );
 
         let gs_json = r#"[
             {"name": "sharex:sharex-1", "description": "Capture region"},
@@ -466,7 +589,8 @@ mod tests {
         ]"#;
         let gs = parse_hypr_globalshortcuts(gs_json);
         assert_eq!(
-            find_portal_target_name(&gs, "sharex-RectangleRegion", Some("com.getsharex.ShareX")).as_deref(),
+            find_portal_target_name(&gs, "sharex-RectangleRegion", Some("com.getsharex.ShareX"))
+                .as_deref(),
             Some("com.getsharex.ShareX:sharex-RectangleRegion")
         );
         assert_eq!(
@@ -484,12 +608,29 @@ mod tests {
             arg: "37".into(),
             description: description.into(),
         };
-        let state = |binds: &[HyprBind]| classify_hypr_key(binds, HYPR_MOD_CTRL, "f1", "sharex-rust:sharex-RectangleRegion", "Region capture (ShareX)");
+        let state = |binds: &[HyprBind]| {
+            classify_hypr_key(
+                binds,
+                HYPR_MOD_CTRL,
+                "f1",
+                "sharex-rust:sharex-RectangleRegion",
+                "Region capture (ShareX)",
+            )
+        };
         let left = bind("HL.Dispatcher(global)", "Region capture (ShareX)");
         assert_eq!(state(std::slice::from_ref(&left)), HyprKeyState::LeftBehind);
         // The C# app's binding, another program's, and a chord shared with someone else's binding stay.
-        assert_eq!(state(&[bind("HL.Dispatcher(global)", "ShareX: Region capture")]), HyprKeyState::TakenByOther);
-        assert_eq!(state(&[bind("HL.Dispatcher(exec_cmd)", "Region capture (ShareX)")]), HyprKeyState::TakenByOther);
-        assert_eq!(state(&[left, bind("HL.Dispatcher(exec_cmd)", "Screenshot")]), HyprKeyState::TakenByOther);
+        assert_eq!(
+            state(&[bind("HL.Dispatcher(global)", "ShareX: Region capture")]),
+            HyprKeyState::TakenByOther
+        );
+        assert_eq!(
+            state(&[bind("HL.Dispatcher(exec_cmd)", "Region capture (ShareX)")]),
+            HyprKeyState::TakenByOther
+        );
+        assert_eq!(
+            state(&[left, bind("HL.Dispatcher(exec_cmd)", "Screenshot")]),
+            HyprKeyState::TakenByOther
+        );
     }
 }

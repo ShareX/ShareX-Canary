@@ -68,7 +68,11 @@ pub(crate) fn hash_checker_window(store: AppStore) -> impl IntoElement {
             let idle = move || !working.get();
 
             let mut algos = view().flex_row().flex_wrap().items_center().gap_1();
-            algos = algos.child(view().w(px(100.0)).child(caption(t, tr(tl::HashCheckerWindow_Hash_type))));
+            algos = algos.child(
+                view()
+                    .w(px(100.0))
+                    .child(caption(t, tr(tl::HashCheckerWindow_Hash_type))),
+            );
             for algo in HashType::ALL {
                 algos = algos.child(choice_chip(
                     t,
@@ -106,7 +110,11 @@ pub(crate) fn hash_checker_window(store: AppStore) -> impl IntoElement {
                         .flex_row()
                         .items_center()
                         .gap_2()
-                        .child(view().w(px(100.0)).child(caption(t, tr(tl::HashCheckerWindow_File))))
+                        .child(
+                            view()
+                                .w(px(100.0))
+                                .child(caption(t, tr(tl::HashCheckerWindow_File))),
+                        )
                         .child(view().flex_1().child(tool_input(
                             t,
                             first_path,
@@ -189,12 +197,9 @@ pub(crate) fn hash_checker_window(store: AppStore) -> impl IntoElement {
                                 stop_flag.with(|s| s.store(false, Ordering::Relaxed));
                                 let flag_ref = cancel.clone();
                                 let mut pct = 0.0f64;
-                                match hc::hash_file(
-                                    Path::new(&f1),
-                                    algo,
-                                    &mut |p| pct = p,
-                                    &|| flag_ref.load(Ordering::Relaxed),
-                                ) {
+                                match hc::hash_file(Path::new(&f1), algo, &mut |p| pct = p, &|| {
+                                    flag_ref.load(Ordering::Relaxed)
+                                }) {
                                     Ok(Some(h1)) => {
                                         result_hash.set(hc::display_hash(&h1));
                                         if two {
@@ -327,7 +332,14 @@ pub(crate) fn hash_checker_window(store: AppStore) -> impl IntoElement {
             scroll()
                 .flex_1()
                 .bg(move || t.bg_main())
-                .child(view().flex_1().p_4().gap_4().child(files_card).child(results_card))
+                .child(
+                    view()
+                        .flex_1()
+                        .p_4()
+                        .gap_4()
+                        .child(files_card)
+                        .child(results_card),
+                )
                 .into_element()
         },
     )

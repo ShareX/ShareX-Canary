@@ -11,14 +11,22 @@ use serde_json::{Map, Value};
 type Other = Map<String, Value>;
 
 /// `WatchFolderList`: the folders, null or anything else read as none.
-fn lenient_watch_folders<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<crate::watch_folder::WatchFolderSettings>, D::Error> {
-    Ok(Option::<Value>::deserialize(d)?.map(|v| crate::watch_folder::from_json(&v)).unwrap_or_default())
+fn lenient_watch_folders<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Vec<crate::watch_folder::WatchFolderSettings>, D::Error> {
+    Ok(Option::<Value>::deserialize(d)?
+        .map(|v| crate::watch_folder::from_json(&v))
+        .unwrap_or_default())
 }
 
 /// `ExternalPrograms`: null is none, and an item that isn't an action is left out rather than failing the file.
-fn lenient_programs<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Vec<crate::external_program::ExternalProgram>>, D::Error> {
+fn lenient_programs<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<Vec<crate::external_program::ExternalProgram>>, D::Error> {
     let value = Option::<Value>::deserialize(d)?;
-    Ok(value.filter(|v| v.is_array()).map(|v| crate::external_program::from_json(&v)))
+    Ok(value
+        .filter(|v| v.is_array())
+        .map(|v| crate::external_program::from_json(&v)))
 }
 
 named_enum! {
@@ -326,7 +334,9 @@ impl TaskSettings {
     /// The Photo editor settings stored in the tools settings (`ToolsSettings.PhotoEditorOptions`), `None` when the
     /// editor hasn't saved any yet.
     pub fn photo_editor_options(&self) -> Option<super::photo_editor::EditorSettings> {
-        self.tools_settings.as_ref().and_then(|t| t.photo_editor_options.clone())
+        self.tools_settings
+            .as_ref()
+            .and_then(|t| t.photo_editor_options.clone())
     }
 
     pub fn set_photo_editor_options(&mut self, options: &super::photo_editor::EditorSettings) {
@@ -1046,7 +1056,10 @@ pub struct ColorPickerOptions {
 
 impl Default for ColorPickerOptions {
     fn default() -> Self {
-        Self { recent_colors_selected: true, other: Other::new() }
+        Self {
+            recent_colors_selected: true,
+            other: Other::new(),
+        }
     }
 }
 
@@ -1092,7 +1105,13 @@ pub struct BorderlessWindowSettings {
 
 impl Default for BorderlessWindowSettings {
     fn default() -> Self {
-        Self { remember_window_title: true, window_title: String::new(), auto_close_window: false, exclude_taskbar_area: false, other: Other::new() }
+        Self {
+            remember_window_title: true,
+            window_title: String::new(),
+            auto_close_window: false,
+            exclude_taskbar_area: false,
+            other: Other::new(),
+        }
     }
 }
 
@@ -1196,7 +1215,10 @@ impl Default for PinToScreenOptions {
             border: true,
             border_size: 2,
             border_color: DColor(sharex_annotate::Rgba8::rgb(0x6495ED)),
-            minimize_size: DSize { width: 100, height: 100 },
+            minimize_size: DSize {
+                width: 100,
+                height: 100,
+            },
             other: Other::new(),
         }
     }
@@ -1214,7 +1236,10 @@ pub struct OcrServiceLink {
 
 impl OcrServiceLink {
     pub fn new(name: impl Into<String>, url: impl Into<String>) -> Self {
-        Self { name: name.into(), url: url.into() }
+        Self {
+            name: name.into(),
+            url: url.into(),
+        }
     }
 }
 
@@ -1241,18 +1266,34 @@ pub struct OcrOptions {
 
 impl OcrOptions {
     /// Default URL for the Google Translate OCR service link.
-    pub const GOOGLE_TRANSLATE_URL: &str = "https://translate.google.com/?sl=auto&tl=en&text={0}&op=translate";
+    pub const GOOGLE_TRANSLATE_URL: &str =
+        "https://translate.google.com/?sl=auto&tl=en&text={0}&op=translate";
 
     /// `OCROptions.DefaultServiceLinks`, named in the current language.
     pub fn default_service_links() -> Vec<OcrServiceLink> {
         use sharex_l10n::{tools as t, tr};
         vec![
-            OcrServiceLink::new(tr(t::OCROptions_Google_Translate), Self::GOOGLE_TRANSLATE_URL),
-            OcrServiceLink::new(tr(t::OCROptions_Google_Search), "https://www.google.com/search?q={0}"),
-            OcrServiceLink::new(tr(t::OCROptions_Google_Images), "https://www.google.com/search?q={0}&tbm=isch"),
+            OcrServiceLink::new(
+                tr(t::OCROptions_Google_Translate),
+                Self::GOOGLE_TRANSLATE_URL,
+            ),
+            OcrServiceLink::new(
+                tr(t::OCROptions_Google_Search),
+                "https://www.google.com/search?q={0}",
+            ),
+            OcrServiceLink::new(
+                tr(t::OCROptions_Google_Images),
+                "https://www.google.com/search?q={0}&tbm=isch",
+            ),
             OcrServiceLink::new(tr(t::OCROptions_Bing), "https://www.bing.com/search?q={0}"),
-            OcrServiceLink::new(tr(t::OCROptions_DuckDuckGo), "https://duckduckgo.com/?q={0}"),
-            OcrServiceLink::new(tr(t::OCROptions_DeepL), "https://www.deepl.com/translator#auto/en/{0}"),
+            OcrServiceLink::new(
+                tr(t::OCROptions_DuckDuckGo),
+                "https://duckduckgo.com/?q={0}",
+            ),
+            OcrServiceLink::new(
+                tr(t::OCROptions_DeepL),
+                "https://www.deepl.com/translator#auto/en/{0}",
+            ),
         ]
     }
 
@@ -1260,7 +1301,11 @@ impl OcrOptions {
     /// in the current language (`Helpers.IsDefaultSettings`), so they follow a language change.
     pub fn refresh_default_service_links(&mut self) {
         let defaults = Self::default_service_links();
-        if self.service_links.iter().all(|link| defaults.iter().any(|d| d.name == link.name)) {
+        if self
+            .service_links
+            .iter()
+            .all(|link| defaults.iter().any(|d| d.name == link.name))
+        {
             self.service_links = defaults;
         }
     }
@@ -1338,7 +1383,11 @@ pub struct BackgroundRemoverOptions {
 
 impl Default for BackgroundRemoverOptions {
     fn default() -> Self {
-        Self { selected_model_file_name: String::new(), selected_device: BackgroundRemovalDevice::Auto, other: Other::new() }
+        Self {
+            selected_model_file_name: String::new(),
+            selected_device: BackgroundRemovalDevice::Auto,
+            other: Other::new(),
+        }
     }
 }
 
@@ -1652,7 +1701,9 @@ impl TaskSettings {
     /// Only the member the path starts in is serialized, not the whole task: the settings windows read every row
     /// through here on every render, and the image settings alone can hold hundreds of kilobytes of effect presets.
     pub fn get_path(&self, path: &str) -> Value {
-        let (first, rest) = path.split_once('.').map_or((path, None), |(first, rest)| (first, Some(rest)));
+        let (first, rest) = path
+            .split_once('.')
+            .map_or((path, None), |(first, rest)| (first, Some(rest)));
         let member = match first {
             "GeneralSettings" => serde_json::to_value(&self.general_settings),
             "ImageSettings" => serde_json::to_value(&self.image_settings),
@@ -1662,7 +1713,8 @@ impl TaskSettings {
             "ToolsSettings" => serde_json::to_value(&self.tools_settings),
             "AdvancedSettings" => serde_json::to_value(&self.advanced_settings),
             "WatchFolderList" => serde_json::to_value(&self.watch_folder_list),
-            _ => serde_json::to_value(self.head()).map(|head| head.get(first).cloned().unwrap_or(Value::Null)),
+            _ => serde_json::to_value(self.head())
+                .map(|head| head.get(first).cloned().unwrap_or(Value::Null)),
         };
         let mut v = member.unwrap_or(Value::Null);
         for part in rest.into_iter().flat_map(|rest| rest.split('.')) {
@@ -1725,21 +1777,37 @@ impl TaskSettings {
             match first {
                 "AfterCaptureJob" => self.use_default_after_capture_job,
                 "AfterUploadJob" => self.use_default_after_upload_job,
-                "ImageDestination" | "ImageFileDestination" | "TextDestination" | "TextFileDestination" | "FileDestination" | "URLShortenerDestination" | "URLSharingServiceDestination" => {
-                    self.use_default_destinations
-                }
+                "ImageDestination"
+                | "ImageFileDestination"
+                | "TextDestination"
+                | "TextFileDestination"
+                | "FileDestination"
+                | "URLShortenerDestination"
+                | "URLSharingServiceDestination" => self.use_default_destinations,
                 "RouteOverrides" => self.route_overrides.is_empty(),
-                "GeneralSettings" => self.use_default_general_settings || self.general_settings.is_none(),
+                "GeneralSettings" => {
+                    self.use_default_general_settings || self.general_settings.is_none()
+                }
                 "ImageSettings" => self.use_default_image_settings || self.image_settings.is_none(),
-                "CaptureSettings" => self.use_default_capture_settings || self.capture_settings.is_none(),
-                "UploadSettings" => self.use_default_upload_settings || self.upload_settings.is_none(),
+                "CaptureSettings" => {
+                    self.use_default_capture_settings || self.capture_settings.is_none()
+                }
+                "UploadSettings" => {
+                    self.use_default_upload_settings || self.upload_settings.is_none()
+                }
                 "ExternalPrograms" => self.use_default_actions || self.external_programs.is_none(),
                 "ToolsSettings" => self.use_default_tools_settings || self.tools_settings.is_none(),
-                "AdvancedSettings" => self.use_default_advanced_settings || self.advanced_settings.is_none(),
+                "AdvancedSettings" => {
+                    self.use_default_advanced_settings || self.advanced_settings.is_none()
+                }
                 _ => false,
             }
         };
-        if from_defaults { defaults.get_path(path) } else { self.get_path(path) }
+        if from_defaults {
+            defaults.get_path(path)
+        } else {
+            self.get_path(path)
+        }
     }
 
     /// Sets a value by its JSON path, creating the objects on the way.
@@ -1815,13 +1883,25 @@ mod path_tests {
     fn full_task() -> TaskSettings {
         let mut t = TaskSettings::default();
         let defaults = TaskSettings::default();
-        for section in ["GeneralSettings", "ImageSettings", "CaptureSettings", "UploadSettings", "ExternalPrograms", "ToolsSettings", "AdvancedSettings"] {
+        for section in [
+            "GeneralSettings",
+            "ImageSettings",
+            "CaptureSettings",
+            "UploadSettings",
+            "ExternalPrograms",
+            "ToolsSettings",
+            "AdvancedSettings",
+        ] {
             t.ensure_section(section, &defaults);
         }
         t.description = "Task".into();
         t.image_destination = "Imgur".into();
-        t.route_overrides.push(TaskRouteOverride { file_type: "Ext:png".into(), instance_id: Some("a".into()) });
-        t.other.insert("Unknown".into(), serde_json::json!({ "Inner": 5 }));
+        t.route_overrides.push(TaskRouteOverride {
+            file_type: "Ext:png".into(),
+            instance_id: Some("a".into()),
+        });
+        t.other
+            .insert("Unknown".into(), serde_json::json!({ "Inner": 5 }));
         t.set_path("CaptureSettings.ShowCursor", Value::Bool(false));
         t
     }
@@ -1829,7 +1909,12 @@ mod path_tests {
     /// Every path a task's JSON has, two levels deep, and some it doesn't.
     fn all_paths(t: &TaskSettings) -> Vec<String> {
         let full = serde_json::to_value(t).unwrap();
-        let mut paths = vec!["Missing".to_string(), "Missing.Inner".into(), "Description.Inner".into(), "CaptureSettings.Missing".into()];
+        let mut paths = vec![
+            "Missing".to_string(),
+            "Missing.Inner".into(),
+            "Description.Inner".into(),
+            "CaptureSettings.Missing".into(),
+        ];
         for (key, value) in full.as_object().unwrap() {
             paths.push(key.clone());
             if let Some(inner) = value.as_object() {
@@ -1875,7 +1960,10 @@ mod path_tests {
             "UseDefaultToolsSettings",
             "UseDefaultAdvancedSettings",
         ] {
-            let mut own_one = TaskSettings { description: "One".into(), ..TaskSettings::default() };
+            let mut own_one = TaskSettings {
+                description: "One".into(),
+                ..TaskSettings::default()
+            };
             own_one.set_path(flag, Value::Bool(false));
             tasks.push(own_one);
             let mut all_but_one = own.clone();
@@ -1888,7 +1976,11 @@ mod path_tests {
         for task in &tasks {
             let resolved = task.resolved(&defaults);
             for path in all_paths(&resolved).into_iter().chain(all_paths(task)) {
-                assert_eq!(task.resolved_path(&defaults, &path), resolved.get_path(&path), "{path}");
+                assert_eq!(
+                    task.resolved_path(&defaults, &path),
+                    resolved.get_path(&path),
+                    "{path}"
+                );
             }
         }
     }
@@ -1994,7 +2086,10 @@ mod image_capture_tools_tests {
         assert_eq!(img.image_png_compression_level, 1);
         assert_eq!(img.image_png_filter, SKPngEncoderFilterFlags::AllFilters);
         assert_eq!(img.image_jpeg_quality, 90);
-        assert_eq!(img.image_jpeg_subsampling, SKJpegEncoderDownsample::Downsample420);
+        assert_eq!(
+            img.image_jpeg_subsampling,
+            SKJpegEncoderDownsample::Downsample420
+        );
         assert_eq!(img.image_gif_quality, GIFQuality::Adaptive);
         assert_eq!(img.image_web_p_quality, 90);
         assert!(img.image_web_p_lossless);
@@ -2029,24 +2124,39 @@ mod image_capture_tools_tests {
         assert_eq!(parsed.image_png_compression_level, 9);
         assert_eq!(parsed.image_png_filter, SKPngEncoderFilterFlags::Paeth);
         assert_eq!(parsed.image_jpeg_quality, 85);
-        assert_eq!(parsed.image_jpeg_subsampling, SKJpegEncoderDownsample::Downsample444);
+        assert_eq!(
+            parsed.image_jpeg_subsampling,
+            SKJpegEncoderDownsample::Downsample444
+        );
         assert_eq!(parsed.image_gif_quality, GIFQuality::Grayscale);
         assert_eq!(parsed.image_web_p_quality, 75);
         assert!(!parsed.image_web_p_lossless);
         assert_eq!(parsed.image_web_p_compression_effort, 42);
 
-        let round_tripped: TaskSettingsImage = serde_json::from_value(serde_json::to_value(&parsed).unwrap()).unwrap();
+        let round_tripped: TaskSettingsImage =
+            serde_json::from_value(serde_json::to_value(&parsed).unwrap()).unwrap();
         assert_eq!(round_tripped, parsed);
     }
 
     #[test]
     fn capture_custom_region_paths_and_round_trip() {
         let mut t = TaskSettings::default();
-        assert_eq!(t.get_path("CaptureSettings.CaptureCustomRegion"), Value::String("0, 0, 0, 0".into()));
-        t.set_path("CaptureSettings.CaptureCustomRegion", Value::String("-10, 25, 640, 480".into()));
+        assert_eq!(
+            t.get_path("CaptureSettings.CaptureCustomRegion"),
+            Value::String("0, 0, 0, 0".into())
+        );
+        t.set_path(
+            "CaptureSettings.CaptureCustomRegion",
+            Value::String("-10, 25, 640, 480".into()),
+        );
         assert_eq!(
             t.capture().capture_custom_region,
-            DRect { x: -10, y: 25, width: 640, height: 480 }
+            DRect {
+                x: -10,
+                y: 25,
+                width: 640,
+                height: 480
+            }
         );
     }
 
@@ -2055,26 +2165,64 @@ mod image_capture_tools_tests {
         let mut defaults = TaskSettings::default();
         let tools = defaults.tools();
         assert_eq!(tools.screen_color_picker_options.format, "$HEX");
-        assert_eq!(tools.screen_color_picker_options.format_ctrl, "$r255, $g255, $b255");
+        assert_eq!(
+            tools.screen_color_picker_options.format_ctrl,
+            "$r255, $g255, $b255"
+        );
         assert_eq!(tools.screen_color_picker_options.info_text, "#$HEX");
         assert!(tools.screen_color_picker_options.show_magnifier);
         assert!(tools.image_editor_options.remember_window_state);
         assert!(!tools.image_editor_options.auto_size_window);
-        assert_eq!(defaults.get_path("ToolsSettings.ScreenColorPickerOptions.Format"), Value::String("$HEX".into()));
-        assert_eq!(defaults.get_path("ToolsSettings.ImageEditorOptions.CanvasFillColorHex"), Value::String("#00000000".into()));
+        assert_eq!(
+            defaults.get_path("ToolsSettings.ScreenColorPickerOptions.Format"),
+            Value::String("$HEX".into())
+        );
+        assert_eq!(
+            defaults.get_path("ToolsSettings.ImageEditorOptions.CanvasFillColorHex"),
+            Value::String("#00000000".into())
+        );
 
-        defaults.set_path("ToolsSettings.ScreenColorPickerOptions.Format", Value::String("$r, $g, $b".into()));
-        defaults.set_path("ToolsSettings.ScreenColorPickerOptions.ShowMagnifier", Value::Bool(false));
-        defaults.set_path("ToolsSettings.ImageEditorOptions.QuickCrop", Value::Bool(false));
-        defaults.set_path("ToolsSettings.ImageEditorOptions.CanvasFillColorHex", Value::String("#FF112233".into()));
-        assert_eq!(defaults.tools().screen_color_picker_options.format, "$r, $g, $b");
+        defaults.set_path(
+            "ToolsSettings.ScreenColorPickerOptions.Format",
+            Value::String("$r, $g, $b".into()),
+        );
+        defaults.set_path(
+            "ToolsSettings.ScreenColorPickerOptions.ShowMagnifier",
+            Value::Bool(false),
+        );
+        defaults.set_path(
+            "ToolsSettings.ImageEditorOptions.QuickCrop",
+            Value::Bool(false),
+        );
+        defaults.set_path(
+            "ToolsSettings.ImageEditorOptions.CanvasFillColorHex",
+            Value::String("#FF112233".into()),
+        );
+        assert_eq!(
+            defaults.tools().screen_color_picker_options.format,
+            "$r, $g, $b"
+        );
         assert!(!defaults.tools().screen_color_picker_options.show_magnifier);
         assert!(!defaults.image_editor_options().quick_crop);
-        assert_eq!(defaults.image_editor_options().canvas_fill_color.to_hex_argb(), "#FF112233");
+        assert_eq!(
+            defaults
+                .image_editor_options()
+                .canvas_fill_color
+                .to_hex_argb(),
+            "#FF112233"
+        );
 
         assert!(tools.color_picker_options.recent_colors_selected);
         let mh = tools.mouse_highlighter_options.clone();
-        assert_eq!((mh.mode, mh.radius, mh.ripple_size, mh.primary_color.0), (MouseHighlightMode::Ripple, 20, 60, sharex_annotate::Rgba8::argb(0xA636A9E1)));
+        assert_eq!(
+            (mh.mode, mh.radius, mh.ripple_size, mh.primary_color.0),
+            (
+                MouseHighlightMode::Ripple,
+                20,
+                60,
+                sharex_annotate::Rgba8::argb(0xA636A9E1)
+            )
+        );
         let read: TaskSettingsTools = serde_json::from_str(
             r#"{"MouseHighlighterOptions":{"AutoActivate":true,"Mode":"Circle","PrimaryColor":"200, 1, 2, 3","AlwaysColor":"Transparent","Radius":33}}"#,
         )
@@ -2086,10 +2234,17 @@ mod image_capture_tools_tests {
         assert!(tools.borderless_window_settings.remember_window_title);
         let bw: TaskSettingsTools = serde_json::from_str(r#"{"BorderlessWindowSettings":{"RememberWindowTitle":false,"WindowTitle":"Notepad","ExcludeTaskbarArea":true}}"#).unwrap();
         let bw = bw.borderless_window_settings;
-        assert!(!bw.remember_window_title && bw.exclude_taskbar_area && bw.window_title == "Notepad");
-        let standard: TaskSettingsTools = serde_json::from_str(r#"{"ColorPickerOptions":{"RecentColorsSelected":false}}"#).unwrap();
+        assert!(
+            !bw.remember_window_title && bw.exclude_taskbar_area && bw.window_title == "Notepad"
+        );
+        let standard: TaskSettingsTools =
+            serde_json::from_str(r#"{"ColorPickerOptions":{"RecentColorsSelected":false}}"#)
+                .unwrap();
         assert!(!standard.color_picker_options.recent_colors_selected);
-        assert_eq!(serde_json::to_value(&standard).unwrap()["ColorPickerOptions"]["RecentColorsSelected"], Value::Bool(false));
+        assert_eq!(
+            serde_json::to_value(&standard).unwrap()["ColorPickerOptions"]["RecentColorsSelected"],
+            Value::Bool(false)
+        );
         // Null string properties in ScreenColorPickerOptions deserialize cleanly instead of failing.
         let null_picker: ScreenColorPickerOptions = serde_json::from_str(
             r#"{"Format": null, "FormatCtrl": null, "InfoText": null, "ShowMagnifier": false}"#,
@@ -2107,8 +2262,14 @@ mod image_capture_tools_tests {
             "IndexerSettings": { "MaxDepth": 3 }
         }"#;
         let parsed_tools: TaskSettingsTools = serde_json::from_str(json).unwrap();
-        assert_eq!(parsed_tools.screen_color_picker_options, ScreenColorPickerOptions::default());
-        assert_eq!(parsed_tools.image_editor_options, sharex_annotate::EditorOptions::default());
+        assert_eq!(
+            parsed_tools.screen_color_picker_options,
+            ScreenColorPickerOptions::default()
+        );
+        assert_eq!(
+            parsed_tools.image_editor_options,
+            sharex_annotate::EditorOptions::default()
+        );
         assert_eq!(parsed_tools.other["IndexerSettings"]["MaxDepth"], 3);
 
         // UseDefaultToolsSettings resolution and cleanup on a hotkey task.
@@ -2116,28 +2277,57 @@ mod image_capture_tools_tests {
         assert!(hotkey.use_default_tools_settings);
         assert!(hotkey.tools_settings.is_none());
         let resolved = hotkey.resolved(&defaults);
-        assert_eq!(resolved.tools().screen_color_picker_options.format, "$r, $g, $b");
+        assert_eq!(
+            resolved.tools().screen_color_picker_options.format,
+            "$r, $g, $b"
+        );
         assert!(!resolved.image_editor_options().quick_crop);
 
         // Overriding ToolsSettings copies defaults via ensure_section.
         hotkey.set_path("UseDefaultToolsSettings", Value::Bool(false));
         hotkey.ensure_section("ToolsSettings", &defaults);
         assert!(hotkey.tools_settings.is_some());
-        hotkey.set_path("ToolsSettings.ScreenColorPickerOptions.Format", Value::String("$rgb".into()));
-        assert_eq!(hotkey.resolved(&defaults).tools().screen_color_picker_options.format, "$rgb");
+        hotkey.set_path(
+            "ToolsSettings.ScreenColorPickerOptions.Format",
+            Value::String("$rgb".into()),
+        );
+        assert_eq!(
+            hotkey
+                .resolved(&defaults)
+                .tools()
+                .screen_color_picker_options
+                .format,
+            "$rgb"
+        );
 
         // Switching back to UseDefaultToolsSettings drops ToolsSettings on cleanup.
         hotkey.set_path("UseDefaultToolsSettings", Value::Bool(true));
         hotkey.cleanup();
         assert!(hotkey.tools_settings.is_none());
-        assert_eq!(hotkey.resolved(&defaults).tools().screen_color_picker_options.format, "$r, $g, $b");
+        assert_eq!(
+            hotkey
+                .resolved(&defaults)
+                .tools()
+                .screen_color_picker_options
+                .format,
+            "$r, $g, $b"
+        );
     }
     #[test]
     fn pin_to_screen_options_read_and_write_sharex_json() {
         let defaults = PinToScreenOptions::default();
         assert_eq!(defaults.placement, ContentAlignment::BottomRight);
-        assert_eq!(defaults.border_color.0, sharex_annotate::Rgba8::rgb(0x6495ED));
-        assert_eq!(defaults.minimize_size, DSize { width: 100, height: 100 });
+        assert_eq!(
+            defaults.border_color.0,
+            sharex_annotate::Rgba8::rgb(0x6495ED)
+        );
+        assert_eq!(
+            defaults.minimize_size,
+            DSize {
+                width: 100,
+                height: 100
+            }
+        );
 
         // As ShareX writes them: named colors, "w, h" sizes and enum names.
         let json = r#"{ "InitialScale": 150, "Placement": "TopCenter", "BackgroundColor": "White",
@@ -2147,13 +2337,22 @@ mod image_capture_tools_tests {
         assert_eq!(o.placement, ContentAlignment::TopCenter);
         assert_eq!(o.background_color.0, sharex_annotate::Rgba8::WHITE);
         assert_eq!(o.border_color.0, sharex_annotate::Rgba8::rgb(0x6495ED));
-        assert_eq!(o.minimize_size, DSize { width: 120, height: 80 });
+        assert_eq!(
+            o.minimize_size,
+            DSize {
+                width: 120,
+                height: 80
+            }
+        );
         assert!(!o.shadow);
         assert_eq!(o.scale_step, 10);
         let written = serde_json::to_value(&o).unwrap();
         assert_eq!(written["BorderColor"], "100, 149, 237");
         assert_eq!(written["MinimizeSize"], "120, 80");
-        assert_eq!(serde_json::from_value::<PinToScreenOptions>(written).unwrap(), o);
+        assert_eq!(
+            serde_json::from_value::<PinToScreenOptions>(written).unwrap(),
+            o
+        );
     }
 
     #[test]
@@ -2166,18 +2365,26 @@ mod image_capture_tools_tests {
         let o: ImageCombinerOptions = serde_json::from_str(json).unwrap();
         assert_eq!(o.orientation, ImageCombinerOrientation::Horizontal);
         assert_eq!(o.alignment, ImageCombinerAlignment::Center);
-        assert_eq!((o.space, o.wrap_after, o.auto_fill_background), (8, 3, false));
+        assert_eq!(
+            (o.space, o.wrap_after, o.auto_fill_background),
+            (8, 3, false)
+        );
         let written = serde_json::to_value(&o).unwrap();
         assert_eq!(written["Alignment"], "Center");
-        assert_eq!(serde_json::from_value::<ImageCombinerOptions>(written).unwrap(), o);
-        let tools: TaskSettingsTools = serde_json::from_str(r#"{ "ImageCombinerOptions": null }"#).unwrap();
+        assert_eq!(
+            serde_json::from_value::<ImageCombinerOptions>(written).unwrap(),
+            o
+        );
+        let tools: TaskSettingsTools =
+            serde_json::from_str(r#"{ "ImageCombinerOptions": null }"#).unwrap();
         assert_eq!(tools.image_combiner_options, defaults);
     }
 
     #[test]
     fn region_capture_show_fps_reads_and_writes_the_sharex_key() {
         assert!(!RegionCaptureOptions::default().show_fps);
-        let rc: RegionCaptureOptions = serde_json::from_value(serde_json::json!({ "ShowFPS": true })).unwrap();
+        let rc: RegionCaptureOptions =
+            serde_json::from_value(serde_json::json!({ "ShowFPS": true })).unwrap();
         assert!(rc.show_fps);
         assert!(!rc.other.contains_key("ShowFPS"));
         assert_eq!(serde_json::to_value(&rc).unwrap()["ShowFPS"], true);
@@ -2186,7 +2393,8 @@ mod image_capture_tools_tests {
     #[test]
     fn region_capture_use_omasnap_defaults_false_and_round_trips() {
         assert!(!RegionCaptureOptions::default().use_omasnap);
-        let rc: RegionCaptureOptions = serde_json::from_value(serde_json::json!({ "UseOmaSnap": true })).unwrap();
+        let rc: RegionCaptureOptions =
+            serde_json::from_value(serde_json::json!({ "UseOmaSnap": true })).unwrap();
         assert!(rc.use_omasnap);
         assert!(!rc.other.contains_key("UseOmaSnap"));
         assert_eq!(serde_json::to_value(&rc).unwrap()["UseOmaSnap"], true);
@@ -2197,7 +2405,10 @@ mod image_capture_tools_tests {
     #[test]
     fn scrolling_capture_options_read_and_write_sharex_json() {
         let d = ScrollingCaptureOptions::default();
-        assert_eq!((d.start_delay, d.scroll_delay, d.scroll_amount), (300, 300, 2));
+        assert_eq!(
+            (d.start_delay, d.scroll_delay, d.scroll_amount),
+            (300, 300, 2)
+        );
         assert_eq!(d.scroll_method, ScrollMethod::MouseWheel);
         assert!(d.auto_ignore_bottom_edge && d.show_region && !d.auto_upload && !d.auto_scroll_top);
         let cap: TaskSettingsCapture = serde_json::from_value(serde_json::json!({
@@ -2205,13 +2416,20 @@ mod image_capture_tools_tests {
         }))
         .unwrap();
         let o = &cap.scrolling_capture_options;
-        assert_eq!((o.start_delay, o.scroll_amount, o.scroll_method), (800, 4, ScrollMethod::PageDown));
+        assert_eq!(
+            (o.start_delay, o.scroll_amount, o.scroll_method),
+            (800, 4, ScrollMethod::PageDown)
+        );
         assert!(o.auto_scroll_top && !o.show_region);
         let back = serde_json::to_value(&cap).unwrap();
         assert_eq!(back["ScrollingCaptureOptions"]["ScrollMethod"], "PageDown");
         assert_eq!(back["ScrollingCaptureOptions"]["Extra"], 1);
-        let null: TaskSettingsCapture = serde_json::from_value(serde_json::json!({ "ScrollingCaptureOptions": null })).unwrap();
-        assert_eq!(null.scrolling_capture_options, ScrollingCaptureOptions::default());
+        let null: TaskSettingsCapture =
+            serde_json::from_value(serde_json::json!({ "ScrollingCaptureOptions": null })).unwrap();
+        assert_eq!(
+            null.scrolling_capture_options,
+            ScrollingCaptureOptions::default()
+        );
     }
 
     #[test]
@@ -2224,10 +2442,19 @@ mod image_capture_tools_tests {
         assert!(!cap.screen_record_microphone);
         assert_eq!(cap.screen_record_microphone_gain, 1.0);
         assert!(!cap.screen_record_camera);
-        assert_eq!(cap.screen_record_camera_resolution, CameraCaptureResolution::Size1280x720);
+        assert_eq!(
+            cap.screen_record_camera_resolution,
+            CameraCaptureResolution::Size1280x720
+        );
         assert_eq!(cap.screen_record_camera_fps, 30);
-        assert_eq!(cap.screen_record_camera_position, CameraOverlayPosition::BottomRight);
-        assert_eq!(cap.screen_record_camera_shape, CameraOverlayShape::Rectangle);
+        assert_eq!(
+            cap.screen_record_camera_position,
+            CameraOverlayPosition::BottomRight
+        );
+        assert_eq!(
+            cap.screen_record_camera_shape,
+            CameraOverlayShape::Rectangle
+        );
         assert_eq!(cap.screen_record_camera_width_percent, 20);
         assert_eq!(cap.screen_record_camera_margin, 20);
         assert!(cap.screen_record_require_hardware_encoder);
@@ -2307,9 +2534,17 @@ mod image_capture_tools_tests {
             serde_json::from_str(r#"{"ScreenRecordRegion":"100, 200, 1280, 720"}"#).unwrap();
         assert_eq!(
             cfg.screen_record_region,
-            DRect { x: 100, y: 200, width: 1280, height: 720 }
+            DRect {
+                x: 100,
+                y: 200,
+                width: 1280,
+                height: 720
+            }
         );
-        assert_eq!(serde_json::to_value(&cfg).unwrap()["ScreenRecordRegion"], "100, 200, 1280, 720");
+        assert_eq!(
+            serde_json::to_value(&cfg).unwrap()["ScreenRecordRegion"],
+            "100, 200, 1280, 720"
+        );
     }
 
     #[test]
@@ -2317,27 +2552,43 @@ mod image_capture_tools_tests {
         let defaults = OcrOptions::default();
         assert!(defaults.separate_paragraphs && !defaults.single_line && !defaults.silent);
         assert_eq!(defaults.service_links.len(), 6);
-        assert_eq!(defaults.service_links[0].name, "Open text in: Google Translate");
-        assert_eq!(defaults.service_links[1].url, "https://www.google.com/search?q={0}");
+        assert_eq!(
+            defaults.service_links[0].name,
+            "Open text in: Google Translate"
+        );
+        assert_eq!(
+            defaults.service_links[1].url,
+            "https://www.google.com/search?q={0}"
+        );
 
         let json = r#"{"OCROptions":{"SingleLine":true,"Silent":true,"ServiceLinks":[{"Name":"Mine","Url":"https://example.com/?q={0}"}],"SelectedServiceLink":0,"WindowState":{"Location":"10, 20","Size":"900, 600","IsMaximized":true},"ResultPanelWidth":380.0}}"#;
         let capture: TaskSettingsCapture = serde_json::from_str(json).unwrap();
         let ocr = &capture.ocr_options;
         assert!(ocr.single_line && ocr.silent && ocr.separate_paragraphs);
-        assert_eq!(ocr.service_links, [OcrServiceLink::new("Mine", "https://example.com/?q={0}")]);
+        assert_eq!(
+            ocr.service_links,
+            [OcrServiceLink::new("Mine", "https://example.com/?q={0}")]
+        );
         assert!(ocr.window_state.is_maximized);
         assert_eq!(ocr.result_panel_width, 380.0);
         let saved = serde_json::to_value(&capture).unwrap();
-        assert_eq!(saved["OCROptions"]["ServiceLinks"][0]["Url"], "https://example.com/?q={0}");
+        assert_eq!(
+            saved["OCROptions"]["ServiceLinks"][0]["Url"],
+            "https://example.com/?q={0}"
+        );
 
         // A custom link keeps the list; a list of default names only (or an empty one) is replaced.
         let mut custom = ocr.clone();
         custom.refresh_default_service_links();
         assert_eq!(custom.service_links.len(), 1);
-        let mut renamed = OcrOptions { service_links: vec![defaults.service_links[3].clone()], ..OcrOptions::default() };
+        let mut renamed = OcrOptions {
+            service_links: vec![defaults.service_links[3].clone()],
+            ..OcrOptions::default()
+        };
         renamed.refresh_default_service_links();
         assert_eq!(renamed.service_links, defaults.service_links);
-        let null_links: TaskSettingsCapture = serde_json::from_str(r#"{"OCROptions":null}"#).unwrap();
+        let null_links: TaskSettingsCapture =
+            serde_json::from_str(r#"{"OCROptions":null}"#).unwrap();
         assert_eq!(null_links.ocr_options, OcrOptions::default());
     }
 
@@ -2360,12 +2611,16 @@ mod image_capture_tools_tests {
     fn default_name_format_patterns_match_xerahs() {
         let upload = TaskSettingsUpload::default();
         assert_eq!(upload.name_format_pattern, "%y%mo%dT%h%mi_%ra{10}");
-        assert_eq!(upload.name_format_pattern_active_window, "%y%mo%dT%h%mi_%pn_%ra{10}");
+        assert_eq!(
+            upload.name_format_pattern_active_window,
+            "%y%mo%dT%h%mi_%pn_%ra{10}"
+        );
 
         let now = chrono::TimeZone::with_ymd_and_hms(&chrono::Local, 2026, 12, 22, 12, 5, 30)
             .single()
             .unwrap();
-        let mut p = crate::name_parser::NameParser::new(crate::name_parser::NameParserType::FileName);
+        let mut p =
+            crate::name_parser::NameParser::new(crate::name_parser::NameParserType::FileName);
         p.process_name = Some("firefox".into());
         let plain = p.parse_at(&upload.name_format_pattern, now);
         assert!(plain.starts_with("20261222T1205_"), "got {plain}");

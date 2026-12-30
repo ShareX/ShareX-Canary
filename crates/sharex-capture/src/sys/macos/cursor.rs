@@ -20,28 +20,52 @@ pub fn cursor_image() -> Option<(RgbaImage, (i32, i32))> {
     let scale = f64::from(max_scale);
     let image = cursor.image();
     let size = image.size();
-    let (width, height) = ((size.width * scale).round() as usize, (size.height * scale).round() as usize);
+    let (width, height) = (
+        (size.width * scale).round() as usize,
+        (size.height * scale).round() as usize,
+    );
     if width == 0 || height == 0 || width > 1024 || height > 1024 {
         return None;
     }
-    let mut proposed = CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(width as f64, height as f64));
+    let mut proposed = CGRect::new(
+        CGPoint::new(0.0, 0.0),
+        CGSize::new(width as f64, height as f64),
+    );
     // SAFETY: `proposed` is a valid rectangle; no context or hints.
     let cg = unsafe { image.CGImageForProposedRect_context_hints(&mut proposed, None, None) }?;
     let mut rgba = vec![0u8; width * height * 4];
     let space = CGColorSpace::new_device_rgb()?;
     // SAFETY: `rgba` holds `height` rows of `width * 4` bytes and outlives the context, which is dropped below.
     let context = unsafe {
-        CGBitmapContextCreate(rgba.as_mut_ptr().cast(), width, height, 8, width * 4, Some(&space), CGImageAlphaInfo::PremultipliedLast.0)
+        CGBitmapContextCreate(
+            rgba.as_mut_ptr().cast(),
+            width,
+            height,
+            8,
+            width * 4,
+            Some(&space),
+            CGImageAlphaInfo::PremultipliedLast.0,
+        )
     }?;
     // The image's representation may be any size: drawn over the whole bitmap it is scaled to the desktop's pixels.
-    CGContext::draw_image(Some(&context), CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(width as f64, height as f64)), Some(&cg));
+    CGContext::draw_image(
+        Some(&context),
+        CGRect::new(
+            CGPoint::new(0.0, 0.0),
+            CGSize::new(width as f64, height as f64),
+        ),
+        Some(&cg),
+    );
     drop(context);
     unpremultiply(&mut rgba);
     let hot = cursor.hotSpot();
     let (x, y) = super::pointer::cursor_position_at(max_scale)?;
     let left = x - (hot.x * scale).round() as i32;
     let top = y - (hot.y * scale).round() as i32;
-    Some((RgbaImage::from_raw(width as u32, height as u32, rgba)?, (left, top)))
+    Some((
+        RgbaImage::from_raw(width as u32, height as u32, rgba)?,
+        (left, top),
+    ))
 }
 
 /// Premultiplied RGBA to straight RGBA, as the captures are drawn.
@@ -70,8 +94,15 @@ mod tests {
     /// The real cursor: on a Mac with a display it is there, at the desktop's scale, with some opaque pixels.
     #[test]
     fn the_cursor_is_read_when_shown() {
-        let Some((image, _)) = cursor_image() else { return };
-        assert!(image.width() >= 8 && image.height() >= 8, "{}x{}", image.width(), image.height());
+        let Some((image, _)) = cursor_image() else {
+            return;
+        };
+        assert!(
+            image.width() >= 8 && image.height() >= 8,
+            "{}x{}",
+            image.width(),
+            image.height()
+        );
         assert!(image.pixels().any(|p| p[3] == 255));
     }
 }

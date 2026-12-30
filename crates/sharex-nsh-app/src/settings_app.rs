@@ -8,9 +8,11 @@
 #[allow(unused_imports)]
 use crate::file_dialog_compat::{OpenDialog, SaveDialog, pick_paths, pick_save_path};
 use nsh_base::{button, input};
-use nsh_core::{ geometry::px, prelude::*};
+use nsh_core::{geometry::px, prelude::*};
 use serde_json::Value;
-use sharex_core::{HotkeyType, SupportedLanguage, settings::ApplicationConfig, text::enum_description};
+use sharex_core::{
+    HotkeyType, SupportedLanguage, settings::ApplicationConfig, text::enum_description,
+};
 use sharex_icons::app as i;
 use sharex_l10n::{Key, helpers as h, main as m, tr};
 use sharex_nsh_ui::{
@@ -18,10 +20,15 @@ use sharex_nsh_ui::{
     dropdown, nav_item, section_heading, setting_slider, setting_toggle_row,
     settings_search_placeholder,
 };
-use sharex_theme::density::{COMPACT_SPACING, DEFAULT_SPACING, MAXIMUM_SPACING, SPACING_STEP, Spacing, SpacingArea, snap_spacing};
+use sharex_theme::density::{
+    COMPACT_SPACING, DEFAULT_SPACING, MAXIMUM_SPACING, SPACING_STEP, Spacing, SpacingArea,
+    snap_spacing,
+};
 
 use crate::{
-    settings_task::{Codes, code_button, code_panel, format_number, hint_text, labelled, text_box, text_box_with},
+    settings_task::{
+        Codes, code_button, code_panel, format_number, hint_text, labelled, text_box, text_box_with,
+    },
     store::AppStore,
     store_settings::{headless, load_app_config, update_app_config},
 };
@@ -50,7 +57,16 @@ fn languages(_: &Value) -> Vec<(String, &'static str)> {
     SupportedLanguage::ALL
         .iter()
         .enumerate()
-        .map(|(n, l)| (if n == 0 { enum_description("SupportedLanguage", "Automatic").to_owned() } else { LANGUAGE_NAMES[n].to_owned() }, l.name()))
+        .map(|(n, l)| {
+            (
+                if n == 0 {
+                    enum_description("SupportedLanguage", "Automatic").to_owned()
+                } else {
+                    LANGUAGE_NAMES[n].to_owned()
+                },
+                l.name(),
+            )
+        })
         .collect()
 }
 
@@ -61,7 +77,12 @@ fn tray_jobs(current: &Value) -> Vec<(String, &'static str)> {
         .iter()
         .copied()
         .filter(|j| crate::settings_hotkeys::job_offered(*j) || Some(*j) == now)
-        .map(|j| (sharex_core::text::hotkey_type_description(j).to_owned(), j.name()))
+        .map(|j| {
+            (
+                sharex_core::text::hotkey_type_description(j).to_owned(),
+                j.name(),
+            )
+        })
         .collect()
 }
 
@@ -140,9 +161,20 @@ fn language_code(name: &str) -> String {
 /// `POSIX` or nothing is English.
 fn system_language() -> String {
     let var = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
-    let raw = var("LC_ALL").or_else(|| var("LC_MESSAGES")).or_else(|| var("LANG")).unwrap_or_default();
-    let base = raw.split(['.', '@']).next().unwrap_or_default().replace('_', "-");
-    if base.is_empty() || base == "C" || base == "POSIX" { "en".to_owned() } else { base }
+    let raw = var("LC_ALL")
+        .or_else(|| var("LC_MESSAGES"))
+        .or_else(|| var("LANG"))
+        .unwrap_or_default();
+    let base = raw
+        .split(['.', '@'])
+        .next()
+        .unwrap_or_default()
+        .replace('_', "-");
+    if base.is_empty() || base == "C" || base == "POSIX" {
+        "en".to_owned()
+    } else {
+        base
+    }
 }
 
 /// `ApplyLanguage`: the texts built from now on are in the language chosen, and what shows texts is built again.
@@ -204,7 +236,14 @@ struct Row {
 
 impl Row {
     const fn new(label: Key, path: &'static str, kind: Kind) -> Self {
-        Self { label, path, kind, show: always, gate: always, suffix: None }
+        Self {
+            label,
+            path,
+            kind,
+            show: always,
+            gate: always,
+            suffix: None,
+        }
     }
     const fn show(mut self, show: Test) -> Self {
         self.show = show;
@@ -241,10 +280,20 @@ const fn combo(label: Key, path: &'static str, choices: Choices) -> Row {
 const fn dropdown_row(label: Key, path: &'static str, choices: Choices) -> Row {
     Row::new(label, path, Kind::Dropdown(choices))
 }
-const fn enum_combo(label: Key, path: &'static str, ty: &'static str, names: &'static [&'static str]) -> Row {
+const fn enum_combo(
+    label: Key,
+    path: &'static str,
+    ty: &'static str,
+    names: &'static [&'static str],
+) -> Row {
     Row::new(label, path, Kind::Combo(Choices::Enum(ty, names)))
 }
-const fn enum_dropdown(label: Key, path: &'static str, ty: &'static str, names: &'static [&'static str]) -> Row {
+const fn enum_dropdown(
+    label: Key,
+    path: &'static str,
+    ty: &'static str,
+    names: &'static [&'static str],
+) -> Row {
     Row::new(label, path, Kind::Dropdown(Choices::Enum(ty, names)))
 }
 
@@ -256,10 +305,18 @@ struct Card {
 }
 
 const fn titled(title: Key, rows: &'static [Row]) -> Card {
-    Card { title: Some(title), rows, update_check: false }
+    Card {
+        title: Some(title),
+        rows,
+        update_check: false,
+    }
 }
 const fn untitled(rows: &'static [Row]) -> Card {
-    Card { title: None, rows, update_check: false }
+    Card {
+        title: None,
+        rows,
+        update_check: false,
+    }
 }
 
 enum PageBody {
@@ -297,30 +354,77 @@ const GENERAL: &[Card] = &[
     titled(
         m::ApplicationSettingsWindow_Application,
         &[
-            dropdown_row(m::ApplicationSettingsWindow_LanguageLabel, LANGUAGE, Choices::Fn(languages)),
+            dropdown_row(
+                m::ApplicationSettingsWindow_LanguageLabel,
+                LANGUAGE,
+                Choices::Fn(languages),
+            ),
             check(m::ApplicationSettingsWindow_ShowTrayIcon, SHOW_TRAY),
-            check(m::ApplicationSettingsWindow_MinimizeToTrayOnStart, "SilentRun").gate(|d| is_on(d, SHOW_TRAY)),
-            check(m::ApplicationSettingsWindow_ShowProgressInTrayIcon, "TrayIconProgressEnabled"),
-            check(m::ApplicationSettingsWindow_ShowProgressInTaskbarButton, "TaskbarProgressEnabled"),
-            check(m::ApplicationSettingsWindow_UseWhiteShareXIcon, "UseWhiteShareXIcon"),
-            check(m::ApplicationSettingsWindow_RememberMainWindowPosition, "RememberMainFormPosition"),
-            check(m::ApplicationSettingsWindow_RememberMainWindowSize, "RememberMainFormSize"),
+            check(
+                m::ApplicationSettingsWindow_MinimizeToTrayOnStart,
+                "SilentRun",
+            )
+            .gate(|d| is_on(d, SHOW_TRAY)),
+            check(
+                m::ApplicationSettingsWindow_ShowProgressInTrayIcon,
+                "TrayIconProgressEnabled",
+            ),
+            check(
+                m::ApplicationSettingsWindow_ShowProgressInTaskbarButton,
+                "TaskbarProgressEnabled",
+            ),
+            check(
+                m::ApplicationSettingsWindow_UseWhiteShareXIcon,
+                "UseWhiteShareXIcon",
+            ),
+            check(
+                m::ApplicationSettingsWindow_RememberMainWindowPosition,
+                "RememberMainFormPosition",
+            ),
+            check(
+                m::ApplicationSettingsWindow_RememberMainWindowSize,
+                "RememberMainFormSize",
+            ),
         ],
     ),
     titled(
         m::ApplicationSettingsWindow_TrayActions,
         &[
-            dropdown_row(m::ApplicationSettingsWindow_OnTrayIconDoubleLeftClickLabel, "TrayLeftDoubleClickAction", Choices::Fn(tray_jobs)),
-            dropdown_row(m::ApplicationSettingsWindow_OnTrayIconLeftClickLabel, "TrayLeftClickAction", Choices::Fn(tray_jobs)),
-            dropdown_row(m::ApplicationSettingsWindow_OnTrayIconMiddleClickLabel, "TrayMiddleClickAction", Choices::Fn(tray_jobs)),
-            Row::new(m::ApplicationSettingsWindow_EditQuickTaskMenu, "", Kind::QuickTaskMenuEditor),
+            dropdown_row(
+                m::ApplicationSettingsWindow_OnTrayIconDoubleLeftClickLabel,
+                "TrayLeftDoubleClickAction",
+                Choices::Fn(tray_jobs),
+            ),
+            dropdown_row(
+                m::ApplicationSettingsWindow_OnTrayIconLeftClickLabel,
+                "TrayLeftClickAction",
+                Choices::Fn(tray_jobs),
+            ),
+            dropdown_row(
+                m::ApplicationSettingsWindow_OnTrayIconMiddleClickLabel,
+                "TrayMiddleClickAction",
+                Choices::Fn(tray_jobs),
+            ),
+            Row::new(
+                m::ApplicationSettingsWindow_EditQuickTaskMenu,
+                "",
+                Kind::QuickTaskMenuEditor,
+            ),
         ],
     ),
     Card {
         title: Some(m::ApplicationSettingsWindow_Updates),
         rows: &[
-            check(m::ApplicationSettingsWindow_AutomaticallyCheckForUpdates, "AutoCheckUpdate"),
-            enum_dropdown(m::ApplicationSettingsWindow_UpdateChannelLabel, "UpdateChannel", "UpdateChannel", &["Release", "PreRelease"]),
+            check(
+                m::ApplicationSettingsWindow_AutomaticallyCheckForUpdates,
+                "AutoCheckUpdate",
+            ),
+            enum_dropdown(
+                m::ApplicationSettingsWindow_UpdateChannelLabel,
+                "UpdateChannel",
+                "UpdateChannel",
+                &["Release", "PreRelease"],
+            ),
         ],
         update_check: true,
     },
@@ -330,16 +434,33 @@ const THEME_PAGE: &[Card] = &[
     titled(
         m::ApplicationSettingsWindow_ApplicationTheme,
         &[
-            check(m::ApplicationSettingsWindow_FollowSystemTheme, USE_SYSTEM_THEME),
+            check(
+                m::ApplicationSettingsWindow_FollowSystemTheme,
+                USE_SYSTEM_THEME,
+            ),
             combo(
                 m::ApplicationSettingsWindow_ThemeLabel,
                 THEME,
-                Choices::Keys(&[("Dark", m::ApplicationSettingsWindow_Dark), ("Light", m::ApplicationSettingsWindow_Light)]),
+                Choices::Keys(&[
+                    ("Dark", m::ApplicationSettingsWindow_Dark),
+                    ("Light", m::ApplicationSettingsWindow_Light),
+                ]),
             )
             .show(|d| !is_on(d, USE_SYSTEM_THEME)),
-            check(m::ApplicationSettingsWindow_FollowSystemAccentColor, USE_SYSTEM_ACCENT),
-            Row::new(m::ApplicationSettingsWindow_AccentColorLabel, ACCENT, Kind::Accent).show(|d| !is_on(d, USE_SYSTEM_ACCENT)),
-            check(m::ApplicationSettingsWindow_AlwaysExpandScrollBars, "ThemeOptions.AlwaysExpandScrollBars"),
+            check(
+                m::ApplicationSettingsWindow_FollowSystemAccentColor,
+                USE_SYSTEM_ACCENT,
+            ),
+            Row::new(
+                m::ApplicationSettingsWindow_AccentColorLabel,
+                ACCENT,
+                Kind::Accent,
+            )
+            .show(|d| !is_on(d, USE_SYSTEM_ACCENT)),
+            check(
+                m::ApplicationSettingsWindow_AlwaysExpandScrollBars,
+                "ThemeOptions.AlwaysExpandScrollBars",
+            ),
         ],
     ),
     titled(
@@ -347,24 +468,38 @@ const THEME_PAGE: &[Card] = &[
         &[combo(
             m::ApplicationSettingsWindow_IconPackLabel,
             "ThemeOptions.IconPack",
-            Choices::Keys(&[("Modern", m::ApplicationSettingsWindow_IconPackModern), ("Legacy", m::ApplicationSettingsWindow_IconPackLegacy)]),
+            Choices::Keys(&[
+                ("Modern", m::ApplicationSettingsWindow_IconPackModern),
+                ("Legacy", m::ApplicationSettingsWindow_IconPackLegacy),
+            ]),
         )],
     ),
     titled(
         m::ApplicationSettingsWindow_Spacing,
-        &[Row::new(m::ApplicationSettingsWindow_Spacing, "", Kind::Spacing)],
+        &[Row::new(
+            m::ApplicationSettingsWindow_Spacing,
+            "",
+            Kind::Spacing,
+        )],
     ),
 ];
 
 const PATHS: &[Card] = &[
     titled(
         m::ApplicationSettingsWindow_ShareXPersonalFolder,
-        &[Row::new(m::ApplicationSettingsWindow_ShareXPersonalFolder, "", Kind::PersonalFolder)],
+        &[Row::new(
+            m::ApplicationSettingsWindow_ShareXPersonalFolder,
+            "",
+            Kind::PersonalFolder,
+        )],
     ),
     titled(
         m::ApplicationSettingsWindow_ScreenshotsFolder,
         &[
-            check(m::ApplicationSettingsWindow_UseCustomScreenshotsFolder, "UseCustomScreenshotsPath"),
+            check(
+                m::ApplicationSettingsWindow_UseCustomScreenshotsFolder,
+                "UseCustomScreenshotsPath",
+            ),
             Row::new(
                 m::ApplicationSettingsWindow_ChooseScreenshotsFolderPath,
                 "CustomScreenshotsPath",
@@ -375,93 +510,226 @@ const PATHS: &[Card] = &[
                 "SaveImageSubFolderPattern",
                 Kind::Pattern(&["%t", "%pn", "%i", "%width", "%height", "%n"]),
             ),
-            Row::new(m::ApplicationSettingsWindow_SubFolderPatternForWindowLabel, "SaveImageSubFolderPatternWindow", Kind::Pattern(&["%i", "%n"])),
-            Row::new(m::ApplicationSettingsWindow_ScreenshotsFolder, "", Kind::ScreenshotsPreview),
+            Row::new(
+                m::ApplicationSettingsWindow_SubFolderPatternForWindowLabel,
+                "SaveImageSubFolderPatternWindow",
+                Kind::Pattern(&["%i", "%n"]),
+            ),
+            Row::new(
+                m::ApplicationSettingsWindow_ScreenshotsFolder,
+                "",
+                Kind::ScreenshotsPreview,
+            ),
         ],
     ),
 ];
 
 const SETTINGS: &[Card] = &[
-    untitled(&[Row::new(m::ApplicationSettingsWindow_ExportAndImport, "", Kind::Backup)]),
+    untitled(&[Row::new(
+        m::ApplicationSettingsWindow_ExportAndImport,
+        "",
+        Kind::Backup,
+    )]),
     titled(
         m::ApplicationSettingsWindow_AutomaticCleanup,
         &[
-            check(m::ApplicationSettingsWindow_AutomaticallyCleanupOldBackupFiles, "AutoCleanupBackupFiles"),
-            check(m::ApplicationSettingsWindow_AutomaticallyCleanupOldLogFiles, "AutoCleanupLogFiles"),
-            int(m::ApplicationSettingsWindow_NumberOfFilesToKeepLabel, "CleanupKeepFileCount", 1, 10000, 10),
+            check(
+                m::ApplicationSettingsWindow_AutomaticallyCleanupOldBackupFiles,
+                "AutoCleanupBackupFiles",
+            ),
+            check(
+                m::ApplicationSettingsWindow_AutomaticallyCleanupOldLogFiles,
+                "AutoCleanupLogFiles",
+            ),
+            int(
+                m::ApplicationSettingsWindow_NumberOfFilesToKeepLabel,
+                "CleanupKeepFileCount",
+                1,
+                10000,
+                10,
+            ),
         ],
     ),
 ];
 
 const MAIN_WINDOW: &[Card] = &[
     untitled(&[
-        enum_combo(m::ApplicationSettingsWindow_TaskViewModeLabel, "TaskViewMode", "TaskViewMode", &["ListView", "ThumbnailView"]),
+        enum_combo(
+            m::ApplicationSettingsWindow_TaskViewModeLabel,
+            "TaskViewMode",
+            "TaskViewMode",
+            &["ListView", "ThumbnailView"],
+        ),
         check_on(m::ApplicationSettingsWindow_ShowTaskBar, "ShowTaskBar"),
     ]),
     titled(
         m::ApplicationSettingsWindow_ListView,
         &[
             check_on(m::ApplicationSettingsWindow_ShowColumns, "ShowColumns"),
-            enum_dropdown(m::ApplicationSettingsWindow_ImagePreviewLabel, "ImagePreview", "ImagePreviewVisibility", &["Show", "Hide", "Automatic"]),
-            enum_dropdown(m::ApplicationSettingsWindow_ImagePreviewLocationLabel, "ImagePreviewLocation", "ImagePreviewLocation", &["Side", "Bottom"]),
+            enum_dropdown(
+                m::ApplicationSettingsWindow_ImagePreviewLabel,
+                "ImagePreview",
+                "ImagePreviewVisibility",
+                &["Show", "Hide", "Automatic"],
+            ),
+            enum_dropdown(
+                m::ApplicationSettingsWindow_ImagePreviewLocationLabel,
+                "ImagePreviewLocation",
+                "ImagePreviewLocation",
+                &["Side", "Bottom"],
+            ),
         ],
     ),
     titled(
         m::ApplicationSettingsWindow_ThumbnailView,
         &[
             check_on(m::ApplicationSettingsWindow_ShowTitle, "ShowThumbnailTitle"),
-            enum_dropdown(m::ApplicationSettingsWindow_TitleLocationLabel, "ThumbnailTitleLocation", "ThumbnailTitleLocation", &["Top", "Bottom"]),
-            Row::new(m::ApplicationSettingsWindow_ThumbnailSizeLabel, THUMBNAIL_SIZE, Kind::ThumbnailSize),
+            enum_dropdown(
+                m::ApplicationSettingsWindow_TitleLocationLabel,
+                "ThumbnailTitleLocation",
+                "ThumbnailTitleLocation",
+                &["Top", "Bottom"],
+            ),
+            Row::new(
+                m::ApplicationSettingsWindow_ThumbnailSizeLabel,
+                THUMBNAIL_SIZE,
+                Kind::ThumbnailSize,
+            ),
             enum_dropdown(
                 m::ApplicationSettingsWindow_ThumbnailClickActionLabel,
                 "ThumbnailClickAction",
                 "ThumbnailViewClickAction",
-                &["Default", "Select", "OpenImageViewer", "OpenFile", "OpenFolder", "OpenURL", "EditImage"],
+                &[
+                    "Default",
+                    "Select",
+                    "OpenImageViewer",
+                    "OpenFile",
+                    "OpenFolder",
+                    "OpenURL",
+                    "EditImage",
+                ],
             ),
         ],
     ),
 ];
 
 const UPLOAD: &[Card] = &[untitled(&[
-    int(m::ApplicationSettingsWindow_SimultaneousUploadLimitLabel, "UploadLimit", 0, 25, 0).suffix(m::ApplicationSettingsWindow_ZeroDisablesTheLimit),
-    dropdown_row(m::ApplicationSettingsWindow_BufferSizeLabel, "BufferSizePower", Choices::BufferSizes),
-    int(m::ApplicationSettingsWindow_NumberOfTimesToRetryIfUploadFailsLabel, "MaxUploadFailRetry", 0, 5, 1),
+    int(
+        m::ApplicationSettingsWindow_SimultaneousUploadLimitLabel,
+        "UploadLimit",
+        0,
+        25,
+        0,
+    )
+    .suffix(m::ApplicationSettingsWindow_ZeroDisablesTheLimit),
+    dropdown_row(
+        m::ApplicationSettingsWindow_BufferSizeLabel,
+        "BufferSizePower",
+        Choices::BufferSizes,
+    ),
+    int(
+        m::ApplicationSettingsWindow_NumberOfTimesToRetryIfUploadFailsLabel,
+        "MaxUploadFailRetry",
+        0,
+        5,
+        1,
+    ),
 ])];
 
 const HISTORY: &[Card] = &[
     titled(
         m::ApplicationSettingsWindow_History,
         &[
-            check(m::ApplicationSettingsWindow_SaveTasksToHistory, "HistorySaveTasks"),
-            check(m::ApplicationSettingsWindow_OnlySaveIfUrlIsNotEmpty, "HistoryCheckURL"),
-            check(m::ApplicationSettingsWindow_SaveOCRTextToHistory, "HistorySaveOCRText"),
+            check(
+                m::ApplicationSettingsWindow_SaveTasksToHistory,
+                "HistorySaveTasks",
+            ),
+            check(
+                m::ApplicationSettingsWindow_OnlySaveIfUrlIsNotEmpty,
+                "HistoryCheckURL",
+            ),
+            check(
+                m::ApplicationSettingsWindow_SaveOCRTextToHistory,
+                "HistorySaveOCRText",
+            ),
         ],
     ),
     titled(
         m::ApplicationSettingsWindow_RecentTasks,
         &[
-            check(m::ApplicationSettingsWindow_SaveRecentTasks, "RecentTasksSave"),
-            int(m::ApplicationSettingsWindow_MaximumNumberOfTasksToSaveLabel, "RecentTasksMaxCount", 1, 10000, 10),
-            check(m::ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup, "RecentTasksShowInMainWindow"),
-            check(m::ApplicationSettingsWindow_ShowRecentTasksInTrayMenu, "RecentTasksShowInTrayMenu"),
-            check(m::ApplicationSettingsWindow_InTrayMenuShowMostRecentTasksFirst, "RecentTasksTrayMenuMostRecentFirst"),
+            check(
+                m::ApplicationSettingsWindow_SaveRecentTasks,
+                "RecentTasksSave",
+            ),
+            int(
+                m::ApplicationSettingsWindow_MaximumNumberOfTasksToSaveLabel,
+                "RecentTasksMaxCount",
+                1,
+                10000,
+                10,
+            ),
+            check(
+                m::ApplicationSettingsWindow_ShowRecentTasksInMainWindowOnStartup,
+                "RecentTasksShowInMainWindow",
+            ),
+            check(
+                m::ApplicationSettingsWindow_ShowRecentTasksInTrayMenu,
+                "RecentTasksShowInTrayMenu",
+            ),
+            check(
+                m::ApplicationSettingsWindow_InTrayMenuShowMostRecentTasksFirst,
+                "RecentTasksTrayMenuMostRecentFirst",
+            ),
         ],
     ),
 ];
 
 const PRINT: &[Card] = &[untitled(&[
-    check(m::ApplicationSettingsWindow_DontShowImagePrintSettingsDialog, "DontShowPrintSettingsDialog"),
-    Row::new(m::ApplicationSettingsWindow_ImagePrintSettings, "", Kind::PrintSettings),
-    Row::new(m::ApplicationSettingsWindow_DontShowWindowsPrintDialog, SHOW_PRINT_DIALOG, Kind::NotCheck(true)),
-    opt_text(m::ApplicationSettingsWindow_DefaultPrinterOverrideLabel, "PrintSettings.DefaultPrinterOverride").show(print_dialog_skipped),
+    check(
+        m::ApplicationSettingsWindow_DontShowImagePrintSettingsDialog,
+        "DontShowPrintSettingsDialog",
+    ),
+    Row::new(
+        m::ApplicationSettingsWindow_ImagePrintSettings,
+        "",
+        Kind::PrintSettings,
+    ),
+    Row::new(
+        m::ApplicationSettingsWindow_DontShowWindowsPrintDialog,
+        SHOW_PRINT_DIALOG,
+        Kind::NotCheck(true),
+    ),
+    opt_text(
+        m::ApplicationSettingsWindow_DefaultPrinterOverrideLabel,
+        "PrintSettings.DefaultPrinterOverride",
+    )
+    .show(print_dialog_skipped),
 ])];
 
 const PROXY: &[Card] = &[untitled(&[
-    enum_dropdown(m::ApplicationSettingsWindow_ProxyConfigurationLabel, PROXY_METHOD, "ProxyMethod", &["None", "Manual", "Automatic"]),
-    text_row(m::ApplicationSettingsWindow_UsernameLabel, "ProxySettings.Username"),
-    Row::new(m::ApplicationSettingsWindow_PasswordLabel, "ProxySettings.Password", Kind::Password),
+    enum_dropdown(
+        m::ApplicationSettingsWindow_ProxyConfigurationLabel,
+        PROXY_METHOD,
+        "ProxyMethod",
+        &["None", "Manual", "Automatic"],
+    ),
+    text_row(
+        m::ApplicationSettingsWindow_UsernameLabel,
+        "ProxySettings.Username",
+    ),
+    Row::new(
+        m::ApplicationSettingsWindow_PasswordLabel,
+        "ProxySettings.Password",
+        Kind::Password,
+    ),
     text_row(m::ApplicationSettingsWindow_HostLabel, "ProxySettings.Host"),
-    int(m::ApplicationSettingsWindow_PortLabel, "ProxySettings.Port", 0, 65535, 0),
+    int(
+        m::ApplicationSettingsWindow_PortLabel,
+        "ProxySettings.Port",
+        0,
+        65535,
+        0,
+    ),
 ])];
 
 const DROP_ALIGNMENTS: &[(&str, Key)] = &[
@@ -481,88 +749,236 @@ const ADVANCED: &[Card] = &[
         m::ApplicationSettingsWindow_AdvancedApplication,
         &[
             check(m::ApplicationSettingsWindow_BinaryUnits, "BinaryUnits"),
-            check(m::ApplicationSettingsWindow_ShowMostRecentTaskFirst, "ShowMostRecentTaskFirst"),
-            check(m::ApplicationSettingsWindow_WorkflowsOnlyShowEdited, "WorkflowsOnlyShowEdited"),
-            check(m::ApplicationSettingsWindow_TrayAutoExpandCaptureMenu, "TrayAutoExpandCaptureMenu"),
-            check(m::ApplicationSettingsWindow_ShowFileDeleteConfirmation, "ShowFileDeleteConfirmation"),
+            check(
+                m::ApplicationSettingsWindow_ShowMostRecentTaskFirst,
+                "ShowMostRecentTaskFirst",
+            ),
+            check(
+                m::ApplicationSettingsWindow_WorkflowsOnlyShowEdited,
+                "WorkflowsOnlyShowEdited",
+            ),
+            check(
+                m::ApplicationSettingsWindow_TrayAutoExpandCaptureMenu,
+                "TrayAutoExpandCaptureMenu",
+            ),
+            check(
+                m::ApplicationSettingsWindow_ShowFileDeleteConfirmation,
+                "ShowFileDeleteConfirmation",
+            ),
             opt_text(m::ApplicationSettingsWindow_BrowserPath, "BrowserPath"),
-            check(m::ApplicationSettingsWindow_SaveSettingsAfterTaskCompleted, "SaveSettingsAfterTaskCompleted"),
+            check(
+                m::ApplicationSettingsWindow_SaveSettingsAfterTaskCompleted,
+                "SaveSettingsAfterTaskCompleted",
+            ),
             check(m::ApplicationSettingsWindow_DevMode, "DevMode"),
         ],
     ),
     titled(
         m::ApplicationSettingsWindow_AdvancedHotkeys,
         &[
-            check(m::ApplicationSettingsWindow_DisableHotkeys, "DisableHotkeys"),
-            check(m::ApplicationSettingsWindow_DisableHotkeysOnFullscreen, "DisableHotkeysOnFullscreen"),
-            int(m::ApplicationSettingsWindow_HotkeyRepeatLimit, "HotkeyRepeatLimit", 200, i32::MAX as i64, 500),
+            check(
+                m::ApplicationSettingsWindow_DisableHotkeys,
+                "DisableHotkeys",
+            ),
+            check(
+                m::ApplicationSettingsWindow_DisableHotkeysOnFullscreen,
+                "DisableHotkeysOnFullscreen",
+            ),
+            int(
+                m::ApplicationSettingsWindow_HotkeyRepeatLimit,
+                "HotkeyRepeatLimit",
+                200,
+                i32::MAX as i64,
+                500,
+            ),
         ],
     ),
     titled(
         m::ApplicationSettingsWindow_AdvancedClipboard,
         &[
-            check(m::ApplicationSettingsWindow_ShowClipboardContentViewer, "ShowClipboardContentViewer"),
-            check_on(m::ApplicationSettingsWindow_DefaultClipboardCopyImageFillBackground, "DefaultClipboardCopyImageFillBackground"),
-            check(m::ApplicationSettingsWindow_UseAlternativeClipboardCopyImage, "UseAlternativeClipboardCopyImage"),
-            check(m::ApplicationSettingsWindow_UseAlternativeClipboardGetImage, "UseAlternativeClipboardGetImage"),
+            check(
+                m::ApplicationSettingsWindow_ShowClipboardContentViewer,
+                "ShowClipboardContentViewer",
+            ),
+            check_on(
+                m::ApplicationSettingsWindow_DefaultClipboardCopyImageFillBackground,
+                "DefaultClipboardCopyImageFillBackground",
+            ),
+            check(
+                m::ApplicationSettingsWindow_UseAlternativeClipboardCopyImage,
+                "UseAlternativeClipboardCopyImage",
+            ),
+            check(
+                m::ApplicationSettingsWindow_UseAlternativeClipboardGetImage,
+                "UseAlternativeClipboardGetImage",
+            ),
         ],
     ),
     titled(
         m::ApplicationSettingsWindow_AdvancedImage,
         &[
-            check_on(m::ApplicationSettingsWindow_RotateImageByExifOrientationData, "RotateImageByExifOrientationData"),
-            check(m::ApplicationSettingsWindow_PNGStripColorSpaceInformation, "PNGStripColorSpaceInformation"),
+            check_on(
+                m::ApplicationSettingsWindow_RotateImageByExifOrientationData,
+                "RotateImageByExifOrientationData",
+            ),
+            check(
+                m::ApplicationSettingsWindow_PNGStripColorSpaceInformation,
+                "PNGStripColorSpaceInformation",
+            ),
         ],
     ),
     titled(
         m::ApplicationSettingsWindow_AdvancedUpload,
         &[
             check(m::ApplicationSettingsWindow_DisableUpload, "DisableUpload"),
-            check_on(m::ApplicationSettingsWindow_URLEncodeIgnoreEmoji, "URLEncodeIgnoreEmoji"),
-            check(m::ApplicationSettingsWindow_ShowMultiUploadWarning, "ShowMultiUploadWarning"),
-            int(m::ApplicationSettingsWindow_ShowLargeFileSizeWarning, "ShowLargeFileSizeWarning", 0, i32::MAX as i64, 100),
+            check_on(
+                m::ApplicationSettingsWindow_URLEncodeIgnoreEmoji,
+                "URLEncodeIgnoreEmoji",
+            ),
+            check(
+                m::ApplicationSettingsWindow_ShowMultiUploadWarning,
+                "ShowMultiUploadWarning",
+            ),
+            int(
+                m::ApplicationSettingsWindow_ShowLargeFileSizeWarning,
+                "ShowLargeFileSizeWarning",
+                0,
+                i32::MAX as i64,
+                100,
+            ),
         ],
     ),
     titled(
         m::ApplicationSettingsWindow_AdvancedPaths,
         &[
-            check(m::ApplicationSettingsWindow_UseMachineSpecificUploadersConfig, "UseMachineSpecificUploadersConfig"),
-            opt_text(m::ApplicationSettingsWindow_CustomUploadersConfigPath, "CustomUploadersConfigPath"),
-            opt_text(m::ApplicationSettingsWindow_CustomHotkeysConfigPath, "CustomHotkeysConfigPath"),
-            opt_text(m::ApplicationSettingsWindow_CustomScreenshotsPath2, "CustomScreenshotsPath2"),
+            check(
+                m::ApplicationSettingsWindow_UseMachineSpecificUploadersConfig,
+                "UseMachineSpecificUploadersConfig",
+            ),
+            opt_text(
+                m::ApplicationSettingsWindow_CustomUploadersConfigPath,
+                "CustomUploadersConfigPath",
+            ),
+            opt_text(
+                m::ApplicationSettingsWindow_CustomHotkeysConfigPath,
+                "CustomHotkeysConfigPath",
+            ),
+            opt_text(
+                m::ApplicationSettingsWindow_CustomScreenshotsPath2,
+                "CustomScreenshotsPath2",
+            ),
         ],
     ),
     titled(
         m::ApplicationSettingsWindow_AdvancedDragAndDropWindow,
         &[
-            int(m::ApplicationSettingsWindow_DropSize, "DropSize", 1, i32::MAX as i64, 150),
-            int(m::ApplicationSettingsWindow_DropOffset, "DropOffset", i32::MIN as i64, i32::MAX as i64, 5),
-            dropdown_row(m::ApplicationSettingsWindow_DropAlignment, "DropAlignment", Choices::Keys(DROP_ALIGNMENTS)),
-            int(m::ApplicationSettingsWindow_DropOpacity, "DropOpacity", 0, 255, 100),
-            int(m::ApplicationSettingsWindow_DropHoverOpacity, "DropHoverOpacity", 0, 255, 255),
+            int(
+                m::ApplicationSettingsWindow_DropSize,
+                "DropSize",
+                1,
+                i32::MAX as i64,
+                150,
+            ),
+            int(
+                m::ApplicationSettingsWindow_DropOffset,
+                "DropOffset",
+                i32::MIN as i64,
+                i32::MAX as i64,
+                5,
+            ),
+            dropdown_row(
+                m::ApplicationSettingsWindow_DropAlignment,
+                "DropAlignment",
+                Choices::Keys(DROP_ALIGNMENTS),
+            ),
+            int(
+                m::ApplicationSettingsWindow_DropOpacity,
+                "DropOpacity",
+                0,
+                255,
+                100,
+            ),
+            int(
+                m::ApplicationSettingsWindow_DropHoverOpacity,
+                "DropHoverOpacity",
+                0,
+                255,
+                255,
+            ),
         ],
     ),
 ];
 
 /// The pages, in the GPUI window's order.
 const PAGES: &[Page] = &[
-    Page { title: m::ApplicationSettingsWindow_General, icon: i::SETTINGS, body: PageBody::Cards(GENERAL) },
-    Page { title: m::ApplicationSettingsWindow_Theme, icon: i::PALETTE, body: PageBody::Cards(THEME_PAGE) },
-    Page { title: m::ApplicationSettingsWindow_Integration, icon: i::PLUG, body: PageBody::Integration },
-    Page { title: m::ApplicationSettingsWindow_Paths, icon: i::FOLDER, body: PageBody::Cards(PATHS) },
-    Page { title: m::ApplicationSettingsWindow_BackupAndReset, icon: i::DATABASE_BACKUP, body: PageBody::Cards(SETTINGS) },
-    Page { title: m::ApplicationSettingsWindow_MainWindow, icon: i::MONITOR, body: PageBody::Cards(MAIN_WINDOW) },
-    Page { title: m::ApplicationSettingsWindow_ClipboardFormats, icon: i::CLIPBOARD_LIST, body: PageBody::ClipboardFormats },
-    Page { title: m::ApplicationSettingsWindow_Upload, icon: i::UPLOAD, body: PageBody::Cards(UPLOAD) },
-    Page { title: m::ApplicationSettingsWindow_History, icon: i::HISTORY, body: PageBody::Cards(HISTORY) },
-    Page { title: m::ApplicationSettingsWindow_Print, icon: i::PRINTER, body: PageBody::Cards(PRINT) },
-    Page { title: m::ApplicationSettingsWindow_Proxy, icon: i::NETWORK, body: PageBody::Cards(PROXY) },
-    Page { title: m::ApplicationSettingsWindow_Advanced, icon: i::SLIDERS, body: PageBody::Cards(ADVANCED) },
+    Page {
+        title: m::ApplicationSettingsWindow_General,
+        icon: i::SETTINGS,
+        body: PageBody::Cards(GENERAL),
+    },
+    Page {
+        title: m::ApplicationSettingsWindow_Theme,
+        icon: i::PALETTE,
+        body: PageBody::Cards(THEME_PAGE),
+    },
+    Page {
+        title: m::ApplicationSettingsWindow_Integration,
+        icon: i::PLUG,
+        body: PageBody::Integration,
+    },
+    Page {
+        title: m::ApplicationSettingsWindow_Paths,
+        icon: i::FOLDER,
+        body: PageBody::Cards(PATHS),
+    },
+    Page {
+        title: m::ApplicationSettingsWindow_BackupAndReset,
+        icon: i::DATABASE_BACKUP,
+        body: PageBody::Cards(SETTINGS),
+    },
+    Page {
+        title: m::ApplicationSettingsWindow_MainWindow,
+        icon: i::MONITOR,
+        body: PageBody::Cards(MAIN_WINDOW),
+    },
+    Page {
+        title: m::ApplicationSettingsWindow_ClipboardFormats,
+        icon: i::CLIPBOARD_LIST,
+        body: PageBody::ClipboardFormats,
+    },
+    Page {
+        title: m::ApplicationSettingsWindow_Upload,
+        icon: i::UPLOAD,
+        body: PageBody::Cards(UPLOAD),
+    },
+    Page {
+        title: m::ApplicationSettingsWindow_History,
+        icon: i::HISTORY,
+        body: PageBody::Cards(HISTORY),
+    },
+    Page {
+        title: m::ApplicationSettingsWindow_Print,
+        icon: i::PRINTER,
+        body: PageBody::Cards(PRINT),
+    },
+    Page {
+        title: m::ApplicationSettingsWindow_Proxy,
+        icon: i::NETWORK,
+        body: PageBody::Cards(PROXY),
+    },
+    Page {
+        title: m::ApplicationSettingsWindow_Advanced,
+        icon: i::SLIDERS,
+        body: PageBody::Cards(ADVANCED),
+    },
 ];
 
 /// The value at a dotted path, or `null`.
 fn at(doc: &Value, path: &str) -> Value {
-    path.split('.').try_fold(doc, |v, key| v.get(key)).cloned().unwrap_or(Value::Null)
+    path.split('.')
+        .try_fold(doc, |v, key| v.get(key))
+        .cloned()
+        .unwrap_or(Value::Null)
 }
 
 /// Sets the value at a dotted path, making the objects on the way.
@@ -572,7 +988,11 @@ fn set_at(doc: &mut Value, path: &str, value: Value) {
         if !node.is_object() {
             *node = Value::Object(Default::default());
         }
-        node = node.as_object_mut().expect("object").entry(key.to_owned()).or_insert(Value::Null);
+        node = node
+            .as_object_mut()
+            .expect("object")
+            .entry(key.to_owned())
+            .or_insert(Value::Null);
     }
     *node = value;
 }
@@ -580,7 +1000,9 @@ fn set_at(doc: &mut Value, path: &str, value: Value) {
 /// Saves one setting into `ApplicationConfig.json`. A value the config does not accept is dropped.
 fn persist(path: &'static str, value: Value) {
     update_app_config(move |cfg| {
-        let Ok(mut doc) = serde_json::to_value(&*cfg) else { return };
+        let Ok(mut doc) = serde_json::to_value(&*cfg) else {
+            return;
+        };
         set_at(&mut doc, path, value);
         if let Ok(next) = serde_json::from_value::<ApplicationConfig>(doc) {
             *cfg = next;
@@ -590,17 +1012,32 @@ fn persist(path: &'static str, value: Value) {
 
 /// The system's accent color in the shade of the appearance shown, if it says one.
 fn system_accent() -> Option<sharex_theme::Rgba8> {
-    let c = accent_color().map(|a| if dark() { a.dark } else { a.light })?.to_rgb();
+    let c = accent_color()
+        .map(|a| if dark() { a.dark } else { a.light })?
+        .to_rgb();
     let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-    Some(sharex_theme::Rgba8 { r: byte(c.r), g: byte(c.g), b: byte(c.b), a: 0xFF })
+    Some(sharex_theme::Rgba8 {
+        r: byte(c.r),
+        g: byte(c.g),
+        b: byte(c.b),
+        a: 0xFF,
+    })
 }
 
 /// `ThemeManager.Apply`: the theme, accent, and spacing the options ask for.
 fn apply_theme(t: ShareXTheme, doc: &Value) {
-    let dark_now = if is_on(doc, USE_SYSTEM_THEME) { dark() } else { at(doc, THEME).as_str() != Some("Light") };
+    let dark_now = if is_on(doc, USE_SYSTEM_THEME) {
+        dark()
+    } else {
+        at(doc, THEME).as_str() != Some("Light")
+    };
     t.dark.set(dark_now);
-    let accent = if is_on(doc, USE_SYSTEM_ACCENT) { system_accent() } else { None }
-        .unwrap_or_else(|| sharex_theme::accent_color(at(doc, ACCENT).as_str().unwrap_or_default()));
+    let accent = if is_on(doc, USE_SYSTEM_ACCENT) {
+        system_accent()
+    } else {
+        None
+    }
+    .unwrap_or_else(|| sharex_theme::accent_color(at(doc, ACCENT).as_str().unwrap_or_default()));
     t.accent.set(Some(accent));
     let opt_int = |path: &str| at(doc, path).as_i64().map(|n| n as i32);
     let spacing = Spacing::resolve(
@@ -713,17 +1150,37 @@ impl Pick {
 /// The text and value of each choice.
 fn choice_list(choices: Choices, binary: bool, current: &Value) -> Vec<(String, Pick)> {
     match choices {
-        Choices::Enum(ty, names) => names.iter().map(|n| (enum_description(ty, n).to_owned(), Pick::Name(n))).collect(),
-        Choices::Keys(keys) => keys.iter().map(|(n, k)| (tr(*k).to_owned(), Pick::Name(n))).collect(),
-        Choices::BufferSizes => (0..14).map(|power| (size_string((1u64 << power) * 1024, binary), Pick::Num(power))).collect(),
-        Choices::Fn(list) => list(current).into_iter().map(|(label, name)| (label, Pick::Name(name))).collect(),
+        Choices::Enum(ty, names) => names
+            .iter()
+            .map(|n| (enum_description(ty, n).to_owned(), Pick::Name(n)))
+            .collect(),
+        Choices::Keys(keys) => keys
+            .iter()
+            .map(|(n, k)| (tr(*k).to_owned(), Pick::Name(n)))
+            .collect(),
+        Choices::BufferSizes => (0..14)
+            .map(|power| {
+                (
+                    size_string((1u64 << power) * 1024, binary),
+                    Pick::Num(power),
+                )
+            })
+            .collect(),
+        Choices::Fn(list) => list(current)
+            .into_iter()
+            .map(|(label, name)| (label, Pick::Name(name)))
+            .collect(),
     }
 }
 
 /// `ToSizeString` with decimal (1000) or binary (1024) units.
 fn size_string(bytes: u64, binary: bool) -> String {
     let base = if binary { 1024.0 } else { 1000.0 };
-    let units = if binary { ["B", "KiB", "MiB", "GiB", "TiB"] } else { ["B", "KB", "MB", "GB", "TB"] };
+    let units = if binary {
+        ["B", "KiB", "MiB", "GiB", "TiB"]
+    } else {
+        ["B", "KB", "MB", "GB", "TB"]
+    };
     let mut v = bytes as f64;
     let mut u = 0;
     while v >= base && u < units.len() - 1 {
@@ -748,8 +1205,9 @@ fn pick_folder(title: Key, apply: impl Fn(String) + 'static) {
 /// The personal folder the program runs in, or the one the saved path names.
 fn paths_now(personal_text: &str) -> sharex_core::paths::AppPaths {
     let settings = crate::capture_service::process_app_settings();
-    let personal_folder = crate::store_settings::config_dir()
-        .unwrap_or_else(|| sharex_core::paths::personal_folder_preview(personal_text, settings.portable));
+    let personal_folder = crate::store_settings::config_dir().unwrap_or_else(|| {
+        sharex_core::paths::personal_folder_preview(personal_text, settings.portable)
+    });
     sharex_core::paths::AppPaths {
         personal_folder,
         portable: settings.portable,
@@ -760,7 +1218,9 @@ fn paths_now(personal_text: &str) -> sharex_core::paths::AppPaths {
 /// `UpdateScreenshotsFolderPreview`: the screenshots folder with the sub folder pattern, or the error prefix and
 /// the message when the path cannot be built.
 fn screenshots_folder_preview(config: &ApplicationConfig, error_prefix: &str) -> String {
-    let paths = paths_now(&sharex_core::paths::read_personal_path_config(&sharex_core::paths::personal_path_config_file()));
+    let paths = paths_now(&sharex_core::paths::read_personal_path_config(
+        &sharex_core::paths::personal_path_config_file(),
+    ));
     let folder = sharex_core::task_helpers::get_screenshots_folder(
         &paths,
         config,
@@ -777,14 +1237,19 @@ fn screenshots_folder_preview(config: &ApplicationConfig, error_prefix: &str) ->
 /// `PersonalPathManager.WriteConfig`'s message: the file cannot be accessed, or the error itself.
 fn personal_path_error(e: &std::io::Error, file: &std::path::Path) -> String {
     if e.kind() == std::io::ErrorKind::PermissionDenied {
-        tr(m::Program_WritePersonalPathConfig_Cant_access_to_file).replace("{0}", &file.display().to_string())
+        tr(m::Program_WritePersonalPathConfig_Cant_access_to_file)
+            .replace("{0}", &file.display().to_string())
     } else {
         e.to_string()
     }
 }
 
 /// A text box that shows bullets for what is typed (`PasswordChar`).
-fn password_box(t: ShareXTheme, value: impl Fn() -> String + Copy + 'static, on_change: impl Fn(String) + 'static) -> impl IntoElement {
+fn password_box(
+    t: ShareXTheme,
+    value: impl Fn() -> String + Copy + 'static,
+    on_change: impl Fn(String) + 'static,
+) -> impl IntoElement {
     input()
         .value(value)
         .masked(true)
@@ -840,7 +1305,14 @@ fn row_view(p: Ctx, row: Row) -> View {
                 move || p.value(path).as_str().unwrap_or_default().to_owned(),
                 move |v| {
                     if ok() {
-                        p.write(path, if optional && v.is_empty() { Value::Null } else { Value::String(v) });
+                        p.write(
+                            path,
+                            if optional && v.is_empty() {
+                                Value::Null
+                            } else {
+                                Value::String(v)
+                            },
+                        );
                     }
                 },
             );
@@ -860,30 +1332,57 @@ fn row_view(p: Ctx, row: Row) -> View {
         }
         Kind::Int(min, max, default) => {
             // What was typed stays as typed; only a parsable number is stored.
-            let draft = signal(format_number(p.value(path).as_i64().unwrap_or(default) as f64));
-            let control = text_box(t, Some(120.0), move || draft.get(), move |v| {
-                draft.set(v.clone());
-                if !ok() {
-                    return;
-                }
-                if let Ok(n) = v.trim().parse::<f64>() {
-                    p.write(path, Value::from((n.trunc() as i64).clamp(min, max)));
-                }
-            });
+            let draft = signal(format_number(
+                p.value(path).as_i64().unwrap_or(default) as f64
+            ));
+            let control = text_box(
+                t,
+                Some(120.0),
+                move || draft.get(),
+                move |v| {
+                    draft.set(v.clone());
+                    if !ok() {
+                        return;
+                    }
+                    if let Ok(n) = v.trim().parse::<f64>() {
+                        p.write(path, Value::from((n.trunc() as i64).clamp(min, max)));
+                    }
+                },
+            );
             match row.suffix {
-                Some(note) => view().child(labelled(t, Some(row.label), view().flex_row().items_center().gap_2().child(control).child(hint_text(t, move || tr(note).to_owned())))),
+                Some(note) => view().child(labelled(
+                    t,
+                    Some(row.label),
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .child(control)
+                        .child(hint_text(t, move || tr(note).to_owned())),
+                )),
                 None => view().child(labelled(t, Some(row.label), control)),
             }
         }
         Kind::Combo(choices) => {
             let binary = p.doc.with(|d| is_on(d, "BinaryUnits"));
-            let mut group = view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end();
+            let mut group = view()
+                .flex_1()
+                .min_w_0()
+                .flex_row()
+                .flex_wrap()
+                .gap_1()
+                .justify_end();
             for (label, pick) in choice_list(choices, binary, &p.value(path)) {
-                group = group.child(choice_chip(t, label, move || pick.is(&p.value(path)), move || {
-                    if ok() {
-                        p.write(path, pick.value());
-                    }
-                }));
+                group = group.child(choice_chip(
+                    t,
+                    label,
+                    move || pick.is(&p.value(path)),
+                    move || {
+                        if ok() {
+                            p.write(path, pick.value());
+                        }
+                    },
+                ));
             }
             view().child(labelled(t, Some(row.label), group))
         }
@@ -926,12 +1425,26 @@ fn row_view(p: Ctx, row: Row) -> View {
                     }
                 },
             );
-            let browse = action_button(t, tr(m::ApplicationSettingsWindow_Browse), ActionVariant::Secondary, move || {
-                if ok() {
-                    pick_folder(title, move |v| p.write(path, Value::String(v)));
-                }
-            });
-            view().child(labelled(t, None, view().flex_row().items_center().gap_2().child(control).child(browse)))
+            let browse = action_button(
+                t,
+                tr(m::ApplicationSettingsWindow_Browse),
+                ActionVariant::Secondary,
+                move || {
+                    if ok() {
+                        pick_folder(title, move |v| p.write(path, Value::String(v)));
+                    }
+                },
+            );
+            view().child(labelled(
+                t,
+                None,
+                view()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .child(control)
+                    .child(browse),
+            ))
         }
         Kind::Pattern(ignored) => {
             let open = signal(false);
@@ -945,28 +1458,48 @@ fn row_view(p: Ctx, row: Row) -> View {
                     }
                 },
             );
-            let line = view().flex_row().items_center().gap_2().child(code_button(t, open)).child(control);
-            view().child(labelled(t, Some(row.label), line)).child(when(move || open.get(), move || {
-                code_panel(t, Codes::Filename(ignored), move |pattern| {
-                    if ok() {
-                        let now = p.value(path).as_str().unwrap_or_default().to_owned();
-                        p.write(path, Value::String(format!("{now}{pattern}")));
-                    }
-                })
-            }))
+            let line = view()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .child(code_button(t, open))
+                .child(control);
+            view().child(labelled(t, Some(row.label), line)).child(when(
+                move || open.get(),
+                move || {
+                    code_panel(t, Codes::Filename(ignored), move |pattern| {
+                        if ok() {
+                            let now = p.value(path).as_str().unwrap_or_default().to_owned();
+                            p.write(path, Value::String(format!("{now}{pattern}")));
+                        }
+                    })
+                },
+            ))
         }
         Kind::PersonalFolder => personal_folder_view(t),
         Kind::ScreenshotsPreview => {
             let preview = move || {
-                let config = p.doc.with(|d| serde_json::from_value::<ApplicationConfig>(d.clone()).unwrap_or_default());
+                let config = p.doc.with(|d| {
+                    serde_json::from_value::<ApplicationConfig>(d.clone()).unwrap_or_default()
+                });
                 screenshots_folder_preview(&config, tr(m::ApplicationSettingsWindow_ErrorPrefix))
             };
-            let open = action_button(t, tr(m::ApplicationSettingsWindow_Open), ActionVariant::Secondary, move || {
-                let folder = std::path::PathBuf::from(preview());
-                let _ = std::fs::create_dir_all(&folder);
-                sharex_core::shell::open_path(&folder);
-            });
-            view().flex_row().items_center().gap_2().child(view().flex_1().child(hint_text(t, preview))).child(open)
+            let open = action_button(
+                t,
+                tr(m::ApplicationSettingsWindow_Open),
+                ActionVariant::Secondary,
+                move || {
+                    let folder = std::path::PathBuf::from(preview());
+                    let _ = std::fs::create_dir_all(&folder);
+                    sharex_core::shell::open_path(&folder);
+                },
+            );
+            view()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .child(view().flex_1().child(hint_text(t, preview)))
+                .child(open)
         }
         Kind::ThumbnailSize => {
             let (w0, h0) = size_parts(&p.value(path));
@@ -976,32 +1509,59 @@ fn row_view(p: Ctx, row: Row) -> View {
                     return;
                 }
                 let (cw, ch) = size_parts(&p.value(path));
-                let (nw, nh) = (width.unwrap_or(cw).clamp(50, 500), height.unwrap_or(ch).clamp(50, 500));
+                let (nw, nh) = (
+                    width.unwrap_or(cw).clamp(50, 500),
+                    height.unwrap_or(ch).clamp(50, 500),
+                );
                 p.write(path, Value::String(format!("{nw}, {nh}")));
             };
-            let width = text_box_with(t, Some(80.0), "Width", move || w.get(), move |v| {
-                w.set(v.clone());
-                if let Ok(n) = v.trim().parse::<i64>() {
-                    store(Some(n), None);
-                }
-            });
-            let height = text_box_with(t, Some(80.0), "Height", move || h.get(), move |v| {
-                h.set(v.clone());
-                if let Ok(n) = v.trim().parse::<i64>() {
-                    store(None, Some(n));
-                }
-            });
-            let reset = action_button(t, tr(m::ApplicationSettingsWindow_Reset), ActionVariant::Secondary, move || {
-                w.set("200".into());
-                h.set("150".into());
-                if ok() {
-                    p.write(path, Value::String("200, 150".into()));
-                }
-            });
+            let width = text_box_with(
+                t,
+                Some(80.0),
+                "Width",
+                move || w.get(),
+                move |v| {
+                    w.set(v.clone());
+                    if let Ok(n) = v.trim().parse::<i64>() {
+                        store(Some(n), None);
+                    }
+                },
+            );
+            let height = text_box_with(
+                t,
+                Some(80.0),
+                "Height",
+                move || h.get(),
+                move |v| {
+                    h.set(v.clone());
+                    if let Ok(n) = v.trim().parse::<i64>() {
+                        store(None, Some(n));
+                    }
+                },
+            );
+            let reset = action_button(
+                t,
+                tr(m::ApplicationSettingsWindow_Reset),
+                ActionVariant::Secondary,
+                move || {
+                    w.set("200".into());
+                    h.set("150".into());
+                    if ok() {
+                        p.write(path, Value::String("200, 150".into()));
+                    }
+                },
+            );
             view().child(labelled(
                 t,
                 Some(row.label),
-                view().flex_row().items_center().gap_2().child(width).child(text("x").text_color(move || t.text_secondary())).child(height).child(reset),
+                view()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .child(width)
+                    .child(text("x").text_color(move || t.text_secondary()))
+                    .child(height)
+                    .child(reset),
             ))
         }
         Kind::Accent => {
@@ -1016,42 +1576,96 @@ fn row_view(p: Ctx, row: Row) -> View {
                 .border_color(move || t.control_border())
                 .bg(move || {
                     let hex = p.value(path);
-                    sharex_theme::Rgba8::parse(hex.as_str().unwrap_or_default()).map(|c| c.to_hsla()).unwrap_or_else(Hsla::transparent_black)
+                    sharex_theme::Rgba8::parse(hex.as_str().unwrap_or_default())
+                        .map(|c| c.to_hsla())
+                        .unwrap_or_else(Hsla::transparent_black)
                 });
-            let control = text_box_with(t, Some(140.0), "#AARRGGBB", move || draft.get(), move |v| {
-                draft.set(v.clone());
-                // `AccentColor`'s setter: `#AARRGGBB`; a text that is no color changes nothing.
-                if ok()
-                    && let Some(c) = sharex_theme::Rgba8::parse(&v)
-                {
-                    p.write(path, Value::String(c.to_hex_argb()));
-                }
-            });
+            let control = text_box_with(
+                t,
+                Some(140.0),
+                "#AARRGGBB",
+                move || draft.get(),
+                move |v| {
+                    draft.set(v.clone());
+                    // `AccentColor`'s setter: `#AARRGGBB`; a text that is no color changes nothing.
+                    if ok()
+                        && let Some(c) = sharex_theme::Rgba8::parse(&v)
+                    {
+                        p.write(path, Value::String(c.to_hex_argb()));
+                    }
+                },
+            );
             const ACCENT_PRESETS: [sharex_theme::Rgba8; 6] = [
-                sharex_theme::Rgba8 { r: 0x09, g: 0xAA, b: 0xFF, a: 0xFF },
-                sharex_theme::Rgba8 { r: 0x00, g: 0x78, b: 0xD7, a: 0xFF },
-                sharex_theme::Rgba8 { r: 0xE7, g: 0x48, b: 0x56, a: 0xFF },
-                sharex_theme::Rgba8 { r: 0x00, g: 0xCC, b: 0x6A, a: 0xFF },
-                sharex_theme::Rgba8 { r: 0xFF, g: 0xB9, b: 0x00, a: 0xFF },
-                sharex_theme::Rgba8 { r: 0x87, g: 0x64, b: 0xB8, a: 0xFF },
+                sharex_theme::Rgba8 {
+                    r: 0x09,
+                    g: 0xAA,
+                    b: 0xFF,
+                    a: 0xFF,
+                },
+                sharex_theme::Rgba8 {
+                    r: 0x00,
+                    g: 0x78,
+                    b: 0xD7,
+                    a: 0xFF,
+                },
+                sharex_theme::Rgba8 {
+                    r: 0xE7,
+                    g: 0x48,
+                    b: 0x56,
+                    a: 0xFF,
+                },
+                sharex_theme::Rgba8 {
+                    r: 0x00,
+                    g: 0xCC,
+                    b: 0x6A,
+                    a: 0xFF,
+                },
+                sharex_theme::Rgba8 {
+                    r: 0xFF,
+                    g: 0xB9,
+                    b: 0x00,
+                    a: 0xFF,
+                },
+                sharex_theme::Rgba8 {
+                    r: 0x87,
+                    g: 0x64,
+                    b: 0xB8,
+                    a: 0xFF,
+                },
             ];
             view()
                 .gap_2()
-                .child(labelled(t, Some(row.label), view().flex_row().items_center().gap_2().child(swatch).child(control)))
-                .child(when(move || picker_open.get(), move || {
-                    color_picker_panel(
-                        t,
-                        move || sharex_theme::accent_color(p.value(path).as_str().unwrap_or_default()),
-                        &ACCENT_PRESETS,
-                        move |picked| {
-                            let hex = picked.to_hex_argb();
-                            draft.set(hex.clone());
-                            if ok() {
-                                p.write(path, Value::String(hex));
-                            }
-                        },
-                    )
-                }))
+                .child(labelled(
+                    t,
+                    Some(row.label),
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .child(swatch)
+                        .child(control),
+                ))
+                .child(when(
+                    move || picker_open.get(),
+                    move || {
+                        color_picker_panel(
+                            t,
+                            move || {
+                                sharex_theme::accent_color(
+                                    p.value(path).as_str().unwrap_or_default(),
+                                )
+                            },
+                            &ACCENT_PRESETS,
+                            move |picked| {
+                                let hex = picked.to_hex_argb();
+                                draft.set(hex.clone());
+                                if ok() {
+                                    p.write(path, Value::String(hex));
+                                }
+                            },
+                        )
+                    },
+                ))
         }
         Kind::Spacing => spacing_view(p),
         Kind::Backup => crate::settings_backup::backup_card(t, p.store, move || {
@@ -1088,10 +1702,26 @@ fn spacing_view(p: Ctx) -> View {
     let t = p.t;
     let preview_area = signal(SpacingArea::Sidebar);
     let areas: [(SpacingArea, &'static str, Key); 4] = [
-        (SpacingArea::Sidebar, "ThemeOptions.SidebarSpacing", m::ApplicationSettingsWindow_SpacingSidebarLabel),
-        (SpacingArea::Menus, "ThemeOptions.MenuSpacing", m::ApplicationSettingsWindow_SpacingMenusLabel),
-        (SpacingArea::ToolMenus, "ThemeOptions.ToolMenuSpacing", m::ApplicationSettingsWindow_SpacingToolMenusLabel),
-        (SpacingArea::SettingsWindows, "ThemeOptions.SettingsSpacing", m::ApplicationSettingsWindow_SpacingSettingsWindowsLabel),
+        (
+            SpacingArea::Sidebar,
+            "ThemeOptions.SidebarSpacing",
+            m::ApplicationSettingsWindow_SpacingSidebarLabel,
+        ),
+        (
+            SpacingArea::Menus,
+            "ThemeOptions.MenuSpacing",
+            m::ApplicationSettingsWindow_SpacingMenusLabel,
+        ),
+        (
+            SpacingArea::ToolMenus,
+            "ThemeOptions.ToolMenuSpacing",
+            m::ApplicationSettingsWindow_SpacingToolMenusLabel,
+        ),
+        (
+            SpacingArea::SettingsWindows,
+            "ThemeOptions.SettingsSpacing",
+            m::ApplicationSettingsWindow_SpacingSettingsWindowsLabel,
+        ),
     ];
 
     let mut sliders = view().gap_2();
@@ -1102,7 +1732,13 @@ fn spacing_view(p: Ctx) -> View {
                 .flex_row()
                 .items_center()
                 .gap_3()
-                .child(view().w(px(160.0)).child(text(tr(label)).text_size(px(13.0)).text_color(move || t.text())))
+                .child(
+                    view().w(px(160.0)).child(
+                        text(tr(label))
+                            .text_size(px(13.0))
+                            .text_color(move || t.text()),
+                    ),
+                )
                 .child(view().flex_1().child(setting_slider(
                     t,
                     tr(label),
@@ -1114,30 +1750,55 @@ fn spacing_view(p: Ctx) -> View {
                         let snapped = snap_spacing(v);
                         if current_val() != snapped {
                             p.write(path, Value::from(snapped));
-                            if matches!(area, SpacingArea::Sidebar | SpacingArea::Menus | SpacingArea::ToolMenus) {
+                            if matches!(
+                                area,
+                                SpacingArea::Sidebar | SpacingArea::Menus | SpacingArea::ToolMenus
+                            ) {
                                 preview_area.set(area);
                             }
                         }
                     },
                 )))
-                .child(view().w(px(70.0)).child(text(move || format_spacing(current_val())).text_size(px(12.0)).text_color(move || t.text_secondary()))),
+                .child(
+                    view().w(px(70.0)).child(
+                        text(move || format_spacing(current_val()))
+                            .text_size(px(12.0))
+                            .text_color(move || t.text_secondary()),
+                    ),
+                ),
         );
     }
 
     let previews: [(SpacingArea, Key); 3] = [
-        (SpacingArea::Sidebar, m::ApplicationSettingsWindow_SpacingSidebar),
-        (SpacingArea::Menus, m::ApplicationSettingsWindow_SpacingMenus),
-        (SpacingArea::ToolMenus, m::ApplicationSettingsWindow_SpacingToolMenus),
+        (
+            SpacingArea::Sidebar,
+            m::ApplicationSettingsWindow_SpacingSidebar,
+        ),
+        (
+            SpacingArea::Menus,
+            m::ApplicationSettingsWindow_SpacingMenus,
+        ),
+        (
+            SpacingArea::ToolMenus,
+            m::ApplicationSettingsWindow_SpacingToolMenus,
+        ),
     ];
     let mut preview_chips = view().flex_row().gap_1();
     for (area, label) in previews {
-        preview_chips = preview_chips.child(choice_chip(t, tr(label), move || preview_area.get() == area, move || preview_area.set(area)));
+        preview_chips = preview_chips.child(choice_chip(
+            t,
+            tr(label),
+            move || preview_area.get() == area,
+            move || preview_area.set(area),
+        ));
     }
 
     let preview_gap = move || {
         let density = t.density();
         match preview_area.get() {
-            SpacingArea::Sidebar => density.nav_button_padding.top + density.nav_button_padding.bottom,
+            SpacingArea::Sidebar => {
+                density.nav_button_padding.top + density.nav_button_padding.bottom
+            }
             SpacingArea::Menus => density.menu_item_padding.top + density.menu_item_padding.bottom,
             SpacingArea::ToolMenus | SpacingArea::SettingsWindows => density.tool_grid_item_spacing,
         }
@@ -1169,25 +1830,33 @@ fn spacing_view(p: Ctx) -> View {
         .bg(move || t.bg_main())
         .border_1()
         .border_color(move || t.border())
-        .child(
-            view()
-                .gap(move || px(preview_gap()))
-                .child(each(preview_sample, |s| *s, move |item, _| {
-                    view()
-                        .px_2()
-                        .py(move || px((preview_gap() * 0.35).max(2.0)))
-                        .rounded(px(4.0))
-                        .bg(move || t.control_bg())
-                        .child(text(item.get()).text_size(px(12.0)).text_color(move || t.text()))
-                })),
-        );
+        .child(view().gap(move || px(preview_gap())).child(each(
+            preview_sample,
+            |s| *s,
+            move |item, _| {
+                view()
+                    .px_2()
+                    .py(move || px((preview_gap() * 0.35).max(2.0)))
+                    .rounded(px(4.0))
+                    .bg(move || t.control_bg())
+                    .child(
+                        text(item.get())
+                            .text_size(px(12.0))
+                            .text_color(move || t.text()),
+                    )
+            },
+        )));
 
     view()
         .gap_3()
         .child(setting_toggle_row(
             t,
             tr(m::ApplicationSettingsWindow_CompactMode),
-            move || p.value("ThemeOptions.CompactMode").as_bool().unwrap_or(false),
+            move || {
+                p.value("ThemeOptions.CompactMode")
+                    .as_bool()
+                    .unwrap_or(false)
+            },
             move |v| {
                 for path in [
                     "ThemeOptions.SidebarSpacing",
@@ -1201,18 +1870,27 @@ fn spacing_view(p: Ctx) -> View {
             },
         ))
         .child(sliders)
-        .child(view().flex_row().child(action_button(t, tr(m::ApplicationSettingsWindow_Reset), ActionVariant::Secondary, move || {
-            for path in [
-                "ThemeOptions.SidebarSpacing",
-                "ThemeOptions.MenuSpacing",
-                "ThemeOptions.ToolMenuSpacing",
-                "ThemeOptions.SettingsSpacing",
-            ] {
-                p.write(path, Value::Null);
-            }
-            p.write("ThemeOptions.CompactMode", Value::Bool(false));
-        })))
-        .child(labelled(t, Some(m::ApplicationSettingsWindow_SpacingPreviewLabel), preview_chips))
+        .child(view().flex_row().child(action_button(
+            t,
+            tr(m::ApplicationSettingsWindow_Reset),
+            ActionVariant::Secondary,
+            move || {
+                for path in [
+                    "ThemeOptions.SidebarSpacing",
+                    "ThemeOptions.MenuSpacing",
+                    "ThemeOptions.ToolMenuSpacing",
+                    "ThemeOptions.SettingsSpacing",
+                ] {
+                    p.write(path, Value::Null);
+                }
+                p.write("ThemeOptions.CompactMode", Value::Bool(false));
+            },
+        )))
+        .child(labelled(
+            t,
+            Some(m::ApplicationSettingsWindow_SpacingPreviewLabel),
+            preview_chips,
+        ))
         .child(preview_box)
 }
 
@@ -1232,7 +1910,10 @@ fn personal_folder_view(t: ShareXTheme) -> View {
             if headless() {
                 return;
             }
-            match sharex_core::paths::write_personal_path_config(&file, &sharex_core::paths::sanitize_personal_path(&v)) {
+            match sharex_core::paths::write_personal_path_config(
+                &file,
+                &sharex_core::paths::sanitize_personal_path(&v),
+            ) {
                 Ok(_) => {}
                 Err(e) => notice.set(personal_path_error(&e, &file)),
             }
@@ -1240,21 +1921,44 @@ fn personal_folder_view(t: ShareXTheme) -> View {
     };
     let control = {
         let store = store.clone();
-        text_box_with(t, None, tr(m::ApplicationSettingsWindow_ChooseShareXPersonalFolderPath), move || text.get(), move |v| store(v))
+        text_box_with(
+            t,
+            None,
+            tr(m::ApplicationSettingsWindow_ChooseShareXPersonalFolderPath),
+            move || text.get(),
+            move |v| store(v),
+        )
     };
-    let browse = action_button(t, tr(m::ApplicationSettingsWindow_Browse), ActionVariant::Secondary, move || {
-        let store = store.clone();
-        pick_folder(m::ApplicationSettingsWindow_ChooseShareXPersonalFolderPath, move |v| store(v));
-    });
-    let open = action_button(t, tr(m::ApplicationSettingsWindow_Open), ActionVariant::Secondary, move || {
-        let folder = preview();
-        if folder.is_dir() {
-            notice.set(String::new());
-            sharex_core::shell::open_path(&folder);
-        } else {
-            notice.set(format!("{}\n{}", tr(h::Helpers_OpenFolder_Folder_not_exist_), folder.display()));
-        }
-    });
+    let browse = action_button(
+        t,
+        tr(m::ApplicationSettingsWindow_Browse),
+        ActionVariant::Secondary,
+        move || {
+            let store = store.clone();
+            pick_folder(
+                m::ApplicationSettingsWindow_ChooseShareXPersonalFolderPath,
+                move |v| store(v),
+            );
+        },
+    );
+    let open = action_button(
+        t,
+        tr(m::ApplicationSettingsWindow_Open),
+        ActionVariant::Secondary,
+        move || {
+            let folder = preview();
+            if folder.is_dir() {
+                notice.set(String::new());
+                sharex_core::shell::open_path(&folder);
+            } else {
+                notice.set(format!(
+                    "{}\n{}",
+                    tr(h::Helpers_OpenFolder_Folder_not_exist_),
+                    folder.display()
+                ));
+            }
+        },
+    );
     view()
         .gap_1()
         .child(labelled(t, None, view().flex_row().items_center().gap_2().child(control).child(browse).child(open)))
@@ -1279,7 +1983,12 @@ fn text_matches_terms(haystack: &str, terms: &[String]) -> bool {
     terms.iter().all(|term| lower.contains(term))
 }
 
-fn row_matches_terms(page_title: &str, card_title: Option<&str>, row: &Row, terms: &[String]) -> bool {
+fn row_matches_terms(
+    page_title: &str,
+    card_title: Option<&str>,
+    row: &Row,
+    terms: &[String],
+) -> bool {
     let combined = match card_title {
         Some(ct) => format!("{page_title} {ct} {}", tr(row.label)),
         None => format!("{page_title} {}", tr(row.label)),
@@ -1297,7 +2006,9 @@ fn card_matches_terms(page_title: &str, c: &Card, terms: &[String]) -> bool {
     {
         return true;
     }
-    c.rows.iter().any(|r| row_matches_terms(page_title, ct, r, terms))
+    c.rows
+        .iter()
+        .any(|r| row_matches_terms(page_title, ct, r, terms))
 }
 
 fn page_matches_terms(page: &Page, terms: &[String], updates: bool) -> bool {
@@ -1333,7 +2044,9 @@ fn card_view(p: Ctx, page_title: &'static str, c: &'static Card, terms: &[String
 }
 
 fn any_app_page_matches_terms(terms: &[String], updates: bool) -> bool {
-    PAGES.iter().any(|pg| page_matches_terms(pg, terms, updates))
+    PAGES
+        .iter()
+        .any(|pg| page_matches_terms(pg, terms, updates))
 }
 
 fn any_task_tab_matches_terms(terms: &[String]) -> bool {
@@ -1345,7 +2058,9 @@ fn any_task_tab_matches_terms(terms: &[String]) -> bool {
 
 fn selection_matches_terms(sel: SettingsSelection, terms: &[String], updates: bool) -> bool {
     match sel {
-        SettingsSelection::App(i) => PAGES.get(i).is_some_and(|pg| page_matches_terms(pg, terms, updates)),
+        SettingsSelection::App(i) => PAGES
+            .get(i)
+            .is_some_and(|pg| page_matches_terms(pg, terms, updates)),
         SettingsSelection::Task(i) => crate::settings_task_pages::PAGES
             .get(i)
             .is_some_and(|tab| crate::settings_task::task_tab_matches_terms(i, tab, terms)),
@@ -1377,7 +2092,14 @@ pub(crate) fn app_settings_view(store: AppStore) -> impl IntoElement {
     let task_expanded = signal(true);
     let search_query = signal(String::new());
     let reload = signal(0u64);
-    let p = Ctx { t, store, doc, updates: !config.disable_update_check(), reload, current };
+    let p = Ctx {
+        t,
+        store,
+        doc,
+        updates: !config.disable_update_check(),
+        reload,
+        current,
+    };
     let ts = crate::settings_task::default_task_ctx(store);
     let task_pages = crate::settings_task_pages::PAGES;
 
@@ -1460,28 +2182,37 @@ pub(crate) fn app_settings_view(store: AppStore) -> impl IntoElement {
                     )))
             },
         ));
-        body = body.child(when(move || current.get() == SettingsSelection::App(n), move || {
-            let _ = reload.get();
-            let q = search_query.get();
-            let terms = search_terms(&q);
-            match page.body {
-                PageBody::Cards(cards) => {
-                    let page_title = tr(page.title);
-                    let mut shown = view().gap_4().child(section_heading(t, page_title));
-                    let page_title_hit = !terms.is_empty() && text_matches_terms(page_title, &terms);
-                    for c in cards.iter().filter(|c| !c.update_check || p.updates) {
-                        if !terms.is_empty() && !page_title_hit && !card_matches_terms(page_title, c, &terms) {
-                            continue;
+        body = body.child(when(
+            move || current.get() == SettingsSelection::App(n),
+            move || {
+                let _ = reload.get();
+                let q = search_query.get();
+                let terms = search_terms(&q);
+                match page.body {
+                    PageBody::Cards(cards) => {
+                        let page_title = tr(page.title);
+                        let mut shown = view().gap_4().child(section_heading(t, page_title));
+                        let page_title_hit =
+                            !terms.is_empty() && text_matches_terms(page_title, &terms);
+                        for c in cards.iter().filter(|c| !c.update_check || p.updates) {
+                            if !terms.is_empty()
+                                && !page_title_hit
+                                && !card_matches_terms(page_title, c, &terms)
+                            {
+                                continue;
+                            }
+                            let card_terms: &[String] = if page_title_hit { &[] } else { &terms };
+                            shown = shown.child(card_view(p, page_title, c, card_terms));
                         }
-                        let card_terms: &[String] = if page_title_hit { &[] } else { &terms };
-                        shown = shown.child(card_view(p, page_title, c, card_terms));
+                        shown
                     }
-                    shown
+                    PageBody::Integration => crate::settings_integration::integration_page(t),
+                    PageBody::ClipboardFormats => {
+                        crate::settings_clipboard_formats::clipboard_formats_page(t)
+                    }
                 }
-                PageBody::Integration => crate::settings_integration::integration_page(t),
-                PageBody::ClipboardFormats => crate::settings_clipboard_formats::clipboard_formats_page(t),
-            }
-        }));
+            },
+        ));
     }
 
     // Top-level group 2: Default task settings (peer to Application, sharing the same search)
@@ -1534,15 +2265,23 @@ pub(crate) fn app_settings_view(store: AppStore) -> impl IntoElement {
                     )))
             },
         ));
-        body = body.child(when(move || current.get() == SettingsSelection::Task(idx), move || {
-            let _ = reload.get();
-            let q = search_query.get();
-            let terms = search_terms(&q);
-            crate::settings_task::render_default_task_tab(store, ts, idx, tab, &terms)
-        }));
+        body = body.child(when(
+            move || current.get() == SettingsSelection::Task(idx),
+            move || {
+                let _ = reload.get();
+                let q = search_query.get();
+                let terms = search_terms(&q);
+                crate::settings_task::render_default_task_tab(store, ts, idx, tab, &terms)
+            },
+        ));
     }
 
-    let nav = view().gap_2().w(px(220.0)).flex_shrink_0().child(search_box).child(nav_list);
+    let nav = view()
+        .gap_2()
+        .w(px(220.0))
+        .flex_shrink_0()
+        .child(search_box)
+        .child(nav_list);
 
     view()
         .flex_1()
@@ -1551,8 +2290,21 @@ pub(crate) fn app_settings_view(store: AppStore) -> impl IntoElement {
             scroll().flex_1().child(
                 view()
                     .gap_4()
-                    .child(section_heading(t, tr(m::MainMenuBuilder_ApplicationSettings).trim_end_matches("...").trim_end_matches('…').to_owned()))
-                    .child(view().flex_row().gap_4().items_start().child(nav).child(body)),
+                    .child(section_heading(
+                        t,
+                        tr(m::MainMenuBuilder_ApplicationSettings)
+                            .trim_end_matches("...")
+                            .trim_end_matches('…')
+                            .to_owned(),
+                    ))
+                    .child(
+                        view()
+                            .flex_row()
+                            .gap_4()
+                            .items_start()
+                            .child(nav)
+                            .child(body),
+                    ),
             ),
         )
         .child(crate::settings_task::toolbar_customize_overlay(t, ts))
@@ -1581,16 +2333,31 @@ mod tests {
             let probes: Vec<Value> = match row.kind {
                 Kind::Check(_) | Kind::NotCheck(_) => vec![Value::Bool(true), Value::Bool(false)],
                 Kind::Int(min, max, _) => vec![Value::from(min), Value::from(max)],
-                Kind::Text | Kind::OptText | Kind::Password | Kind::Folder(_) | Kind::Pattern(_) => vec![Value::String("x".into())],
+                Kind::Text
+                | Kind::OptText
+                | Kind::Password
+                | Kind::Folder(_)
+                | Kind::Pattern(_) => vec![Value::String("x".into())],
                 Kind::Accent => vec![Value::String("#FF112233".into())],
                 Kind::ThumbnailSize => vec![Value::String("60, 70".into())],
-                Kind::PersonalFolder | Kind::ScreenshotsPreview | Kind::Spacing | Kind::Backup | Kind::PrintSettings | Kind::QuickTaskMenuEditor => continue,
-                Kind::Combo(choices) | Kind::Dropdown(choices) => choice_list(choices, false, &Value::Null).into_iter().map(|(_, v)| v.value()).collect(),
+                Kind::PersonalFolder
+                | Kind::ScreenshotsPreview
+                | Kind::Spacing
+                | Kind::Backup
+                | Kind::PrintSettings
+                | Kind::QuickTaskMenuEditor => continue,
+                Kind::Combo(choices) | Kind::Dropdown(choices) => {
+                    choice_list(choices, false, &Value::Null)
+                        .into_iter()
+                        .map(|(_, v)| v.value())
+                        .collect()
+                }
             };
             for probe in probes {
                 let mut doc = serde_json::to_value(ApplicationConfig::default()).unwrap();
                 set_at(&mut doc, row.path, probe.clone());
-                let config: ApplicationConfig = serde_json::from_value(doc).unwrap_or_else(|e| panic!("{} {probe}: {e}", row.path));
+                let config: ApplicationConfig = serde_json::from_value(doc)
+                    .unwrap_or_else(|e| panic!("{} {probe}: {e}", row.path));
                 let back = at(&serde_json::to_value(config).unwrap(), row.path);
                 assert_eq!(back, probe, "{} did not keep {probe}", row.path);
             }
@@ -1607,10 +2374,14 @@ mod tests {
             match row.kind {
                 Kind::Check(_) if !v.is_null() => assert!(v.is_boolean(), "{}", row.path),
                 Kind::Int(min, max, _) if !v.is_null() => {
-                    let n = v.as_i64().unwrap_or_else(|| panic!("{} is not a whole number", row.path));
+                    let n = v
+                        .as_i64()
+                        .unwrap_or_else(|| panic!("{} is not a whole number", row.path));
                     assert!((min..=max).contains(&n), "{} is {n}", row.path);
                 }
-                Kind::Text | Kind::Password if !v.is_null() => assert!(v.is_string(), "{}", row.path),
+                Kind::Text | Kind::Password if !v.is_null() => {
+                    assert!(v.is_string(), "{}", row.path)
+                }
                 _ => {}
             }
         }
@@ -1619,7 +2390,10 @@ mod tests {
     #[test]
     fn browser_path_setting_reaches_the_link_opener() {
         apply_browser_path(Some("firefox"));
-        assert_eq!(sharex_core::shell::browser_path().as_deref(), Some("firefox"));
+        assert_eq!(
+            sharex_core::shell::browser_path().as_deref(),
+            Some("firefox")
+        );
         apply_browser_path(None);
         assert_eq!(sharex_core::shell::browser_path(), None);
     }
@@ -1629,21 +2403,36 @@ mod tests {
         let terms = search_terms("proxy port");
         assert!(page_matches_terms(&PAGES[10], &terms, true));
         assert!(!page_matches_terms(&PAGES[0], &terms, true));
-        assert_eq!(first_matching_selection(&terms, true), Some(SettingsSelection::App(10)));
+        assert_eq!(
+            first_matching_selection(&terms, true),
+            Some(SettingsSelection::App(10))
+        );
 
         let lang_terms = search_terms("language");
         assert!(page_matches_terms(&PAGES[0], &lang_terms, true));
-        assert_eq!(first_matching_selection(&lang_terms, true), Some(SettingsSelection::App(0)));
+        assert_eq!(
+            first_matching_selection(&lang_terms, true),
+            Some(SettingsSelection::App(0))
+        );
 
         // Shared search also matches Default task settings tabs and their controls.
         let mag_terms = search_terms("magnifier");
         assert!(any_task_tab_matches_terms(&mag_terms));
-        assert_eq!(first_matching_selection(&mag_terms, true), Some(SettingsSelection::Task(6)));
+        assert_eq!(
+            first_matching_selection(&mag_terms, true),
+            Some(SettingsSelection::Task(6))
+        );
 
         let jpeg_terms = search_terms("jpeg quality");
-        assert_eq!(first_matching_selection(&jpeg_terms, true), Some(SettingsSelection::Task(2)));
+        assert_eq!(
+            first_matching_selection(&jpeg_terms, true),
+            Some(SettingsSelection::Task(2))
+        );
 
         let after_cap_terms = search_terms("after capture");
-        assert_eq!(first_matching_selection(&after_cap_terms, true), Some(SettingsSelection::Task(0)));
+        assert_eq!(
+            first_matching_selection(&after_cap_terms, true),
+            Some(SettingsSelection::Task(0))
+        );
     }
 }

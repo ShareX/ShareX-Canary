@@ -1,13 +1,18 @@
 //! Sound out of a media file from its start to its end, and sound into one.
 
 use anyhow::{Context, Result};
-use sharex_ffmpeg::{rescale, sys, AudioSettings, DecodeOptions, Decoder, Encoder, Frame, Input, Kind, Output, Packet, Rational, Resampler, Stream};
+use sharex_ffmpeg::{
+    AudioSettings, DecodeOptions, Decoder, Encoder, Frame, Input, Kind, Output, Packet, Rational,
+    Resampler, Stream, rescale, sys,
+};
 use std::path::Path;
 
 /// The timestamp in the sound's stream that is time zero of the file: where its pictures begin, as the two can begin at
 /// different times (a recording whose microphone opened later).
 pub fn sound_origin(input: &Input, sound: &Stream) -> i64 {
-    input.best(Kind::Video).map_or(sound.start, |video| rescale(video.start, video.time_base, sound.time_base))
+    input.best(Kind::Video).map_or(sound.start, |video| {
+        rescale(video.start, video.time_base, sound.time_base)
+    })
 }
 
 /// The filters that change the tempo to `speed`. FFmpeg's works best between half and double speed: further goes in equal steps.
@@ -34,12 +39,35 @@ impl SoundReader {
     /// two otherwise.
     pub fn open(path: &Path, rate: u32, channels: Option<u8>) -> Result<Self> {
         let mut input = Input::open(path)?;
-        let stream = input.best(Kind::Audio).context("the file has no sound")?.clone();
+        let stream = input
+            .best(Kind::Audio)
+            .context("the file has no sound")?
+            .clone();
         let channels = channels.unwrap_or(if stream.channels == 1 { 1 } else { 2 });
-        let late = rescale(stream.start - sound_origin(&input, &stream), stream.time_base, Rational::new(1, rate as i32));
+        let late = rescale(
+            stream.start - sound_origin(&input, &stream),
+            stream.time_base,
+            Rational::new(1, rate as i32),
+        );
         input.keep_only(&[stream.index]);
-        let decoder = Decoder::open(&input, stream.index, DecodeOptions { threads: 1, hardware: false })?;
-        Ok(Self { input, decoder, resampler: Resampler::with_channels(rate, channels), packet: Packet::new()?, stream: stream.index, channels, late, ended: false })
+        let decoder = Decoder::open(
+            &input,
+            stream.index,
+            DecodeOptions {
+                threads: 1,
+                hardware: false,
+            },
+        )?;
+        Ok(Self {
+            input,
+            decoder,
+            resampler: Resampler::with_channels(rate, channels),
+            packet: Packet::new()?,
+            stream: stream.index,
+            channels,
+            late,
+            ended: false,
+        })
     }
 
     pub fn channels(&self) -> u8 {
@@ -90,11 +118,24 @@ pub struct SoundWriter {
 
 impl SoundWriter {
     /// Adds a stream to `output`, which has not begun, for the encoder `name`, which takes samples in `format`.
-    pub fn open(name: &str, format: sys::AVSampleFormat, settings: AudioSettings, output: &mut Output) -> Result<Self> {
+    pub fn open(
+        name: &str,
+        format: sys::AVSampleFormat,
+        settings: AudioSettings,
+        output: &mut Output,
+    ) -> Result<Self> {
         let encoder = Encoder::audio(name, output, format, settings)?;
         let stream = output.add(&encoder)?;
         let size = encoder.frame_size().unwrap_or(1024);
-        Ok(Self { encoder, stream, format, settings, size, waiting: Vec::new(), at: 0 })
+        Ok(Self {
+            encoder,
+            stream,
+            format,
+            settings,
+            size,
+            waiting: Vec::new(),
+            at: 0,
+        })
     }
 
     /// Adds interleaved samples.
@@ -111,7 +152,12 @@ impl SoundWriter {
 
     fn encode(&mut self, part: std::ops::Range<usize>, output: &mut Output) -> Result<()> {
         let samples = part.len() / usize::from(self.settings.channels);
-        let mut frame = Frame::sound(self.format, self.settings.sample_rate, self.settings.channels, samples)?;
+        let mut frame = Frame::sound(
+            self.format,
+            self.settings.sample_rate,
+            self.settings.channels,
+            samples,
+        )?;
         frame.fill(&self.waiting[part]);
         frame.set_pts(self.at);
         self.at += samples as i64;

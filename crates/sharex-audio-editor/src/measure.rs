@@ -46,15 +46,33 @@ pub enum Scope {
 
 /// Everything that the effects of a project ask, by what they are on and their numbers.
 pub fn questions(project: &Project) -> Vec<((Scope, Id), Question)> {
-    let asks = |effects: &[Effect]| (0..effects.len()).filter(|&n| effects[n].on && effects[n].kind.asks().is_some()).collect::<Vec<_>>();
+    let asks = |effects: &[Effect]| {
+        (0..effects.len())
+            .filter(|&n| effects[n].on && effects[n].kind.asks().is_some())
+            .collect::<Vec<_>>()
+    };
     let mut all = Vec::new();
     for track in &project.tracks {
         for clip in &track.clips {
-            all.extend(asks(&clip.effects).into_iter().filter_map(|n| Some(((Scope::Clip(clip.id), clip.effects[n].id), of_clip(project, clip, n)?))));
+            all.extend(asks(&clip.effects).into_iter().filter_map(|n| {
+                Some((
+                    (Scope::Clip(clip.id), clip.effects[n].id),
+                    of_clip(project, clip, n)?,
+                ))
+            }));
         }
-        all.extend(asks(&track.effects).into_iter().filter_map(|n| Some(((Scope::Track(track.id), track.effects[n].id), of_track(project, track, n)?))));
+        all.extend(asks(&track.effects).into_iter().filter_map(|n| {
+            Some((
+                (Scope::Track(track.id), track.effects[n].id),
+                of_track(project, track, n)?,
+            ))
+        }));
     }
-    all.extend(asks(&project.effects).into_iter().filter_map(|n| Some(((Scope::Project, project.effects[n].id), of_all(project, n)?))));
+    all.extend(
+        asks(&project.effects)
+            .into_iter()
+            .filter_map(|n| Some(((Scope::Project, project.effects[n].id), of_all(project, n)?))),
+    );
     all
 }
 
@@ -63,30 +81,83 @@ const PAUSES: f64 = 0.12;
 
 /// A project with nothing but `clip`.
 fn alone(project: &Project, clip: Clip) -> Project {
-    let sources = project.sources.iter().filter(|s| s.id == clip.source).cloned().collect();
-    let track = Track { clips: vec![clip], ..bare(Id(1)) };
-    Project { rate: project.rate, sources, tracks: vec![track], ..Project::default() }
+    let sources = project
+        .sources
+        .iter()
+        .filter(|s| s.id == clip.source)
+        .cloned()
+        .collect();
+    let track = Track {
+        clips: vec![clip],
+        ..bare(Id(1))
+    };
+    Project {
+        rate: project.rate,
+        sources,
+        tracks: vec![track],
+        ..Project::default()
+    }
 }
 
 fn bare(id: Id) -> Track {
-    Track { id, name: String::new(), color: 0, volume: 0.0, pan: 0.0, muted: false, solo: false, effects: Vec::new(), clips: Vec::new() }
+    Track {
+        id,
+        name: String::new(),
+        color: 0,
+        volume: 0.0,
+        pan: 0.0,
+        muted: false,
+        solo: false,
+        effects: Vec::new(),
+        clips: Vec::new(),
+    }
 }
 
 /// What an effect asks about the sound that comes into it, if anything. `before` makes the project whose sound that is.
-fn question(project: &Project, effect: &Effect, before: impl FnOnce() -> Project) -> Option<Question> {
+fn question(
+    project: &Project,
+    effect: &Effect,
+    before: impl FnOnce() -> Project,
+) -> Option<Question> {
     let what = effect.kind.asks()?;
     match effect.noise.filter(|_| what == What::Noise) {
         Some(NoiseSample { source, from, to }) if project.source(source).is_some() => {
-            Some(Question { project: alone(project, Clip { offset: from, ..Clip::new(Id(2), source, to - from) }), what, pure: true })
+            Some(Question {
+                project: alone(
+                    project,
+                    Clip {
+                        offset: from,
+                        ..Clip::new(Id(2), source, to - from)
+                    },
+                ),
+                what,
+                pure: true,
+            })
         }
-        _ => Some(Question { project: before(), what, pure: false }),
+        _ => Some(Question {
+            project: before(),
+            what,
+            pure: false,
+        }),
     }
 }
 
 /// What effect `index` of a clip asks.
 fn of_clip(project: &Project, clip: &Clip, index: usize) -> Option<Question> {
     question(project, &clip.effects[index], || {
-        alone(project, Clip { id: Id(2), start: Time::ZERO, volume: 0.0, muted: false, fade_in: Time::ZERO, fade_out: Time::ZERO, effects: clip.effects[..index].to_vec(), ..clip.clone() })
+        alone(
+            project,
+            Clip {
+                id: Id(2),
+                start: Time::ZERO,
+                volume: 0.0,
+                muted: false,
+                fade_in: Time::ZERO,
+                fade_out: Time::ZERO,
+                effects: clip.effects[..index].to_vec(),
+                ..clip.clone()
+            },
+        )
     })
 }
 
@@ -94,9 +165,23 @@ fn of_clip(project: &Project, clip: &Clip, index: usize) -> Option<Question> {
 fn of_track(project: &Project, track: &Track, index: usize) -> Option<Question> {
     question(project, &track.effects[index], || {
         let used = |id: Id| track.clips.iter().any(|c| c.source == id);
-        let sources = project.sources.iter().filter(|s| used(s.id)).cloned().collect();
-        let track = Track { effects: track.effects[..index].to_vec(), clips: track.clips.clone(), ..bare(track.id) };
-        Project { rate: project.rate, sources, tracks: vec![track], ..Project::default() }
+        let sources = project
+            .sources
+            .iter()
+            .filter(|s| used(s.id))
+            .cloned()
+            .collect();
+        let track = Track {
+            effects: track.effects[..index].to_vec(),
+            clips: track.clips.clone(),
+            ..bare(track.id)
+        };
+        Project {
+            rate: project.rate,
+            sources,
+            tracks: vec![track],
+            ..Project::default()
+        }
     })
 }
 
@@ -104,17 +189,39 @@ fn of_track(project: &Project, track: &Track, index: usize) -> Option<Question> 
 fn of_all(project: &Project, index: usize) -> Option<Question> {
     question(project, &project.effects[index], || {
         // Names, colours and markers can't be heard.
-        let tracks = project.tracks.iter().filter(|t| project.is_heard(t)).map(|t| Track { name: String::new(), color: 0, solo: false, ..t.clone() }).collect();
-        Project { rate: project.rate, sources: project.sources.clone(), tracks, effects: project.effects[..index].to_vec(), ..Project::default() }
+        let tracks = project
+            .tracks
+            .iter()
+            .filter(|t| project.is_heard(t))
+            .map(|t| Track {
+                name: String::new(),
+                color: 0,
+                solo: false,
+                ..t.clone()
+            })
+            .collect();
+        Project {
+            rate: project.rate,
+            sources: project.sources.clone(),
+            tracks,
+            effects: project.effects[..index].to_vec(),
+            ..Project::default()
+        }
     })
 }
 
 /// Listens to the sound of a question. `None` when `wanted` says that nobody wants to know any more.
-fn answer(question: &Question, library: &Arc<Library>, measures: &Arc<Measures>, wanted: impl Fn() -> bool) -> Result<Option<Answer>, Refused> {
+fn answer(
+    question: &Question,
+    library: &Arc<Library>,
+    measures: &Arc<Measures>,
+    wanted: impl Fn() -> bool,
+) -> Result<Option<Answer>, Refused> {
     let project = Arc::new(question.project.clone());
     let mut engine = Engine::new(library.clone(), measures.clone(), true);
     let end = project.sample_at(project.duration());
-    let (mut peak, mut meter, mut learner) = (0f32, Meter::new(project.rate), Learner::new(project.rate));
+    let (mut peak, mut meter, mut learner) =
+        (0f32, Meter::new(project.rate), Learner::new(project.rate));
     let mut block = vec![0.0; 8192 * 2];
     let mut at = 0;
     while at < end {
@@ -134,7 +241,11 @@ fn answer(question: &Question, library: &Arc<Library>, measures: &Arc<Measures>,
     Ok(Some(match question.what {
         What::Peak => Answer::Level(f64::from(peak)),
         What::Loudness => Answer::Level(meter.finish()),
-        What::Noise => Answer::Noise(learner.finish(if question.pure { 0.5 } else { PAUSES }).into()),
+        What::Noise => Answer::Noise(
+            learner
+                .finish(if question.pure { 0.5 } else { PAUSES })
+                .into(),
+        ),
     }))
 }
 
@@ -165,35 +276,43 @@ impl Measures {
     /// Answers on a thread of its own, until [`Self::quit`]. `notify` runs there after every answer.
     pub fn work(self: &Arc<Self>, library: Arc<Library>, notify: impl Fn() + Send + 'static) {
         let this = self.clone();
-        let started = std::thread::Builder::new().name("audio-editor-measure".into()).stack_size(8 << 20).spawn(move || {
-            loop {
-                let mut state = this.lock();
-                let next = loop {
-                    if state.quit {
-                        return;
+        let started = std::thread::Builder::new()
+            .name("audio-editor-measure".into())
+            .stack_size(8 << 20)
+            .spawn(move || {
+                loop {
+                    let mut state = this.lock();
+                    let next = loop {
+                        if state.quit {
+                            return;
+                        }
+                        match state.wanted.first() {
+                            Some(next) => break next.clone(),
+                            None => {
+                                state = this
+                                    .changed
+                                    .wait(state)
+                                    .unwrap_or_else(PoisonError::into_inner)
+                            }
+                        }
+                    };
+                    drop(state);
+                    let wanted = || {
+                        let state = this.lock();
+                        !state.quit && state.wanted.contains(&next)
+                    };
+                    let found = answer(&next, &library, &this, wanted);
+                    let mut state = this.lock();
+                    state.wanted.retain(|q| *q != next);
+                    match found {
+                        Ok(Some(answer)) => state.keep(next, answer),
+                        Ok(None) => {}
+                        Err(e) => log::warn!("an effect can't be set up: {e}"),
                     }
-                    match state.wanted.first() {
-                        Some(next) => break next.clone(),
-                        None => state = this.changed.wait(state).unwrap_or_else(PoisonError::into_inner),
-                    }
-                };
-                drop(state);
-                let wanted = || {
-                    let state = this.lock();
-                    !state.quit && state.wanted.contains(&next)
-                };
-                let found = answer(&next, &library, &this, wanted);
-                let mut state = this.lock();
-                state.wanted.retain(|q| *q != next);
-                match found {
-                    Ok(Some(answer)) => state.keep(next, answer),
-                    Ok(None) => {}
-                    Err(e) => log::warn!("an effect can't be set up: {e}"),
+                    drop(state);
+                    notify();
                 }
-                drop(state);
-                notify();
-            }
-        });
+            });
         if let Err(e) = started {
             log::error!("nothing measures sound: {e}");
         }
@@ -221,7 +340,11 @@ impl Measures {
     }
 
     /// Finds an answer out right here when it isn't known.
-    pub fn find_out(self: &Arc<Self>, question: &Arc<Question>, library: &Arc<Library>) -> Result<Answer, Refused> {
+    pub fn find_out(
+        self: &Arc<Self>,
+        question: &Arc<Question>,
+        library: &Arc<Library>,
+    ) -> Result<Answer, Refused> {
         if let Some(known) = self.get(question) {
             return Ok(known);
         }
@@ -233,7 +356,11 @@ impl Measures {
 
 impl State {
     fn find(&self, question: &Question) -> Option<Answer> {
-        self.known.iter().rev().find(|(q, _)| **q == *question).map(|(_, a)| a.clone())
+        self.known
+            .iter()
+            .rev()
+            .find(|(q, _)| **q == *question)
+            .map(|(_, a)| a.clone())
     }
 
     fn keep(&mut self, question: Arc<Question>, answer: Answer) {

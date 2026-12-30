@@ -1,7 +1,10 @@
 //! The date range picker: the calendar edits a copy, Accept applies it, Dismiss drops it.
 
 use chrono::NaiveDate;
-use nsh_core::{geometry::{Points, Size}, prelude::*};
+use nsh_core::{
+    geometry::{Points, Size},
+    prelude::*,
+};
 use nsh_engine::{EngineConfig, Root};
 use nsh_testing::Headless;
 use sharex_l10n::{main as m, tr};
@@ -20,11 +23,18 @@ pub fn Host() -> impl IntoElement {
         .pt(px(20.0))
         .pl(px(20.0))
         .gap_2()
-        .child(date_range_picker(t, move || from.get(), move || to.get(), move |a, b| {
-            from.set(a);
-            to.set(b);
+        .child(date_range_picker(
+            t,
+            move || from.get(),
+            move || to.get(),
+            move |a, b| {
+                from.set(a);
+                to.set(b);
+            },
+        ))
+        .child(text(move || {
+            format!("Applied {} to {}", from.get(), to.get())
         }))
-        .child(text(move || format!("Applied {} to {}", from.get(), to.get())))
 }
 
 fn start() -> Headless {
@@ -50,7 +60,8 @@ fn accept_applies_the_picked_range() {
     pick(&mut app, "2026-10-20", "2026-10-22");
     // A pick alone changes nothing.
     assert!(app.shows("Applied 2026-10-10 to 2026-10-12"));
-    app.press(&format!("role:button[{}]", tr(m::AccessibleName_Accept))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::AccessibleName_Accept)))
+        .unwrap();
     app.wait_for("Applied 2026-10-20 to 2026-10-22").unwrap();
 }
 
@@ -61,11 +72,13 @@ fn dismiss_drops_the_picked_range() {
     app.press(TRIGGER).unwrap();
     app.wait_for(tr(m::AccessibleName_Dismiss)).ok();
     pick(&mut app, "2026-10-14", "2026-10-15");
-    app.press(&format!("role:button[{}]", tr(m::AccessibleName_Dismiss))).unwrap();
+    app.press(&format!("role:button[{}]", tr(m::AccessibleName_Dismiss)))
+        .unwrap();
     assert!(app.shows("Applied 2026-10-10 to 2026-10-12"));
     // Opened again, it starts from the range it stands for.
     app.press(TRIGGER).unwrap();
     app.wait_for(tr(m::AccessibleName_Accept)).ok();
-    app.press(&format!("role:button[{}]", tr(m::AccessibleName_Accept))).ok();
+    app.press(&format!("role:button[{}]", tr(m::AccessibleName_Accept)))
+        .ok();
     assert!(app.shows("Applied 2026-10-10 to 2026-10-12"));
 }

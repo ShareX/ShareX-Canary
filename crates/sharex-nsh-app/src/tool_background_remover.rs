@@ -110,7 +110,10 @@ pub(crate) fn background_remover_window(store: AppStore) -> impl IntoElement {
             let model_list = models.get();
             let mut model_chips = view().flex_row().flex_wrap().items_center().gap_1();
             if model_list.is_empty() {
-                model_chips = model_chips.child(caption(t, tr(tl::BackgroundRemoverWindow_Background_removal_model)));
+                model_chips = model_chips.child(caption(
+                    t,
+                    tr(tl::BackgroundRemoverWindow_Background_removal_model),
+                ));
             } else {
                 for (idx, m) in model_list.iter().enumerate() {
                     let label = m.display_name().to_owned();
@@ -140,12 +143,18 @@ pub(crate) fn background_remover_window(store: AppStore) -> impl IntoElement {
                         .flex_row()
                         .items_center()
                         .gap_2()
-                        .child(view().w(px(120.0)).child(caption(t, tr(tl::BackgroundRemoverWindow_Image))))
+                        .child(
+                            view()
+                                .w(px(120.0))
+                                .child(caption(t, tr(tl::BackgroundRemoverWindow_Image))),
+                        )
                         .child(view().flex_1().child(caption(t, move || {
                             image_path
                                 .get()
                                 .map(|p| p.display().to_string())
-                                .unwrap_or_else(|| tr(tl::ImageComparerWindow_No_image_selected).to_owned())
+                                .unwrap_or_else(|| {
+                                    tr(tl::ImageComparerWindow_No_image_selected).to_owned()
+                                })
                         })))
                         .child(tool_btn(
                             t,
@@ -155,7 +164,8 @@ pub(crate) fn background_remover_window(store: AppStore) -> impl IntoElement {
                             idle,
                             move || {
                                 pick_image_file(
-                                    tr(tl::BackgroundRemoverViewModel_Select_image_dialog).to_owned(),
+                                    tr(tl::BackgroundRemoverViewModel_Select_image_dialog)
+                                        .to_owned(),
                                     load_image,
                                 );
                             },
@@ -167,7 +177,11 @@ pub(crate) fn background_remover_window(store: AppStore) -> impl IntoElement {
                         .flex_wrap()
                         .items_center()
                         .gap_2()
-                        .child(view().w(px(120.0)).child(caption(t, tr(tl::BackgroundRemoverWindow_Models))))
+                        .child(
+                            view()
+                                .w(px(120.0))
+                                .child(caption(t, tr(tl::BackgroundRemoverWindow_Models))),
+                        )
                         .child(view().flex_1().child(model_chips))
                         .child(tool_btn(
                             t,
@@ -212,7 +226,10 @@ pub(crate) fn background_remover_window(store: AppStore) -> impl IntoElement {
                                 .w(px(120.0))
                                 .child(caption(t, tr(tl::BackgroundRemoverWindow_Device))),
                         )
-                        .child(caption(t, tr(tl::BackgroundRemoverWindow_Processing_device)))
+                        .child(caption(
+                            t,
+                            tr(tl::BackgroundRemoverWindow_Processing_device),
+                        ))
                         .child(device_chips),
                 );
 
@@ -228,7 +245,9 @@ pub(crate) fn background_remover_window(store: AppStore) -> impl IntoElement {
                     ActionVariant::Primary,
                     can_remove,
                     move || {
-                        let Some(path) = image_path.get_untracked() else { return };
+                        let Some(path) = image_path.get_untracked() else {
+                            return;
+                        };
                         let Some(model) = selected_model
                             .get_untracked()
                             .and_then(|idx| models.with_untracked(|m| m.get(idx).cloned()))
@@ -239,9 +258,9 @@ pub(crate) fn background_remover_window(store: AppStore) -> impl IntoElement {
                         let started = Instant::now();
                         let dev = device.get_untracked();
                         let svc = service.with(|s| s.clone());
-                        match sharex_imaging::load_image(&path)
-                            .and_then(|img| svc.remove_background(&img, &model, dev).map(|r| (img, r)))
-                        {
+                        match sharex_imaging::load_image(&path).and_then(|img| {
+                            svc.remove_background(&img, &model, dev).map(|r| (img, r))
+                        }) {
                             Ok((src, rem)) => {
                                 source_img.set(Some(Arc::new(src)));
                                 result_img.set(Some(Arc::new(rem.image)));
@@ -264,11 +283,14 @@ pub(crate) fn background_remover_window(store: AppStore) -> impl IntoElement {
                     ActionVariant::Secondary,
                     has_result,
                     move || {
-                        let Some(img) = result_img.get_untracked() else { return };
+                        let Some(img) = result_img.get_untracked() else {
+                            return;
+                        };
                         let out_path = image_path
                             .get_untracked()
                             .map(|p| {
-                                let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("image");
+                                let stem =
+                                    p.file_stem().and_then(|s| s.to_str()).unwrap_or("image");
                                 p.with_file_name(format!("{stem}_nobg.png"))
                             })
                             .unwrap_or_else(|| PathBuf::from("background_removed.png"));
@@ -288,7 +310,9 @@ pub(crate) fn background_remover_window(store: AppStore) -> impl IntoElement {
                     ActionVariant::Secondary,
                     has_result,
                     move || {
-                        let Some(img) = result_img.get_untracked() else { return };
+                        let Some(img) = result_img.get_untracked() else {
+                            return;
+                        };
                         let filters = vec![
                             FileFilter::new("PNG", ["png"]),
                             FileFilter::new("WebP", ["webp"]),

@@ -11,10 +11,11 @@ use crate::destination_pages::Step;
 use serde_json::{Map, Value};
 use sharex_uploaders::UploadersConfig;
 use sharex_uploaders::config::{
-    AccountType, AmazonS3Settings, AmazonS3StorageClass, BoxShareAccessLevel, CheveretoUploader, FlickrSettings,
-    GoogleDriveSharedDrive, ImageShackOptions, ImgFishSettings, ImgurThumbnailType, KuttSettings, LambdaSettings,
-    LobFileSettings, LocalhostAccount, PastebinExpiration, PastebinPrivacy, PastebinSettings, PlikSettings,
-    PomfUploader, PrivateBinExpiration, PrivateBinFormat, PrivateBinSettings, PushbulletSettings, YouTubeVideoPrivacy,
+    AccountType, AmazonS3Settings, AmazonS3StorageClass, BoxShareAccessLevel, CheveretoUploader,
+    FlickrSettings, GoogleDriveSharedDrive, ImageShackOptions, ImgFishSettings, ImgurThumbnailType,
+    KuttSettings, LambdaSettings, LobFileSettings, LocalhostAccount, PastebinExpiration,
+    PastebinPrivacy, PastebinSettings, PlikSettings, PomfUploader, PrivateBinExpiration,
+    PrivateBinFormat, PrivateBinSettings, PushbulletSettings, YouTubeVideoPrivacy,
 };
 use sharex_uploaders::ftp::{BrowserProtocol, FtpAccount, FtpProtocol, FtpsEncryption};
 
@@ -131,7 +132,9 @@ impl FieldAccess for i32 {
 
 impl FieldAccess for f64 {
     fn get_value(&self) -> Value {
-        serde_json::Number::from_f64(*self).map(Value::Number).unwrap_or(Value::Null)
+        serde_json::Number::from_f64(*self)
+            .map(Value::Number)
+            .unwrap_or(Value::Null)
     }
 
     fn get_number(&self) -> f64 {
@@ -251,12 +254,20 @@ pub(crate) fn at_value<'a>(value: &'a Value, path: &[Step]) -> Option<&'a Value>
     })
 }
 
-fn set_in_map(map: &mut Map<String, Value>, key: &str, rest: &[Step], value: Value, full_path: &[Step]) -> Result<(), String> {
+fn set_in_map(
+    map: &mut Map<String, Value>,
+    key: &str,
+    rest: &[Step],
+    value: Value,
+    full_path: &[Step],
+) -> Result<(), String> {
     let Some((last, parents)) = rest.split_last() else {
         map.insert(key.to_string(), value);
         return Ok(());
     };
-    let mut target = map.get_mut(key).ok_or_else(|| format!("no setting at {full_path:?}"))?;
+    let mut target = map
+        .get_mut(key)
+        .ok_or_else(|| format!("no setting at {full_path:?}"))?;
     for step in parents {
         target = match step {
             Step::Key(k) => target.get_mut(*k),
@@ -315,7 +326,9 @@ trait ObjectAccess {
             if !tail.is_empty() {
                 return Err(format!("no setting at {full_path:?}"));
             }
-            return self.set_typed(key, value).unwrap_or_else(|| Err(format!("no setting at {full_path:?}")));
+            return self
+                .set_typed(key, value)
+                .unwrap_or_else(|| Err(format!("no setting at {full_path:?}")));
         }
         if self.is_opaque(key) {
             return Err(format!("no setting at {full_path:?}"));
@@ -777,7 +790,9 @@ top_level_access! {
 }
 
 pub(crate) fn get(config: &UploadersConfig, path: &[Step]) -> Value {
-    resolve(config, path).map(|leaf| leaf.get_value()).unwrap_or(Value::Null)
+    resolve(config, path)
+        .map(|leaf| leaf.get_value())
+        .unwrap_or(Value::Null)
 }
 
 pub(crate) fn get_bool(config: &UploadersConfig, path: &[Step]) -> bool {
@@ -785,11 +800,15 @@ pub(crate) fn get_bool(config: &UploadersConfig, path: &[Step]) -> bool {
 }
 
 pub(crate) fn get_text(config: &UploadersConfig, path: &[Step]) -> String {
-    resolve(config, path).map(|leaf| leaf.get_text()).unwrap_or_default()
+    resolve(config, path)
+        .map(|leaf| leaf.get_text())
+        .unwrap_or_default()
 }
 
 pub(crate) fn get_number(config: &UploadersConfig, path: &[Step]) -> f64 {
-    resolve(config, path).map(|leaf| leaf.get_number()).unwrap_or(0.0)
+    resolve(config, path)
+        .map(|leaf| leaf.get_number())
+        .unwrap_or(0.0)
 }
 
 pub(crate) fn get_i64(config: &UploadersConfig, path: &[Step]) -> Option<i64> {

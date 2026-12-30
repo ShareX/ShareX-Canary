@@ -51,7 +51,11 @@ const LOCAL_INPUT: [&str; 2] = ["-protocol_whitelist", "file,pipe"];
 /// The output's reported latency, in seconds, as far as playback believes it: not negative and at most
 /// [`MAX_OUTPUT_LATENCY`].
 fn believed_latency(latency: f64) -> f64 {
-    if latency.is_finite() { latency.clamp(0.0, MAX_OUTPUT_LATENCY) } else { 0.0 }
+    if latency.is_finite() {
+        latency.clamp(0.0, MAX_OUTPUT_LATENCY)
+    } else {
+        0.0
+    }
 }
 
 /// Whether the pictures should start without the sound: nothing has been heard `waited` after the first picture, on an
@@ -247,7 +251,10 @@ fn read_full(from: &mut impl Read, buf: &mut [u8]) -> std::io::Result<bool> {
 /// `ffmpeg -i <input>`, which reports what the file holds.
 fn probe_command(ffmpeg: &Path, input: &std::ffi::OsStr) -> Command {
     let mut c = Command::new(ffmpeg);
-    c.args(["-nostdin", "-hide_banner"]).args(LOCAL_INPUT).arg("-i").arg(input);
+    c.args(["-nostdin", "-hide_banner"])
+        .args(LOCAL_INPUT)
+        .arg("-i")
+        .arg(input);
     c
 }
 
@@ -274,22 +281,41 @@ impl Source {
             .stderr(Stdio::piped())
             .output()
             .map_err(|e| match e.kind() {
-                std::io::ErrorKind::NotFound => anyhow!("FFmpeg was not found at {}", ffmpeg.display()),
+                std::io::ErrorKind::NotFound => {
+                    anyhow!("FFmpeg was not found at {}", ffmpeg.display())
+                }
                 _ => anyhow!("running FFmpeg ({}): {e}", ffmpeg.display()),
             })?;
         let text = String::from_utf8_lossy(&output.stderr);
         let Some(probe) = ffmpeg_info::parse(&text) else {
             // FFmpeg's own reason, without the input name it starts with.
-            let reason = text.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("FFmpeg could not read the file");
+            let reason = text
+                .lines()
+                .rev()
+                .find(|l| !l.trim().is_empty())
+                .unwrap_or("FFmpeg could not read the file");
             let reason = reason.rsplit_once(": ").map_or(reason, |(_, r)| r);
             bail!("{}", reason.trim());
         };
-        let (Some(video), Some(duration)) = (probe.video, probe.duration) else { return Ok(None) };
+        let (Some(video), Some(duration)) = (probe.video, probe.duration) else {
+            return Ok(None);
+        };
         if duration <= 0.0 || probe.width == 0 || probe.height == 0 {
             return Ok(None);
         }
-        let fps = if probe.fps > 0.0 { probe.fps } else { DEFAULT_FPS };
-        Ok(Some(Source { ffmpeg: ffmpeg.to_path_buf(), input, probe, video, duration, fps }))
+        let fps = if probe.fps > 0.0 {
+            probe.fps
+        } else {
+            DEFAULT_FPS
+        };
+        Ok(Some(Source {
+            ffmpeg: ffmpeg.to_path_buf(),
+            input,
+            probe,
+            video,
+            duration,
+            fps,
+        }))
     }
 
     /// `ffmpeg` started at `start` seconds (an accurate seek: decoding begins at the key frame before and frames before
@@ -297,11 +323,22 @@ impl Source {
     /// against the seek.
     fn command(&self, start: f64, loglevel: &str, copyts: bool) -> Command {
         let mut c = Command::new(&self.ffmpeg);
-        c.args(["-nostdin", "-hide_banner", "-nostats", "-loglevel", loglevel, "-ss", &format!("{:.6}", start.max(0.0))]);
+        c.args([
+            "-nostdin",
+            "-hide_banner",
+            "-nostats",
+            "-loglevel",
+            loglevel,
+            "-ss",
+            &format!("{:.6}", start.max(0.0)),
+        ]);
         if copyts {
             c.arg("-copyts");
         }
-        c.args(LOCAL_INPUT).arg("-i").arg(&self.input).stdin(Stdio::null());
+        c.args(LOCAL_INPUT)
+            .arg("-i")
+            .arg(&self.input)
+            .stdin(Stdio::null());
         c
     }
 
@@ -309,7 +346,15 @@ impl Source {
     /// to `each` with its time in the video until it answers false. The number of frames decoded, or FFmpeg's error
     /// when it gave none.
     /// `only_from` passes on only the frames from that time, so FFmpeg converts no frame before it.
-    fn decode(&self, start: f64, only_from: Option<f64>, limit: Option<u32>, size: (u32, u32), slot: &Slot, mut each: impl FnMut(Frame) -> bool) -> Result<usize> {
+    fn decode(
+        &self,
+        start: f64,
+        only_from: Option<f64>,
+        limit: Option<u32>,
+        size: (u32, u32),
+        slot: &Slot,
+        mut each: impl FnMut(Frame) -> bool,
+    ) -> Result<usize> {
         let start = start.max(0.0);
         let mut c = self.command(start, "level+info", true);
         c.args(["-map", &format!("0:v:{}", self.video), "-an", "-sn", "-dn"]);
@@ -318,10 +363,27 @@ impl Source {
         }
         // `showinfo` reports each frame's time; the scale is a no-op unless the size changes mid-stream.
         // `select`'s `t` is the file's own time with `-copyts`.
-        let select = only_from.map(|t| format!("select=gte(t\\,{:.6}),", t + self.probe.start)).unwrap_or_default();
-        c.args(["-vf", &format!("{select}showinfo,scale={}:{}:flags=bilinear", size.0, size.1), "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "bgra", "pipe:1"]);
+        let select = only_from
+            .map(|t| format!("select=gte(t\\,{:.6}),", t + self.probe.start))
+            .unwrap_or_default();
+        c.args([
+            "-vf",
+            &format!(
+                "{select}showinfo,scale={}:{}:flags=bilinear",
+                size.0, size.1
+            ),
+            "-fps_mode",
+            "passthrough",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "bgra",
+            "pipe:1",
+        ]);
         c.stdout(Stdio::piped()).stderr(Stdio::piped());
-        let mut child = c.spawn().with_context(|| format!("running FFmpeg ({})", self.ffmpeg.display()))?;
+        let mut child = c
+            .spawn()
+            .with_context(|| format!("running FFmpeg ({})", self.ffmpeg.display()))?;
         let mut stdout = child.stdout.take().context("FFmpeg's output")?;
         let stderr = child.stderr.take().context("FFmpeg's messages")?;
         register(slot, child);
@@ -349,7 +411,14 @@ impl Source {
         }
     }
 
-    fn read_frames(&self, stdout: &mut ChildStdout, times: &Receiver<f64>, start: f64, size: (u32, u32), each: &mut impl FnMut(Frame) -> bool) -> Result<usize> {
+    fn read_frames(
+        &self,
+        stdout: &mut ChildStdout,
+        times: &Receiver<f64>,
+        start: f64,
+        size: (u32, u32),
+        each: &mut impl FnMut(Frame) -> bool,
+    ) -> Result<usize> {
         let bytes = size.0 as usize * size.1 as usize * 4;
         let mut count = 0;
         let mut last = start - 1.0 / self.fps;
@@ -359,14 +428,21 @@ impl Source {
                 return Ok(count);
             }
             // `showinfo` prints before the frame is written, so its time is there already or about to be.
-            let position = times.recv_timeout(Duration::from_secs(2)).unwrap_or(last + 1.0 / self.fps);
+            let position = times
+                .recv_timeout(Duration::from_secs(2))
+                .unwrap_or(last + 1.0 / self.fps);
             last = position;
             // Video is opaque, as on Windows.
             for px in bgra.as_chunks_mut::<4>().0 {
                 px[3] = 255;
             }
             count += 1;
-            if !each(Frame { width: size.0, height: size.1, bgra, position }) {
+            if !each(Frame {
+                width: size.0,
+                height: size.1,
+                bgra,
+                position,
+            }) {
                 return Ok(count);
             }
         }
@@ -375,10 +451,17 @@ impl Source {
     /// The first frame at or after `t`, at the video's size.
     fn first_at(&self, t: f64) -> Result<Option<Frame>> {
         let mut found = None;
-        self.decode(t, None, Some(1), (self.probe.width, self.probe.height), &Slot::default(), |f| {
-            found = Some(f);
-            false
-        })?;
+        self.decode(
+            t,
+            None,
+            Some(1),
+            (self.probe.width, self.probe.height),
+            &Slot::default(),
+            |f| {
+                found = Some(f);
+                false
+            },
+        )?;
         Ok(found)
     }
 
@@ -389,8 +472,25 @@ impl Source {
             return Ok(Vec::new());
         }
         let mut c = self.command(from, "level+info", true);
-        c.args(["-map", &format!("0:v:{}", self.video), "-an", "-sn", "-dn", "-vf", "showinfo", "-fps_mode", "passthrough", "-f", "null", "-"]);
-        let mut child = c.stdout(Stdio::null()).stderr(Stdio::piped()).spawn().with_context(|| format!("running FFmpeg ({})", self.ffmpeg.display()))?;
+        c.args([
+            "-map",
+            &format!("0:v:{}", self.video),
+            "-an",
+            "-sn",
+            "-dn",
+            "-vf",
+            "showinfo",
+            "-fps_mode",
+            "passthrough",
+            "-f",
+            "null",
+            "-",
+        ]);
+        let mut child = c
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .with_context(|| format!("running FFmpeg ({})", self.ffmpeg.display()))?;
         let stderr = child.stderr.take().context("FFmpeg's messages")?;
         register(slot, child);
         // Read until the first frame past `to`, then stop FFmpeg (`-t` counts differently with `-copyts`).
@@ -412,14 +512,24 @@ impl Source {
     /// seek, since a seek nearer `p` can land past it (MPEG-TS); the frame is checked to be that one.
     fn frame_at(&self, from: f64, p: f64) -> Result<Option<Frame>> {
         let mut found = None;
-        self.decode(from, Some(p - 0.0001), Some(1), (self.probe.width, self.probe.height), &Slot::default(), |f| {
-            found = Some(f);
-            false
-        })?;
+        self.decode(
+            from,
+            Some(p - 0.0001),
+            Some(1),
+            (self.probe.width, self.probe.height),
+            &Slot::default(),
+            |f| {
+                found = Some(f);
+                false
+            },
+        )?;
         Ok(found.filter(|f| {
             let right = (f.position - p).abs() < 0.0005;
             if !right {
-                log::debug!("asked FFmpeg for the frame at {p:.6}s and got {:.6}s", f.position);
+                log::debug!(
+                    "asked FFmpeg for the frame at {p:.6}s and got {:.6}s",
+                    f.position
+                );
             }
             right
         }))
@@ -467,7 +577,10 @@ impl Source {
                     back *= 4.0;
                     continue;
                 }
-                let after: Vec<f64> = times.into_iter().filter(|&t| t > shown + 0.000001).collect();
+                let after: Vec<f64> = times
+                    .into_iter()
+                    .filter(|&t| t > shown + 0.000001)
+                    .collect();
                 if after.len() >= n {
                     break Some((from, after[n - 1]));
                 }
@@ -522,7 +635,9 @@ impl Clock {
     /// Follows the sound: moves only when it drifted more than a few milliseconds, so pictures don't jitter.
     fn follow(&self, at: f64) {
         let mut c = lock(&self.at);
-        let drift = c.map_or(f64::INFINITY, |(a, s)| (a + s.elapsed().as_secs_f64() - at).abs());
+        let drift = c.map_or(f64::INFINITY, |(a, s)| {
+            (a + s.elapsed().as_secs_f64() - at).abs()
+        });
         if drift > 0.015 {
             *c = Some((at, Instant::now()));
         }
@@ -538,7 +653,11 @@ struct Gain {
 
 impl Gain {
     fn get(&self) -> f32 {
-        if self.muted.load(Ordering::Relaxed) { 0.0 } else { f64::from_bits(self.volume.load(Ordering::Relaxed)) as f32 }
+        if self.muted.load(Ordering::Relaxed) {
+            0.0
+        } else {
+            f64::from_bits(self.volume.load(Ordering::Relaxed)) as f32
+        }
     }
 }
 
@@ -575,14 +694,26 @@ impl Session {
         // sound waits for it.
         let pictured = Arc::new(AtomicBool::new(false));
         // Sound first, so the output is ready by the first picture. Without sound the first picture starts the clock.
-        let sound = source.probe.has_audio.then(|| Output::open(RATE, CHANNELS, AUDIO_BUFFER, "Video")).flatten();
+        let sound = source
+            .probe
+            .has_audio
+            .then(|| Output::open(RATE, CHANNELS, AUDIO_BUFFER, "Video"))
+            .flatten();
         let has_sound = sound.is_some();
         let sound_done = sound.map(|mut out| {
             // What the output reports before anything is written (on macOS the device's own latency, #1604); the
             // sound thread keeps it current.
             clock.set_latency(believed_latency(out.latency()));
             let done = Arc::new(AtomicBool::new(false));
-            let (source, stop, clock, gain, slot, flag, pictured) = (source.clone(), stop.clone(), clock.clone(), gain.clone(), audio_slot.clone(), done.clone(), pictured.clone());
+            let (source, stop, clock, gain, slot, flag, pictured) = (
+                source.clone(),
+                stop.clone(),
+                clock.clone(),
+                gain.clone(),
+                audio_slot.clone(),
+                done.clone(),
+                pictured.clone(),
+            );
             std::thread::spawn(move || {
                 play_sound(&source, at, out, &stop, &pictured, &clock, &gain, &slot);
                 flag.store(true, Ordering::Relaxed);
@@ -590,7 +721,15 @@ impl Session {
             done
         });
         let video = {
-            let (source, stop, clock, state, slot, end, pictured) = (source.clone(), stop.clone(), clock.clone(), state.clone(), video_slot.clone(), video_end.clone(), pictured.clone());
+            let (source, stop, clock, state, slot, end, pictured) = (
+                source.clone(),
+                stop.clone(),
+                clock.clone(),
+                state.clone(),
+                video_slot.clone(),
+                video_end.clone(),
+                pictured.clone(),
+            );
             std::thread::spawn(move || {
                 let size = (source.probe.width, source.probe.height);
                 // When the first picture was decoded: the sound has had since then to start the clock.
@@ -599,40 +738,65 @@ impl Session {
                 // From the seek point that reaches the frame shown at `at` (a direct seek can land past it), passing
                 // on frames from that one.
                 let start = source.start_point(at, &slot);
-                let result = start.and_then(|(from, p)| source.decode(from, Some(p.unwrap_or(at) - 0.0001), None, size, &slot, |frame| {
-                    let due = frame.position;
-                    let first = *first.get_or_insert_with(|| {
-                        pictured.store(true, Ordering::Relaxed);
-                        Instant::now()
-                    });
-                    loop {
-                        if stop.load(Ordering::Relaxed) {
-                            return false;
-                        }
-                        match clock.now() {
-                            Some(now) if now + 0.002 >= due => break,
-                            Some(now) => std::thread::sleep(Duration::from_secs_f64((due - now).min(0.01))),
-                            None if !has_sound || sound_overdue(first.elapsed(), clock.latency()) => clock.run_from(at),
-                            None => std::thread::sleep(Duration::from_millis(2)),
-                        }
-                    }
-                    last = due;
-                    let mut s = lock(&state);
-                    if s.generation != generation {
-                        return false;
-                    }
-                    s.shown = due;
-                    s.frame = Some(frame);
-                    s.version += 1;
-                    true
-                }));
+                let result = start.and_then(|(from, p)| {
+                    source.decode(
+                        from,
+                        Some(p.unwrap_or(at) - 0.0001),
+                        None,
+                        size,
+                        &slot,
+                        |frame| {
+                            let due = frame.position;
+                            let first = *first.get_or_insert_with(|| {
+                                pictured.store(true, Ordering::Relaxed);
+                                Instant::now()
+                            });
+                            loop {
+                                if stop.load(Ordering::Relaxed) {
+                                    return false;
+                                }
+                                match clock.now() {
+                                    Some(now) if now + 0.002 >= due => break,
+                                    Some(now) => std::thread::sleep(Duration::from_secs_f64(
+                                        (due - now).min(0.01),
+                                    )),
+                                    None if !has_sound
+                                        || sound_overdue(first.elapsed(), clock.latency()) =>
+                                    {
+                                        clock.run_from(at)
+                                    }
+                                    None => std::thread::sleep(Duration::from_millis(2)),
+                                }
+                            }
+                            last = due;
+                            let mut s = lock(&state);
+                            if s.generation != generation {
+                                return false;
+                            }
+                            s.shown = due;
+                            s.frame = Some(frame);
+                            s.version += 1;
+                            true
+                        },
+                    )
+                });
                 pictured.store(true, Ordering::Relaxed);
                 if !stop.load(Ordering::Relaxed) {
                     *lock(&end) = Some(result.map(|_| last).map_err(|e| format!("{e:#}")));
                 }
             })
         };
-        Session { start: at, stop, clock, slots: vec![video_slot, audio_slot], video, sound_done, video_end, reported: at, waiting: None }
+        Session {
+            start: at,
+            stop,
+            clock,
+            slots: vec![video_slot, audio_slot],
+            video,
+            sound_done,
+            video_end,
+            reported: at,
+            waiting: None,
+        }
     }
 
     fn position(&mut self, duration: f64) -> f64 {
@@ -654,9 +818,16 @@ impl Session {
                 let stalled = match now {
                     Some(now) => now >= duration + 0.5,
                     // The sound never started: give it a few seconds, and its output's latency.
-                    None => since.elapsed() > Duration::from_secs(5) && sound_overdue(since.elapsed(), self.clock.latency()),
+                    None => {
+                        since.elapsed() > Duration::from_secs(5)
+                            && sound_overdue(since.elapsed(), self.clock.latency())
+                    }
                 };
-                let sound = self.sound_done.as_ref().is_none_or(|d| d.load(Ordering::Relaxed)) || stalled;
+                let sound = self
+                    .sound_done
+                    .as_ref()
+                    .is_none_or(|d| d.load(Ordering::Relaxed))
+                    || stalled;
                 (pictures && sound).then_some(Ok(()))
             }
             Err(e) => Some(Err(e)),
@@ -676,10 +847,34 @@ impl Session {
 /// The sound thread: FFmpeg's samples, at the volume asked for, into the sound output, from when `pictured` is set; the clock
 /// follows what is heard.
 #[allow(clippy::too_many_arguments)]
-fn play_sound(source: &Source, at: f64, mut out: Output, stop: &AtomicBool, pictured: &AtomicBool, clock: &Clock, gain: &Gain, slot: &Slot) {
+fn play_sound(
+    source: &Source,
+    at: f64,
+    mut out: Output,
+    stop: &AtomicBool,
+    pictured: &AtomicBool,
+    clock: &Clock,
+    gain: &Gain,
+    slot: &Slot,
+) {
     let mut c = source.command(at, "error", false);
     // `first_pts=0` with `async` keeps the sound's own timeline: silence where it starts late or has gaps.
-    c.args(["-map", "0:a:0", "-vn", "-sn", "-dn", "-af", "aresample=async=1:first_pts=0", "-f", "f32le", "-ac", &CHANNELS.to_string(), "-ar", &RATE.to_string(), "pipe:1"]);
+    c.args([
+        "-map",
+        "0:a:0",
+        "-vn",
+        "-sn",
+        "-dn",
+        "-af",
+        "aresample=async=1:first_pts=0",
+        "-f",
+        "f32le",
+        "-ac",
+        &CHANNELS.to_string(),
+        "-ar",
+        &RATE.to_string(),
+        "pipe:1",
+    ]);
     c.stdout(Stdio::piped()).stderr(Stdio::null());
     let mut stdout = match c.spawn() {
         Ok(mut child) => {
@@ -717,7 +912,10 @@ fn play_sound(source: &Source, at: f64, mut out: Output, stop: &AtomicBool, pict
             break;
         }
         let level = gain.get();
-        for (s, b) in samples.iter_mut().zip(bytes[..frames * channels * 4].as_chunks::<4>().0) {
+        for (s, b) in samples
+            .iter_mut()
+            .zip(bytes[..frames * channels * 4].as_chunks::<4>().0)
+        {
             *s = f32::from_le_bytes(*b) * level;
         }
         if stop.load(Ordering::Relaxed) {
@@ -768,8 +966,15 @@ fn run(path: &Path, ffmpeg: &Path, ops: &Receiver<Op>, state: &State) -> Result<
     };
     let source = Arc::new(source);
     let duration = source.duration;
-    let info = MediaInfo { duration, width: source.probe.width, height: source.probe.height };
-    let gain = Arc::new(Gain { volume: AtomicU64::new(1f64.to_bits()), muted: AtomicBool::new(false) });
+    let info = MediaInfo {
+        duration,
+        width: source.probe.width,
+        height: source.probe.height,
+    };
+    let gain = Arc::new(Gain {
+        volume: AtomicU64::new(1f64.to_bits()),
+        muted: AtomicBool::new(false),
+    });
     let mut session: Option<Session> = None;
     let mut position = 0.0;
     let mut ended = false;
@@ -802,7 +1007,11 @@ fn run(path: &Path, ffmpeg: &Path, ops: &Receiver<Op>, state: &State) -> Result<
 
     loop {
         // Every command waiting, taken together: a run of seeks becomes the last one, as `RunPendingOperation` does.
-        let wait = if session.is_some() { Duration::from_millis(5) } else { Duration::from_millis(20) };
+        let wait = if session.is_some() {
+            Duration::from_millis(5)
+        } else {
+            Duration::from_millis(20)
+        };
         let mut batch = Vec::new();
         match ops.recv_timeout(wait) {
             Ok(op) => batch.push(op),
@@ -843,7 +1052,11 @@ fn run(path: &Path, ffmpeg: &Path, ops: &Receiver<Op>, state: &State) -> Result<
 
         if let Some(t) = seek {
             // Seeking exactly to the end has no frame to show; stop just before it.
-            let t = if t.is_finite() { t.clamp(0.0, (duration - 0.000001).max(0.0)) } else { 0.0 };
+            let t = if t.is_finite() {
+                t.clamp(0.0, (duration - 0.000001).max(0.0))
+            } else {
+                0.0
+            };
             stop(&mut session, &mut position);
             position = t;
             ended = false;
@@ -905,7 +1118,14 @@ fn run(path: &Path, ffmpeg: &Path, ops: &Receiver<Op>, state: &State) -> Result<
 
 /// `NativeVideoThumbnails.CreateAsync` through FFmpeg: for each time, the first frame at or after it, scaled to fit
 /// `max` as the Windows reader scales. A few FFmpegs run at once.
-pub fn thumbnails(path: &Path, ffmpeg: &Path, duration: f64, count: usize, max: (u32, u32), cancel: &AtomicBool) -> Result<Vec<Frame>> {
+pub fn thumbnails(
+    path: &Path,
+    ffmpeg: &Path,
+    duration: f64,
+    count: usize,
+    max: (u32, u32),
+    cancel: &AtomicBool,
+) -> Result<Vec<Frame>> {
     let source = Source::open(path, ffmpeg)?.ok_or_else(|| anyhow!("not a playable video"))?;
     let (width, height) = (source.probe.width, source.probe.height);
     let scale = (max.0 as f64 / width as f64).min(max.1 as f64 / height as f64);
@@ -938,7 +1158,10 @@ pub fn thumbnails(path: &Path, ffmpeg: &Path, duration: f64, count: usize, max: 
         }
     });
     anyhow::ensure!(!cancel.load(Ordering::Relaxed), "cancelled");
-    Ok(results.into_iter().map_while(|r| r.into_inner().unwrap_or_else(|e| e.into_inner())).collect())
+    Ok(results
+        .into_iter()
+        .map_while(|r| r.into_inner().unwrap_or_else(|e| e.into_inner()))
+        .collect())
 }
 
 #[cfg(test)]
@@ -947,10 +1170,31 @@ mod tests {
 
     #[test]
     fn ffmpeg_reads_only_local_files_for_the_media() {
-        let args = |c: &Command| c.get_args().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ");
-        assert_eq!(args(&probe_command(Path::new("ffmpeg"), std::ffi::OsStr::new("file:in.mp4"))), "-nostdin -hide_banner -protocol_whitelist file,pipe -i file:in.mp4");
-        let source = Source { ffmpeg: "ffmpeg".into(), input: "file:in.mp4".into(), probe: Probe::default(), video: 0, duration: 1.0, fps: 30.0 };
-        assert_eq!(args(&source.command(1.5, "error", true)), "-nostdin -hide_banner -nostats -loglevel error -ss 1.500000 -copyts -protocol_whitelist file,pipe -i file:in.mp4");
+        let args = |c: &Command| {
+            c.get_args()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        assert_eq!(
+            args(&probe_command(
+                Path::new("ffmpeg"),
+                std::ffi::OsStr::new("file:in.mp4")
+            )),
+            "-nostdin -hide_banner -protocol_whitelist file,pipe -i file:in.mp4"
+        );
+        let source = Source {
+            ffmpeg: "ffmpeg".into(),
+            input: "file:in.mp4".into(),
+            probe: Probe::default(),
+            video: 0,
+            duration: 1.0,
+            fps: 30.0,
+        };
+        assert_eq!(
+            args(&source.command(1.5, "error", true)),
+            "-nostdin -hide_banner -nostats -loglevel error -ss 1.500000 -copyts -protocol_whitelist file,pipe -i file:in.mp4"
+        );
     }
 
     #[test]
@@ -986,7 +1230,10 @@ mod tests {
         // Past the second the drain used to stop at.
         assert_eq!(drain_time(2.0), Duration::from_secs(2));
         // At most a few seconds, whatever the output says.
-        assert_eq!(drain_time(60.0), Duration::from_secs_f64(MAX_OUTPUT_LATENCY));
+        assert_eq!(
+            drain_time(60.0),
+            Duration::from_secs_f64(MAX_OUTPUT_LATENCY)
+        );
         assert_eq!(drain_time(f64::INFINITY), Duration::ZERO);
         assert_eq!(drain_time(f64::NEG_INFINITY), Duration::ZERO);
         assert_eq!(drain_time(f64::NAN), Duration::ZERO);

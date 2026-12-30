@@ -8,8 +8,17 @@ use std::sync::OnceLock;
 const CATALOG_JSON: &str = include_str!("../assets/emoji-catalog.json");
 
 /// The groups in the order they are offered; groups not listed follow by name (`OrderedGroups`).
-const ORDERED_GROUPS: &[&str] =
-    &["Smileys & Emotion", "People & Body", "Animals & Nature", "Food & Drink", "Travel & Places", "Activities", "Objects", "Symbols", "Flags"];
+const ORDERED_GROUPS: &[&str] = &[
+    "Smileys & Emotion",
+    "People & Body",
+    "Animals & Nature",
+    "Food & Drink",
+    "Travel & Places",
+    "Activities",
+    "Objects",
+    "Symbols",
+    "Flags",
+];
 
 #[derive(Debug, Deserialize)]
 pub struct EmojiEntry {
@@ -37,7 +46,11 @@ impl EmojiEntry {
             Some(0)
         } else if name.starts_with(&search) {
             Some(1)
-        } else if self.keywords.iter().any(|k| k.to_lowercase().starts_with(&search)) {
+        } else if self
+            .keywords
+            .iter()
+            .any(|k| k.to_lowercase().starts_with(&search))
+        {
             Some(2)
         } else if self.search_index.contains(&search) {
             Some(3)
@@ -74,8 +87,17 @@ pub fn groups() -> &'static [String] {
         let mut present: Vec<&str> = catalog().iter().map(|e| e.group.as_str()).collect();
         present.sort_unstable();
         present.dedup();
-        let mut out: Vec<String> = ORDERED_GROUPS.iter().filter(|g| present.contains(g)).map(|g| g.to_string()).collect();
-        out.extend(present.iter().filter(|g| !ORDERED_GROUPS.contains(g)).map(|g| g.to_string()));
+        let mut out: Vec<String> = ORDERED_GROUPS
+            .iter()
+            .filter(|g| present.contains(g))
+            .map(|g| g.to_string())
+            .collect();
+        out.extend(
+            present
+                .iter()
+                .filter(|g| !ORDERED_GROUPS.contains(g))
+                .map(|g| g.to_string()),
+        );
         out
     })
 }
@@ -83,12 +105,20 @@ pub fn groups() -> &'static [String] {
 /// The emoji of `group` matching `search`, as indexes into [`catalog`], best matches first; the whole group when the
 /// search is empty (`BuildQueryResult`). Also returns how many emoji the group has.
 pub fn query(group: &str, search: &str) -> (Vec<usize>, usize) {
-    let in_group: Vec<usize> = catalog().iter().enumerate().filter(|(_, e)| e.group == group).map(|(i, _)| i).collect();
+    let in_group: Vec<usize> = catalog()
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.group == group)
+        .map(|(i, _)| i)
+        .collect();
     let count = in_group.len();
     if search.trim().is_empty() {
         return (in_group, count);
     }
-    let mut scored: Vec<(u8, usize)> = in_group.into_iter().filter_map(|i| catalog()[i].search_score(search).map(|s| (s, i))).collect();
+    let mut scored: Vec<(u8, usize)> = in_group
+        .into_iter()
+        .filter_map(|i| catalog()[i].search_score(search).map(|s| (s, i)))
+        .collect();
     // Stable, so equal scores keep catalog order.
     scored.sort_by_key(|&(s, _)| s);
     (scored.into_iter().map(|(_, i)| i).collect(), count)
@@ -111,7 +141,10 @@ mod tests {
     fn empty_search_lists_the_group() {
         let (all, count) = query("Smileys & Emotion", "  ");
         assert_eq!(all.len(), count);
-        assert!(all.iter().all(|&i| catalog()[i].group == "Smileys & Emotion"));
+        assert!(
+            all.iter()
+                .all(|&i| catalog()[i].group == "Smileys & Emotion")
+        );
         assert_eq!(query("No such group", "").1, 0);
     }
 
@@ -119,11 +152,18 @@ mod tests {
     fn search_ranks_name_then_keywords_then_text() {
         let (hits, _) = query("Smileys & Emotion", "grinning face");
         assert_eq!(catalog()[hits[0]].name, "grinning face", "exact name first");
-        assert!(hits.iter().skip(1).all(|&i| catalog()[i].name != "grinning face"));
+        assert!(
+            hits.iter()
+                .skip(1)
+                .all(|&i| catalog()[i].name != "grinning face")
+        );
         let (hits, _) = query("Smileys & Emotion", "GRIN");
         assert!(!hits.is_empty());
         // Searching stays inside the group.
-        assert!(hits.iter().all(|&i| catalog()[i].group == "Smileys & Emotion"));
+        assert!(
+            hits.iter()
+                .all(|&i| catalog()[i].group == "Smileys & Emotion")
+        );
         assert!(query("Smileys & Emotion", "zzzzqq").0.is_empty());
     }
 

@@ -3,10 +3,10 @@
 
 use nsh_base::button;
 use nsh_core::geometry::px;
+use nsh_core::prelude::*;
 use sharex_annotate::{Point as AnnotPoint, Rect, Rgba8, canvas_resize};
 use sharex_l10n::{image_editor as s, tr};
 use sharex_nsh_ui::{ActionVariant, Rgba8Ext, ShareXTheme, action_button, card, status_badge};
-use nsh_core::prelude::*;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct CanvasResizeState {
@@ -94,7 +94,10 @@ pub fn canvas_size_panel(
                                             });
                                         })
                                         .accessibility_label(tr(s::EditorView_CanvasSizeFillColor))
-                                        .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(s::EditorView_CanvasSizeFillColor)))
+                                        .tooltip(sharex_nsh_ui::styled_tooltip(
+                                            t,
+                                            tr(s::EditorView_CanvasSizeFillColor),
+                                        ))
                                         .w(px(36.0))
                                         .h(px(28.0))
                                         .rounded(px(4.0))

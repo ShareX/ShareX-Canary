@@ -81,7 +81,12 @@ fn require_same_signer(
     launcher_signer: Option<&AuthenticodeSigner>,
     program_signer: Option<&AuthenticodeSigner>,
 ) -> Result<()> {
-    sharex_updater::sys::require_same_signer(program, "the launcher", launcher_signer, program_signer)
+    sharex_updater::sys::require_same_signer(
+        program,
+        "the launcher",
+        launcher_signer,
+        program_signer,
+    )
 }
 
 #[cfg(test)]
@@ -106,13 +111,15 @@ mod tests {
         assert!(require_same_signer(program, Some(&publisher), Some(&renewed)).is_ok());
 
         let other = signer("CN=Somebody, O=Somebody", "CN=Code Signing CA, O=Authority");
-        let error = require_same_signer(program, Some(&publisher), Some(&other)).expect_err("another publisher");
+        let error = require_same_signer(program, Some(&publisher), Some(&other))
+            .expect_err("another publisher");
         assert!(error.to_string().contains("like the launcher"), "{error}");
 
         let other_authority = signer("CN=ShareX, O=ShareX", "CN=Another CA, O=Elsewhere");
         assert!(require_same_signer(program, Some(&publisher), Some(&other_authority)).is_err());
 
-        let error = require_same_signer(program, Some(&publisher), None).expect_err("an unsigned program");
+        let error =
+            require_same_signer(program, Some(&publisher), None).expect_err("an unsigned program");
         assert!(error.to_string().contains("is not signed"), "{error}");
     }
 
@@ -120,6 +127,8 @@ mod tests {
     fn a_launcher_that_is_not_signed_starts_what_it_is_given() {
         let program = Path::new("slot_a/sharex.exe");
         assert!(require_same_signer(program, None, None).is_ok());
-        assert!(require_same_signer(program, None, Some(&signer("CN=Somebody", "CN=Somebody"))).is_ok());
+        assert!(
+            require_same_signer(program, None, Some(&signer("CN=Somebody", "CN=Somebody"))).is_ok()
+        );
     }
 }

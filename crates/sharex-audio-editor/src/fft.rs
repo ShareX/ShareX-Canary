@@ -13,7 +13,9 @@ impl Fft {
     pub fn new(size: usize) -> Self {
         assert!(size.is_power_of_two() && size >= 2);
         let bits = size.trailing_zeros();
-        let order = (0..size as u32).map(|i| i.reverse_bits() >> (32 - bits)).collect();
+        let order = (0..size as u32)
+            .map(|i| i.reverse_bits() >> (32 - bits))
+            .collect();
         let turns = (0..size / 2)
             .map(|i| {
                 let a = -(i as f64) / size as f64 * std::f64::consts::TAU;
@@ -68,15 +70,30 @@ mod tests {
     fn a_wave_is_one_frequency_and_comes_back() {
         let size = 256;
         let fft = Fft::new(size);
-        let wave: Vec<[f32; 2]> = (0..size).map(|i| [(i as f32 * 5.0 / size as f32 * std::f32::consts::TAU).cos(), 0.0]).collect();
+        let wave: Vec<[f32; 2]> = (0..size)
+            .map(|i| {
+                [
+                    (i as f32 * 5.0 / size as f32 * std::f32::consts::TAU).cos(),
+                    0.0,
+                ]
+            })
+            .collect();
         let mut x = wave.clone();
         fft.forward(&mut x);
         for (bin, v) in x.iter().enumerate() {
             let level = (v[0] * v[0] + v[1] * v[1]).sqrt();
-            let wanted = if bin == 5 || bin == size - 5 { size as f32 / 2.0 } else { 0.0 };
+            let wanted = if bin == 5 || bin == size - 5 {
+                size as f32 / 2.0
+            } else {
+                0.0
+            };
             assert!((level - wanted).abs() < 1e-3, "{bin}: {level}");
         }
         fft.backward(&mut x);
-        assert!(x.iter().zip(&wave).all(|(a, b)| (a[0] - b[0]).abs() < 1e-5 && a[1].abs() < 1e-5));
+        assert!(
+            x.iter()
+                .zip(&wave)
+                .all(|(a, b)| (a[0] - b[0]).abs() < 1e-5 && a[1].abs() < 1e-5)
+        );
     }
 }

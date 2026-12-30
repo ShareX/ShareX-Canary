@@ -71,13 +71,19 @@ fn row_info(image: &RgbaImage) -> RowInfo {
     let stride = image.width() as usize * 4;
     let raw = image.as_raw();
     let (mut hashes, mut informative) = (Vec::new(), Vec::new());
-    for row in raw.chunks_exact(stride.max(1)).take(image.height() as usize) {
+    for row in raw
+        .chunks_exact(stride.max(1))
+        .take(image.height() as usize)
+    {
         let mut h = DefaultHasher::new();
         row.hash(&mut h);
         hashes.push(h.finish());
         informative.push(row.chunks_exact(4).any(|p| p != &row[..4]));
     }
-    RowInfo { hashes, informative }
+    RowInfo {
+        hashes,
+        informative,
+    }
 }
 
 /// Two rows are the same content when they are identical, or differ in only a few pixels (antialiasing).
@@ -130,7 +136,11 @@ fn longest_increasing(pairs: &[(u32, u32)]) -> Vec<(u32, u32)> {
 /// subsequence. Each anchor grows up and down while the rows keep matching. Rows between matched runs are paired top
 /// down, as a plain comparison would.
 pub fn align_rows(a: &RgbaImage, b: &RgbaImage) -> RowAlignment {
-    assert_eq!(a.width(), b.width(), "align_rows needs images of the same width");
+    assert_eq!(
+        a.width(),
+        b.width(),
+        "align_rows needs images of the same width"
+    );
     let (na, nb) = (a.height(), b.height());
     let (ia, ib) = (row_info(a), row_info(b));
 
@@ -161,14 +171,24 @@ pub fn align_rows(a: &RgbaImage, b: &RgbaImage) -> RowAlignment {
     }
     for &(ay, by) in &anchors {
         let (mut y1, mut y2) = (ay + 1, by + 1);
-        while y1 < na && y2 < nb && ma[y1 as usize].is_none() && mb[y2 as usize].is_none() && similar(a, y1, b, y2) {
+        while y1 < na
+            && y2 < nb
+            && ma[y1 as usize].is_none()
+            && mb[y2 as usize].is_none()
+            && similar(a, y1, b, y2)
+        {
             ma[y1 as usize] = Some(y2);
             mb[y2 as usize] = Some(y1);
             y1 += 1;
             y2 += 1;
         }
         let (mut y1, mut y2) = (ay as i64 - 1, by as i64 - 1);
-        while y1 >= 0 && y2 >= 0 && ma[y1 as usize].is_none() && mb[y2 as usize].is_none() && similar(a, y1 as u32, b, y2 as u32) {
+        while y1 >= 0
+            && y2 >= 0
+            && ma[y1 as usize].is_none()
+            && mb[y2 as usize].is_none()
+            && similar(a, y1 as u32, b, y2 as u32)
+        {
             ma[y1 as usize] = Some(y2 as u32);
             mb[y2 as usize] = Some(y1 as u32);
             y1 -= 1;
@@ -179,10 +199,18 @@ pub fn align_rows(a: &RgbaImage, b: &RgbaImage) -> RowAlignment {
     let mut blocks: Vec<RowBlock> = Vec::new();
     for by in 0..nb {
         let Some(ay) = mb[by as usize] else { continue };
-        if let Some(last) = blocks.last_mut().filter(|l| l.port_y + l.height == by && l.reference_y + l.height == ay) {
+        if let Some(last) = blocks
+            .last_mut()
+            .filter(|l| l.port_y + l.height == by && l.reference_y + l.height == ay)
+        {
             last.height += 1;
         } else {
-            blocks.push(RowBlock { reference_y: ay, port_y: by, height: 1, dy: by as i64 - ay as i64 });
+            blocks.push(RowBlock {
+                reference_y: ay,
+                port_y: by,
+                height: 1,
+                dy: by as i64 - ay as i64,
+            });
         }
     }
 
@@ -207,7 +235,11 @@ pub fn align_rows(a: &RgbaImage, b: &RgbaImage) -> RowAlignment {
         pb = block.port_y + block.height;
     }
     fill_gap(na, nb, pa, pb, &mut source);
-    RowAlignment { source, blocks, removed }
+    RowAlignment {
+        source,
+        blocks,
+        removed,
+    }
 }
 
 #[cfg(test)]
@@ -236,7 +268,12 @@ mod tests {
         assert_eq!(al.blocks[0].dy, 0);
         assert!(al.shifted(1).is_empty());
         assert_eq!(al.removed_rows(), 0);
-        assert!(al.source.iter().enumerate().all(|(y, s)| *s == Some(y as u32)));
+        assert!(
+            al.source
+                .iter()
+                .enumerate()
+                .all(|(y, s)| *s == Some(y as u32))
+        );
     }
 
     #[test]

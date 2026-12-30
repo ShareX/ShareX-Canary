@@ -14,11 +14,19 @@ pub(crate) struct OpenDialog {
 
 impl OpenDialog {
     pub(crate) fn files() -> Self {
-        Self { dialog: FileDialog::new(), folders: false, multiple: false }
+        Self {
+            dialog: FileDialog::new(),
+            folders: false,
+            multiple: false,
+        }
     }
 
     pub(crate) fn folders() -> Self {
-        Self { dialog: FileDialog::new(), folders: true, multiple: false }
+        Self {
+            dialog: FileDialog::new(),
+            folders: true,
+            multiple: false,
+        }
     }
 
     pub(crate) fn title(mut self, title: impl Into<String>) -> Self {
@@ -50,7 +58,9 @@ pub(crate) struct SaveDialog {
 
 impl SaveDialog {
     pub(crate) fn new() -> Self {
-        Self { dialog: FileDialog::new() }
+        Self {
+            dialog: FileDialog::new(),
+        }
     }
 
     pub(crate) fn title(mut self, title: impl Into<String>) -> Self {
@@ -75,7 +85,9 @@ impl SaveDialog {
     }
 }
 
-pub(crate) fn pick_paths(dialog: OpenDialog) -> impl std::future::Future<Output = Result<Option<Vec<PathBuf>>, String>> {
+pub(crate) fn pick_paths(
+    dialog: OpenDialog,
+) -> impl std::future::Future<Output = Result<Option<Vec<PathBuf>>, String>> {
     enum Pending {
         Many(nsh_core::element::Answer<Result<Vec<PathBuf>, String>>),
         One(nsh_core::element::Answer<Result<Option<PathBuf>, String>>),
@@ -95,6 +107,8 @@ pub(crate) fn pick_paths(dialog: OpenDialog) -> impl std::future::Future<Output 
     }
 }
 
-pub(crate) fn pick_save_path(dialog: SaveDialog) -> nsh_core::element::Answer<Result<Option<PathBuf>, String>> {
+pub(crate) fn pick_save_path(
+    dialog: SaveDialog,
+) -> nsh_core::element::Answer<Result<Option<PathBuf>, String>> {
     dialog.dialog.save_file()
 }

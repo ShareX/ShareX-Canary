@@ -25,7 +25,9 @@ use sharex_tools::{
 
 use crate::{
     store::AppStore,
-    store_settings::{config_dir, headless, job_proxy, load_app_config, update_app_config, LocalSlot},
+    store_settings::{
+        LocalSlot, config_dir, headless, job_proxy, load_app_config, update_app_config,
+    },
     tool_windows::{
         body_text, caption, copy_text_to_clipboard, fit_rect, panel_heading, pick_image_file,
         rgba_to_src, tool_btn, tool_checkbox, tool_input, tool_input_fn, tool_window,
@@ -69,14 +71,17 @@ fn status_label(s: NetStatus) -> &'static str {
 
 fn fmt_ms(ms: Option<f64>) -> String {
     match ms {
-        Some(v) => tr(tl::NetworkMonitorViewModel_Milliseconds).replace("{0:0}", &format!("{}", v.round() as i64)),
+        Some(v) => tr(tl::NetworkMonitorViewModel_Milliseconds)
+            .replace("{0:0}", &format!("{}", v.round() as i64)),
         None => "\u{2014}".to_owned(),
     }
 }
 
 fn fmt_pct(pct: Option<f64>) -> String {
     match pct {
-        Some(v) => tr(tl::NetworkMonitorViewModel_Percentage).replace("{0:0.0}", &format!("{v:.1}")),
+        Some(v) => {
+            tr(tl::NetworkMonitorViewModel_Percentage).replace("{0:0.0}", &format!("{v:.1}"))
+        }
         None => "\u{2014}".to_owned(),
     }
 }
@@ -109,7 +114,8 @@ pub(crate) fn network_monitor_window(store: AppStore) -> impl IntoElement {
                 if let Ok(result) = job.await {
                     let confirm = monitor.with_untracked(|m| m.needs_confirmation(&result));
                     let final_res = if confirm {
-                        let _ = blocking(|| std::thread::sleep(nm::DISCONNECT_CONFIRMATION_DELAY)).await;
+                        let _ = blocking(|| std::thread::sleep(nm::DISCONNECT_CONFIRMATION_DELAY))
+                            .await;
                         blocking(move || nm::probe(&target, nm::PROBE_TIMEOUT))
                             .await
                             .unwrap_or(result)
@@ -123,7 +129,8 @@ pub(crate) fn network_monitor_window(store: AppStore) -> impl IntoElement {
                     }
                     rev.update(|n| *n += 1);
                 }
-                let wait = nm::INTERVALS[interval_idx.get_untracked().min(nm::INTERVALS.len() - 1)].1;
+                let wait =
+                    nm::INTERVALS[interval_idx.get_untracked().min(nm::INTERVALS.len() - 1)].1;
                 let _ = blocking(move || std::thread::sleep(wait)).await;
             }
         });
@@ -174,7 +181,13 @@ pub(crate) fn network_monitor_window(store: AppStore) -> impl IntoElement {
                 target_row = target_row.child(tool_btn(
                     t,
                     None,
-                    move || if target_idx.get() == idx { format!("\u{2713} {lbl}") } else { lbl.clone() },
+                    move || {
+                        if target_idx.get() == idx {
+                            format!("\u{2713} {lbl}")
+                        } else {
+                            lbl.clone()
+                        }
+                    },
                     ActionVariant::Secondary,
                     || true,
                     move || target_idx.set(idx),
@@ -187,7 +200,13 @@ pub(crate) fn network_monitor_window(store: AppStore) -> impl IntoElement {
                 interval_row = interval_row.child(tool_btn(
                     t,
                     None,
-                    move || if interval_idx.get() == idx { format!("\u{2713} {lbl}") } else { lbl.to_owned() },
+                    move || {
+                        if interval_idx.get() == idx {
+                            format!("\u{2713} {lbl}")
+                        } else {
+                            lbl.to_owned()
+                        }
+                    },
                     ActionVariant::Secondary,
                     || true,
                     move || interval_idx.set(idx),
@@ -201,7 +220,11 @@ pub(crate) fn network_monitor_window(store: AppStore) -> impl IntoElement {
                     None,
                     move || {
                         let lbl = range_label(r);
-                        if range.get() == r { format!("\u{2713} {lbl}") } else { lbl.to_owned() }
+                        if range.get() == r {
+                            format!("\u{2713} {lbl}")
+                        } else {
+                            lbl.to_owned()
+                        }
                     },
                     ActionVariant::Secondary,
                     || true,
@@ -231,7 +254,13 @@ pub(crate) fn network_monitor_window(store: AppStore) -> impl IntoElement {
                         let color = if pt.success {
                             t.accent()
                         } else {
-                            Rgba8 { r: 231, g: 72, b: 86, a: 255 }.to_hsla()
+                            Rgba8 {
+                                r: 231,
+                                g: 72,
+                                b: 86,
+                                a: 255,
+                            }
+                            .to_hsla()
                         };
                         p = p.fill_color(color).fill_rect(x, y, bar_w, h - y);
                     }
@@ -262,15 +291,19 @@ pub(crate) fn network_monitor_window(store: AppStore) -> impl IntoElement {
                             .items_center()
                             .gap_4()
                             .child(view().w(px(180.0)).child(caption(t, date)))
-                            .child(
-                                text(st).text_size(px(13.0)).text_color(move || {
-                                    if ok {
-                                        t.status_success()
-                                    } else {
-                                        Rgba8 { r: 231, g: 72, b: 86, a: 255 }.to_hsla()
+                            .child(text(st).text_size(px(13.0)).text_color(move || {
+                                if ok {
+                                    t.status_success()
+                                } else {
+                                    Rgba8 {
+                                        r: 231,
+                                        g: 72,
+                                        b: 86,
+                                        a: 255,
                                     }
-                                }),
-                            ),
+                                    .to_hsla()
+                                }
+                            })),
                     );
                 }
             }
@@ -339,10 +372,22 @@ pub(crate) fn network_monitor_window(store: AppStore) -> impl IntoElement {
                     view()
                         .flex_row()
                         .gap_3()
-                        .child(stat_card(tr(tl::NetworkMonitorWindow_Current_latency), fmt_ms(cur_lat)))
-                        .child(stat_card(tr(tl::NetworkMonitorWindow_Average_latency), fmt_ms(sum.average_latency_ms)))
-                        .child(stat_card(tr(tl::NetworkMonitorWindow_Availability), fmt_pct(sum.availability)))
-                        .child(stat_card(tr(tl::NetworkMonitorWindow_Disconnects), disconnects.to_string())),
+                        .child(stat_card(
+                            tr(tl::NetworkMonitorWindow_Current_latency),
+                            fmt_ms(cur_lat),
+                        ))
+                        .child(stat_card(
+                            tr(tl::NetworkMonitorWindow_Average_latency),
+                            fmt_ms(sum.average_latency_ms),
+                        ))
+                        .child(stat_card(
+                            tr(tl::NetworkMonitorWindow_Availability),
+                            fmt_pct(sum.availability),
+                        ))
+                        .child(stat_card(
+                            tr(tl::NetworkMonitorWindow_Disconnects),
+                            disconnects.to_string(),
+                        )),
                 )
                 .child(
                     card(t)
@@ -353,7 +398,10 @@ pub(crate) fn network_monitor_window(store: AppStore) -> impl IntoElement {
                                 .items_center()
                                 .justify_between()
                                 .gap_2()
-                                .child(panel_heading(t, tr(tl::NetworkMonitorWindow_Latency_history)))
+                                .child(panel_heading(
+                                    t,
+                                    tr(tl::NetworkMonitorWindow_Latency_history),
+                                ))
                                 .child(
                                     view()
                                         .flex_row()
@@ -374,7 +422,10 @@ pub(crate) fn network_monitor_window(store: AppStore) -> impl IntoElement {
                                 .flex_row()
                                 .items_center()
                                 .justify_between()
-                                .child(panel_heading(t, tr(tl::NetworkMonitorWindow_Connection_events)))
+                                .child(panel_heading(
+                                    t,
+                                    tr(tl::NetworkMonitorWindow_Connection_events),
+                                ))
                                 .child(
                                     view()
                                         .flex_row()
@@ -425,7 +476,11 @@ pub(crate) fn network_monitor_window(store: AppStore) -> impl IntoElement {
                             view()
                                 .flex_row()
                                 .gap_4()
-                                .child(view().w(px(180.0)).child(caption(t, tr(tl::NetworkMonitorWindow_Date))))
+                                .child(
+                                    view()
+                                        .w(px(180.0))
+                                        .child(caption(t, tr(tl::NetworkMonitorWindow_Date))),
+                                )
                                 .child(caption(t, tr(tl::NetworkMonitorWindow_Status))),
                         )
                         .child(scroll().flex_1().child(ev_rows)),
@@ -450,7 +505,11 @@ fn load_ai_options() -> AIOptions {
 
 fn save_ai_options(opts: AIOptions) {
     update_app_config(move |cfg| {
-        let mut tools = cfg.default_task_settings.tools_settings.clone().unwrap_or_default();
+        let mut tools = cfg
+            .default_task_settings
+            .tools_settings
+            .clone()
+            .unwrap_or_default();
         tools.ai_options = opts;
         cfg.default_task_settings.tools_settings = Some(tools);
     });
@@ -482,14 +541,34 @@ fn to_ai_settings(o: &AIOptions) -> ai::Settings {
 
 fn send_ai_request(request: &ai::Request) -> anyhow::Result<sharex_uploaders::http::ResponseInfo> {
     use sharex_uploaders::http::{Body, Method};
-    let job = sharex_uploaders::Job { proxy: job_proxy(), ..Default::default() };
+    let job = sharex_uploaders::Job {
+        proxy: job_proxy(),
+        ..Default::default()
+    };
     let timeout = Some(Duration::from_secs(100));
     match &request.body {
         Some(json) => {
-            let body = Body::Bytes(json.clone().into_bytes(), Some("application/json; charset=utf-8".into()));
-            sharex_uploaders::http::send_with_timeout(&job, Method::Post, &request.url, &request.headers, body, timeout)
+            let body = Body::Bytes(
+                json.clone().into_bytes(),
+                Some("application/json; charset=utf-8".into()),
+            );
+            sharex_uploaders::http::send_with_timeout(
+                &job,
+                Method::Post,
+                &request.url,
+                &request.headers,
+                body,
+                timeout,
+            )
         }
-        None => sharex_uploaders::http::send_with_timeout(&job, Method::Get, &request.url, &request.headers, Body::None, timeout),
+        None => sharex_uploaders::http::send_with_timeout(
+            &job,
+            Method::Get,
+            &request.url,
+            &request.headers,
+            Body::None,
+            timeout,
+        ),
     }
 }
 
@@ -572,13 +651,19 @@ pub(crate) fn analyze_image_window(store: AppStore) -> impl IntoElement {
                 ai::Source::Image(&img)
             };
             let encoded = ai::encoded_image(prov, &src).map_err(|e| e.to_string())?;
-            let req = ai::analyze_request(prov, &req_settings, &prompt_val, &default_prompt, &encoded);
+            let req =
+                ai::analyze_request(prov, &req_settings, &prompt_val, &default_prompt, &encoded);
             let resp = send_ai_request(&req).map_err(|e| e.to_string())?;
-            let answer = ai::parse_answer(prov, resp.status, &resp.status_text, &resp.text).map_err(|e| match e {
-                ai::AnswerError::Api(ai::Provider::Gemini, body) => fmt_one(tl::GeminiProvider_API_error, &body),
-                ai::AnswerError::Api(ai::Provider::OpenRouter, body) => fmt_one(tl::OpenRouterProvider_API_error, &body),
-                other => other.to_string(),
-            })?;
+            let answer = ai::parse_answer(prov, resp.status, &resp.status_text, &resp.text)
+                .map_err(|e| match e {
+                    ai::AnswerError::Api(ai::Provider::Gemini, body) => {
+                        fmt_one(tl::GeminiProvider_API_error, &body)
+                    }
+                    ai::AnswerError::Api(ai::Provider::OpenRouter, body) => {
+                        fmt_one(tl::OpenRouterProvider_API_error, &body)
+                    }
+                    other => other.to_string(),
+                })?;
             Ok((ai::crlf(&answer), started.elapsed().as_millis()))
         });
         spawn(async move {
@@ -645,8 +730,12 @@ pub(crate) fn analyze_image_window(store: AppStore) -> impl IntoElement {
                             let mut p = Painter::new();
                             if let Some(img) = image_data.get() {
                                 let src = rgba_to_src(&img);
-                                let (ox, oy, dw, dh) = fit_rect(img.width() as f32, img.height() as f32, 420.0, 260.0);
-                                p = p.draw_image_src(&src, bounds(point(px(ox), px(oy)), size(px(dw), px(dh))));
+                                let (ox, oy, dw, dh) =
+                                    fit_rect(img.width() as f32, img.height() as f32, 420.0, 260.0);
+                                p = p.draw_image_src(
+                                    &src,
+                                    bounds(point(px(ox), px(oy)), size(px(dw), px(dh))),
+                                );
                             }
                             p
                         })
@@ -817,7 +906,11 @@ pub(crate) fn analyze_image_options_window(store: AppStore) -> impl IntoElement 
                             status.set(tr(tl::AnalyzeImageService_Connection_OK).to_owned());
                         }
                         Ok(Ok(resp)) => {
-                            status.set(ai::connection_failure(resp.status, &resp.status_text, &resp.text));
+                            status.set(ai::connection_failure(
+                                resp.status,
+                                &resp.status_text,
+                                &resp.text,
+                            ));
                         }
                         Ok(Err(e)) => status.set(e.to_string()),
                         Err(e) => status.set(e.to_string()),
@@ -837,7 +930,11 @@ pub(crate) fn analyze_image_options_window(store: AppStore) -> impl IntoElement 
                 let job = blocking(move || -> Result<Vec<String>, String> {
                     let resp = send_ai_request(&req).map_err(|e| e.to_string())?;
                     if !(200..300).contains(&resp.status) {
-                        return Err(ai::connection_failure(resp.status, &resp.status_text, &resp.text));
+                        return Err(ai::connection_failure(
+                            resp.status,
+                            &resp.status_text,
+                            &resp.text,
+                        ));
                     }
                     ai::parse_models(&resp.text).map_err(|e| e.to_string())
                 });
@@ -846,12 +943,17 @@ pub(crate) fn analyze_image_options_window(store: AppStore) -> impl IntoElement 
                     match job.await {
                         Ok(Ok(list)) if list.is_empty() => {
                             models.set(Vec::new());
-                            status.set(tr(tl::AnalyzeImageOptionsViewModel_No_models_found).to_owned());
+                            status.set(
+                                tr(tl::AnalyzeImageOptionsViewModel_No_models_found).to_owned(),
+                            );
                         }
                         Ok(Ok(list)) => {
                             let count = list.len();
                             models.set(list);
-                            status.set(fmt_one(tl::AnalyzeImageOptionsViewModel_Models_loaded, &count.to_string()));
+                            status.set(fmt_one(
+                                tl::AnalyzeImageOptionsViewModel_Models_loaded,
+                                &count.to_string(),
+                            ));
                         }
                         Ok(Err(e)) => status.set(e),
                         Err(e) => status.set(e.to_string()),
@@ -899,18 +1001,23 @@ pub(crate) fn analyze_image_options_window(store: AppStore) -> impl IntoElement 
 
             let cur_provider = opts.with(|o| o.provider);
             let prov_heading = match cur_provider {
-                AIProvider::OpenAI | AIProvider::OpenAILegacy => tr(tl::AnalyzeImageOptionsWindow_OpenAI),
+                AIProvider::OpenAI | AIProvider::OpenAILegacy => {
+                    tr(tl::AnalyzeImageOptionsWindow_OpenAI)
+                }
                 AIProvider::Gemini => tr(tl::AnalyzeImageOptionsWindow_Google_Gemini),
                 AIProvider::OpenRouter => tr(tl::AnalyzeImageOptionsWindow_OpenRouter),
             };
             let current_model_str = match cur_provider {
-                AIProvider::OpenAI | AIProvider::OpenAILegacy => opts.with(|o| o.openai_model.clone()),
+                AIProvider::OpenAI | AIProvider::OpenAILegacy => {
+                    opts.with(|o| o.openai_model.clone())
+                }
                 AIProvider::Gemini => opts.with(|o| o.gemini_model.clone()),
                 AIProvider::OpenRouter => opts.with(|o| o.openrouter_model.clone()),
             };
             let mut model_choices = models.get();
             if model_choices.is_empty() {
-                model_choices = ai::suggested_models(to_ai_provider(cur_provider), &current_model_str);
+                model_choices =
+                    ai::suggested_models(to_ai_provider(cur_provider), &current_model_str);
             }
             let mut model_chips = view().flex_row().flex_wrap().gap_1();
             for m_name in model_choices.into_iter().take(12) {

@@ -10,7 +10,7 @@ use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, RwLock, Weak};
 
 /// Samples that the finest level of a waveform sums up.
@@ -39,17 +39,29 @@ struct Bin {
 }
 
 impl Bin {
-    const NONE: Bin = Bin { min: f32::MAX, max: f32::MIN, square: 0.0 };
+    const NONE: Bin = Bin {
+        min: f32::MAX,
+        max: f32::MIN,
+        square: 0.0,
+    };
 
     fn sample(s: f32) -> Self {
-        Bin { min: s, max: s, square: s * s }
+        Bin {
+            min: s,
+            max: s,
+            square: s * s,
+        }
     }
 
     /// Of all of `bins`, which are of as many samples each.
     fn of(bins: impl Iterator<Item = Bin>) -> Self {
         let (mut all, mut count) = (Bin::NONE, 0);
         for b in bins {
-            all = Bin { min: all.min.min(b.min), max: all.max.max(b.max), square: all.square + b.square };
+            all = Bin {
+                min: all.min.min(b.min),
+                max: all.max.max(b.max),
+                square: all.square + b.square,
+            };
             count += 1;
         }
         all.square /= count.max(1) as f32;
@@ -80,7 +92,12 @@ impl Peaks {
         }
         for part in self.waiting[..whole].chunks_exact(bin) {
             for c in 0..channels {
-                self.levels[0].push(Bin::of(part.iter().skip(c).step_by(channels).map(|&s| Bin::sample(s))));
+                self.levels[0].push(Bin::of(
+                    part.iter()
+                        .skip(c)
+                        .step_by(channels)
+                        .map(|&s| Bin::sample(s)),
+                ));
             }
         }
         self.waiting.drain(..whole);
@@ -121,25 +138,43 @@ pub struct Sound {
 impl Sound {
     /// One with nothing in it yet.
     pub fn new(channels: u8) -> Self {
-        let file = tempfile::tempfile().inspect_err(|e| log::error!("no place for decoded sound: {e}"));
+        let file =
+            tempfile::tempfile().inspect_err(|e| log::error!("no place for decoded sound: {e}"));
         let error = file.as_ref().err().map(ToString::to_string);
         Self {
             channels: channels.into(),
             file: file.ok(),
             frames: AtomicI64::new(0),
             peaks: RwLock::default(),
-            state: Mutex::new(State { done: error.is_some(), error }),
+            state: Mutex::new(State {
+                done: error.is_some(),
+                error,
+            }),
             changed: Condvar::new(),
         }
     }
 
     /// Adds samples, interleaved by its channels. Only one thread may.
     pub fn push(&self, samples: &[f32]) -> Result<()> {
-        let file = self.file.as_ref().context("there is no place for the sound")?;
+        let file = self
+            .file
+            .as_ref()
+            .context("there is no place for the sound")?;
         let frames = self.frames.load(Ordering::Relaxed);
-        write_at(file, bytemuck::cast_slice(samples), frames as u64 * self.channels as u64 * 4).context("the sound can't be kept")?;
-        self.peaks.write().unwrap_or_else(PoisonError::into_inner).push(samples, self.channels);
-        self.frames.store(frames + (samples.len() / self.channels) as i64, Ordering::Release);
+        write_at(
+            file,
+            bytemuck::cast_slice(samples),
+            frames as u64 * self.channels as u64 * 4,
+        )
+        .context("the sound can't be kept")?;
+        self.peaks
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(samples, self.channels);
+        self.frames.store(
+            frames + (samples.len() / self.channels) as i64,
+            Ordering::Release,
+        );
         Ok(())
     }
 
@@ -147,7 +182,10 @@ impl Sound {
     pub fn finish(&self, result: Result<()>) {
         let mut state = lock(&self.state);
         state.done = true;
-        state.error = state.error.take().or(result.err().map(|e| format!("{e:#}")));
+        state.error = state
+            .error
+            .take()
+            .or(result.err().map(|e| format!("{e:#}")));
         drop(state);
         self.changed.notify_all();
     }
@@ -170,7 +208,10 @@ impl Sound {
     pub fn wait(&self) -> Result<(), String> {
         let mut state = lock(&self.state);
         while !state.done {
-            state = self.changed.wait(state).unwrap_or_else(PoisonError::into_inner);
+            state = self
+                .changed
+                .wait(state)
+                .unwrap_or_else(PoisonError::into_inner);
         }
         state.error.clone().map_or(Ok(()), Err)
     }
@@ -213,7 +254,10 @@ impl Sound {
         let count = ((to - from) as f64 / step) as usize;
         let mut loud = vec![0f32; count];
         for channel in 0..self.shown_channels() {
-            for (all, p) in loud.iter_mut().zip(self.peaks(channel, from as f64, step, count)) {
+            for (all, p) in loud
+                .iter_mut()
+                .zip(self.peaks(channel, from as f64, step, count))
+            {
                 *all = all.max(p.unwrap_or_default().rms);
             }
         }
@@ -233,8 +277,18 @@ impl Sound {
                     begun = None;
                     if n - start >= least {
                         // At the very start and end nothing has to be left.
-                        let (a, b) = (if start == 0 { 0 } else { start + left }, if n == count { n } else { n - left });
-                        pauses.push((from + (a as f64 * step) as i64, if n == count { to } else { from + (b as f64 * step) as i64 }));
+                        let (a, b) = (
+                            if start == 0 { 0 } else { start + left },
+                            if n == count { n } else { n - left },
+                        );
+                        pauses.push((
+                            from + (a as f64 * step) as i64,
+                            if n == count {
+                                to
+                            } else {
+                                from + (b as f64 * step) as i64
+                            },
+                        ));
                     }
                 }
                 _ => {}
@@ -245,7 +299,17 @@ impl Sound {
 
     /// How many channels are worth drawing: one when both are the same.
     pub fn shown_channels(&self) -> usize {
-        if self.channels == 2 && self.peaks.read().unwrap_or_else(PoisonError::into_inner).differs { 2 } else { 1 }
+        if self.channels == 2
+            && self
+                .peaks
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .differs
+        {
+            2
+        } else {
+            1
+        }
     }
 
     /// What each of `count` stretches of `step` samples from `from` on looks like. `None` where there is nothing. Meant
@@ -260,7 +324,9 @@ impl Sound {
             level += 1;
             bin *= NEXT as f64;
         }
-        let Some(bins) = peaks.levels.get(level) else { return vec![None; count] };
+        let Some(bins) = peaks.levels.get(level) else {
+            return vec![None; count];
+        };
         let have = bins.len() / self.channels;
         (0..count)
             .map(|i| {
@@ -269,12 +335,18 @@ impl Sound {
                     return None;
                 }
                 let first = (start / bin).floor().max(0.0) as usize;
-                let last = (((start + step) / bin).ceil() as usize).max(first + 1).min(have);
+                let last = (((start + step) / bin).ceil() as usize)
+                    .max(first + 1)
+                    .min(have);
                 if first >= last {
                     return None;
                 }
                 let all = Bin::of((first..last).map(|n| bins[n * self.channels + channel]));
-                Some(Peak { min: all.min, max: all.max, rms: all.square.sqrt() })
+                Some(Peak {
+                    min: all.min,
+                    max: all.max,
+                    rms: all.square.sqrt(),
+                })
             })
             .collect()
     }
@@ -335,25 +407,33 @@ impl Library {
         // Two at a time: more would only wait for the disk.
         for _ in 0..2 {
             let (waiting, notify) = (waiting.clone(), notify.clone());
-            let started = std::thread::Builder::new().name("audio-editor-decode".into()).stack_size(8 << 20).spawn(move || {
-                loop {
-                    let next = lock(&waiting).recv();
-                    let Ok(((path, rate), channels, sound)) = next else { return };
-                    let result = decode(&path, rate, channels, &sound, &*notify);
-                    if let Some(sound) = sound.upgrade() {
-                        if let Err(e) = &result {
-                            log::warn!("{} can't be read: {e:#}", path.display());
+            let started = std::thread::Builder::new()
+                .name("audio-editor-decode".into())
+                .stack_size(8 << 20)
+                .spawn(move || {
+                    loop {
+                        let next = lock(&waiting).recv();
+                        let Ok(((path, rate), channels, sound)) = next else {
+                            return;
+                        };
+                        let result = decode(&path, rate, channels, &sound, &*notify);
+                        if let Some(sound) = sound.upgrade() {
+                            if let Err(e) = &result {
+                                log::warn!("{} can't be read: {e:#}", path.display());
+                            }
+                            sound.finish(result);
                         }
-                        sound.finish(result);
+                        notify();
                     }
-                    notify();
-                }
-            });
+                });
             if let Err(e) = started {
                 log::error!("a decoding thread could not start: {e}");
             }
         }
-        Self { sounds: Mutex::default(), work }
+        Self {
+            sounds: Mutex::default(),
+            work,
+        }
     }
 
     /// The sound of a file. The first time it is asked for, its decoding begins.
@@ -364,7 +444,11 @@ impl Library {
             return sound.clone();
         }
         let sound = Arc::new(Sound::new(source.channels));
-        if self.work.send((key.clone(), source.channels, Arc::downgrade(&sound))).is_err() {
+        if self
+            .work
+            .send((key.clone(), source.channels, Arc::downgrade(&sound)))
+            .is_err()
+        {
             sound.finish(Err(anyhow::anyhow!("nothing decodes sound")));
         }
         sounds.insert(key, sound.clone());
@@ -391,7 +475,13 @@ impl Library {
 }
 
 /// Decodes a file into `sound`, for as long as anyone holds that.
-fn decode(path: &Path, rate: u32, channels: u8, sound: &Weak<Sound>, notify: &dyn Fn()) -> Result<()> {
+fn decode(
+    path: &Path,
+    rate: u32,
+    channels: u8,
+    sound: &Weak<Sound>,
+    notify: &dyn Fn(),
+) -> Result<()> {
     let mut reader = SoundReader::open(path, rate, Some(channels))?;
     let mut samples = Vec::new();
     // The waveform grows about ten times a second of decoding.
@@ -399,7 +489,9 @@ fn decode(path: &Path, rate: u32, channels: u8, sound: &Weak<Sound>, notify: &dy
     loop {
         let more = reader.read(&mut samples)?;
         if samples.len() >= block || !more {
-            let Some(sound) = sound.upgrade() else { return Ok(()) };
+            let Some(sound) = sound.upgrade() else {
+                return Ok(());
+            };
             sound.push(&samples)?;
             samples.clear();
             notify();
@@ -413,12 +505,22 @@ fn decode(path: &Path, rate: u32, channels: u8, sound: &Weak<Sound>, notify: &dy
 /// What the project keeps about a file, and the rate of its sound.
 pub fn probe(path: &Path) -> Result<(Source, u32)> {
     let input = sharex_ffmpeg::Input::open(path)?;
-    let sound = input.best(sharex_ffmpeg::Kind::Audio).context("the file has no sound")?;
+    let sound = input
+        .best(sharex_ffmpeg::Kind::Audio)
+        .context("the file has no sound")?;
     let duration = sharex_media::time::Time::from_seconds(sound.duration.unwrap_or(0.0));
     if duration <= sharex_media::time::Time::ZERO {
         anyhow::bail!("the sound has no length");
     }
-    Ok((Source { id: Default::default(), path: path.to_path_buf(), duration, channels: if sound.channels == 1 { 1 } else { 2 } }, sound.sample_rate))
+    Ok((
+        Source {
+            id: Default::default(),
+            path: path.to_path_buf(),
+            duration,
+            channels: if sound.channels == 1 { 1 } else { 2 },
+        },
+        sound.sample_rate,
+    ))
 }
 
 #[cfg(test)]
@@ -429,14 +531,25 @@ mod tests {
     fn sound_reads_back_from_any_place() {
         for channels in [1u8, 2] {
             let sound = Sound::new(channels);
-            let samples: Vec<f32> = (0..1000 * usize::from(channels)).map(|i| i as f32).collect();
+            let samples: Vec<f32> = (0..1000 * usize::from(channels))
+                .map(|i| i as f32)
+                .collect();
             for part in samples.chunks(300 * usize::from(channels)) {
                 sound.push(part).unwrap();
             }
             assert_eq!(sound.frames(), 1000);
             let mut out = [9.0; 8];
             sound.read(500, &mut out);
-            assert_eq!(out, if channels == 1 { [500.0, 500.0, 501.0, 501.0, 502.0, 502.0, 503.0, 503.0] } else { [1000.0, 1001.0, 1002.0, 1003.0, 1004.0, 1005.0, 1006.0, 1007.0] });
+            assert_eq!(
+                out,
+                if channels == 1 {
+                    [500.0, 500.0, 501.0, 501.0, 502.0, 502.0, 503.0, 503.0]
+                } else {
+                    [
+                        1000.0, 1001.0, 1002.0, 1003.0, 1004.0, 1005.0, 1006.0, 1007.0,
+                    ]
+                }
+            );
             sound.read(-2, &mut out);
             assert_eq!(out[..4], [0.0; 4]);
             assert_eq!(out[6], f32::from(channels));
@@ -452,7 +565,9 @@ mod tests {
         let sound = Sound::new(2);
         let count = BIN * NEXT * NEXT * 3;
         // The left is a ramp up and the right one down.
-        let samples: Vec<f32> = (0..count).flat_map(|i| [i as f32 / count as f32, -(i as f32) / count as f32]).collect();
+        let samples: Vec<f32> = (0..count)
+            .flat_map(|i| [i as f32 / count as f32, -(i as f32) / count as f32])
+            .collect();
         for part in samples.chunks(9_998) {
             sound.push(part).unwrap();
         }
@@ -461,8 +576,14 @@ mod tests {
             let peaks = sound.peaks(0, 0.0, step as f64, count / step);
             for (i, p) in peaks.iter().enumerate() {
                 let p = p.unwrap();
-                let (low, high) = ((i * step) as f32 / count as f32, ((i + 1) * step - 1) as f32 / count as f32);
-                assert!((p.min - low).abs() < 1e-5 && (p.max - high).abs() < 1e-5, "{step} {i}: {p:?}, {low} to {high}");
+                let (low, high) = (
+                    (i * step) as f32 / count as f32,
+                    ((i + 1) * step - 1) as f32 / count as f32,
+                );
+                assert!(
+                    (p.min - low).abs() < 1e-5 && (p.max - high).abs() < 1e-5,
+                    "{step} {i}: {p:?}, {low} to {high}"
+                );
                 assert!(p.rms >= p.min && p.rms <= p.max);
             }
         }
@@ -479,14 +600,25 @@ mod tests {
     fn pauses_are_found_between_words() {
         let sound = Sound::new(1);
         // A word of a second, a pause of two, a word, and a short pause that stays.
-        let part = |loud: f32, hundredths: usize| (0..hundredths * 480).map(move |i| (i as f32 * 0.1).sin() * loud);
-        let all: Vec<f32> = part(0.5, 100).chain(part(0.002, 200)).chain(part(0.3, 100)).chain(part(0.002, 40)).chain(part(0.3, 50)).chain(part(0.0, 100)).collect();
+        let part = |loud: f32, hundredths: usize| {
+            (0..hundredths * 480).map(move |i| (i as f32 * 0.1).sin() * loud)
+        };
+        let all: Vec<f32> = part(0.5, 100)
+            .chain(part(0.002, 200))
+            .chain(part(0.3, 100))
+            .chain(part(0.002, 40))
+            .chain(part(0.3, 50))
+            .chain(part(0.0, 100))
+            .collect();
         sound.push(&all).unwrap();
         let end = all.len() as i64;
         let found = sound.pauses(0, end, 48_000);
         let hundredths: Vec<(i64, i64)> = found.iter().map(|(a, b)| (a / 480, b / 480)).collect();
         assert_eq!(hundredths.len(), 2);
-        assert!((114..=117).contains(&hundredths[0].0) && (283..=286).contains(&hundredths[0].1), "{hundredths:?}");
+        assert!(
+            (114..=117).contains(&hundredths[0].0) && (283..=286).contains(&hundredths[0].1),
+            "{hundredths:?}"
+        );
         assert_eq!(found[1].1, end);
         assert!(sound.pauses(0, 48_000, 48_000).is_empty());
     }
@@ -494,7 +626,12 @@ mod tests {
     #[test]
     fn a_file_that_is_not_there_says_so() {
         let library = Library::new(|| {});
-        let source = Source { id: Default::default(), path: "no such file.wav".into(), duration: Default::default(), channels: 2 };
+        let source = Source {
+            id: Default::default(),
+            path: "no such file.wav".into(),
+            duration: Default::default(),
+            channels: 2,
+        };
         assert!(library.get(&source, 48_000).wait().is_err());
         assert!(library.retry());
         assert!(!library.retry());

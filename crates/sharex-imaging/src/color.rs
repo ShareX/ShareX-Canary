@@ -4,7 +4,11 @@
 pub use sharex_theme::KNOWN_COLORS;
 
 fn channels(rgb: u32) -> [i32; 3] {
-    [(rgb >> 16 & 0xFF) as i32, (rgb >> 8 & 0xFF) as i32, (rgb & 0xFF) as i32]
+    [
+        (rgb >> 16 & 0xFF) as i32,
+        (rgb >> 8 & 0xFF) as i32,
+        (rgb & 0xFF) as i32,
+    ]
 }
 
 /// `ColorHelpers.FindClosestKnownColor`: the named color with the smallest sum of channel differences. Black wins
@@ -53,7 +57,12 @@ pub fn to_cmyk(rgb: [u8; 3]) -> [f64; 4] {
     let m = 1.0 - rgb[1] as f64 / 255.0;
     let y = 1.0 - rgb[2] as f64 / 255.0;
     let k = c.min(m).min(y);
-    [(c - k) / (1.0 - k), (m - k) / (1.0 - k), (y - k) / (1.0 - k), k]
+    [
+        (c - k) / (1.0 - k),
+        (m - k) / (1.0 - k),
+        (y - k) / (1.0 - k),
+        k,
+    ]
 }
 
 /// .NET's `Math.Round(value, digits, MidpointRounding.AwayFromZero).ToString()`: no trailing zeros.
@@ -128,11 +137,22 @@ pub fn pixel_info(format: &str, rgb: [u8; 3], x: i32, y: i32) -> String {
         // `$r1{digits}`.
         loop {
             let lower = s.to_ascii_lowercase();
-            let Some(start) = lower.find(&format!("{entry}{{")) else { break };
+            let Some(start) = lower.find(&format!("{entry}{{")) else {
+                break;
+            };
             let open = start + entry.len() + 1;
-            let Some(len) = s[open..].find('}') else { break };
-            let digits = s[open..open + len].trim().parse::<i32>().unwrap_or(0).clamp(0, 15) as u32;
-            s.replace_range(start..open + len + 1, &round_text(value as f64 / 255.0, digits));
+            let Some(len) = s[open..].find('}') else {
+                break;
+            };
+            let digits = s[open..open + len]
+                .trim()
+                .parse::<i32>()
+                .unwrap_or(0)
+                .clamp(0, 15) as u32;
+            s.replace_range(
+                start..open + len + 1,
+                &round_text(value as f64 / 255.0, digits),
+            );
         }
         s = replace(&s, entry, &round_text(value as f64 / 255.0, 3), true);
     }
@@ -153,7 +173,10 @@ mod tests {
         assert_eq!(color_name([72, 61, 140]), "Dark slate blue");
         // Aqua and Cyan are the same color; the earlier name wins.
         assert_eq!(closest_known_color([0, 255, 255]), "Aqua");
-        assert_eq!(proper_name("LightGoldenrodYellow"), "Light goldenrod yellow");
+        assert_eq!(
+            proper_name("LightGoldenrodYellow"),
+            "Light goldenrod yellow"
+        );
     }
 
     #[test]
@@ -165,13 +188,23 @@ mod tests {
 
     #[test]
     fn default_custom_info_text() {
-        let text = pixel_info("X: $x, Y: $y$nR: $r, G: $g, B: $b$nHex: $hex", [242, 60, 60], 10, -20);
+        let text = pixel_info(
+            "X: $x, Y: $y$nR: $r, G: $g, B: $b$nHex: $hex",
+            [242, 60, 60],
+            10,
+            -20,
+        );
         assert_eq!(text, "X: 10, Y: -20\nR: 242, G: 60, B: 60\nHex: f23c3c");
     }
 
     #[test]
     fn all_codes() {
-        let text = pixel_info("$HEX $rHEX $bhex $r255 $c100 $k100 $name $r1 $g1{1} $B", [255, 128, 0], 1, 2);
+        let text = pixel_info(
+            "$HEX $rHEX $bhex $r255 $c100 $k100 $name $r1 $g1{1} $B",
+            [255, 128, 0],
+            1,
+            2,
+        );
         assert_eq!(text, "FF8000 FF 00 255 0 0 Dark orange 1 0.5 0");
     }
 }

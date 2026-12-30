@@ -91,7 +91,11 @@ impl<'a> Src<'a> {
         let raw: &[u8] = image.as_raw();
         // SAFETY: `[u8; 4]` has the size and alignment of four bytes, and the buffer is width * height * 4 long.
         let px = unsafe { std::slice::from_raw_parts(raw.as_ptr() as *const Px, raw.len() / 4) };
-        Self { px, w: image.width() as usize, h: image.height() as usize }
+        Self {
+            px,
+            w: image.width() as usize,
+            h: image.height() as usize,
+        }
     }
 
     #[inline]
@@ -104,7 +108,11 @@ impl<'a> Src<'a> {
         let right = (self.w - 1) as f32;
         let bottom = (self.h - 1) as f32;
         let x = if x.is_nan() { 0.0 } else { x.clamp(0.0, right) };
-        let y = if y.is_nan() { 0.0 } else { y.clamp(0.0, bottom) };
+        let y = if y.is_nan() {
+            0.0
+        } else {
+            y.clamp(0.0, bottom)
+        };
         let x0 = x.floor() as usize;
         let y0 = y.floor() as usize;
         let x1 = (x0 + 1).min(self.w - 1);
@@ -136,7 +144,12 @@ impl<'a> Src<'a> {
 /// `MultiplyRgb`: scales the color channels, keeps alpha.
 pub fn multiply_rgb(c: Px, factor: f32) -> Px {
     let f = factor.max(0.0);
-    [to_byte(c[0] as f32 * f), to_byte(c[1] as f32 * f), to_byte(c[2] as f32 * f), c[3]]
+    [
+        to_byte(c[0] as f32 * f),
+        to_byte(c[1] as f32 * f),
+        to_byte(c[2] as f32 * f),
+        c[3],
+    ]
 }
 
 /// `Blend`: per-channel interpolation, alpha included.
@@ -171,7 +184,9 @@ pub fn par_rows(w: usize, h: usize, f: impl Fn(usize, &mut [Px]) + Sync) -> Rgba
 pub fn par_rows_px(w: usize, h: usize, f: impl Fn(usize, &mut [Px]) + Sync) -> Vec<Px> {
     check_size(w as i64, h as i64);
     let mut out = vec![TRANSPARENT; w * h];
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(h.max(1));
+    let threads = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .min(h.max(1));
     // Below about 64k pixels the threads cost more than they save.
     if threads <= 1 || w * h < 65_536 {
         for (y, row) in out.chunks_mut(w.max(1)).enumerate() {
@@ -197,7 +212,8 @@ pub fn par_rows_px(w: usize, h: usize, f: impl Fn(usize, &mut [Px]) + Sync) -> V
 }
 
 pub fn from_pixels(w: u32, h: u32, px: Vec<Px>) -> RgbaImage {
-    RgbaImage::from_raw(w, h, px.into_iter().flatten().collect()).expect("pixel count matches the size")
+    RgbaImage::from_raw(w, h, px.into_iter().flatten().collect())
+        .expect("pixel count matches the size")
 }
 
 /// A transparent image of `w` x `h` (at least 1 x 1).
@@ -207,7 +223,8 @@ pub fn transparent(w: u32, h: u32) -> RgbaImage {
 
 /// A premultiplied copy for drawing with tiny-skia.
 pub fn to_pixmap(image: &RgbaImage) -> Pixmap {
-    let mut pixmap = Pixmap::new(image.width().max(1), image.height().max(1)).expect("non-empty size");
+    let mut pixmap =
+        Pixmap::new(image.width().max(1), image.height().max(1)).expect("non-empty size");
     for (dst, src) in pixmap.pixels_mut().iter_mut().zip(image.pixels()) {
         let Rgba([r, g, b, a]) = *src;
         *dst = tiny_skia::ColorU8::from_rgba(r, g, b, a).premultiply();
@@ -314,9 +331,13 @@ pub fn canvas_from_image(image: &RgbaImage) -> sharex_render::sk_canvas::Canvas 
 /// A tiny-skia view of a premultiplied canvas's pixels, to draw what the canvas does not (images, shaders, blurred
 /// layers) in between its own draws.
 pub fn canvas_pixmap(canvas: &mut sharex_render::sk_canvas::Canvas) -> tiny_skia::PixmapMut<'_> {
-    assert!(!canvas.is_unpremul(), "tiny-skia draws premultiplied pixels");
+    assert!(
+        !canvas.is_unpremul(),
+        "tiny-skia draws premultiplied pixels"
+    );
     let (w, h) = (canvas.width(), canvas.height());
-    tiny_skia::PixmapMut::from_bytes(canvas.pixels_mut().as_flattened_mut(), w, h).expect("non-empty size")
+    tiny_skia::PixmapMut::from_bytes(canvas.pixels_mut().as_flattened_mut(), w, h)
+        .expect("non-empty size")
 }
 
 /// A straight-alpha copy of a canvas's pixels.
@@ -327,13 +348,15 @@ pub fn from_canvas(canvas: &sharex_render::sk_canvas::Canvas) -> RgbaImage {
     let px = canvas
         .pixels()
         .iter()
-        .map(|&[r, g, b, a]| match PremultipliedColorU8::from_rgba(r, g, b, a) {
-            Some(p) => {
-                let c = p.demultiply();
-                [c.red(), c.green(), c.blue(), c.alpha()]
-            }
-            None => TRANSPARENT,
-        })
+        .map(
+            |&[r, g, b, a]| match PremultipliedColorU8::from_rgba(r, g, b, a) {
+                Some(p) => {
+                    let c = p.demultiply();
+                    [c.red(), c.green(), c.blue(), c.alpha()]
+                }
+                None => TRANSPARENT,
+            },
+        )
         .collect();
     from_pixels(canvas.width(), canvas.height(), px)
 }
@@ -342,19 +365,29 @@ pub fn from_canvas(canvas: &sharex_render::sk_canvas::Canvas) -> RgbaImage {
 pub fn filled_pixmap(w: u32, h: u32, color: Px) -> Pixmap {
     check_size(w as i64, h as i64);
     let mut pixmap = Pixmap::new(w.max(1), h.max(1)).expect("non-empty size");
-    pixmap.fill(tiny_skia::Color::from_rgba8(color[0], color[1], color[2], color[3]));
+    pixmap.fill(tiny_skia::Color::from_rgba8(
+        color[0], color[1], color[2], color[3],
+    ));
     pixmap
 }
 
 /// Draws `src` with `transform` and bilinear filtering, source over.
 pub fn draw(target: &mut Pixmap, src: &Pixmap, transform: tiny_skia::Transform) {
-    let paint = tiny_skia::PixmapPaint { quality: tiny_skia::FilterQuality::Bilinear, ..Default::default() };
+    let paint = tiny_skia::PixmapPaint {
+        quality: tiny_skia::FilterQuality::Bilinear,
+        ..Default::default()
+    };
     target.draw_pixmap(0, 0, src.as_ref(), &paint, transform, None);
 }
 
 /// Draws the `src_rect` part of `src` stretched over `dst_rect`, source over (`DrawBitmap(src, srcRect, dstRect)`
 /// without a paint): SkiaSharp 3 samples it with `SKSamplingOptions.Default`, the nearest pixel, whatever the scale.
-pub fn draw_rect(target: &mut Pixmap, src: &Pixmap, src_rect: tiny_skia::Rect, dst_rect: tiny_skia::Rect) {
+pub fn draw_rect(
+    target: &mut Pixmap,
+    src: &Pixmap,
+    src_rect: tiny_skia::Rect,
+    dst_rect: tiny_skia::Rect,
+) {
     if src_rect.width() <= 0.0 || src_rect.height() <= 0.0 {
         return;
     }
@@ -367,15 +400,27 @@ pub fn draw_rect(target: &mut Pixmap, src: &Pixmap, src_rect: tiny_skia::Rect, d
     // where a centre lands within a float step of a pixel edge).
     let (tw, th) = (target.width() as i64, target.height() as i64);
     let round = |v: f32| (v + 0.5).floor() as i64;
-    let (x0, x1) = (round(dst_rect.left()).max(0), round(dst_rect.right()).min(tw));
-    let (y0, y1) = (round(dst_rect.top()).max(0), round(dst_rect.bottom()).min(th));
+    let (x0, x1) = (
+        round(dst_rect.left()).max(0),
+        round(dst_rect.right()).min(tw),
+    );
+    let (y0, y1) = (
+        round(dst_rect.top()).max(0),
+        round(dst_rect.bottom()).min(th),
+    );
     if x0 >= x1 || y0 >= y1 {
         return;
     }
     // `SkBitmapDevice::drawImageRect` first extracts the source rectangle rounded out, and maps into that subset.
     let (sw, sh) = (src.width() as i64, src.height() as i64);
-    let (left, top) = (src_rect.left().floor().max(0.0), src_rect.top().floor().max(0.0));
-    let (right, bottom) = ((src_rect.right().ceil() as i64).min(sw), (src_rect.bottom().ceil() as i64).min(sh));
+    let (left, top) = (
+        src_rect.left().floor().max(0.0),
+        src_rect.top().floor().max(0.0),
+    );
+    let (right, bottom) = (
+        (src_rect.right().ceil() as i64).min(sw),
+        (src_rect.bottom().ceil() as i64).min(sh),
+    );
     let (ox, oy) = (left as i64, top as i64);
     if ox >= right || oy >= bottom {
         return;
@@ -455,10 +500,19 @@ pub fn draw_affine_nearest(target: &mut Pixmap, src: &Pixmap, m: [f32; 6]) {
         }
         let (ddx, ddy) = (x1 - x0, y1 - y0);
         // `SkFDot6Div`.
-        let slope = if ddx == (ddx as i16) as i64 { (ddx << 16) / ddy } else { ((ddx << 16) / ddy).clamp(i32::MIN as i64, i32::MAX as i64) };
+        let slope = if ddx == (ddx as i16) as i64 {
+            (ddx << 16) / ddy
+        } else {
+            ((ddx << 16) / ddy).clamp(i32::MIN as i64, i32::MAX as i64)
+        };
         let d = ((top << 6) + 32) - y0;
         let x = (x0 + ((slope * d) >> 16)) << 10;
-        edges.push(Edge { first: top as i32, last: bot as i32 - 1, x, dx: slope });
+        edges.push(Edge {
+            first: top as i32,
+            last: bot as i32 - 1,
+            x,
+            dx: slope,
+        });
     }
     let (tw, th) = (target.width() as i64, target.height() as i64);
     let (max_x, max_y) = (src.width() as i64 - 1, src.height() as i64 - 1);
@@ -467,7 +521,12 @@ pub fn draw_affine_nearest(target: &mut Pixmap, src: &Pixmap, m: [f32; 6]) {
     let stride = target.width() as usize;
     let dst_px = target.pixels_mut();
     let first = edges.iter().map(|e| e.first).min().unwrap_or(0).max(0);
-    let last = edges.iter().map(|e| e.last).max().unwrap_or(-1).min(th as i32 - 1);
+    let last = edges
+        .iter()
+        .map(|e| e.last)
+        .max()
+        .unwrap_or(-1)
+        .min(th as i32 - 1);
     let mut xs = Vec::with_capacity(4);
     for y in first..=last {
         xs.clear();
@@ -488,7 +547,10 @@ pub fn draw_affine_nearest(target: &mut Pixmap, src: &Pixmap, m: [f32; 6]) {
             let mut fx = frac(px * i_sx + (py * i_kx + i_tx)).wrapping_sub(65536);
             let mut fy = frac(px * i_ky + (py * i_sy + i_ty)).wrapping_sub(65536);
             for x in l..r {
-                let (u, v) = ((fx >> 32).clamp(0, max_x) as usize, (fy >> 32).clamp(0, max_y) as usize);
+                let (u, v) = (
+                    (fx >> 32).clamp(0, max_x) as usize,
+                    (fy >> 32).clamp(0, max_y) as usize,
+                );
                 let d = &mut dst_px[y as usize * stride + x as usize];
                 *d = src_over_premultiplied(src_px[v * sw + u], *d);
                 fx = fx.wrapping_add(dx);
@@ -499,7 +561,10 @@ pub fn draw_affine_nearest(target: &mut Pixmap, src: &Pixmap, m: [f32; 6]) {
 }
 
 /// Skia's source over of premultiplied 8-bit pixels: `s + d * (255 - sa) / 255`, rounded.
-fn src_over_premultiplied(s: PremultipliedColorU8, d: PremultipliedColorU8) -> PremultipliedColorU8 {
+fn src_over_premultiplied(
+    s: PremultipliedColorU8,
+    d: PremultipliedColorU8,
+) -> PremultipliedColorU8 {
     let sa = s.alpha();
     if sa == 255 {
         return s;
@@ -509,7 +574,13 @@ fn src_over_premultiplied(s: PremultipliedColorU8, d: PremultipliedColorU8) -> P
         let p = dc as u32 * inv + 128;
         (sc as u32 + ((p + (p >> 8)) >> 8)).min(255) as u8
     };
-    PremultipliedColorU8::from_rgba(m(s.red(), d.red()), m(s.green(), d.green()), m(s.blue(), d.blue()), m(sa, d.alpha())).unwrap_or(s)
+    PremultipliedColorU8::from_rgba(
+        m(s.red(), d.red()),
+        m(s.green(), d.green()),
+        m(s.blue(), d.blue()),
+        m(sa, d.alpha()),
+    )
+    .unwrap_or(s)
 }
 
 /// Source-over of a straight-alpha pixel onto another, both straight alpha.
@@ -540,7 +611,11 @@ pub fn skia_pixels(image: &RgbaImage) -> Vec<Px> {
     if straight_store() {
         return Src::new(image).px.to_vec();
     }
-    Src::new(image).px.iter().map(|&c| if c[3] == 0 { TRANSPARENT } else { c }).collect()
+    Src::new(image)
+        .px
+        .iter()
+        .map(|&c| if c[3] == 0 { TRANSPARENT } else { c })
+        .collect()
 }
 
 /// `MathF.Sqrt(w * w + h * h)` with the image's `int` width and height: the sum is exact (wrapping as C#'s does),
@@ -590,12 +665,20 @@ pub fn fractal_noise(x: f32, y: f32, octaves: i32, lacunarity: f32, gain: f32, s
     let mut frequency = 1.0;
     let mut normalization = 0.0;
     for i in 0..octaves {
-        value += value_noise(x * frequency, y * frequency, seed.wrapping_add(i.wrapping_mul(1619))) * amplitude;
+        value += value_noise(
+            x * frequency,
+            y * frequency,
+            seed.wrapping_add(i.wrapping_mul(1619)),
+        ) * amplitude;
         normalization += amplitude;
         frequency *= lacunarity;
         amplitude *= gain;
     }
-    if normalization > 0.0 { value / normalization } else { 0.0 }
+    if normalization > 0.0 {
+        value / normalization
+    } else {
+        0.0
+    }
 }
 
 /// `AnalogEffectHelper.Luminance` (0..255).
@@ -633,7 +716,13 @@ pub fn screen(base: f32, blend: f32) -> f32 {
 /// `Environment.ExpandEnvironmentVariables`: each `%NAME%` of a variable that exists is replaced by its value; other
 /// text, and `%NAME%` of a variable that does not exist, is kept as it is (the closing `%` may open the next name).
 pub fn expand_environment(text: &str) -> String {
-    expand_environment_with(text, |name| if name.is_empty() || name.contains(['=', '\0']) { None } else { std::env::var(name).ok() })
+    expand_environment_with(text, |name| {
+        if name.is_empty() || name.contains(['=', '\0']) {
+            None
+        } else {
+            std::env::var(name).ok()
+        }
+    })
 }
 
 pub fn expand_environment_with(text: &str, lookup: impl Fn(&str) -> Option<String>) -> String {
@@ -641,7 +730,9 @@ pub fn expand_environment_with(text: &str, lookup: impl Fn(&str) -> Option<Strin
     let mut last = 0;
     while last < text.len() {
         let from = last + text[last..].chars().next().map_or(1, char::len_utf8);
-        let Some(pos) = text[from..].find('%').map(|p| p + from) else { break };
+        let Some(pos) = text[from..].find('%').map(|p| p + from) else {
+            break;
+        };
         if text.as_bytes()[last] == b'%' {
             if let Some(value) = lookup(&text[last + 1..pos]) {
                 result.push_str(&value);
@@ -672,7 +763,11 @@ mod tests {
         assert_eq!(e("a%A%b%A%c"), "axbxc");
         assert_eq!(e(r"%PATHY%\f.png"), r"C:\p\f.png");
         assert_eq!(e("%NOPE%"), "%NOPE%");
-        assert_eq!(e("%NOPE%A%"), "%NOPEx", "the closing % of a missing name opens the next one");
+        assert_eq!(
+            e("%NOPE%A%"),
+            "%NOPEx",
+            "the closing % of a missing name opens the next one"
+        );
         assert_eq!(e("100%"), "100%");
         assert_eq!(e("%%A%"), "%x", "checked against .NET");
         assert_eq!(e("ü%A%ö"), "üxö");
@@ -682,15 +777,33 @@ mod tests {
     #[test]
     fn translucent_colours_read_back_as_skia_holds_them() {
         // Measured: SkiaSharp decodes these PNG colours premultiplied and `SKBitmap.Pixels` reads them back so.
-        assert_eq!(premultiplied_round_trip_px([234, 215, 69, 128]), [233, 215, 70, 128]);
-        assert_eq!(premultiplied_round_trip_px([240, 253, 65, 128]), [239, 253, 66, 128]);
+        assert_eq!(
+            premultiplied_round_trip_px([234, 215, 69, 128]),
+            [233, 215, 70, 128]
+        );
+        assert_eq!(
+            premultiplied_round_trip_px([240, 253, 65, 128]),
+            [239, 253, 66, 128]
+        );
         assert_eq!(premultiplied_round_trip_px([1, 2, 3, 0]), TRANSPARENT);
         assert_eq!(premultiplied_round_trip_px([1, 2, 3, 255]), [1, 2, 3, 255]);
         let opaque = RgbaImage::from_pixel(2, 2, image::Rgba([9, 8, 7, 255]));
-        assert!(premultiplied_round_trip(&opaque).is_none(), "an opaque image is left as it is");
-        let image = RgbaImage::from_fn(2, 1, |x, _| image::Rgba(if x == 0 { [234, 215, 69, 128] } else { [9, 8, 7, 255] }));
+        assert!(
+            premultiplied_round_trip(&opaque).is_none(),
+            "an opaque image is left as it is"
+        );
+        let image = RgbaImage::from_fn(2, 1, |x, _| {
+            image::Rgba(if x == 0 {
+                [234, 215, 69, 128]
+            } else {
+                [9, 8, 7, 255]
+            })
+        });
         let held = premultiplied_round_trip(&image).expect("a translucent pixel");
-        assert_eq!((held.get_pixel(0, 0).0, held.get_pixel(1, 0).0), ([233, 215, 70, 128], [9, 8, 7, 255]));
+        assert_eq!(
+            (held.get_pixel(0, 0).0, held.get_pixel(1, 0).0),
+            ([233, 215, 70, 128], [9, 8, 7, 255])
+        );
     }
 
     #[test]
@@ -699,7 +812,10 @@ mod tests {
         assert_eq!(hash01(0, 0, 0), 10_206_123.0 / 16_777_215.0);
         assert_eq!(hash01(3, 4, 5), 2_456_268.0 / 16_777_215.0);
         assert_eq!(hash01(-7, 12, 6006), 2_914_861.0 / 16_777_215.0);
-        assert!((value_noise(2.0, 3.0, 7) - hash01(2, 3, 7)).abs() < 1e-6, "noise at a lattice point is the hash");
+        assert!(
+            (value_noise(2.0, 3.0, 7) - hash01(2, 3, 7)).abs() < 1e-6,
+            "noise at a lattice point is the hash"
+        );
         let f = fractal_noise(1.3, 2.7, 4, 2.0, 0.5, 42);
         assert!((0.0..=1.0).contains(&f));
     }

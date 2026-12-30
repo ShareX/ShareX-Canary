@@ -21,8 +21,7 @@ use sharex_nsh_ui::{ActionVariant, card, choice_chip};
 use sharex_tools::{
     icon_converter::{self as ico, IconBitDepth},
     image_combiner::{self as combiner, Alignment, CombineOptions, Orientation},
-    image_comparer as comparer,
-    image_splitter as splitter,
+    image_comparer as comparer, image_splitter as splitter,
 };
 
 use crate::{
@@ -35,7 +34,12 @@ use crate::{
 };
 
 fn pick_multiple_images(title: String, then: impl FnOnce(Vec<PathBuf>) + 'static) {
-    let picked = pick_paths(OpenDialog::files().multiple(true).filter(image_filter()).title(title));
+    let picked = pick_paths(
+        OpenDialog::files()
+            .multiple(true)
+            .filter(image_filter())
+            .title(title),
+    );
     spawn(async move {
         if let Ok(Some(paths)) = picked.await
             && !paths.is_empty()
@@ -102,7 +106,11 @@ pub(crate) fn image_combiner_window(store: AppStore) -> impl IntoElement {
                 ));
             } else {
                 for (idx, p) in list.iter().enumerate() {
-                    let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_owned();
+                    let name = p
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("")
+                        .to_owned();
                     list_rows = list_rows.child(
                         view()
                             .flex_row()
@@ -136,13 +144,19 @@ pub(crate) fn image_combiner_window(store: AppStore) -> impl IntoElement {
                 [
                     (Alignment::LeftOrTop, tr(tl::ImageCombinerViewModel_Top)),
                     (Alignment::Center, tr(tl::ImageCombinerViewModel_Center)),
-                    (Alignment::RightOrBottom, tr(tl::ImageCombinerViewModel_Bottom)),
+                    (
+                        Alignment::RightOrBottom,
+                        tr(tl::ImageCombinerViewModel_Bottom),
+                    ),
                 ]
             } else {
                 [
                     (Alignment::LeftOrTop, tr(tl::ImageCombinerViewModel_Left)),
                     (Alignment::Center, tr(tl::ImageCombinerViewModel_Center)),
-                    (Alignment::RightOrBottom, tr(tl::ImageCombinerViewModel_Right)),
+                    (
+                        Alignment::RightOrBottom,
+                        tr(tl::ImageCombinerViewModel_Right),
+                    ),
                 ]
             };
 
@@ -176,7 +190,8 @@ pub(crate) fn image_combiner_window(store: AppStore) -> impl IntoElement {
                                     || true,
                                     move || {
                                         pick_multiple_images(
-                                            tr(tl::ImageCombinerWindow_Add_images_dialog).to_owned(),
+                                            tr(tl::ImageCombinerWindow_Add_images_dialog)
+                                                .to_owned(),
                                             move |paths| {
                                                 files.update(|v| v.extend(paths));
                                             },
@@ -263,12 +278,17 @@ pub(crate) fn image_combiner_window(store: AppStore) -> impl IntoElement {
                                 if let Some((_, img)) = combined_preview.get_untracked() {
                                     pick_save_file(
                                         "combined.png".to_owned(),
-                                        vec![FileFilter::new("PNG", ["png"]), FileFilter::new("JPEG", ["jpg", "jpeg"])],
+                                        vec![
+                                            FileFilter::new("PNG", ["png"]),
+                                            FileFilter::new("JPEG", ["jpg", "jpeg"]),
+                                        ],
                                         move |path| {
-                                            status.set(match sharex_imaging::save_image(&img, &path) {
-                                                Ok(()) => path.display().to_string(),
-                                                Err(e) => e.to_string(),
-                                            });
+                                            status.set(
+                                                match sharex_imaging::save_image(&img, &path) {
+                                                    Ok(()) => path.display().to_string(),
+                                                    Err(e) => e.to_string(),
+                                                },
+                                            );
                                         },
                                     );
                                 }
@@ -301,7 +321,12 @@ pub(crate) fn image_combiner_window(store: AppStore) -> impl IntoElement {
                 ))
                 .child(when(
                     move || combined_preview.with(|p| p.is_none()),
-                    move || caption(t, tr(tl::ImageCombinerWindow_Add_at_least_two_images_to_preview)),
+                    move || {
+                        caption(
+                            t,
+                            tr(tl::ImageCombinerWindow_Add_at_least_two_images_to_preview),
+                        )
+                    },
                 ));
 
             view()
@@ -355,13 +380,20 @@ pub(crate) fn image_splitter_window(store: AppStore) -> impl IntoElement {
                 .child(
                     card(t)
                         .gap_3()
-                        .child(panel_heading(t, tr(tl::ImageSplitterWindow_ShareX_Image_Splitter)))
+                        .child(panel_heading(
+                            t,
+                            tr(tl::ImageSplitterWindow_ShareX_Image_Splitter),
+                        ))
                         .child(
                             view()
                                 .flex_row()
                                 .items_center()
                                 .gap_2()
-                                .child(view().w(px(110.0)).child(caption(t, tr(tl::ImageSplitterWindow_Image))))
+                                .child(
+                                    view()
+                                        .w(px(110.0))
+                                        .child(caption(t, tr(tl::ImageSplitterWindow_Image))),
+                                )
                                 .child(view().flex_1().child(tool_input_fn(
                                     t,
                                     move || image_path.get(),
@@ -377,7 +409,8 @@ pub(crate) fn image_splitter_window(store: AppStore) -> impl IntoElement {
                                     || true,
                                     move || {
                                         pick_image_file(
-                                            tr(tl::ImageSplitterWindow_Choose_image_dialog).to_owned(),
+                                            tr(tl::ImageSplitterWindow_Choose_image_dialog)
+                                                .to_owned(),
                                             move |p| {
                                                 if output_folder.get_untracked().trim().is_empty()
                                                     && let Some(parent) = p.parent()
@@ -395,7 +428,12 @@ pub(crate) fn image_splitter_window(store: AppStore) -> impl IntoElement {
                                 .flex_row()
                                 .items_center()
                                 .gap_2()
-                                .child(view().w(px(110.0)).child(caption(t, tr(tl::ImageSplitterWindow_Output_folder))))
+                                .child(
+                                    view().w(px(110.0)).child(caption(
+                                        t,
+                                        tr(tl::ImageSplitterWindow_Output_folder),
+                                    )),
+                                )
                                 .child(view().flex_1().child(tool_input_fn(
                                     t,
                                     move || output_folder.get(),
@@ -411,7 +449,8 @@ pub(crate) fn image_splitter_window(store: AppStore) -> impl IntoElement {
                                     || true,
                                     move || {
                                         pick_folder(
-                                            tr(tl::ImageSplitterWindow_Choose_output_folder_dialog).to_owned(),
+                                            tr(tl::ImageSplitterWindow_Choose_output_folder_dialog)
+                                                .to_owned(),
                                             move |p| output_folder.set(p.display().to_string()),
                                         );
                                     },
@@ -429,7 +468,10 @@ pub(crate) fn image_splitter_window(store: AppStore) -> impl IntoElement {
                                     move || cols.get().to_string(),
                                     move |v| {
                                         if let Ok(n) = v.trim().parse::<u32>() {
-                                            cols.set(n.clamp(splitter::MIN_GRID_COUNT, splitter::MAX_GRID_COUNT));
+                                            cols.set(n.clamp(
+                                                splitter::MIN_GRID_COUNT,
+                                                splitter::MAX_GRID_COUNT,
+                                            ));
                                         }
                                     },
                                     "2",
@@ -441,7 +483,10 @@ pub(crate) fn image_splitter_window(store: AppStore) -> impl IntoElement {
                                     move || rows.get().to_string(),
                                     move |v| {
                                         if let Ok(n) = v.trim().parse::<u32>() {
-                                            rows.set(n.clamp(splitter::MIN_GRID_COUNT, splitter::MAX_GRID_COUNT));
+                                            rows.set(n.clamp(
+                                                splitter::MIN_GRID_COUNT,
+                                                splitter::MAX_GRID_COUNT,
+                                            ));
                                         }
                                     },
                                     "2",
@@ -465,8 +510,10 @@ pub(crate) fn image_splitter_window(store: AppStore) -> impl IntoElement {
                                             && splitter::can_split_grid(rows.get(), cols.get())
                                     },
                                     move || {
-                                        let src_p = PathBuf::from(image_path.get_untracked().trim());
-                                        let out_dir = PathBuf::from(output_folder.get_untracked().trim());
+                                        let src_p =
+                                            PathBuf::from(image_path.get_untracked().trim());
+                                        let out_dir =
+                                            PathBuf::from(output_folder.get_untracked().trim());
                                         match sharex_imaging::load_image(&src_p).and_then(|img| {
                                             splitter::split_image_to_files(
                                                 &img,
@@ -476,7 +523,10 @@ pub(crate) fn image_splitter_window(store: AppStore) -> impl IntoElement {
                                                 &out_dir,
                                             )
                                         }) {
-                                            Ok(paths) => status.set(format!("Split into {} piece(s).", paths.len())),
+                                            Ok(paths) => status.set(format!(
+                                                "Split into {} piece(s).",
+                                                paths.len()
+                                            )),
                                             Err(e) => status.set(e.to_string()),
                                         }
                                     },
@@ -558,12 +608,18 @@ pub(crate) fn image_comparer_window(store: AppStore) -> impl IntoElement {
                         .flex_row()
                         .items_center()
                         .gap_2()
-                        .child(view().w(px(72.0)).child(caption(t, tr(tl::ImageComparerWindow_Image_1))))
+                        .child(
+                            view()
+                                .w(px(72.0))
+                                .child(caption(t, tr(tl::ImageComparerWindow_Image_1))),
+                        )
                         .child(view().flex_1().child(caption(t, move || {
                             path1
                                 .get()
                                 .map(|p| p.display().to_string())
-                                .unwrap_or_else(|| tr(tl::ImageComparerWindow_No_image_selected).to_owned())
+                                .unwrap_or_else(|| {
+                                    tr(tl::ImageComparerWindow_No_image_selected).to_owned()
+                                })
                         })))
                         .child(tool_btn(
                             t,
@@ -579,12 +635,18 @@ pub(crate) fn image_comparer_window(store: AppStore) -> impl IntoElement {
                         .flex_row()
                         .items_center()
                         .gap_2()
-                        .child(view().w(px(72.0)).child(caption(t, tr(tl::ImageComparerWindow_Image_2))))
+                        .child(
+                            view()
+                                .w(px(72.0))
+                                .child(caption(t, tr(tl::ImageComparerWindow_Image_2))),
+                        )
                         .child(view().flex_1().child(caption(t, move || {
                             path2
                                 .get()
                                 .map(|p| p.display().to_string())
-                                .unwrap_or_else(|| tr(tl::ImageComparerWindow_No_image_selected).to_owned())
+                                .unwrap_or_else(|| {
+                                    tr(tl::ImageComparerWindow_No_image_selected).to_owned()
+                                })
                         })))
                         .child(tool_btn(
                             t,
@@ -746,12 +808,8 @@ pub(crate) fn icon_converter_window(store: AppStore) -> impl IntoElement {
                 None => tr(tl::ImageComparerWindow_No_image_selected).to_owned(),
             };
 
-            let convert_enabled = move || {
-                ico::can_convert(
-                    source_img.with(|i| i.is_some()),
-                    &selected_sizes.get(),
-                )
-            };
+            let convert_enabled =
+                move || ico::can_convert(source_img.with(|i| i.is_some()), &selected_sizes.get());
 
             // Keep dialog-unavailable messages wired for fallback paths as in GPUI.
             let _picker_unavail = tr(tl::IconConverterViewModel_Image_picker_unavailable);

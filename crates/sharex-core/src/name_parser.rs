@@ -30,7 +30,13 @@ const EMOJI_LIST: &str = include_str!("../assets/emojis.txt");
 
 fn emojis() -> &'static [String] {
     static LIST: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
-    LIST.get_or_init(|| EMOJI_LIST.lines().filter(|l| !l.is_empty()).map(str::to_string).collect())
+    LIST.get_or_init(|| {
+        EMOJI_LIST
+            .lines()
+            .filter(|l| !l.is_empty())
+            .map(str::to_string)
+            .collect()
+    })
 }
 
 fn random_line(text: &str) -> String {
@@ -170,12 +176,12 @@ impl TimeZone {
     pub fn system_time_zones() -> Vec<(String, String)> {
         static ZONES: std::sync::OnceLock<Vec<(String, String)>> = std::sync::OnceLock::new();
         ZONES
-            .get_or_init(|| {
-                match crate::sys::system_time_zones().filter(|z| !z.is_empty()) {
+            .get_or_init(
+                || match crate::sys::system_time_zones().filter(|z| !z.is_empty()) {
                     Some(zones) => sorted_system_zones(zones),
                     None => Self::iana_time_zones(),
-                }
-            })
+                },
+            )
             .clone()
     }
 
@@ -200,8 +206,7 @@ impl TimeZone {
                 let mut entries: Vec<(i32, &'static str)> = chrono_tz::TZ_VARIANTS
                     .iter()
                     .map(|tz| {
-                        let offset =
-                            utc_offset_secs(*tz, jan_ts).min(utc_offset_secs(*tz, jul_ts));
+                        let offset = utc_offset_secs(*tz, jan_ts).min(utc_offset_secs(*tz, jul_ts));
                         (offset, tz.name())
                     })
                     .collect();
@@ -213,8 +218,11 @@ impl TimeZone {
                     .map(|(offset, name)| {
                         let sign = if offset < 0 { '-' } else { '+' };
                         let abs = offset.unsigned_abs();
-                        let label =
-                            format!("(UTC{sign}{:02}:{:02}) {name}", abs / 3600, (abs % 3600) / 60);
+                        let label = format!(
+                            "(UTC{sign}{:02}:{:02}) {name}",
+                            abs / 3600,
+                            (abs % 3600) / 60
+                        );
                         (name.to_string(), label)
                     })
                     .collect()
@@ -249,7 +257,15 @@ impl Default for TimeZone {
 
 /// .NET's order for `GetSystemTimeZones`: `BaseUtcOffset`, then `string.CompareOrdinal` of `DisplayName`.
 fn sorted_system_zones(mut zones: Vec<crate::sys::SystemTimeZone>) -> Vec<(String, String)> {
-    zones.sort_by(|a, b| a.base_utc_offset_minutes.cmp(&b.base_utc_offset_minutes).then_with(|| a.display_name.encode_utf16().cmp(b.display_name.encode_utf16())));
+    zones.sort_by(|a, b| {
+        a.base_utc_offset_minutes
+            .cmp(&b.base_utc_offset_minutes)
+            .then_with(|| {
+                a.display_name
+                    .encode_utf16()
+                    .cmp(b.display_name.encode_utf16())
+            })
+    });
     zones.into_iter().map(|z| (z.id, z.display_name)).collect()
 }
 
@@ -942,7 +958,14 @@ fn entries_with_values(text: &str, entry: &str) -> Vec<(String, Vec<i64>)> {
     const MAX_VALUE: i64 = 4096;
     entries_with_args(text, entry)
         .into_iter()
-        .map(|(t, a)| (t, a.iter().map(|v| v.trim().parse::<i64>().unwrap_or(0).clamp(0, MAX_VALUE)).collect()))
+        .map(|(t, a)| {
+            (
+                t,
+                a.iter()
+                    .map(|v| v.trim().parse::<i64>().unwrap_or(0).clamp(0, MAX_VALUE))
+                    .collect(),
+            )
+        })
         .collect()
 }
 
@@ -1221,25 +1244,55 @@ mod tests {
 
     #[test]
     fn system_zones_sort_by_offset_then_display_name() {
-        let z = |id: &str, name: &str, offset: i32| crate::sys::SystemTimeZone { id: id.into(), display_name: name.into(), base_utc_offset_minutes: offset };
+        let z = |id: &str, name: &str, offset: i32| crate::sys::SystemTimeZone {
+            id: id.into(),
+            display_name: name.into(),
+            base_utc_offset_minutes: offset,
+        };
         let sorted = sorted_system_zones(vec![
-            z("Tokyo Standard Time", "(UTC+09:00) Osaka, Sapporo, Tokyo", 540),
+            z(
+                "Tokyo Standard Time",
+                "(UTC+09:00) Osaka, Sapporo, Tokyo",
+                540,
+            ),
             z("UTC", "(UTC) Coordinated Universal Time", 0),
-            z("GMT Standard Time", "(UTC+00:00) Dublin, Edinburgh, Lisbon, London", 0),
-            z("Dateline Standard Time", "(UTC-12:00) International Date Line West", -720),
+            z(
+                "GMT Standard Time",
+                "(UTC+00:00) Dublin, Edinburgh, Lisbon, London",
+                0,
+            ),
+            z(
+                "Dateline Standard Time",
+                "(UTC-12:00) International Date Line West",
+                -720,
+            ),
         ]);
         let ids: Vec<&str> = sorted.iter().map(|(id, _)| id.as_str()).collect();
         // Ordinally ')' (41) comes before '+' (43), so "(UTC)" comes before "(UTC+00:00)".
-        assert_eq!(ids, ["Dateline Standard Time", "UTC", "GMT Standard Time", "Tokyo Standard Time"]);
+        assert_eq!(
+            ids,
+            [
+                "Dateline Standard Time",
+                "UTC",
+                "GMT Standard Time",
+                "Tokyo Standard Time"
+            ]
+        );
         // Windows lists its own zones, UTC among them as "(UTC) <name>". The name follows the machine's UI language
         // (the Windows tests in `sys` check the English one), so only its form is checked here.
         if cfg!(windows) {
             let zones = TimeZone::system_time_zones();
-            let utc = zones.iter().find(|(id, _)| id == "UTC").expect("Windows lists UTC");
+            let utc = zones
+                .iter()
+                .find(|(id, _)| id == "UTC")
+                .expect("Windows lists UTC");
             assert!(utc.1.starts_with("(UTC) "), "{}", utc.1);
         }
         // A Windows id still resolves for the file names.
-        assert_eq!(TimeZone::from_id("Tokyo Standard Time").iana_id(), Some("Asia/Tokyo"));
+        assert_eq!(
+            TimeZone::from_id("Tokyo Standard Time").iana_id(),
+            Some("Asia/Tokyo")
+        );
     }
     use chrono::TimeZone as _;
     #[test]
@@ -1669,7 +1722,10 @@ mod tests {
         assert_eq!(zones.len(), chrono_tz::TZ_VARIANTS.len());
         assert!(zones.contains(&("UTC".into(), "(UTC+00:00) UTC".into())));
         assert!(zones.contains(&("Asia/Tokyo".into(), "(UTC+09:00) Asia/Tokyo".into())));
-        assert!(zones.contains(&("America/New_York".into(), "(UTC-05:00) America/New_York".into())));
+        assert!(zones.contains(&(
+            "America/New_York".into(),
+            "(UTC-05:00) America/New_York".into()
+        )));
         assert!(zones.contains(&(
             "Pacific/Chatham".into(),
             "(UTC+12:45) Pacific/Chatham".into()

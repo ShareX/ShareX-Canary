@@ -2,7 +2,10 @@
 //! picker's button and its presets.
 
 use sharex_photo_editor::resources::{BrushPreset, BrushTipShape};
-use tiny_skia::{Color, FillRule, GradientStop, Paint, PathBuilder, Pixmap, Point, RadialGradient, Rect, SpreadMode, Transform};
+use tiny_skia::{
+    Color, FillRule, GradientStop, Paint, PathBuilder, Pixmap, Point, RadialGradient, Rect,
+    SpreadMode, Transform,
+};
 
 /// The tip's light grey (`#E6E6E6`) and a sampled tip's flat fill (`#C8C8C8`).
 const TIP: (u8, u8, u8) = (0xE6, 0xE6, 0xE6);
@@ -11,7 +14,9 @@ const SAMPLED: (u8, u8, u8) = (0xC8, 0xC8, 0xC8);
 /// The tip's drawn width in a `size` box: `size * (0.45 + min(preset size, 100) / 180)`, between 6 and `size`.
 pub(crate) fn tip_diameter(preset: &BrushPreset, size: f32) -> f32 {
     // `Math.Clamp(v, 6, size)`; a box under 6 gets the box.
-    (size * (0.45 + preset.size.min(100.0) / 180.0)).max(6.0).min(size)
+    (size * (0.45 + preset.size.min(100.0) / 180.0))
+        .max(6.0)
+        .min(size)
 }
 
 /// The tip in a `size` square at `scale` device pixels per unit: a box `d` wide and `d * roundness` (at least 0.2) high
@@ -27,9 +32,16 @@ pub(crate) fn render(preset: &BrushPreset, size: f32, scale: f32) -> Option<Pixm
     let raw = tip_diameter(preset, size) * scale;
     let (d, h) = (raw.ceil(), (raw * preset.roundness.clamp(0.2, 1.0)).ceil());
     // `Math.Round`: halves go to the even neighbour.
-    let (x, y) = (((side - d) / 2.0).round_ties_even(), ((side - h) / 2.0).round_ties_even());
+    let (x, y) = (
+        ((side - d) / 2.0).round_ties_even(),
+        ((side - h) / 2.0).round_ties_even(),
+    );
     // `CornerRadius(diameter / 2)` from the unrounded diameter (1 for a square tip).
-    let radius = if preset.shape == BrushTipShape::Square { scale } else { raw / 2.0 };
+    let radius = if preset.shape == BrushTipShape::Square {
+        scale
+    } else {
+        raw / 2.0
+    };
     // Skia scales both radii by the same factor until they fit the box.
     let r = radius * (d / (2.0 * radius)).min(h / (2.0 * radius)).min(1.0);
     let path = rounded_rect(x, y, d, h, r)?;
@@ -110,10 +122,19 @@ mod tests {
             tip_diameter(&preset(1.0, 1.0, 1.0, BrushTipShape::Round), 18.0),
             18.0 * (0.45 + 1.0 / 180.0)
         );
-        assert_eq!(tip_diameter(&preset(100.0, 1.0, 1.0, BrushTipShape::Round), 18.0), 18.0);
-        assert_eq!(tip_diameter(&preset(500.0, 1.0, 1.0, BrushTipShape::Round), 30.0), 30.0);
+        assert_eq!(
+            tip_diameter(&preset(100.0, 1.0, 1.0, BrushTipShape::Round), 18.0),
+            18.0
+        );
+        assert_eq!(
+            tip_diameter(&preset(500.0, 1.0, 1.0, BrushTipShape::Round), 30.0),
+            30.0
+        );
         // Never under 6.
-        assert_eq!(tip_diameter(&preset(1.0, 1.0, 1.0, BrushTipShape::Round), 10.0), 6.0);
+        assert_eq!(
+            tip_diameter(&preset(1.0, 1.0, 1.0, BrushTipShape::Round), 10.0),
+            6.0
+        );
     }
 
     #[test]
@@ -125,7 +146,10 @@ mod tests {
         let lit = row.iter().filter(|a| **a > 0).count();
         assert!((16..=17).contains(&lit), "{lit} lit");
         // A box under 6 gets the box, not a panic.
-        assert_eq!(tip_diameter(&preset(30.0, 1.0, 1.0, BrushTipShape::Round), 4.0), 4.0);
+        assert_eq!(
+            tip_diameter(&preset(30.0, 1.0, 1.0, BrushTipShape::Round), 4.0),
+            4.0
+        );
     }
 
     #[test]

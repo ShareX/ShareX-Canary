@@ -77,7 +77,9 @@ pub struct FlowHub {
     pub prompt_open: Signal<bool>,
     pub prompt_rev: Signal<u64>,
     pub prompt_slot: LocalSlot<Option<crate::flow_upload_dialogs::PromptSession>>,
-    pub prompt_tx: LocalSlot<Option<Arc<std::sync::mpsc::SyncSender<crate::flow_upload_dialogs::PromptRequest>>>>,
+    pub prompt_tx: LocalSlot<
+        Option<Arc<std::sync::mpsc::SyncSender<crate::flow_upload_dialogs::PromptRequest>>>,
+    >,
 
     pub drag_drop_open: Signal<bool>,
     pub drag_drop_task: LocalSlot<Option<TaskSettings>>,
@@ -172,10 +174,12 @@ pub fn radio_dot(t: ShareXTheme, active: impl Fn() -> bool + Copy + 'static) -> 
         })
         .items_center()
         .justify_center()
-        .child(when(
-            active,
-            move || view().size(px(8.0)).rounded(px(4.0)).bg(move || t.accent_fg()),
-        ))
+        .child(when(active, move || {
+            view()
+                .size(px(8.0))
+                .rounded(px(4.0))
+                .bg(move || t.accent_fg())
+        }))
         .into_element()
 }
 
@@ -210,10 +214,14 @@ pub fn flow_action_button(
         })
         .active(|s| s.opacity(0.78))
         .disabled_style(|s| s.opacity(0.45))
-        .child(text(label).text_size(px(13.0)).text_color(move || match variant {
-            ActionVariant::Primary => t.accent_fg(),
-            _ => t.text(),
-        }))
+        .child(
+            text(label)
+                .text_size(px(13.0))
+                .text_color(move || match variant {
+                    ActionVariant::Primary => t.accent_fg(),
+                    _ => t.text(),
+                }),
+        )
         .into_element()
 }
 
@@ -480,9 +488,7 @@ pub fn required_tasks(goal: Goal, file_already_saved: bool) -> Vec<Step> {
     }
     match goal {
         Goal::CopyImage => tasks.push(Step::Capture(AfterCaptureTasks::CopyImageToClipboard)),
-        Goal::CopyFilePath => {
-            tasks.push(Step::Capture(AfterCaptureTasks::CopyFilePathToClipboard))
-        }
+        Goal::CopyFilePath => tasks.push(Step::Capture(AfterCaptureTasks::CopyFilePathToClipboard)),
         Goal::CopyUrl => {
             tasks.push(Step::Capture(AfterCaptureTasks::UploadImageToHost));
             tasks.push(Step::Upload(AfterUploadTasks::CopyURLToClipboard));
@@ -615,8 +621,7 @@ fn after_capture_instance_options(
     config: &UploadersConfig,
     routes: &FileTypeRouteTable,
 ) -> (Vec<AfterCaptureDestinationOption>, Option<usize>) {
-    let instances =
-        routes.compatible_instances_for(&FileTypeRef::Premade(PremadeFileType::Images));
+    let instances = routes.compatible_instances_for(&FileTypeRef::Premade(PremadeFileType::Images));
     if instances.is_empty() {
         return (Vec::new(), None);
     }
@@ -641,7 +646,9 @@ fn after_capture_instance_options(
         RouteOutcome::Resolved(resolution) => resolution.instance_id,
         RouteOutcome::BrokenRoute { .. } => None,
     };
-    let selected = instances.iter().position(|i| routed.as_deref() == Some(i.id.as_str()));
+    let selected = instances
+        .iter()
+        .position(|i| routed.as_deref() == Some(i.id.as_str()));
     let options = instances
         .into_iter()
         .map(|instance| AfterCaptureDestinationOption {
@@ -671,8 +678,12 @@ pub fn after_capture_destination_options(
         }
         let mut label = IMAGE_DESTINATIONS.describe(name).to_owned();
         if name == "CustomImageUploader" {
-            label =
-                after_capture_custom_label(config.custom_image_uploader_selected, task, config, &label);
+            label = after_capture_custom_label(
+                config.custom_image_uploader_selected,
+                task,
+                config,
+                &label,
+            );
         }
         options.push(AfterCaptureDestinationOption {
             label,
@@ -687,8 +698,12 @@ pub fn after_capture_destination_options(
         }
         let mut label = FILE_DESTINATIONS.describe(name).to_owned();
         if name == "CustomFileUploader" {
-            label =
-                after_capture_custom_label(config.custom_file_uploader_selected, task, config, &label);
+            label = after_capture_custom_label(
+                config.custom_file_uploader_selected,
+                task,
+                config,
+                &label,
+            );
         }
         options.push(AfterCaptureDestinationOption {
             label,
@@ -733,11 +748,15 @@ impl AfterCaptureSession {
         let goals = available_goals(true, can_upload);
         let goal = infer_goal(task.after_capture_job, &goals);
         let upload_cfg = load_uploaders();
-        let (destinations, selected_dest) = after_capture_destination_options(&task, &upload_cfg, routes);
+        let (destinations, selected_dest) =
+            after_capture_destination_options(&task, &upload_cfg, routes);
         let mut parser = NameParser::new(NameParserType::FileName);
         let parsed = parser.parse(&task.upload().name_format_pattern);
         let file_name = if parsed.trim().is_empty() {
-            format!("ShareX_{prefix}_{}", chrono::Local::now().format("%Y-%m-%d_%H-%M-%S"))
+            format!(
+                "ShareX_{prefix}_{}",
+                chrono::Local::now().format("%Y-%m-%d_%H-%M-%S")
+            )
         } else {
             parsed
         };
@@ -759,7 +778,12 @@ impl AfterCaptureSession {
     }
 }
 
-pub fn open_after_capture_window(store: AppStore, img: RgbaImage, prefix: &str, task: TaskSettings) {
+pub fn open_after_capture_window(
+    store: AppStore,
+    img: RgbaImage,
+    prefix: &str,
+    task: TaskSettings,
+) {
     let can_upload = !store.disable_upload.get_untracked();
     let routes = store.routes_snapshot();
     let session =
@@ -833,7 +857,10 @@ pub fn after_capture_window(store: AppStore) -> impl IntoElement {
     attrs.min_size = Some(Some(size(px(820.0), px(540.0))));
     app_window()
         .id("after-capture")
-        .title(move || { let _ = store.theme.language.get(); tr(m::AfterCaptureWindow_Title) })
+        .title(move || {
+            let _ = store.theme.language.get();
+            tr(m::AfterCaptureWindow_Title)
+        })
         .default_size(size(px(1080.0), px(700.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -888,7 +915,13 @@ pub fn after_capture_window(store: AppStore) -> impl IntoElement {
                             .px(px(10.0))
                             .py(px(7.0))
                             .rounded(px(6.0))
-                            .bg(move || if is_active() { t.accent() } else { t.control_bg() })
+                            .bg(move || {
+                                if is_active() {
+                                    t.accent()
+                                } else {
+                                    t.control_bg()
+                                }
+                            })
                             .border_1()
                             .border_color(move || {
                                 if is_active() {
@@ -1054,133 +1087,118 @@ pub fn after_capture_window(store: AppStore) -> impl IntoElement {
                         .flex_row()
                         .gap(px(16.0))
                         .child(
-                            scroll()
-                                .w(px(480.0))
-                                .h_full()
-                                .child(
-                                    view()
-                                        .gap(px(10.0))
-                                        .child(section_heading(t, tr(m::AfterCaptureWindow_GoalHeading)))
-                                        .child(goal_cards)
-                                        .child(required_card)
-                                        .child(when(
-                                            upload_enabled,
-                                            move || {
-                                                let dest_btn = button()
-                                                    .on_press(move || {
-                                                        let (labels, selected_dest_idx) = flow
-                                                            .after_capture_slot
-                                                            .with_untracked(|slot| {
-                                                                slot.as_ref().map_or_else(
-                                                                    || (Vec::new(), None),
-                                                                    |s| {
-                                                                        (
-                                                                            s.destinations
-                                                                                .iter()
-                                                                                .map(|d| d.label.clone())
-                                                                                .collect(),
-                                                                            s.selected_dest,
-                                                                        )
-                                                                    },
+                            scroll().w(px(480.0)).h_full().child(
+                                view()
+                                    .gap(px(10.0))
+                                    .child(section_heading(
+                                        t,
+                                        tr(m::AfterCaptureWindow_GoalHeading),
+                                    ))
+                                    .child(goal_cards)
+                                    .child(required_card)
+                                    .child(when(upload_enabled, move || {
+                                        let dest_btn = button()
+                                            .on_press(move || {
+                                                let (labels, selected_dest_idx) = flow
+                                                    .after_capture_slot
+                                                    .with_untracked(|slot| {
+                                                        slot.as_ref().map_or_else(
+                                                            || (Vec::new(), None),
+                                                            |s| {
+                                                                (
+                                                                    s.destinations
+                                                                        .iter()
+                                                                        .map(|d| d.label.clone())
+                                                                        .collect(),
+                                                                    s.selected_dest,
                                                                 )
-                                                            });
-                                                        let items: Vec<MenuItem> = labels
-                                                            .into_iter()
-                                                            .enumerate()
-                                                            .map(|(idx, label)| {
-                                                                MenuItem::new(label)
-                                                                    .checked(
-                                                                        selected_dest_idx
-                                                                            == Some(idx),
-                                                                    )
-                                                                    .on_select(move || {
-                                                                        flow.after_capture_slot
-                                                                            .update(|slot| {
-                                                                                if let Some(s) =
-                                                                                    slot
-                                                                                {
-                                                                                    s.selected_dest =
-                                                                                        Some(idx);
-                                                                                }
-                                                                            });
-                                                                        flow.after_capture_rev
-                                                                            .update(|n| *n += 1);
-                                                                    })
+                                                            },
+                                                        )
+                                                    });
+                                                let items: Vec<MenuItem> = labels
+                                                    .into_iter()
+                                                    .enumerate()
+                                                    .map(|(idx, label)| {
+                                                        MenuItem::new(label)
+                                                            .checked(selected_dest_idx == Some(idx))
+                                                            .on_select(move || {
+                                                                flow.after_capture_slot.update(
+                                                                    |slot| {
+                                                                        if let Some(s) = slot {
+                                                                            s.selected_dest =
+                                                                                Some(idx);
+                                                                        }
+                                                                    },
+                                                                );
+                                                                flow.after_capture_rev
+                                                                    .update(|n| *n += 1);
                                                             })
-                                                            .collect();
-                                                        let _ = popup_menu(items);
                                                     })
-                                                    .w_full()
-                                                    .h(px(32.0))
-                                                    .px(px(10.0))
-                                                    .rounded(px(4.0))
-                                                    .bg(move || t.control_bg())
-                                                    .border_1()
-                                                    .border_color(move || t.control_border())
-                                                    .flex_row()
-                                                    .items_center()
-                                                    .justify_between()
-                                                    .child(
-                                                        text(move || {
-                                                            let _ = flow.after_capture_rev.get();
-                                                            flow.after_capture_slot.with_untracked(
-                                                                |slot| {
-                                                                    slot.as_ref()
-                                                                        .and_then(|s| {
-                                                                            s.selected_dest.and_then(
-                                                                                |idx| {
-                                                                                    s.destinations
-                                                                                        .get(idx)
-                                                                                        .map(|d| {
-                                                                                            d.label
-                                                                                                .clone()
-                                                                                        })
-                                                                                },
-                                                                            )
-                                                                        })
-                                                                        .unwrap_or_else(|| {
-                                                                            "Select destination..."
-                                                                                .to_owned()
-                                                                        })
-                                                                },
-                                                            )
-                                                        })
-                                                        .text_size(px(13.0))
-                                                        .text_color(move || t.text()),
-                                                    )
-                                                    .child(
-                                                        view()
-                                                            .text_color(move || t.text_secondary())
-                                                            .child(icon(i::CHEVRON_DOWN, 14.0)),
-                                                    );
-                                                card(t)
-                                                    .gap(px(6.0))
-                                                    .child(section_heading(
-                                                        t,
-                                                        tr(m::AfterCaptureWindow_Destinations),
-                                                    ))
-                                                    .child(dest_btn)
-                                            },
-                                        ))
-                                        .child(
-                                            card(t)
-                                                .gap(px(6.0))
-                                                .child(section_heading(
-                                                    t,
-                                                    tr(m::AfterCaptureWindow_AlsoHeading),
-                                                ))
-                                                .child(also_col),
-                                        )
-                                        .child(
-                                            card(t)
-                                                .gap(px(6.0))
-                                                .child(section_heading(
-                                                    t,
-                                                    tr(m::AfterCaptureWindow_AfterUpload),
-                                                ))
-                                                .child(upload_col),
-                                        ),
-                                ),
+                                                    .collect();
+                                                let _ = popup_menu(items);
+                                            })
+                                            .w_full()
+                                            .h(px(32.0))
+                                            .px(px(10.0))
+                                            .rounded(px(4.0))
+                                            .bg(move || t.control_bg())
+                                            .border_1()
+                                            .border_color(move || t.control_border())
+                                            .flex_row()
+                                            .items_center()
+                                            .justify_between()
+                                            .child(
+                                                text(move || {
+                                                    let _ = flow.after_capture_rev.get();
+                                                    flow.after_capture_slot.with_untracked(|slot| {
+                                                        slot.as_ref()
+                                                            .and_then(|s| {
+                                                                s.selected_dest.and_then(|idx| {
+                                                                    s.destinations
+                                                                        .get(idx)
+                                                                        .map(|d| d.label.clone())
+                                                                })
+                                                            })
+                                                            .unwrap_or_else(|| {
+                                                                "Select destination...".to_owned()
+                                                            })
+                                                    })
+                                                })
+                                                .text_size(px(13.0))
+                                                .text_color(move || t.text()),
+                                            )
+                                            .child(
+                                                view()
+                                                    .text_color(move || t.text_secondary())
+                                                    .child(icon(i::CHEVRON_DOWN, 14.0)),
+                                            );
+                                        card(t)
+                                            .gap(px(6.0))
+                                            .child(section_heading(
+                                                t,
+                                                tr(m::AfterCaptureWindow_Destinations),
+                                            ))
+                                            .child(dest_btn)
+                                    }))
+                                    .child(
+                                        card(t)
+                                            .gap(px(6.0))
+                                            .child(section_heading(
+                                                t,
+                                                tr(m::AfterCaptureWindow_AlsoHeading),
+                                            ))
+                                            .child(also_col),
+                                    )
+                                    .child(
+                                        card(t)
+                                            .gap(px(6.0))
+                                            .child(section_heading(
+                                                t,
+                                                tr(m::AfterCaptureWindow_AfterUpload),
+                                            ))
+                                            .child(upload_col),
+                                    ),
+                            ),
                         )
                         .child(
                             view()
@@ -1199,7 +1217,10 @@ pub fn after_capture_window(store: AppStore) -> impl IntoElement {
                                 .child(
                                     card(t)
                                         .gap(px(6.0))
-                                        .child(section_heading(t, tr(m::AfterCaptureWindow_FileName)))
+                                        .child(section_heading(
+                                            t,
+                                            tr(m::AfterCaptureWindow_FileName),
+                                        ))
                                         .child(
                                             input()
                                                 .value(move || {
@@ -1252,7 +1273,9 @@ pub fn after_capture_window(store: AppStore) -> impl IntoElement {
                                             move || {
                                                 flow.after_capture_open.set(false);
                                                 flow.after_capture_slot.set(None);
-                                                store.status_line.set("Capture cancelled.".to_owned());
+                                                store
+                                                    .status_line
+                                                    .set("Capture cancelled.".to_owned());
                                             },
                                         ))
                                         .child(flow_action_button(
@@ -1399,7 +1422,10 @@ fn before_is_valid(list: BeforeUploadList, name: &str, config: &UploadersConfig)
     }
     match list {
         BeforeUploadList::UrlShortener => match name {
-            "BITLY" => config.bitly_oauth2_info.as_ref().is_some_and(|i| i.is_authorized()),
+            "BITLY" => config
+                .bitly_oauth2_info
+                .as_ref()
+                .is_some_and(|i| i.is_authorized()),
             "YOURLS" => {
                 not_empty(&config.yourls_api_url)
                     && (not_empty(&config.yourls_signature)
@@ -1411,7 +1437,11 @@ fn before_is_valid(list: BeforeUploadList, name: &str, config: &UploadersConfig)
                 not_empty(&config.firebase_web_api_key)
                     && not_empty(&config.firebase_dynamic_link_domain)
             }
-            "Kutt" => config.kutt_settings.api_key.as_deref().is_some_and(not_empty),
+            "Kutt" => config
+                .kutt_settings
+                .api_key
+                .as_deref()
+                .is_some_and(not_empty),
             _ => true,
         },
         _ => sharex_uploaders::instance_validate::validate_uploader_config(name, config).is_ok(),
@@ -1488,9 +1518,7 @@ pub fn before_upload_options(
                 RouteOutcome::Resolved(resolution) => resolution.instance_id.as_deref(),
                 RouteOutcome::BrokenRoute { .. } => None,
             };
-            let selected = instances
-                .iter()
-                .position(|i| routed == Some(i.id.as_str()));
+            let selected = instances.iter().position(|i| routed == Some(i.id.as_str()));
             let mut options: Vec<_> = instances
                 .into_iter()
                 .map(|instance| BeforeUploadDestinationOption {
@@ -1505,14 +1533,17 @@ pub fn before_upload_options(
             if selected.is_none() {
                 // Keep the actual route, even if broken; the resolver must report
                 // its normal error rather than redirect to a different instance.
-                options.insert(0, BeforeUploadDestinationOption {
-                    label: normal_route.host_name(),
-                    data,
-                    list: BeforeUploadList::File,
-                    name: String::new(),
-                    instance: None,
-                    preserve_route: true,
-                });
+                options.insert(
+                    0,
+                    BeforeUploadDestinationOption {
+                        label: normal_route.host_name(),
+                        data,
+                        list: BeforeUploadList::File,
+                        name: String::new(),
+                        instance: None,
+                        preserve_route: true,
+                    },
+                );
                 return (options, Some(0));
             }
             return (options, selected);
@@ -1720,7 +1751,10 @@ pub fn before_upload_window(store: AppStore) -> impl IntoElement {
     attrs.min_size = Some(Some(size(px(720.0), px(460.0))));
     app_window()
         .id("before-upload")
-        .title(move || { let _ = store.theme.language.get(); tr(m::BeforeUploadWindow_Title) })
+        .title(move || {
+            let _ = store.theme.language.get();
+            tr(m::BeforeUploadWindow_Title)
+        })
         .default_size(size(px(900.0), px(560.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -1738,8 +1772,9 @@ pub fn before_upload_window(store: AppStore) -> impl IntoElement {
             for (idx, opt) in session.options.iter().enumerate() {
                 let is_active = move || {
                     let _ = flow.before_upload_rev.get();
-                    flow.before_upload_slot
-                        .with_untracked(|slot| slot.as_ref().is_some_and(|s| s.selected == Some(idx)))
+                    flow.before_upload_slot.with_untracked(|slot| {
+                        slot.as_ref().is_some_and(|s| s.selected == Some(idx))
+                    })
                 };
                 let label = opt.label.clone();
                 radios = radios.child(
@@ -1756,7 +1791,13 @@ pub fn before_upload_window(store: AppStore) -> impl IntoElement {
                         .h(px(34.0))
                         .px(px(10.0))
                         .rounded(px(6.0))
-                        .bg(move || if is_active() { t.accent() } else { t.control_bg() })
+                        .bg(move || {
+                            if is_active() {
+                                t.accent()
+                            } else {
+                                t.control_bg()
+                            }
+                        })
                         .border_1()
                         .border_color(move || {
                             if is_active() {
@@ -2080,7 +2121,9 @@ pub fn open_after_upload_window(store: AppStore, entry: CaptureEntry, auto_close
     store.flow.after_upload_slot.set(Some(session));
     store.flow.after_upload_rev.update(|n| *n += 1);
     store.flow.after_upload_open.set(true);
-    store.status_line.set("After upload window open.".to_owned());
+    store
+        .status_line
+        .set("After upload window open.".to_owned());
     if auto_close && !headless() {
         let flow = store.flow;
         spawn(async move {
@@ -2154,7 +2197,13 @@ pub fn after_upload_window(store: AppStore) -> impl IntoElement {
                         .px(px(10.0))
                         .py(px(6.0))
                         .rounded(px(5.0))
-                        .bg(move || if selected() { t.accent() } else { t.control_bg() })
+                        .bg(move || {
+                            if selected() {
+                                t.accent()
+                            } else {
+                                t.control_bg()
+                            }
+                        })
                         .border_1()
                         .border_color(move || {
                             if selected() {
@@ -2181,18 +2230,15 @@ pub fn after_upload_window(store: AppStore) -> impl IntoElement {
                                     if selected() { t.accent_fg() } else { t.text() }
                                 })),
                         )
-                        .child(
-                            view()
-                                .flex_1()
-                                .min_w(px(0.0))
-                                .child(text(text_val).text_size(px(12.0)).text_color(move || {
-                                    if selected() {
-                                        t.accent_fg()
-                                    } else {
-                                        t.text_secondary()
-                                    }
-                                })),
-                        ),
+                        .child(view().flex_1().min_w(px(0.0)).child(
+                            text(text_val).text_size(px(12.0)).text_color(move || {
+                                if selected() {
+                                    t.accent_fg()
+                                } else {
+                                    t.text_secondary()
+                                }
+                            }),
+                        )),
                 );
             }
 
@@ -2268,9 +2314,8 @@ pub fn after_upload_window(store: AppStore) -> impl IntoElement {
                                             ActionVariant::Primary,
                                             has_selected_format,
                                             move || {
-                                                let selected_text = flow
-                                                    .after_upload_slot
-                                                    .with_untracked(|slot| {
+                                                let selected_text =
+                                                    flow.after_upload_slot.with_untracked(|slot| {
                                                         slot.as_ref()
                                                             .and_then(|s| s.formats.get(s.selected))
                                                             .map(|f| f.text.clone())
@@ -2280,12 +2325,13 @@ pub fn after_upload_window(store: AppStore) -> impl IntoElement {
                                                     return;
                                                 }
                                                 if !headless() {
-                                                    let _ = sharex_core::clipboard::copy_text(&selected_text);
+                                                    let _ = sharex_core::clipboard::copy_text(
+                                                        &selected_text,
+                                                    );
                                                 }
-                                                store.status_line.set(format!(
-                                                    "Copied: {}",
-                                                    selected_text
-                                                ));
+                                                store
+                                                    .status_line
+                                                    .set(format!("Copied: {}", selected_text));
                                             },
                                         ))
                                         .child(flow_action_button(
@@ -2306,7 +2352,9 @@ pub fn after_upload_window(store: AppStore) -> impl IntoElement {
                                             file_exists,
                                             move || {
                                                 if let Some(ref p) = file_path_open {
-                                                    crate::flow_diagnostics::open_existing_file(store, p);
+                                                    crate::flow_diagnostics::open_existing_file(
+                                                        store, p,
+                                                    );
                                                 }
                                             },
                                         ))
@@ -2389,7 +2437,11 @@ impl FileExistInfo {
         !text.is_empty() && !text.eq_ignore_ascii_case(&self.stem)
     }
 
-    pub fn resolve(&self, answer: &FileExistAnswer, exists: impl Fn(&Path) -> bool) -> Option<PathBuf> {
+    pub fn resolve(
+        &self,
+        answer: &FileExistAnswer,
+        exists: impl Fn(&Path) -> bool,
+    ) -> Option<PathBuf> {
         match answer {
             FileExistAnswer::NewName(text) => {
                 let file = self.new_file_name(text);
@@ -2429,11 +2481,7 @@ pub struct FileExistSession {
     pub pending: Option<PendingCaptureSave>,
 }
 
-pub fn open_file_exist_window(
-    store: AppStore,
-    path: PathBuf,
-    pending: Option<PendingCaptureSave>,
-) {
+pub fn open_file_exist_window(store: AppStore, path: PathBuf, pending: Option<PendingCaptureSave>) {
     let info = FileExistInfo::new(path);
     let session = FileExistSession {
         name_input: info.stem.clone(),
@@ -2475,7 +2523,10 @@ pub fn file_exist_window(store: AppStore) -> impl IntoElement {
     attrs.resizable = Some(false);
     app_window()
         .id("file-exist")
-        .title(move || { let _ = store.theme.language.get(); tr(m::FileExistWindow_Title) })
+        .title(move || {
+            let _ = store.theme.language.get();
+            tr(m::FileExistWindow_Title)
+        })
         .default_size(size(px(580.0), px(390.0)))
         .default_position(WindowPosition::Center)
         .attributes(attrs)
@@ -2658,7 +2709,9 @@ pub fn file_exist_window(store: AppStore) -> impl IntoElement {
                             overwrite_name,
                             true,
                             ActionVariant::Secondary,
-                            Box::new(move || complete_file_exist(store, FileExistAnswer::Overwrite)),
+                            Box::new(move || {
+                                complete_file_exist(store, FileExistAnswer::Overwrite)
+                            }),
                         ))
                         .child(file_btn(
                             tr(m::FileExistWindow_UseUniqueName),
@@ -2717,9 +2770,18 @@ mod tests {
     #[test]
     fn after_capture_goal_inference_and_resolution_match_gpui() {
         let goals = available_goals(true, true);
-        assert_eq!(goals, vec![Goal::CopyImage, Goal::CopyFilePath, Goal::CopyUrl]);
-        assert_eq!(infer_goal(AfterCaptureTasks::CopyImageToClipboard, &goals), Goal::CopyImage);
-        assert_eq!(infer_goal(AfterCaptureTasks::UploadImageToHost, &goals), Goal::CopyUrl);
+        assert_eq!(
+            goals,
+            vec![Goal::CopyImage, Goal::CopyFilePath, Goal::CopyUrl]
+        );
+        assert_eq!(
+            infer_goal(AfterCaptureTasks::CopyImageToClipboard, &goals),
+            Goal::CopyImage
+        );
+        assert_eq!(
+            infer_goal(AfterCaptureTasks::UploadImageToHost, &goals),
+            Goal::CopyUrl
+        );
 
         let (cap, up) = resolve_after_capture(
             Goal::CopyFilePath,
@@ -2767,8 +2829,14 @@ mod tests {
         assert!(task.route_overrides.is_empty());
         apply_before_upload_selection(&mut task, &options, selected, Some(1));
         assert_eq!(
-            before_upload_options(BeforeUploadDataType::Image, &task, &config, &table, "shot.png")
-                .1,
+            before_upload_options(
+                BeforeUploadDataType::Image,
+                &task,
+                &config,
+                &table,
+                "shot.png"
+            )
+            .1,
             Some(1)
         );
     }
@@ -2801,14 +2869,24 @@ mod tests {
             };
             let resolve = |task: &TaskSettings| {
                 resolve_upload_route_for_task(
-                    &config, &defaults, &table, &task.route_overrides,
-                    &[], None, DataKind::Image, "shot.png",
+                    &config,
+                    &defaults,
+                    &table,
+                    &task.route_overrides,
+                    &[],
+                    None,
+                    DataKind::Image,
+                    "shot.png",
                 )
             };
             let normal = resolve(&original);
             assert_eq!(matches!(&normal, RouteOutcome::BrokenRoute { .. }), broken);
             let (options, selected) = before_upload_options(
-                BeforeUploadDataType::Image, &original, &config, &table, "shot.png",
+                BeforeUploadDataType::Image,
+                &original,
+                &config,
+                &table,
+                "shot.png",
             );
             assert_eq!(selected, Some(0));
             assert!(options[0].preserve_route);
@@ -2874,10 +2952,22 @@ mod tests {
             &[ClipboardFormat::new("MD", "[img]($url)")],
             &|p| p == Path::new("/tmp/shot.png"),
         );
-        assert!(formats.iter().any(|f| f.text == "https://i.imgur.com/shot.png"));
-        assert!(formats.iter().any(|f| f.text == "[img]https://i.imgur.com/shot.png[/img]"));
+        assert!(
+            formats
+                .iter()
+                .any(|f| f.text == "https://i.imgur.com/shot.png")
+        );
+        assert!(
+            formats
+                .iter()
+                .any(|f| f.text == "[img]https://i.imgur.com/shot.png[/img]")
+        );
         assert!(formats.iter().any(|f| f.text == "file:///tmp/shot.png"));
-        assert!(formats.iter().any(|f| f.text == "[img](https://i.imgur.com/shot.png)"));
+        assert!(
+            formats
+                .iter()
+                .any(|f| f.text == "[img](https://i.imgur.com/shot.png)")
+        );
     }
 
     #[test]
@@ -2922,11 +3012,17 @@ mod tests {
         assert!(!app.shows(tr(m::AfterCaptureWindow_Destinations)));
 
         // Clicking the "Copy URL" radio button must reactively show Destinations and the Upload required step.
-        app.press(&format!("text:{}", tr(m::AfterCaptureWindow_GoalCopyUrlDescription)))
+        app.press(&format!(
+            "text:{}",
+            tr(m::AfterCaptureWindow_GoalCopyUrlDescription)
+        ))
+        .unwrap();
+        app.wait_for(tr(m::AfterCaptureWindow_Destinations))
             .unwrap();
-        app.wait_for(tr(m::AfterCaptureWindow_Destinations)).unwrap();
-        app.wait_for(after_capture_task_description(AfterCaptureTasks::UploadImageToHost))
-            .unwrap();
+        app.wait_for(after_capture_task_description(
+            AfterCaptureTasks::UploadImageToHost,
+        ))
+        .unwrap();
 
         // Clicking "Copy file path" must hide Destinations and switch Required steps.
         app.press(&format!(
@@ -2953,8 +3049,11 @@ mod tests {
         .unwrap();
 
         // Clicking Continue finishes with the live session and closes the window.
-        app.press(&format!("role:button[{}]", tr(m::AfterCaptureWindow_Continue)))
-            .unwrap();
+        app.press(&format!(
+            "role:button[{}]",
+            tr(m::AfterCaptureWindow_Continue)
+        ))
+        .unwrap();
         assert!(!app.shows(tr(m::AfterCaptureWindow_Heading)));
     }
 }

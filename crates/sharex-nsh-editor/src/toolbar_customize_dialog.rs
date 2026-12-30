@@ -1,7 +1,9 @@
 //! NSH Toolbar Customization modal (`ToolbarCustomizationDialogView`).
 
 use crate::toolbar_customize::{CustomizeModel, Slot};
-use crate::toolbar_items::{Hotkey, HotkeyModifiers, MAX_SPACER_WIDTH, ToolbarLayout, normalize_hotkey};
+use crate::toolbar_items::{
+    Hotkey, HotkeyModifiers, MAX_SPACER_WIDTH, ToolbarLayout, normalize_hotkey,
+};
 use nsh_base::{button, input};
 use nsh_core::{element::DragValue, geometry::px, prelude::*};
 use sharex_annotate::ToolbarItemOptions;
@@ -73,7 +75,7 @@ pub fn toolbar_customize_modal(
                 model.with(|cell| cell.borrow().validation())
             });
 
-        view()
+            view()
             .absolute()
             .inset_0()
             .bg(Hsla { h: 0.0, s: 0.0, l: 0.0, a: 0.55 })
@@ -466,7 +468,13 @@ fn toolbar_slot_tile(
                         .justify_center()
                         .bg(move || if is_sel { t.accent() } else { t.control_bg() })
                         .border_1()
-                        .border_color(move || if is_sel { t.accent_border() } else { t.control_border() })
+                        .border_color(move || {
+                            if is_sel {
+                                t.accent_border()
+                            } else {
+                                t.control_border()
+                            }
+                        })
                         .child(
                             view()
                                 .text_color(move || if is_sel { t.accent_fg() } else { t.text() })
@@ -501,7 +509,10 @@ fn toolbar_slot_tile(
                             }
                         })
                         .accessibility_label(tr(s::ToolbarCustomizationDialogView_SpacerWidth))
-                        .tooltip(sharex_nsh_ui::styled_tooltip(t, tr(s::ToolbarCustomizationDialogView_SpacerToolTip)))
+                        .tooltip(sharex_nsh_ui::styled_tooltip(
+                            t,
+                            tr(s::ToolbarCustomizationDialogView_SpacerToolTip),
+                        ))
                         .w(px(w_px))
                         .h(px(38.0))
                         .rounded(px(4.0))
@@ -509,13 +520,22 @@ fn toolbar_slot_tile(
                         .justify_center()
                         .bg(move || if is_sel { t.accent() } else { t.control_bg() })
                         .border_1()
-                        .border_color(move || if is_sel { t.accent_border() } else { t.control_border() })
-                        .child(when(move || show_line, move || {
-                            view()
-                                .w(px(2.0))
-                                .h(px(24.0))
-                                .bg(move || if is_sel { t.accent_fg() } else { t.separator() })
-                        })),
+                        .border_color(move || {
+                            if is_sel {
+                                t.accent_border()
+                            } else {
+                                t.control_border()
+                            }
+                        })
+                        .child(when(
+                            move || show_line,
+                            move || {
+                                view()
+                                    .w(px(2.0))
+                                    .h(px(24.0))
+                                    .bg(move || if is_sel { t.accent_fg() } else { t.separator() })
+                            },
+                        )),
                 )
                 .into_element()
         }
@@ -629,7 +649,11 @@ fn palette_slot_tile(
                         .bg(move || t.bg_panel())
                         .border_1()
                         .border_color(move || t.control_border())
-                        .child(view().text_color(move || t.text()).child(icon(icon_key, 16.0)))
+                        .child(
+                            view()
+                                .text_color(move || t.text())
+                                .child(icon(icon_key, 16.0)),
+                        )
                         .child(text(name).text_size(px(12.0)).text_color(move || t.text())),
                 )
                 .into_element()
@@ -680,7 +704,8 @@ fn selected_slot_editor(
                                 .gap_2()
                                 .child(action_button(t, "-", ActionVariant::Secondary, move || {
                                     model.with(|cell| {
-                                        cell.borrow_mut().set_spacer_width(&id_m, width - SPACER_STEP);
+                                        cell.borrow_mut()
+                                            .set_spacer_width(&id_m, width - SPACER_STEP);
                                     });
                                     version.update(|v| *v += 1);
                                 }))
@@ -707,12 +732,18 @@ fn selected_slot_editor(
                                         .border_color(move || t.control_border())
                                         .text_color(move || t.text()),
                                 )
-                                .child(action_button(t, "+", ActionVariant::Secondary, move || {
-                                    model.with(|cell| {
-                                        cell.borrow_mut().set_spacer_width(&id_p, width + SPACER_STEP);
-                                    });
-                                    version.update(|v| *v += 1);
-                                })),
+                                .child(action_button(
+                                    t,
+                                    "+",
+                                    ActionVariant::Secondary,
+                                    move || {
+                                        model.with(|cell| {
+                                            cell.borrow_mut()
+                                                .set_spacer_width(&id_p, width + SPACER_STEP);
+                                        });
+                                        version.update(|v| *v += 1);
+                                    },
+                                )),
                         ),
                 )
                 .child(setting_toggle_row(
@@ -724,35 +755,33 @@ fn selected_slot_editor(
                         version.update(|v| *v += 1);
                     },
                 ))
-                .child(
-                    view().flex_row().justify_end().child(action_button(
-                        t,
-                        tr(s::EditorView_Delete),
-                        ActionVariant::Secondary,
-                        move || {
-                            model.with(|cell| {
-                                let mut m = cell.borrow_mut();
-                                let slots = m.toolbar_slots();
-                                if let Some(idx) = slots.iter().enumerate().find_map(|(i, sl)| {
-                                    if sl.is_spacer()
-                                        && slots[i + 1..].iter().find_map(|n| match n {
-                                            Slot::Item(id) => Some(id == &id_rm),
-                                            _ => None,
-                                        }) == Some(true)
-                                    {
-                                        Some(i)
-                                    } else {
-                                        None
-                                    }
-                                }) {
-                                    m.remove_slot(idx);
+                .child(view().flex_row().justify_end().child(action_button(
+                    t,
+                    tr(s::EditorView_Delete),
+                    ActionVariant::Secondary,
+                    move || {
+                        model.with(|cell| {
+                            let mut m = cell.borrow_mut();
+                            let slots = m.toolbar_slots();
+                            if let Some(idx) = slots.iter().enumerate().find_map(|(i, sl)| {
+                                if sl.is_spacer()
+                                    && slots[i + 1..].iter().find_map(|n| match n {
+                                        Slot::Item(id) => Some(id == &id_rm),
+                                        _ => None,
+                                    }) == Some(true)
+                                {
+                                    Some(i)
+                                } else {
+                                    None
                                 }
-                            });
-                            selected.set(SelectedSlot::None);
-                            version.update(|v| *v += 1);
-                        },
-                    )),
-                )
+                            }) {
+                                m.remove_slot(idx);
+                            }
+                        });
+                        selected.set(SelectedSlot::None);
+                        version.update(|v| *v += 1);
+                    },
+                )))
                 .into_element()
         }
         SelectedSlot::Item(id) => {
@@ -781,7 +810,11 @@ fn selected_slot_editor(
                                 .flex_row()
                                 .items_center()
                                 .gap_2()
-                                .child(view().text_color(move || t.text()).child(icon(item.icon, 16.0)))
+                                .child(
+                                    view()
+                                        .text_color(move || t.text())
+                                        .child(icon(item.icon, 16.0)),
+                                )
                                 .child(
                                     text(tr(item.name))
                                         .text_size(px(14.0))
@@ -794,14 +827,25 @@ fn selected_slot_editor(
                                 .flex_row()
                                 .items_center()
                                 .gap_2()
-                                .child(action_button(t, "<-", ActionVariant::Secondary, move || {
-                                    model.with(|cell| cell.borrow_mut().move_item(&id_mv_l, -1));
-                                    version.update(|v| *v += 1);
-                                }))
-                                .child(action_button(t, "->", ActionVariant::Secondary, move || {
-                                    model.with(|cell| cell.borrow_mut().move_item(&id_mv_r, 1));
-                                    version.update(|v| *v += 1);
-                                }))
+                                .child(action_button(
+                                    t,
+                                    "<-",
+                                    ActionVariant::Secondary,
+                                    move || {
+                                        model
+                                            .with(|cell| cell.borrow_mut().move_item(&id_mv_l, -1));
+                                        version.update(|v| *v += 1);
+                                    },
+                                ))
+                                .child(action_button(
+                                    t,
+                                    "->",
+                                    ActionVariant::Secondary,
+                                    move || {
+                                        model.with(|cell| cell.borrow_mut().move_item(&id_mv_r, 1));
+                                        version.update(|v| *v += 1);
+                                    },
+                                ))
                                 .child(when(
                                     move || item.visibility_editable,
                                     move || {
@@ -813,10 +857,10 @@ fn selected_slot_editor(
                                             move || {
                                                 model.with(|cell| {
                                                     let mut m = cell.borrow_mut();
-                                                    if let Some(pos) = m
-                                                        .toolbar_slots()
-                                                        .iter()
-                                                        .position(|s| *s == Slot::Item(id_r.clone()))
+                                                    if let Some(pos) =
+                                                        m.toolbar_slots().iter().position(|s| {
+                                                            *s == Slot::Item(id_r.clone())
+                                                        })
                                                     {
                                                         m.remove_slot(pos);
                                                     }
@@ -911,7 +955,8 @@ fn hotkey_row(
     on_clear: impl Fn() + 'static,
 ) -> impl IntoElement {
     let display = if is_capturing {
-        tr(s::ToolbarCustomizationDialogView_ClickandpressashortcutBackspaceorDeleteclearsit).to_string()
+        tr(s::ToolbarCustomizationDialogView_ClickandpressashortcutBackspaceorDeleteclearsit)
+            .to_string()
     } else {
         sharex_nsh_ui::shortcut_text(value).into_owned()
     };
@@ -951,7 +996,11 @@ fn hotkey_row(
                 )
                 .child(action_button(
                     t,
-                    if is_capturing { "..." } else { tr(s::ToolbarCustomizationDialogView_Primary) },
+                    if is_capturing {
+                        "..."
+                    } else {
+                        tr(s::ToolbarCustomizationDialogView_Primary)
+                    },
                     ActionVariant::Secondary,
                     on_capture,
                 ))

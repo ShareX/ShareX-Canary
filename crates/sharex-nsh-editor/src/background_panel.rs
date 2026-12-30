@@ -4,11 +4,7 @@
 
 use image::RgbaImage;
 use nsh_base::button;
-use nsh_core::{
-    file_dialog::FileFilter,
-    geometry::px,
-    prelude::*,
-};
+use nsh_core::{file_dialog::FileFilter, geometry::px, prelude::*};
 use sharex_annotate::{EditorOptions, Rgba8};
 use sharex_l10n::{image_editor as s, tr};
 use sharex_nsh_ui::{
@@ -185,7 +181,11 @@ fn mode_dropdown(
                 .bg(move || t.control_bg())
                 .border_1()
                 .border_color(move || t.control_border())
-                .child(text(current_label).text_size(px(13.0)).text_color(move || t.text()))
+                .child(
+                    text(current_label)
+                        .text_size(px(13.0))
+                        .text_color(move || t.text()),
+                )
                 .child(
                     view()
                         .text_color(move || t.text_secondary())
@@ -209,281 +209,303 @@ pub fn background_sidebar(
 ) -> impl IntoElement {
     let mode_open = signal(false);
 
-    when(move || open.get(), move || {
-        let modes = background_modes();
-        let mode_combo = mode_dropdown(t, mode_open, modes, options_ver, read_options, move |k| {
-            picker_target.set(None);
-            mutate_options(&mut |o: &mut EditorOptions| o.background_type = k.to_string());
-        });
+    when(
+        move || open.get(),
+        move || {
+            let modes = background_modes();
+            let mode_combo =
+                mode_dropdown(t, mode_open, modes, options_ver, read_options, move |k| {
+                    picker_target.set(None);
+                    mutate_options(&mut |o: &mut EditorOptions| o.background_type = k.to_string());
+                });
 
-        let mut ratio_grid = view().flex_row().flex_wrap().gap_1();
-        for &r in &RATIOS {
-            let label = match r {
-                None => tr(s::EditorView_Auto).to_string(),
-                Some((w, h)) => format!("{w}:{h}"),
-            };
-            ratio_grid = ratio_grid.child(choice_chip(
-                t,
-                label,
-                move || ratio.get() == r,
-                move || ratio.set(r),
-            ));
-        }
+            let mut ratio_grid = view().flex_row().flex_wrap().gap_1();
+            for &r in &RATIOS {
+                let label = match r {
+                    None => tr(s::EditorView_Auto).to_string(),
+                    Some((w, h)) => format!("{w}:{h}"),
+                };
+                ratio_grid = ratio_grid.child(choice_chip(
+                    t,
+                    label,
+                    move || ratio.get() == r,
+                    move || ratio.set(r),
+                ));
+            }
 
-        let mut gradient_grid = view().flex_row().flex_wrap().gap_1();
-        for (name, a, b) in GRADIENT_PRESETS {
-            let (ca, cb) = (Rgba8::rgb(*a), Rgba8::rgb(*b));
-            let tip = *name;
-            gradient_grid = gradient_grid.child(
-                button()
-                    .on_press(move || {
-                        mutate_options(&mut |o| {
-                            o.background_gradient_color1 = ca;
-                            o.background_gradient_color2 = cb;
-                            o.background_type = "Gradient".into();
-                        });
-                    })
-                    .accessibility_label(tip)
-                    .tooltip(sharex_nsh_ui::styled_tooltip(t, tip))
-                    .w(px(52.0))
-                    .h(px(30.0))
-                    .rounded(px(4.0))
-                    .bg(ca.to_hsla())
-                    .border_1()
-                    .border_color(move || t.control_border())
-                    .child(
+            let mut gradient_grid = view().flex_row().flex_wrap().gap_1();
+            for (name, a, b) in GRADIENT_PRESETS {
+                let (ca, cb) = (Rgba8::rgb(*a), Rgba8::rgb(*b));
+                let tip = *name;
+                gradient_grid = gradient_grid.child(
+                    button()
+                        .on_press(move || {
+                            mutate_options(&mut |o| {
+                                o.background_gradient_color1 = ca;
+                                o.background_gradient_color2 = cb;
+                                o.background_type = "Gradient".into();
+                            });
+                        })
+                        .accessibility_label(tip)
+                        .tooltip(sharex_nsh_ui::styled_tooltip(t, tip))
+                        .w(px(52.0))
+                        .h(px(30.0))
+                        .rounded(px(4.0))
+                        .bg(ca.to_hsla())
+                        .border_1()
+                        .border_color(move || t.control_border())
+                        .child(
+                            view()
+                                .w(px(24.0))
+                                .h(px(28.0))
+                                .self_end()
+                                .rounded_r(px(3.0))
+                                .bg(cb.to_hsla()),
+                        ),
+                );
+            }
+
+            view()
+                .w(px(290.0))
+                .bg(move || t.bg_panel())
+                .border_r_1()
+                .border_color(move || t.border())
+                .child(
+                    scroll().flex_1().child(
                         view()
-                            .w(px(24.0))
-                            .h(px(28.0))
-                            .self_end()
-                            .rounded_r(px(3.0))
-                            .bg(cb.to_hsla()),
-                    ),
-            );
-        }
-
-        view()
-            .w(px(290.0))
-            .bg(move || t.bg_panel())
-            .border_r_1()
-            .border_color(move || t.border())
-            .child(
-                scroll().flex_1().child(
-                    view()
-                        .p_4()
-                        .gap_3()
-                        .child(
-                            view()
-                                .flex_row()
-                                .items_center()
-                                .gap_2()
-                                .child(
-                                    view()
-                                        .text_color(move || t.text())
-                                        .child(icon(sharex_icons::app::WALLPAPER, 15.0)),
-                                )
-                                .child(section_heading(t, tr(s::EditorView_Background))),
-                        )
-                        .child(bg_slider(
-                            t,
-                            tr(s::EditorView_Margin),
-                            200.0,
-                            move || {
-                                let _ = options_ver.get();
-                                read_options().background_margin
-                            },
-                            move |v| mutate_options(&mut |o| o.background_margin = v),
-                        ))
-                        .child(bg_slider(
-                            t,
-                            tr(s::EditorView_Padding),
-                            200.0,
-                            move || {
-                                let _ = options_ver.get();
-                                read_options().background_padding
-                            },
-                            move |v| mutate_options(&mut |o| o.background_padding = v),
-                        ))
-                        .child(
-                            view()
-                                .opacity(move || if can_smart_pad() { 1.0_f32 } else { 0.45_f32 })
-                                .child(setting_toggle_row(
-                                    t,
-                                    tr(s::EditorView_SmartPadding),
-                                    move || {
-                                        let _ = options_ver.get();
-                                        can_smart_pad() && read_options().background_smart_padding
-                                    },
-                                    move |next| {
-                                        if can_smart_pad() {
-                                            mutate_options(&mut |o| o.background_smart_padding = next);
-                                        }
-                                    },
-                                )),
-                        )
-                        .child(bg_slider(
-                            t,
-                            tr(s::EditorView_RoundedCorner),
-                            50.0,
-                            move || {
-                                let _ = options_ver.get();
-                                read_options().background_rounded_corner
-                            },
-                            move |v| mutate_options(&mut |o| o.background_rounded_corner = v),
-                        ))
-                        .child(bg_slider(
-                            t,
-                            tr(s::EditorView_ShadowRadius),
-                            100.0,
-                            move || {
-                                let _ = options_ver.get();
-                                read_options().background_shadow_radius
-                            },
-                            move |v| mutate_options(&mut |o| o.background_shadow_radius = v),
-                        ))
-                        .child(
-                            text(tr(s::EditorView_Ratio))
-                                .text_size(px(13.0))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(move || t.text()),
-                        )
-                        .child(ratio_grid)
-                        .child(
-                            text(tr(s::EditorView_Background))
-                                .text_size(px(13.0))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(move || t.text()),
-                        )
-                        .child(mode_combo)
-                        .child(when(
-                            move || {
-                                let _ = options_ver.get();
-                                read_options().background_type == "Gradient"
-                            },
-                            move || {
+                            .p_4()
+                            .gap_3()
+                            .child(
                                 view()
-                                    .w_full()
+                                    .flex_row()
+                                    .items_center()
                                     .gap_2()
                                     .child(
                                         view()
-                                            .w_full()
-                                            .flex_row()
-                                            .flex_wrap()
-                                            .gap_2()
-                                            .child(action_button(
-                                                t,
-                                                tr(s::EditorView_Editgradientcolor1),
-                                                ActionVariant::Secondary,
-                                                move || {
-                                                    let cur = picker_target.get_untracked();
-                                                    picker_target.set(if cur == Some(BgColorTarget::Gradient1) {
-                                                        None
-                                                    } else {
-                                                        Some(BgColorTarget::Gradient1)
-                                                    });
-                                                },
-                                            ))
-                                            .child(action_button(
-                                                t,
-                                                tr(s::EditorView_Editgradientcolor2),
-                                                ActionVariant::Secondary,
-                                                move || {
-                                                    let cur = picker_target.get_untracked();
-                                                    picker_target.set(if cur == Some(BgColorTarget::Gradient2) {
-                                                        None
-                                                    } else {
-                                                        Some(BgColorTarget::Gradient2)
-                                                    });
-                                                },
-                                            )),
+                                            .text_color(move || t.text())
+                                            .child(icon(sharex_icons::app::WALLPAPER, 15.0)),
                                     )
-                                    .child(gradient_grid.clone())
-                            },
-                        ))
-                        .child(when(
-                            move || {
-                                let _ = options_ver.get();
-                                read_options().background_type == "Color"
-                            },
-                            move || {
-                                card(t)
-                                    .p_2()
-                                    .gap_2()
-                                    .child(action_button(
+                                    .child(section_heading(t, tr(s::EditorView_Background))),
+                            )
+                            .child(bg_slider(
+                                t,
+                                tr(s::EditorView_Margin),
+                                200.0,
+                                move || {
+                                    let _ = options_ver.get();
+                                    read_options().background_margin
+                                },
+                                move |v| mutate_options(&mut |o| o.background_margin = v),
+                            ))
+                            .child(bg_slider(
+                                t,
+                                tr(s::EditorView_Padding),
+                                200.0,
+                                move || {
+                                    let _ = options_ver.get();
+                                    read_options().background_padding
+                                },
+                                move |v| mutate_options(&mut |o| o.background_padding = v),
+                            ))
+                            .child(
+                                view()
+                                    .opacity(
+                                        move || if can_smart_pad() { 1.0_f32 } else { 0.45_f32 },
+                                    )
+                                    .child(setting_toggle_row(
+                                        t,
+                                        tr(s::EditorView_SmartPadding),
+                                        move || {
+                                            let _ = options_ver.get();
+                                            can_smart_pad()
+                                                && read_options().background_smart_padding
+                                        },
+                                        move |next| {
+                                            if can_smart_pad() {
+                                                mutate_options(&mut |o| {
+                                                    o.background_smart_padding = next
+                                                });
+                                            }
+                                        },
+                                    )),
+                            )
+                            .child(bg_slider(
+                                t,
+                                tr(s::EditorView_RoundedCorner),
+                                50.0,
+                                move || {
+                                    let _ = options_ver.get();
+                                    read_options().background_rounded_corner
+                                },
+                                move |v| mutate_options(&mut |o| o.background_rounded_corner = v),
+                            ))
+                            .child(bg_slider(
+                                t,
+                                tr(s::EditorView_ShadowRadius),
+                                100.0,
+                                move || {
+                                    let _ = options_ver.get();
+                                    read_options().background_shadow_radius
+                                },
+                                move |v| mutate_options(&mut |o| o.background_shadow_radius = v),
+                            ))
+                            .child(
+                                text(tr(s::EditorView_Ratio))
+                                    .text_size(px(13.0))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(move || t.text()),
+                            )
+                            .child(ratio_grid)
+                            .child(
+                                text(tr(s::EditorView_Background))
+                                    .text_size(px(13.0))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(move || t.text()),
+                            )
+                            .child(mode_combo)
+                            .child(when(
+                                move || {
+                                    let _ = options_ver.get();
+                                    read_options().background_type == "Gradient"
+                                },
+                                move || {
+                                    view()
+                                        .w_full()
+                                        .gap_2()
+                                        .child(
+                                            view()
+                                                .w_full()
+                                                .flex_row()
+                                                .flex_wrap()
+                                                .gap_2()
+                                                .child(action_button(
+                                                    t,
+                                                    tr(s::EditorView_Editgradientcolor1),
+                                                    ActionVariant::Secondary,
+                                                    move || {
+                                                        let cur = picker_target.get_untracked();
+                                                        picker_target.set(
+                                                            if cur == Some(BgColorTarget::Gradient1)
+                                                            {
+                                                                None
+                                                            } else {
+                                                                Some(BgColorTarget::Gradient1)
+                                                            },
+                                                        );
+                                                    },
+                                                ))
+                                                .child(action_button(
+                                                    t,
+                                                    tr(s::EditorView_Editgradientcolor2),
+                                                    ActionVariant::Secondary,
+                                                    move || {
+                                                        let cur = picker_target.get_untracked();
+                                                        picker_target.set(
+                                                            if cur == Some(BgColorTarget::Gradient2)
+                                                            {
+                                                                None
+                                                            } else {
+                                                                Some(BgColorTarget::Gradient2)
+                                                            },
+                                                        );
+                                                    },
+                                                )),
+                                        )
+                                        .child(gradient_grid.clone())
+                                },
+                            ))
+                            .child(when(
+                                move || {
+                                    let _ = options_ver.get();
+                                    read_options().background_type == "Color"
+                                },
+                                move || {
+                                    card(t).p_2().gap_2().child(action_button(
                                         t,
                                         tr(s::EditorView_Editbackgroundcolor),
                                         ActionVariant::Secondary,
                                         move || {
                                             let cur = picker_target.get_untracked();
-                                            picker_target.set(if cur == Some(BgColorTarget::Color) {
-                                                None
-                                            } else {
-                                                Some(BgColorTarget::Color)
-                                            });
+                                            picker_target.set(
+                                                if cur == Some(BgColorTarget::Color) {
+                                                    None
+                                                } else {
+                                                    Some(BgColorTarget::Color)
+                                                },
+                                            );
                                         },
                                     ))
-                            },
-                        ))
-                        .child(when(
-                            move || {
-                                let _ = options_ver.get();
-                                read_options().background_type == "Image"
-                            },
-                            move || {
-                                view()
-                                    .gap_2()
-                                    .child(action_button(
-                                        t,
-                                        tr(s::EditorView_BrowsebackgroundimageEllipsis),
-                                        ActionVariant::Secondary,
-                                        move || {
-                                            let picked = file_dialog()
-                                                .title(tr(s::EditorView_BrowsebackgroundimageEllipsis))
-                                                .filter(FileFilter::new(
-                                                    sharex_nsh_ui::image_file_filter_label(),
-                                                    ["png", "jpg", "jpeg", "bmp", "gif", "webp"],
-                                                ))
-                                                .open_file();
-                                            spawn(async move {
-                                                if let Ok(Some(path)) = picked.await
-                                                {
-                                                    let txt = path.to_string_lossy().into_owned();
-                                                    mutate_options(&mut |o| {
-                                                        o.background_image_path = txt.clone();
-                                                        o.background_type = "Image".into();
-                                                    });
-                                                }
-                                            });
-                                        },
-                                    ))
-                                    .child(when(
-                                        move || {
-                                            let _ = options_ver.get();
-                                            !read_options().background_image_path.trim().is_empty()
-                                        },
-                                        move || {
-                                            view()
-                                                .gap_1()
-                                                .child(
-                                                    text(tr(s::EditorView_Backgroundimage))
+                                },
+                            ))
+                            .child(when(
+                                move || {
+                                    let _ = options_ver.get();
+                                    read_options().background_type == "Image"
+                                },
+                                move || {
+                                    view()
+                                        .gap_2()
+                                        .child(action_button(
+                                            t,
+                                            tr(s::EditorView_BrowsebackgroundimageEllipsis),
+                                            ActionVariant::Secondary,
+                                            move || {
+                                                let picked = file_dialog()
+                                                    .title(tr(
+                                                        s::EditorView_BrowsebackgroundimageEllipsis,
+                                                    ))
+                                                    .filter(FileFilter::new(
+                                                        sharex_nsh_ui::image_file_filter_label(),
+                                                        [
+                                                            "png", "jpg", "jpeg", "bmp", "gif",
+                                                            "webp",
+                                                        ],
+                                                    ))
+                                                    .open_file();
+                                                spawn(async move {
+                                                    if let Ok(Some(path)) = picked.await {
+                                                        let txt =
+                                                            path.to_string_lossy().into_owned();
+                                                        mutate_options(&mut |o| {
+                                                            o.background_image_path = txt.clone();
+                                                            o.background_type = "Image".into();
+                                                        });
+                                                    }
+                                                });
+                                            },
+                                        ))
+                                        .child(when(
+                                            move || {
+                                                let _ = options_ver.get();
+                                                !read_options()
+                                                    .background_image_path
+                                                    .trim()
+                                                    .is_empty()
+                                            },
+                                            move || {
+                                                view()
+                                                    .gap_1()
+                                                    .child(
+                                                        text(tr(s::EditorView_Backgroundimage))
+                                                            .text_size(px(11.0))
+                                                            .text_color(move || t.text_secondary()),
+                                                    )
+                                                    .child(
+                                                        text(move || {
+                                                            let _ = options_ver.get();
+                                                            read_options().background_image_path
+                                                        })
                                                         .text_size(px(11.0))
-                                                        .text_color(move || t.text_secondary()),
-                                                )
-                                                .child(
-                                                    text(move || {
-                                                        let _ = options_ver.get();
-                                                        read_options().background_image_path
-                                                    })
-                                                    .text_size(px(11.0))
-                                                    .text_color(move || t.text()),
-                                                )
-                                        },
-                                    ))
-                            },
-                        )),
-                ),
-            )
-    })
+                                                        .text_color(move || t.text()),
+                                                    )
+                                            },
+                                        ))
+                                },
+                            )),
+                    ),
+                )
+        },
+    )
 }
 
 /// Floating overlay for the Background color / gradient stop picker so it never clips
@@ -509,7 +531,9 @@ pub fn background_color_picker_overlay(
     when(
         move || open.get() && picker_target.get().is_some(),
         move || {
-            let target = picker_target.get_untracked().unwrap_or(BgColorTarget::Color);
+            let target = picker_target
+                .get_untracked()
+                .unwrap_or(BgColorTarget::Color);
             let title = match target {
                 BgColorTarget::Gradient1 => tr(s::EditorView_Editgradientcolor1),
                 BgColorTarget::Gradient2 => tr(s::EditorView_Editgradientcolor2),
@@ -534,7 +558,12 @@ pub fn background_color_picker_overlay(
             view()
                 .absolute()
                 .inset_0()
-                .bg(Hsla { h: 0.0, s: 0.0, l: 0.0, a: 0.35 })
+                .bg(Hsla {
+                    h: 0.0,
+                    s: 0.0,
+                    l: 0.0,
+                    a: 0.35,
+                })
                 .items_center()
                 .justify_center()
                 .p_4()

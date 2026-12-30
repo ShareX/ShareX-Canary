@@ -23,13 +23,20 @@ pub fn set_owner_only_dir_permissions(dir: &Path) -> std::io::Result<()> {
 
 /// Creates `dir` and any missing parent directories with owner-only permissions (`0700`).
 pub fn create_dir_all_owner_only(dir: &Path) -> std::io::Result<()> {
-    DirBuilder::new().recursive(true).mode(OWNER_ONLY_DIR).create(dir)
+    DirBuilder::new()
+        .recursive(true)
+        .mode(OWNER_ONLY_DIR)
+        .create(dir)
 }
 
 /// Creates a brand-new writable file at `path` with owner-only permissions (`0600`), failing if `path` already exists
 /// and never following symlinks.
 pub fn create_owner_only_file(path: &Path) -> std::io::Result<File> {
-    let file = OpenOptions::new().write(true).create_new(true).mode(OWNER_ONLY).open(path)?;
+    let file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(OWNER_ONLY)
+        .open(path)?;
     file.set_permissions(Permissions::from_mode(OWNER_ONLY))?;
     Ok(file)
 }
@@ -55,7 +62,11 @@ pub fn open_append_owner_only(path: &Path) -> std::io::Result<File> {
             "refusing to open symlinked file",
         ));
     }
-    let file = OpenOptions::new().create(true).append(true).mode(OWNER_ONLY).open(path)?;
+    let file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(OWNER_ONLY)
+        .open(path)?;
     file.set_permissions(Permissions::from_mode(OWNER_ONLY))?;
     Ok(file)
 }
@@ -96,8 +107,18 @@ impl Locale {
     pub(crate) fn from_name(categories: c_int, name: &str) -> Option<Self> {
         let name = CString::new(name).ok()?;
         // SAFETY: the name is NUL-terminated; with a null base `newlocale` makes a new object, which `drop` frees.
-        let locale = unsafe { libc::newlocale(categories | libc::LC_CTYPE_MASK, name.as_ptr(), std::ptr::null_mut()) };
-        if locale.is_null() { None } else { Some(Self(locale)) }
+        let locale = unsafe {
+            libc::newlocale(
+                categories | libc::LC_CTYPE_MASK,
+                name.as_ptr(),
+                std::ptr::null_mut(),
+            )
+        };
+        if locale.is_null() {
+            None
+        } else {
+            Some(Self(locale))
+        }
     }
 
     /// `nl_langinfo_l`: the item as text, `None` when it is empty or not UTF-8.
@@ -131,16 +152,33 @@ impl Drop for Locale {
 /// variable, then `LANG`, skipping empty ones.
 fn environment_locale(category: &str) -> String {
     let var = |name: &str| std::env::var(name).ok();
-    resolve_locale_name(var("LC_ALL").as_deref(), var(category).as_deref(), var("LANG").as_deref()).to_string()
+    resolve_locale_name(
+        var("LC_ALL").as_deref(),
+        var(category).as_deref(),
+        var("LANG").as_deref(),
+    )
+    .to_string()
 }
 
-fn resolve_locale_name<'a>(lc_all: Option<&'a str>, category: Option<&'a str>, lang: Option<&'a str>) -> &'a str {
-    [lc_all, category, lang].into_iter().flatten().find(|v| !v.is_empty()).unwrap_or_default()
+fn resolve_locale_name<'a>(
+    lc_all: Option<&'a str>,
+    category: Option<&'a str>,
+    lang: Option<&'a str>,
+) -> &'a str {
+    [lc_all, category, lang]
+        .into_iter()
+        .flatten()
+        .find(|v| !v.is_empty())
+        .unwrap_or_default()
 }
 
 /// Whether a locale name is POSIX's own locale, which has no regional format: the caller's invariant one is used.
 fn is_posix_locale(name: &str) -> bool {
-    name.is_empty() || name == "C" || name == "POSIX" || name.starts_with("C.") || name.starts_with("C@")
+    name.is_empty()
+        || name == "C"
+        || name == "POSIX"
+        || name.starts_with("C.")
+        || name.starts_with("C@")
 }
 
 /// The `strftime` formats a locale's date and time formats can refer to (`%x`, `%X`, `%r`).
@@ -158,7 +196,13 @@ fn strftime_picture(format: &str, formats: &PosixFormats, fields: &[char]) -> St
     render_picture(&parts).trim().to_string()
 }
 
-fn convert_strftime(format: &str, formats: &PosixFormats, fields: &[char], depth: u8, parts: &mut Vec<Part>) {
+fn convert_strftime(
+    format: &str,
+    formats: &PosixFormats,
+    fields: &[char],
+    depth: u8,
+    parts: &mut Vec<Part>,
+) {
     // `%x`, `%X` and `%r` refer to other formats; a locale that loops is cut off.
     if depth > 3 {
         return;
@@ -209,16 +253,32 @@ fn convert_strftime(format: &str, formats: &PosixFormats, fields: &[char], depth
             'M' => field('m', padded),
             'S' => field('s', padded),
             'p' | 'P' => field('t', 2),
-            'D' if fields.contains(&'d') => convert_strftime("%m/%d/%y", formats, fields, depth + 1, parts),
-            'F' if fields.contains(&'d') => convert_strftime("%Y-%m-%d", formats, fields, depth + 1, parts),
-            'T' if fields.contains(&'H') => convert_strftime("%H:%M:%S", formats, fields, depth + 1, parts),
-            'R' if fields.contains(&'H') => convert_strftime("%H:%M", formats, fields, depth + 1, parts),
+            'D' if fields.contains(&'d') => {
+                convert_strftime("%m/%d/%y", formats, fields, depth + 1, parts)
+            }
+            'F' if fields.contains(&'d') => {
+                convert_strftime("%Y-%m-%d", formats, fields, depth + 1, parts)
+            }
+            'T' if fields.contains(&'H') => {
+                convert_strftime("%H:%M:%S", formats, fields, depth + 1, parts)
+            }
+            'R' if fields.contains(&'H') => {
+                convert_strftime("%H:%M", formats, fields, depth + 1, parts)
+            }
             'r' if fields.contains(&'h') => {
-                let ampm = if formats.time_ampm.is_empty() { "%I:%M:%S %p" } else { &formats.time_ampm };
+                let ampm = if formats.time_ampm.is_empty() {
+                    "%I:%M:%S %p"
+                } else {
+                    &formats.time_ampm
+                };
                 convert_strftime(ampm, formats, fields, depth + 1, parts);
             }
-            'x' if fields.contains(&'d') => convert_strftime(&formats.date, formats, fields, depth + 1, parts),
-            'X' if fields.contains(&'H') => convert_strftime(&formats.time, formats, fields, depth + 1, parts),
+            'x' if fields.contains(&'d') => {
+                convert_strftime(&formats.date, formats, fields, depth + 1, parts)
+            }
+            'X' if fields.contains(&'H') => {
+                convert_strftime(&formats.time, formats, fields, depth + 1, parts)
+            }
             'n' | 't' => push_text(parts, " "),
             '%' => push_text(parts, "%"),
             _ => {}
@@ -227,10 +287,24 @@ fn convert_strftime(format: &str, formats: &PosixFormats, fields: &[char], depth
 }
 
 /// `DAY_1` is Sunday.
-const DAYS: [libc::nl_item; 7] =
-    [libc::DAY_1, libc::DAY_2, libc::DAY_3, libc::DAY_4, libc::DAY_5, libc::DAY_6, libc::DAY_7];
-const ABBREVIATED_DAYS: [libc::nl_item; 7] =
-    [libc::ABDAY_1, libc::ABDAY_2, libc::ABDAY_3, libc::ABDAY_4, libc::ABDAY_5, libc::ABDAY_6, libc::ABDAY_7];
+const DAYS: [libc::nl_item; 7] = [
+    libc::DAY_1,
+    libc::DAY_2,
+    libc::DAY_3,
+    libc::DAY_4,
+    libc::DAY_5,
+    libc::DAY_6,
+    libc::DAY_7,
+];
+const ABBREVIATED_DAYS: [libc::nl_item; 7] = [
+    libc::ABDAY_1,
+    libc::ABDAY_2,
+    libc::ABDAY_3,
+    libc::ABDAY_4,
+    libc::ABDAY_5,
+    libc::ABDAY_6,
+    libc::ABDAY_7,
+];
 const MONTHS: [libc::nl_item; 12] = [
     libc::MON_1,
     libc::MON_2,
@@ -281,7 +355,11 @@ impl LocaleData {
     /// gives no formats for its categories.
     fn load(numeric_name: &str, time_name: &str) -> Self {
         let open = |categories: c_int, name: &str| {
-            if is_posix_locale(name) { None } else { Locale::from_name(categories, name) }
+            if is_posix_locale(name) {
+                None
+            } else {
+                Locale::from_name(categories, name)
+            }
         };
         if numeric_name == time_name {
             let both = open(libc::LC_NUMERIC_MASK | libc::LC_TIME_MASK, numeric_name);
@@ -313,7 +391,8 @@ impl LocaleData {
             data.pm = locale.text(libc::PM_STR);
             // The index starts on Monday, the POSIX items on Sunday.
             data.days = std::array::from_fn(|i| locale.text(DAYS[(i + 1) % 7]));
-            data.abbreviated_days = std::array::from_fn(|i| locale.text(ABBREVIATED_DAYS[(i + 1) % 7]));
+            data.abbreviated_days =
+                std::array::from_fn(|i| locale.text(ABBREVIATED_DAYS[(i + 1) % 7]));
             data.months = std::array::from_fn(|i| locale.text(MONTHS[i]));
             data.abbreviated_months = std::array::from_fn(|i| locale.text(ABBREVIATED_MONTHS[i]));
             data.first_day = first_weekday(locale).or_else(|| territory_first_day(time_name));
@@ -331,9 +410,13 @@ impl LocaleData {
             LocaleItem::AmDesignator => self.am.clone(),
             LocaleItem::PmDesignator => self.pm.clone(),
             LocaleItem::DayName(i) => self.days.get(i as usize).cloned().flatten(),
-            LocaleItem::AbbreviatedDayName(i) => self.abbreviated_days.get(i as usize).cloned().flatten(),
+            LocaleItem::AbbreviatedDayName(i) => {
+                self.abbreviated_days.get(i as usize).cloned().flatten()
+            }
             LocaleItem::MonthName(i) => self.months.get(i as usize).cloned().flatten(),
-            LocaleItem::AbbreviatedMonthName(i) => self.abbreviated_months.get(i as usize).cloned().flatten(),
+            LocaleItem::AbbreviatedMonthName(i) => {
+                self.abbreviated_months.get(i as usize).cloned().flatten()
+            }
         }
     }
 }
@@ -371,13 +454,14 @@ fn first_weekday(_locale: &Locale) -> Option<chrono::Weekday> {
 /// data, for systems whose locales do not say (macOS, musl). `None` without a territory.
 fn territory_first_day(name: &str) -> Option<chrono::Weekday> {
     const SUNDAY: &[&str] = &[
-        "AG", "AS", "BD", "BR", "BS", "BT", "BW", "BZ", "CA", "CN", "CO", "DM", "DO", "ET", "GT", "GU", "HK", "HN",
-        "ID", "IL", "IN", "JM", "JP", "KE", "KH", "KR", "LA", "MH", "MM", "MO", "MT", "MX", "MZ", "NI", "NP", "PA",
-        "PE", "PH", "PK", "PR", "PT", "PY", "SA", "SG", "SV", "TH", "TT", "TW", "UM", "US", "VE", "VI", "WS", "YE",
-        "ZA", "ZW",
+        "AG", "AS", "BD", "BR", "BS", "BT", "BW", "BZ", "CA", "CN", "CO", "DM", "DO", "ET", "GT",
+        "GU", "HK", "HN", "ID", "IL", "IN", "JM", "JP", "KE", "KH", "KR", "LA", "MH", "MM", "MO",
+        "MT", "MX", "MZ", "NI", "NP", "PA", "PE", "PH", "PK", "PR", "PT", "PY", "SA", "SG", "SV",
+        "TH", "TT", "TW", "UM", "US", "VE", "VI", "WS", "YE", "ZA", "ZW",
     ];
-    const SATURDAY: &[&str] =
-        &["AE", "AF", "BH", "DJ", "DZ", "EG", "IQ", "IR", "JO", "KW", "LY", "OM", "QA", "SD", "SY"];
+    const SATURDAY: &[&str] = &[
+        "AE", "AF", "BH", "DJ", "DZ", "EG", "IQ", "IR", "JO", "KW", "LY", "OM", "QA", "SD", "SY",
+    ];
     let base = name.split(['.', '@']).next().unwrap_or_default();
     let territory = base.split_once('_')?.1;
     Some(if SUNDAY.contains(&territory) {
@@ -393,7 +477,12 @@ fn territory_first_day(name: &str) -> Option<chrono::Weekday> {
 
 fn locale_data() -> &'static LocaleData {
     static DATA: std::sync::OnceLock<LocaleData> = std::sync::OnceLock::new();
-    DATA.get_or_init(|| LocaleData::load(&environment_locale("LC_NUMERIC"), &environment_locale("LC_TIME")))
+    DATA.get_or_init(|| {
+        LocaleData::load(
+            &environment_locale("LC_NUMERIC"),
+            &environment_locale("LC_TIME"),
+        )
+    })
 }
 
 /// The environment locale's `item`, `None` for POSIX's `C` locale and items POSIX locales do not have.
@@ -417,7 +506,11 @@ mod tests {
 
     #[test]
     fn write_owner_only_replaces_stale_wide_file_and_unlinks_symlinks() {
-        let dir = std::env::temp_dir().join(format!("sharex-unix-perm-{}-{}", std::process::id(), fastrand::u64(..)));
+        let dir = std::env::temp_dir().join(format!(
+            "sharex-unix-perm-{}-{}",
+            std::process::id(),
+            fastrand::u64(..)
+        ));
         create_dir_all_owner_only(&dir).unwrap();
         assert_eq!(mode(&dir), 0o700);
 
@@ -435,7 +528,11 @@ mod tests {
         assert_eq!(meta.permissions().mode() & 0o777, 0o600);
         assert_ne!(meta.ino(), old_ino, "must allocate a fresh 0600 inode");
         assert_eq!(std::fs::read(&path).unwrap(), b"fresh-secret");
-        assert_eq!(std::fs::read(&old_link).unwrap(), b"stale", "the old file must not be written in place");
+        assert_eq!(
+            std::fs::read(&old_link).unwrap(),
+            b"stale",
+            "the old file must not be written in place"
+        );
         std::fs::remove_file(&old_link).unwrap();
 
         // A symlink at `path` must be unlinked, never followed to overwrite `victim`.
@@ -445,7 +542,12 @@ mod tests {
         std::os::unix::fs::symlink(&victim, &path).unwrap();
         write_owner_only(&path, b"new-secret").unwrap();
         assert_eq!(std::fs::read_to_string(&victim).unwrap(), "keep-me");
-        assert!(!std::fs::symlink_metadata(&path).unwrap().file_type().is_symlink());
+        assert!(
+            !std::fs::symlink_metadata(&path)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
         assert_eq!(mode(&path), 0o600);
 
         let log_path = dir.join("log.txt");
@@ -455,7 +557,10 @@ mod tests {
         f.write_all(b"second\n").unwrap();
         drop(f);
         assert_eq!(mode(&log_path), 0o600);
-        assert_eq!(std::fs::read_to_string(&log_path).unwrap(), "first\nsecond\n");
+        assert_eq!(
+            std::fs::read_to_string(&log_path).unwrap(),
+            "first\nsecond\n"
+        );
 
         let link_log = dir.join("link-log.txt");
         std::os::unix::fs::symlink(&victim, &link_log).unwrap();
@@ -469,13 +574,19 @@ mod tests {
 
         let uploaders = dir.join("UploadersConfig.json");
         write_owner_only(&uploaders, b"{\"old\":true}").unwrap();
-        let before_import = crate::settings::transfer::backup_files(&dir.join("Backup"), "Before-import", &[&uploaders])
-            .unwrap()
-            .unwrap();
+        let before_import = crate::settings::transfer::backup_files(
+            &dir.join("Backup"),
+            "Before-import",
+            &[&uploaders],
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(mode(&before_import), 0o700);
         assert_eq!(mode(&before_import.join("UploadersConfig.json")), 0o600);
 
-        let staged = crate::settings::transfer::stage_files(&[(uploaders.clone(), "{\"new\":true}".into())]).unwrap();
+        let staged =
+            crate::settings::transfer::stage_files(&[(uploaders.clone(), "{\"new\":true}".into())])
+                .unwrap();
         crate::settings::transfer::commit_staged(&staged).unwrap();
         assert_eq!(mode(&uploaders), 0o600);
 
@@ -495,7 +606,11 @@ mod locale_tests {
 
     /// The `D_FMT`, `T_FMT` and `T_FMT_AMPM` of glibc's locales, so the conversions are tested without them installed.
     fn glibc(date: &str, time: &str) -> PosixFormats {
-        PosixFormats { date: date.into(), time: time.into(), time_ampm: "%I:%M:%S %p".into() }
+        PosixFormats {
+            date: date.into(),
+            time: time.into(),
+            time_ampm: "%I:%M:%S %p".into(),
+        }
     }
 
     fn date_picture(formats: &PosixFormats) -> String {
@@ -509,18 +624,31 @@ mod locale_tests {
     #[test]
     fn glibc_date_and_time_formats_become_pictures() {
         let cases = [
-            ("en_US", glibc("%m/%d/%Y", "%r"), "MM/dd/yyyy", "hh:mm:ss tt"),
+            (
+                "en_US",
+                glibc("%m/%d/%Y", "%r"),
+                "MM/dd/yyyy",
+                "hh:mm:ss tt",
+            ),
             ("en_GB", glibc("%d/%m/%y", "%T"), "dd/MM/yy", "HH:mm:ss"),
             ("de_DE", glibc("%d.%m.%Y", "%T"), "dd.MM.yyyy", "HH:mm:ss"),
             ("fr_FR", glibc("%d/%m/%Y", "%T"), "dd/MM/yyyy", "HH:mm:ss"),
-            ("ja_JP", glibc("%Y年%m月%d日", "%H時%M分%S秒"), "yyyy年MM月dd日", "HH時mm分ss秒"),
+            (
+                "ja_JP",
+                glibc("%Y年%m月%d日", "%H時%M分%S秒"),
+                "yyyy年MM月dd日",
+                "HH時mm分ss秒",
+            ),
             ("da_DK", glibc("%d.%m.%Y", "%T"), "dd.MM.yyyy", "HH:mm:ss"),
             ("C", glibc("%m/%d/%y", "%H:%M:%S"), "MM/dd/yy", "HH:mm:ss"),
         ];
         for (name, formats, date, time) in cases {
             assert_eq!(date_picture(&formats), date, "{name}");
             assert_eq!(time_picture(&formats), time, "{name}");
-            assert!(!crate::locale::without_seconds(&time_picture(&formats)).contains('s'), "{name}");
+            assert!(
+                !crate::locale::without_seconds(&time_picture(&formats)).contains('s'),
+                "{name}"
+            );
         }
     }
 
@@ -533,7 +661,10 @@ mod locale_tests {
         // GNU's `-` and `_` drop the padding; `%e` is the day without it.
         assert_eq!(picture("%-d.%-m.%Y", DATE_FIELDS), "d.M.yyyy");
         assert_eq!(picture("%_d %e %B %Y", DATE_FIELDS), "d d MMMM yyyy");
-        assert_eq!(picture("%a %A %b %h %B", DATE_FIELDS), "ddd dddd MMM MMM MMMM");
+        assert_eq!(
+            picture("%a %A %b %h %B", DATE_FIELDS),
+            "ddd dddd MMM MMM MMMM"
+        );
         assert_eq!(picture("%D", DATE_FIELDS), "MM/dd/yy");
         assert_eq!(picture("%F", DATE_FIELDS), "yyyy-MM-dd");
         assert_eq!(picture("%x", DATE_FIELDS), "yy/MM/dd");
@@ -542,7 +673,10 @@ mod locale_tests {
         assert_eq!(picture("%k.%M", TIME_FIELDS), "H.mm");
         assert_eq!(picture("%R", TIME_FIELDS), "HH:mm");
         // Letters in the text are quoted; time zones and week numbers have no field and are left out.
-        assert_eq!(picture("%d de %B de %Y", DATE_FIELDS), "dd 'de' MMMM 'de' yyyy");
+        assert_eq!(
+            picture("%d de %B de %Y", DATE_FIELDS),
+            "dd 'de' MMMM 'de' yyyy"
+        );
         assert_eq!(picture("%d.%m.%Y %Z", DATE_FIELDS), "dd.MM.yyyy");
         assert_eq!(picture("%V %d", DATE_FIELDS), "dd");
         assert_eq!(picture("100%% %d%", DATE_FIELDS), "100% dd%");
@@ -561,17 +695,25 @@ mod locale_tests {
     fn posix_locale_names_have_no_regional_format() {
         for name in ["", "C", "POSIX", "C.UTF-8", "C.utf8", "C@euro"] {
             assert!(is_posix_locale(name), "{name}");
-            assert_eq!(LocaleData::load(name, name), LocaleData::default(), "{name}");
+            assert_eq!(
+                LocaleData::load(name, name),
+                LocaleData::default(),
+                "{name}"
+            );
         }
         assert!(!is_posix_locale("en_US.UTF-8"));
         assert!(!is_posix_locale("ca_ES"));
         // A locale the system does not have gives no formats either, instead of failing.
-        assert_eq!(LocaleData::load("xx_INVALID.UTF-8", "zz_NOPE"), LocaleData::default());
+        assert_eq!(
+            LocaleData::load("xx_INVALID.UTF-8", "zz_NOPE"),
+            LocaleData::default()
+        );
     }
 
     #[test]
     fn the_c_locale_is_read_without_setlocale() {
-        let locale = Locale::from_name(libc::LC_NUMERIC_MASK | libc::LC_TIME_MASK, "C").expect("C is always there");
+        let locale = Locale::from_name(libc::LC_NUMERIC_MASK | libc::LC_TIME_MASK, "C")
+            .expect("C is always there");
         assert_eq!(locale.text(libc::RADIXCHAR).as_deref(), Some("."));
         assert_eq!(locale.text(libc::THOUSEP), None, "C does not group digits");
         assert_eq!(locale.text(libc::D_FMT).as_deref(), Some("%m/%d/%y"));
@@ -587,7 +729,9 @@ mod locale_tests {
             .map(|_| {
                 std::thread::spawn(|| {
                     for _ in 0..200 {
-                        let locale = Locale::from_name(libc::LC_NUMERIC_MASK | libc::LC_TIME_MASK, "C").unwrap();
+                        let locale =
+                            Locale::from_name(libc::LC_NUMERIC_MASK | libc::LC_TIME_MASK, "C")
+                                .unwrap();
                         assert_eq!(locale.text(libc::RADIXCHAR).as_deref(), Some("."));
                         assert_eq!(locale.text(libc::MON_1).as_deref(), Some("January"));
                     }
@@ -601,7 +745,9 @@ mod locale_tests {
 
     #[test]
     fn an_installed_us_locale_is_read() {
-        let Some(name) = ["en_US.UTF-8", "en_US.utf8"].into_iter().find(|n| Locale::from_name(libc::LC_ALL_MASK, n).is_some())
+        let Some(name) = ["en_US.UTF-8", "en_US.utf8"]
+            .into_iter()
+            .find(|n| Locale::from_name(libc::LC_ALL_MASK, n).is_some())
         else {
             return;
         };
@@ -610,12 +756,22 @@ mod locale_tests {
         assert_eq!(data.group.as_deref(), Some(","));
         assert_eq!(data.short_date.as_deref(), Some("MM/dd/yyyy"));
         // macOS's libc has a 24-hour `T_FMT` for en_US; glibc's is 12-hour.
-        let long_time = if cfg!(target_os = "macos") { "HH:mm:ss" } else { "hh:mm:ss tt" };
+        let long_time = if cfg!(target_os = "macos") {
+            "HH:mm:ss"
+        } else {
+            "hh:mm:ss tt"
+        };
         assert_eq!(data.long_time.as_deref(), Some(long_time));
         assert_eq!(data.am.as_deref(), Some("AM"));
         assert_eq!(data.get(LocaleItem::DayName(0)).as_deref(), Some("Monday"));
-        assert_eq!(data.get(LocaleItem::AbbreviatedDayName(6)).as_deref(), Some("Sun"));
-        assert_eq!(data.get(LocaleItem::MonthName(11)).as_deref(), Some("December"));
+        assert_eq!(
+            data.get(LocaleItem::AbbreviatedDayName(6)).as_deref(),
+            Some("Sun")
+        );
+        assert_eq!(
+            data.get(LocaleItem::MonthName(11)).as_deref(),
+            Some("December")
+        );
         assert_eq!(data.get(LocaleItem::LongDatePattern), None);
         assert_eq!(data.first_day, Some(Weekday::Sun));
         // Numbers in C and dates in the US: each category follows its own variable.
@@ -638,9 +794,22 @@ mod locale_tests {
 
     #[test]
     fn environment_locale_follows_posix_order() {
-        assert_eq!(resolve_locale_name(Some("fr_FR.UTF-8"), Some("de_DE.UTF-8"), Some("en_US.UTF-8")), "fr_FR.UTF-8");
-        assert_eq!(resolve_locale_name(Some(""), Some("de_DE.UTF-8"), Some("en_US.UTF-8")), "de_DE.UTF-8");
-        assert_eq!(resolve_locale_name(None, Some(""), Some("da_DK.UTF-8")), "da_DK.UTF-8");
+        assert_eq!(
+            resolve_locale_name(
+                Some("fr_FR.UTF-8"),
+                Some("de_DE.UTF-8"),
+                Some("en_US.UTF-8")
+            ),
+            "fr_FR.UTF-8"
+        );
+        assert_eq!(
+            resolve_locale_name(Some(""), Some("de_DE.UTF-8"), Some("en_US.UTF-8")),
+            "de_DE.UTF-8"
+        );
+        assert_eq!(
+            resolve_locale_name(None, Some(""), Some("da_DK.UTF-8")),
+            "da_DK.UTF-8"
+        );
         assert_eq!(resolve_locale_name(None, None, None), "");
     }
 }

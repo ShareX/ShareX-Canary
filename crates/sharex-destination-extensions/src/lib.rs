@@ -13,7 +13,9 @@ use std::time::Duration;
 
 use nsh_core::prelude::*;
 use nsh_core::{ApproxTextEngine, MountBatch, Size, geometry::px};
-use nsh_engine::{AppError, Bundle, BundleCode, Engine, EngineConfig, LaunchedExtension, MountSink};
+use nsh_engine::{
+    AppError, Bundle, BundleCode, Engine, EngineConfig, LaunchedExtension, MountSink,
+};
 use serde::{Deserialize, Serialize};
 use sharex_uploaders::extensions::{
     ExtensionDestinationDispatcher, ExtensionProviderMetadata, ExtensionUploadRequest,
@@ -27,8 +29,10 @@ const HOST_BOOTSTRAP_JS: &str = include_str!("host_bootstrap.js");
 
 /// Built-in first-party NSH destination extensions shipped with ShareX-Canary.
 const BUNDLED_UGUU_JS: &str = include_str!("../../../extensions/destinations/uguu/index.js");
-const BUNDLED_HASTEBIN_JS: &str = include_str!("../../../extensions/destinations/hastebin/index.js");
-const BUNDLED_KOVAFORGE_JS: &str = include_str!("../../../extensions/destinations/kovaforge/index.js");
+const BUNDLED_HASTEBIN_JS: &str =
+    include_str!("../../../extensions/destinations/hastebin/index.js");
+const BUNDLED_KOVAFORGE_JS: &str =
+    include_str!("../../../extensions/destinations/kovaforge/index.js");
 
 /// Maximum byte size for populating `ctx.file.textContent` for text uploaders (1 MiB).
 const MAX_TEXT_INLINE_BYTES: usize = 1024 * 1024;
@@ -93,7 +97,10 @@ impl HostState {
         if *guard {
             return true;
         }
-        let (guard, _) = self.ready_cv.wait_timeout_while(guard, timeout, |r| !*r).unwrap_or_else(|e| e.into_inner());
+        let (guard, _) = self
+            .ready_cv
+            .wait_timeout_while(guard, timeout, |r| !*r)
+            .unwrap_or_else(|e| e.into_inner());
         *guard
     }
 }
@@ -277,8 +284,8 @@ impl DestinationHost {
 
     /// Streams an active Rust file handle over HTTP using ShareX's native `sharex_uploaders::http` stack.
     pub async fn http_upload_file(req_json: String) -> Result<String, String> {
-        let req: HttpUploadOptions =
-            serde_json::from_str(&req_json).map_err(|e| format!("Invalid uploadFile options: {e}"))?;
+        let req: HttpUploadOptions = serde_json::from_str(&req_json)
+            .map_err(|e| format!("Invalid uploadFile options: {e}"))?;
         let host = active_host().ok_or_else(|| "Destination host is not active".to_string())?;
         let handle = {
             let guard = host
@@ -288,7 +295,12 @@ impl DestinationHost {
             let h = guard
                 .get(&req.file_handle_id)
                 .ok_or_else(|| format!("Unknown file handle '{}'", req.file_handle_id))?;
-            (h.data.clone(), h.file_name.clone(), h.mime_type.clone(), h.job.clone())
+            (
+                h.data.clone(),
+                h.file_name.clone(),
+                h.mime_type.clone(),
+                h.job.clone(),
+            )
         };
 
         blocking(move || {
@@ -305,7 +317,8 @@ impl DestinationHost {
                 }
             };
             let mut errors = Vec::new();
-            let Some(resp) = http::request(&job, &mut errors, method, &req.url, &headers, body) else {
+            let Some(resp) = http::request(&job, &mut errors, method, &req.url, &headers, body)
+            else {
                 return Err(if errors.is_empty() {
                     "HTTP upload failed".to_string()
                 } else {
@@ -343,7 +356,8 @@ impl DestinationHost {
                 None => Body::None,
             };
             let mut errors = Vec::new();
-            let Some(resp) = http::request(&job, &mut errors, method, &req.url, &headers, body) else {
+            let Some(resp) = http::request(&job, &mut errors, method, &req.url, &headers, body)
+            else {
                 return Err(if errors.is_empty() {
                     "HTTP request failed".to_string()
                 } else {
@@ -430,7 +444,10 @@ pub fn discover_unpacked_extensions(dir: &Path) -> Vec<LaunchedExtension> {
         let Some(id) = manifest.get("id").and_then(|v| v.as_str()) else {
             continue;
         };
-        let entry_rel = manifest.get("entry").and_then(|v| v.as_str()).unwrap_or("index.js");
+        let entry_rel = manifest
+            .get("entry")
+            .and_then(|v| v.as_str())
+            .unwrap_or("index.js");
         let Ok(source) = std::fs::read_to_string(path.join(entry_rel)) else {
             continue;
         };
@@ -511,10 +528,15 @@ impl DestinationExtensionRuntime {
             .map_err(|e| format!("Failed to start NSH destination extension engine: {e}"))?;
 
         if !host.wait_ready(Duration::from_secs(5)) {
-            log::warn!("sharex-destination-extensions: timed out waiting for Extensions.activate()");
+            log::warn!(
+                "sharex-destination-extensions: timed out waiting for Extensions.activate()"
+            );
         }
 
-        Ok(Arc::new(Self { _engine: engine, host }))
+        Ok(Arc::new(Self {
+            _engine: engine,
+            host,
+        }))
     }
 
     /// Installs this runtime globally into `sharex_uploaders::extensions`.
@@ -610,14 +632,18 @@ impl ExtensionDestinationDispatcher for DestinationExtensionRuntime {
             .call_tx
             .lock()
             .ok()
-            .and_then(|g| g.as_ref().map(|sender| sender.send(payload.to_string()).is_ok()))
+            .and_then(|g| {
+                g.as_ref()
+                    .map(|sender| sender.send(payload.to_string()).is_ok())
+            })
             .unwrap_or(false);
 
         let result = if !send_ok {
             UploadResult::error("Destination extension host is shut down.")
         } else {
-            rx.blocking_recv()
-                .unwrap_or_else(|_| UploadResult::error("Destination extension did not return a result."))
+            rx.blocking_recv().unwrap_or_else(|_| {
+                UploadResult::error("Destination extension did not return a result.")
+            })
         };
 
         if let Ok(mut handles) = self.host.file_handles.lock() {
@@ -640,7 +666,9 @@ mod tests {
 
     use sharex_uploaders::config::UploadersConfig;
     use sharex_uploaders::custom::NoInteraction;
-    use sharex_uploaders::instances::{DestinationInstance, DestinationRoute, FileTypeRef, PremadeFileType};
+    use sharex_uploaders::instances::{
+        DestinationInstance, DestinationRoute, FileTypeRef, PremadeFileType,
+    };
     use sharex_uploaders::routes::{FileTypeRouteTable, RouteTarget, upload_resolved_with_secrets};
 
     /// Serializes tests because `ACTIVE_HOST` / global dispatcher are process-wide.
@@ -703,11 +731,18 @@ mod tests {
 
         let activations = rt.activations();
         assert_eq!(activations.len(), 3);
-        assert!(activations.iter().all(|a| a.ok), "activations: {activations:?}");
+        assert!(
+            activations.iter().all(|a| a.ok),
+            "activations: {activations:?}"
+        );
 
         let providers = sharex_uploaders::extensions::list_providers();
         assert!(providers.iter().any(|p| p.id == "com.getsharex.dest.uguu"));
-        assert!(providers.iter().any(|p| p.id == "com.getsharex.dest.hastebin"));
+        assert!(
+            providers
+                .iter()
+                .any(|p| p.id == "com.getsharex.dest.hastebin")
+        );
 
         // 1. Upload binary file through Uguu extension via FileTypeRouteTable!
         let (uguu_base, uguu_srv) = spawn_mock_server("https://example.invalid/abc123.png\n");
@@ -735,7 +770,8 @@ mod tests {
             uploader: "ext:com.getsharex.dest.uguu".into(),
         };
         assert!(
-            sharex_uploaders::instances::validate_target_config(&cfg, &table, None, &uguu_target).is_ok()
+            sharex_uploaders::instances::validate_target_config(&cfg, &table, None, &uguu_target)
+                .is_ok()
         );
         let res_uguu = upload_resolved_with_secrets(
             &job,
@@ -750,7 +786,10 @@ mod tests {
         let received_uguu = uguu_srv.join().expect("mock server thread");
         assert!(res_uguu.is_success, "uguu failed: {:?}", res_uguu.errors);
         assert_eq!(res_uguu.url, "https://example.invalid/abc123.png");
-        assert!(received_uguu.contains("name=\"files[]\""), "expected multipart files[]");
+        assert!(
+            received_uguu.contains("name=\"files[]\""),
+            "expected multipart files[]"
+        );
         assert!(received_uguu.contains("filename=\"shot.png\""));
 
         // 2. Upload text through Hastebin extension with Bearer token!
@@ -779,7 +818,8 @@ mod tests {
             uploader: "ext:com.getsharex.dest.hastebin".into(),
         };
         assert!(
-            sharex_uploaders::instances::validate_target_config(&cfg, &table, None, &haste_target).is_ok()
+            sharex_uploaders::instances::validate_target_config(&cfg, &table, None, &haste_target)
+                .is_ok()
         );
         let res_text = upload_resolved_with_secrets(
             &job,
@@ -792,10 +832,18 @@ mod tests {
             &interaction,
         );
         let received_haste = haste_srv.join().expect("mock haste server");
-        assert!(res_text.is_success, "hastebin failed: {:?}", res_text.errors);
+        assert!(
+            res_text.is_success,
+            "hastebin failed: {:?}",
+            res_text.errors
+        );
         assert_eq!(res_text.url, format!("{haste_base}/xyz789.rs"));
         assert!(received_haste.contains("POST /documents HTTP/1.1"));
-        assert!(received_haste.to_ascii_lowercase().contains("authorization: bearer secret-token-42"));
+        assert!(
+            received_haste
+                .to_ascii_lowercase()
+                .contains("authorization: bearer secret-token-42")
+        );
 
         sharex_uploaders::extensions::clear_dispatcher();
     }
@@ -808,7 +856,9 @@ mod tests {
         broken.version = "1.0.0".to_owned();
         broken.build = 1;
         broken.api = nsh_engine::package::ApiVersion::new(1, 0);
-        broken.code = BundleCode::Source("export default function () { throw new Error('boom'); }".to_owned());
+        broken.code = BundleCode::Source(
+            "export default function () { throw new Error('boom'); }".to_owned(),
+        );
 
         let mut exts = bundled_extensions();
         exts.push(broken);

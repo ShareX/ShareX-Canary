@@ -9,6 +9,11 @@ fn main() {
     shot.image.save(out.join("hdr-before.png")).expect("save");
     let t = Instant::now();
     let corrected = shot.correct_hdr();
-    println!("corrected: {corrected} in {:?} ({}x{})", t.elapsed(), shot.image.width(), shot.image.height());
+    println!(
+        "corrected: {corrected} in {:?} ({}x{})",
+        t.elapsed(),
+        shot.image.width(),
+        shot.image.height()
+    );
     shot.image.save(out.join("hdr-after.png")).expect("save");
 }

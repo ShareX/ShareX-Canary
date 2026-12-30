@@ -3,8 +3,7 @@
 use nsh_core::prelude::*;
 use sharex_core::{AfterUploadTasks, settings::TaskSettings};
 use sharex_uploaders::{
-    DataKind, Destinations, Job, NoInteraction, UploadResult,
-    config::UploadersConfig,
+    DataKind, Destinations, Job, NoInteraction, UploadResult, config::UploadersConfig,
 };
 use std::sync::Arc;
 
@@ -124,6 +123,18 @@ fn apply_upload_result(store: AppStore, label: &str, mut result: UploadResult) {
         store.status_line.set(format!("{label} failed: {summary}"));
         return;
     }
+    // "Replace result URL using a regular expression" (`UploadSettings.URLRegexReplace`), with the default
+    // task settings like the other manual upload handling. Only the result URL is rewritten, never a
+    // shortened link (as in C# ShareX).
+    let upload = store.default_task_settings().upload();
+    if upload.url_regex_replace && !result.url.is_empty() {
+        result.url = sharex_uploaders::url::regex_replace(
+            &result.url,
+            &upload.url_regex_replace_pattern,
+            &upload.url_regex_replace_replacement,
+        );
+    }
+    // Same order as the task path: regex first, then ResultForceHTTPS.
     if store.default_task_settings().advanced().result_force_https {
         result.force_https();
     }
@@ -133,7 +144,9 @@ fn apply_upload_result(store: AppStore, label: &str, mut result: UploadResult) {
         result.url.clone()
     };
     if url.is_empty() {
-        store.status_line.set(format!("{label} completed (no URL returned)."));
+        store
+            .status_line
+            .set(format!("{label} completed (no URL returned)."));
         return;
     }
     if store
@@ -156,7 +169,9 @@ pub fn upload_latest_capture(store: AppStore) {
         .entries
         .with_untracked(|entries| entries.first().and_then(|e| e.path.clone()));
     let Some(path) = latest_path else {
-        store.status_line.set("No captured file to upload yet.".to_owned());
+        store
+            .status_line
+            .set("No captured file to upload yet.".to_owned());
         return;
     };
     if crate::store_settings::headless() {
@@ -207,7 +222,9 @@ pub fn upload_clipboard_text(store: AppStore) {
         .and_then(|mut cb| cb.get_text().ok())
         .unwrap_or_default();
     if text.trim().is_empty() {
-        store.status_line.set("Clipboard has no text to upload.".to_owned());
+        store
+            .status_line
+            .set("Clipboard has no text to upload.".to_owned());
         return;
     }
     let cfg = load_uploaders_config();
@@ -281,14 +298,21 @@ mod tests {
                 "{}\nResponse status code does not indicate success: 429 (Too Many Requests).\n\nHeaders:\nx-header: value\n",
                 sharex_l10n::tr(sharex_l10n::uploaders::Uploader_Error_message)
             );
-            let result = UploadResult { errors: vec![report], ..Default::default() };
+            let result = UploadResult {
+                errors: vec![report],
+                ..Default::default()
+            };
             apply_upload_result(store, "Image upload", result);
             *SEEN.lock().unwrap() = store.status_line.get_untracked();
             text("upload-probe-ready")
         }
 
         crate::store_settings::set_headless_for_tests(true);
-        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<UploadProbe>())).unwrap();
+        let mut app =
+            nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<
+                UploadProbe,
+            >()))
+            .unwrap();
         app.wait_for("upload-probe-ready").unwrap();
         assert_eq!(
             *SEEN.lock().unwrap(),

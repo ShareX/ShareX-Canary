@@ -30,7 +30,14 @@ fn the_default_presets_are_the_csharp_ones() {
     let separator = &config.quick_task_presets[4];
     assert_eq!(separator.name, None);
     assert!(!separator.is_valid());
-    assert_eq!(config.quick_task_presets.iter().filter(|p| p.is_valid()).count(), 8);
+    assert_eq!(
+        config
+            .quick_task_presets
+            .iter()
+            .filter(|p| p.is_valid())
+            .count(),
+        8
+    );
 }
 
 #[test]
@@ -44,8 +51,14 @@ fn presets_round_trip_with_the_csharp_file() {
     });
     let config: ApplicationConfig = serde_json::from_value(file.clone()).unwrap();
     assert_eq!(config.quick_task_presets[0].name.as_deref(), Some(""));
-    assert_eq!(config.quick_task_presets[0].after_capture_tasks, C::CopyImageToClipboard | C::PinToScreen);
-    assert_eq!(config.quick_task_presets[2].after_upload_tasks, U::UseURLShortener | U::CopyURLToClipboard);
+    assert_eq!(
+        config.quick_task_presets[0].after_capture_tasks,
+        C::CopyImageToClipboard | C::PinToScreen
+    );
+    assert_eq!(
+        config.quick_task_presets[2].after_upload_tasks,
+        U::UseURLShortener | U::CopyURLToClipboard
+    );
     let saved = serde_json::to_value(&config).unwrap();
     // Flags are written in the enum's order, as Newtonsoft writes them.
     assert_eq!(saved["QuickTaskPresets"], file["QuickTaskPresets"]);
@@ -57,18 +70,33 @@ fn missing_or_null_presets() {
     let config: ApplicationConfig = serde_json::from_value(json!({})).unwrap();
     assert_eq!(config.quick_task_presets, QuickTaskInfo::default_presets());
     // `null` is an empty menu, as the C# menu and editor treat it.
-    let config: ApplicationConfig = serde_json::from_value(json!({"QuickTaskPresets": null})).unwrap();
+    let config: ApplicationConfig =
+        serde_json::from_value(json!({"QuickTaskPresets": null})).unwrap();
     assert!(config.quick_task_presets.is_empty());
 }
 
 #[test]
 fn the_label_is_the_name_or_the_tasks() {
     // `ToString`: the name when it has one.
-    assert_eq!(QuickTaskInfo::new("Save", C::SaveImageToFile, U::None).label(), "Save");
+    assert_eq!(
+        QuickTaskInfo::new("Save", C::SaveImageToFile, U::None).label(),
+        "Save"
+    );
     // Otherwise the after capture tasks in the enum's order, and the after upload tasks only when it uploads.
-    let unnamed = QuickTaskInfo { name: Some(String::new()), after_capture_tasks: C::UploadImageToHost | C::CopyImageToClipboard, after_upload_tasks: U::CopyURLToClipboard };
-    assert_eq!(unnamed.label(), "Copy image to clipboard, Upload image to host, Copy URL to clipboard");
-    let no_upload = QuickTaskInfo { name: None, after_capture_tasks: C::SaveImageToFile, after_upload_tasks: U::CopyURLToClipboard };
+    let unnamed = QuickTaskInfo {
+        name: Some(String::new()),
+        after_capture_tasks: C::UploadImageToHost | C::CopyImageToClipboard,
+        after_upload_tasks: U::CopyURLToClipboard,
+    };
+    assert_eq!(
+        unnamed.label(),
+        "Copy image to clipboard, Upload image to host, Copy URL to clipboard"
+    );
+    let no_upload = QuickTaskInfo {
+        name: None,
+        after_capture_tasks: C::SaveImageToFile,
+        after_upload_tasks: U::CopyURLToClipboard,
+    };
     assert_eq!(no_upload.label(), "Save image to file");
     assert_eq!(QuickTaskInfo::default().label(), "");
 }

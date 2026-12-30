@@ -20,7 +20,10 @@ fn connection() -> Option<&'static (RustConnection, Window)> {
             }
             match x11rb::connect(None) {
                 Ok((conn, screen)) => {
-                    let root = x11rb::connection::Connection::setup(&conn).roots.get(screen)?.root;
+                    let root = x11rb::connection::Connection::setup(&conn)
+                        .roots
+                        .get(screen)?
+                        .root;
                     Some((conn, root))
                 }
                 Err(e) => {
@@ -44,6 +47,9 @@ pub fn pointer_state() -> Option<((i32, i32), u8)> {
     let (conn, root) = connection()?;
     let reply = conn.query_pointer(*root).ok()?.reply().ok()?;
     let down = |button: KeyButMask| u8::from(reply.mask.contains(button));
-    let held = down(KeyButMask::BUTTON1) | down(KeyButMask::BUTTON3) << 1 | down(KeyButMask::BUTTON2) << 2;
-    reply.same_screen.then_some(((i32::from(reply.root_x), i32::from(reply.root_y)), held))
+    let held =
+        down(KeyButMask::BUTTON1) | down(KeyButMask::BUTTON3) << 1 | down(KeyButMask::BUTTON2) << 2;
+    reply
+        .same_screen
+        .then_some(((i32::from(reply.root_x), i32::from(reply.root_y)), held))
 }

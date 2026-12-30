@@ -5,11 +5,14 @@ use std::path::{Path, PathBuf};
 
 use nsh_core::prelude::*;
 use sharex_l10n::{main as m, tr};
-use sharex_nsh_ui::{ActionVariant, ShareXTheme, action_button, card, section_heading, setting_toggle_row, setting_toggle_row_live};
+use sharex_nsh_ui::{
+    ActionVariant, ShareXTheme, action_button, card, section_heading, setting_toggle_row,
+    setting_toggle_row_live,
+};
 
 use crate::{settings_task::hint_text, store_settings::headless};
 
-pub use startup_impl::{StartupState, StartupTarget, SILENT_ARGUMENT};
+pub use startup_impl::{SILENT_ARGUMENT, StartupState, StartupTarget};
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 #[path = "sys/startup/launchd.rs"]
@@ -20,9 +23,9 @@ pub mod xdg;
 
 pub mod startup {
     pub use super::StartupState;
-    pub use super::startup_impl::{appimage_variables, own_appimage, set, state};
     #[cfg(windows)]
     pub(crate) use super::startup_impl::windows_shortcut_target;
+    pub use super::startup_impl::{appimage_variables, own_appimage, set, state};
 }
 
 mod startup_impl {
@@ -51,7 +54,8 @@ mod startup_impl {
     impl StartupTarget {
         pub fn matches(&self, program: &Path) -> bool {
             if self.case_insensitive {
-                program.to_string_lossy().to_lowercase() == self.path.to_string_lossy().to_lowercase()
+                program.to_string_lossy().to_lowercase()
+                    == self.path.to_string_lossy().to_lowercase()
             } else {
                 program == self.path
             }
@@ -60,7 +64,10 @@ mod startup_impl {
         pub fn current() -> std::io::Result<Self> {
             let (appimage, appdir) = appimage_variables();
             let current = std::env::current_exe();
-            let own = current.as_ref().ok().and_then(|exe| own_appimage(appimage, appdir, exe));
+            let own = current
+                .as_ref()
+                .ok()
+                .and_then(|exe| own_appimage(appimage, appdir, exe));
             let path = match own {
                 Some(appimage) => appimage,
                 None => match sharex_core::paths::launcher_path() {
@@ -68,7 +75,10 @@ mod startup_impl {
                     None => current?,
                 },
             };
-            Ok(Self { path, case_insensitive: cfg!(windows) })
+            Ok(Self {
+                path,
+                case_insensitive: cfg!(windows),
+            })
         }
     }
 
@@ -80,7 +90,11 @@ mod startup_impl {
         }
     }
 
-    pub fn own_appimage(appimage: Option<OsString>, appdir: Option<OsString>, exe: &Path) -> Option<PathBuf> {
+    pub fn own_appimage(
+        appimage: Option<OsString>,
+        appdir: Option<OsString>,
+        exe: &Path,
+    ) -> Option<PathBuf> {
         let appimage = PathBuf::from(appimage?);
         let appdir = PathBuf::from(appdir?);
         if !appimage.is_absolute() || !appdir.is_absolute() {
@@ -94,7 +108,8 @@ mod startup_impl {
 
     #[cfg(all(unix, not(target_os = "macos")))]
     fn sandboxed() -> bool {
-        Path::new("/.flatpak-info").exists() || std::env::var_os("SNAP").is_some_and(|s| !s.is_empty())
+        Path::new("/.flatpak-info").exists()
+            || std::env::var_os("SNAP").is_some_and(|s| !s.is_empty())
     }
 
     pub fn state() -> Result<StartupState, String> {
@@ -107,7 +122,10 @@ mod startup_impl {
         #[cfg(all(unix, not(target_os = "macos")))]
         {
             if sandboxed() {
-                return Err("starting with the system is not available in a Flatpak or Snap sandbox yet".into());
+                return Err(
+                    "starting with the system is not available in a Flatpak or Snap sandbox yet"
+                        .into(),
+                );
             }
             let folder = super::xdg::folder().ok_or("no configuration folder")?;
             Ok(super::xdg::state_in(&folder, &target))
@@ -128,7 +146,10 @@ mod startup_impl {
         #[cfg(all(unix, not(target_os = "macos")))]
         {
             if sandboxed() {
-                return Err("starting with the system is not available in a Flatpak or Snap sandbox yet".into());
+                return Err(
+                    "starting with the system is not available in a Flatpak or Snap sandbox yet"
+                        .into(),
+                );
             }
             let folder = super::xdg::folder().ok_or("no configuration folder")?;
             super::xdg::set_in(&folder, &target, enable).map_err(|e| e.to_string())
@@ -446,7 +467,9 @@ pub enum Browser {
 impl Browser {
     fn store_url(self) -> &'static str {
         match self {
-            Browser::Chrome => "https://chrome.google.com/webstore/detail/sharex/nlkoigbdolhchiicbonbihbphgamnaoc",
+            Browser::Chrome => {
+                "https://chrome.google.com/webstore/detail/sharex/nlkoigbdolhchiicbonbihbphgamnaoc"
+            }
             Browser::Firefox => "https://addons.mozilla.org/en-US/firefox/addon/sharex/",
         }
     }
@@ -460,18 +483,30 @@ impl Browser {
 
     fn asset(self) -> &'static str {
         match self {
-            Browser::Chrome => include_str!("../../sharex-native-messaging-host/assets/host-manifest-chrome.json"),
-            Browser::Firefox => include_str!("../../sharex-native-messaging-host/assets/host-manifest-firefox.json"),
+            Browser::Chrome => {
+                include_str!("../../sharex-native-messaging-host/assets/host-manifest-chrome.json")
+            }
+            Browser::Firefox => {
+                include_str!("../../sharex-native-messaging-host/assets/host-manifest-firefox.json")
+            }
         }
     }
 }
 
 fn startup_section_title() -> &'static str {
-    if cfg!(windows) { tr(m::ApplicationSettingsWindow_Windows) } else { tr(m::ApplicationSettingsWindow_System) }
+    if cfg!(windows) {
+        tr(m::ApplicationSettingsWindow_Windows)
+    } else {
+        tr(m::ApplicationSettingsWindow_System)
+    }
 }
 
 fn startup_default_label() -> &'static str {
-    if cfg!(windows) { tr(m::ApplicationSettingsForm_cbStartWithWindows_Text) } else { tr(m::StartScreen_RunAtLogin) }
+    if cfg!(windows) {
+        tr(m::ApplicationSettingsForm_cbStartWithWindows_Text)
+    } else {
+        tr(m::StartScreen_RunAtLogin)
+    }
 }
 
 #[derive(Clone, PartialEq)]
@@ -483,52 +518,115 @@ pub(crate) struct StartupUi {
 
 pub(crate) fn read_startup_ui(checked_before: bool) -> StartupUi {
     if headless() {
-        return StartupUi { checked: false, enabled: false, label: startup_default_label().to_owned() };
+        return StartupUi {
+            checked: false,
+            enabled: false,
+            label: startup_default_label().to_owned(),
+        };
     }
     startup_ui_for(startup::state(), checked_before, cfg!(windows))
 }
 
 /// The run-at-login row for the system's `state` (GPUI `startup::option`): checked when the system runs ShareX at
 /// login, switchable only when the user can change it, and worded after who holds it.
-pub(crate) fn startup_ui_for(state: Result<startup::StartupState, String>, checked_before: bool, windows: bool) -> StartupUi {
-    let default_label = if windows { tr(m::ApplicationSettingsForm_cbStartWithWindows_Text) } else { tr(m::StartScreen_RunAtLogin) };
+pub(crate) fn startup_ui_for(
+    state: Result<startup::StartupState, String>,
+    checked_before: bool,
+    windows: bool,
+) -> StartupUi {
+    let default_label = if windows {
+        tr(m::ApplicationSettingsForm_cbStartWithWindows_Text)
+    } else {
+        tr(m::StartScreen_RunAtLogin)
+    };
     match state {
-        Err(_) => StartupUi { checked: checked_before, enabled: false, label: default_label.to_owned() },
+        Err(_) => StartupUi {
+            checked: checked_before,
+            enabled: false,
+            label: default_label.to_owned(),
+        },
         Ok(state) => {
-            let checked = matches!(state, startup::StartupState::Enabled | startup::StartupState::EnabledByPolicy);
+            let checked = matches!(
+                state,
+                startup::StartupState::Enabled | startup::StartupState::EnabledByPolicy
+            );
             let (enabled, label) = match state {
-                startup::StartupState::DisabledByUser if windows => (false, tr(m::ApplicationSettingsForm_cbStartWithWindows_DisabledByUser_Text).to_owned()),
-                startup::StartupState::DisabledByUser => (false, tr(m::ApplicationSettingsWindow_StartupDisabledInSystemSettings).to_owned()),
-                startup::StartupState::DisabledByPolicy => (false, tr(m::ApplicationSettingsForm_cbStartWithWindows_DisabledByPolicy_Text).to_owned()),
-                startup::StartupState::EnabledByPolicy => (false, tr(m::ApplicationSettingsForm_cbStartWithWindows_EnabledByPolicy_Text).to_owned()),
-                startup::StartupState::Enabled | startup::StartupState::Disabled => (true, default_label.to_owned()),
+                startup::StartupState::DisabledByUser if windows => (
+                    false,
+                    tr(m::ApplicationSettingsForm_cbStartWithWindows_DisabledByUser_Text)
+                        .to_owned(),
+                ),
+                startup::StartupState::DisabledByUser => (
+                    false,
+                    tr(m::ApplicationSettingsWindow_StartupDisabledInSystemSettings).to_owned(),
+                ),
+                startup::StartupState::DisabledByPolicy => (
+                    false,
+                    tr(m::ApplicationSettingsForm_cbStartWithWindows_DisabledByPolicy_Text)
+                        .to_owned(),
+                ),
+                startup::StartupState::EnabledByPolicy => (
+                    false,
+                    tr(m::ApplicationSettingsForm_cbStartWithWindows_EnabledByPolicy_Text)
+                        .to_owned(),
+                ),
+                startup::StartupState::Enabled | startup::StartupState::Disabled => {
+                    (true, default_label.to_owned())
+                }
             };
-            StartupUi { checked, enabled, label }
+            StartupUi {
+                checked,
+                enabled,
+                label,
+            }
         }
     }
 }
 
 fn native_messaging_targets(browser: Browser) -> (Vec<PathBuf>, Vec<PathBuf>) {
-    let Some(home) = dirs::home_dir() else { return (Vec::new(), Vec::new()) };
+    let Some(home) = dirs::home_dir() else {
+        return (Vec::new(), Vec::new());
+    };
     native_messaging_targets_in(&home, cfg!(target_os = "macos"), browser)
 }
 
 /// The manifests of `browser` under `home`: every place one can be (to clear them), and those of the browsers that
 /// are installed (to write). Chrome on Linux always has the Google Chrome folder; macOS goes by the browser's folder.
-fn native_messaging_targets_in(home: &Path, macos: bool, browser: Browser) -> (Vec<PathBuf>, Vec<PathBuf>) {
+fn native_messaging_targets_in(
+    home: &Path,
+    macos: bool,
+    browser: Browser,
+) -> (Vec<PathBuf>, Vec<PathBuf>) {
     let file = format!("{}.json", browser.host_name());
     if macos {
         let support = home.join("Library/Application Support");
         match browser {
             Browser::Chrome => {
-                let folders = ["Google/Chrome", "Chromium", "BraveSoftware/Brave-Browser", "Microsoft Edge"];
-                let all: Vec<PathBuf> = folders.iter().map(|f| support.join(f).join("NativeMessagingHosts").join(&file)).collect();
-                let targets: Vec<PathBuf> = folders.iter().map(|f| support.join(f)).filter(|d| d.is_dir()).map(|d| d.join("NativeMessagingHosts").join(&file)).collect();
+                let folders = [
+                    "Google/Chrome",
+                    "Chromium",
+                    "BraveSoftware/Brave-Browser",
+                    "Microsoft Edge",
+                ];
+                let all: Vec<PathBuf> = folders
+                    .iter()
+                    .map(|f| support.join(f).join("NativeMessagingHosts").join(&file))
+                    .collect();
+                let targets: Vec<PathBuf> = folders
+                    .iter()
+                    .map(|f| support.join(f))
+                    .filter(|d| d.is_dir())
+                    .map(|d| d.join("NativeMessagingHosts").join(&file))
+                    .collect();
                 (all, targets)
             }
             Browser::Firefox => {
                 let m = support.join("Mozilla/NativeMessagingHosts").join(&file);
-                let targets = if support.join("Firefox").is_dir() { vec![m.clone()] } else { Vec::new() };
+                let targets = if support.join("Firefox").is_dir() {
+                    vec![m.clone()]
+                } else {
+                    Vec::new()
+                };
                 (vec![m], targets)
             }
         }
@@ -536,9 +634,22 @@ fn native_messaging_targets_in(home: &Path, macos: bool, browser: Browser) -> (V
         match browser {
             Browser::Chrome => {
                 let cfg = home.join(".config");
-                let folders = ["google-chrome", "chromium", "BraveSoftware/Brave-Browser", "microsoft-edge"];
-                let all: Vec<PathBuf> = folders.iter().map(|f| cfg.join(f).join("NativeMessagingHosts").join(&file)).collect();
-                let targets: Vec<PathBuf> = folders.iter().enumerate().filter(|(i, f)| *i == 0 || cfg.join(f).is_dir()).map(|(_, f)| cfg.join(f).join("NativeMessagingHosts").join(&file)).collect();
+                let folders = [
+                    "google-chrome",
+                    "chromium",
+                    "BraveSoftware/Brave-Browser",
+                    "microsoft-edge",
+                ];
+                let all: Vec<PathBuf> = folders
+                    .iter()
+                    .map(|f| cfg.join(f).join("NativeMessagingHosts").join(&file))
+                    .collect();
+                let targets: Vec<PathBuf> = folders
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, f)| *i == 0 || cfg.join(f).is_dir())
+                    .map(|(_, f)| cfg.join(f).join("NativeMessagingHosts").join(&file))
+                    .collect();
                 (all, targets)
             }
             Browser::Firefox => {
@@ -551,15 +662,28 @@ fn native_messaging_targets_in(home: &Path, macos: bool, browser: Browser) -> (V
 
 fn current_nm_host() -> Result<PathBuf, String> {
     let (appimage, appdir) = startup::appimage_variables();
-    let is_appimage = std::env::current_exe().ok().and_then(|exe| startup::own_appimage(appimage, appdir, &exe)).is_some();
+    let is_appimage = std::env::current_exe()
+        .ok()
+        .and_then(|exe| startup::own_appimage(appimage, appdir, &exe))
+        .is_some();
     if is_appimage {
-        return Err("Browser extension support is not available when ShareX runs as an AppImage.".into());
+        return Err(
+            "Browser extension support is not available when ShareX runs as an AppImage.".into(),
+        );
     }
-    if Path::new("/.flatpak-info").exists() || std::env::var_os("SNAP").is_some_and(|s| !s.is_empty()) {
-        return Err("Browser extension support is not available in a Flatpak or Snap sandbox.".into());
+    if Path::new("/.flatpak-info").exists()
+        || std::env::var_os("SNAP").is_some_and(|s| !s.is_empty())
+    {
+        return Err(
+            "Browser extension support is not available in a Flatpak or Snap sandbox.".into(),
+        );
     }
-    let exe = sharex_core::paths::effective_executable_path().ok_or("the path of the program is not known")?;
-    let host = exe.with_file_name(format!("sharex-native-messaging-host{}", std::env::consts::EXE_SUFFIX));
+    let exe = sharex_core::paths::effective_executable_path()
+        .ok_or("the path of the program is not known")?;
+    let host = exe.with_file_name(format!(
+        "sharex-native-messaging-host{}",
+        std::env::consts::EXE_SUFFIX
+    ));
     if !host.is_file() {
         return Err(format!("File not found: {}", host.display()));
     }
@@ -570,9 +694,14 @@ fn manifest_points_at(manifest: &Path, browser: Browser, host: &Path) -> bool {
     if !std::fs::symlink_metadata(manifest).is_ok_and(|m| m.is_file()) {
         return false;
     }
-    let Ok(text) = std::fs::read_to_string(manifest) else { return false };
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else { return false };
-    value["name"] == browser.host_name() && value["path"].as_str().is_some_and(|p| Path::new(p) == host)
+    let Ok(text) = std::fs::read_to_string(manifest) else {
+        return false;
+    };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return false;
+    };
+    value["name"] == browser.host_name()
+        && value["path"].as_str().is_some_and(|p| Path::new(p) == host)
 }
 
 pub(crate) fn browser_enabled(browser: Browser) -> bool {
@@ -582,9 +711,14 @@ pub(crate) fn browser_enabled(browser: Browser) -> bool {
     if cfg!(windows) {
         return windows_browser_enabled(browser);
     }
-    let Ok(host) = current_nm_host() else { return false };
+    let Ok(host) = current_nm_host() else {
+        return false;
+    };
     let (_, targets) = native_messaging_targets(browser);
-    !targets.is_empty() && targets.iter().all(|m| manifest_points_at(m, browser, &host))
+    !targets.is_empty()
+        && targets
+            .iter()
+            .all(|m| manifest_points_at(m, browser, &host))
 }
 
 pub(crate) fn set_browser(browser: Browser, on: bool) -> Result<(), String> {
@@ -605,7 +739,13 @@ pub(crate) fn set_browser(browser: Browser, on: bool) -> Result<(), String> {
 
 /// Clears the manifests of `browser` and, when `on`, writes `host` into those of the installed browsers (GPUI
 /// `native_messaging::set`). No installed browser is "Chrome/Firefox not found".
-fn write_browser_manifests(browser: Browser, on: bool, host: &Path, all: Vec<PathBuf>, targets: Vec<PathBuf>) -> Result<(), String> {
+fn write_browser_manifests(
+    browser: Browser,
+    on: bool,
+    host: &Path,
+    all: Vec<PathBuf>,
+    targets: Vec<PathBuf>,
+) -> Result<(), String> {
     let mut errors = Vec::new();
     let mut not_removed = Vec::new();
     for m in all {
@@ -623,7 +763,8 @@ fn write_browser_manifests(browser: Browser, on: bool, host: &Path, all: Vec<Pat
         };
         errors.insert(0, msg.to_owned());
     } else if on {
-        let mut manifest: serde_json::Value = serde_json::from_str(browser.asset()).expect("manifest asset");
+        let mut manifest: serde_json::Value =
+            serde_json::from_str(browser.asset()).expect("manifest asset");
         manifest["path"] = serde_json::Value::String(host.to_string_lossy().into_owned());
         let mut contents = serde_json::to_string_pretty(&manifest).expect("manifest json");
         contents.push('\n');
@@ -639,7 +780,11 @@ fn write_browser_manifests(browser: Browser, on: bool, host: &Path, all: Vec<Pat
             }
         }
     }
-    if errors.is_empty() { Ok(()) } else { Err(errors.join("\n")) }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("\n"))
+    }
 }
 
 #[cfg(windows)]
@@ -667,7 +812,9 @@ fn windows_browser_enabled(_: Browser) -> bool {
 
 #[cfg(windows)]
 fn windows_browser_enabled(browser: Browser) -> bool {
-    let Some(manifest) = browser_manifest_path(browser) else { return false };
+    let Some(manifest) = browser_manifest_path(browser) else {
+        return false;
+    };
     let Ok(out) = sharex_core::sys::hidden_command("reg")
         .stdin(std::process::Stdio::null())
         .args(["query", browser_reg_key(browser), "/ve"])
@@ -675,7 +822,9 @@ fn windows_browser_enabled(browser: Browser) -> bool {
     else {
         return false;
     };
-    out.status.success() && String::from_utf8_lossy(&out.stdout).contains(&*manifest.to_string_lossy()) && manifest.is_file()
+    out.status.success()
+        && String::from_utf8_lossy(&out.stdout).contains(&*manifest.to_string_lossy())
+        && manifest.is_file()
 }
 
 #[cfg(not(windows))]
@@ -693,7 +842,16 @@ fn windows_set_browser(browser: Browser, on: bool) -> Result<(), String> {
     if on && let Some(manifest) = browser_manifest_path(browser) {
         let out = sharex_core::sys::hidden_command("reg")
             .stdin(std::process::Stdio::null())
-            .args(["add", key, "/ve", "/t", "REG_SZ", "/d", &manifest.to_string_lossy(), "/f"])
+            .args([
+                "add",
+                key,
+                "/ve",
+                "/t",
+                "REG_SZ",
+                "/d",
+                &manifest.to_string_lossy(),
+                "/f",
+            ])
             .output()
             .map_err(|e| e.to_string())?;
         if !out.status.success() {
@@ -705,7 +863,10 @@ fn windows_set_browser(browser: Browser, on: bool) -> Result<(), String> {
 
 #[cfg(all(unix, not(target_os = "macos")))]
 fn fm_homes() -> Option<file_manager::Homes> {
-    Some(file_manager::Homes { data: dirs::data_dir()?, config: dirs::config_dir()? })
+    Some(file_manager::Homes {
+        data: dirs::data_dir()?,
+        config: dirs::config_dir()?,
+    })
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
@@ -738,7 +899,9 @@ fn fm_enabled(action: file_manager::Action) -> bool {
     if headless() {
         return false;
     }
-    let (Some(homes), Ok(exe)) = (fm_homes(), fm_exe()) else { return false };
+    let (Some(homes), Ok(exe)) = (fm_homes(), fm_exe()) else {
+        return false;
+    };
     file_manager::is_on(&homes, &exe, action)
 }
 
@@ -753,19 +916,44 @@ fn fm_set(action: file_manager::Action, on: bool) -> Result<(), String> {
         Err(_) if !on => PathBuf::new(),
         Err(e) => return Err(e),
     };
-    file_manager::set(&homes, &exe, &fm_labels(), action, on, &file_manager::Detect::system())
+    file_manager::set(
+        &homes,
+        &exe,
+        &fm_labels(),
+        action,
+        on,
+        &file_manager::Detect::system(),
+    )
 }
 
 #[cfg(windows)]
 fn windows_shell_keys(menu: usize) -> Vec<(&'static str, &'static str, String)> {
-    let exe = sharex_core::paths::effective_executable_path().map(|p| format!("\"{}\"", p.display())).unwrap_or_default();
+    let exe = sharex_core::paths::effective_executable_path()
+        .map(|p| format!("\"{}\"", p.display()))
+        .unwrap_or_default();
     match menu {
         0 => vec![
-            (r"HKCU\Software\Classes\*\shell\ShareX", tr(m::IntegrationHelpers_UploadWithShareX), format!("{exe} \"%1\"")),
-            (r"HKCU\Software\Classes\Directory\shell\ShareX", tr(m::IntegrationHelpers_UploadWithShareX), format!("{exe} \"%1\"")),
+            (
+                r"HKCU\Software\Classes\*\shell\ShareX",
+                tr(m::IntegrationHelpers_UploadWithShareX),
+                format!("{exe} \"%1\""),
+            ),
+            (
+                r"HKCU\Software\Classes\Directory\shell\ShareX",
+                tr(m::IntegrationHelpers_UploadWithShareX),
+                format!("{exe} \"%1\""),
+            ),
         ],
-        1 => vec![(r"HKCU\Software\Classes\SystemFileAssociations\image\shell\ShareXImageEditor", tr(m::IntegrationHelpers_EditWithShareX), format!("{exe} -ImageEditor \"%1\""))],
-        _ => vec![(r"HKCU\Software\Classes\SystemFileAssociations\image\shell\ShareXPhotoEditor", tr(m::IntegrationHelpers_EditWithShareXPhotoEditor), format!("{exe} -PhotoEditor \"%1\""))],
+        1 => vec![(
+            r"HKCU\Software\Classes\SystemFileAssociations\image\shell\ShareXImageEditor",
+            tr(m::IntegrationHelpers_EditWithShareX),
+            format!("{exe} -ImageEditor \"%1\""),
+        )],
+        _ => vec![(
+            r"HKCU\Software\Classes\SystemFileAssociations\image\shell\ShareXPhotoEditor",
+            tr(m::IntegrationHelpers_EditWithShareXPhotoEditor),
+            format!("{exe} -PhotoEditor \"%1\""),
+        )],
     }
 }
 
@@ -837,7 +1025,8 @@ pub(crate) fn windows_send_to_enabled() -> bool {
         return false;
     };
     let escaped = lnk.to_string_lossy().replace('\'', "''");
-    let script = format!("(New-Object -ComObject WScript.Shell).CreateShortcut('{escaped}').TargetPath");
+    let script =
+        format!("(New-Object -ComObject WScript.Shell).CreateShortcut('{escaped}').TargetPath");
     let Ok(out) = sharex_core::sys::hidden_command("powershell")
         .stdin(std::process::Stdio::null())
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
@@ -896,32 +1085,40 @@ pub(crate) fn integration_page(t: ShareXTheme) -> View {
     let firefox_on = signal(browser_enabled(Browser::Firefox));
 
     #[cfg_attr(not(windows), allow(unused_mut))]
-    let mut startup_card = card(t).child(section_heading(t, startup_section_title())).child(
-        view()
-            .opacity(move || if startup_ui.get().enabled || headless() { 1.0_f32 } else { 0.45_f32 })
-            .child(setting_toggle_row_live(
-                t,
-                move || startup_ui.get().label,
-                move || startup_ui.get().checked,
-                move |on| {
-                    error.set(String::new());
-                    let now = startup_ui.get_untracked();
-                    if !now.enabled {
-                        return;
-                    }
-                    if !headless()
-                        && let Err(e) = startup::set(on)
-                    {
-                        error.set(e);
-                    }
-                    if headless() {
-                        startup_ui.update(|u| u.checked = on);
+    let mut startup_card = card(t)
+        .child(section_heading(t, startup_section_title()))
+        .child(
+            view()
+                .opacity(move || {
+                    if startup_ui.get().enabled || headless() {
+                        1.0_f32
                     } else {
-                        startup_ui.set(read_startup_ui(now.checked));
+                        0.45_f32
                     }
-                },
-            )),
-    );
+                })
+                .child(setting_toggle_row_live(
+                    t,
+                    move || startup_ui.get().label,
+                    move || startup_ui.get().checked,
+                    move |on| {
+                        error.set(String::new());
+                        let now = startup_ui.get_untracked();
+                        if !now.enabled {
+                            return;
+                        }
+                        if !headless()
+                            && let Err(e) = startup::set(on)
+                        {
+                            error.set(e);
+                        }
+                        if headless() {
+                            startup_ui.update(|u| u.checked = on);
+                        } else {
+                            startup_ui.set(read_startup_ui(now.checked));
+                        }
+                    },
+                )),
+        );
 
     #[cfg(windows)]
     {
@@ -951,34 +1148,51 @@ pub(crate) fn integration_page(t: ShareXTheme) -> View {
             }));
     }
 
-    let browser_card = move |title: sharex_l10n::Key, enable_key: sharex_l10n::Key, install_key: sharex_l10n::Key, state: Signal<bool>, browser: Browser| {
+    let browser_card = move |title: sharex_l10n::Key,
+                             enable_key: sharex_l10n::Key,
+                             install_key: sharex_l10n::Key,
+                             state: Signal<bool>,
+                             browser: Browser| {
         card(t)
             .child(section_heading(t, tr(title)))
-            .child(setting_toggle_row(t, tr(enable_key), move || state.get(), move |on| {
-                error.set(String::new());
-                state.set(on);
-                if let Err(e) = set_browser(browser, on) {
-                    error.set(e);
-                    if on {
-                        state.set(false);
+            .child(setting_toggle_row(
+                t,
+                tr(enable_key),
+                move || state.get(),
+                move |on| {
+                    error.set(String::new());
+                    state.set(on);
+                    if let Err(e) = set_browser(browser, on) {
+                        error.set(e);
+                        if on {
+                            state.set(false);
+                        }
                     }
-                }
-            }))
+                },
+            ))
             .child(
                 view()
                     .flex_row()
-                    .child(action_button(t, tr(install_key), ActionVariant::Secondary, move || {
-                        if state.get_untracked() && !headless() {
-                            sharex_core::shell::open_url(browser.store_url());
-                        }
-                    }))
+                    .child(action_button(
+                        t,
+                        tr(install_key),
+                        ActionVariant::Secondary,
+                        move || {
+                            if state.get_untracked() && !headless() {
+                                sharex_core::shell::open_url(browser.store_url());
+                            }
+                        },
+                    ))
                     .opacity(move || if state.get() { 1.0_f32 } else { 0.45_f32 }),
             )
     };
 
     let mut page = view()
         .gap_4()
-        .child(section_heading(t, tr(m::ApplicationSettingsWindow_Integration)))
+        .child(section_heading(
+            t,
+            tr(m::ApplicationSettingsWindow_Integration),
+        ))
         .child(startup_card)
         .child(browser_card(
             m::ApplicationSettingsWindow_ChromeExtension,
@@ -1002,33 +1216,47 @@ pub(crate) fn integration_page(t: ShareXTheme) -> View {
         let fm_edit = signal(fm_enabled(file_manager::Action::EditImage));
         page = page.child(
             card(t)
-                .child(section_heading(t, tr(m::ApplicationSettingsWindow_FileManagers)))
-                .child(setting_toggle_row(t, labels.upload, move || fm_upload.get(), move |on| {
-                    error.set(String::new());
-                    fm_upload.set(on);
-                    if let Err(e) = fm_set(file_manager::Action::Upload, on) {
-                        error.set(e);
-                        if on {
-                            fm_upload.set(false);
+                .child(section_heading(
+                    t,
+                    tr(m::ApplicationSettingsWindow_FileManagers),
+                ))
+                .child(setting_toggle_row(
+                    t,
+                    labels.upload,
+                    move || fm_upload.get(),
+                    move |on| {
+                        error.set(String::new());
+                        fm_upload.set(on);
+                        if let Err(e) = fm_set(file_manager::Action::Upload, on) {
+                            error.set(e);
+                            if on {
+                                fm_upload.set(false);
+                            }
                         }
-                    }
-                }))
-                .child(setting_toggle_row(t, labels.edit_image, move || fm_edit.get(), move |on| {
-                    error.set(String::new());
-                    fm_edit.set(on);
-                    if let Err(e) = fm_set(file_manager::Action::EditImage, on) {
-                        error.set(e);
-                        if on {
-                            fm_edit.set(false);
+                    },
+                ))
+                .child(setting_toggle_row(
+                    t,
+                    labels.edit_image,
+                    move || fm_edit.get(),
+                    move |on| {
+                        error.set(String::new());
+                        fm_edit.set(on);
+                        if let Err(e) = fm_set(file_manager::Action::EditImage, on) {
+                            error.set(e);
+                            if on {
+                                fm_edit.set(false);
+                            }
                         }
-                    }
-                })),
+                    },
+                )),
         );
     }
 
-    page.child(when(move || !error.get().is_empty(), move || {
-        card(t).child(hint_text(t, move || error.get()))
-    }))
+    page.child(when(
+        move || !error.get().is_empty(),
+        move || card(t).child(hint_text(t, move || error.get())),
+    ))
 }
 
 #[cfg(test)]
@@ -1041,7 +1269,8 @@ mod tests {
 
     impl Scratch {
         fn new(name: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!("sharex-nsh-int-{name}-{}", std::process::id()));
+            let dir =
+                std::env::temp_dir().join(format!("sharex-nsh-int-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             Self(dir)
@@ -1065,19 +1294,31 @@ mod tests {
 
         let held = startup_ui_for(Ok(S::DisabledByUser), false, false);
         assert!(!held.checked && !held.enabled);
-        assert_eq!(held.label, tr(m::ApplicationSettingsWindow_StartupDisabledInSystemSettings));
+        assert_eq!(
+            held.label,
+            tr(m::ApplicationSettingsWindow_StartupDisabledInSystemSettings)
+        );
 
         let task_manager = startup_ui_for(Ok(S::DisabledByUser), false, true);
         assert!(!task_manager.enabled);
-        assert_eq!(task_manager.label, tr(m::ApplicationSettingsForm_cbStartWithWindows_DisabledByUser_Text));
+        assert_eq!(
+            task_manager.label,
+            tr(m::ApplicationSettingsForm_cbStartWithWindows_DisabledByUser_Text)
+        );
 
         let policy_off = startup_ui_for(Ok(S::DisabledByPolicy), true, true);
         assert!(!policy_off.enabled);
-        assert_eq!(policy_off.label, tr(m::ApplicationSettingsForm_cbStartWithWindows_DisabledByPolicy_Text));
+        assert_eq!(
+            policy_off.label,
+            tr(m::ApplicationSettingsForm_cbStartWithWindows_DisabledByPolicy_Text)
+        );
 
         let policy_on = startup_ui_for(Ok(S::EnabledByPolicy), false, true);
         assert!(policy_on.checked && !policy_on.enabled);
-        assert_eq!(policy_on.label, tr(m::ApplicationSettingsForm_cbStartWithWindows_EnabledByPolicy_Text));
+        assert_eq!(
+            policy_on.label,
+            tr(m::ApplicationSettingsForm_cbStartWithWindows_EnabledByPolicy_Text)
+        );
 
         // An unreadable state keeps the check and cannot be changed.
         let unreadable = startup_ui_for(Err("no".into()), true, false);
@@ -1111,14 +1352,22 @@ mod tests {
 
         let (all, targets) = native_messaging_targets_in(&scratch.0, true, Browser::Chrome);
         let err = write_browser_manifests(Browser::Chrome, true, &host, all, targets).unwrap_err();
-        assert!(err.contains(tr(m::IntegrationHelpers_ChromeNotFound)), "{err}");
+        assert!(
+            err.contains(tr(m::IntegrationHelpers_ChromeNotFound)),
+            "{err}"
+        );
         let (all, targets) = native_messaging_targets_in(&scratch.0, true, Browser::Firefox);
         let err = write_browser_manifests(Browser::Firefox, true, &host, all, targets).unwrap_err();
-        assert!(err.contains(tr(m::IntegrationHelpers_FirefoxNotFound)), "{err}");
+        assert!(
+            err.contains(tr(m::IntegrationHelpers_FirefoxNotFound)),
+            "{err}"
+        );
 
-        std::fs::create_dir_all(scratch.0.join("Library/Application Support/Google/Chrome")).unwrap();
+        std::fs::create_dir_all(scratch.0.join("Library/Application Support/Google/Chrome"))
+            .unwrap();
         let (all, targets) = native_messaging_targets_in(&scratch.0, true, Browser::Chrome);
-        write_browser_manifests(Browser::Chrome, true, &host, all.clone(), targets.clone()).unwrap();
+        write_browser_manifests(Browser::Chrome, true, &host, all.clone(), targets.clone())
+            .unwrap();
         assert!(manifest_points_at(&targets[0], Browser::Chrome, &host));
         write_browser_manifests(Browser::Chrome, false, &host, all, targets.clone()).unwrap();
         assert!(!targets[0].exists());
@@ -1143,7 +1392,9 @@ mod tests {
     impl FakeWindowsStartup {
         fn new() -> Self {
             Self {
-                shortcut_path: PathBuf::from(r"C:\Users\Test\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\ShareX.lnk"),
+                shortcut_path: PathBuf::from(
+                    r"C:\Users\Test\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\ShareX.lnk",
+                ),
                 shortcut_exists: std::cell::Cell::new(false),
                 shortcut_target: std::cell::RefCell::new(None),
                 csharp_exes: Vec::new(),
@@ -1302,7 +1553,8 @@ mod tests {
         let mut ops = FakeWindowsStartup::new();
         ops.shortcut_exists.set(true);
         *ops.shortcut_target.borrow_mut() = Some(r"C:\Program Files\ShareX\ShareX.exe".into());
-        ops.csharp_exes.push(r"C:\Program Files\ShareX\ShareX.exe".into());
+        ops.csharp_exes
+            .push(r"C:\Program Files\ShareX\ShareX.exe".into());
         *ops.legacy_run.borrow_mut() = Some(r#""C:\Apps\ShareX-Canary\ShareX.exe" -silent"#.into());
         ops.delete_run_error = Some("access denied".into());
 

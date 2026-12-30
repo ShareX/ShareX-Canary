@@ -524,7 +524,11 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 const QUAD_UNIFORM_BYTES: usize = 48;
 const EFFECT_UNIFORM_BYTES: usize = 608; // 96 header bytes + 16 * 16 hole_rects + 16 * 16 hole_meta
 
-fn quad_uniform_bytes(rect_px: [f32; 4], uv_rect: [f32; 4], clip_px: [f32; 4]) -> [u8; QUAD_UNIFORM_BYTES] {
+fn quad_uniform_bytes(
+    rect_px: [f32; 4],
+    uv_rect: [f32; 4],
+    clip_px: [f32; 4],
+) -> [u8; QUAD_UNIFORM_BYTES] {
     let mut b = [0u8; QUAD_UNIFORM_BYTES];
     let mut off = 0;
     for f in rect_px.into_iter().chain(uv_rect).chain(clip_px) {
@@ -999,8 +1003,8 @@ impl GpuRenderer for EditorGpuRenderer {
             ..Default::default()
         });
 
-        let uniform_entry = |binding: u32, visibility: wgpu::ShaderStages| {
-            wgpu::BindGroupLayoutEntry {
+        let uniform_entry =
+            |binding: u32, visibility: wgpu::ShaderStages| wgpu::BindGroupLayoutEntry {
                 binding,
                 visibility,
                 ty: wgpu::BindingType::Buffer {
@@ -1009,8 +1013,7 @@ impl GpuRenderer for EditorGpuRenderer {
                     min_binding_size: None,
                 },
                 count: None,
-            }
-        };
+            };
         let texture_entry = |binding: u32| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -1064,7 +1067,8 @@ impl GpuRenderer for EditorGpuRenderer {
             ],
         });
 
-        let camera_buf = Self::write_uniform_buffer(device, "sharex-camera", CameraUniform::BYTE_SIZE);
+        let camera_buf =
+            Self::write_uniform_buffer(device, "sharex-camera", CameraUniform::BYTE_SIZE);
         let bg_buf = Self::write_uniform_buffer(
             device,
             "sharex-bg-preview",
@@ -1182,8 +1186,14 @@ impl GpuRenderer for EditorGpuRenderer {
         // Prepare effect slots & tight source patches before starting the render pass.
         let needed_effects = self.packet.active_effects.len();
         while self.effect_slots.len() < needed_effects {
-            let (texture, view) =
-                Self::upload_rgba_texture(device, queue, "sharex-effect-patch", 1, 1, &[0, 0, 0, 0]);
+            let (texture, view) = Self::upload_rgba_texture(
+                device,
+                queue,
+                "sharex-effect-patch",
+                1,
+                1,
+                &[0, 0, 0, 0],
+            );
             self.effect_slots.push(EffectSlot {
                 width: 1,
                 height: 1,
@@ -1236,16 +1246,9 @@ impl GpuRenderer for EditorGpuRenderer {
                         Some(*sample_bounds),
                         false,
                     ),
-                    GpuEffectOp::Highlight { rect, color } => (
-                        2u32,
-                        0u32,
-                        *rect,
-                        [0.0; 4],
-                        *color,
-                        Vec::new(),
-                        None,
-                        true,
-                    ),
+                    GpuEffectOp::Highlight { rect, color } => {
+                        (2u32, 0u32, *rect, [0.0; 4], *color, Vec::new(), None, true)
+                    }
                     GpuEffectOp::Magnify {
                         rect,
                         factor,
@@ -1284,7 +1287,12 @@ impl GpuRenderer for EditorGpuRenderer {
                             4u32,
                             0u32,
                             sharex_annotate::Rect::from_xywh(0.0, 0.0, img_w as f32, img_h as f32),
-                            [*darken_alpha, *blur_radius, hs.len().min(MAX_SPOTLIGHT_HOLES) as f32, 0.0],
+                            [
+                                *darken_alpha,
+                                *blur_radius,
+                                hs.len().min(MAX_SPOTLIGHT_HOLES) as f32,
+                                0.0,
+                            ],
                             [0.0; 4],
                             hs,
                             sb,
@@ -1385,7 +1393,12 @@ impl GpuRenderer for EditorGpuRenderer {
                     tile.height as f32 * z,
                 ],
                 [0.0, 0.0, 1.0, 1.0],
-                [corner_px, clip_enabled, cam.image_dims[0], cam.image_dims[1]],
+                [
+                    corner_px,
+                    clip_enabled,
+                    cam.image_dims[0],
+                    cam.image_dims[1],
+                ],
             );
             queue.write_buffer(&self.tile_bufs[i], 0, &qbytes);
             tile_bgs.push(device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -1472,27 +1485,29 @@ impl GpuRenderer for EditorGpuRenderer {
         let target_view = frame.target().clone();
         let clear = cam.bg_color;
 
-        let mut pass = frame.encoder().begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("sharex-editor-viewport"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &target_view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color {
-                        r: clear[0] as f64,
-                        g: clear[1] as f64,
-                        b: clear[2] as f64,
-                        a: clear[3] as f64,
-                    }),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
+        let mut pass = frame
+            .encoder()
+            .begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("sharex-editor-viewport"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &target_view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color {
+                            r: clear[0] as f64,
+                            g: clear[1] as f64,
+                            b: clear[2] as f64,
+                            a: clear[3] as f64,
+                        }),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
 
         // 1. Workspace background + transparency checkerboard + Background panel backdrop/shadow.
         pass.set_pipeline(&pipelines.bg);
@@ -1600,7 +1615,11 @@ mod tests {
         assert_eq!(QUAD_UNIFORM_BYTES % 16, 0);
         assert_eq!(EFFECT_UNIFORM_BYTES % 16, 0);
 
-        let q = quad_uniform_bytes([1.0, 2.0, 3.0, 4.0], [0.0, 0.0, 1.0, 1.0], [8.0, 1.0, 0.0, 0.0]);
+        let q = quad_uniform_bytes(
+            [1.0, 2.0, 3.0, 4.0],
+            [0.0, 0.0, 1.0, 1.0],
+            [8.0, 1.0, 0.0, 0.0],
+        );
         assert_eq!(f32::from_le_bytes(q[0..4].try_into().unwrap()), 1.0);
         assert_eq!(f32::from_le_bytes(q[32..36].try_into().unwrap()), 8.0);
 
@@ -1617,7 +1636,13 @@ mod tests {
         );
         assert_eq!(u32::from_le_bytes(e[80..84].try_into().unwrap()), 4);
         assert_eq!(f32::from_le_bytes(e[96..100].try_into().unwrap()), 10.0);
-        assert_eq!(f32::from_le_bytes(e[96 + 16 * 16..96 + 16 * 16 + 4].try_into().unwrap()), 1.0);
-        assert_eq!(f32::from_le_bytes(e[96 + 16 * 16 + 4..96 + 16 * 16 + 8].try_into().unwrap()), 0.5);
+        assert_eq!(
+            f32::from_le_bytes(e[96 + 16 * 16..96 + 16 * 16 + 4].try_into().unwrap()),
+            1.0
+        );
+        assert_eq!(
+            f32::from_le_bytes(e[96 + 16 * 16 + 4..96 + 16 * 16 + 8].try_into().unwrap()),
+            0.5
+        );
     }
 }

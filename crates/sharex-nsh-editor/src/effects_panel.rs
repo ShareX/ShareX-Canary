@@ -39,8 +39,11 @@ pub fn browser_label(def: &EffectDefinition) -> String {
 }
 
 pub fn category_name(c: EffectCategory) -> &'static str {
-    sharex_l10n::tr_name(s::CATALOG, &format!("EffectBrowserPanel_Category_{}", c.name()))
-        .unwrap_or(c.name())
+    sharex_l10n::tr_name(
+        s::CATALOG,
+        &format!("EffectBrowserPanel_Category_{}", c.name()),
+    )
+    .unwrap_or(c.name())
 }
 
 pub fn format_value(v: f64) -> String {
@@ -95,7 +98,10 @@ pub struct EffectPanelSession {
 impl EffectPanelSession {
     pub fn start(def: &'static EffectDefinition, doc_image: Arc<RgbaImage>) -> Self {
         let mut values = def.defaults();
-        if matches!(def.kind, EffectKind::Operation(Operation::Crop | Operation::ResizeImage)) {
+        if matches!(
+            def.kind,
+            EffectKind::Operation(Operation::Crop | Operation::ResizeImage)
+        ) {
             values.set_key("width", Value::Number(doc_image.width() as f64));
             values.set_key("height", Value::Number(doc_image.height() as f64));
         }
@@ -123,7 +129,10 @@ pub fn apply_effect_to_editor(
     match def.kind {
         EffectKind::Image => {
             let changes = editor.apply_image_operation(result(), ImageTransform::None);
-            (changes, Some((app::SPARKLES, format!("Applied {}.", def.name))))
+            (
+                changes,
+                Some((app::SPARKLES, format!("Applied {}.", def.name))),
+            )
         }
         EffectKind::Operation(op) => match op {
             Operation::AutoCrop => {
@@ -131,7 +140,10 @@ pub fn apply_effect_to_editor(
                     effects::auto_crop(&src, values.int("tolerance").clamp(0, 255) as u8);
                 let changes = editor.apply_image_operation(
                     image,
-                    ImageTransform::Translate { dx: -(x as f32), dy: -(y as f32) },
+                    ImageTransform::Translate {
+                        dx: -(x as f32),
+                        dy: -(y as f32),
+                    },
                 );
                 (
                     changes,
@@ -172,8 +184,7 @@ pub fn apply_effect_to_editor(
                     image.width() as f32 / size.0 as f32,
                     image.height() as f32 / size.1 as f32,
                 );
-                let changes =
-                    editor.apply_image_operation(image, ImageTransform::Scale { sx, sy });
+                let changes = editor.apply_image_operation(image, ImageTransform::Scale { sx, sy });
                 (
                     changes,
                     Some((
@@ -299,8 +310,10 @@ fn build_groups(query: &str, recent: &[String], favorites: &[String]) -> Vec<Gro
         },
     ];
     for c in EffectCategory::ALL {
-        let mut list: Vec<&'static EffectDefinition> =
-            effects::catalog().iter().filter(|d| d.category == c).collect();
+        let mut list: Vec<&'static EffectDefinition> = effects::catalog()
+            .iter()
+            .filter(|d| d.category == c)
+            .collect();
         list.sort_by_key(|d| browser_label(d).to_uppercase());
         all.push(Group {
             title: category_name(c).into(),
@@ -350,8 +363,10 @@ pub fn effect_browser_overlay(
 ) -> impl IntoElement {
     let query = signal(String::new());
 
-    when(move || open.get(), move || {
-        view()
+    when(
+        move || open.get(),
+        move || {
+            view()
             .absolute()
             .inset_0()
             .bg(Hsla { h: 0.0, s: 0.0, l: 0.0, a: 0.45 })
@@ -508,7 +523,8 @@ pub fn effect_browser_overlay(
                         ),
                     ),
             )
-    })
+        },
+    )
 }
 
 /// Right-docked parameter panel for a live-previewed effect (`SchemaDrivenEffectDialog`).

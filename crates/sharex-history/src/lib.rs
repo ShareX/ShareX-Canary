@@ -3,7 +3,7 @@
 
 use anyhow::Result;
 use chrono::{DateTime, FixedOffset, Local};
-use rusqlite::{params, Connection};
+use rusqlite::{Connection, params};
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -103,7 +103,11 @@ pub fn format_date(date: &DateTime<FixedOffset>) -> String {
     use chrono::Timelike;
     // chrono has no 7-digit fraction; .NET ticks are 100 ns.
     let ticks = date.nanosecond() % 1_000_000_000 / 100;
-    format!("{}.{ticks:07}{}", date.format("%Y-%m-%dT%H:%M:%S"), date.format("%:z"))
+    format!(
+        "{}.{ticks:07}{}",
+        date.format("%Y-%m-%dT%H:%M:%S"),
+        date.format("%:z")
+    )
 }
 
 fn parse_date(text: &str) -> Option<DateTime<FixedOffset>> {
@@ -113,7 +117,10 @@ fn parse_date(text: &str) -> Option<DateTime<FixedOffset>> {
     // Without an offset (`DateTimeKind.Unspecified`) the time is local. A time in the hour a clock change repeats is
     // the first of the two rather than no date at all.
     let naive = chrono::NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S%.f").ok()?;
-    naive.and_local_timezone(Local).earliest().map(|d| d.fixed_offset())
+    naive
+        .and_local_timezone(Local)
+        .earliest()
+        .map(|d| d.fixed_offset())
 }
 
 pub fn now() -> DateTime<FixedOffset> {
@@ -263,11 +270,17 @@ mod tests {
 
     #[test]
     fn a_snapshot_of_an_open_database_is_a_readable_copy() {
-        let dir = std::env::temp_dir().join(format!("sharex-history-snapshot-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("sharex-history-snapshot-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mut h = History::open(&dir.join("History.db")).unwrap();
-        let mut item = HistoryItem { file_name: "a.png".into(), kind: "Image".into(), date_time: Some(now()), ..Default::default() };
+        let mut item = HistoryItem {
+            file_name: "a.png".into(),
+            kind: "Image".into(),
+            date_time: Some(now()),
+            ..Default::default()
+        };
         h.append(std::slice::from_mut(&mut item)).unwrap();
         snapshot(&dir.join("History.db"), &dir.join("copy.db")).unwrap();
         // The copy has the entry and stands on its own.
@@ -291,7 +304,8 @@ mod tests {
             kind: "Image".into(),
             ..Default::default()
         };
-        item.tags.insert("WindowTitle".into(), Some("Notepad".into()));
+        item.tags
+            .insert("WindowTitle".into(), Some("Notepad".into()));
         item.set_favorite(true);
         h.append(std::slice::from_mut(&mut item)).unwrap();
         assert!(item.id > 0);
@@ -299,7 +313,10 @@ mod tests {
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].window_title(), Some("Notepad"));
         assert!(loaded[0].favorite());
-        assert_eq!(loaded[0].date_time.map(|d| d.timestamp()), item.date_time.map(|d| d.timestamp()));
+        assert_eq!(
+            loaded[0].date_time.map(|d| d.timestamp()),
+            item.date_time.map(|d| d.timestamp())
+        );
         h.delete(&[item.id]).unwrap();
         assert!(h.load().unwrap().is_empty());
         drop(h);
@@ -318,10 +335,18 @@ mod tests {
     fn an_ambiguous_local_time_keeps_its_date() {
         use chrono::TimeZone;
         // A half hour inside this zone's fall-back hour of 2025, when it has one (a zone without clock changes has none).
-        let start = chrono::NaiveDate::from_ymd_opt(2025, 1, 1).unwrap().and_hms_opt(0, 0, 0).unwrap();
+        let start = chrono::NaiveDate::from_ymd_opt(2025, 1, 1)
+            .unwrap()
+            .and_hms_opt(0, 0, 0)
+            .unwrap();
         let ambiguous = (0..365 * 24)
             .map(|h| start + chrono::Duration::hours(h) + chrono::Duration::minutes(30))
-            .find(|t| matches!(Local.from_local_datetime(t), chrono::LocalResult::Ambiguous(..)));
+            .find(|t| {
+                matches!(
+                    Local.from_local_datetime(t),
+                    chrono::LocalResult::Ambiguous(..)
+                )
+            });
         if let Some(t) = ambiguous {
             assert!(parse_date(&t.format("%Y-%m-%dT%H:%M:%S%.f").to_string()).is_some());
         }

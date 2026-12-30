@@ -10,16 +10,13 @@ use crate::file_dialog_compat::{OpenDialog, SaveDialog, pick_paths, pick_save_pa
 use std::path::PathBuf;
 
 use nsh_base::{button, input};
-use nsh_core::{
-    file_dialog::FileFilter,
-    geometry::px,
-    prelude::*,
-};
+use nsh_core::{file_dialog::FileFilter, geometry::px, prelude::*};
 use serde_json::Value;
 use sharex_icons::app as i;
 use sharex_l10n::{main as m, tr, uploaders as s};
 use sharex_nsh_ui::{
-    ActionVariant, Rgba8Ext, ShareXTheme, action_button, card, choice_chip, nav_item, section_heading, setting_toggle_row,
+    ActionVariant, Rgba8Ext, ShareXTheme, action_button, card, choice_chip, nav_item,
+    section_heading, setting_toggle_row,
 };
 use sharex_uploaders::{UploaderService, UploadersConfig};
 
@@ -30,8 +27,8 @@ use crate::{
     destination_pages::{self as pages, Editor, Kind, PageDef, Section},
     destination_providers::provider_card,
     destination_routes::{
-        RoutesUi, StatusKind, TAB_INSTANCES, destination_routes_window, extensions_tab_view, file_type_name,
-        file_types_tab_view, fill, instance_detail_view,
+        RoutesUi, StatusKind, TAB_INSTANCES, destination_routes_window, extensions_tab_view,
+        file_type_name, file_types_tab_view, fill, instance_detail_view,
     },
     oauth_listener_window::oauth_listener_window,
     settings_task::{format_number, hint_text, text_box},
@@ -161,17 +158,19 @@ pub(crate) fn destination_settings_view(store: AppStore) -> impl IntoElement {
             move || active_tab.get() == WS_TAB_ROUTING,
             move || active_tab.set(WS_TAB_ROUTING),
         )))
-        .child(view().w(px(210.0)).child(nav_item(
-            t,
-            tr(m::DestinationRoutesWindow_CustomUploaders)
-                .trim_end_matches("...")
-                .trim_end_matches('…')
-                .to_owned(),
-            i::UPLOAD,
-            false,
-            move || active_tab.get() == WS_TAB_CUSTOM,
-            move || active_tab.set(WS_TAB_CUSTOM),
-        )));
+        .child(
+            view().w(px(210.0)).child(nav_item(
+                t,
+                tr(m::DestinationRoutesWindow_CustomUploaders)
+                    .trim_end_matches("...")
+                    .trim_end_matches('…')
+                    .to_owned(),
+                i::UPLOAD,
+                false,
+                move || active_tab.get() == WS_TAB_CUSTOM,
+                move || active_tab.set(WS_TAB_CUSTOM),
+            )),
+        );
 
     let status_banner = card(t).child(
         text(move || routes_ui.status.with(|(_, msg)| msg.clone()))
@@ -249,7 +248,13 @@ pub(crate) fn destination_settings_view(store: AppStore) -> impl IntoElement {
         ))
         .child(oauth_listener_window(t, routes_ui.oauth_listener))
         .child(oauth_listener_window(t, legacy_ui.oauth_listener))
-        .child(destination_routes_window(t, store, routes_open, routes_tab, routes_ui))
+        .child(destination_routes_window(
+            t,
+            store,
+            routes_open,
+            routes_tab,
+            routes_ui,
+        ))
 }
 
 fn perform_import_from_path(
@@ -259,9 +264,10 @@ fn perform_import_from_path(
     path: PathBuf,
 ) {
     let Some(sec) = secret_store() else {
-        routes_ui
-            .status
-            .set((StatusKind::Error, tr(s::DestinationInstance_No_secure_store).to_owned()));
+        routes_ui.status.set((
+            StatusKind::Error,
+            tr(s::DestinationInstance_No_secure_store).to_owned(),
+        ));
         return;
     };
     let display_path = path.display().to_string();
@@ -316,7 +322,9 @@ fn my_destinations_tab(
             .gap_3()
             .items_center()
             .child(section_heading(t, tr(m::DestinationWorkspace_EmptyTitle)))
-            .child(hint_text(t, || tr(m::DestinationWorkspace_EmptyHint).to_owned()))
+            .child(hint_text(t, || {
+                tr(m::DestinationWorkspace_EmptyHint).to_owned()
+            }))
             .child(
                 view()
                     .flex_row()
@@ -337,204 +345,218 @@ fn my_destinations_tab(
             )
     });
 
-    let populated = when(move || !is_empty(), move || {
-        let instances_list = card(t)
-            .gap_2()
-            .child(section_heading(t, tr(m::DestinationWorkspace_MyDestinations)))
-            .child(each(
-                move || {
-                    routes_ui.table.with(|tb| {
-                        tb.instances
-                            .iter()
-                            .map(|inst| {
-                                let provider = UploaderService::from_identifier(&inst.uploader)
-                                    .map(|svc| svc.service_name().to_string())
-                                    .unwrap_or_else(|| inst.uploader.clone());
-                                let route_pills: Vec<String> = tb
-                                    .routes
-                                    .iter()
-                                    .filter(|r| r.instance_id == inst.id)
-                                    .map(|r| file_type_name(tb, &r.file_type))
-                                    .collect();
-                                (inst.id.clone(), inst.name.clone(), provider, route_pills)
-                            })
-                            .collect::<Vec<_>>()
-                    })
-                },
-                |(id, name, provider, pills)| format!("{id}:{name}:{provider}:{}", pills.join(",")),
-                move |item, _| {
-                    let (id, name, provider, pills) = item.get_untracked();
-                    let id_click = id.clone();
-                    let id_cmp = id.clone();
-
-                    let mut pills_row = view().flex_row().flex_wrap().gap_1();
-                    for pill in pills {
-                        pills_row = pills_row.child(
-                            view()
-                                .px_2()
-                                .py_0p5()
-                                .rounded(px(4.0))
-                                .bg(move || t.accent())
-                                .child(
-                                    text(pill)
-                                        .text_size(px(10.0))
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .text_color(move || t.text()),
-                                ),
-                        );
-                    }
-
-                    button()
-                        .on_press(move || {
-                            selected_shortener.set(None);
-                            routes_ui.load_instance(Some(id_click.clone()));
-                        })
-                        .w_full()
-                        .px_3()
-                        .py_2()
-                        .rounded(px(6.0))
-                        .bg(move || {
-                            if selected_shortener.get().is_none()
-                                && routes_ui.selected_id.get().as_deref() == Some(id_cmp.as_str())
-                            {
-                                t.control_bg_hover()
-                            } else {
-                                Hsla::transparent_black()
-                            }
-                        })
-                        .border_1()
-                        .border_color(move || {
-                            if selected_shortener.get().is_none()
-                                && routes_ui.selected_id.get().as_deref() == Some(id.as_str())
-                            {
-                                t.accent_border()
-                            } else {
-                                t.border()
-                            }
-                        })
-                        .child(
-                            view()
-                                .w_full()
-                                .gap_1()
-                                .child(
-                                    text(name)
-                                        .text_size(px(13.0))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(move || t.text()),
-                                )
-                                .child(
-                                    text(provider)
-                                        .text_size(px(11.0))
-                                        .text_color(move || t.text_secondary()),
-                                )
-                                .child(pills_row),
-                        )
-                },
-            ))
-            .child(each(
-                move || added_shorteners.get(),
-                |pid| (*pid).to_string(),
-                move |item, _| {
-                    let page_id = item.get_untracked();
-                    let title = shortener_page_def(page_id)
-                        .map(|p| p.title.text().to_string())
-                        .unwrap_or_else(|| page_id.to_string());
-                    view()
-                        .flex_row()
-                        .items_center()
-                        .gap_1()
-                        .child(
-                            button()
-                                .on_press(move || selected_shortener.set(Some(page_id)))
-                                .flex_1()
-                                .px_3()
-                                .py_2()
-                                .rounded(px(6.0))
-                                .bg(move || {
-                                    if selected_shortener.get() == Some(page_id) {
-                                        t.control_bg_hover()
-                                    } else {
-                                        Hsla::transparent_black()
-                                    }
+    let populated = when(
+        move || !is_empty(),
+        move || {
+            let instances_list = card(t)
+                .gap_2()
+                .child(section_heading(
+                    t,
+                    tr(m::DestinationWorkspace_MyDestinations),
+                ))
+                .child(each(
+                    move || {
+                        routes_ui.table.with(|tb| {
+                            tb.instances
+                                .iter()
+                                .map(|inst| {
+                                    let provider = UploaderService::from_identifier(&inst.uploader)
+                                        .map(|svc| svc.service_name().to_string())
+                                        .unwrap_or_else(|| inst.uploader.clone());
+                                    let route_pills: Vec<String> = tb
+                                        .routes
+                                        .iter()
+                                        .filter(|r| r.instance_id == inst.id)
+                                        .map(|r| file_type_name(tb, &r.file_type))
+                                        .collect();
+                                    (inst.id.clone(), inst.name.clone(), provider, route_pills)
                                 })
-                                .border_1()
-                                .border_color(move || t.border())
-                                .child(
-                                    view()
-                                        .gap_1()
-                                        .child(
-                                            text(title)
-                                                .text_size(px(13.0))
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .text_color(move || t.text()),
-                                        )
-                                        .child(
-                                            text(tr(s::DestinationSettings_Category_URL_shorteners))
+                                .collect::<Vec<_>>()
+                        })
+                    },
+                    |(id, name, provider, pills)| {
+                        format!("{id}:{name}:{provider}:{}", pills.join(","))
+                    },
+                    move |item, _| {
+                        let (id, name, provider, pills) = item.get_untracked();
+                        let id_click = id.clone();
+                        let id_cmp = id.clone();
+
+                        let mut pills_row = view().flex_row().flex_wrap().gap_1();
+                        for pill in pills {
+                            pills_row = pills_row.child(
+                                view()
+                                    .px_2()
+                                    .py_0p5()
+                                    .rounded(px(4.0))
+                                    .bg(move || t.accent())
+                                    .child(
+                                        text(pill)
+                                            .text_size(px(10.0))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(move || t.text()),
+                                    ),
+                            );
+                        }
+
+                        button()
+                            .on_press(move || {
+                                selected_shortener.set(None);
+                                routes_ui.load_instance(Some(id_click.clone()));
+                            })
+                            .w_full()
+                            .px_3()
+                            .py_2()
+                            .rounded(px(6.0))
+                            .bg(move || {
+                                if selected_shortener.get().is_none()
+                                    && routes_ui.selected_id.get().as_deref()
+                                        == Some(id_cmp.as_str())
+                                {
+                                    t.control_bg_hover()
+                                } else {
+                                    Hsla::transparent_black()
+                                }
+                            })
+                            .border_1()
+                            .border_color(move || {
+                                if selected_shortener.get().is_none()
+                                    && routes_ui.selected_id.get().as_deref() == Some(id.as_str())
+                                {
+                                    t.accent_border()
+                                } else {
+                                    t.border()
+                                }
+                            })
+                            .child(
+                                view()
+                                    .w_full()
+                                    .gap_1()
+                                    .child(
+                                        text(name)
+                                            .text_size(px(13.0))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(move || t.text()),
+                                    )
+                                    .child(
+                                        text(provider)
+                                            .text_size(px(11.0))
+                                            .text_color(move || t.text_secondary()),
+                                    )
+                                    .child(pills_row),
+                            )
+                    },
+                ))
+                .child(each(
+                    move || added_shorteners.get(),
+                    |pid| (*pid).to_string(),
+                    move |item, _| {
+                        let page_id = item.get_untracked();
+                        let title = shortener_page_def(page_id)
+                            .map(|p| p.title.text().to_string())
+                            .unwrap_or_else(|| page_id.to_string());
+                        view()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
+                            .child(
+                                button()
+                                    .on_press(move || selected_shortener.set(Some(page_id)))
+                                    .flex_1()
+                                    .px_3()
+                                    .py_2()
+                                    .rounded(px(6.0))
+                                    .bg(move || {
+                                        if selected_shortener.get() == Some(page_id) {
+                                            t.control_bg_hover()
+                                        } else {
+                                            Hsla::transparent_black()
+                                        }
+                                    })
+                                    .border_1()
+                                    .border_color(move || t.border())
+                                    .child(
+                                        view()
+                                            .gap_1()
+                                            .child(
+                                                text(title)
+                                                    .text_size(px(13.0))
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(move || t.text()),
+                                            )
+                                            .child(
+                                                text(tr(
+                                                    s::DestinationSettings_Category_URL_shorteners,
+                                                ))
                                                 .text_size(px(11.0))
                                                 .text_color(move || t.text_secondary()),
-                                        ),
-                                ),
-                        )
-                        .child(action_button(
-                            t,
-                            tr(m::AccessibleName_Remove),
-                            ActionVariant::Ghost,
-                            move || {
-                                added_shorteners.update(|list| list.retain(|p| *p != page_id));
-                                if selected_shortener.get_untracked() == Some(page_id) {
-                                    selected_shortener.set(None);
-                                }
-                            },
-                        ))
+                                            ),
+                                    ),
+                            )
+                            .child(action_button(
+                                t,
+                                tr(m::AccessibleName_Remove),
+                                ActionVariant::Ghost,
+                                move || {
+                                    added_shorteners.update(|list| list.retain(|p| *p != page_id));
+                                    if selected_shortener.get_untracked() == Some(page_id) {
+                                        selected_shortener.set(None);
+                                    }
+                                },
+                            ))
+                    },
+                ));
+
+            let detail = each(
+                move || {
+                    if let Some(pid) = selected_shortener.get() {
+                        return vec![DetailSelection::Shortener(pid)];
+                    }
+                    vec![match routes_ui.selected_id.get() {
+                        Some(id) => {
+                            let name = routes_ui.table.with(|tb| {
+                                tb.instance_by_id(&id)
+                                    .map(|i| i.name.clone())
+                                    .unwrap_or_default()
+                            });
+                            DetailSelection::Instance(id, name)
+                        }
+                        None => DetailSelection::None,
+                    }]
                 },
-            ));
-
-        let detail = each(
-            move || {
-                if let Some(pid) = selected_shortener.get() {
-                    return vec![DetailSelection::Shortener(pid)];
-                }
-                vec![match routes_ui.selected_id.get() {
-                    Some(id) => {
-                        let name = routes_ui.table.with(|tb| {
-                            tb.instance_by_id(&id)
-                                .map(|i| i.name.clone())
-                                .unwrap_or_default()
-                        });
-                        DetailSelection::Instance(id, name)
+                |sel| match sel {
+                    DetailSelection::Shortener(pid) => format!("sh:{pid}"),
+                    DetailSelection::Instance(id, name) => format!("inst:{id}:{name}"),
+                    DetailSelection::None => "none".to_string(),
+                },
+                move |item, _| match item.get_untracked() {
+                    DetailSelection::Shortener(pid) => {
+                        if let Some(def) = shortener_page_def(pid) {
+                            render_shortener_page(t, legacy_ui, def)
+                        } else {
+                            card(t).child(hint_text(t, || {
+                                tr(s::DestinationSettings_No_additional_configuration_required)
+                                    .to_owned()
+                            }))
+                        }
                     }
-                    None => DetailSelection::None,
-                }]
-            },
-            |sel| match sel {
-                DetailSelection::Shortener(pid) => format!("sh:{pid}"),
-                DetailSelection::Instance(id, name) => format!("inst:{id}:{name}"),
-                DetailSelection::None => "none".to_string(),
-            },
-            move |item, _| match item.get_untracked() {
-                DetailSelection::Shortener(pid) => {
-                    if let Some(def) = shortener_page_def(pid) {
-                        render_shortener_page(t, legacy_ui, def)
-                    } else {
-                        card(t).child(hint_text(t, || {
-                            tr(s::DestinationSettings_No_additional_configuration_required).to_owned()
-                        }))
+                    DetailSelection::Instance(id, _) => {
+                        instance_detail_view(t, Some(store), routes_ui, id)
                     }
-                }
-                DetailSelection::Instance(id, _) => instance_detail_view(t, Some(store), routes_ui, id),
-                DetailSelection::None => card(t).child(hint_text(t, || {
-                    tr(m::DestinationRoutesWindow_SelectInstanceHint).to_owned()
-                })),
-            },
-        );
+                    DetailSelection::None => card(t).child(hint_text(t, || {
+                        tr(m::DestinationRoutesWindow_SelectInstanceHint).to_owned()
+                    })),
+                },
+            );
 
-        view()
-            .flex_row()
-            .gap_4()
-            .items_start()
-            .child(view().w(px(280.0)).flex_shrink_0().child(instances_list))
-            .child(view().flex_1().min_w_0().child(detail))
-    });
+            view()
+                .flex_row()
+                .gap_4()
+                .items_start()
+                .child(view().w(px(280.0)).flex_shrink_0().child(instances_list))
+                .child(view().flex_1().min_w_0().child(detail))
+        },
+    );
 
     view().gap_3().child(empty_state).child(populated)
 }
@@ -568,12 +590,14 @@ pub(crate) fn configured_shorteners(cfg: &UploadersConfig) -> Vec<&'static str> 
             && cfg.bitly_oauth2_info.as_ref().is_some_and(|info| {
                 info.is_authorized() || !info.client_id.is_empty() || !info.client_secret.is_empty()
             });
-        let has_field_diff = pages::sections(page).into_iter().any(|section| match section {
-            Section::Card { editors, .. } => editors
-                .into_iter()
-                .any(|ed| pages::get(cfg, &ed.path) != pages::get(&defaults, &ed.path)),
-            _ => false,
-        });
+        let has_field_diff = pages::sections(page)
+            .into_iter()
+            .any(|section| match section {
+                Section::Card { editors, .. } => editors
+                    .into_iter()
+                    .any(|ed| pages::get(cfg, &ed.path) != pages::get(&defaults, &ed.path)),
+                _ => false,
+            });
         if has_oauth || has_field_diff {
             out.push(page.id);
         }
@@ -639,7 +663,11 @@ fn custom_uploaders_tab(t: ShareXTheme, store: AppStore, legacy_ui: DestUi) -> V
             },
         ))
         .child(when(
-            move || legacy_ui.config.with(|cfg| cfg.custom_uploaders_list.is_empty()),
+            move || {
+                legacy_ui
+                    .config
+                    .with(|cfg| cfg.custom_uploaders_list.is_empty())
+            },
             move || {
                 hint_text(t, || {
                     tr(s::DestinationSettings_No_additional_configuration_required).to_owned()
@@ -686,7 +714,11 @@ fn render_shortener_page(t: ShareXTheme, ui: DestUi, def: &'static PageDef) -> V
     page
 }
 
-fn editor_row_frame(t: ShareXTheme, label: impl Into<SharedString>, right: impl IntoElement) -> View {
+fn editor_row_frame(
+    t: ShareXTheme,
+    label: impl Into<SharedString>,
+    right: impl IntoElement,
+) -> View {
     view()
         .flex_row()
         .items_center()
@@ -694,12 +726,21 @@ fn editor_row_frame(t: ShareXTheme, label: impl Into<SharedString>, right: impl 
         .gap_3()
         .min_w_0()
         .child(
-            view()
-                .w(px(210.0))
-                .flex_shrink_0()
-                .child(text(label.into()).text_size(px(13.0)).text_color(move || t.text())),
+            view().w(px(210.0)).flex_shrink_0().child(
+                text(label.into())
+                    .text_size(px(13.0))
+                    .text_color(move || t.text()),
+            ),
         )
-        .child(view().flex_1().min_w_0().overflow_hidden().flex_row().justify_end().child(right))
+        .child(
+            view()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .flex_row()
+                .justify_end()
+                .child(right),
+        )
 }
 
 fn render_editor_row(t: ShareXTheme, ui: DestUi, editor: Editor) -> Option<View> {
@@ -711,7 +752,10 @@ fn render_editor_row(t: ShareXTheme, ui: DestUi, editor: Editor) -> Option<View>
         Kind::Bool => view().child(setting_toggle_row(
             t,
             editor.label,
-            move || ui.config.with(|cfg| path.with_untracked(|p| pages::get_bool(cfg, p))),
+            move || {
+                ui.config
+                    .with(|cfg| path.with_untracked(|p| pages::get_bool(cfg, p)))
+            },
             move |v| {
                 ui.update_config(move |cfg| {
                     path.with_untracked(|p| {
@@ -724,7 +768,10 @@ fn render_editor_row(t: ShareXTheme, ui: DestUi, editor: Editor) -> Option<View>
             let control = if secret {
                 input()
                     .masked(true)
-                    .value(move || ui.config.with(|cfg| path.with_untracked(|p| pages::get_text(cfg, p))))
+                    .value(move || {
+                        ui.config
+                            .with(|cfg| path.with_untracked(|p| pages::get_text(cfg, p)))
+                    })
                     .on_change(move |v: &str| {
                         let val = v.to_owned();
                         ui.update_config(move |cfg| {
@@ -746,7 +793,10 @@ fn render_editor_row(t: ShareXTheme, ui: DestUi, editor: Editor) -> Option<View>
                 text_box(
                     t,
                     Some(300.0),
-                    move || ui.config.with(|cfg| path.with_untracked(|p| pages::get_text(cfg, p))),
+                    move || {
+                        ui.config
+                            .with(|cfg| path.with_untracked(|p| pages::get_text(cfg, p)))
+                    },
                     move |v| {
                         ui.update_config(move |cfg| {
                             path.with_untracked(|p| {
@@ -764,27 +814,32 @@ fn render_editor_row(t: ShareXTheme, ui: DestUi, editor: Editor) -> Option<View>
                 Kind::Int { min, max } => (min as f64, max as f64),
                 _ => (-1_000_000_000.0, 1_000_000_000.0),
             };
-            let initial = ui
-                .config
-                .with_untracked(|cfg| path.with_untracked(|p| format_number(pages::get_number(cfg, p))));
+            let initial = ui.config.with_untracked(|cfg| {
+                path.with_untracked(|p| format_number(pages::get_number(cfg, p)))
+            });
             let draft = signal(initial);
             editor_row_frame(
                 t,
                 label,
-                text_box(t, Some(140.0), move || draft.get(), move |v| {
-                    draft.set(v.clone());
-                    if let Ok(n) = v.trim().parse::<f64>()
-                        && n.is_finite()
-                        && n >= min_f
-                        && n <= max_f
-                    {
-                        ui.update_config(move |cfg| {
-                            path.with_untracked(|p| {
-                                let _ = pages::set_number(cfg, kind, p, n);
+                text_box(
+                    t,
+                    Some(140.0),
+                    move || draft.get(),
+                    move |v| {
+                        draft.set(v.clone());
+                        if let Ok(n) = v.trim().parse::<f64>()
+                            && n.is_finite()
+                            && n >= min_f
+                            && n <= max_f
+                        {
+                            ui.update_config(move |cfg| {
+                                path.with_untracked(|p| {
+                                    let _ = pages::set_number(cfg, kind, p, n);
+                                });
                             });
-                        });
-                    }
-                }),
+                        }
+                    },
+                ),
             )
         }
         Kind::Choice(choices) => {
@@ -826,19 +881,35 @@ fn render_editor_row(t: ShareXTheme, ui: DestUi, editor: Editor) -> Option<View>
             editor_row_frame(
                 t,
                 label,
-                view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end().child(chips),
+                view()
+                    .flex_1()
+                    .min_w_0()
+                    .flex_row()
+                    .flex_wrap()
+                    .gap_1()
+                    .justify_end()
+                    .child(chips),
             )
         }
         Kind::Selection(list) => {
             let chips = each(
-                move || ui.config.with(|cfg| list.titles(cfg).into_iter().enumerate().collect::<Vec<_>>()),
+                move || {
+                    ui.config
+                        .with(|cfg| list.titles(cfg).into_iter().enumerate().collect::<Vec<_>>())
+                },
                 |(i, lbl)| format!("{i}:{lbl}"),
                 move |row, _| {
                     let (idx, title) = row.get_untracked();
                     choice_chip(
                         t,
                         title,
-                        move || ui.config.with(|cfg| path.with_untracked(|p| pages::selected_index(cfg, list, p) == Some(idx))),
+                        move || {
+                            ui.config.with(|cfg| {
+                                path.with_untracked(|p| {
+                                    pages::selected_index(cfg, list, p) == Some(idx)
+                                })
+                            })
+                        },
                         move || {
                             ui.update_config(move |cfg| {
                                 path.with_untracked(|p| {
@@ -852,7 +923,14 @@ fn render_editor_row(t: ShareXTheme, ui: DestUi, editor: Editor) -> Option<View>
             editor_row_frame(
                 t,
                 label,
-                view().flex_1().min_w_0().flex_row().flex_wrap().gap_1().justify_end().child(chips),
+                view()
+                    .flex_1()
+                    .min_w_0()
+                    .flex_row()
+                    .flex_wrap()
+                    .gap_1()
+                    .justify_end()
+                    .child(chips),
             )
         }
         Kind::Object(_) | Kind::List(_) | Kind::UserInfo | Kind::Hidden => return None,

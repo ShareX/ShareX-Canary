@@ -101,7 +101,11 @@ impl TrayClicks {
                 let Some(time) = separate else {
                     return TrayStep::Run(config.tray_left_click_action);
                 };
-                if self.double_at.take().is_some_and(|at| now.duration_since(at) < time) {
+                if self
+                    .double_at
+                    .take()
+                    .is_some_and(|at| now.duration_since(at) < time)
+                {
                     return TrayStep::Ignore;
                 }
                 self.last_id += 1;
@@ -140,10 +144,17 @@ fn double_click_time() -> Option<Duration> {
 
 /// Runs the configured `TrayLeftClickAction`, `TrayLeftDoubleClickAction` or `TrayMiddleClickAction`. `owner`
 /// outlives the tray effect, so a menu rebuild does not drop a left click that is still waiting.
-fn run_tray_click(store: AppStore, clicks: &Rc<RefCell<TrayClicks>>, owner: Owner, kind: TrayClickKind) {
+fn run_tray_click(
+    store: AppStore,
+    clicks: &Rc<RefCell<TrayClicks>>,
+    owner: Owner,
+    kind: TrayClickKind,
+) {
     let config = crate::store_settings::load_app_config();
     let time = double_click_time();
-    let step = clicks.borrow_mut().click(kind, &config, time, Instant::now());
+    let step = clicks
+        .borrow_mut()
+        .click(kind, &config, time, Instant::now());
     match step {
         TrayStep::Run(job) => store.run_hotkey_job_with_settings(job, None),
         TrayStep::Wait(id) => {
@@ -240,7 +251,8 @@ pub(crate) fn install(store: AppStore) {
                                 });
                             }
                             Err(err) => {
-                                let reason = format_failure_reason(&classify_registration_error(&err));
+                                let reason =
+                                    format_failure_reason(&classify_registration_error(&err));
                                 log::warn!(
                                     "global shortcut #{} failed to register ({keystroke}): {reason}",
                                     index + 1
@@ -260,7 +272,9 @@ pub(crate) fn install(store: AppStore) {
                     }
                     // Once after the first registration and after a backup restore, not after every edit. In
                     // the status bar: another application holding a key is no reason for a window at start-up.
-                    if WARN_ON_NEXT_REGISTRATION.swap(false, Ordering::Relaxed) && !failed.is_empty() {
+                    if WARN_ON_NEXT_REGISTRATION.swap(false, Ordering::Relaxed)
+                        && !failed.is_empty()
+                    {
                         let lines = failed_hotkey_lines(&all, &failed, &reasons);
                         let message = failed_hotkeys_text(&lines);
                         log::warn!("{}", message.replace('\n', " "));
@@ -376,7 +390,11 @@ pub(crate) fn failed_hotkey_lines(
         .iter()
         .filter_map(|&i| {
             let h = hotkeys.get(i)?;
-            let base = format!("[{}] {}", h.hotkey_info.display(), h.task_settings.display_name());
+            let base = format!(
+                "[{}] {}",
+                h.hotkey_info.display(),
+                h.task_settings.display_name()
+            );
             match reasons.get(&i).map(|s| s.trim()).filter(|s| !s.is_empty()) {
                 Some(reason) => Some(format!("{base}: {reason}")),
                 None => Some(base),
@@ -551,15 +569,21 @@ pub(crate) fn build_tray_menu(store: AppStore) -> Vec<MenuItem> {
         ));
     }
     items.push(MenuItem::separator());
-    items.push(MenuItem::new(tr(m::MainMenuBuilder_ApplicationSettings)).on_select(move || {
-        open_main_view(store, MainView::ApplicationSettings);
-    }));
-    items.push(MenuItem::new(tr(m::MainMenuBuilder_TaskSettings)).on_select(move || {
-        open_main_view(store, MainView::TaskSettings);
-    }));
-    items.push(MenuItem::new(tr(m::MainMenuBuilder_HotkeySettings)).on_select(move || {
-        open_main_view(store, MainView::HotkeySettings);
-    }));
+    items.push(
+        MenuItem::new(tr(m::MainMenuBuilder_ApplicationSettings)).on_select(move || {
+            open_main_view(store, MainView::ApplicationSettings);
+        }),
+    );
+    items.push(
+        MenuItem::new(tr(m::MainMenuBuilder_TaskSettings)).on_select(move || {
+            open_main_view(store, MainView::TaskSettings);
+        }),
+    );
+    items.push(
+        MenuItem::new(tr(m::MainMenuBuilder_HotkeySettings)).on_select(move || {
+            open_main_view(store, MainView::HotkeySettings);
+        }),
+    );
     items.push(
         MenuItem::new(if hotkeys_disabled {
             tr(m::MainMenuBuilder_EnableHotkeys)
@@ -568,12 +592,16 @@ pub(crate) fn build_tray_menu(store: AppStore) -> Vec<MenuItem> {
         })
         .on_select(move || store.toggle_disable_hotkeys()),
     );
-    items.push(MenuItem::new(tr(m::MainMenuBuilder_DestinationSettings)).on_select(move || {
-        open_main_view(store, MainView::DestinationSettings);
-    }));
-    items.push(MenuItem::new(tr(m::MainMenuBuilder_CustomUploaderSettings)).on_select(move || {
-        open_main_view(store, MainView::CustomUploaderSettings);
-    }));
+    items.push(
+        MenuItem::new(tr(m::MainMenuBuilder_DestinationSettings)).on_select(move || {
+            open_main_view(store, MainView::DestinationSettings);
+        }),
+    );
+    items.push(
+        MenuItem::new(tr(m::MainMenuBuilder_CustomUploaderSettings)).on_select(move || {
+            open_main_view(store, MainView::CustomUploaderSettings);
+        }),
+    );
     items.push(MenuItem::separator());
     items.push(
         MenuItem::new(tr(m::MainMenuBuilder_ScreenshotsFolder)).on_select(move || {
@@ -601,8 +629,14 @@ pub(crate) fn build_tray_menu(store: AppStore) -> Vec<MenuItem> {
                         }
                     }),
                     MenuItem::new(tr(m::MainMenuBuilder_Open)).on_select(move || {
-                        if open_rt.shortened_url.is_empty() && open_rt.url.is_empty() && !open_rt.file_path.is_empty() {
-                            crate::flow_diagnostics::open_existing_file(store, std::path::Path::new(&open_rt.file_path));
+                        if open_rt.shortened_url.is_empty()
+                            && open_rt.url.is_empty()
+                            && !open_rt.file_path.is_empty()
+                        {
+                            crate::flow_diagnostics::open_existing_file(
+                                store,
+                                std::path::Path::new(&open_rt.file_path),
+                            );
                         } else if !crate::store_settings::headless() {
                             open_rt.open();
                         }
@@ -619,15 +653,21 @@ pub(crate) fn build_tray_menu(store: AppStore) -> Vec<MenuItem> {
     if cfg!(target_os = "windows") {
         items.push(MenuItem::new(tr(m::MainMenuBuilder_RestartAsAdministrator)).disabled(true));
     }
-    items.push(MenuItem::new(tr(m::MainMenuBuilder_ActionsToolbar)).on_select(move || {
-        crate::flow_quick_actions::toggle_actions_toolbar(store);
-    }));
-    items.push(MenuItem::new(tr(m::MainMenuBuilder_ShowShareX)).on_select(move || {
-        store.show_main_window();
-    }));
-    items.push(MenuItem::new(tr(m::MainMenuBuilder_Exit)).on_select(move || {
-        store.request_quit();
-    }));
+    items.push(
+        MenuItem::new(tr(m::MainMenuBuilder_ActionsToolbar)).on_select(move || {
+            crate::flow_quick_actions::toggle_actions_toolbar(store);
+        }),
+    );
+    items.push(
+        MenuItem::new(tr(m::MainMenuBuilder_ShowShareX)).on_select(move || {
+            store.show_main_window();
+        }),
+    );
+    items.push(
+        MenuItem::new(tr(m::MainMenuBuilder_Exit)).on_select(move || {
+            store.request_quit();
+        }),
+    );
     items
 }
 
@@ -635,10 +675,8 @@ fn tray_capture_menu(store: AppStore) -> Vec<MenuItem> {
     let show_cursor = store.show_cursor.get();
     let delay = store.screenshot_delay.get();
     let just_once = store.screenshot_delay_just_once.get();
-    let delay_label = tr(m::ScreenshotDelay0S).replace(
-        "{0}",
-        &sharex_core::locale::decimal_up_to(delay, 1),
-    );
+    let delay_label =
+        tr(m::ScreenshotDelay0S).replace("{0}", &sharex_core::locale::decimal_up_to(delay, 1));
 
     let windows: Vec<MenuItem> = if crate::store_settings::headless() {
         vec![MenuItem::new(tr(m::MainMenuBuilder_NoWindowsFound)).disabled(true)]
@@ -662,14 +700,18 @@ fn tray_capture_menu(store: AppStore) -> Vec<MenuItem> {
     };
 
     let monitors: Vec<MenuItem> = if crate::store_settings::headless() {
-        vec![MenuItem::new(format!("1. {}", tr(m::MainMenuBuilder_Monitor))).on_select(move || {
-            store.capture_monitor(0);
-        })]
+        vec![
+            MenuItem::new(format!("1. {}", tr(m::MainMenuBuilder_Monitor))).on_select(move || {
+                store.capture_monitor(0);
+            }),
+        ]
     } else {
         let list = sharex_capture::monitors().unwrap_or_default();
         if list.is_empty() {
-            vec![MenuItem::new(format!("1. {}", tr(m::MainMenuBuilder_Monitor)))
-                .on_select(move || store.capture_monitor(0))]
+            vec![
+                MenuItem::new(format!("1. {}", tr(m::MainMenuBuilder_Monitor)))
+                    .on_select(move || store.capture_monitor(0)),
+            ]
         } else {
             list.iter()
                 .enumerate()
@@ -705,8 +747,7 @@ fn tray_capture_menu(store: AppStore) -> Vec<MenuItem> {
             .on_select(move || store.trigger_fullscreen_capture()),
         MenuItem::submenu(tr(m::MainMenuBuilder_Window), windows),
         MenuItem::submenu(tr(m::MainMenuBuilder_Monitor), monitors),
-        MenuItem::new(tr(m::MainMenuBuilder_Region))
-            .on_select(move || store.open_region_capture()),
+        MenuItem::new(tr(m::MainMenuBuilder_Region)).on_select(move || store.open_region_capture()),
         MenuItem::new(tr(m::MainMenuBuilder_RegionTransparent)).on_select(move || {
             store.open_transparent_region_capture_with_task(store.default_task_settings());
         }),
@@ -908,7 +949,10 @@ mod tests {
     #[test]
     fn converts_hotkey_info_to_valid_nsh_keystrokes() {
         let print = HotkeyInfo::new(InputKey::new(InputKey::PRINT_SCREEN, false, false, false));
-        assert_eq!(hotkey_info_to_nsh_keystroke(&print).as_deref(), Some("printscreen"));
+        assert_eq!(
+            hotkey_info_to_nsh_keystroke(&print).as_deref(),
+            Some("printscreen")
+        );
 
         let shift_print =
             HotkeyInfo::new(InputKey::new(InputKey::PRINT_SCREEN, false, true, false));
@@ -938,8 +982,8 @@ mod tests {
 
     #[test]
     fn tray_clicks_run_their_configured_actions() {
-        use sharex_core::settings::ApplicationConfig;
         use TrayClickKind::{Double, Keyboard, Middle, Primary};
+        use sharex_core::settings::ApplicationConfig;
 
         let config = ApplicationConfig::default();
         let time = Some(Duration::from_millis(500));
@@ -949,56 +993,113 @@ mod tests {
 
         // A lone left click waits out the double click time.
         let mut clicks = TrayClicks::default();
-        assert_eq!(clicks.click(Primary, &config, time, start), TrayStep::Wait(1));
+        assert_eq!(
+            clicks.click(Primary, &config, time, start),
+            TrayStep::Wait(1)
+        );
         assert!(clicks.take(1));
         assert!(!clicks.take(1));
-        assert_eq!(clicks.click(Middle, &config, time, start), run(config.tray_middle_click_action));
+        assert_eq!(
+            clicks.click(Middle, &config, time, start),
+            run(config.tray_middle_click_action)
+        );
 
         // A double click cancels the waiting left click and swallows the second one.
-        assert_eq!(clicks.click(Primary, &config, time, after(1000)), TrayStep::Wait(2));
-        assert_eq!(clicks.click(Double, &config, time, after(1100)), run(HotkeyType::OpenMainWindow));
+        assert_eq!(
+            clicks.click(Primary, &config, time, after(1000)),
+            TrayStep::Wait(2)
+        );
+        assert_eq!(
+            clicks.click(Double, &config, time, after(1100)),
+            run(HotkeyType::OpenMainWindow)
+        );
         assert!(!clicks.take(2));
-        assert_eq!(clicks.click(Primary, &config, time, after(1200)), TrayStep::Ignore);
-        assert_eq!(clicks.click(Primary, &config, time, after(1300)), TrayStep::Wait(3));
+        assert_eq!(
+            clicks.click(Primary, &config, time, after(1200)),
+            TrayStep::Ignore
+        );
+        assert_eq!(
+            clicks.click(Primary, &config, time, after(1300)),
+            TrayStep::Wait(3)
+        );
 
         // Two clicks the system did not pair both run; a later double click takes only the newer one.
-        assert_eq!(clicks.click(Primary, &config, time, after(1400)), TrayStep::Wait(4));
-        assert_eq!(clicks.click(Double, &config, time, after(1500)), run(HotkeyType::OpenMainWindow));
+        assert_eq!(
+            clicks.click(Primary, &config, time, after(1400)),
+            TrayStep::Wait(4)
+        );
+        assert_eq!(
+            clicks.click(Double, &config, time, after(1500)),
+            run(HotkeyType::OpenMainWindow)
+        );
         assert!(clicks.take(3));
         assert!(!clicks.take(4));
 
         // Enter or Space is never delayed or swallowed, even right after a double click.
-        assert_eq!(clicks.click(Keyboard, &config, time, after(1550)), run(HotkeyType::RectangleRegion));
+        assert_eq!(
+            clicks.click(Keyboard, &config, time, after(1550)),
+            run(HotkeyType::RectangleRegion)
+        );
 
         // No delay where double clicks are not reported, or with no double click action.
-        assert_eq!(clicks.click(Primary, &config, None, start), run(HotkeyType::RectangleRegion));
+        assert_eq!(
+            clicks.click(Primary, &config, None, start),
+            run(HotkeyType::RectangleRegion)
+        );
         let off = ApplicationConfig {
             tray_left_double_click_action: HotkeyType::None,
             ..ApplicationConfig::default()
         };
-        assert_eq!(clicks.click(Primary, &off, time, start), run(HotkeyType::RectangleRegion));
+        assert_eq!(
+            clicks.click(Primary, &off, time, start),
+            run(HotkeyType::RectangleRegion)
+        );
         assert_eq!(clicks.click(Double, &off, time, start), TrayStep::Ignore);
     }
 
     #[test]
     fn issue_2108_bindings_map_to_nsh_keystrokes() {
         let cases = [
-            (InputKey::new(145, false, false, false), "scrolllock", "Scroll Lock"),
+            (
+                InputKey::new(145, false, false, false),
+                "scrolllock",
+                "Scroll Lock",
+            ),
             (InputKey::new(19, false, false, false), "pause", "Pause"),
-            (InputKey::new(InputKey::PRINT_SCREEN, false, false, false), "printscreen", "Print Screen"),
-            (InputKey::new(InputKey::PRINT_SCREEN, false, false, true), "alt+printscreen", "Alt + Print Screen"),
-            (InputKey::new(InputKey::PRINT_SCREEN, true, false, false), "ctrl+printscreen", "Ctrl + Print Screen"),
+            (
+                InputKey::new(InputKey::PRINT_SCREEN, false, false, false),
+                "printscreen",
+                "Print Screen",
+            ),
+            (
+                InputKey::new(InputKey::PRINT_SCREEN, false, false, true),
+                "alt+printscreen",
+                "Alt + Print Screen",
+            ),
+            (
+                InputKey::new(InputKey::PRINT_SCREEN, true, false, false),
+                "ctrl+printscreen",
+                "Ctrl + Print Screen",
+            ),
             (
                 InputKey::new(InputKey::PRINT_SCREEN, true, false, true),
                 "ctrl+alt+printscreen",
                 "Ctrl + Alt + Print Screen",
             ),
-            (InputKey::new(19, true, false, false), "ctrl+pause", "Ctrl + Pause"),
+            (
+                InputKey::new(19, true, false, false),
+                "ctrl+pause",
+                "Ctrl + Pause",
+            ),
         ];
         for (input, expected, label) in cases {
             let info = HotkeyInfo::new(input);
             assert!(info.is_valid(), "{label} should be valid");
-            assert_eq!(hotkey_info_to_nsh_keystroke(&info).as_deref(), Some(expected), "{label}");
+            assert_eq!(
+                hotkey_info_to_nsh_keystroke(&info).as_deref(),
+                Some(expected),
+                "{label}"
+            );
         }
     }
 
@@ -1042,7 +1143,10 @@ mod tests {
             HotkeyType::DisableHotkeys,
             InputKey::new(120, true, false, false), // Ctrl+F9
         ));
-        list.push(HotkeySettings::new(HotkeyType::None, InputKey::new(65, true, false, false)));
+        list.push(HotkeySettings::new(
+            HotkeyType::None,
+            InputKey::new(65, true, false, false),
+        ));
 
         let enabled = collect_global_shortcuts(&list, false);
         assert!(enabled.iter().any(|(_, k, _)| k == "ctrl+printscreen"));
@@ -1070,10 +1174,7 @@ mod tests {
     fn failed_hotkey_lines_show_keys_task_and_reason_and_skip_unknown_indexes() {
         let list = default_hotkeys();
         let mut reasons = BTreeMap::new();
-        reasons.insert(
-            0,
-            format_failure_reason(&HotkeyFailureReason::AlreadyInUse),
-        );
+        reasons.insert(0, format_failure_reason(&HotkeyFailureReason::AlreadyInUse));
         let lines = failed_hotkey_lines(&list, &[0, 9999], &reasons);
         assert_eq!(lines.len(), 1, "{lines:?}");
         let first = &list[0];
@@ -1089,7 +1190,11 @@ mod tests {
         let plain = failed_hotkey_lines(&list, &[0], &BTreeMap::new());
         assert_eq!(
             plain[0],
-            format!("[{}] {}", first.hotkey_info.display(), first.task_settings.display_name())
+            format!(
+                "[{}] {}",
+                first.hotkey_info.display(),
+                first.task_settings.display_name()
+            )
         );
     }
 
@@ -1162,34 +1267,52 @@ mod tests {
         fn TrayDestinationsProbe() -> impl IntoElement {
             let store = AppStore::with_history(false);
             view()
-                .child(nsh_base::button().child(text("Configure destinations")).on_press(move || {
-                    store.route_store.with(|routes| routes.update(|table| {
-                        table.instances.push(DestinationInstance {
-                            id: "archive".into(),
-                            name: "Team archive".into(),
-                            uploader: "AmazonS3".into(),
-                            settings: Default::default(),
-                            accepts: vec![PremadeFileType::Images, PremadeFileType::OtherFiles],
-                            secret_ref: None,
-                        });
-                        Ok(())
-                    })).unwrap();
-                    store.pick_route_destination(DestinationSectionKind::File, "archive");
-                    let mut config = store.destination_uploaders();
-                    config.yourls_api_url = "https://example.com/yourls-api.php".into();
-                    store.save_destination_uploaders(config);
-                    store.pick_destination(DestinationSectionKind::UrlShortener, "YOURLS", false);
-                }))
+                .child(
+                    nsh_base::button()
+                        .child(text("Configure destinations"))
+                        .on_press(move || {
+                            store
+                                .route_store
+                                .with(|routes| {
+                                    routes.update(|table| {
+                                        table.instances.push(DestinationInstance {
+                                            id: "archive".into(),
+                                            name: "Team archive".into(),
+                                            uploader: "AmazonS3".into(),
+                                            settings: Default::default(),
+                                            accepts: vec![
+                                                PremadeFileType::Images,
+                                                PremadeFileType::OtherFiles,
+                                            ],
+                                            secret_ref: None,
+                                        });
+                                        Ok(())
+                                    })
+                                })
+                                .unwrap();
+                            store.pick_route_destination(DestinationSectionKind::File, "archive");
+                            let mut config = store.destination_uploaders();
+                            config.yourls_api_url = "https://example.com/yourls-api.php".into();
+                            store.save_destination_uploaders(config);
+                            store.pick_destination(
+                                DestinationSectionKind::UrlShortener,
+                                "YOURLS",
+                                false,
+                            );
+                        }),
+                )
                 .child(text(move || {
                     let menu = format!("{:?}", tray_destinations_menu(store));
                     let settings = tr(m::MainMenuBuilder_DestinationSettings);
-                    let header = tr(m::TaskSettingsForm_UpdateUploaderMenuNames_Image_uploader___0_)
-                        .replace("{0}", "Team archive");
+                    let header =
+                        tr(m::TaskSettingsForm_UpdateUploaderMenuNames_Image_uploader___0_)
+                            .replace("{0}", "Team archive");
                     if menu.contains("Imgur") || menu.contains("bit.ly") {
                         "unexpected legacy entries"
                     } else if menu.matches(settings).count() == 5 {
                         "four empty sections link to settings"
-                    } else if menu.contains(&header) && menu.contains("yourls.org")
+                    } else if menu.contains(&header)
+                        && menu.contains("yourls.org")
                         && menu.matches(settings).count() == 2
                     {
                         "tray destinations updated"
@@ -1200,10 +1323,13 @@ mod tests {
         }
 
         crate::store_settings::set_headless_for_tests(true);
-        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
-            nsh_engine::Root::of::<TrayDestinationsProbe>(),
-        )).unwrap();
-        app.wait_for("four empty sections link to settings").unwrap();
+        let mut app =
+            nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<
+                TrayDestinationsProbe,
+            >()))
+            .unwrap();
+        app.wait_for("four empty sections link to settings")
+            .unwrap();
         app.press("role:button[Configure destinations]").unwrap();
         app.wait_for("tray destinations updated").unwrap();
     }
@@ -1220,19 +1346,25 @@ mod tests {
             let show_editor = signal(true);
             view()
                 .flex_1()
-                .child(nsh_base::button().child(text("Import custom shortener")).on_press(move || {
-                    show_editor.set(false);
-                    let mut item = CustomUploaderItem::new();
-                    item.name = "My Shortener".into();
-                    item.destination_type = CustomUploaderDestinationType::URLShortener;
-                    store.sxcu_import_pending.set(Some(crate::store::SxcuImportPending {
-                        path: std::path::PathBuf::from("short.sxcu"),
-                        item,
-                        label: "My Shortener".into(),
-                        destinations: Some("URL shortener".into()),
-                    }));
-                    store.confirm_import_custom_uploader(true);
-                }))
+                .child(
+                    nsh_base::button()
+                        .child(text("Import custom shortener"))
+                        .on_press(move || {
+                            show_editor.set(false);
+                            let mut item = CustomUploaderItem::new();
+                            item.name = "My Shortener".into();
+                            item.destination_type = CustomUploaderDestinationType::URLShortener;
+                            store
+                                .sxcu_import_pending
+                                .set(Some(crate::store::SxcuImportPending {
+                                    path: std::path::PathBuf::from("short.sxcu"),
+                                    item,
+                                    label: "My Shortener".into(),
+                                    destinations: Some("URL shortener".into()),
+                                }));
+                            store.confirm_import_custom_uploader(true);
+                        }),
+                )
                 .child(text(move || {
                     let sections = menu_sections(store);
                     let shortener = sections
@@ -1241,17 +1373,25 @@ mod tests {
                         .expect("URL shortener section");
                     let tray = format!("{:?}", tray_destinations_menu(store));
                     let custom_label = URL_SHORTENERS.describe("CustomURLShortener");
-                    let has_in_menu = shortener.items.iter().any(|item| item.value == "CustomURLShortener");
+                    let has_in_menu = shortener
+                        .items
+                        .iter()
+                        .any(|item| item.value == "CustomURLShortener");
                     let selected_in_menu = shortener
                         .items
                         .iter()
                         .any(|item| item.value == "CustomURLShortener" && item.selected);
                     let has_in_tray = tray.contains(custom_label);
-                    let active_header = tr(m::TaskSettingsForm_UpdateUploaderMenuNames_URL_shortener___0_)
-                        .replace("{0}", custom_label);
+                    let active_header =
+                        tr(m::TaskSettingsForm_UpdateUploaderMenuNames_URL_shortener___0_)
+                            .replace("{0}", custom_label);
                     let active_in_tray = tray.contains(&active_header);
                     let dest = store.shortener_dest.get();
-                    if has_in_menu && selected_in_menu && active_in_tray && dest == "CustomURLShortener" {
+                    if has_in_menu
+                        && selected_in_menu
+                        && active_in_tray
+                        && dest == "CustomURLShortener"
+                    {
                         "custom shortener active in menu and tray"
                     } else if has_in_menu && has_in_tray {
                         "custom shortener listed in menu and tray"
@@ -1268,7 +1408,8 @@ mod tests {
         }
 
         crate::store_settings::set_headless_for_tests(true);
-        let mut config = nsh_engine::EngineConfig::new(nsh_engine::Root::of::<CustomShortenerProbe>());
+        let mut config =
+            nsh_engine::EngineConfig::new(nsh_engine::Root::of::<CustomShortenerProbe>());
         config.viewport = nsh_core::geometry::Size::new(
             nsh_core::geometry::Points(1200.0),
             nsh_core::geometry::Points(800.0),
@@ -1277,17 +1418,31 @@ mod tests {
         app.wait_for("no custom shortener in menu or tray").unwrap();
 
         // Adding a custom shortener in Custom uploader settings updates menu and tray without restarting.
-        app.press(&format!("role:button[{}]", tr(m::CustomUploaderSettingsWindow_New))).unwrap();
-        app.press(&format!("role:switch[{}]", tr(m::CustomUploaderSettingsWindow_URLShortener))).unwrap();
-        app.wait_for("custom shortener listed in menu and tray").unwrap();
+        app.press(&format!(
+            "role:button[{}]",
+            tr(m::CustomUploaderSettingsWindow_New)
+        ))
+        .unwrap();
+        app.press(&format!(
+            "role:switch[{}]",
+            tr(m::CustomUploaderSettingsWindow_URLShortener)
+        ))
+        .unwrap();
+        app.wait_for("custom shortener listed in menu and tray")
+            .unwrap();
 
         // Removing the last custom shortener clears it from menu and tray without restarting.
-        app.press(&format!("role:button[{}]", tr(m::CustomUploaderSettingsWindow_Remove))).unwrap();
+        app.press(&format!(
+            "role:button[{}]",
+            tr(m::CustomUploaderSettingsWindow_Remove)
+        ))
+        .unwrap();
         app.wait_for("no custom shortener in menu or tray").unwrap();
 
         // Importing a custom shortener with activation updates shortener_dest, menu, and tray immediately.
         app.press("role:button[Import custom shortener]").unwrap();
-        app.wait_for("custom shortener active in menu and tray").unwrap();
+        app.wait_for("custom shortener active in menu and tray")
+            .unwrap();
     }
 
     #[test]
@@ -1308,10 +1463,11 @@ mod tests {
         }
 
         crate::store_settings::set_headless_for_tests(true);
-        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
-            nsh_engine::Root::of::<TrayProbe>(),
-        ))
-        .unwrap();
+        let mut app =
+            nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<
+                TrayProbe,
+            >()))
+            .unwrap();
         app.wait_for("tray-probe-ready").unwrap();
         drop(app);
 
@@ -1366,9 +1522,18 @@ mod tests {
 
         // When upload is disabled and hotkeys are disabled: Upload/AfterUpload/Destinations hide,
         // and "Disable hotkeys" switches to "Enable hotkeys".
-        assert!(!restricted_dump.contains(&format!("Submenu {{ label: {:?}", tr(m::MainMenuBuilder_Upload))));
-        assert!(!restricted_dump.contains(&format!("Submenu {{ label: {:?}", tr(m::MainMenuBuilder_AfterUploadTasks))));
-        assert!(!restricted_dump.contains(&format!("Submenu {{ label: {:?}", tr(m::MainMenuBuilder_Destinations))));
+        assert!(!restricted_dump.contains(&format!(
+            "Submenu {{ label: {:?}",
+            tr(m::MainMenuBuilder_Upload)
+        )));
+        assert!(!restricted_dump.contains(&format!(
+            "Submenu {{ label: {:?}",
+            tr(m::MainMenuBuilder_AfterUploadTasks)
+        )));
+        assert!(!restricted_dump.contains(&format!(
+            "Submenu {{ label: {:?}",
+            tr(m::MainMenuBuilder_Destinations)
+        )));
         assert!(restricted_dump.contains(tr(m::MainMenuBuilder_EnableHotkeys)));
     }
 
@@ -1389,15 +1554,19 @@ mod tests {
         fn TrayUpdateProbe() -> impl IntoElement {
             let store = AppStore::with_history(false);
             let idle = format!("{:?}", build_tray_menu(store));
-            store.update_ui_state.set(crate::store::UpdateUiState::ReadyToRestart {
-                version: "v0.5.2".into(),
-                is_installer: false,
-            });
+            store
+                .update_ui_state
+                .set(crate::store::UpdateUiState::ReadyToRestart {
+                    version: "v0.5.2".into(),
+                    is_installer: false,
+                });
             let ready = format!("{:?}", build_tray_menu(store));
-            store.update_ui_state.set(crate::store::UpdateUiState::ReadyToRestart {
-                version: "v0.5.2".into(),
-                is_installer: true,
-            });
+            store
+                .update_ui_state
+                .set(crate::store::UpdateUiState::ReadyToRestart {
+                    version: "v0.5.2".into(),
+                    is_installer: true,
+                });
             let installer = format!("{:?}", build_tray_menu(store));
             store
                 .update_ui_state
@@ -1416,15 +1585,23 @@ mod tests {
         }
 
         crate::store_settings::set_headless_for_tests(true);
-        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
-            nsh_engine::Root::of::<TrayUpdateProbe>(),
-        ))
-        .unwrap();
+        let mut app =
+            nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<
+                TrayUpdateProbe,
+            >()))
+            .unwrap();
         app.wait_for("tray-update-probe-ready").unwrap();
         drop(app);
 
         let dumps = DUMPS.lock().unwrap().clone();
-        let get = |k: &str| dumps.iter().find(|(name, _)| *name == k).unwrap().1.as_str();
+        let get = |k: &str| {
+            dumps
+                .iter()
+                .find(|(name, _)| *name == k)
+                .unwrap()
+                .1
+                .as_str()
+        };
         let restart = tr(m::AboutWindow_RestartToUpdate);
         let install = tr(m::UpdateMessageWindow_InstallUpdate);
         let available = tr(m::AboutWindow_NewVersionAvailable);
