@@ -2,15 +2,15 @@
 //! empty-area menu, task shortcuts (`Ctrl+C`, `Ctrl+V`, `Ctrl+U`, `Ctrl+D`, `Ctrl+E`, `Ctrl+P`, `Enter`, `Delete`),
 //! and command execution (`UploadInfoManager`, `UploadInfoStatus`).
 
-use nsh_core::{element::desktop::MenuItem, prelude::blocking};
+use nsh_core::{
+    element::desktop::MenuItem,
+    prelude::blocking,
+};
 use sharex_core::{
     TaskStatus, TaskViewMode,
     destinations::{FILE_DESTINATIONS, URL_SHARING_SERVICES, URL_SHORTENERS},
     external_program::{ExternalProgram, check_extension},
-    files::{
-        IMAGE_EXTENSIONS, file_name, file_name_extension, file_stem, is_audio_file, is_image_file,
-        is_text_file, is_video_file,
-    },
+    files::{IMAGE_EXTENSIONS, file_name, file_name_extension, file_stem, is_audio_file, is_image_file, is_text_file, is_video_file},
     name_parser::{NameParser, NameParserType},
     settings::ImageCombinerOrientation,
 };
@@ -70,15 +70,12 @@ fn has_extension(p: &Path) -> bool {
 }
 
 fn is_file_url(url: &str) -> bool {
-    url.rfind('/')
-        .is_some_and(|idx| url[idx + 1..].contains('.'))
+    url.rfind('/').is_some_and(|idx| url[idx + 1..].contains('.'))
 }
 
 pub fn is_image_url(url: &str) -> bool {
     let ext = file_name_extension(url);
-    IMAGE_EXTENSIONS
-        .iter()
-        .any(|e| e.eq_ignore_ascii_case(&ext))
+    IMAGE_EXTENSIONS.iter().any(|e| e.eq_ignore_ascii_case(&ext))
 }
 
 pub fn is_working_status(status: TaskStatus) -> bool {
@@ -348,11 +345,7 @@ pub fn task_menu(input: &MenuInput) -> Vec<Node> {
     };
     add(
         idle && s.error,
-        item(
-            Command::ShowErrors,
-            tr(m::MainWindow_ShowErrors),
-            i::WARNING,
-        ),
+        item(Command::ShowErrors, tr(m::MainWindow_ShowErrors), i::WARNING),
     );
     add(
         working,
@@ -425,11 +418,7 @@ pub fn task_menu(input: &MenuInput) -> Vec<Node> {
     );
     add(
         idle && s.video_file,
-        item(
-            Command::EditVideo,
-            tr(sharex_l10n::video_editor::EditVideo),
-            i::FILM,
-        ),
+        item(Command::EditVideo, tr(sharex_l10n::video_editor::EditVideo), i::FILM),
     );
     add(
         idle && s.video_file,
@@ -437,11 +426,7 @@ pub fn task_menu(input: &MenuInput) -> Vec<Node> {
     );
     add(
         idle && s.audio_file,
-        item(
-            Command::EditAudio,
-            tr(sharex_l10n::audio_editor::EditAudio),
-            i::AUDIO,
-        ),
+        item(Command::EditAudio, tr(sharex_l10n::audio_editor::EditAudio), i::AUDIO),
     );
     add(
         idle && s.gif_file,
@@ -677,7 +662,12 @@ fn copy_menu(s: Status, all: &[Status], formats: &[String]) -> Vec<Node> {
     };
     add(
         any(|x| x.url),
-        keyed(c(CopyItem::Url), tr(m::MainWindow_Url), i::LINK, "Ctrl+C"),
+        keyed(
+            c(CopyItem::Url),
+            tr(m::MainWindow_Url),
+            i::LINK,
+            "Ctrl+C",
+        ),
     );
     add(
         any(|x| x.shortened_url),
@@ -876,13 +866,7 @@ fn copy_menu(s: Status, all: &[Status], formats: &[String]) -> Vec<Node> {
 fn shortener_menu() -> Vec<Node> {
     URL_SHORTENERS
         .names()
-        .map(|n| {
-            item(
-                Command::Shorten(n),
-                URL_SHORTENERS.describe(n),
-                i::SHORT_LINK,
-            )
-        })
+        .map(|n| item(Command::Shorten(n), URL_SHORTENERS.describe(n), i::SHORT_LINK))
         .collect()
 }
 
@@ -904,13 +888,7 @@ fn combine_images_menu() -> Vec<Node> {
 fn sharing_menu() -> Vec<Node> {
     URL_SHARING_SERVICES
         .names()
-        .map(|n| {
-            item(
-                Command::Share(n),
-                URL_SHARING_SERVICES.describe(n),
-                i::SHARE,
-            )
-        })
+        .map(|n| item(Command::Share(n), URL_SHARING_SERVICES.describe(n), i::SHARE))
         .collect()
 }
 
@@ -1017,7 +995,7 @@ pub fn join_texts(texts: &[String]) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
-pub fn replace_upload_info(mut out: String, entry: &CaptureEntry) -> String {
+pub fn replace_upload_info(out: String, entry: &CaptureEntry) -> String {
     let file_path = entry.path.clone().unwrap_or_default();
     let best = entry
         .shortened_url
@@ -1033,29 +1011,40 @@ pub fn replace_upload_info(mut out: String, entry: &CaptureEntry) -> String {
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_default();
     let thumb = entry.thumbnail_file.clone().unwrap_or_default();
-    for (k, v) in [
-        ("$result", best),
-        ("$url", entry.url.clone().unwrap_or_default()),
-        ("$shorturl", entry.shortened_url.clone().unwrap_or_default()),
-        (
-            "$thumbnailurl",
-            entry.thumbnail_url.clone().unwrap_or_default(),
-        ),
-        (
-            "$deletionurl",
-            entry.deletion_url.clone().unwrap_or_default(),
-        ),
-        ("$filenamenoext", file_stem(&entry.label)),
-        ("$filename", entry.label.clone()),
-        ("$filepath", file_path),
-        ("$folderpath", folder.clone()),
-        ("$foldername", file_name(&folder)),
+    // Longest names first so $filenamenoext wins over $filename at the same spot.
+    let vars: [(&str, String); 12] = [
         ("$thumbnailfilenamenoext", file_stem(&thumb)),
         ("$thumbnailfilename", file_name(&thumb)),
-    ] {
-        out = out.replace(k, &v);
+        ("$thumbnailurl", entry.thumbnail_url.clone().unwrap_or_default()),
+        ("$filenamenoext", file_stem(&entry.label)),
+        ("$deletionurl", entry.deletion_url.clone().unwrap_or_default()),
+        ("$folderpath", folder.clone()),
+        ("$foldername", file_name(&folder)),
+        ("$shorturl", entry.shortened_url.clone().unwrap_or_default()),
+        ("$filename", entry.label.clone()),
+        ("$filepath", file_path),
+        ("$result", best),
+        ("$url", entry.url.clone().unwrap_or_default()),
+    ];
+    // Single pass: substituted values are never re-scanned for variables.
+    let mut result = String::with_capacity(out.len());
+    let mut rest = out.as_str();
+    while let Some(pos) = rest.find('$') {
+        result.push_str(&rest[..pos]);
+        rest = &rest[pos..];
+        match vars.iter().find(|(k, _)| rest.starts_with(k)) {
+            Some((k, v)) => {
+                result.push_str(v);
+                rest = &rest[k.len()..];
+            }
+            None => {
+                result.push('$');
+                rest = &rest[1..];
+            }
+        }
     }
-    out
+    result.push_str(rest);
+    result
 }
 
 pub fn upload_info(parser: &mut NameParser, format: &str, entry: &CaptureEntry) -> String {
@@ -1267,21 +1256,13 @@ pub fn run_command(
         }
         Command::AnalyzeImage => {
             if let Some(p) = entries.first().and_then(|e| e.path.as_ref()) {
-                store
-                    .tools
-                    .analyze_image_initial_file
-                    .set(Some(PathBuf::from(p)));
+                store.tools.analyze_image_initial_file.set(Some(PathBuf::from(p)));
             }
             store.open_tool(ActiveTool::AnalyzeImage);
         }
         Command::EditVideo => {
             // Every video that is selected goes on one timeline.
-            let files: Vec<_> = entries
-                .iter()
-                .filter_map(|e| e.path.as_ref())
-                .map(PathBuf::from)
-                .filter(|p| crate::video_editor::is_video(p))
-                .collect();
+            let files: Vec<_> = entries.iter().filter_map(|e| e.path.as_ref()).map(PathBuf::from).filter(|p| crate::video_editor::is_video(p)).collect();
             crate::video_editor::open(store, files);
         }
         Command::EditAudio => {
@@ -1291,27 +1272,18 @@ pub fn run_command(
         }
         Command::TrimVideo => {
             if let Some(p) = entries.first().and_then(|e| e.path.as_ref()) {
-                store
-                    .tools
-                    .video_trimmer_initial_file
-                    .set(Some(PathBuf::from(p)));
+                store.tools.video_trimmer_initial_file.set(Some(PathBuf::from(p)));
             }
             store.open_tool(ActiveTool::VideoTrimmer);
         }
         Command::TrimGif => {
             if let Some(p) = entries.first().and_then(|e| e.path.as_ref()) {
-                store
-                    .tools
-                    .gif_trimmer_initial_file
-                    .set(Some(PathBuf::from(p)));
+                store.tools.gif_trimmer_initial_file.set(Some(PathBuf::from(p)));
             }
             store.open_tool(ActiveTool::AnimatedGifTrimmer);
         }
         Command::BeautifyImage => {
-            let path = entries
-                .first()
-                .and_then(|e| e.path.as_ref())
-                .map(PathBuf::from);
+            let path = entries.first().and_then(|e| e.path.as_ref()).map(PathBuf::from);
             store.open_editor_beautifier(path);
         }
         Command::DeleteItem => {
@@ -1324,7 +1296,9 @@ pub fn run_command(
                 return;
             }
             let app_cfg = crate::store_settings::load_app_config();
-            if app_cfg.show_file_delete_confirmation && !crate::store_settings::headless() {
+            if app_cfg.show_file_delete_confirmation
+                && !crate::store_settings::headless()
+            {
                 store.delete_confirm_ids.set(ids);
                 store.delete_confirm_file.set(None);
                 store.delete_confirm_dont_remind.set(false);
@@ -1335,17 +1309,13 @@ pub fn run_command(
         }
         Command::DeleteRemotely => {
             let uploaders = crate::uploaders_views::load_uploaders_config();
-            if let Some((e, _)) =
-                first.filter(|(e, _)| can_delete_remotely(e) && s3_configured(&uploaders))
-            {
+            if let Some((e, _)) = first.filter(|(e, _)| can_delete_remotely(e) && s3_configured(&uploaders)) {
                 let url = e.url.clone().unwrap_or_default();
                 if !crate::store_settings::headless() {
                     store.delete_remote_url.set(Some(url));
                     store.delete_remote_confirm_open.set(true);
                 } else {
-                    store
-                        .status_line
-                        .set(format!("Remote delete requested: {url}"));
+                    store.status_line.set(format!("Remote delete requested: {url}"));
                 }
             }
         }
@@ -1397,8 +1367,7 @@ pub fn run_command(
                 .default_task_settings
                 .external_programs
                 .and_then(|list| list.get(index).cloned());
-            if let (Some(action), Some(path)) =
-                (action, entries.first().and_then(|e| e.path.clone()))
+            if let (Some(action), Some(path)) = (action, entries.first().and_then(|e| e.path.clone()))
             {
                 let name = action.name.clone();
                 if !crate::store_settings::headless() {
@@ -1448,9 +1417,7 @@ fn copy_items(
 ) {
     let first = entries.first().zip(statuses.first().copied());
     let entry_path = |e: &CaptureEntry| e.path.as_deref().map(PathBuf::from).unwrap_or_default();
-    let texts = |show: fn(&Status) -> bool,
-                 value: &mut dyn FnMut(&CaptureEntry) -> String|
-     -> Vec<String> {
+    let texts = |show: fn(&Status) -> bool, value: &mut dyn FnMut(&CaptureEntry) -> String| -> Vec<String> {
         entries
             .iter()
             .zip(statuses)
@@ -1458,9 +1425,8 @@ fn copy_items(
             .map(|(e, _)| value(e))
             .collect()
     };
-    let mut parsed = |show: fn(&Status) -> bool, format: &str| {
-        texts(show, &mut |e| upload_info(parser, format, e))
-    };
+    let mut parsed =
+        |show: fn(&Status) -> bool, format: &str| texts(show, &mut |e| upload_info(parser, format, e));
 
     let lines = match what {
         CopyItem::Url => texts(|s| s.url, &mut |e| e.url.clone().unwrap_or_default()),
@@ -1532,9 +1498,7 @@ fn copy_items(
             {
                 let _ = sharex_core::clipboard::copy_image_from_file(&entry_path(e));
             }
-            store
-                .status_line
-                .set("Copied image to clipboard".to_owned());
+            store.status_line.set("Copied image to clipboard".to_owned());
             return;
         }
         CopyItem::ImageDimensions => {
@@ -1557,9 +1521,7 @@ fn copy_items(
             {
                 let _ = sharex_core::clipboard::copy_text_from_file(&entry_path(e));
             }
-            store
-                .status_line
-                .set("Copied text file to clipboard".to_owned());
+            store.status_line.set("Copied text file to clipboard".to_owned());
             return;
         }
         CopyItem::ThumbnailFile | CopyItem::ThumbnailImage => {
@@ -1582,10 +1544,9 @@ fn copy_items(
         if !crate::store_settings::headless() {
             let _ = sharex_core::clipboard::copy_text(&text);
         }
-        store.status_line.set(format!(
-            "Copied: {}",
-            text.lines().next().unwrap_or_default()
-        ));
+        store
+            .status_line
+            .set(format!("Copied: {}", text.lines().next().unwrap_or_default()));
     }
 }
 
@@ -1629,9 +1590,7 @@ pub fn execute_delete_files(store: AppStore, ids: &[u64]) {
 
 /// Deletes a file from the toast (`ConfirmFileDelete`): asked first while the setting is on.
 pub(crate) fn request_delete_file(store: AppStore, path: PathBuf) {
-    if crate::store_settings::load_app_config().show_file_delete_confirmation
-        && !crate::store_settings::headless()
-    {
+    if crate::store_settings::load_app_config().show_file_delete_confirmation && !crate::store_settings::headless() {
         store.delete_confirm_ids.set(Vec::new());
         store.delete_confirm_file.set(Some(path));
         store.delete_confirm_dont_remind.set(false);
@@ -1645,28 +1604,16 @@ pub(crate) fn request_delete_file(store: AppStore, path: PathBuf) {
 pub(crate) fn delete_file(store: AppStore, path: PathBuf) {
     let text = path.to_string_lossy().into_owned();
     let ids = store.entries.with_untracked(|entries| {
-        entries
-            .iter()
-            .filter(|e| e.path.as_deref() == Some(text.as_str()))
-            .map(|e| e.id)
-            .collect::<Vec<_>>()
+        entries.iter().filter(|e| e.path.as_deref() == Some(text.as_str())).map(|e| e.id).collect::<Vec<_>>()
     });
     if !ids.is_empty() {
         execute_delete_files(store, &ids);
         return;
     }
-    let job = blocking(move || {
-        !path.is_file()
-            || send_to_recycle_bin(&path)
-                .inspect_err(|e| log::warn!("{} was not deleted: {e}", path.display()))
-                .is_ok()
-    });
+    let job = blocking(move || !path.is_file() || send_to_recycle_bin(&path).inspect_err(|e| log::warn!("{} was not deleted: {e}", path.display())).is_ok());
     store.spawn_history(async move {
         if !matches!(job.await, Ok(true)) {
-            store.status_line.set(format!(
-                "{} {text}",
-                tr(m::MainWindow_DeleteFilesNotTrashed)
-            ));
+            store.status_line.set(format!("{} {text}", tr(m::MainWindow_DeleteFilesNotTrashed)));
         }
     });
 }
@@ -1709,8 +1656,8 @@ pub fn send_to_recycle_bin(path: &Path) -> std::io::Result<()> {
     {
         use std::os::windows::ffi::OsStrExt;
         use windows_sys::Win32::UI::Shell::{
-            FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_SILENT, FOF_WANTNUKEWARNING,
-            SHFILEOPSTRUCTW, SHFileOperationW,
+            FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_SILENT, FOF_WANTNUKEWARNING, SHFILEOPSTRUCTW,
+            SHFileOperationW,
         };
         // A list of paths, each ended by a null, and the list by another one.
         let mut from: Vec<u16> = path.as_os_str().encode_wide().collect();
@@ -1727,17 +1674,12 @@ pub fn send_to_recycle_bin(path: &Path) -> std::io::Result<()> {
         if result == 0 && op.fAnyOperationsAborted == 0 {
             Ok(())
         } else {
-            Err(std::io::Error::other(format!(
-                "SHFileOperationW returned {result:#x}"
-            )))
+            Err(std::io::Error::other(format!("SHFileOperationW returned {result:#x}")))
         }
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     {
-        Err(std::io::Error::other(format!(
-            "no trash for {}",
-            path.display()
-        )))
+        Err(std::io::Error::other(format!("no trash for {}", path.display())))
     }
 }
 
@@ -1902,21 +1844,12 @@ mod tests {
             shortcut("c", false, false, true),
             Some(Command::Copy(CopyItem::Image))
         );
-        assert_eq!(
-            shortcut("v", true, false, false),
-            Some(Command::ClipboardUpload)
-        );
+        assert_eq!(shortcut("v", true, false, false), Some(Command::ClipboardUpload));
         assert_eq!(shortcut("u", true, false, false), Some(Command::Upload));
         assert_eq!(shortcut("d", true, false, false), Some(Command::Download));
         assert_eq!(shortcut("e", true, false, false), Some(Command::EditImage));
-        assert_eq!(
-            shortcut("p", true, false, false),
-            Some(Command::PinToScreen)
-        );
-        assert_eq!(
-            shortcut("delete", false, true, false),
-            Some(Command::DeleteFile)
-        );
+        assert_eq!(shortcut("p", true, false, false), Some(Command::PinToScreen));
+        assert_eq!(shortcut("delete", false, true, false), Some(Command::DeleteFile));
 
         let entry = sample_entry();
         let mut parser = NameParser::new(NameParserType::Default);
@@ -1930,17 +1863,8 @@ mod tests {
         );
         assert_eq!(file_delete_answer(true, true), (true, true));
         assert_eq!(file_delete_answer(false, true), (false, false));
-        assert_eq!(
-            route_key("escape", false, false, false, true, false),
-            KeyRoute::CloseMenu
-        );
-        assert_eq!(
-            route_key("escape", false, false, false, false, false),
-            KeyRoute::CloseWindow
-        );
-        assert_eq!(
-            route_key("u", true, false, false, false, true),
-            KeyRoute::Ignore
-        );
+        assert_eq!(route_key("escape", false, false, false, true, false), KeyRoute::CloseMenu);
+        assert_eq!(route_key("escape", false, false, false, false, false), KeyRoute::CloseWindow);
+        assert_eq!(route_key("u", true, false, false, false, true), KeyRoute::Ignore);
     }
 }

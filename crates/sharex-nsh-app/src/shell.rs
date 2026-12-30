@@ -8,12 +8,14 @@ use nsh_core::{
     geometry::{px, size},
     prelude::*,
 };
-use sharex_core::{AfterCaptureTasks, AfterUploadTasks, HotkeyType, TaskViewMode};
+use sharex_core::{
+    AfterCaptureTasks, AfterUploadTasks, HotkeyType, TaskViewMode,
+};
 use sharex_icons::app as i;
 use sharex_l10n::{main as m, tr};
 use sharex_nsh_ui::{
-    ActionVariant, ShareXTheme, action_button, card, flyout_item, header_button, nav_item,
-    nav_separator, section_heading, status_badge,
+    ActionVariant, ShareXTheme, action_button, card, flyout_item, header_button,
+    nav_item, nav_separator, section_heading, status_badge,
 };
 
 #[path = "flyout_controls.rs"]
@@ -33,10 +35,7 @@ pub(crate) fn shell(store: AppStore) -> impl IntoElement {
     // Let the focused editor see Escape after the shell has dismissed any flyout.
     nsh_core::element::on_key_with(
         "escape",
-        nsh_core::element::KeyOptions {
-            pass_through: true,
-            ..Default::default()
-        },
+        nsh_core::element::KeyOptions { pass_through: true, ..Default::default() },
         move |_| {
             if store.active_flyout.get_untracked().is_some() {
                 store.active_flyout.set(None);
@@ -154,12 +153,8 @@ fn header_bar(store: AppStore) -> impl IntoElement {
                     move || {
                         let _ = t.language.get();
                         match store.view_mode.get() {
-                            TaskViewMode::ListView => {
-                                tr(sharex_l10n::uploaders::DestinationSettings_Field_List)
-                            }
-                            TaskViewMode::ThumbnailView => {
-                                tr(sharex_l10n::tools::VideoThumbnailerWindow_Thumbnails)
-                            }
+                            TaskViewMode::ListView => tr(sharex_l10n::uploaders::DestinationSettings_Field_List),
+                            TaskViewMode::ThumbnailView => tr(sharex_l10n::tools::VideoThumbnailerWindow_Thumbnails),
                         }
                     },
                     move || store.view_mode.get() == TaskViewMode::ThumbnailView,
@@ -354,9 +349,7 @@ fn sidebar(store: AppStore) -> impl IntoElement {
                                 tr(m::MainMenuBuilder_AfterUploadTasks),
                                 i::AFTER_UPLOAD_TASKS,
                                 true,
-                                move || {
-                                    store.active_flyout.get() == Some(FlyoutPanel::AfterUploadTasks)
-                                },
+                                move || store.active_flyout.get() == Some(FlyoutPanel::AfterUploadTasks),
                                 move || store.toggle_flyout(FlyoutPanel::AfterUploadTasks),
                             ))
                             .child(nav_item(
@@ -364,9 +357,7 @@ fn sidebar(store: AppStore) -> impl IntoElement {
                                 tr(m::MainMenuBuilder_Destinations),
                                 i::DESTINATIONS,
                                 true,
-                                move || {
-                                    store.active_flyout.get() == Some(FlyoutPanel::Destinations)
-                                },
+                                move || store.active_flyout.get() == Some(FlyoutPanel::Destinations),
                                 move || store.toggle_flyout(FlyoutPanel::Destinations),
                             ))
                     },
@@ -501,21 +492,11 @@ fn flyout_drawer(store: AppStore) -> impl IntoElement {
         ))
         .child(when(
             move || store.active_flyout.get() == Some(FlyoutPanel::AfterCaptureTasks),
-            move || {
-                view()
-                    .w(px(290.0))
-                    .flex_1()
-                    .child(after_capture_flyout(store))
-            },
+            move || view().w(px(290.0)).flex_1().child(after_capture_flyout(store)),
         ))
         .child(when(
             move || store.active_flyout.get() == Some(FlyoutPanel::AfterUploadTasks),
-            move || {
-                view()
-                    .w(px(280.0))
-                    .flex_1()
-                    .child(after_upload_flyout(store))
-            },
+            move || view().w(px(280.0)).flex_1().child(after_upload_flyout(store)),
         ))
         .child(when(
             move || store.active_flyout.get() == Some(FlyoutPanel::Tools),
@@ -527,13 +508,7 @@ fn flyout_drawer(store: AppStore) -> impl IntoElement {
         ))
         .child(when(
             move || store.active_flyout.get() == Some(FlyoutPanel::Destinations),
-            move || {
-                view()
-                    .w(px(360.0))
-                    .min_w_0()
-                    .flex_1()
-                    .child(destinations_flyout(store))
-            },
+            move || view().w(px(360.0)).min_w_0().flex_1().child(destinations_flyout(store)),
         ))
         .child(when(
             move || store.active_flyout.get() == Some(FlyoutPanel::Debug),
@@ -764,94 +739,96 @@ fn upload_flyout(store: AppStore) -> impl IntoElement {
         .gap_1()
         .child(section_heading(t, tr(m::MainMenuBuilder_Upload)))
         .child(
-            scroll().flex_1().child(
-                view()
-                    .gap_1()
-                    .child(flyout_action(
-                        t,
-                        tr(m::MainMenuBuilder_UploadFile),
-                        i::FILE_UPLOAD,
-                        None,
-                        true,
-                        move || store.upload_file_dialog(),
-                    ))
-                    .child(flyout_action(
-                        t,
-                        tr(m::MainMenuBuilder_UploadFolder),
-                        i::FOLDER_UPLOAD,
-                        None,
-                        true,
-                        move || {
-                            crate::flow_upload_dialogs::open_upload_folder_dialog(
-                                store,
-                                store.default_task_settings(),
-                            );
-                        },
-                    ))
-                    .child(flyout_action(
-                        t,
-                        tr(m::MainMenuBuilder_UploadClipboard),
-                        i::UPLOAD_CLIPBOARD,
-                        None,
-                        true,
-                        move || {
-                            crate::flow_upload_dialogs::open_clipboard_upload_dialog(
-                                store,
-                                store.default_task_settings(),
-                            );
-                        },
-                    ))
-                    .child(flyout_action(
-                        t,
-                        tr(m::MainMenuBuilder_UploadText),
-                        i::FILE_TEXT,
-                        None,
-                        true,
-                        move || {
-                            crate::flow_upload_dialogs::open_text_upload_dialog(
-                                store,
-                                store.default_task_settings(),
-                                None,
-                            );
-                        },
-                    ))
-                    .child(flyout_action(
-                        t,
-                        tr(m::MainMenuBuilder_UploadUrl),
-                        i::LINK,
-                        None,
-                        true,
-                        move || {
-                            crate::flow_upload_dialogs::open_url_upload_dialog(
-                                store,
-                                store.default_task_settings(),
-                            );
-                        },
-                    ))
-                    .child(flyout_action(
-                        t,
-                        tr(m::MainMenuBuilder_DragAndDropUpload),
-                        i::DRAG_DROP_UPLOAD,
-                        None,
-                        true,
-                        move || {
-                            crate::flow_upload_dialogs::open_drag_drop_upload(store, None);
-                        },
-                    ))
-                    .child(flyout_action(
-                        t,
-                        tr(m::MainMenuBuilder_ShortenUrl),
-                        i::SHORT_LINK,
-                        None,
-                        true,
-                        move || {
-                            crate::flow_upload_dialogs::open_shorten_url_dialog(
-                                store,
-                                store.default_task_settings(),
-                            );
-                        },
-                    )),
-            ),
+            scroll()
+                .flex_1()
+                .child(
+                    view()
+                        .gap_1()
+                        .child(flyout_action(
+                            t,
+                            tr(m::MainMenuBuilder_UploadFile),
+                            i::FILE_UPLOAD,
+                            None,
+                            true,
+                            move || store.upload_file_dialog(),
+                        ))
+                        .child(flyout_action(
+                            t,
+                            tr(m::MainMenuBuilder_UploadFolder),
+                            i::FOLDER_UPLOAD,
+                            None,
+                            true,
+                            move || {
+                                crate::flow_upload_dialogs::open_upload_folder_dialog(
+                                    store,
+                                    store.default_task_settings(),
+                                );
+                            },
+                        ))
+                        .child(flyout_action(
+                            t,
+                            tr(m::MainMenuBuilder_UploadClipboard),
+                            i::UPLOAD_CLIPBOARD,
+                            None,
+                            true,
+                            move || {
+                                crate::flow_upload_dialogs::open_clipboard_upload_dialog(
+                                    store,
+                                    store.default_task_settings(),
+                                );
+                            },
+                        ))
+                        .child(flyout_action(
+                            t,
+                            tr(m::MainMenuBuilder_UploadText),
+                            i::FILE_TEXT,
+                            None,
+                            true,
+                            move || {
+                                crate::flow_upload_dialogs::open_text_upload_dialog(
+                                    store,
+                                    store.default_task_settings(),
+                                    None,
+                                );
+                            },
+                        ))
+                        .child(flyout_action(
+                            t,
+                            tr(m::MainMenuBuilder_UploadUrl),
+                            i::LINK,
+                            None,
+                            true,
+                            move || {
+                                crate::flow_upload_dialogs::open_url_upload_dialog(
+                                    store,
+                                    store.default_task_settings(),
+                                );
+                            },
+                        ))
+                        .child(flyout_action(
+                            t,
+                            tr(m::MainMenuBuilder_DragAndDropUpload),
+                            i::DRAG_DROP_UPLOAD,
+                            None,
+                            true,
+                            move || {
+                                crate::flow_upload_dialogs::open_drag_drop_upload(store, None);
+                            },
+                        ))
+                        .child(flyout_action(
+                            t,
+                            tr(m::MainMenuBuilder_ShortenUrl),
+                            i::SHORT_LINK,
+                            None,
+                            true,
+                            move || {
+                                crate::flow_upload_dialogs::open_shorten_url_dialog(
+                                    store,
+                                    store.default_task_settings(),
+                                );
+                            },
+                        )),
+                ),
         )
 }
 
@@ -869,20 +846,11 @@ fn after_capture_icon(flag: AfterCaptureTasks) -> &'static str {
         (AfterCaptureTasks::SendImageToPrinter, i::PRINTER),
         (AfterCaptureTasks::SaveImageToFile, i::SAVE),
         (AfterCaptureTasks::SaveImageToFileWithDialog, i::SAVE_AS),
-        (
-            AfterCaptureTasks::SaveThumbnailImageToFile,
-            i::IMAGE_DOWNLOAD,
-        ),
+        (AfterCaptureTasks::SaveThumbnailImageToFile, i::IMAGE_DOWNLOAD),
         (AfterCaptureTasks::PerformActions, i::TERMINAL),
         (AfterCaptureTasks::CopyFileToClipboard, i::CLIPBOARD_COPY),
-        (
-            AfterCaptureTasks::CopyFilePathToClipboard,
-            i::CLIPBOARD_LIST,
-        ),
-        (
-            AfterCaptureTasks::CopyFolderPathToClipboard,
-            i::FOLDER_BOOKMARK,
-        ),
+        (AfterCaptureTasks::CopyFilePathToClipboard, i::CLIPBOARD_LIST),
+        (AfterCaptureTasks::CopyFolderPathToClipboard, i::FOLDER_BOOKMARK),
         (AfterCaptureTasks::ShowInExplorer, i::FOLDER_OPEN),
         (AfterCaptureTasks::AnalyzeImage, i::ROBOT),
         (AfterCaptureTasks::ScanQRCode, i::QR_CODE),
@@ -930,9 +898,7 @@ fn after_capture_flyout(store: AppStore) -> impl IntoElement {
                         .child(
                             button()
                                 .on_press(move || {
-                                    store
-                                        .after_capture_presets_open
-                                        .update(|open| *open = !*open);
+                                    store.after_capture_presets_open.update(|open| *open = !*open);
                                 })
                                 .size(px(28.0))
                                 .rounded(px(4.0))
@@ -1068,318 +1034,90 @@ fn open_active_tool(tool: ActiveTool) -> impl Fn(AppStore) + 'static {
 /// GPUI 5-category tool definitions (`menus.rs::tool_categories`), sorted per category.
 pub(crate) fn tool_categories() -> Vec<(&'static str, Vec<NshToolEntry>)> {
     let mut categories: Vec<(&'static str, Vec<NshToolEntry>)> = vec![
-        (tr(m::MainMenuBuilder_ToolCategoryScreen), {
-            let mut entries = vec![
-                tool_entry(
-                    "MainMenuBuilder_ColorPicker",
-                    m::MainMenuBuilder_ColorPicker,
-                    i::PALETTE,
-                    true,
-                    open_active_tool(ActiveTool::ColorPicker),
-                ),
-                tool_entry(
-                    "MainMenuBuilder_Ruler",
-                    m::MainMenuBuilder_Ruler,
-                    i::MEASURE,
-                    true,
-                    open_active_tool(ActiveTool::Ruler),
-                ),
-            ];
-            if sharex_tools::mouse_highlighter::AVAILABLE {
-                entries.push(tool_entry(
-                    "MainMenuBuilder_MouseHighlighter",
-                    m::MainMenuBuilder_MouseHighlighter,
-                    i::MOUSE_HIGHLIGHTER,
-                    true,
-                    open_active_tool(ActiveTool::MouseHighlighter),
-                ));
-            }
-            entries.push(tool_entry(
-                "MainMenuBuilder_PinToScreenDialog",
-                m::MainMenuBuilder_PinToScreenDialog,
-                i::PIN,
-                true,
-                |s| crate::flow_quick_actions::open_pin_startup(s),
-            ));
-            entries.push(tool_entry(
-                "MainMenuBuilder_ClassicRuler",
-                m::MainMenuBuilder_ClassicRuler,
-                i::RULER,
-                true,
-                open_active_tool(ActiveTool::Ruler),
-            ));
-            entries.push(tool_entry(
-                "MainMenuBuilder_ScreenColorPicker",
-                m::MainMenuBuilder_ScreenColorPicker,
-                i::SCREEN_COLOR_PICKER,
-                true,
-                open_active_tool(ActiveTool::ScreenColorPicker),
-            ));
-            entries
-        }),
-        (tr(m::MainMenuBuilder_ToolCategoryImages), {
-            let mut photo = tool_entry(
-                "MainMenuBuilder_PhotoEditor",
-                m::MainMenuBuilder_PhotoEditor,
-                i::LAYERS,
-                true,
-                |s| s.open_photo_editor(),
-            );
-            photo.badge = Some(tr(m::MainMenuBuilder_NewBadge));
-            vec![
-                tool_entry(
-                    "MainMenuBuilder_BackgroundRemover",
-                    m::MainMenuBuilder_BackgroundRemover,
-                    i::BACKGROUND_REMOVER,
-                    true,
-                    open_active_tool(ActiveTool::BackgroundRemover),
-                ),
-                tool_entry(
-                    "MainMenuBuilder_IconConverter",
-                    m::MainMenuBuilder_IconConverter,
-                    i::ICON_CONVERTER,
-                    true,
-                    open_active_tool(ActiveTool::IconConverter),
-                ),
-                tool_entry(
-                    "MainMenuBuilder_ImageBeautifier",
-                    m::MainMenuBuilder_ImageBeautifier,
-                    i::IMAGE_BEAUTIFIER,
-                    true,
-                    |s| s.open_editor_beautifier(None),
-                ),
-                tool_entry(
-                    "MainMenuBuilder_ImageCombiner",
-                    m::MainMenuBuilder_ImageCombiner,
-                    i::COMBINE,
-                    true,
-                    open_active_tool(ActiveTool::ImageCombiner),
-                ),
-                tool_entry(
-                    "MainMenuBuilder_ImageComparer",
-                    m::MainMenuBuilder_ImageComparer,
-                    i::IMAGE_COMPARER,
-                    true,
-                    open_active_tool(ActiveTool::ImageComparer),
-                ),
-                tool_entry(
-                    "MainMenuBuilder_ImageConverter",
-                    m::MainMenuBuilder_ImageConverter,
-                    i::IMAGE_CONVERTER,
-                    true,
-                    open_active_tool(ActiveTool::ImageConverter),
-                ),
-                tool_entry(
-                    "MainMenuBuilder_ImageEditor",
-                    m::MainMenuBuilder_ImageEditor,
-                    i::IMAGE_EDITOR,
-                    true,
-                    |s| s.open_editor_start_screen(),
-                ),
-                tool_entry(
-                    "MainMenuBuilder_ImageEffects",
-                    m::MainMenuBuilder_ImageEffects,
-                    i::MAGIC_WAND,
-                    true,
-                    open_active_tool(ActiveTool::ImageEffects),
-                ),
-                tool_entry(
-                    "MainMenuBuilder_ImageResizer",
-                    m::MainMenuBuilder_ImageResizer,
-                    i::RESIZE,
-                    true,
-                    open_active_tool(ActiveTool::ImageResizer),
-                ),
-                tool_entry(
-                    "MainMenuBuilder_ImageSplitter",
-                    m::MainMenuBuilder_ImageSplitter,
-                    i::SPLIT,
-                    true,
-                    open_active_tool(ActiveTool::ImageSplitter),
-                ),
-                tool_entry(
-                    "MainMenuBuilder_ImageThumbnailer",
-                    m::MainMenuBuilder_ImageThumbnailer,
-                    i::IMAGE_THUMBNAILER,
-                    true,
-                    open_active_tool(ActiveTool::ImageThumbnailer),
-                ),
-                photo,
-                tool_entry(
-                    "MainMenuBuilder_ImageViewer",
-                    m::MainMenuBuilder_ImageViewer,
-                    i::EYE,
-                    true,
-                    open_active_tool(ActiveTool::ImageViewer),
-                ),
-                tool_entry(
-                    "MainMenuBuilder_ImageWatermark",
-                    m::MainMenuBuilder_ImageWatermark,
-                    i::STAMP,
-                    true,
-                    open_active_tool(ActiveTool::ImageWatermark),
-                ),
-            ]
-        }),
-        (tr(m::MainMenuBuilder_ToolCategoryVideo), {
-            let mut video_editor = tool_entry(
-                "MainMenuBuilder_VideoEditor",
-                m::MainMenuBuilder_VideoEditor,
-                i::FILM,
-                true,
-                open_active_tool(ActiveTool::VideoEditor),
-            );
-            video_editor.badge = Some(tr(m::MainMenuBuilder_NewBadge));
-            let mut audio_editor = tool_entry(
-                "MainMenuBuilder_AudioEditor",
-                m::MainMenuBuilder_AudioEditor,
-                i::AUDIO,
-                true,
-                open_active_tool(ActiveTool::AudioEditor),
-            );
-            audio_editor.badge = Some(tr(m::MainMenuBuilder_NewBadge));
-            vec![
-                tool_entry(
-                    "MainMenuBuilder_AnimatedGifMaker",
-                    m::MainMenuBuilder_AnimatedGifMaker,
-                    i::ANIMATED_GIF_MAKER,
-                    true,
-                    open_active_tool(ActiveTool::AnimatedGifMaker),
-                ),
-                tool_entry(
-                    "MainMenuBuilder_AnimatedGifTrimmer",
-                    m::MainMenuBuilder_AnimatedGifTrimmer,
-                    i::SCISSORS_FRAME,
-                    true,
-                    open_active_tool(ActiveTool::AnimatedGifTrimmer),
-                ),
-                audio_editor,
-                tool_entry(
-                    "MainMenuBuilder_VideoConverter",
-                    m::MainMenuBuilder_VideoConverter,
-                    i::VIDEO_CONVERTER,
-                    true,
-                    open_active_tool(ActiveTool::VideoConverter),
-                ),
-                video_editor,
-                tool_entry(
-                    "MainMenuBuilder_VideoPlayer",
-                    m::MainMenuBuilder_VideoPlayer,
-                    i::CIRCLE_PLAY,
-                    true,
-                    open_active_tool(ActiveTool::VideoPlayer),
-                ),
-                tool_entry(
-                    "MainMenuBuilder_VideoThumbnailer",
-                    m::MainMenuBuilder_VideoThumbnailer,
-                    i::CLAPPERBOARD,
-                    true,
-                    open_active_tool(ActiveTool::VideoThumbnailer),
-                ),
-                tool_entry(
-                    "MainMenuBuilder_VideoTrimmer",
-                    m::MainMenuBuilder_VideoTrimmer,
-                    i::SCISSORS,
-                    true,
-                    open_active_tool(ActiveTool::VideoTrimmer),
-                ),
-            ]
-        }),
+        (
+            tr(m::MainMenuBuilder_ToolCategoryScreen),
+            {
+                let mut entries = vec![
+                    tool_entry("MainMenuBuilder_ColorPicker", m::MainMenuBuilder_ColorPicker, i::PALETTE, true, open_active_tool(ActiveTool::ColorPicker)),
+                    tool_entry("MainMenuBuilder_Ruler", m::MainMenuBuilder_Ruler, i::MEASURE, true, open_active_tool(ActiveTool::Ruler)),
+                ];
+                if sharex_tools::mouse_highlighter::AVAILABLE {
+                    entries.push(tool_entry("MainMenuBuilder_MouseHighlighter", m::MainMenuBuilder_MouseHighlighter, i::MOUSE_HIGHLIGHTER, true, open_active_tool(ActiveTool::MouseHighlighter)));
+                }
+                entries.push(tool_entry("MainMenuBuilder_PinToScreenDialog", m::MainMenuBuilder_PinToScreenDialog, i::PIN, true, |s| crate::flow_quick_actions::open_pin_startup(s)));
+                entries.push(tool_entry("MainMenuBuilder_ClassicRuler", m::MainMenuBuilder_ClassicRuler, i::RULER, true, open_active_tool(ActiveTool::Ruler)));
+                entries.push(tool_entry("MainMenuBuilder_ScreenColorPicker", m::MainMenuBuilder_ScreenColorPicker, i::SCREEN_COLOR_PICKER, true, open_active_tool(ActiveTool::ScreenColorPicker)));
+                entries
+            },
+        ),
+        (
+            tr(m::MainMenuBuilder_ToolCategoryImages),
+            {
+                let mut photo = tool_entry("MainMenuBuilder_PhotoEditor", m::MainMenuBuilder_PhotoEditor, i::LAYERS, true, |s| s.open_photo_editor());
+                photo.badge = Some(tr(m::MainMenuBuilder_NewBadge));
+                vec![
+                    tool_entry("MainMenuBuilder_BackgroundRemover", m::MainMenuBuilder_BackgroundRemover, i::BACKGROUND_REMOVER, true, open_active_tool(ActiveTool::BackgroundRemover)),
+                    tool_entry("MainMenuBuilder_IconConverter", m::MainMenuBuilder_IconConverter, i::ICON_CONVERTER, true, open_active_tool(ActiveTool::IconConverter)),
+                    tool_entry("MainMenuBuilder_ImageBeautifier", m::MainMenuBuilder_ImageBeautifier, i::IMAGE_BEAUTIFIER, true, |s| s.open_editor_beautifier(None)),
+                    tool_entry("MainMenuBuilder_ImageCombiner", m::MainMenuBuilder_ImageCombiner, i::COMBINE, true, open_active_tool(ActiveTool::ImageCombiner)),
+                    tool_entry("MainMenuBuilder_ImageComparer", m::MainMenuBuilder_ImageComparer, i::IMAGE_COMPARER, true, open_active_tool(ActiveTool::ImageComparer)),
+                    tool_entry("MainMenuBuilder_ImageConverter", m::MainMenuBuilder_ImageConverter, i::IMAGE_CONVERTER, true, open_active_tool(ActiveTool::ImageConverter)),
+                    tool_entry("MainMenuBuilder_ImageEditor", m::MainMenuBuilder_ImageEditor, i::IMAGE_EDITOR, true, |s| s.open_editor_start_screen()),
+                    tool_entry("MainMenuBuilder_ImageEffects", m::MainMenuBuilder_ImageEffects, i::MAGIC_WAND, true, open_active_tool(ActiveTool::ImageEffects)),
+                    tool_entry("MainMenuBuilder_ImageResizer", m::MainMenuBuilder_ImageResizer, i::RESIZE, true, open_active_tool(ActiveTool::ImageResizer)),
+                    tool_entry("MainMenuBuilder_ImageSplitter", m::MainMenuBuilder_ImageSplitter, i::SPLIT, true, open_active_tool(ActiveTool::ImageSplitter)),
+                    tool_entry("MainMenuBuilder_ImageThumbnailer", m::MainMenuBuilder_ImageThumbnailer, i::IMAGE_THUMBNAILER, true, open_active_tool(ActiveTool::ImageThumbnailer)),
+                    photo,
+                    tool_entry("MainMenuBuilder_ImageViewer", m::MainMenuBuilder_ImageViewer, i::EYE, true, open_active_tool(ActiveTool::ImageViewer)),
+                    tool_entry("MainMenuBuilder_ImageWatermark", m::MainMenuBuilder_ImageWatermark, i::STAMP, true, open_active_tool(ActiveTool::ImageWatermark)),
+                ]
+            },
+        ),
+        (
+            tr(m::MainMenuBuilder_ToolCategoryVideo),
+            {
+                let mut video_editor = tool_entry("MainMenuBuilder_VideoEditor", m::MainMenuBuilder_VideoEditor, i::FILM, true, open_active_tool(ActiveTool::VideoEditor));
+                video_editor.badge = Some(tr(m::MainMenuBuilder_NewBadge));
+                let mut audio_editor = tool_entry("MainMenuBuilder_AudioEditor", m::MainMenuBuilder_AudioEditor, i::AUDIO, true, open_active_tool(ActiveTool::AudioEditor));
+                audio_editor.badge = Some(tr(m::MainMenuBuilder_NewBadge));
+                vec![
+                    tool_entry("MainMenuBuilder_AnimatedGifMaker", m::MainMenuBuilder_AnimatedGifMaker, i::ANIMATED_GIF_MAKER, true, open_active_tool(ActiveTool::AnimatedGifMaker)),
+                    tool_entry("MainMenuBuilder_AnimatedGifTrimmer", m::MainMenuBuilder_AnimatedGifTrimmer, i::SCISSORS_FRAME, true, open_active_tool(ActiveTool::AnimatedGifTrimmer)),
+                    audio_editor,
+                    tool_entry("MainMenuBuilder_VideoConverter", m::MainMenuBuilder_VideoConverter, i::VIDEO_CONVERTER, true, open_active_tool(ActiveTool::VideoConverter)),
+                    video_editor,
+                    tool_entry("MainMenuBuilder_VideoPlayer", m::MainMenuBuilder_VideoPlayer, i::CIRCLE_PLAY, true, open_active_tool(ActiveTool::VideoPlayer)),
+                    tool_entry("MainMenuBuilder_VideoThumbnailer", m::MainMenuBuilder_VideoThumbnailer, i::CLAPPERBOARD, true, open_active_tool(ActiveTool::VideoThumbnailer)),
+                    tool_entry("MainMenuBuilder_VideoTrimmer", m::MainMenuBuilder_VideoTrimmer, i::SCISSORS, true, open_active_tool(ActiveTool::VideoTrimmer)),
+                ]
+            },
+        ),
         (
             tr(m::MainMenuBuilder_ToolCategoryData),
             vec![
-                tool_entry(
-                    "MainMenuBuilder_AnalyzeImage",
-                    m::MainMenuBuilder_AnalyzeImage,
-                    i::ROBOT,
-                    true,
-                    open_active_tool(ActiveTool::AnalyzeImage),
-                ),
-                tool_entry(
-                    "MainMenuBuilder_HashChecker",
-                    m::MainMenuBuilder_HashChecker,
-                    i::HASH,
-                    true,
-                    open_active_tool(ActiveTool::HashChecker),
-                ),
-                tool_entry(
-                    "MainMenuBuilder_IndexFolder",
-                    m::MainMenuBuilder_IndexFolder,
-                    i::FOLDER_TREE,
-                    true,
-                    open_active_tool(ActiveTool::DirectoryIndexer),
-                ),
-                tool_entry(
-                    "MainMenuBuilder_Metadata",
-                    m::MainMenuBuilder_Metadata,
-                    i::TAG,
-                    true,
-                    open_active_tool(ActiveTool::MetadataViewer),
-                ),
-                tool_entry(
-                    "MainMenuBuilder_OCR",
-                    m::MainMenuBuilder_OCR,
-                    i::TEXT_RECOGNITION,
-                    true,
-                    open_active_tool(ActiveTool::Ocr),
-                ),
-                tool_entry(
-                    "MainMenuBuilder_QRCode",
-                    m::MainMenuBuilder_QRCode,
-                    i::QR_CODE,
-                    true,
-                    open_active_tool(ActiveTool::QrCode),
-                ),
-                tool_entry(
-                    "MainMenuBuilder_RemoteStorageBrowser",
-                    m::MainMenuBuilder_RemoteStorageBrowser,
-                    i::REMOTE_STORAGE_BROWSER,
-                    true,
-                    open_active_tool(ActiveTool::RemoteStorageBrowser),
-                ),
+                tool_entry("MainMenuBuilder_AnalyzeImage", m::MainMenuBuilder_AnalyzeImage, i::ROBOT, true, open_active_tool(ActiveTool::AnalyzeImage)),
+                tool_entry("MainMenuBuilder_HashChecker", m::MainMenuBuilder_HashChecker, i::HASH, true, open_active_tool(ActiveTool::HashChecker)),
+                tool_entry("MainMenuBuilder_IndexFolder", m::MainMenuBuilder_IndexFolder, i::FOLDER_TREE, true, open_active_tool(ActiveTool::DirectoryIndexer)),
+                tool_entry("MainMenuBuilder_Metadata", m::MainMenuBuilder_Metadata, i::TAG, true, open_active_tool(ActiveTool::MetadataViewer)),
+                tool_entry("MainMenuBuilder_OCR", m::MainMenuBuilder_OCR, i::TEXT_RECOGNITION, true, open_active_tool(ActiveTool::Ocr)),
+                tool_entry("MainMenuBuilder_QRCode", m::MainMenuBuilder_QRCode, i::QR_CODE, true, open_active_tool(ActiveTool::QrCode)),
+                tool_entry("MainMenuBuilder_RemoteStorageBrowser", m::MainMenuBuilder_RemoteStorageBrowser, i::REMOTE_STORAGE_BROWSER, true, open_active_tool(ActiveTool::RemoteStorageBrowser)),
             ],
         ),
-        (tr(m::MainMenuBuilder_ToolCategorySystem), {
-            let mut entries = Vec::new();
-            if sharex_tools::borderless_window::available() {
-                entries.push(tool_entry(
-                    "MainMenuBuilder_BorderlessWindow",
-                    m::MainMenuBuilder_BorderlessWindow,
-                    i::BORDERLESS_WINDOW,
-                    true,
-                    open_active_tool(ActiveTool::BorderlessWindow),
-                ));
-            }
-            entries.push(tool_entry(
-                "MainMenuBuilder_ClipboardViewer",
-                m::MainMenuBuilder_ClipboardViewer,
-                i::CLIPBOARD_VIEWER,
-                true,
-                open_active_tool(ActiveTool::ClipboardViewer),
-            ));
-            entries.push(tool_entry(
-                "MainMenuBuilder_InspectWindow",
-                m::MainMenuBuilder_InspectWindow,
-                i::INSPECT_WINDOW,
-                true,
-                open_active_tool(ActiveTool::InspectWindow),
-            ));
-            entries.push(tool_entry(
-                "MainMenuBuilder_MonitorTest",
-                m::MainMenuBuilder_MonitorTest,
-                i::MONITOR_TEST,
-                true,
-                open_active_tool(ActiveTool::MonitorTest),
-            ));
-            entries.push(tool_entry(
-                "MainMenuBuilder_NetworkMonitor",
-                m::MainMenuBuilder_NetworkMonitor,
-                i::ACTIVITY,
-                true,
-                open_active_tool(ActiveTool::NetworkMonitor),
-            ));
-            entries
-        }),
+        (
+            tr(m::MainMenuBuilder_ToolCategorySystem),
+            {
+                let mut entries = Vec::new();
+                if sharex_tools::borderless_window::available() {
+                    entries.push(tool_entry("MainMenuBuilder_BorderlessWindow", m::MainMenuBuilder_BorderlessWindow, i::BORDERLESS_WINDOW, true, open_active_tool(ActiveTool::BorderlessWindow)));
+                }
+                entries.push(tool_entry("MainMenuBuilder_ClipboardViewer", m::MainMenuBuilder_ClipboardViewer, i::CLIPBOARD_VIEWER, true, open_active_tool(ActiveTool::ClipboardViewer)));
+                entries.push(tool_entry("MainMenuBuilder_InspectWindow", m::MainMenuBuilder_InspectWindow, i::INSPECT_WINDOW, true, open_active_tool(ActiveTool::InspectWindow)));
+                entries.push(tool_entry("MainMenuBuilder_MonitorTest", m::MainMenuBuilder_MonitorTest, i::MONITOR_TEST, true, open_active_tool(ActiveTool::MonitorTest)));
+                entries.push(tool_entry("MainMenuBuilder_NetworkMonitor", m::MainMenuBuilder_NetworkMonitor, i::ACTIVITY, true, open_active_tool(ActiveTool::NetworkMonitor)));
+                entries
+            },
+        ),
     ];
 
     for (_, entries) in &mut categories {
@@ -1544,8 +1282,10 @@ fn debug_flyout(store: AppStore) -> impl IntoElement {
         .into_element(),
     };
 
+    let base_items = crate::debug_menu::debug_menu_items(false);
+    let base_count = base_items.len();
     let mut items = view().gap_1();
-    for entry in crate::debug_menu::debug_menu_items(false) {
+    for entry in base_items {
         items = items.child(render_item(entry));
     }
     items = items.child(when(
@@ -1554,21 +1294,23 @@ fn debug_flyout(store: AppStore) -> impl IntoElement {
             let mut upload_items = view().gap_1();
             for entry in crate::debug_menu::debug_menu_items(true)
                 .into_iter()
-                .skip(2)
+                .skip(base_count)
             {
                 upload_items = upload_items.child(render_item(entry));
             }
             upload_items
         },
     ));
-    items = items.child(nav_separator(t)).child(flyout_action(
-        t,
-        tr(m::AboutWindow_PreviewUpdateEffect),
-        i::SPARKLES,
-        None,
-        true,
-        move || store.trigger_restart_fx_preview(),
-    ));
+    items = items
+        .child(nav_separator(t))
+        .child(flyout_action(
+            t,
+            tr(m::AboutWindow_PreviewUpdateEffect),
+            i::SPARKLES,
+            None,
+            true,
+            move || store.trigger_restart_fx_preview(),
+        ));
     view()
         .flex_1()
         .gap_1()
@@ -1594,13 +1336,8 @@ fn workflows_flyout(store: AppStore) -> impl IntoElement {
         if !task.is_using_default_settings() {
             title.push('*');
         }
-        let keys = hotkey
-            .hotkey_info
-            .is_valid()
-            .then(|| hotkey.hotkey_info.display());
-        items = items.child(workflow_item(t, title, keys, move || {
-            store.run_workflow(index)
-        }));
+        let keys = hotkey.hotkey_info.is_valid().then(|| hotkey.hotkey_info.display());
+        items = items.child(workflow_item(t, title, keys, move || store.run_workflow(index)));
     }
     if any {
         items = items.child(nav_separator(t));
@@ -1620,21 +1357,12 @@ fn workflows_flyout(store: AppStore) -> impl IntoElement {
 }
 
 /// One workflow: its name, and its hotkey on the right.
-fn workflow_item(
-    t: ShareXTheme,
-    title: String,
-    keys: Option<String>,
-    on_press: impl Fn() + 'static,
-) -> impl IntoElement {
+fn workflow_item(t: ShareXTheme, title: String, keys: Option<String>, on_press: impl Fn() + 'static) -> impl IntoElement {
     let row = view()
         .flex_row()
         .items_center()
         .gap_2()
-        .child(
-            view()
-                .text_color(move || t.text_secondary())
-                .child(sharex_nsh_ui::icon(i::WORKFLOWS, 14.0)),
-        )
+        .child(view().text_color(move || t.text_secondary()).child(sharex_nsh_ui::icon(i::WORKFLOWS, 14.0)))
         .child(text(title).text_size(px(13.0)).text_color(move || t.text()));
     let mut item = nsh_base::button()
         .on_press(on_press)
@@ -1649,11 +1377,7 @@ fn workflow_item(
         .active(|s| s.opacity(0.78))
         .child(row);
     if let Some(keys) = keys {
-        item = item.child(
-            text(keys)
-                .text_size(px(11.0))
-                .text_color(move || t.text_secondary()),
-        );
+        item = item.child(text(keys).text_size(px(11.0)).text_color(move || t.text_secondary()));
     }
     item
 }
@@ -1685,14 +1409,18 @@ fn destination_header_item(
                 .child(sharex_nsh_ui::icon(i::DESTINATIONS, 14.0)),
         )
         .child(
-            view().flex_1().min_w_0().overflow_hidden().child(
-                text(label)
-                    .w_full()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(13.0))
-                    .text_color(move || t.text()),
-            ),
+            view()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .child(
+                    text(label)
+                        .w_full()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(13.0))
+                        .text_color(move || t.text()),
+                ),
         )
 }
 
@@ -1729,20 +1457,8 @@ fn destination_check_item(
                 .size(px(15.0))
                 .rounded(px(3.0))
                 .border_1()
-                .border_color(move || {
-                    if checked {
-                        t.accent()
-                    } else {
-                        t.control_border()
-                    }
-                })
-                .bg(move || {
-                    if checked {
-                        t.accent()
-                    } else {
-                        Hsla::transparent_black()
-                    }
-                })
+                .border_color(move || if checked { t.accent() } else { t.control_border() })
+                .bg(move || if checked { t.accent() } else { Hsla::transparent_black() })
                 .items_center()
                 .justify_center()
                 .child(when(
@@ -1755,14 +1471,18 @@ fn destination_check_item(
                 )),
         )
         .child(
-            view().flex_1().min_w_0().overflow_hidden().child(
-                text(label)
-                    .w_full()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(13.0))
-                    .text_color(move || t.text()),
-            ),
+            view()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .child(
+                    text(label)
+                        .w_full()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(13.0))
+                        .text_color(move || t.text()),
+                ),
         )
 }
 
@@ -1775,67 +1495,56 @@ fn destinations_flyout(store: AppStore) -> impl IntoElement {
         .flex_1()
         .gap_1()
         .child(section_heading(t, tr(m::MainMenuBuilder_Destinations)))
-        .child(
-            scroll().w_full().min_w_0().flex_1().child(
-                view()
-                    .w_full()
-                    .min_w_0()
-                    .gap_1()
-                    .child(dynamic(move || {
-                        let mut sections = view().w_full().min_w_0().gap_1();
-                        for section in menu_sections(store) {
-                            let kind = section.kind;
-                            sections = sections
-                                .child(destination_header_item(t, section.header, move || {
-                                    store.dest_section_open.update(|open| {
-                                        *open = if *open == Some(kind) {
-                                            None
-                                        } else {
-                                            Some(kind)
-                                        };
-                                    });
-                                }))
-                                .child(when(
-                                    move || store.dest_section_open.get() == Some(kind),
-                                    move || {
-                                        let mut list = view().w_full().min_w_0().gap_1().pl_3();
-                                        if section.items.is_empty() {
-                                            return list.child(flyout_item(
-                                                t,
-                                                tr(m::DestinationWorkspace_AddDestination),
-                                                i::DESTINATION_SETTINGS,
-                                                None,
-                                                move || {
-                                                    store.open_view(MainView::DestinationSettings)
-                                                },
-                                            ));
-                                        }
-                                        for item in &section.items {
-                                            let value = item.value.clone();
-                                            let selected = item.selected;
-                                            list = list.child(destination_check_item(
-                                                t,
-                                                item.label.clone(),
-                                                selected,
-                                                move || pick_menu_destination(store, kind, &value),
-                                            ));
-                                        }
-                                        list
-                                    },
-                                ));
-                        }
-                        sections
-                    }))
-                    .child(nav_separator(t))
-                    .child(flyout_item(
-                        t,
-                        tr(m::MainMenuBuilder_DestinationSettings),
-                        i::DESTINATION_SETTINGS,
-                        None,
-                        move || store.open_view(MainView::DestinationSettings),
-                    )),
-            ),
-        )
+        .child(scroll().w_full().min_w_0().flex_1().child(
+            view()
+                .w_full()
+                .min_w_0()
+                .gap_1()
+                .child(dynamic(move || {
+                    let mut sections = view().w_full().min_w_0().gap_1();
+                    for section in menu_sections(store) {
+                        let kind = section.kind;
+                        sections = sections
+                            .child(destination_header_item(t, section.header, move || {
+                                store.dest_section_open.update(|open| {
+                                    *open = if *open == Some(kind) { None } else { Some(kind) };
+                                });
+                            }))
+                            .child(when(
+                                move || store.dest_section_open.get() == Some(kind),
+                                move || {
+                                    let mut list = view().w_full().min_w_0().gap_1().pl_3();
+                                    if section.items.is_empty() {
+                                        return list.child(flyout_item(
+                                            t,
+                                            tr(m::DestinationWorkspace_AddDestination),
+                                            i::DESTINATION_SETTINGS,
+                                            None,
+                                            move || store.open_view(MainView::DestinationSettings),
+                                        ));
+                                    }
+                                    for item in &section.items {
+                                        let value = item.value.clone();
+                                        let selected = item.selected;
+                                        list = list.child(destination_check_item(
+                                            t,
+                                            item.label.clone(),
+                                            selected,
+                                            move || pick_menu_destination(store, kind, &value),
+                                        ));
+                                    }
+                                    list
+                                },
+                            ));
+                    }
+                    sections
+                }))
+                .child(nav_separator(t))
+                .child(flyout_item(
+                    t, tr(m::MainMenuBuilder_DestinationSettings), i::DESTINATION_SETTINGS, None,
+                    move || store.open_view(MainView::DestinationSettings),
+                )),
+        ))
 }
 
 fn workspace(store: AppStore) -> impl IntoElement {
@@ -1905,12 +1614,7 @@ fn workspace(store: AppStore) -> impl IntoElement {
 
 /// The status bar is one row high whatever is put in it: a message's lines are joined into one.
 fn single_line(message: &str) -> String {
-    message
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
+    message.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
 pub(crate) fn status_bar(store: AppStore) -> impl IntoElement {
@@ -1971,7 +1675,9 @@ pub(crate) fn update_message_dialog_content(store: AppStore) -> impl IntoElement
             .staged_update
             .with(|c| c.borrow().as_ref().map(|s| s.action.clone()));
         let staging_error = match store.update_ui_state.get() {
-            crate::store::UpdateUiState::AvailableNotifyOnly { staging_error, .. } => staging_error,
+            crate::store::UpdateUiState::AvailableNotifyOnly { staging_error, .. } => {
+                staging_error
+            }
             _ => None,
         };
         let (current_line, latest_line, notes, notes_cut) = match release {
@@ -2101,7 +1807,11 @@ pub(crate) fn update_message_dialog_content(store: AppStore) -> impl IntoElement
                 .bg(move || t.bg_panel())
                 .border_1()
                 .border_color(move || t.border())
-                .child(text(notes).text_size(px(12.0)).text_color(move || t.text())),
+                .child(
+                    text(notes)
+                        .text_size(px(12.0))
+                        .text_color(move || t.text()),
+                ),
         )
         .child(when(
             move || notes_cut,
@@ -2122,139 +1832,131 @@ fn restart_fx_overlay(store: AppStore) -> impl IntoElement {
 /// Close-guard confirmation shown when exiting ShareX while a screen recording is active.
 pub(crate) fn recording_exit_confirm_dialog(store: AppStore) -> impl IntoElement {
     let t = store.theme;
-    when(
-        move || store.recording_exit_confirm_open.get(),
-        move || {
-            view()
-                .absolute()
-                .inset_0()
-                .items_center()
-                .justify_center()
-                .bg(hsla(0.0, 0.0, 0.0, 0.55))
-                .child(
-                    card(t)
-                        .w(px(460.0))
-                        .gap(px(12.0))
-                        .child(
-                            text("ShareX")
-                                .text_size(px(16.0))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(move || t.text()),
-                        )
-                        .child(
-                            text(tr(m::ShareXCannotBeClosedWhileScreenRecordingIsActive))
-                                .text_size(px(13.0))
-                                .text_color(move || t.text_secondary()),
-                        )
-                        .child(
-                            view()
-                                .flex_row()
-                                .justify_end()
-                                .gap(px(8.0))
-                                .child(action_button(
-                                    t,
-                                    tr(m::TaskSettingsWindow_No),
-                                    ActionVariant::Secondary,
-                                    move || store.recording_exit_confirm_open.set(false),
-                                ))
-                                .child(action_button(
-                                    t,
-                                    tr(m::TaskSettingsWindow_Yes),
-                                    ActionVariant::Primary,
-                                    move || store.force_quit(),
-                                )),
-                        ),
-                )
-        },
-    )
+    when(move || store.recording_exit_confirm_open.get(), move || {
+        view()
+            .absolute()
+            .inset_0()
+            .items_center()
+            .justify_center()
+            .bg(hsla(0.0, 0.0, 0.0, 0.55))
+            .child(
+                card(t)
+                    .w(px(460.0))
+                    .gap(px(12.0))
+                    .child(
+                        text("ShareX")
+                            .text_size(px(16.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(move || t.text()),
+                    )
+                    .child(
+                        text(tr(m::ShareXCannotBeClosedWhileScreenRecordingIsActive))
+                            .text_size(px(13.0))
+                            .text_color(move || t.text_secondary()),
+                    )
+                    .child(
+                        view()
+                            .flex_row()
+                            .justify_end()
+                            .gap(px(8.0))
+                            .child(action_button(
+                                t,
+                                tr(m::TaskSettingsWindow_No),
+                                ActionVariant::Secondary,
+                                move || store.recording_exit_confirm_open.set(false),
+                            ))
+                            .child(action_button(
+                                t,
+                                tr(m::TaskSettingsWindow_Yes),
+                                ActionVariant::Primary,
+                                move || store.force_quit(),
+                            )),
+                    ),
+            )
+    })
 }
 
 /// Confirmation modal for importing a `.sxcu` custom uploader file (`TaskHelpers.ImportCustomUploader`).
 pub(crate) fn sxcu_import_dialog(store: AppStore) -> impl IntoElement {
     let t = store.theme;
-    when(
-        move || store.sxcu_import_pending.with(|p| p.is_some()),
-        move || {
-            let pending = store.sxcu_import_pending.get_untracked();
-            let Some(pending) = pending else {
-                return view();
-            };
-            let has_destinations = pending.destinations.is_some();
-            let prompt = match &pending.destinations {
-                None => {
-                    tr(m::TaskHelpers_AddCustomUploaderConfirmation).replace("{0}", &pending.label)
-                }
-                Some(d) => tr(m::TaskHelpers_SetActiveCustomUploaderConfirmation)
-                    .replace("{0}", &pending.label)
-                    .replace("{1}", d),
-            };
-            let mut buttons = view().flex_row().justify_end().gap(px(8.0));
-            if has_destinations {
-                buttons = buttons
-                    .child(action_button(
-                        t,
-                        tr(m::MultiUploadConfirmationWindow_Cancel),
-                        ActionVariant::Secondary,
-                        move || store.sxcu_import_pending.set(None),
-                    ))
-                    .child(action_button(
-                        t,
-                        tr(m::TaskSettingsWindow_No),
-                        ActionVariant::Secondary,
-                        move || {
-                            store.confirm_import_custom_uploader(false);
-                        },
-                    ))
-                    .child(action_button(
-                        t,
-                        tr(m::TaskSettingsWindow_Yes),
-                        ActionVariant::Primary,
-                        move || {
-                            store.confirm_import_custom_uploader(true);
-                        },
-                    ));
-            } else {
-                buttons = buttons
-                    .child(action_button(
-                        t,
-                        tr(m::TaskSettingsWindow_No),
-                        ActionVariant::Secondary,
-                        move || store.sxcu_import_pending.set(None),
-                    ))
-                    .child(action_button(
-                        t,
-                        tr(m::TaskSettingsWindow_Yes),
-                        ActionVariant::Primary,
-                        move || {
-                            store.confirm_import_custom_uploader(false);
-                        },
-                    ));
-            }
-            view()
-                .absolute()
-                .inset_0()
-                .items_center()
-                .justify_center()
-                .bg(hsla(0.0, 0.0, 0.0, 0.55))
-                .child(
-                    card(t)
-                        .w(px(480.0))
-                        .gap(px(12.0))
-                        .child(
-                            text(tr(m::TaskHelpers_CustomUploaderConfirmationTitle))
-                                .text_size(px(16.0))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(move || t.text()),
-                        )
-                        .child(
-                            text(prompt)
-                                .text_size(px(13.0))
-                                .text_color(move || t.text_secondary()),
-                        )
-                        .child(buttons),
-                )
-        },
-    )
+    when(move || store.sxcu_import_pending.with(|p| p.is_some()), move || {
+        let pending = store.sxcu_import_pending.get_untracked();
+        let Some(pending) = pending else {
+            return view();
+        };
+        let has_destinations = pending.destinations.is_some();
+        let prompt = match &pending.destinations {
+            None => tr(m::TaskHelpers_AddCustomUploaderConfirmation).replace("{0}", &pending.label),
+            Some(d) => tr(m::TaskHelpers_SetActiveCustomUploaderConfirmation)
+                .replace("{0}", &pending.label)
+                .replace("{1}", d),
+        };
+        let mut buttons = view().flex_row().justify_end().gap(px(8.0));
+        if has_destinations {
+            buttons = buttons
+                .child(action_button(
+                    t,
+                    tr(m::MultiUploadConfirmationWindow_Cancel),
+                    ActionVariant::Secondary,
+                    move || store.sxcu_import_pending.set(None),
+                ))
+                .child(action_button(
+                    t,
+                    tr(m::TaskSettingsWindow_No),
+                    ActionVariant::Secondary,
+                    move || {
+                        store.confirm_import_custom_uploader(false);
+                    },
+                ))
+                .child(action_button(
+                    t,
+                    tr(m::TaskSettingsWindow_Yes),
+                    ActionVariant::Primary,
+                    move || {
+                        store.confirm_import_custom_uploader(true);
+                    },
+                ));
+        } else {
+            buttons = buttons
+                .child(action_button(
+                    t,
+                    tr(m::TaskSettingsWindow_No),
+                    ActionVariant::Secondary,
+                    move || store.sxcu_import_pending.set(None),
+                ))
+                .child(action_button(
+                    t,
+                    tr(m::TaskSettingsWindow_Yes),
+                    ActionVariant::Primary,
+                    move || {
+                        store.confirm_import_custom_uploader(false);
+                    },
+                ));
+        }
+        view()
+            .absolute()
+            .inset_0()
+            .items_center()
+            .justify_center()
+            .bg(hsla(0.0, 0.0, 0.0, 0.55))
+            .child(
+                card(t)
+                    .w(px(480.0))
+                    .gap(px(12.0))
+                    .child(
+                        text(tr(m::TaskHelpers_CustomUploaderConfirmationTitle))
+                            .text_size(px(16.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(move || t.text()),
+                    )
+                    .child(
+                        text(prompt)
+                            .text_size(px(13.0))
+                            .text_color(move || t.text_secondary()),
+                    )
+                    .child(buttons),
+            )
+    })
 }
 
 #[cfg(test)]
@@ -2277,9 +1979,7 @@ mod tests {
         #[component]
         fn FailedStagingDialogProbe() -> impl IntoElement {
             let store = AppStore::with_history(false);
-            store
-                .available_update
-                .with(|c| *c.borrow_mut() = Some(sample_release()));
+            store.available_update.with(|c| *c.borrow_mut() = Some(sample_release()));
             store.update_dialog_open.set(true);
             store
                 .update_ui_state
@@ -2300,9 +2000,7 @@ mod tests {
         #[component]
         fn NotifyOnlyDialogProbe() -> impl IntoElement {
             let store = AppStore::with_history(false);
-            store
-                .available_update
-                .with(|c| *c.borrow_mut() = Some(sample_release()));
+            store.available_update.with(|c| *c.borrow_mut() = Some(sample_release()));
             store.update_dialog_open.set(true);
             store
                 .update_ui_state
