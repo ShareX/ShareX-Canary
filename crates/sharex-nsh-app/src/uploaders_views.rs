@@ -11,10 +11,43 @@ use std::sync::Arc;
 use crate::{capture_service, store::AppStore};
 
 /// `AdvancedSettings.AutoClearClipboard`: an upload job clears the clipboard when it
-/// starts, as C# `WorkerTask.DoThreadJob` does. Manual uploads carry no task settings
-/// here, so they never clear it.
+/// starts, as C# `WorkerTask.DoThreadJob` does, before the after-capture jobs copy
+/// their results there. Manual uploads carry no task settings, so they never clear it.
 fn should_clear_clipboard(task: Option<&TaskSettings>) -> bool {
     task.is_some_and(|task| task.advanced().auto_clear_clipboard)
+}
+
+#[cfg(test)]
+thread_local! {
+    static CLIPBOARD_EVENTS: std::cell::RefCell<Vec<&'static str>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(test)]
+pub(crate) fn record_clipboard_event(event: &'static str) {
+    CLIPBOARD_EVENTS.with(|events| events.borrow_mut().push(event));
+}
+
+#[cfg(test)]
+pub(crate) fn take_clipboard_events() -> Vec<&'static str> {
+    CLIPBOARD_EVENTS.with(|events| std::mem::take(&mut *events.borrow_mut()))
+}
+
+/// Clears the clipboard for an upload job with `AutoClearClipboard` on. Callers place
+/// this at the job start point for their path: captures clear before the after-capture
+/// clipboard copies, file, text, shorten and share jobs clear once their input is in
+/// memory. Headless mode never touches the real clipboard.
+pub(crate) fn clear_clipboard_for_upload_job(task: &TaskSettings) {
+    if !should_clear_clipboard(Some(task)) {
+        return;
+    }
+    #[cfg(test)]
+    record_clipboard_event("clear");
+    if !crate::store_settings::headless() {
+        if let Err(err) = sharex_core::clipboard::clear() {
+            log::warn!("failed to clear clipboard at upload start: {err}");
+        }
+    }
 }
 
 /// Routes and executes an upload through `FileTypeRoutes.json` (`DestinationInstance`s + sealed secrets),
@@ -30,11 +63,6 @@ pub(crate) fn upload_routed_with_resolution(
     file_name: &str,
     interaction: &Arc<dyn sharex_uploaders::Interaction>,
 ) -> sharex_uploaders::routes::RoutedUpload {
-    if should_clear_clipboard(task) && !crate::store_settings::headless() {
-        if let Err(err) = sharex_core::clipboard::clear() {
-            log::warn!("failed to clear clipboard at upload start: {err}");
-        }
-    }
     let routes = crate::store_settings::open_route_store().snapshot();
     let secrets = crate::store_settings::secret_store();
     let overrides = task.map(|t| t.route_overrides.as_slice()).unwrap_or(&[]);
