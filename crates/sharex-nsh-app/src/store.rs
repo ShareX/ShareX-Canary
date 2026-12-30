@@ -155,8 +155,8 @@ fn file_upload_name(path: &std::path::Path, task: &TaskSettings) -> String {
     if !task.upload().file_upload_use_name_pattern {
         return original_file_name(path);
     }
-    // The route table keeps multi-part extensions (tar.gz), which also select
-    // the destination, so the renamed upload still resolves to the same route.
+    // Keep multi-part extensions configured in the route table (such as tar.gz)
+    // on the uploaded name; destination routing uses the original file name.
     let extension = crate::store_settings::open_route_store()
         .extension_to_keep(&original_file_name(path));
     let mut name = None;
@@ -3594,6 +3594,7 @@ impl AppStore {
                 return;
             }
         }
+        let original_name = original_file_name(&path);
         let file_name = file_upload_name(&path, &task);
         let data_kind = if is_image_file(&path) {
             sharex_uploaders::DataKind::Image
@@ -3647,13 +3648,14 @@ impl AppStore {
                 early_url,
                 ..Default::default()
             };
-            Ok(crate::uploaders_views::upload_routed_with_resolution(
+            Ok(crate::uploaders_views::upload_routed_with_resolution_as(
                 &job,
                 &cfg,
                 &dests,
                 Some(&task_for_route),
                 data_kind,
                 Arc::from(bytes),
+                &original_name,
                 &file_name,
                 &interaction,
             ))
@@ -5826,8 +5828,150 @@ mod tests {
             &extension,
         );
         assert_eq!(name, "pattern-name.tar.gz");
-        // The renamed upload still resolves through the tar.gz route extension.
         assert_eq!(table.extension_to_keep(&name), "tar.gz");
+    }
+
+    #[test]
+    fn renamed_file_uploads_route_by_original_name() {
+        use sharex_uploaders::{
+            DataKind, FileTypeRef, PremadeFileType, RouteOutcome, RouteSource, RouteTarget,
+            UploaderService, UploadersConfig, resolve_upload_route_for_task,
+        };
+
+        let mut task = TaskSettings::default();
+        task.file_destination = "AmazonS3".into();
+        let upload = task.upload_settings.as_mut().unwrap();
+        upload.file_upload_use_name_pattern = true;
+        upload.name_format_pattern = "pattern-name".into();
+        let dests = AppStore::destinations_from_task(&task);
+        let cfg = UploadersConfig::default();
+        let mut app_cfg = sharex_core::settings::ApplicationConfig::default();
+
+        // Direct file_type_overrides: `.env` must stay on the default destination even when renamed
+        // to `pattern-name.env`, while `backup.tar.gz` must hit the `tar.gz` rule and keep `.tar.gz`.
+        let mut direct_table = FileTypeRouteTable::default();
+        let public_dest = RouteTarget::resolve("Dropbox", &cfg).unwrap();
+        let archive_dest = RouteTarget::resolve("Backblaze B2", &cfg).unwrap();
+        direct_table.set("env", &public_dest).unwrap();
+        direct_table.set("gz", &public_dest).unwrap();
+        direct_table.set("tar.gz", &archive_dest).unwrap();
+
+        let env_path = std::path::Path::new("/tmp/.env");
+        let env_original = original_file_name(env_path);
+        let env_ext = direct_table.extension_to_keep(&env_original);
+        let env_upload = pattern_file_upload_name(env_path, &task, &mut app_cfg, &env_ext);
+        assert_eq!(env_original, ".env");
+        assert_eq!(env_upload, "pattern-name.env");
+
+        let RouteOutcome::Resolved(env_res) = resolve_upload_route_for_task(
+            &cfg,
+            &dests,
+            &direct_table,
+            &task.route_overrides,
+            &[],
+            None,
+            DataKind::File,
+            &env_original,
+        ) else {
+            panic!("expected default destination for .env");
+        };
+        assert_eq!(env_res.source, RouteSource::CategoryDefault(DataKind::File));
+        assert_eq!(env_res.target, RouteTarget::BuiltIn(UploaderService::File("AmazonS3")));
+
+        // Sanity check: routing by the renamed upload name would have hit the `env` override.
+        let RouteOutcome::Resolved(env_renamed_res) = resolve_upload_route_for_task(
+            &cfg,
+            &dests,
+            &direct_table,
+            &task.route_overrides,
+            &[],
+            None,
+            DataKind::File,
+            &env_upload,
+        ) else {
+            panic!("expected env override for renamed pattern-name.env");
+        };
+        assert_eq!(env_renamed_res.target, public_dest);
+
+        let tgz_path = std::path::Path::new("/tmp/backup.tar.gz");
+        let tgz_original = original_file_name(tgz_path);
+        let tgz_ext = direct_table.extension_to_keep(&tgz_original);
+        let tgz_upload = pattern_file_upload_name(tgz_path, &task, &mut app_cfg, &tgz_ext);
+        assert_eq!(tgz_original, "backup.tar.gz");
+        assert_eq!(tgz_upload, "pattern-name.tar.gz");
+
+        let RouteOutcome::Resolved(tgz_res) = resolve_upload_route_for_task(
+            &cfg,
+            &dests,
+            &direct_table,
+            &task.route_overrides,
+            &[],
+            None,
+            DataKind::File,
+            &tgz_original,
+        ) else {
+            panic!("expected tar.gz override for backup.tar.gz");
+        };
+        assert_eq!(
+            tgz_res.source,
+            RouteSource::FileTypeRoute {
+                extension: "tar.gz".into(),
+            }
+        );
+        assert_eq!(tgz_res.target, archive_dest);
+
+        // Custom file types: `.env` must fall back to `OtherFiles` (not the `env` custom type),
+        // while `backup.tar.gz` must match the `tar.gz` custom type.
+        let mut custom_table = FileTypeRouteTable::default();
+        let private_default = custom_table
+            .add_instance("Private Default", "AmazonS3", serde_json::json!({}), None)
+            .unwrap();
+        let public_env = custom_table
+            .add_instance("Public Env", "Dropbox", serde_json::json!({}), None)
+            .unwrap();
+        let archives = custom_table
+            .add_instance("Archives", "BackblazeB2", serde_json::json!({}), None)
+            .unwrap();
+        let env_type = custom_table.add_custom_file_type("EnvFiles", &["env"]).unwrap();
+        let tgz_type = custom_table.add_custom_file_type("TarGzArchives", &["tar.gz"]).unwrap();
+        custom_table
+            .set_destination_route(FileTypeRef::Custom(env_type.id), &public_env.id)
+            .unwrap();
+        custom_table
+            .set_destination_route(FileTypeRef::Custom(tgz_type.id), &archives.id)
+            .unwrap();
+        custom_table
+            .set_destination_route(FileTypeRef::Premade(PremadeFileType::OtherFiles), &private_default.id)
+            .unwrap();
+
+        let RouteOutcome::Resolved(custom_env_res) = resolve_upload_route_for_task(
+            &cfg,
+            &dests,
+            &custom_table,
+            &task.route_overrides,
+            &[],
+            None,
+            DataKind::File,
+            &env_original,
+        ) else {
+            panic!("expected OtherFiles fallback for .env");
+        };
+        assert_eq!(custom_env_res.instance_id.as_deref(), Some(private_default.id.as_str()));
+        assert_ne!(custom_env_res.instance_id.as_deref(), Some(public_env.id.as_str()));
+
+        let RouteOutcome::Resolved(custom_tgz_res) = resolve_upload_route_for_task(
+            &cfg,
+            &dests,
+            &custom_table,
+            &task.route_overrides,
+            &[],
+            None,
+            DataKind::File,
+            &tgz_original,
+        ) else {
+            panic!("expected TarGzArchives custom route for backup.tar.gz");
+        };
+        assert_eq!(custom_tgz_res.instance_id.as_deref(), Some(archives.id.as_str()));
     }
 
     #[test]

@@ -1412,8 +1412,52 @@ pub fn upload_routed_for_task_with_secrets(
     file_name: &str,
     interaction: &Arc<dyn Interaction>,
 ) -> RoutedUpload {
+    upload_routed_for_task_with_secrets_as(
+        job,
+        config,
+        destinations,
+        routes,
+        secrets,
+        task_overrides,
+        filters,
+        explicit_override,
+        kind,
+        data,
+        file_name,
+        file_name,
+        interaction,
+    )
+}
+
+/// [`upload_routed_for_task_with_secrets`], resolving the destination and picker compatibility from
+/// `route_file_name` while sending the upload under `upload_file_name`.
+#[allow(clippy::too_many_arguments)]
+pub fn upload_routed_for_task_with_secrets_as(
+    job: &Job,
+    config: &UploadersConfig,
+    destinations: &Destinations,
+    routes: &FileTypeRouteTable,
+    secrets: Option<&dyn SecretStore>,
+    task_overrides: &[TaskRouteOverride],
+    filters: &[UploaderFilter],
+    explicit_override: Option<&RouteTarget>,
+    kind: DataKind,
+    data: Arc<[u8]>,
+    route_file_name: &str,
+    upload_file_name: &str,
+    interaction: &Arc<dyn Interaction>,
+) -> RoutedUpload {
     let refused = |message: String| RoutedUpload { result: UploadResult::error(message), resolution: None };
-    let res = match resolve_upload_route_for_task(config, destinations, routes, task_overrides, filters, explicit_override, kind, file_name) {
+    let res = match resolve_upload_route_for_task(
+        config,
+        destinations,
+        routes,
+        task_overrides,
+        filters,
+        explicit_override,
+        kind,
+        route_file_name,
+    ) {
         RouteOutcome::BrokenRoute { extension, missing_target } => {
             return refused(fill(s::Route_Broken_upload, &[&extension, &missing_target]));
         }
@@ -1427,7 +1471,7 @@ pub fn upload_routed_for_task_with_secrets(
         let picked = if matches!(res.source, RouteSource::ExplicitOverride) {
             None
         } else {
-            offer_picker(config, routes, secrets, &res, file_name, &reason, interaction)
+            offer_picker(config, routes, secrets, &res, route_file_name, &reason, interaction)
         };
         match picked {
             Some(chosen) => {
@@ -1452,7 +1496,7 @@ pub fn upload_routed_for_task_with_secrets(
 
     // FTP picks its account by the data type (`FTPSelectedImage`, `FTPSelectedText`, `FTPSelectedFile`).
     let kind_config = crate::remote::config_for_kind(config, kind);
-    let mut result = upload_resolved_with_secrets(job, &kind_config, routes, secrets, &target, data, file_name, interaction);
+    let mut result = upload_resolved_with_secrets(job, &kind_config, routes, secrets, &target, data, upload_file_name, interaction);
     if !result.errors.is_empty() {
         let host = target.display_name();
         let title = sharex_l10n::tr(sharex_l10n::main::WorkerTask_ErrorTitle).replace("{0}", &host);

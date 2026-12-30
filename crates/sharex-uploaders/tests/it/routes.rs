@@ -1,11 +1,14 @@
 use sharex_core::settings::UploaderFilter;
-use sharex_uploaders::config::UploadersConfig;
-use sharex_uploaders::custom::{CustomUploaderDestinationType, CustomUploaderItem};
+use sharex_uploaders::config::{AmazonS3Settings, UploadersConfig};
+use sharex_uploaders::custom::{CustomUploaderDestinationType, CustomUploaderItem, InstancePickerPrompt};
+use sharex_uploaders::instances::{FileTypeRef, PremadeFileType};
+use sharex_uploaders::oauth::secrets::MemorySecretStore;
 use sharex_uploaders::routes::{
     FileTypeRoute, FileTypeRouteTable, RouteOutcome, RouteSource, RouteStore, RouteTarget, can_take_extension,
-    describe_with_category, normalize_extension, resolve_upload_route, upload_with_routes,
+    describe_with_category, normalize_extension, resolve_upload_route, upload_routed_for_task_with_secrets_as,
+    upload_with_routes,
 };
-use sharex_uploaders::{DataKind, Destinations, Job, NoInteraction, UploaderService};
+use sharex_uploaders::{DataKind, Destinations, Interaction, Job, NoInteraction, UploaderService};
 use std::io::{Read as _, Write as _};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
@@ -273,4 +276,270 @@ fn end_to_end_custom_uploader_route_and_cross_process_sync() {
     assert!(cli_store.remove_route(".md").unwrap());
     assert!(!cli_store.remove_route("md").unwrap());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn s3_cfg_for(endpoint: &str, bucket: &str) -> UploadersConfig {
+    let mut cfg = UploadersConfig::default();
+    cfg.amazon_s3_settings = AmazonS3Settings {
+        access_key_id: Some("AK".into()),
+        secret_access_key: Some("S3-SECRET-VALUE".into()),
+        endpoint: Some(endpoint.into()),
+        region: Some("us-east-1".into()),
+        use_path_style: true,
+        bucket: Some(bucket.into()),
+        ..Default::default()
+    };
+    cfg
+}
+
+fn serve_s3_once() -> (String, Arc<Mutex<String>>, TcpListener) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let recorded = Arc::new(Mutex::new(String::new()));
+    let rec = recorded.clone();
+    let accept = listener.try_clone().unwrap();
+    thread::spawn(move || {
+        let Ok((mut stream, _)) = accept.accept() else { return };
+        let mut buf = Vec::new();
+        let mut tmp = [0u8; 4096];
+        while let Ok(n) = stream.read(&mut tmp) {
+            if n == 0 {
+                break;
+            }
+            buf.extend_from_slice(&tmp[..n]);
+            if let Some(end) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                let head = String::from_utf8_lossy(&buf[..end]).to_ascii_lowercase();
+                let length = head
+                    .lines()
+                    .find_map(|l| l.strip_prefix("content-length:"))
+                    .and_then(|v| v.trim().parse::<usize>().ok())
+                    .unwrap_or(0);
+                if buf.len() >= end + 4 + length {
+                    break;
+                }
+            }
+        }
+        *rec.lock().unwrap() = String::from_utf8_lossy(&buf).into_owned();
+        let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    });
+    (format!("http://{addr}"), recorded, listener)
+}
+
+#[test]
+fn renamed_uploads_route_by_original_name_and_send_pattern_name() {
+    let interaction: Arc<dyn Interaction> = Arc::new(NoInteraction);
+    let dests = default_dests();
+    let store = MemorySecretStore::new();
+
+    // 1. Direct `file_type_overrides`: `.env` renamed to `pattern-name.env` must stay on the
+    // default destination (private S3), never hitting the `env` override (public).
+    let (private_ep, private_req, _l1) = serve_s3_once();
+    let (public_ep, public_req, _l2) = serve_s3_once();
+    let mut cfg = s3_cfg_for(&private_ep, "private-bucket");
+    cfg.custom_uploaders_list.push(CustomUploaderItem {
+        name: "Public Env".into(),
+        destination_type: CustomUploaderDestinationType::FileUploader,
+        request_url: format!("{public_ep}/public"),
+        body: sharex_uploaders::custom::CustomUploaderBody::Binary,
+        ..Default::default()
+    });
+    let public_target = RouteTarget::resolve("Public Env", &cfg).unwrap();
+    let mut direct_table = FileTypeRouteTable::default();
+    direct_table.set("env", &public_target).unwrap();
+
+    let env_out = upload_routed_for_task_with_secrets_as(
+        &Job::default(),
+        &cfg,
+        &dests,
+        &direct_table,
+        Some(&store),
+        &[],
+        &[],
+        None,
+        DataKind::File,
+        Arc::from(b"SECRET=1".to_vec()),
+        ".env",
+        "pattern-name.env",
+        &interaction,
+    );
+    assert!(env_out.result.is_success, "errors: {:?}", env_out.result.errors);
+    let env_res = env_out.resolution.expect("resolved destination");
+    assert_eq!(env_res.source, RouteSource::CategoryDefault(DataKind::File));
+    assert_eq!(env_res.target, RouteTarget::BuiltIn(UploaderService::File("AmazonS3")));
+    let private_line = private_req.lock().unwrap().lines().next().unwrap_or("").to_owned();
+    assert!(
+        private_line.starts_with("PUT /private-bucket/") && private_line.ends_with("/pattern-name.env HTTP/1.1"),
+        "{private_line}"
+    );
+    assert!(public_req.lock().unwrap().is_empty(), "dotfile must never hit the env override");
+
+    // 2. Custom file types: `.env` renamed to `pattern-name.env` must route to `OtherFiles`, not
+    // the custom `EnvFiles` (`["env"]`) route, and `backup.tar.gz` must route to `TarGzArchives`.
+    let (private_ep2, private_req2, _l3) = serve_s3_once();
+    let (public_ep2, public_req2, _l4) = serve_s3_once();
+    let (archive_ep, archive_req, _l5) = serve_s3_once();
+    let mut custom_table = FileTypeRouteTable::default();
+    let private_inst = custom_table
+        .add_instance_from_config(
+            "Private Default",
+            "AmazonS3",
+            &s3_cfg_for(&private_ep2, "private-bucket"),
+            None,
+            Some(&store),
+        )
+        .unwrap();
+    let public_inst = custom_table
+        .add_instance_from_config(
+            "Public Env Inst",
+            "AmazonS3",
+            &s3_cfg_for(&public_ep2, "public-bucket"),
+            None,
+            Some(&store),
+        )
+        .unwrap();
+    let archive_inst = custom_table
+        .add_instance_from_config(
+            "Archives Inst",
+            "AmazonS3",
+            &s3_cfg_for(&archive_ep, "archive-bucket"),
+            None,
+            Some(&store),
+        )
+        .unwrap();
+    let env_type = custom_table.add_custom_file_type("EnvFiles", &["env"]).unwrap();
+    let tgz_type = custom_table.add_custom_file_type("TarGzArchives", &["tar.gz"]).unwrap();
+    custom_table
+        .set_destination_route(FileTypeRef::Custom(env_type.id), &public_inst.id)
+        .unwrap();
+    custom_table
+        .set_destination_route(FileTypeRef::Custom(tgz_type.id), &archive_inst.id)
+        .unwrap();
+    custom_table
+        .set_destination_route(FileTypeRef::Premade(PremadeFileType::OtherFiles), &private_inst.id)
+        .unwrap();
+
+    let custom_env_out = upload_routed_for_task_with_secrets_as(
+        &Job::default(),
+        &UploadersConfig::default(),
+        &dests,
+        &custom_table,
+        Some(&store),
+        &[],
+        &[],
+        None,
+        DataKind::File,
+        Arc::from(b"SECRET=2".to_vec()),
+        ".env",
+        "pattern-name.env",
+        &interaction,
+    );
+    assert!(custom_env_out.result.is_success, "errors: {:?}", custom_env_out.result.errors);
+    let custom_env_res = custom_env_out.resolution.expect("resolved destination");
+    assert_eq!(custom_env_res.instance_id.as_deref(), Some(private_inst.id.as_str()));
+    let private_line2 = private_req2.lock().unwrap().lines().next().unwrap_or("").to_owned();
+    assert!(
+        private_line2.starts_with("PUT /private-bucket/") && private_line2.ends_with("/pattern-name.env HTTP/1.1"),
+        "{private_line2}"
+    );
+    assert!(public_req2.lock().unwrap().is_empty(), "dotfile must never hit the custom env route");
+
+    let custom_tgz_out = upload_routed_for_task_with_secrets_as(
+        &Job::default(),
+        &UploadersConfig::default(),
+        &dests,
+        &custom_table,
+        Some(&store),
+        &[],
+        &[],
+        None,
+        DataKind::File,
+        Arc::from(b"TGZ".to_vec()),
+        "backup.tar.gz",
+        "pattern-name.tar.gz",
+        &interaction,
+    );
+    assert!(custom_tgz_out.result.is_success, "errors: {:?}", custom_tgz_out.result.errors);
+    let custom_tgz_res = custom_tgz_out.resolution.expect("resolved destination");
+    assert_eq!(custom_tgz_res.instance_id.as_deref(), Some(archive_inst.id.as_str()));
+    let archive_line = archive_req.lock().unwrap().lines().next().unwrap_or("").to_owned();
+    assert!(
+        archive_line.starts_with("PUT /archive-bucket/") && archive_line.ends_with("/pattern-name.tar.gz HTTP/1.1"),
+        "{archive_line}"
+    );
+
+    // 3. Direct `file_type_overrides` for `tar.gz` beats `gz` and uploads with `.tar.gz`.
+    let (archive_ep2, archive_req2, _l6) = serve_s3_once();
+    let mut direct_tgz_table = FileTypeRouteTable::default();
+    let archive_inst2 = direct_tgz_table
+        .add_instance_from_config(
+            "Direct Archives",
+            "AmazonS3",
+            &s3_cfg_for(&archive_ep2, "archive-bucket"),
+            None,
+            Some(&store),
+        )
+        .unwrap();
+    let archive_target = RouteTarget::resolve_with_table(&archive_inst2.id, &cfg, &direct_tgz_table).unwrap();
+    direct_tgz_table.set("gz", &public_target).unwrap();
+    direct_tgz_table.set("tar.gz", &archive_target).unwrap();
+
+    let direct_tgz_out = upload_routed_for_task_with_secrets_as(
+        &Job::default(),
+        &cfg,
+        &dests,
+        &direct_tgz_table,
+        Some(&store),
+        &[],
+        &[],
+        None,
+        DataKind::File,
+        Arc::from(b"TGZ2".to_vec()),
+        "backup.tar.gz",
+        "pattern-name.tar.gz",
+        &interaction,
+    );
+    assert!(direct_tgz_out.result.is_success, "errors: {:?}", direct_tgz_out.result.errors);
+    let direct_tgz_res = direct_tgz_out.resolution.expect("resolved destination");
+    assert_eq!(direct_tgz_res.source, RouteSource::FileTypeRoute { extension: "tar.gz".into() });
+    assert_eq!(direct_tgz_res.instance_id.as_deref(), Some(archive_inst2.id.as_str()));
+    let archive_line2 = archive_req2.lock().unwrap().lines().next().unwrap_or("").to_owned();
+    assert!(
+        archive_line2.starts_with("PUT /archive-bucket/") && archive_line2.ends_with("/pattern-name.tar.gz HTTP/1.1"),
+        "{archive_line2}"
+    );
+
+    // 4. Picker prompt uses the original route file name when the routed instance is invalid.
+    struct RecordingPicker(Arc<Mutex<Option<String>>>);
+    impl Interaction for RecordingPicker {
+        fn pick_instance(&self, prompt: &InstancePickerPrompt) -> Option<String> {
+            *self.0.lock().unwrap() = Some(prompt.file_name.clone());
+            None
+        }
+    }
+    let seen_prompt_name = Arc::new(Mutex::new(None));
+    let picker: Arc<dyn Interaction> = Arc::new(RecordingPicker(seen_prompt_name.clone()));
+    let mut broken_table = FileTypeRouteTable::default();
+    let broken_default = broken_table
+        .add_instance("Broken Default", "AmazonS3", serde_json::json!({}), None)
+        .unwrap();
+    broken_table
+        .set_destination_route(FileTypeRef::Premade(PremadeFileType::OtherFiles), &broken_default.id)
+        .unwrap();
+    let picker_out = upload_routed_for_task_with_secrets_as(
+        &Job::default(),
+        &UploadersConfig::default(),
+        &dests,
+        &broken_table,
+        Some(&store),
+        &[],
+        &[],
+        None,
+        DataKind::File,
+        Arc::from(b"SECRET=3".to_vec()),
+        ".env",
+        "pattern-name.env",
+        &picker,
+    );
+    assert!(picker_out.result.is_error());
+    assert_eq!(seen_prompt_name.lock().unwrap().as_deref(), Some(".env"));
 }

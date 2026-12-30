@@ -58,7 +58,7 @@ pub use http::{Job, Progress, ProxySettings};
 pub use instances::{CustomFileType, DestinationInstance, DestinationRoute, FileTypeRef, MigrationReport, MigrationResult, PremadeFileType, migrate_from_legacy};
 pub use instance_oauth::{oauth2_client_config_for, sign_in_instance};
 pub use result::UploadResult;
-pub use routes::{FileTypeRoute, FileTypeRouteTable, RouteOutcome, RouteResolution, RouteSource, RouteStore, RouteTarget, RoutedUpload, upload_routed_for_task_with_secrets, resolve_upload_route, resolve_upload_route_for_task, upload_with_routes, upload_resolved_with_secrets, upload_with_routes_for_task, upload_with_routes_for_task_with_secrets};
+pub use routes::{FileTypeRoute, FileTypeRouteTable, RouteOutcome, RouteResolution, RouteSource, RouteStore, RouteTarget, RoutedUpload, upload_routed_for_task_with_secrets, upload_routed_for_task_with_secrets_as, resolve_upload_route, resolve_upload_route_for_task, upload_with_routes, upload_resolved_with_secrets, upload_with_routes_for_task, upload_with_routes_for_task_with_secrets};
 
 use sharex_core::destinations::{FILE_DESTINATIONS, IMAGE_DESTINATIONS, TEXT_DESTINATIONS, URL_SHARING_SERVICES, URL_SHORTENERS};
 use sharex_core::settings::UploaderFilter;

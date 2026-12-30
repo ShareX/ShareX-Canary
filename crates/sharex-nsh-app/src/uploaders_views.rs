@@ -63,6 +63,33 @@ pub(crate) fn upload_routed_with_resolution(
     file_name: &str,
     interaction: &Arc<dyn sharex_uploaders::Interaction>,
 ) -> sharex_uploaders::routes::RoutedUpload {
+    upload_routed_with_resolution_as(
+        job,
+        cfg,
+        dests,
+        task,
+        kind,
+        data,
+        file_name,
+        file_name,
+        interaction,
+    )
+}
+
+/// [`upload_routed_with_resolution`], resolving the destination from `route_file_name` while uploading
+/// under `upload_file_name` so pattern-renamed uploads keep the original file's route.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn upload_routed_with_resolution_as(
+    job: &Job,
+    cfg: &UploadersConfig,
+    dests: &Destinations,
+    task: Option<&TaskSettings>,
+    kind: DataKind,
+    data: Arc<[u8]>,
+    route_file_name: &str,
+    upload_file_name: &str,
+    interaction: &Arc<dyn sharex_uploaders::Interaction>,
+) -> sharex_uploaders::routes::RoutedUpload {
     let routes = crate::store_settings::open_route_store().snapshot();
     let secrets = crate::store_settings::secret_store();
     let overrides = task.map(|t| t.route_overrides.as_slice()).unwrap_or(&[]);
@@ -70,7 +97,7 @@ pub(crate) fn upload_routed_with_resolution(
         .and_then(|t| t.upload_settings.as_ref())
         .map(|u| u.uploader_filters.as_slice())
         .unwrap_or(&[]);
-    sharex_uploaders::routes::upload_routed_for_task_with_secrets(
+    sharex_uploaders::routes::upload_routed_for_task_with_secrets_as(
         job,
         cfg,
         dests,
@@ -81,7 +108,8 @@ pub(crate) fn upload_routed_with_resolution(
         None,
         kind,
         data,
-        file_name,
+        route_file_name,
+        upload_file_name,
         interaction,
     )
 }
