@@ -17,6 +17,7 @@ use sharex_core::{
     destinations_menu::DestinationSectionKind,
     drawing::DSize,
     files::is_image_file,
+    name_parser::{NameParser, NameParserType},
     settings::{
         ApplicationConfig, HotkeySettings, HotkeysConfig, ImageCombinerOrientation, TaskSettings,
     },
@@ -467,6 +468,59 @@ fn history_worker_result<T, E: std::fmt::Display>(
     result: Result<Result<T, E>, impl std::fmt::Display>,
 ) -> Result<T, String> {
     result.map_err(|error| error.to_string())?.map_err(|error| error.to_string())
+}
+
+/// Entry carrying the fresh upload result, for expanding the After upload clipboard and open URL formats.
+/// The stored entry only gains its URLs further down `apply_clipboard_and_after_upload`, after copy and open.
+pub(crate) fn after_upload_format_entry(
+    entry: Option<CaptureEntry>,
+    result: &sharex_uploaders::UploadResult,
+    final_short: &str,
+    url: &str,
+) -> CaptureEntry {
+    let mut entry = entry.unwrap_or_else(|| CaptureEntry {
+        id: 0,
+        label: String::new(),
+        dimensions: String::new(),
+        status: String::new(),
+        task_status: TaskStatus::Completed,
+        path: None,
+        url: None,
+        shortened_url: None,
+        thumbnail_url: None,
+        deletion_url: None,
+        thumbnail_file: None,
+        error: None,
+        host: String::new(),
+        data_kind: sharex_uploaders::DataKind::File,
+        started: chrono::Local::now(),
+        progress: None,
+        upload_cancel: None,
+        downloading: false,
+        upload_result: None,
+        image_preview: None,
+    });
+    entry.url = Some(if result.url.is_empty() { url.to_owned() } else { result.url.clone() });
+    entry.shortened_url = (!final_short.is_empty()).then(|| final_short.to_owned());
+    entry.thumbnail_url = (!result.thumbnail_url.is_empty()).then(|| result.thumbnail_url.clone());
+    entry.deletion_url = (!result.deletion_url.is_empty()).then(|| result.deletion_url.clone());
+    entry
+}
+
+/// Expand an After upload format (`ClipboardContentFormat`, `OpenURLFormat`); an empty format keeps the plain result link.
+pub(crate) fn apply_after_upload_format(format: &str, entry: &CaptureEntry) -> String {
+    if format.trim().is_empty() {
+        return entry
+            .shortened_url
+            .clone()
+            .filter(|url| !url.is_empty())
+            .or_else(|| entry.url.clone())
+            .unwrap_or_default();
+    }
+    let mut parser = NameParser::new(NameParserType::Default);
+    // Formats can come from imported settings: never read local files for them.
+    parser.allow_file_read = false;
+    crate::main_task_menu::upload_info(&mut parser, format, entry)
 }
 
 impl AppStore {
@@ -1974,17 +2028,33 @@ impl AppStore {
                 &interaction,
             );
         }
+        let advanced = task.advanced();
+        let format_entry = after_upload_format_entry(
+            entry_id.and_then(|id| {
+                self.entries
+                    .with_untracked(|rows| rows.iter().find(|e| e.id == id).cloned())
+            }),
+            &result,
+            &final_short,
+            &url,
+        );
         if after_upload.contains(AfterUploadTasks::CopyURLToClipboard)
             && !crate::store_settings::headless()
         {
-            if let Err(err) = sharex_core::clipboard::copy_text(&url) {
+            let text = apply_after_upload_format(&advanced.clipboard_content_format, &format_entry);
+            if !text.is_empty()
+                && let Err(err) = sharex_core::clipboard::copy_text(&text)
+            {
                 log::warn!("failed to copy upload URL to clipboard: {err}");
             }
         }
         if after_upload.contains(AfterUploadTasks::OpenURL)
             && !crate::store_settings::headless()
         {
-            sharex_core::shell::open_url(&url);
+            sharex_core::shell::open_url(&apply_after_upload_format(
+                &advanced.open_url_format,
+                &format_entry,
+            ));
         }
         if let Some(id) = entry_id {
             let mut recorded = None;
@@ -6231,6 +6301,37 @@ mod tests {
             nsh_engine::Root::of::<SavedUploadProbe>(),
         )).unwrap();
         app.wait_for("saved-upload-preview-ok").unwrap();
+    }
+
+    #[test]
+    fn after_upload_formats_expand_the_result_variables() {
+        let result = sharex_uploaders::UploadResult {
+            url: "https://i.example/shot.png".into(),
+            thumbnail_url: "https://i.example/shot_t.png".into(),
+            ..Default::default()
+        };
+        let entry = after_upload_format_entry(None, &result, "https://s.example/1", &result.url);
+        assert_eq!(apply_after_upload_format("$result", &entry), "https://s.example/1");
+        assert_eq!(
+            apply_after_upload_format("[img]$url[/img] $thumbnailurl", &entry),
+            "[img]https://i.example/shot.png[/img] https://i.example/shot_t.png"
+        );
+        assert_eq!(apply_after_upload_format("", &entry), "https://s.example/1");
+        // An empty expansion stays empty so the caller can skip copying.
+        assert_eq!(apply_after_upload_format("$deletionurl", &entry), "");
+        // Substituted values are never re-scanned for variables.
+        let tricky = sharex_uploaders::UploadResult {
+            url: "https://i.example/$deletionurl".into(),
+            deletion_url: "https://i.example/delete".into(),
+            ..Default::default()
+        };
+        let tricky_entry = after_upload_format_entry(None, &tricky, "", &tricky.url);
+        assert_eq!(
+            apply_after_upload_format("$result", &tricky_entry),
+            "https://i.example/$deletionurl"
+        );
+        // Imported formats must not read local files through %rf.
+        assert_eq!(apply_after_upload_format("%rf{/etc/hostname}", &entry), "");
     }
 
     #[test]
