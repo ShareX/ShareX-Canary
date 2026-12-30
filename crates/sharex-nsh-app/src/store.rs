@@ -4176,6 +4176,8 @@ impl AppStore {
             if self.upload_clipboard_url_action(&txt, &task) {
                 return;
             }
+            // The text is already in memory, so clearing cannot lose the upload input.
+            crate::uploaders_views::clear_clipboard_for_upload_job(&task);
             let store = *self;
             let bytes: Arc<[u8]> = Arc::from(txt.into_bytes());
             let interaction = self.uploader_interaction();
@@ -4213,6 +4215,8 @@ impl AppStore {
             && let Some(rgba) =
                 RgbaImage::from_raw(img.width as u32, img.height as u32, img.bytes.into_owned())
         {
+            // The image is already in memory, so clearing cannot lose the upload input.
+            crate::uploaders_views::clear_clipboard_for_upload_job(&task);
             let store = *self;
             let interaction = self.uploader_interaction();
             let task_for_route = task.clone();
@@ -4277,6 +4281,8 @@ impl AppStore {
                 .set("Clipboard does not contain an http(s) URL to shorten.".to_owned());
             return;
         }
+        // The URL is already in memory, so clearing cannot lose the shorten input.
+        crate::uploaders_views::clear_clipboard_for_upload_job(&task);
         let store = *self;
         let cfg = crate::uploaders_views::load_uploaders_config();
         let dests = Self::destinations_from_task(&task);
