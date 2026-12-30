@@ -180,13 +180,15 @@ fn pattern_file_upload_name(
     if !task.upload().file_upload_use_name_pattern {
         return original_file_name(path);
     }
+    let extension = path.extension().and_then(|e| e.to_str());
     let name = sharex_core::task_helpers::get_file_name(
         config,
         task,
-        path.extension().and_then(|e| e.to_str()),
+        extension,
         &sharex_core::task_helpers::TaskMetadata::default(),
     );
-    if name.trim_matches('.').is_empty() {
+    // An empty pattern leaves only the extension, which is no name at all.
+    if name.is_empty() || extension.is_some_and(|ext| name == format!(".{ext}")) {
         original_file_name(path)
     } else {
         name
