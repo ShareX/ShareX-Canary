@@ -1895,10 +1895,22 @@ impl AppStore {
         });
     }
 
+    /// Whether the result URL goes through the URL shortener: the after upload task asks for it, or
+    /// `AutoShortenURLLength` is set and the URL is longer than that many characters (0 disables it).
+    fn should_shorten_url(
+        after_upload: AfterUploadTasks,
+        auto_shorten_url_length: i32,
+        url: &str,
+    ) -> bool {
+        after_upload.contains(AfterUploadTasks::UseURLShortener)
+            || (auto_shorten_url_length > 0
+                && url.chars().count() > auto_shorten_url_length as usize)
+    }
+
     fn apply_clipboard_and_after_upload(
         &self,
         label: &str,
-        result: sharex_uploaders::UploadResult,
+        mut result: sharex_uploaders::UploadResult,
         task: &TaskSettings,
         cfg: &sharex_uploaders::UploadersConfig,
         entry_id: Option<u64>,
@@ -1935,6 +1947,21 @@ impl AppStore {
             }
             entry
         };
+        // "Replace result URL using a regular expression" (`UploadSettings.URLRegexReplace`).
+        let upload = task.upload();
+        let regex_replace = |url: &str| {
+            if upload.url_regex_replace && !url.is_empty() {
+                sharex_uploaders::url::regex_replace(
+                    url,
+                    &upload.url_regex_replace_pattern,
+                    &upload.url_regex_replace_replacement,
+                )
+            } else {
+                url.to_string()
+            }
+        };
+        // Only the result URL is rewritten, never a shortened link (as in C# ShareX).
+        result.url = regex_replace(&result.url);
         let mut url = if !result.shortened_url.is_empty() {
             result.shortened_url.clone()
         } else {
@@ -1971,7 +1998,7 @@ impl AppStore {
         }
         let after_upload = task.after_upload_job;
         let mut final_short = result.shortened_url.clone();
-        if after_upload.contains(AfterUploadTasks::UseURLShortener)
+        if Self::should_shorten_url(after_upload, task.advanced().auto_shorten_url_length, &url)
             && result.shortened_url.is_empty()
         {
             let dests = Self::destinations_from_task(task);
@@ -1981,10 +2008,10 @@ impl AppStore {
             let shortened = sharex_uploaders::shorten_url(&job, cfg, &dests, &url, &interaction);
             if !shortened.shortened_url.is_empty() {
                 final_short = shortened.shortened_url.clone();
-                url = shortened.shortened_url;
+                url = final_short.clone();
             } else if !shortened.url.is_empty() {
                 final_short = shortened.url.clone();
-                url = shortened.url;
+                url = final_short.clone();
             }
         }
         if after_upload.contains(AfterUploadTasks::ShareURL)
@@ -4561,7 +4588,12 @@ impl AppStore {
     }
 
     fn persist_history_upload(&self, entry: &CaptureEntry) {
-        if !self.history_db_enabled {
+        if !self.history_db_enabled
+            || !capture_service::should_save_task_history(
+                &crate::store_settings::load_app_config(),
+                entry.url.as_deref(),
+            )
+        {
             return;
         }
         let task_id = entry.id;
@@ -6284,6 +6316,22 @@ mod tests {
     }
 
     #[test]
+    fn auto_shorten_url_length_shortens_only_longer_urls() {
+        let none = AfterUploadTasks::None;
+        let url = "https://example.com/a/very/long/path.png";
+        // 0 disables automatic shortening, and a URL at the limit is left alone.
+        assert!(!AppStore::should_shorten_url(none, 0, url));
+        assert!(!AppStore::should_shorten_url(none, url.len() as i32, url));
+        assert!(AppStore::should_shorten_url(none, url.len() as i32 - 1, url));
+        // The after upload task shortens regardless of the length setting.
+        assert!(AppStore::should_shorten_url(
+            AfterUploadTasks::UseURLShortener,
+            0,
+            "https://sho.rt/a"
+        ));
+    }
+
+    #[test]
     fn after_upload_window_auto_close_follows_the_setting() {
         #[component]
         fn AutoCloseProbe() -> impl IntoElement {
@@ -6402,6 +6450,51 @@ mod tests {
         assert_eq!(rows.len(), 2, "{rows:?}");
         assert!(rows[0].starts_with("Share URL ("), "{rows:?}");
         assert!(rows[1].starts_with("Shorten URL ("), "{rows:?}");
+    }
+
+    #[test]
+    fn url_regex_replace_rewrites_the_result_url() {
+        #[component]
+        fn UrlRegexProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            for enabled in [false, true] {
+                let mut task = TaskSettings::default();
+                task.upload_settings.as_mut().unwrap().url_regex_replace = enabled;
+                store.record_headless_capture_with_task("test", "1x1".into(), &task);
+                let id = store.entries.with_untracked(|rows| rows[0].id);
+                store.apply_clipboard_and_after_upload(
+                    "File upload",
+                    sharex_uploaders::UploadResult {
+                        url: "http://example.com/file.png".into(),
+                        shortened_url: "http://sho.rt/a".into(),
+                        ..Default::default()
+                    },
+                    &task,
+                    &sharex_uploaders::UploadersConfig::default(),
+                    Some(id),
+                    None,
+                );
+                let expected = if enabled {
+                    "https://example.com/file.png"
+                } else {
+                    "http://example.com/file.png"
+                };
+                // The shortened link is shown as returned, never rewritten.
+                assert_eq!(store.status_line.get_untracked(), "File upload: http://sho.rt/a");
+                store.entries.with_untracked(|rows| {
+                    assert_eq!(rows[0].url.as_deref(), Some(expected));
+                    assert_eq!(rows[0].shortened_url.as_deref(), Some("http://sho.rt/a"));
+                });
+            }
+            text("url-regex-probe-ready")
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<UrlRegexProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("url-regex-probe-ready").unwrap();
     }
 
     #[test]
