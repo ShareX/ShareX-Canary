@@ -1856,7 +1856,7 @@ impl AppStore {
     fn apply_clipboard_and_after_upload(
         &self,
         label: &str,
-        result: sharex_uploaders::UploadResult,
+        mut result: sharex_uploaders::UploadResult,
         task: &TaskSettings,
         cfg: &sharex_uploaders::UploadersConfig,
         entry_id: Option<u64>,
@@ -1893,6 +1893,21 @@ impl AppStore {
             }
             entry
         };
+        // "Replace result URL using a regular expression" (`UploadSettings.URLRegexReplace`).
+        let upload = task.upload();
+        let regex_replace = |url: &str| {
+            if upload.url_regex_replace && !url.is_empty() {
+                sharex_uploaders::url::regex_replace(
+                    url,
+                    &upload.url_regex_replace_pattern,
+                    &upload.url_regex_replace_replacement,
+                )
+            } else {
+                url.to_string()
+            }
+        };
+        // Only the result URL is rewritten, never a shortened link (as in C# ShareX).
+        result.url = regex_replace(&result.url);
         let mut url = if !result.shortened_url.is_empty() {
             result.shortened_url.clone()
         } else {
@@ -1939,10 +1954,10 @@ impl AppStore {
             let shortened = sharex_uploaders::shorten_url(&job, cfg, &dests, &url, &interaction);
             if !shortened.shortened_url.is_empty() {
                 final_short = shortened.shortened_url.clone();
-                url = shortened.shortened_url;
+                url = final_short.clone();
             } else if !shortened.url.is_empty() {
                 final_short = shortened.url.clone();
-                url = shortened.url;
+                url = final_short.clone();
             }
         }
         if after_upload.contains(AfterUploadTasks::ShareURL)
@@ -6334,6 +6349,51 @@ mod tests {
         assert_eq!(rows.len(), 2, "{rows:?}");
         assert!(rows[0].starts_with("Share URL ("), "{rows:?}");
         assert!(rows[1].starts_with("Shorten URL ("), "{rows:?}");
+    }
+
+    #[test]
+    fn url_regex_replace_rewrites_the_result_url() {
+        #[component]
+        fn UrlRegexProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            for enabled in [false, true] {
+                let mut task = TaskSettings::default();
+                task.upload_settings.as_mut().unwrap().url_regex_replace = enabled;
+                store.record_headless_capture_with_task("test", "1x1".into(), &task);
+                let id = store.entries.with_untracked(|rows| rows[0].id);
+                store.apply_clipboard_and_after_upload(
+                    "File upload",
+                    sharex_uploaders::UploadResult {
+                        url: "http://example.com/file.png".into(),
+                        shortened_url: "http://sho.rt/a".into(),
+                        ..Default::default()
+                    },
+                    &task,
+                    &sharex_uploaders::UploadersConfig::default(),
+                    Some(id),
+                    None,
+                );
+                let expected = if enabled {
+                    "https://example.com/file.png"
+                } else {
+                    "http://example.com/file.png"
+                };
+                // The shortened link is shown as returned, never rewritten.
+                assert_eq!(store.status_line.get_untracked(), "File upload: http://sho.rt/a");
+                store.entries.with_untracked(|rows| {
+                    assert_eq!(rows[0].url.as_deref(), Some(expected));
+                    assert_eq!(rows[0].shortened_url.as_deref(), Some("http://sho.rt/a"));
+                });
+            }
+            text("url-regex-probe-ready")
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<UrlRegexProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("url-regex-probe-ready").unwrap();
     }
 
     #[test]

@@ -124,8 +124,18 @@ fn apply_upload_result(store: AppStore, label: &str, result: UploadResult) {
         store.status_line.set(format!("{label} failed: {summary}"));
         return;
     }
+    // "Replace result URL using a regular expression" (`UploadSettings.URLRegexReplace`), with the default
+    // task settings like the other manual upload handling. Only the result URL is rewritten, never a
+    // shortened link (as in C# ShareX).
+    let upload = store.default_task_settings().upload();
     let url = if !result.shortened_url.is_empty() {
         result.shortened_url.clone()
+    } else if upload.url_regex_replace && !result.url.is_empty() {
+        sharex_uploaders::url::regex_replace(
+            &result.url,
+            &upload.url_regex_replace_pattern,
+            &upload.url_regex_replace_replacement,
+        )
     } else {
         result.url.clone()
     };
