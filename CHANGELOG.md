@@ -2,7 +2,7 @@
 
 All notable user-facing changes to ShareX Canary are documented here. Each release section is embedded directly into its GitHub Release description alongside the SHA-256 checksums.
 
-## Unreleased
+## [ShareX 0.8.0](https://github.com/ShareX/ShareX-Canary/releases/tag/v0.8.0) - 2026-12-30
 
 ### Before you update a portable build
 
@@ -33,6 +33,7 @@ All notable user-facing changes to ShareX Canary are documented here. Each relea
     - "Browser path". <a class="badge" href="https://github.com/n3vzery"><i class="fa-brands fa-github"></i>n3vzery</a>
     - URL regex replacement for result links. <a class="badge" href="https://github.com/n3vzery"><i class="fa-brands fa-github"></i>n3vzery</a>
     - The history save settings. <a class="badge" href="https://github.com/n3vzery"><i class="fa-brands fa-github"></i>n3vzery</a>
+    - "Use name pattern for file uploads". <a class="badge" href="https://github.com/n3vzery"><i class="fa-brands fa-github"></i>n3vzery</a>
 - Fixed video thumbnails being saved outside the screenshots folder. <a class="badge" href="https://github.com/n3vzery"><i class="fa-brands fa-github"></i>n3vzery</a>
 - Uploading from a URL no longer has a 10 MiB limit. <a class="badge" href="https://github.com/neonmaus"><i class="fa-brands fa-github"></i>neonmaus</a>
 - <kbd>Enter</kbd> and <kbd>Esc</kbd> now confirm and cancel the clipboard upload window. <a class="badge" href="https://github.com/neonmaus"><i class="fa-brands fa-github"></i>neonmaus</a>
