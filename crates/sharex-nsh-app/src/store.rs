@@ -147,6 +147,63 @@ fn early_copy_url(task: &TaskSettings) -> Option<Arc<dyn Fn(&str) + Send + Sync>
         })
 }
 
+/// The name a file upload is sent under: the original file name, or the task's name
+/// pattern when `FileUploadUseNamePattern` is on (C# `WorkerTask` renames the upload
+/// the same way, keeping the original extension). The auto increment number advances
+/// in the saved application config, as `TaskHelpers.GetFileName` advances it.
+fn file_upload_name(path: &std::path::Path, task: &TaskSettings) -> String {
+    if !task.upload().file_upload_use_name_pattern {
+        return original_file_name(path);
+    }
+    // The route table keeps multi-part extensions (tar.gz), which also select
+    // the destination, so the renamed upload still resolves to the same route.
+    let extension = crate::store_settings::open_route_store()
+        .extension_to_keep(&original_file_name(path));
+    let mut name = None;
+    crate::store_settings::update_app_config(|config| {
+        name = Some(pattern_file_upload_name(path, task, config, &extension));
+    });
+    // Headless mode saves no config, so name from the defaults there.
+    name.unwrap_or_else(|| {
+        pattern_file_upload_name(
+            path,
+            task,
+            &mut crate::store_settings::load_app_config(),
+            &extension,
+        )
+    })
+}
+
+fn original_file_name(path: &std::path::Path) -> String {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("upload.bin")
+        .to_owned()
+}
+
+fn pattern_file_upload_name(
+    path: &std::path::Path,
+    task: &TaskSettings,
+    config: &mut sharex_core::settings::ApplicationConfig,
+    extension: &str,
+) -> String {
+    if !task.upload().file_upload_use_name_pattern {
+        return original_file_name(path);
+    }
+    let name = sharex_core::task_helpers::get_file_name(
+        config,
+        task,
+        Some(extension),
+        &sharex_core::task_helpers::TaskMetadata::default(),
+    );
+    // An empty pattern leaves only the extension, which is no name at all.
+    if name.is_empty() || (!extension.is_empty() && name == format!(".{extension}")) {
+        original_file_name(path)
+    } else {
+        name
+    }
+}
+
 fn history_capture_entry(item: &HistoryItem) -> CaptureEntry {
     let optional = |s: &str| (!s.is_empty()).then(|| s.to_owned());
     let data_kind = if item.kind.eq_ignore_ascii_case("Text") {
@@ -3537,11 +3594,7 @@ impl AppStore {
                 return;
             }
         }
-        let file_name = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("upload.bin")
-            .to_owned();
+        let file_name = file_upload_name(&path, &task);
         let data_kind = if is_image_file(&path) {
             sharex_uploaders::DataKind::Image
         } else if sharex_core::files::is_text_file(&path) {
@@ -5725,6 +5778,56 @@ mod tests {
             early_copy_url(&task).is_none(),
             "no copy job, no early copy"
         );
+    }
+
+    #[test]
+    fn file_upload_name_uses_the_pattern_only_when_enabled() {
+        let path = std::path::Path::new("/tmp/holiday photo.png");
+        let mut task = TaskSettings::default();
+        let mut config = sharex_core::settings::ApplicationConfig::default();
+        assert_eq!(
+            pattern_file_upload_name(path, &task, &mut config, "png"),
+            "holiday photo.png"
+        );
+
+        let upload = task.upload_settings.as_mut().unwrap();
+        upload.file_upload_use_name_pattern = true;
+        upload.name_format_pattern = "pattern-name".into();
+        assert_eq!(
+            pattern_file_upload_name(path, &task, &mut config, "png"),
+            "pattern-name.png"
+        );
+        assert_eq!(
+            pattern_file_upload_name(std::path::Path::new("/tmp/README"), &task, &mut config, ""),
+            "pattern-name"
+        );
+
+        task.upload_settings.as_mut().unwrap().name_format_pattern = String::new();
+        assert_eq!(
+            pattern_file_upload_name(path, &task, &mut config, "png"),
+            "holiday photo.png"
+        );
+    }
+
+    #[test]
+    fn file_upload_name_keeps_a_multi_part_route_extension() {
+        let mut task = TaskSettings::default();
+        let upload = task.upload_settings.as_mut().unwrap();
+        upload.file_upload_use_name_pattern = true;
+        upload.name_format_pattern = "pattern-name".into();
+        let mut config = sharex_core::settings::ApplicationConfig::default();
+        let table = sharex_uploaders::routes::FileTypeRouteTable::default();
+        let extension = table.extension_to_keep("backup.tar.gz");
+        assert_eq!(extension, "tar.gz");
+        let name = pattern_file_upload_name(
+            std::path::Path::new("/tmp/backup.tar.gz"),
+            &task,
+            &mut config,
+            &extension,
+        );
+        assert_eq!(name, "pattern-name.tar.gz");
+        // The renamed upload still resolves through the tar.gz route extension.
+        assert_eq!(table.extension_to_keep(&name), "tar.gz");
     }
 
     #[test]
