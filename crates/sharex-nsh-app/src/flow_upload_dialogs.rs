@@ -1999,34 +1999,46 @@ mod tests {
             let store = AppStore::with_history(false);
             view()
                 .child(
-                    nsh_base::button()
-                        .on_press(move || {
-                            open_clipboard_viewer_with_data(
-                                store,
-                                TaskSettings::default(),
-                                ClipboardPreviewData::Text("Sample clipboard text".into()),
-                            );
-                        })
-                        .child(text("Open clipboard text")),
+                    app_window()
+                        .id("clipboard-test-main")
+                        .title("Clipboard test")
+                        .content(move || {
+                            view()
+                                .child(
+                                    nsh_base::button()
+                                        .on_press(move || {
+                                            open_clipboard_viewer_with_data(
+                                                store,
+                                                TaskSettings::default(),
+                                                ClipboardPreviewData::Text("Sample clipboard text".into()),
+                                            );
+                                        })
+                                        .child(text("Open clipboard text")),
+                                )
+                                .child(
+                                    nsh_base::button()
+                                        .on_press(move || {
+                                            open_clipboard_viewer_with_data(
+                                                store,
+                                                TaskSettings::default(),
+                                                ClipboardPreviewData::Empty,
+                                            );
+                                        })
+                                        .child(text("Open empty clipboard")),
+                                )
+                                .child(text(move || {
+                                    format!("Queued uploads: {}", store.entries.get().len())
+                                }))
+                        }),
                 )
-                .child(
-                    nsh_base::button()
-                        .on_press(move || {
-                            open_clipboard_viewer_with_data(
-                                store,
-                                TaskSettings::default(),
-                                ClipboardPreviewData::Empty,
-                            );
-                        })
-                        .child(text("Open empty clipboard")),
-                )
-                .child(text(move || {
-                    format!("Queued uploads: {}", store.entries.get().len())
-                }))
                 .child(upload_dialogs_window(store))
         }
 
-        let mut app = Headless::start(EngineConfig::new(Root::of::<ClipboardProbe>())).unwrap();
+        let mut app = Headless::start(EngineConfig::new(
+            Root::of::<ClipboardProbe>().capabilities(crate::app_capabilities()),
+        ))
+        .unwrap();
+        app.wait_for("Open clipboard text").unwrap();
         let heading = tr(m::ClipboardUploadWindow_ClipboardUpload);
 
         app.press("role:button[Open clipboard text]").unwrap();
