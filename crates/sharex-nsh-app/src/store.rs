@@ -177,12 +177,17 @@ fn file_upload_name(path: &std::path::Path, task: &TaskSettings) -> String {
 /// `AdvancedSettings.TextTaskSaveAsFile` ("Save text as file"): C# `WorkerTask.DoTextJobs`
 /// writes the text into the screenshots folder before uploading it, so a clipboard or
 /// dialog text upload also leaves a local copy. An existing file is never overwritten.
+fn text_task_output_dir(config: &ApplicationConfig, task: &TaskSettings) -> PathBuf {
+    crate::screen_recording::resolve_recording_output_dir(config, task)
+}
+
 fn save_text_task_file(
     task: &TaskSettings,
     dir: &std::path::Path,
     name: &str,
     text: &str,
 ) -> Option<PathBuf> {
+    use std::io::Write as _;
     if !task.advanced().text_task_save_as_file {
         return None;
     }
@@ -190,10 +195,30 @@ fn save_text_task_file(
         log::warn!("failed to create screenshots folder for text task: {err}");
         return None;
     }
-    let path = sharex_core::task_helpers::unique_file_path(&dir.join(name));
-    match std::fs::write(&path, text) {
+    let requested = dir.join(name);
+    let (path, mut file) = loop {
+        let candidate = sharex_core::task_helpers::unique_file_path(&requested);
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(file) => break (candidate, file),
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists && candidate.exists() => {
+                continue;
+            }
+            Err(err) => {
+                log::warn!("failed to save text task file {}: {err}", candidate.display());
+                return None;
+            }
+        }
+    };
+    let result = file.write_all(text.as_bytes());
+    drop(file);
+    match result {
         Ok(()) => Some(path),
         Err(err) => {
+            let _ = std::fs::remove_file(&path);
             log::warn!("failed to save text task file {}: {err}", path.display());
             None
         }
@@ -3771,8 +3796,7 @@ impl AppStore {
         let saved_path = if crate::store_settings::headless() {
             None
         } else {
-            let dir = Self::custom_screenshots_dir(&task)
-                .unwrap_or_else(capture_service::screenshots_dir);
+            let dir = text_task_output_dir(&crate::store_settings::load_app_config(), &task);
             save_text_task_file(&task, &dir, "TextUpload.txt", &text_value)
         };
         let id = self.next_id.get_untracked();
@@ -4274,8 +4298,7 @@ impl AppStore {
             }
             // The text is already in memory, so clearing cannot lose the upload input.
             crate::uploaders_views::clear_clipboard_for_upload_job(&task);
-            let dir = Self::custom_screenshots_dir(&task)
-                .unwrap_or_else(capture_service::screenshots_dir);
+            let dir = text_task_output_dir(&crate::store_settings::load_app_config(), &task);
             save_text_task_file(&task, &dir, "clipboard.txt", &txt);
             let store = *self;
             let bytes: Arc<[u8]> = Arc::from(txt.into_bytes());
@@ -5749,6 +5772,24 @@ mod tests {
             .text_task_save_as_file = false;
         assert_eq!(save_text_task_file(&task, &dir, "other.txt", "x"), None);
         assert!(!dir.join("other.txt").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn text_task_file_uses_app_wide_custom_screenshots_folder() {
+        let dir = std::env::temp_dir()
+            .join(format!("sharex-text-task-app-{}", uuid::Uuid::new_v4()));
+        let mut config = ApplicationConfig::default();
+        config.use_custom_screenshots_path = true;
+        config.custom_screenshots_path = dir.to_string_lossy().into_owned();
+        config.save_image_sub_folder_pattern = String::new();
+        let task = TaskSettings::default();
+        assert!(!task.override_screenshots_folder);
+        let resolved = text_task_output_dir(&config, &task);
+        assert_eq!(resolved, dir);
+        let saved = save_text_task_file(&task, &resolved, "clipboard.txt", "hello").unwrap();
+        assert_eq!(saved, dir.join("clipboard.txt"));
+        assert_eq!(std::fs::read_to_string(&saved).unwrap(), "hello");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
