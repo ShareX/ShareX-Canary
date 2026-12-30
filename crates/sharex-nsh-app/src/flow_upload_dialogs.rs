@@ -499,7 +499,10 @@ pub fn open_upload_folder_dialog(store: AppStore, task: TaskSettings) {
     });
 }
 
-fn submit_upload_dialog(store: AppStore, session: UploadDialogSession) {
+fn submit_upload_dialog(store: AppStore) {
+    let Some(session) = store.flow.dialog_slot.get_untracked() else {
+        return;
+    };
     let live_input = store.flow.dialog_input.get_untracked();
     if session.dont_show_again && session.kind == UploadDialogKind::Clipboard {
         update_app_config(|c| c.show_clipboard_content_viewer = false);
@@ -711,9 +714,11 @@ pub fn upload_dialogs_window(store: AppStore) -> impl IntoElement {
                             .flex_1()
                             .child(
                                 input()
+                                    .test_id("clipboard-upload-text-preview")
                                     .multiline(true)
+                                    .readonly(true)
+                                    .focusable(true)
                                     .value(move || txt_val.clone())
-                                    .on_change(|_: &str| {})
                                     .flex_1()
                                     .p_2()
                                     .rounded(px(4.0))
@@ -784,7 +789,26 @@ pub fn upload_dialogs_window(store: AppStore) -> impl IntoElement {
                 _ => view().into_element(),
             };
 
-            let session_submit = session.clone();
+            let submit = move || {
+                if flow.dialog_open.get_untracked() && can_submit() {
+                    submit_upload_dialog(store);
+                }
+            };
+            let cancel = move || {
+                flow.dialog_open.set(false);
+                flow.dialog_slot.set(None);
+            };
+            if kind_now == UploadDialogKind::Clipboard {
+                // The clipboard viewer is a confirmation, not a text editor.
+                // Keep Enter available even when its text preview has focus.
+                let options = nsh_core::element::KeyOptions {
+                    when: nsh_core::keymap::When::Always,
+                    ..Default::default()
+                };
+                nsh_core::element::on_key_with("enter", options, move |_| submit());
+                nsh_core::element::on_key_with("escape", options, move |_| cancel());
+            }
+
             view()
                 .flex_1()
                 .bg(move || t.bg_main())
@@ -808,17 +832,12 @@ pub fn upload_dialogs_window(store: AppStore) -> impl IntoElement {
                                     cancel_label,
                                     ActionVariant::Secondary,
                                     true,
-                                    move || {
-                                        flow.dialog_open.set(false);
-                                        flow.dialog_slot.set(None);
-                                    },
+                                    cancel,
                                 ))
                                 .child(
                                     nsh_base::button()
                                         .disabled(move || !can_submit())
-                                        .on_press(move || {
-                                            submit_upload_dialog(store, session_submit.clone());
-                                        })
+                                        .on_press(submit)
                                         .flex_row()
                                         .items_center()
                                         .justify_center()
@@ -1969,6 +1988,112 @@ pub fn drag_drop_upload_window(store: AppStore) -> impl IntoElement {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clipboard_upload_viewer_supports_enter_and_escape() {
+        use nsh_engine::{EngineConfig, Root};
+        use nsh_testing::Headless;
+
+        crate::set_headless_for_tests(true);
+
+        #[component]
+        fn ClipboardProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            view()
+                .child(
+                    app_window()
+                        .id("clipboard-test-main")
+                        .title("Clipboard test")
+                        .content(move || {
+                            // The probe buttons only open the dialog; keep its tab order isolated.
+                            view()
+                                .child(
+                                    nsh_base::button()
+                                        .focusable(false)
+                                        .on_press(move || {
+                                            open_clipboard_viewer_with_data(
+                                                store,
+                                                TaskSettings::default(),
+                                                ClipboardPreviewData::Text("Sample clipboard text".into()),
+                                            );
+                                        })
+                                        .child(text("Open clipboard text")),
+                                )
+                                .child(
+                                    nsh_base::button()
+                                        .focusable(false)
+                                        .on_press(move || {
+                                            open_clipboard_viewer_with_data(
+                                                store,
+                                                TaskSettings::default(),
+                                                ClipboardPreviewData::Empty,
+                                            );
+                                        })
+                                        .child(text("Open empty clipboard")),
+                                )
+                                .child(text(move || {
+                                    format!("Queued uploads: {}", store.entries.get().len())
+                                }))
+                        }),
+                )
+                .child(upload_dialogs_window(store))
+        }
+
+        let mut config = EngineConfig::new(
+            Root::of::<ClipboardProbe>().capabilities(crate::app_capabilities()),
+        );
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = Headless::start(config).unwrap();
+        app.wait_for("Open clipboard text").unwrap();
+        let heading = tr(m::ClipboardUploadWindow_ClipboardUpload);
+
+        app.press("role:button[Open clipboard text]").unwrap();
+        app.wait_for(heading).unwrap();
+        app.press_key("enter").unwrap();
+        assert!(!app.shows(heading));
+        app.wait_for("Queued uploads: 1").unwrap();
+
+        app.press("role:button[Open clipboard text]").unwrap();
+        app.wait_for(heading).unwrap();
+        app.press_key("escape").unwrap();
+        assert!(!app.shows(heading));
+        app.wait_for("Queued uploads: 1").unwrap();
+
+        app.press("role:button[Open empty clipboard]").unwrap();
+        app.wait_for(tr(m::ClipboardUploadWindow_Empty)).unwrap();
+        app.press_key("enter").unwrap();
+        assert!(app.shows(tr(m::ClipboardUploadWindow_Empty)));
+        app.press_key("escape").unwrap();
+        assert!(!app.shows(heading));
+        app.wait_for("Queued uploads: 1").unwrap();
+
+        // The preview and checkbox precede Cancel in the dialog's tab order.
+        // A focused button takes precedence over the window's default Enter action.
+        app.press("role:button[Open clipboard text]").unwrap();
+        app.wait_for(heading).unwrap();
+        app.press_key("tab").unwrap();
+        app.press_key("tab").unwrap();
+        app.press_key("tab").unwrap();
+        app.press_key("enter").unwrap();
+        assert!(!app.shows(heading));
+        app.wait_for("Queued uploads: 1").unwrap();
+
+        // The read-only preview remains focusable for keyboard navigation.
+        // Enter confirms even when its multiline input has focus.
+        app.press("role:button[Open clipboard text]").unwrap();
+        app.wait_for(heading).unwrap();
+        let preview = "id:clipboard-upload-text-preview";
+        assert!(app.type_text(preview, "edited").is_err());
+        app.press_key("tab").unwrap();
+        app.press_key("backspace").unwrap();
+        assert_eq!(
+            app.screen().input_text(preview).unwrap(),
+            Some("Sample clipboard text")
+        );
+        app.press_key("enter").unwrap();
+        assert!(!app.shows(heading));
+        app.wait_for("Queued uploads: 2").unwrap();
+    }
 
     #[test]
     fn upload_dialog_validators_and_drop_config_work() {
