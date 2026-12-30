@@ -1841,6 +1841,18 @@ impl AppStore {
         });
     }
 
+    /// Whether the result URL goes through the URL shortener: the after upload task asks for it, or
+    /// `AutoShortenURLLength` is set and the URL is longer than that many characters (0 disables it).
+    fn should_shorten_url(
+        after_upload: AfterUploadTasks,
+        auto_shorten_url_length: i32,
+        url: &str,
+    ) -> bool {
+        after_upload.contains(AfterUploadTasks::UseURLShortener)
+            || (auto_shorten_url_length > 0
+                && url.chars().count() > auto_shorten_url_length as usize)
+    }
+
     fn apply_clipboard_and_after_upload(
         &self,
         label: &str,
@@ -1917,7 +1929,7 @@ impl AppStore {
         }
         let after_upload = task.after_upload_job;
         let mut final_short = result.shortened_url.clone();
-        if after_upload.contains(AfterUploadTasks::UseURLShortener)
+        if Self::should_shorten_url(after_upload, task.advanced().auto_shorten_url_length, &url)
             && result.shortened_url.is_empty()
         {
             let dests = Self::destinations_from_task(task);
@@ -6185,6 +6197,22 @@ mod tests {
             nsh_engine::Root::of::<SavedUploadProbe>(),
         )).unwrap();
         app.wait_for("saved-upload-preview-ok").unwrap();
+    }
+
+    #[test]
+    fn auto_shorten_url_length_shortens_only_longer_urls() {
+        let none = AfterUploadTasks::None;
+        let url = "https://example.com/a/very/long/path.png";
+        // 0 disables automatic shortening, and a URL at the limit is left alone.
+        assert!(!AppStore::should_shorten_url(none, 0, url));
+        assert!(!AppStore::should_shorten_url(none, url.len() as i32, url));
+        assert!(AppStore::should_shorten_url(none, url.len() as i32 - 1, url));
+        // The after upload task shortens regardless of the length setting.
+        assert!(AppStore::should_shorten_url(
+            AfterUploadTasks::UseURLShortener,
+            0,
+            "https://sho.rt/a"
+        ));
     }
 
     #[test]
