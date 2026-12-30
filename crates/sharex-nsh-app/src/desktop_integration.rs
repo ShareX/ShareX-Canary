@@ -218,6 +218,17 @@ pub(crate) fn install(store: AppStore) {
                     let task = hk.task_settings.clone();
                     let job = hk.task_settings.job;
                     let answer = register_global_shortcut_result(&keystroke, move || {
+                        // `DisableHotkeysOnFullscreen`: a global hotkey does nothing while a full
+                        // screen application is in front. Tray, menu and CLI jobs are not hotkeys
+                        // and keep running.
+                        let config = crate::store_settings::load_app_config();
+                        if hotkey_blocked_on_fullscreen(
+                            config.disable_hotkeys_on_fullscreen,
+                            !crate::store_settings::headless()
+                                && sharex_tools::inspect_window::is_active_window_fullscreen(),
+                        ) {
+                            return;
+                        }
                         store.run_hotkey_job_with_settings(job, Some(task.clone()));
                     });
                     pending.push((index, keystroke, answer));
@@ -463,6 +474,15 @@ pub(crate) fn hotkey_info_to_nsh_keystroke(info: &HotkeyInfo) -> Option<String> 
     Shortcut::parse(&candidate, cfg!(target_os = "macos"))
         .ok()
         .map(|_| candidate)
+}
+
+/// `DisableHotkeysOnFullscreen`: global hotkeys are ignored while a full screen application is
+/// in front, and only then.
+fn hotkey_blocked_on_fullscreen(
+    disable_on_fullscreen: bool,
+    active_window_fullscreen: bool,
+) -> bool {
+    disable_on_fullscreen && active_window_fullscreen
 }
 
 /// Collects global shortcuts to register from `hotkeys`. When `disable_hotkeys` is true, only
@@ -1054,6 +1074,14 @@ mod tests {
         assert_eq!(disabled.len(), 1);
         assert_eq!(disabled[0].1, "ctrl+f9");
         assert_eq!(disabled[0].2.task_settings.job, HotkeyType::DisableHotkeys);
+    }
+
+    #[test]
+    fn hotkeys_are_blocked_on_fullscreen_only_when_the_setting_is_on() {
+        assert!(hotkey_blocked_on_fullscreen(true, true));
+        assert!(!hotkey_blocked_on_fullscreen(true, false));
+        assert!(!hotkey_blocked_on_fullscreen(false, true));
+        assert!(!hotkey_blocked_on_fullscreen(false, false));
     }
 
     #[test]
