@@ -174,6 +174,57 @@ fn file_upload_name(path: &std::path::Path, task: &TaskSettings) -> String {
     })
 }
 
+/// `AdvancedSettings.TextTaskSaveAsFile` ("Save text as file"): C# `WorkerTask.DoTextJobs`
+/// writes the text into the screenshots folder before uploading it, so a clipboard or
+/// dialog text upload also leaves a local copy. An existing file is never overwritten.
+fn text_task_output_dir(config: &ApplicationConfig, task: &TaskSettings) -> PathBuf {
+    crate::screen_recording::resolve_recording_output_dir(config, task)
+}
+
+fn save_text_task_file(
+    task: &TaskSettings,
+    dir: &std::path::Path,
+    name: &str,
+    text: &str,
+) -> Option<PathBuf> {
+    use std::io::Write as _;
+    if !task.advanced().text_task_save_as_file {
+        return None;
+    }
+    if let Err(err) = std::fs::create_dir_all(dir) {
+        log::warn!("failed to create screenshots folder for text task: {err}");
+        return None;
+    }
+    let requested = dir.join(name);
+    let (path, mut file) = loop {
+        let candidate = sharex_core::task_helpers::unique_file_path(&requested);
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(file) => break (candidate, file),
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists && candidate.exists() => {
+                continue;
+            }
+            Err(err) => {
+                log::warn!("failed to save text task file {}: {err}", candidate.display());
+                return None;
+            }
+        }
+    };
+    let result = file.write_all(text.as_bytes());
+    drop(file);
+    match result {
+        Ok(()) => Some(path),
+        Err(err) => {
+            let _ = std::fs::remove_file(&path);
+            log::warn!("failed to save text task file {}: {err}", path.display());
+            None
+        }
+    }
+}
+
 fn original_file_name(path: &std::path::Path) -> String {
     path.file_name()
         .and_then(|n| n.to_str())
@@ -3742,6 +3793,12 @@ impl AppStore {
         if text_value.is_empty() {
             return;
         }
+        let saved_path = if crate::store_settings::headless() {
+            None
+        } else {
+            let dir = text_task_output_dir(&crate::store_settings::load_app_config(), &task);
+            save_text_task_file(&task, &dir, "TextUpload.txt", &text_value)
+        };
         let id = self.next_id.get_untracked();
         self.next_id.set(id + 1);
         let cancel_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -3751,7 +3808,7 @@ impl AppStore {
             dimensions: format!("{} chars", text_value.chars().count()),
             status: tr(m::UploadTask_DoUploadJob_Uploading).to_owned(),
             task_status: TaskStatus::Working,
-            path: None,
+            path: saved_path.map(|p| p.to_string_lossy().into_owned()),
             url: None,
             shortened_url: None,
             thumbnail_url: None,
@@ -4241,6 +4298,8 @@ impl AppStore {
             }
             // The text is already in memory, so clearing cannot lose the upload input.
             crate::uploaders_views::clear_clipboard_for_upload_job(&task);
+            let dir = text_task_output_dir(&crate::store_settings::load_app_config(), &task);
+            save_text_task_file(&task, &dir, "clipboard.txt", &txt);
             let store = *self;
             let bytes: Arc<[u8]> = Arc::from(txt.into_bytes());
             let interaction = self.uploader_interaction();
@@ -5693,6 +5752,46 @@ pub(crate) fn download_failed_text(err: &str) -> String {
 mod tests {
     use super::*;
     use sharex_core::settings::TaskSettingsCapture;
+
+    #[test]
+    fn text_task_file_is_saved_only_with_the_setting() {
+        let dir = std::env::temp_dir()
+            .join(format!("sharex-text-task-{}", uuid::Uuid::new_v4()));
+        let mut task = TaskSettings::default();
+        assert!(task.advanced().text_task_save_as_file);
+        let saved = save_text_task_file(&task, &dir, "clipboard.txt", "hello").unwrap();
+        assert_eq!(saved, dir.join("clipboard.txt"));
+        assert_eq!(std::fs::read_to_string(&saved).unwrap(), "hello");
+        // A second save never overwrites the first copy.
+        let again = save_text_task_file(&task, &dir, "clipboard.txt", "world").unwrap();
+        assert_eq!(again, dir.join("clipboard (2).txt"));
+        assert_eq!(std::fs::read_to_string(&saved).unwrap(), "hello");
+
+        task.advanced_settings
+            .get_or_insert_with(Default::default)
+            .text_task_save_as_file = false;
+        assert_eq!(save_text_task_file(&task, &dir, "other.txt", "x"), None);
+        assert!(!dir.join("other.txt").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn text_task_file_uses_app_wide_custom_screenshots_folder() {
+        let dir = std::env::temp_dir()
+            .join(format!("sharex-text-task-app-{}", uuid::Uuid::new_v4()));
+        let mut config = ApplicationConfig::default();
+        config.use_custom_screenshots_path = true;
+        config.custom_screenshots_path = dir.to_string_lossy().into_owned();
+        config.save_image_sub_folder_pattern = String::new();
+        let task = TaskSettings::default();
+        assert!(!task.override_screenshots_folder);
+        let resolved = text_task_output_dir(&config, &task);
+        assert_eq!(resolved, dir);
+        let saved = save_text_task_file(&task, &resolved, "clipboard.txt", "hello").unwrap();
+        assert_eq!(saved, dir.join("clipboard.txt"));
+        assert_eq!(std::fs::read_to_string(&saved).unwrap(), "hello");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn url_download_streams_large_files_and_cleans_up_failed_transfers() {
