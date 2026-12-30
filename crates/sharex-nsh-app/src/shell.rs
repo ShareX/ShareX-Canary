@@ -1282,15 +1282,20 @@ fn debug_flyout(store: AppStore) -> impl IntoElement {
         .into_element(),
     };
 
+    let base_items = crate::debug_menu::debug_menu_items(false);
+    let base_count = base_items.len();
     let mut items = view().gap_1();
-    for entry in crate::debug_menu::debug_menu_items(false) {
+    for entry in base_items {
         items = items.child(render_item(entry));
     }
     items = items.child(when(
         move || !store.uploads_disabled(),
         move || {
             let mut upload_items = view().gap_1();
-            for entry in crate::debug_menu::debug_menu_items(true).into_iter().skip(2) {
+            for entry in crate::debug_menu::debug_menu_items(true)
+                .into_iter()
+                .skip(base_count)
+            {
                 upload_items = upload_items.child(render_item(entry));
             }
             upload_items
