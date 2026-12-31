@@ -894,6 +894,13 @@ pub fn window_list_summary() -> Option<Vec<(u64, String)>> {
     }
 }
 
+/// The window `handle` ([`WindowInfo::handle`]), or the focused window for `None`, as the compositor draws it, where
+/// it gives no window positions to crop a screen capture by (niri, #2139). `None` on every other desktop. Such a
+/// window's [`WindowInfo::bounds`] has its size only, and [`window_by_handle`] callers must not crop by it.
+pub fn compositor_window_image(handle: Option<u64>, show_pointer: bool) -> Option<Result<(WindowInfo, RgbaImage)>> {
+    sys::compositor_window_image(handle, show_pointer)
+}
+
 /// A window's frame bounds and client area by its native handle ([`WindowInfo::handle`]), `None` when it is gone.
 pub fn window_by_handle(handle: u64) -> Option<(WindowInfo, PixelRect)> {
     #[cfg(target_os = "windows")]

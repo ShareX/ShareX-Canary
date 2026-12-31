@@ -1,7 +1,7 @@
 //! Linux. The monitor list comes from xcap, which uses X11 on X11 sessions and the XDG desktop portal on Wayland
 //! for the pixels too; on compositors with wlr-screencopy [`wayland::wlr_screencopy`] grabs the pixels directly
 //! instead ([`direct_capture`]). The modules below are where the native backends of R002 P3's capability ladder go,
-//! one file per rung. Only `wlr_screencopy`, `hyprland_ipc`, `kwin_windows` and `xdg_output` work today; the others are placeholders
+//! one file per rung. Only `wlr_screencopy`, `hyprland_ipc`, `kwin_windows`, `niri_ipc` and `xdg_output` work today; the others are placeholders
 //! that say "Not implemented yet". `sharex-session` plans the order for the running session (`sharex --diagnose`
 //! prints it), but this crate doesn't read that plan yet: it tries wlr-screencopy and falls back to xcap.
 //!
@@ -15,6 +15,7 @@
 //! | [`wayland::hyprland_ipc`] | Hyprland's IPC socket, for the pointer position and the window list | Hyprland |
 //! | [`wayland::kwin`] | `org.kde.KWin.ScreenShot2` | KDE Plasma, outside a sandbox |
 //! | [`wayland::kwin_windows`] | KWin's scripting and window runner over D-Bus, for the window list | KDE Plasma |
+//! | [`wayland::niri_ipc`] | niri's IPC socket, for the window list and each window's pixels | niri |
 //! | [`wayland::xdg_output`] | the registry check that keeps xcap's libwayshot from panicking | Wayland |
 //! | [`wayland::portal`] | xdg-desktop-portal ScreenCast and Screenshot | every desktop, the universal fallback |
 //!
@@ -166,12 +167,15 @@ pub(crate) fn compositor_active_window() -> Option<Option<WindowInfo>> {
     Some(Some(window_info(window, &monitors)?))
 }
 
-/// Every window from Hyprland or KWin, including ShareX's own (matching Windows `visible_windows`). `None` on other
+/// Every window from Hyprland, KWin or niri, including ShareX's own (matching Windows `visible_windows`). `None` on other
 /// compositors or when it does not answer, for the caller to ask xcap.
 pub(crate) fn compositor_all_windows() -> Option<Vec<WindowInfo>> {
     if let Some(windows) = wayland::kwin_windows::windows() {
         let monitors = crate::monitors().ok()?;
         return Some(windows.into_iter().filter_map(|w| kwin_window_info(w, &monitors)).collect());
+    }
+    if wayland::niri_ipc::available() {
+        return Some(wayland::niri_ipc::windows()?.into_iter().map(niri_window_info).collect());
     }
     std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE")?;
     let windows = wayland::hyprland_ipc::all_windows()?;
@@ -200,7 +204,38 @@ pub(crate) fn compositor_activate(handle: u64) -> Option<(bool, bool)> {
 
 /// The ids and titles of the windows a compositor lists, cheap enough to poll. `None` where there is no such list.
 pub(crate) fn compositor_window_summary() -> Option<Vec<(u64, String)>> {
+    if wayland::niri_ipc::available() {
+        let mut windows: Vec<(u64, String)> = wayland::niri_ipc::windows()?.into_iter().map(|w| (w.id, w.title)).collect();
+        // By id, so a focus change alone is not a new list.
+        windows.sort_unstable_by_key(|(id, _)| *id);
+        return Some(windows);
+    }
     wayland::kwin_windows::summary()
+}
+
+/// Where the compositor draws a window's pixels itself (niri), the window `handle`, or the focused one for `None`,
+/// with its image. `None` elsewhere.
+pub(crate) fn compositor_window_image(handle: Option<u64>, show_pointer: bool) -> Option<anyhow::Result<(WindowInfo, image::RgbaImage)>> {
+    if !wayland::niri_ipc::available() {
+        return None;
+    }
+    Some(niri_window_image(handle, show_pointer))
+}
+
+fn niri_window_image(handle: Option<u64>, show_pointer: bool) -> anyhow::Result<(WindowInfo, image::RgbaImage)> {
+    let windows = wayland::niri_ipc::windows().ok_or_else(|| anyhow::anyhow!("niri did not list its windows"))?;
+    let window = windows
+        .into_iter()
+        .find(|w| handle.map_or(w.focused, |id| w.id == id))
+        .ok_or_else(|| anyhow::anyhow!(if handle.is_some() { "the window is no longer available" } else { "no window is focused" }))?;
+    let image = wayland::niri_ipc::screenshot(window.id, show_pointer)?;
+    Ok((niri_window_info(window), image))
+}
+
+/// niri gives no window positions, so the rectangle is the size alone, at the origin.
+fn niri_window_info(w: wayland::niri_ipc::Window) -> WindowInfo {
+    let bounds = PixelRect { x: 0, y: 0, width: w.size.0, height: w.size.1 };
+    WindowInfo { title: w.title, app_name: w.app_id, pid: w.pid, bounds, handle: w.id, kind: WindowKind::Window }
 }
 
 /// A KWin window in the desktop pixels of `monitors`, by the monitor holding most of it; `None` when it is on none.

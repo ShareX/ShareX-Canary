@@ -2928,6 +2928,10 @@ impl AppStore {
                 );
                 return;
             }
+            if let Some(result) = sharex_capture::compositor_window_image(Some(handle), task.capture().show_cursor) {
+                store.record_compositor_window(result, "Window", task);
+                return;
+            }
             let finish = move |task: TaskSettings| {
                 let show_cursor = task.capture().show_cursor;
                 let Some((window, client)) = sharex_capture::window_by_handle(handle) else {
@@ -2984,6 +2988,10 @@ impl AppStore {
                 );
                 return;
             }
+            if let Some(result) = sharex_capture::compositor_window_image(None, task.capture().show_cursor) {
+                store.record_compositor_window(result, "ActiveWindow", task);
+                return;
+            }
             let Some((window, client)) = sharex_capture::active_window() else {
                 store.status_line.set("No active window found.".to_owned());
                 return;
@@ -3014,6 +3022,21 @@ impl AppStore {
                 }
             }
         });
+    }
+
+    /// A window the compositor drew itself ([`sharex_capture::compositor_window_image`]).
+    fn record_compositor_window(
+        &self,
+        result: anyhow::Result<(sharex_capture::WindowInfo, image::RgbaImage)>,
+        prefix: &str,
+        task: TaskSettings,
+    ) {
+        match result {
+            Ok((_, image)) => self.record_captured_image_with_task(image, prefix, task, true),
+            Err(err) => self
+                .status_line
+                .set(format!("Window capture failed: {err:#}")),
+        }
     }
 
     pub fn capture_custom_window_with_task(&self, task: TaskSettings) {
