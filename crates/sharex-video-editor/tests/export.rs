@@ -337,6 +337,28 @@ fn p_with(source: &Path, path: &Path) -> Project {
 }
 
 #[test]
+fn the_player_stops_at_the_end_when_no_picture_is_taken() {
+    if !available() {
+        return;
+    }
+    let folder = Folder::new("player-end");
+    let source = folder.file("source.mp4");
+    Video::default().write(&source);
+    let (p, _) = project(&[&source]);
+    let rate = p.canvas.rate;
+    // The picture thread steps two frames at a time once it has drawn ahead: an odd and an even length end differently.
+    for frames in [30, 31] {
+        let mut p = p.clone();
+        p.tracks[0].clips[0].length = rate.time_of(frames);
+        let player = Player::new(Arc::new(p), || {});
+        player.set_size((160, 90));
+        player.play();
+        wait("the end", || (!player.is_playing()).then_some(()));
+        assert_eq!(player.position(), rate.time_of(frames), "{frames} frames");
+    }
+}
+
+#[test]
 fn previews_show_the_pictures_and_the_levels() {
     use sharex_video_editor::previews::{Preview, Previews, LEVELS};
     if !available() {
