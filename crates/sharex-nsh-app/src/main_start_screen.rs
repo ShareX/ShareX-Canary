@@ -229,6 +229,7 @@ pub fn start_screen_window(store: AppStore) -> impl IntoElement {
     let close_fn = move || {
         store.start_screen_open.set(false);
         crate::store_settings::update_app_config(finish_start_screen);
+        crate::csharp_takeover::offer_once(store);
     };
 
     app_window()
@@ -731,4 +732,23 @@ mod tests {
         assert!(svg.starts_with("<svg"));
         assert!(svg.contains("clip-path=\"url(#split)\""));
     }
+    #[test]
+    fn the_icon_question_is_only_for_someone_past_the_welcome_screen() {
+        use crate::store::asks_for_icons;
+
+        let mut config = ApplicationConfig::default();
+        assert!(config.show_start_screen && config.show_icon_pack_prompt, "a first run has both on");
+        assert!(!asks_for_icons(&config), "the welcome screen asks on its own");
+        finish_start_screen(&mut config);
+        assert!(!asks_for_icons(&config), "the question does not follow the welcome screen");
+
+        config.show_icon_pack_prompt = true;
+        assert!(asks_for_icons(&config), "welcome screen done, question still on");
+        config.show_start_screen = true;
+        config.show_icon_pack_prompt = false;
+        assert!(!asks_for_icons(&config));
+        config.show_start_screen = false;
+        assert!(!asks_for_icons(&config), "both off");
+    }
+
 }

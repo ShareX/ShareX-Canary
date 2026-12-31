@@ -478,6 +478,12 @@ pub(crate) enum UpdateBgEvent {
     RateLimited(chrono::DateTime<chrono::Utc>),
 }
 
+/// Whether to open the icon question at startup: only for someone who has been through the welcome screen, which has
+/// an icon choice of its own and turns the question off as it closes, as in C# `Program.cs`.
+pub(crate) fn asks_for_icons(config: &ApplicationConfig) -> bool {
+    config.show_icon_pack_prompt && !config.show_start_screen
+}
+
 /// Single owner of ShareX-Canary's UI state.
 #[derive(Clone, Copy)]
 pub struct AppStore {
@@ -735,10 +741,7 @@ impl AppStore {
         let bootstrap_ids = initial.iter().map(|entry| entry.id).collect();
         let dt = &app_cfg.default_task_settings;
         let quick = crate::flow_quick_actions::QuickHub::new();
-        if load_db
-            && !crate::store_settings::headless()
-            && app_cfg.show_icon_pack_prompt
-        {
+        if load_db && !crate::store_settings::headless() && asks_for_icons(&app_cfg) {
             quick.icon_pack_open.set(true);
         }
         let current_owner = nsh_core::element::Owner::current();

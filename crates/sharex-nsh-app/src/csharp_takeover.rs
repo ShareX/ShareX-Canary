@@ -525,30 +525,41 @@ fn finish(answer: Answer) {
     let _ = record(&folder, answer);
 }
 
-/// At startup (and after the icon-pack prompt closes): checks once on Windows whether C# ShareX
+/// At startup, and after the welcome screen or the icon-pack prompt closes: checks once on Windows whether C# ShareX
 /// owns any system registrations and opens the takeover confirmation dialog if any are found.
 pub fn offer_once(store: AppStore) {
-    if headless() || store.quick.icon_pack_open.get_untracked() {
+    if headless() {
         return;
     }
+    offer_when_free(store, look_for_registrations);
+}
+
+/// Opens the offer for what `look` finds, unless a first-run window is open: that window calls again as it closes.
+fn offer_when_free(store: AppStore, look: impl FnOnce() -> Option<Vec<Registration>>) {
+    if store.start_screen_open.get_untracked() || store.quick.icon_pack_open.get_untracked() {
+        return;
+    }
+    if let Some(found) = look() {
+        store
+            .csharp_takeover_modal
+            .set(TakeoverModal::Ask(found));
+    }
+}
+
+/// The registrations C# ShareX owns on this PC; `None` when there is nothing to ask.
+fn look_for_registrations() -> Option<Vec<Registration>> {
     let paths = sharex_core::paths::AppPaths::detect(&[]);
     if !should_look(&paths.personal_folder, paths.sandbox) {
-        return;
+        return None;
     }
-    let Some(reads) = sys::reads() else {
-        return;
-    };
-    let Ok(own) = std::env::current_exe() else {
-        return;
-    };
+    let reads = sys::reads()?;
+    let own = std::env::current_exe().ok()?;
     let found = detect(&*reads, &own);
     if found.is_empty() {
         finish(Answer::NothingFound);
-        return;
+        return None;
     }
-    store
-        .csharp_takeover_modal
-        .set(TakeoverModal::Ask(found));
+    Some(found)
 }
 
 /// Asks whether to move C# ShareX's registrations to ShareX Canary. A window of its own: a view in the app root is
@@ -1051,4 +1062,41 @@ mod tests {
         app.press_key("escape").unwrap();
         assert_eq!(app.window_ids().unwrap(), ["probe"]);
     }
+    #[test]
+    fn the_offer_waits_for_the_first_run_windows_to_close() {
+        use nsh_core::prelude::*;
+
+        #[component]
+        fn Probe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let offered = move |welcome: bool, icons: bool| {
+                store.csharp_takeover_modal.set(TakeoverModal::Closed);
+                store.start_screen_open.set(welcome);
+                store.quick.icon_pack_open.set(icons);
+                let mut looked = false;
+                offer_when_free(store, || {
+                    looked = true;
+                    Some(vec![Registration::SendTo])
+                });
+                let asked = store.csharp_takeover_modal.get_untracked() != TakeoverModal::Closed;
+                assert_eq!(looked, asked, "nothing is looked up, or recorded, while waiting");
+                asked
+            };
+            let line = format!(
+                "welcome {} icons {} neither {}",
+                offered(true, false),
+                offered(false, true),
+                offered(false, false)
+            );
+            text(line)
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<Probe>(),
+        ))
+        .unwrap();
+        app.wait_for("welcome false icons false neither true").unwrap();
+    }
+
 }
