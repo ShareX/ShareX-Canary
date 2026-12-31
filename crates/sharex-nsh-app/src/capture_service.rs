@@ -196,13 +196,9 @@ fn apply_history_ocr_text(db_path: &std::path::Path, id: i64, text: &str) -> Res
     if text.is_empty() {
         return Ok(false);
     }
-    let mut history = History::open(db_path)?;
-    let Some(mut item) = history.get(id)? else {
-        return Ok(false);
-    };
-    item.set_ocr_text(text);
-    history.edit(&item)?;
-    Ok(true)
+    // Tags only: a full-row edit here could overwrite the upload result
+    // written while recognition was running.
+    History::open(db_path)?.update_ocr_text(id, text)
 }
 
 /// Decodes an image file at `path` into RGBA pixels with guessed format.
