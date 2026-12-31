@@ -2928,8 +2928,8 @@ impl AppStore {
                 );
                 return;
             }
-            if let Some(result) = sharex_capture::compositor_window_image(Some(handle), task.capture().show_cursor) {
-                store.record_compositor_window(result, "Window", task);
+            if sharex_capture::compositor_draws_windows() {
+                store.capture_compositor_window(Some(handle), "Window", task);
                 return;
             }
             let finish = move |task: TaskSettings| {
@@ -2988,8 +2988,8 @@ impl AppStore {
                 );
                 return;
             }
-            if let Some(result) = sharex_capture::compositor_window_image(None, task.capture().show_cursor) {
-                store.record_compositor_window(result, "ActiveWindow", task);
+            if sharex_capture::compositor_draws_windows() {
+                store.capture_compositor_window(None, "ActiveWindow", task);
                 return;
             }
             let Some((window, client)) = sharex_capture::active_window() else {
@@ -3024,7 +3024,22 @@ impl AppStore {
         });
     }
 
-    /// A window the compositor drew itself ([`sharex_capture::compositor_window_image`]).
+    /// Captures a window the compositor draws itself ([`sharex_capture::compositor_window_image`]), off the UI thread:
+    /// the compositor takes a while to save it.
+    fn capture_compositor_window(&self, handle: Option<u64>, prefix: &'static str, task: TaskSettings) {
+        let store = *self;
+        let show_cursor = task.capture().show_cursor;
+        let job = blocking(move || sharex_capture::compositor_window_image(handle, show_cursor));
+        self.spawn_on_app_owner(async move {
+            match job.await {
+                Ok(result) => store.record_compositor_window(result, prefix, task),
+                Err(err) => store
+                    .status_line
+                    .set(format!("Window capture task error: {err}")),
+            }
+        });
+    }
+
     fn record_compositor_window(
         &self,
         result: anyhow::Result<(sharex_capture::WindowInfo, image::RgbaImage)>,

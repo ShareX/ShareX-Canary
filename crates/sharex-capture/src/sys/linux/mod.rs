@@ -213,16 +213,13 @@ pub(crate) fn compositor_window_summary() -> Option<Vec<(u64, String)>> {
     wayland::kwin_windows::summary()
 }
 
-/// Where the compositor draws a window's pixels itself (niri), the window `handle`, or the focused one for `None`,
-/// with its image. `None` elsewhere.
-pub(crate) fn compositor_window_image(handle: Option<u64>, show_pointer: bool) -> Option<anyhow::Result<(WindowInfo, image::RgbaImage)>> {
-    if !wayland::niri_ipc::available() {
-        return None;
-    }
-    Some(niri_window_image(handle, show_pointer))
+/// Whether the compositor draws a window's pixels itself (niri).
+pub(crate) fn compositor_draws_windows() -> bool {
+    wayland::niri_ipc::available()
 }
 
-fn niri_window_image(handle: Option<u64>, show_pointer: bool) -> anyhow::Result<(WindowInfo, image::RgbaImage)> {
+/// niri's drawing of the window `handle`, or of the focused one for `None`.
+pub(crate) fn compositor_window_image(handle: Option<u64>, show_pointer: bool) -> anyhow::Result<(WindowInfo, image::RgbaImage)> {
     let windows = wayland::niri_ipc::windows().ok_or_else(|| anyhow::anyhow!("niri did not list its windows"))?;
     let window = windows
         .into_iter()
