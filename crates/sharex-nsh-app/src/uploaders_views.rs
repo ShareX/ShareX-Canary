@@ -129,43 +129,85 @@ pub(crate) fn upload_routed_with_resolution_as(
         .unwrap_or(&[]);
     let upload_file_name = upload_file_name_for_task(task, upload_file_name);
     let max_retry = crate::store_settings::load_app_config().max_upload_fail_retry;
-    retry_failed_upload(max_retry, || {
-        sharex_uploaders::routes::upload_routed_for_task_with_secrets_as(
-            job,
-            cfg,
-            dests,
-            &routes,
-            secrets.as_deref(),
-            overrides,
-            filters,
-            None,
-            kind,
-            data.clone(),
-            route_file_name,
-            &upload_file_name,
-            interaction,
-        )
-    })
+    retry_failed_upload(
+        max_retry,
+        job,
+        std::time::Duration::from_secs(1),
+        |explicit_override| {
+            sharex_uploaders::routes::upload_routed_for_task_with_secrets_as(
+                job,
+                cfg,
+                dests,
+                &routes,
+                secrets.as_deref(),
+                overrides,
+                filters,
+                explicit_override,
+                kind,
+                data.clone(),
+                route_file_name,
+                &upload_file_name,
+                interaction,
+            )
+        },
+    )
 }
 
 /// `MaxUploadFailRetry`: a failed upload is retried up to that many times, as C#
-/// `WorkerTask` does after `DoUpload` reports an error. A non-positive limit
-/// disables retrying, and the last attempt's result is the one reported. Only an
-/// upload that was actually sent is retried: a broken route or a refused
-/// destination (no resolution) would fail the same way, and retrying it would
-/// reopen the per-upload picker the user just cancelled.
+/// `WorkerTask` does after `DoUpload` reports an error, waiting `retry_delay`
+/// (1 second in C#) before each retry and stopping once the user cancels, as C#
+/// checks `!StopRequested` before each retry. The settings page limits the count
+/// to 0-5, so a hand-edited or imported value is clamped to that range here. The
+/// last attempt's result is the one reported. Only an upload that was actually
+/// sent is retried: a broken route or a refused destination (no resolution)
+/// would fail the same way, and retrying it would reopen the per-upload picker
+/// the user just cancelled. A destination the user picked in that picker is
+/// passed as the explicit override on retries, so the picker is asked only once
+/// and the picked resolution (and its history tags) is the one returned.
 fn retry_failed_upload(
     max_retry: i32,
-    mut attempt: impl FnMut() -> sharex_uploaders::routes::RoutedUpload,
+    job: &Job,
+    retry_delay: std::time::Duration,
+    mut attempt: impl FnMut(
+        Option<&sharex_uploaders::routes::RouteTarget>,
+    ) -> sharex_uploaders::routes::RoutedUpload,
 ) -> sharex_uploaders::routes::RoutedUpload {
-    let mut routed = attempt();
+    let max_retry = max_retry.clamp(0, 5);
+    let mut routed = attempt(None);
+    let mut picked = picked_resolution(&routed);
     let mut retry = 0;
     while routed.result.is_error() && routed.resolution.is_some() && retry < max_retry {
+        if job.is_cancelled() {
+            break;
+        }
+        std::thread::sleep(retry_delay);
+        if job.is_cancelled() {
+            break;
+        }
         retry += 1;
         log::info!("Upload failed. Retrying upload ({retry}/{max_retry}).");
-        routed = attempt();
+        let target = picked.as_ref().map(|resolution| &resolution.target);
+        routed = attempt(target);
+        if picked.is_none() {
+            picked = picked_resolution(&routed);
+        }
+        if let Some(resolution) = &picked {
+            routed.resolution = Some(resolution.clone());
+        }
     }
     routed
+}
+
+/// The resolution of an attempt the user picked a destination for, if any.
+fn picked_resolution(
+    routed: &sharex_uploaders::routes::RoutedUpload,
+) -> Option<sharex_uploaders::routes::RouteResolution> {
+    routed.resolution.clone().filter(|resolution| {
+        matches!(
+            resolution.source,
+            sharex_uploaders::routes::RouteSource::ExplicitOverride
+        )
+    })
 }
 
 /// Routes and executes an upload through `FileTypeRoutes.json` (`DestinationInstance`s + sealed secrets),
@@ -551,7 +593,8 @@ mod tests {
         };
         // Fails twice, then succeeds: with a limit of 2 the success is reported.
         let attempts = Cell::new(0);
-        let result = retry_failed_upload(2, || {
+        let job = Job::default();
+        let result = retry_failed_upload(2, &job, std::time::Duration::ZERO, |_| {
             attempts.set(attempts.get() + 1);
             if attempts.get() < 3 {
                 routed(UploadResult::error("boom"))
@@ -568,7 +611,7 @@ mod tests {
         // A limit of 0 or less never retries.
         for limit in [0, -1] {
             let attempts = Cell::new(0);
-            let result = retry_failed_upload(limit, || {
+            let result = retry_failed_upload(limit, &job, std::time::Duration::ZERO, |_| {
                 attempts.set(attempts.get() + 1);
                 routed(UploadResult::error("boom"))
             });
@@ -577,7 +620,7 @@ mod tests {
         }
         // A success on the first attempt is not retried.
         let attempts = Cell::new(0);
-        let result = retry_failed_upload(5, || {
+        let result = retry_failed_upload(5, &job, std::time::Duration::ZERO, |_| {
             attempts.set(attempts.get() + 1);
             routed(UploadResult {
                 url: "https://example.com/shot.png".into(),
@@ -589,7 +632,7 @@ mod tests {
         assert!(!result.result.is_error());
         // A refused destination (nothing sent) is not retried.
         let attempts = Cell::new(0);
-        let result = retry_failed_upload(5, || {
+        let result = retry_failed_upload(5, &job, std::time::Duration::ZERO, |_| {
             attempts.set(attempts.get() + 1);
             sharex_uploaders::routes::RoutedUpload {
                 result: UploadResult::error("refused"),
@@ -598,6 +641,84 @@ mod tests {
         });
         assert_eq!(attempts.get(), 1);
         assert!(result.result.is_error());
+    }
+
+    #[test]
+    fn upload_retries_stop_on_cancel_and_keep_the_picked_destination() {
+        use std::cell::Cell;
+
+        let resolution = |route_name: Option<&str>| sharex_uploaders::routes::RouteResolution {
+            target: sharex_uploaders::routes::RouteTarget::CustomUploader {
+                name: "Example".into(),
+                index: 0,
+                destination_type: sharex_uploaders::CustomUploaderDestinationType::ImageUploader,
+            },
+            source: sharex_uploaders::routes::RouteSource::ExplicitOverride,
+            rule_description: String::new(),
+            route_name: route_name.map(str::to_owned),
+            instance_id: None,
+        };
+        let failed = |route_name: Option<&str>| sharex_uploaders::routes::RoutedUpload {
+            result: UploadResult::error("boom"),
+            resolution: Some(resolution(route_name)),
+        };
+
+        // The first attempt fails and the user pressed Stop during it: no retry,
+        // and the failed result is kept.
+        let job = Job::default();
+        let attempts = Cell::new(0);
+        let result = retry_failed_upload(5, &job, std::time::Duration::ZERO, |_| {
+            attempts.set(attempts.get() + 1);
+            job.cancel
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+            failed(None)
+        });
+        assert_eq!(attempts.get(), 1);
+        assert!(result.result.is_error());
+
+        // The destination picked on the first attempt is passed as the explicit
+        // override on retries, so the picker is asked only once, and the first
+        // attempt's resolution is the one returned.
+        let job = Job::default();
+        let attempts = Cell::new(0);
+        let picker_asks = Cell::new(0);
+        let result = retry_failed_upload(2, &job, std::time::Duration::ZERO, |explicit| {
+            attempts.set(attempts.get() + 1);
+            if explicit.is_none() {
+                picker_asks.set(picker_asks.get() + 1);
+                failed(Some("picked-route"))
+            } else {
+                assert_eq!(explicit.unwrap().display_name(), "Example");
+                failed(None)
+            }
+        });
+        assert_eq!(attempts.get(), 3);
+        assert_eq!(picker_asks.get(), 1);
+        assert_eq!(
+            result.resolution.unwrap().route_name.as_deref(),
+            Some("picked-route")
+        );
+
+        // A hand-edited limit above the settings page range is clamped to 5.
+        let job = Job::default();
+        let attempts = Cell::new(0);
+        let result = retry_failed_upload(99, &job, std::time::Duration::ZERO, |_| {
+            attempts.set(attempts.get() + 1);
+            failed(None)
+        });
+        assert_eq!(attempts.get(), 6);
+        assert!(result.result.is_error());
+
+        // Each retry waits the given delay first.
+        let job = Job::default();
+        let started = std::time::Instant::now();
+        let attempts = Cell::new(0);
+        let _ = retry_failed_upload(1, &job, std::time::Duration::from_millis(30), |_| {
+            attempts.set(attempts.get() + 1);
+            failed(None)
+        });
+        assert_eq!(attempts.get(), 2);
+        assert!(started.elapsed() >= std::time::Duration::from_millis(30));
     }
 
     #[test]
