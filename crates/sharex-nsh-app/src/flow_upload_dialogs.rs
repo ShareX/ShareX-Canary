@@ -529,7 +529,9 @@ fn submit_upload_dialog(store: AppStore) {
                 );
             }
             ClipboardPreviewData::Text(txt) => {
-                if !store.upload_clipboard_url_action(&txt, &session.task) {
+                if !store.upload_clipboard_url_action(&txt, &session.task)
+                    && !store.upload_clipboard_folder_index_action(&txt, &session.task)
+                {
                     store.upload_text_value(txt, session.task);
                 }
             }

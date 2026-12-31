@@ -147,6 +147,68 @@ fn early_copy_url(task: &TaskSettings) -> Option<Arc<dyn Fn(&str) + Send + Sync>
         })
 }
 
+/// The task's saved directory indexer settings (`ToolsSettings.IndexerSettings`, kept
+/// untyped in `tools().other` when a C# settings backup is imported), mapped onto
+/// `IndexerSettings` with the default standing in for any missing or mistyped field,
+/// as C# `UploadManager.IndexFolder` passes the task's settings to the indexer. The
+/// application binary-units setting is applied on top, like C# `IndexFolder` does.
+fn task_indexer_settings(
+    task: &TaskSettings,
+    binary_units: bool,
+) -> sharex_tools::directory_indexer::IndexerSettings {
+    use sharex_tools::directory_indexer::{IndexerOutput, IndexerSettings};
+
+    let mut settings = IndexerSettings {
+        binary_units,
+        ..Default::default()
+    };
+    let tools = task.tools();
+    let Some(saved) = tools
+        .other
+        .get("IndexerSettings")
+        .and_then(|value| value.as_object())
+    else {
+        return settings;
+    };
+    let bool_field = |name: &str, slot: &mut bool| {
+        if let Some(value) = saved.get(name).and_then(|value| value.as_bool()) {
+            *slot = value;
+        }
+    };
+    let string_field = |name: &str, slot: &mut String| {
+        if let Some(value) = saved.get(name).and_then(|value| value.as_str()) {
+            *slot = value.to_owned();
+        }
+    };
+    match saved.get("Output").and_then(|value| value.as_str()) {
+        Some("Txt") => settings.output = IndexerOutput::Txt,
+        Some("Html") => settings.output = IndexerOutput::Html,
+        Some("Xml") => settings.output = IndexerOutput::Xml,
+        Some("Json") => settings.output = IndexerOutput::Json,
+        _ => {}
+    }
+    bool_field("SkipHiddenFolders", &mut settings.skip_hidden_folders);
+    bool_field("SkipHiddenFiles", &mut settings.skip_hidden_files);
+    bool_field("SkipFiles", &mut settings.skip_files);
+    if let Some(value) = saved.get("MaxDepthLevel").and_then(|value| value.as_i64()) {
+        settings.max_depth_level = value.clamp(0, i64::from(i32::MAX)) as i32;
+    }
+    bool_field("ShowSizeInfo", &mut settings.show_size_info);
+    bool_field("AddFooter", &mut settings.add_footer);
+    string_field("IndentationText", &mut settings.indentation_text);
+    bool_field(
+        "AddEmptyLineAfterFolders",
+        &mut settings.add_empty_line_after_folders,
+    );
+    bool_field("UseCustomCSSFile", &mut settings.use_custom_css_file);
+    bool_field("DisplayPath", &mut settings.display_path);
+    bool_field("DisplayPathLimited", &mut settings.display_path_limited);
+    string_field("CustomCSSFilePath", &mut settings.custom_css_file_path);
+    bool_field("UseAttribute", &mut settings.use_attribute);
+    bool_field("CreateParseableJson", &mut settings.create_parseable_json);
+    settings
+}
+
 /// The name a file upload is sent under: the original file name, or the task's name
 /// pattern when `FileUploadUseNamePattern` is on (C# `WorkerTask` renames the upload
 /// the same way, keeping the original extension). The auto increment number advances
@@ -3823,7 +3885,64 @@ impl AppStore {
         true
     }
 
+    /// C# `ProcessTextUpload`: with `ClipboardUploadAutoIndexFolder` on, clipboard text that
+    /// is a folder path (at most 260 characters, as in C#) is indexed and the index uploaded
+    /// instead of the path text. Returns false when the caller should upload the text as-is.
+    pub fn upload_clipboard_folder_index_action(&self, text: &str, task: &TaskSettings) -> bool {
+        if !task.upload().clipboard_upload_auto_index_folder
+            || text.encode_utf16().count() > 260
+            || !std::path::Path::new(text).is_dir()
+        {
+            return false;
+        }
+        self.active_flyout.set(None);
+        if !self.ensure_upload_allowed() {
+            return true;
+        }
+        if crate::store_settings::headless() {
+            self.status_line
+                .set(format!("Queued folder index upload: {text}"));
+            return true;
+        }
+        // C# `IndexFolder` indexes on a background task with the task's saved indexer
+        // settings and the application binary-units setting, and the uploaded file name
+        // takes the extension of the indexer output the settings pick.
+        let settings = task_indexer_settings(
+            task,
+            crate::store_settings::load_app_config().binary_units,
+        );
+        let extension = sharex_tools::directory_indexer::output_choices()
+            .into_iter()
+            .find(|choice| choice.value == settings.output)
+            .map(|choice| choice.extension)
+            .unwrap_or("html");
+        let file_name = format!("TextUpload.{extension}");
+        let folder = text.to_owned();
+        let job = blocking(move || sharex_tools::directory_indexer::index(&folder, &settings));
+        let store = *self;
+        let task = task.clone();
+        self.spawn_on_app_owner(async move {
+            match job.await {
+                Ok(Ok(source)) if !source.is_empty() => {
+                    store.upload_text_value_named(source, task, &file_name);
+                }
+                Ok(Ok(_)) => {}
+                Ok(Err(err)) => store
+                    .status_line
+                    .set(format!("Folder index failed: {err}")),
+                Err(err) => store
+                    .status_line
+                    .set(format!("Folder index failed: {err}")),
+            }
+        });
+        true
+    }
+
     pub fn upload_text_value(&self, text_value: String, task: TaskSettings) {
+        self.upload_text_value_named(text_value, task, "TextUpload.txt");
+    }
+
+    fn upload_text_value_named(&self, text_value: String, task: TaskSettings, file_name: &str) {
         self.active_flyout.set(None);
         if !self.ensure_upload_allowed() {
             return;
@@ -3835,14 +3954,14 @@ impl AppStore {
             None
         } else {
             let dir = text_task_output_dir(&crate::store_settings::load_app_config(), &task);
-            save_text_task_file(&task, &dir, "TextUpload.txt", &text_value)
+            save_text_task_file(&task, &dir, file_name, &text_value)
         };
         let id = self.next_id.get_untracked();
         self.next_id.set(id + 1);
         let cancel_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let entry = CaptureEntry {
             id,
-            label: "TextUpload.txt".to_owned(),
+            label: file_name.to_owned(),
             dimensions: format!("{} chars", text_value.chars().count()),
             status: tr(m::UploadTask_DoUploadJob_Uploading).to_owned(),
             task_status: TaskStatus::Working,
@@ -3880,6 +3999,7 @@ impl AppStore {
         let interaction = self.uploader_interaction();
         let task_for_route = task.clone();
         let early_url = early_copy_url(&task);
+        let file_name = file_name.to_owned();
         let job = blocking(move || {
             let job = sharex_uploaders::Job {
                 cancel: cancel_flag,
@@ -3893,7 +4013,7 @@ impl AppStore {
                 Some(&task_for_route),
                 sharex_uploaders::DataKind::Text,
                 bytes,
-                "TextUpload.txt",
+                &file_name,
                 &interaction,
             )
         });
@@ -4331,7 +4451,9 @@ impl AppStore {
         if let Ok(txt) = cb.get_text()
             && !txt.trim().is_empty()
         {
-            if self.upload_clipboard_url_action(&txt, &task) {
+            if self.upload_clipboard_url_action(&txt, &task)
+                || self.upload_clipboard_folder_index_action(&txt, &task)
+            {
                 return;
             }
             // The text is already in memory, so clearing cannot lose the upload input.
@@ -7165,6 +7287,122 @@ mod tests {
         assert!(out[4].1.starts_with("Shorten URL ("), "{out:?}");
         assert!(out[5].0, "{out:?}");
         assert!(out[5].1.starts_with("Share URL ("), "{out:?}");
+    }
+
+    #[test]
+    fn clipboard_folder_path_is_indexed_when_the_setting_is_on() {
+        use std::sync::Mutex;
+
+        static OUT: Mutex<Vec<(bool, String)>> = Mutex::new(Vec::new());
+
+        #[component]
+        fn ClipboardFolderProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let dir = std::env::temp_dir().join("sharex-clipboard-folder-index-test");
+            std::fs::create_dir_all(&dir).unwrap();
+            let folder = dir.to_string_lossy().into_owned();
+            let file = dir.join("file.txt");
+            std::fs::write(&file, "x").unwrap();
+            let mut out = Vec::new();
+
+            // Setting off: the caller uploads the path text as-is.
+            let task = TaskSettings::default();
+            out.push((
+                store.upload_clipboard_folder_index_action(&folder, &task),
+                String::new(),
+            ));
+
+            let mut task = TaskSettings::default();
+            task.upload_settings
+                .as_mut()
+                .unwrap()
+                .clipboard_upload_auto_index_folder = true;
+            out.push((
+                store.upload_clipboard_folder_index_action(&folder, &task),
+                store.status_line.get_untracked(),
+            ));
+
+            // A file path, a missing path and an over-long path stay text uploads.
+            out.push((
+                store.upload_clipboard_folder_index_action(&file.to_string_lossy(), &task),
+                String::new(),
+            ));
+            out.push((
+                store.upload_clipboard_folder_index_action("/no/such/folder", &task),
+                String::new(),
+            ));
+            // An existing folder whose path is over 260 characters, so only the
+            // length limit keeps it a text upload.
+            let long = format!("{}{}", folder, "/.".repeat(140));
+            out.push((
+                store.upload_clipboard_folder_index_action(&long, &task),
+                String::new(),
+            ));
+
+            *OUT.lock().unwrap() = out;
+            text("clipboard-folder-probe-ready")
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<ClipboardFolderProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("clipboard-folder-probe-ready").unwrap();
+        drop(app);
+
+        let out = OUT.lock().unwrap().clone();
+        assert!(!out[0].0, "{out:?}");
+        assert!(out[1].0, "{out:?}");
+        assert!(
+            out[1].1.starts_with("Queued folder index upload: "),
+            "{out:?}"
+        );
+        assert!(!out[2].0, "{out:?}");
+        assert!(!out[3].0, "{out:?}");
+        assert!(!out[4].0, "{out:?}");
+    }
+
+    #[test]
+    fn saved_indexer_settings_limit_the_clipboard_folder_index() {
+        let dir = std::env::temp_dir().join("sharex-clipboard-folder-index-settings-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sub").join("deep")).unwrap();
+        std::fs::write(dir.join("top.txt"), "x").unwrap();
+        std::fs::write(dir.join("sub").join("deep").join("deep.txt"), "x").unwrap();
+
+        // A C# settings backup keeps IndexerSettings untyped in tools().other; the
+        // saved SkipFiles and MaxDepthLevel must limit what the index shares.
+        let mut task = TaskSettings::default();
+        task.tools_settings
+            .as_mut()
+            .unwrap()
+            .other
+            .insert(
+                "IndexerSettings".to_owned(),
+                serde_json::json!({
+                    "Output": "Txt",
+                    "SkipFiles": true,
+                    "MaxDepthLevel": 1,
+                    "SkipHiddenFolders": false,
+                    "SkipHiddenFiles": false,
+                    "AddFooter": false
+                }),
+            );
+        let settings = task_indexer_settings(&task, false);
+        assert!(settings.skip_files);
+        assert_eq!(settings.max_depth_level, 1);
+        assert!(!settings.skip_hidden_folders);
+        assert!(!settings.skip_hidden_files);
+        assert!(settings.show_size_info, "missing fields keep the default");
+
+        let index =
+            sharex_tools::directory_indexer::index(&dir.to_string_lossy(), &settings).unwrap();
+        assert!(index.contains("sub"), "{index}");
+        assert!(!index.contains("top.txt"), "{index}");
+        assert!(!index.contains("deep"), "{index}");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
