@@ -120,6 +120,7 @@ pub(crate) fn upload_routed_with_resolution_as(
     upload_file_name: &str,
     interaction: &Arc<dyn sharex_uploaders::Interaction>,
 ) -> sharex_uploaders::routes::RoutedUpload {
+    let job = &with_known_hosts(job, crate::store_settings::known_hosts_path());
     let routes = crate::store_settings::open_route_store().snapshot();
     let secrets = crate::store_settings::secret_store();
     let overrides = task.map(|t| t.route_overrides.as_slice()).unwrap_or(&[]);
@@ -151,6 +152,18 @@ pub(crate) fn upload_routed_with_resolution_as(
             )
         },
     )
+}
+
+/// `job` with the file SFTP remembers host keys in, the one the connection test and the remote storage browser use.
+/// Without it every SFTP upload is refused. A file the caller set is kept.
+fn with_known_hosts(job: &Job, known_hosts: Option<std::path::PathBuf>) -> Job {
+    Job {
+        progress: job.progress.clone(),
+        cancel: job.cancel.clone(),
+        proxy: job.proxy.clone(),
+        known_hosts: job.known_hosts.clone().or(known_hosts),
+        early_url: job.early_url.clone(),
+    }
 }
 
 /// `MaxUploadFailRetry`: a failed upload is retried up to that many times, as C#
@@ -719,6 +732,18 @@ mod tests {
         });
         assert_eq!(attempts.get(), 2);
         assert!(started.elapsed() >= std::time::Duration::from_millis(30));
+    }
+
+    #[test]
+    fn an_upload_job_gets_the_known_hosts_file_sftp_needs() {
+        let job = Job::default();
+        let with = with_known_hosts(&job, Some("/settings/known_hosts".into()));
+        assert_eq!(with.known_hosts, Some("/settings/known_hosts".into()));
+        // The same cancel flag, so Stop still reaches the transfer.
+        job.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert!(with.is_cancelled());
+        // Sandboxed: no file, and SFTP stays refused.
+        assert_eq!(with_known_hosts(&Job::default(), None).known_hosts, None);
     }
 
     #[test]

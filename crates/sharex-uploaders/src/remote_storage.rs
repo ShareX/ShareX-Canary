@@ -84,7 +84,7 @@ pub trait RemoteStorageProvider: Send + Sync {
     /// The folder's files and folders, folders first, each group by name ignoring case.
     fn items(&self, job: &Job, path: &str) -> Result<Vec<RemoteStorageItem>>;
     /// Writes the file's contents to `destination`.
-    fn download(&self, job: &Job, item: &RemoteStorageItem, destination: &mut dyn std::io::Write) -> Result<()>;
+    fn download(&self, job: &Job, item: &RemoteStorageItem, destination: &mut (dyn std::io::Write + Send)) -> Result<()>;
     /// Uploads `data` as `file_name` into the folder at `directory_path`.
     fn upload(&self, job: &Job, directory_path: &str, file_name: &str, data: &[u8]) -> Result<()>;
     fn create_folder(&self, job: &Job, directory_path: &str, folder_name: &str) -> Result<()>;

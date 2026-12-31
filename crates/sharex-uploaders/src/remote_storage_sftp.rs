@@ -12,7 +12,7 @@ use crate::remote_storage_ftp::{account_label, address_path, file_url};
 use crate::remote_storage::{
     check_cancelled, sort_items, validate_file, validate_folder, validate_name, Capabilities, RemoteStorageError, RemoteStorageItem, RemoteStorageProvider, Result,
 };
-use crate::sftp::{run_on, runtime, SftpConnection};
+use crate::sftp::{on_own_thread, run_on, runtime, SftpConnection};
 use russh_sftp::client::error::Error as SftpError;
 use russh_sftp::client::SftpSession;
 use std::io::Write;
@@ -80,7 +80,12 @@ impl SftpStorage {
 
     /// Runs `op` on a connected SFTP session (the kept one when it still answers). A cancel drops the work at once,
     /// and the connection with it.
-    fn call<T>(&self, job: &Job, op: impl AsyncFnOnce(&SftpSession) -> std::result::Result<T, OpError>) -> Result<T> {
+    fn call<T: Send>(&self, job: &Job, op: impl AsyncFnOnce(&SftpSession) -> std::result::Result<T, OpError> + Send) -> Result<T> {
+        on_own_thread(|| self.call_here(job, op)).map_err(RemoteStorageError::Failed)?
+    }
+
+    /// [`Self::call`] on the current thread, which must not belong to a runtime.
+    fn call_here<T>(&self, job: &Job, op: impl AsyncFnOnce(&SftpSession) -> std::result::Result<T, OpError>) -> Result<T> {
         check_cancelled(job)?;
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         if state.runtime.is_none() {
@@ -192,7 +197,7 @@ impl RemoteStorageProvider for SftpStorage {
         })
     }
 
-    fn download(&self, job: &Job, item: &RemoteStorageItem, destination: &mut dyn Write) -> Result<()> {
+    fn download(&self, job: &Job, item: &RemoteStorageItem, destination: &mut (dyn Write + Send)) -> Result<()> {
         validate_file(item)?;
         let remote = to_remote(&item.path);
         self.call(job, async |sftp| {
