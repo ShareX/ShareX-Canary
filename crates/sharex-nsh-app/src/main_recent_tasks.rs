@@ -202,15 +202,34 @@ pub fn load_from_config(config: &ApplicationConfig) -> Vec<RecentTask> {
         .unwrap_or_default()
 }
 
+/// The settings behind the tray menu's `Recent items` submenu, held in the store so that the menu is rebuilt
+/// when one changes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TrayRecentSettings {
+    pub save: bool,
+    pub show: bool,
+    pub most_recent_first: bool,
+}
+
+impl From<&ApplicationConfig> for TrayRecentSettings {
+    fn from(config: &ApplicationConfig) -> Self {
+        Self {
+            save: config.recent_tasks_save,
+            show: config.recent_tasks_show_in_tray_menu,
+            most_recent_first: config.recent_tasks_tray_menu_most_recent_first,
+        }
+    }
+}
+
 /// The recent tasks shown in the tray menu, in menu order. C# shows the
 /// `Recent items` submenu only when `RecentTasksSave` and
 /// `RecentTasksShowInTrayMenu` are both on, and reverses the list only when
 /// `RecentTasksTrayMenuMostRecentFirst` is on.
-pub fn for_tray_menu(tasks: Vec<RecentTask>, config: &ApplicationConfig) -> Vec<RecentTask> {
-    if !config.recent_tasks_save || !config.recent_tasks_show_in_tray_menu {
+pub fn for_tray_menu(tasks: Vec<RecentTask>, settings: TrayRecentSettings) -> Vec<RecentTask> {
+    if !settings.save || !settings.show {
         return Vec::new();
     }
-    if config.recent_tasks_tray_menu_most_recent_first {
+    if settings.most_recent_first {
         tasks.into_iter().rev().collect()
     } else {
         tasks
@@ -281,18 +300,19 @@ mod tests {
         };
 
         // Defaults: saving is off, so the tray menu shows no recent items.
-        let mut config = ApplicationConfig::default();
-        assert!(for_tray_menu(tasks.clone(), &config).is_empty());
+        let mut settings = TrayRecentSettings::from(&ApplicationConfig::default());
+        assert!(for_tray_menu(tasks.clone(), settings).is_empty());
 
-        config.recent_tasks_save = true;
-        config.recent_tasks_show_in_tray_menu = false;
-        assert!(for_tray_menu(tasks.clone(), &config).is_empty());
+        settings.save = true;
+        settings.show = false;
+        assert!(for_tray_menu(tasks.clone(), settings).is_empty());
 
-        config.recent_tasks_show_in_tray_menu = true;
-        assert_eq!(paths(for_tray_menu(tasks.clone(), &config)), ["a.png", "b.png"]);
+        settings.show = true;
+        settings.most_recent_first = false;
+        assert_eq!(paths(for_tray_menu(tasks.clone(), settings)), ["a.png", "b.png"]);
 
-        config.recent_tasks_tray_menu_most_recent_first = true;
-        assert_eq!(paths(for_tray_menu(tasks, &config)), ["b.png", "a.png"]);
+        settings.most_recent_first = true;
+        assert_eq!(paths(for_tray_menu(tasks, settings)), ["b.png", "a.png"]);
     }
 
     #[test]

@@ -636,10 +636,7 @@ pub(crate) fn build_tray_menu(store: AppStore) -> Vec<MenuItem> {
             store.show_history_workspace(false);
         }),
     );
-    let recent = crate::main_recent_tasks::for_tray_menu(
-        store.recent_tasks.get(),
-        &crate::store_settings::load_app_config(),
-    );
+    let recent = crate::main_recent_tasks::for_tray_menu(store.recent_tasks.get(), store.tray_recent.get());
     if !recent.is_empty() {
         let mut recent_items = Vec::with_capacity(recent.len());
         for rt in recent {
