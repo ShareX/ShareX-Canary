@@ -1,9 +1,11 @@
 //! niri's IPC socket (`$NIRI_SOCKET`): the window list, which xcap can't see on niri, and each window's pixels
 //! (#2139). One JSON request and reply per line.
 //!
-//! niri gives no positions for tiled windows and offers no toplevel image-capture protocol, so a window can't be
-//! cropped out of a screen capture: niri draws it itself (`ScreenshotWindow`), covered or off screen alike. niri also
-//! puts that image on the clipboard and shows its own screenshot notification; the request can't turn these off.
+//! niri gives no positions for tiled windows, so a window can't be cropped out of a screen capture: niri draws it
+//! itself (`ScreenshotWindow`), covered or off screen alike. niri 26.12 also has a toplevel image-capture protocol
+//! (ext-image-copy-capture), which this doesn't use yet; earlier versions have none. Every version also puts the image of
+//! this action on the clipboard. Its own screenshot notification is turned off with `send_notification`, which niri
+//! before 26.12 ignores, so there it still shows.
 
 use anyhow::Context;
 use image::RgbaImage;
@@ -56,7 +58,7 @@ pub(crate) fn screenshot(id: u64, show_pointer: bool) -> anyhow::Result<RgbaImag
 
 fn screenshot_to(socket: &Path, id: u64, show_pointer: bool, path: &Path, deadline: Duration) -> anyhow::Result<RgbaImage> {
     let path_str = path.to_str().context("the temporary folder's path is not UTF-8")?;
-    let action = json!({"Action": {"ScreenshotWindow": {"id": id, "write_to_disk": true, "show_pointer": show_pointer, "path": path_str}}});
+    let action = json!({"Action": {"ScreenshotWindow": {"id": id, "write_to_disk": true, "show_pointer": show_pointer, "path": path_str, "send_notification": false}}});
     request(socket, &action)?;
     let end = Instant::now() + deadline;
     loop {
@@ -177,7 +179,7 @@ mod tests {
         let path = dir.0.join("window.png");
         let written = path.clone();
         let socket = fake_niri(&dir.0, r#"{"Ok":"Handled"}"#, move |request| {
-            assert_eq!(request["Action"]["ScreenshotWindow"], json!({"id": 7, "write_to_disk": true, "show_pointer": true, "path": written.to_str().unwrap()}));
+            assert_eq!(request["Action"]["ScreenshotWindow"], json!({"id": 7, "write_to_disk": true, "show_pointer": true, "path": written.to_str().unwrap(), "send_notification": false}));
             std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_millis(50));
                 RgbaImage::from_pixel(3, 2, image::Rgba([1, 2, 3, 255])).save(written).unwrap();

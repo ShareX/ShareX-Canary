@@ -83,7 +83,7 @@
 
 - **Window capture on niri** (`crates/sharex-capture/src/sys/linux/wayland/niri_ipc.rs`):
   - *What changed:* niri is asked for its windows over its IPC socket, and draws the chosen or focused window itself, as it gives no window positions to crop a screen capture by. Needs niri 25.11 or newer.
-  - *How it feels:* Capture > Window and Active window work on niri, including windows that are scrolled off screen. niri also copies each such capture to the clipboard and shows its own screenshot notification.
+  - *How it feels:* Capture > Window and Active window work on niri, including windows that are scrolled off screen. niri also copies each such capture to the clipboard, on every version, even with **Copy image to clipboard** off. niri before 26.12 shows its own screenshot notification too.
 
 - **Native Wayland windows on KDE Plasma** (`crates/sharex-capture/src/sys/linux/wayland/kwin_windows.rs`):
   - *What changed:* KWin is asked for its windows over D-Bus, and the tray menu is rebuilt when the list changes.
