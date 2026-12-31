@@ -19,8 +19,8 @@ libwayshot-xcap = "0.3.3"
 serde_json.workspace = true
 wayland-client = "0.31"
 # KDE's window list, asked from KWin over D-Bus (the versions ashpd already builds).
-zbus = { version = "6.6", default-features = false, features = ["default-rt"] }
-zruntime = { version = "0.2", default-features = false, features = ["runtime", "helper"] }
+zbus = { version = "6.10", default-features = false, features = ["default-rt"] }
+zruntime = { version = "0.3", default-features = false, features = ["runtime", "helper"] }
 futures-util = { version = "0.3", default-features = false, features = ["std", "async-await-macro"] }
 serde = { workspace = true }
 # Scrolling capture's input on X11 sessions: XTest's fake key presses and wheel buttons, and the EWMH
