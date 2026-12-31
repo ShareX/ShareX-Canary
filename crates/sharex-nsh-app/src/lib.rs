@@ -142,7 +142,7 @@ pub fn App() -> impl IntoElement {
     let state = store::AppStore::with_history(!headless);
     if !headless {
         nsh_core::element::desktop::set_quit_mode(nsh_core::desktop::QuitMode::Explicit);
-        let silent = cli_dispatch::peek_silent();
+        let silent = state.starts_hidden(cli_dispatch::peek_silent());
         if silent {
             state.main_window_open.set(false);
             state.start_screen_open.set(false);
@@ -238,9 +238,7 @@ fn app_root(state: store::AppStore) -> impl IntoElement {
                 .open(move || state.main_window_open.get())
                 .on_open_change(move |change| {
                     if !change.open {
-                        state.hotkeys_suspended.set(false);
-                        state.main_window_open.set(false);
-                        state.set_main_window_ref(None);
+                        state.main_window_closed();
                     }
                 })
                 .content(content),
@@ -318,4 +316,94 @@ fn app_root(state: store::AppStore) -> impl IntoElement {
                 move || state.photo_open.set(false),
             )
         }))
+}
+
+#[cfg(test)]
+mod main_window_close_tests {
+    use super::*;
+    use sharex_l10n::{main as m, tr};
+
+    fn probe(show_tray: bool, recording: bool) -> impl IntoElement {
+        nsh_core::element::desktop::set_quit_mode(nsh_core::desktop::QuitMode::Explicit);
+        let store = store::AppStore::with_history(false);
+        store.show_tray.set(show_tray);
+        if recording {
+            store.screen_record_window.update(|w| {
+                w.open = true;
+                w.status = screen_recording::ScreenRecordingStatus::Working;
+            });
+        }
+        app_root(store)
+    }
+
+    fn start(root: nsh_engine::Root) -> nsh_testing::Headless {
+        store_settings::set_headless_for_tests(true);
+        let mut config = nsh_engine::EngineConfig::new(root);
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = nsh_testing::Headless::start(config).unwrap();
+        app.wait_for("ShareX Canary").unwrap();
+        app
+    }
+
+    fn open(app: &mut nsh_testing::Headless, id: &str) -> bool {
+        app.window_ids().unwrap().iter().any(|open| open == id)
+    }
+
+    #[component]
+    fn TrayShown() -> impl IntoElement {
+        probe(true, false)
+    }
+
+    #[component]
+    fn TrayHidden() -> impl IntoElement {
+        probe(false, false)
+    }
+
+    #[component]
+    fn TrayShownRecording() -> impl IntoElement {
+        probe(true, true)
+    }
+
+    #[component]
+    fn TrayHiddenRecording() -> impl IntoElement {
+        probe(false, true)
+    }
+
+    #[test]
+    fn closing_the_main_window_keeps_running_behind_a_tray_icon() {
+        for root in [nsh_engine::Root::of::<TrayShown>(), nsh_engine::Root::of::<TrayShownRecording>()] {
+            let mut app = start(root);
+            app.press_window_close("main").unwrap();
+            assert!(!open(&mut app, "main"));
+            assert!(!open(&mut app, "recording-exit-confirm"));
+            assert!(!app.quit());
+        }
+    }
+
+    #[test]
+    fn closing_the_main_window_quits_without_a_tray_icon() {
+        let mut app = start(nsh_engine::Root::of::<TrayHidden>());
+        assert!(!app.quit());
+        app.press_window_close("main").unwrap();
+        assert!(app.quit());
+    }
+
+    #[test]
+    fn closing_the_main_window_while_recording_asks_first_and_no_brings_it_back() {
+        let mut app = start(nsh_engine::Root::of::<TrayHiddenRecording>());
+        app.press_window_close("main").unwrap();
+        assert!(!app.quit());
+        assert!(open(&mut app, "recording-exit-confirm"));
+        app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_No))).unwrap();
+        assert!(!app.quit());
+        assert!(open(&mut app, "main"));
+        // Closing the question is the same as No.
+        app.press_window_close("main").unwrap();
+        app.press_window_close("recording-exit-confirm").unwrap();
+        assert!(!app.quit());
+        assert!(open(&mut app, "main"));
+        app.press_window_close("main").unwrap();
+        app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_Yes))).unwrap();
+        assert!(app.quit());
+    }
 }

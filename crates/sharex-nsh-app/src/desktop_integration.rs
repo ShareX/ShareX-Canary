@@ -183,6 +183,11 @@ pub(crate) fn install(store: AppStore) {
             let clicks = Rc::new(RefCell::new(TrayClicks::default()));
             let owner = Owner::current();
             effect(move || {
+                // `ShowTray` off means no tray icon at all, as in C# `SetTrayVisible`.
+                if !store.show_tray.get() {
+                    set_tray(None);
+                    return;
+                }
                 // The menu holds the window list from when it was built: rebuild it when the list changes.
                 window_list.with(|_| ());
                 let menu = build_tray_menu(store);

@@ -389,6 +389,7 @@ pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() 
                         crate::desktop_integration::warn_on_next_registration();
                         store.hotkeys.set(hk.hotkeys);
                         store.tray_recent.set((&cfg).into());
+                        store.show_tray.set(cfg.show_tray);
                         crate::settings_app::apply_saved(t);
                         on_reload();
                         status.set(done_message(tr(m::ApplicationSettingsWindow_BackupImportedFrom).replace("{0}", &path.to_string_lossy()), &outcome));
@@ -443,6 +444,7 @@ pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() 
                             let cfg = ApplicationConfig::default();
                             store.hotkeys.set(HotkeysConfig::default().hotkeys);
                             store.tray_recent.set((&cfg).into());
+                            store.show_tray.set(cfg.show_tray);
                             on_reload();
                             status.set(format!("{} {}", tr(m::ApplicationSettingsWindow_SettingsReset), tr(m::SettingsTransfer_ResetKeepsDestinations)));
                             return;
@@ -452,6 +454,7 @@ pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() 
                             Ok((outcome, cfg, hk)) => {
                                 store.hotkeys.set(hk.hotkeys);
                                 store.tray_recent.set((&cfg).into());
+                                store.show_tray.set(cfg.show_tray);
                                 crate::settings_app::apply_saved(t);
                                 on_reload();
                                 let first = format!("{} {}", tr(m::ApplicationSettingsWindow_SettingsReset), tr(m::SettingsTransfer_ResetKeepsDestinations));

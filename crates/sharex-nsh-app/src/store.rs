@@ -546,6 +546,8 @@ pub struct AppStore {
     pub recent_tasks: Signal<Vec<RecentTask>>,
     /// The tray menu's `Recent items` settings. Whoever saves `ApplicationConfig.json` with other values sets it.
     pub tray_recent: Signal<TrayRecentSettings>,
+    /// `ShowTray`: whether the tray icon is shown. Whoever saves `ApplicationConfig.json` with another value sets it.
+    pub show_tray: Signal<bool>,
     pub registered_hotkeys: Signal<Vec<usize>>,
     pub failed_hotkeys: Signal<Vec<usize>>,
     pub failed_hotkey_reasons: Signal<std::collections::BTreeMap<usize, String>>,
@@ -803,6 +805,7 @@ impl AppStore {
             delete_remote_url: signal(None),
             recent_tasks: signal(recent_list),
             tray_recent: signal(TrayRecentSettings::from(&app_cfg)),
+            show_tray: signal(app_cfg.show_tray),
             registered_hotkeys: signal(Vec::new()),
             failed_hotkeys: signal(Vec::new()),
             failed_hotkey_reasons: signal(std::collections::BTreeMap::new()),
@@ -5699,6 +5702,30 @@ impl AppStore {
                 ))
     }
 
+    /// `-silent` keeps the main window closed only while the tray icon can bring it back, as C# `Program.cs` does.
+    pub(crate) fn starts_hidden(&self, silent: bool) -> bool {
+        silent && self.show_tray.get_untracked()
+    }
+
+    /// The user closed the main window. With no tray icon nothing could bring it back, so ShareX quits, as C#
+    /// `MainWindow.OnClosing` does.
+    pub(crate) fn main_window_closed(&self) {
+        self.hotkeys_suspended.set(false);
+        self.main_window_open.set(false);
+        self.set_main_window_ref(None);
+        if !self.show_tray.get_untracked() {
+            self.request_quit();
+        }
+    }
+
+    /// The user chose to keep recording. With no tray icon the main window has to come back.
+    pub(crate) fn cancel_quit(&self) {
+        self.recording_exit_confirm_open.set(false);
+        if !self.show_tray.get_untracked() {
+            self.show_main_window();
+        }
+    }
+
     pub fn request_quit(&self) {
         if self.is_screen_recording_active() {
             self.recording_exit_confirm_open.set(true);
@@ -5709,9 +5736,7 @@ impl AppStore {
 
     pub fn force_quit(&self) {
         self.recording_exit_confirm_open.set(false);
-        if !crate::store_settings::headless() {
-            nsh_core::element::desktop::quit();
-        }
+        nsh_core::element::desktop::quit();
     }
 
     pub fn open_update_release_page(&self) {
