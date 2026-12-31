@@ -1967,6 +1967,42 @@ fn sxcu_import_question(store: AppStore) -> impl IntoElement {
 mod tests {
     use super::*;
 
+    /// A second `.sxcu` file can arrive while the question is up, and Yes imports the latest one.
+    #[test]
+    fn custom_uploader_prompt_follows_a_second_file() {
+        fn pending(label: &str, destinations: Option<&str>) -> crate::store::SxcuImportPending {
+            crate::store::SxcuImportPending {
+                path: "prompt.sxcu".into(),
+                item: Default::default(),
+                label: label.to_owned(),
+                destinations: destinations.map(str::to_owned),
+            }
+        }
+
+        #[component]
+        fn SecondFileProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            store.sxcu_import_pending.set(Some(pending("First", Some("images"))));
+            view()
+                .child(app_window().id("probe").content(move || {
+                    view().child(action_button(store.theme, "second file", ActionVariant::Secondary, move || {
+                        store.sxcu_import_pending.set(Some(pending("Second", None)))
+                    }))
+                }))
+                .child(sxcu_import_dialog(store))
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut config = nsh_engine::EngineConfig::new(nsh_engine::Root::of::<SecondFileProbe>());
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = nsh_testing::Headless::start(config).unwrap();
+        let cancel = tr(m::MultiUploadConfirmationWindow_Cancel);
+        app.wait_for(cancel).unwrap();
+        app.press("role:button[second file]").unwrap();
+        app.wait_for(&tr(m::TaskHelpers_AddCustomUploaderConfirmation).replace("{0}", "Second")).unwrap();
+        assert!(!app.shows(cancel));
+    }
+
     #[test]
     fn custom_uploader_prompt_opens_its_own_window_and_closing_it_imports_nothing() {
         #[component]
