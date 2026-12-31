@@ -128,21 +128,44 @@ pub(crate) fn upload_routed_with_resolution_as(
         .map(|u| u.uploader_filters.as_slice())
         .unwrap_or(&[]);
     let upload_file_name = upload_file_name_for_task(task, upload_file_name);
-    sharex_uploaders::routes::upload_routed_for_task_with_secrets_as(
-        job,
-        cfg,
-        dests,
-        &routes,
-        secrets.as_deref(),
-        overrides,
-        filters,
-        None,
-        kind,
-        data,
-        route_file_name,
-        &upload_file_name,
-        interaction,
-    )
+    let max_retry = crate::store_settings::load_app_config().max_upload_fail_retry;
+    retry_failed_upload(max_retry, || {
+        sharex_uploaders::routes::upload_routed_for_task_with_secrets_as(
+            job,
+            cfg,
+            dests,
+            &routes,
+            secrets.as_deref(),
+            overrides,
+            filters,
+            None,
+            kind,
+            data.clone(),
+            route_file_name,
+            &upload_file_name,
+            interaction,
+        )
+    })
+}
+
+/// `MaxUploadFailRetry`: a failed upload is retried up to that many times, as C#
+/// `WorkerTask` does after `DoUpload` reports an error. A non-positive limit
+/// disables retrying, and the last attempt's result is the one reported. Only an
+/// upload that was actually sent is retried: a broken route or a refused
+/// destination (no resolution) would fail the same way, and retrying it would
+/// reopen the per-upload picker the user just cancelled.
+fn retry_failed_upload(
+    max_retry: i32,
+    mut attempt: impl FnMut() -> sharex_uploaders::routes::RoutedUpload,
+) -> sharex_uploaders::routes::RoutedUpload {
+    let mut routed = attempt();
+    let mut retry = 0;
+    while routed.result.is_error() && routed.resolution.is_some() && retry < max_retry {
+        retry += 1;
+        log::info!("Upload failed. Retrying upload ({retry}/{max_retry}).");
+        routed = attempt();
+    }
+    routed
 }
 
 /// Routes and executes an upload through `FileTypeRoutes.json` (`DestinationInstance`s + sealed secrets),
@@ -506,6 +529,75 @@ mod tests {
             upload_file_name_for_task(Some(&task), "plain-name_1.2~x.png"),
             "plain-name_1.2~x.png"
         );
+    }
+
+    #[test]
+    fn a_failed_upload_is_retried_up_to_the_configured_limit() {
+        use std::cell::Cell;
+
+        let routed = |result: UploadResult| sharex_uploaders::routes::RoutedUpload {
+            result,
+            resolution: Some(sharex_uploaders::routes::RouteResolution {
+                target: sharex_uploaders::routes::RouteTarget::CustomUploader {
+                    name: "Example".into(),
+                    index: 0,
+                    destination_type: sharex_uploaders::CustomUploaderDestinationType::ImageUploader,
+                },
+                source: sharex_uploaders::routes::RouteSource::ExplicitOverride,
+                rule_description: String::new(),
+                route_name: None,
+                instance_id: None,
+            }),
+        };
+        // Fails twice, then succeeds: with a limit of 2 the success is reported.
+        let attempts = Cell::new(0);
+        let result = retry_failed_upload(2, || {
+            attempts.set(attempts.get() + 1);
+            if attempts.get() < 3 {
+                routed(UploadResult::error("boom"))
+            } else {
+                routed(UploadResult {
+                    url: "https://example.com/shot.png".into(),
+                    is_success: true,
+                    ..Default::default()
+                })
+            }
+        });
+        assert_eq!(attempts.get(), 3);
+        assert_eq!(result.result.url, "https://example.com/shot.png");
+        // A limit of 0 or less never retries.
+        for limit in [0, -1] {
+            let attempts = Cell::new(0);
+            let result = retry_failed_upload(limit, || {
+                attempts.set(attempts.get() + 1);
+                routed(UploadResult::error("boom"))
+            });
+            assert_eq!(attempts.get(), 1);
+            assert!(result.result.is_error());
+        }
+        // A success on the first attempt is not retried.
+        let attempts = Cell::new(0);
+        let result = retry_failed_upload(5, || {
+            attempts.set(attempts.get() + 1);
+            routed(UploadResult {
+                url: "https://example.com/shot.png".into(),
+                is_success: true,
+                ..Default::default()
+            })
+        });
+        assert_eq!(attempts.get(), 1);
+        assert!(!result.result.is_error());
+        // A refused destination (nothing sent) is not retried.
+        let attempts = Cell::new(0);
+        let result = retry_failed_upload(5, || {
+            attempts.set(attempts.get() + 1);
+            sharex_uploaders::routes::RoutedUpload {
+                result: UploadResult::error("refused"),
+                resolution: None,
+            }
+        });
+        assert_eq!(attempts.get(), 1);
+        assert!(result.result.is_error());
     }
 
     #[test]
