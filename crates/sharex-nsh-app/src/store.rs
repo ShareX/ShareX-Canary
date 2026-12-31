@@ -548,6 +548,8 @@ pub struct AppStore {
     pub tray_recent: Signal<TrayRecentSettings>,
     /// `ShowTray`: whether the tray icon is shown. Whoever saves `ApplicationConfig.json` with another value sets it.
     pub show_tray: Signal<bool>,
+    /// `SilentRun` as it was at startup. Changing it later applies to the next start.
+    pub(crate) silent_run: bool,
     pub registered_hotkeys: Signal<Vec<usize>>,
     pub failed_hotkeys: Signal<Vec<usize>>,
     pub failed_hotkey_reasons: Signal<std::collections::BTreeMap<usize, String>>,
@@ -806,6 +808,7 @@ impl AppStore {
             recent_tasks: signal(recent_list),
             tray_recent: signal(TrayRecentSettings::from(&app_cfg)),
             show_tray: signal(app_cfg.show_tray),
+            silent_run: app_cfg.silent_run,
             registered_hotkeys: signal(Vec::new()),
             failed_hotkeys: signal(Vec::new()),
             failed_hotkey_reasons: signal(std::collections::BTreeMap::new()),
@@ -5702,9 +5705,10 @@ impl AppStore {
                 ))
     }
 
-    /// `-silent` keeps the main window closed only while the tray icon can bring it back, as C# `Program.cs` does.
+    /// `-silent` or `SilentRun` keeps the main window closed at startup, only while the tray icon can bring it back,
+    /// as C# `Program.cs` does.
     pub(crate) fn starts_hidden(&self, silent: bool) -> bool {
-        silent && self.show_tray.get_untracked()
+        (silent || self.silent_run) && self.show_tray.get_untracked()
     }
 
     /// The user closed the main window. With no tray icon nothing could bring it back, so ShareX quits, as C#
