@@ -19,6 +19,7 @@ use sharex_core::{
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -227,6 +228,11 @@ pub(crate) fn install(store: AppStore) {
                             !crate::store_settings::headless()
                                 && sharex_tools::inspect_window::is_active_window_fullscreen(),
                         ) {
+                            return;
+                        }
+                        // `HotkeyRepeatLimit`: holding a hotkey down repeats it at the
+                        // system key-repeat rate; only trigger once per interval.
+                        if !hotkey_repeat_allowed(index, config.hotkey_repeat_limit) {
                             return;
                         }
                         store.run_hotkey_job_with_settings(job, Some(task.clone()));
@@ -483,6 +489,31 @@ fn hotkey_blocked_on_fullscreen(
     active_window_fullscreen: bool,
 ) -> bool {
     disable_on_fullscreen && active_window_fullscreen
+}
+
+/// Last time each hotkey (by its index in the hotkey list) actually ran, for
+/// `HotkeyRepeatLimit`. Kept across re-registrations so editing settings while
+/// a key is held does not reset the interval.
+static LAST_HOTKEY_RUN: Mutex<BTreeMap<usize, Instant>> = Mutex::new(BTreeMap::new());
+
+/// `HotkeyRepeatLimit`: whether hotkey `index` may run now, recording the run
+/// when it may. A non-positive limit disables throttling.
+fn hotkey_repeat_allowed(index: usize, limit_ms: i32) -> bool {
+    hotkey_repeat_allowed_at(index, limit_ms, Instant::now())
+}
+
+fn hotkey_repeat_allowed_at(index: usize, limit_ms: i32, now: Instant) -> bool {
+    if limit_ms <= 0 {
+        return true;
+    }
+    let mut last = LAST_HOTKEY_RUN.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(previous) = last.get(&index)
+        && now.duration_since(*previous) < Duration::from_millis(limit_ms as u64)
+    {
+        return false;
+    }
+    last.insert(index, now);
+    true
 }
 
 /// Collects global shortcuts to register from `hotkeys`. When `disable_hotkeys` is true, only
@@ -1082,6 +1113,29 @@ mod tests {
         assert!(!hotkey_blocked_on_fullscreen(true, false));
         assert!(!hotkey_blocked_on_fullscreen(false, true));
         assert!(!hotkey_blocked_on_fullscreen(false, false));
+    }
+
+    #[test]
+    fn hotkey_repeats_are_throttled_to_the_configured_interval() {
+        let index = 999_001;
+        let start = Instant::now();
+        assert!(hotkey_repeat_allowed_at(index, 500, start));
+        assert!(!hotkey_repeat_allowed_at(
+            index,
+            500,
+            start + Duration::from_millis(499)
+        ));
+        // A blocked repeat does not restart the interval.
+        assert!(hotkey_repeat_allowed_at(
+            index,
+            500,
+            start + Duration::from_millis(500)
+        ));
+        // Another hotkey is not throttled by this one, and a non-positive
+        // limit disables throttling.
+        assert!(hotkey_repeat_allowed_at(index + 1, 500, start));
+        assert!(hotkey_repeat_allowed_at(index, 0, start));
+        assert!(hotkey_repeat_allowed_at(index, -1, start));
     }
 
     #[test]
