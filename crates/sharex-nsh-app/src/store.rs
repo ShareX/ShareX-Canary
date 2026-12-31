@@ -147,6 +147,68 @@ fn early_copy_url(task: &TaskSettings) -> Option<Arc<dyn Fn(&str) + Send + Sync>
         })
 }
 
+/// The task's saved directory indexer settings (`ToolsSettings.IndexerSettings`, kept
+/// untyped in `tools().other` when a C# settings backup is imported), mapped onto
+/// `IndexerSettings` with the default standing in for any missing or mistyped field,
+/// as C# `UploadManager.IndexFolder` passes the task's settings to the indexer. The
+/// application binary-units setting is applied on top, like C# `IndexFolder` does.
+fn task_indexer_settings(
+    task: &TaskSettings,
+    binary_units: bool,
+) -> sharex_tools::directory_indexer::IndexerSettings {
+    use sharex_tools::directory_indexer::{IndexerOutput, IndexerSettings};
+
+    let mut settings = IndexerSettings {
+        binary_units,
+        ..Default::default()
+    };
+    let tools = task.tools();
+    let Some(saved) = tools
+        .other
+        .get("IndexerSettings")
+        .and_then(|value| value.as_object())
+    else {
+        return settings;
+    };
+    let bool_field = |name: &str, slot: &mut bool| {
+        if let Some(value) = saved.get(name).and_then(|value| value.as_bool()) {
+            *slot = value;
+        }
+    };
+    let string_field = |name: &str, slot: &mut String| {
+        if let Some(value) = saved.get(name).and_then(|value| value.as_str()) {
+            *slot = value.to_owned();
+        }
+    };
+    match saved.get("Output").and_then(|value| value.as_str()) {
+        Some("Txt") => settings.output = IndexerOutput::Txt,
+        Some("Html") => settings.output = IndexerOutput::Html,
+        Some("Xml") => settings.output = IndexerOutput::Xml,
+        Some("Json") => settings.output = IndexerOutput::Json,
+        _ => {}
+    }
+    bool_field("SkipHiddenFolders", &mut settings.skip_hidden_folders);
+    bool_field("SkipHiddenFiles", &mut settings.skip_hidden_files);
+    bool_field("SkipFiles", &mut settings.skip_files);
+    if let Some(value) = saved.get("MaxDepthLevel").and_then(|value| value.as_i64()) {
+        settings.max_depth_level = value.clamp(0, i64::from(i32::MAX)) as i32;
+    }
+    bool_field("ShowSizeInfo", &mut settings.show_size_info);
+    bool_field("AddFooter", &mut settings.add_footer);
+    string_field("IndentationText", &mut settings.indentation_text);
+    bool_field(
+        "AddEmptyLineAfterFolders",
+        &mut settings.add_empty_line_after_folders,
+    );
+    bool_field("UseCustomCSSFile", &mut settings.use_custom_css_file);
+    bool_field("DisplayPath", &mut settings.display_path);
+    bool_field("DisplayPathLimited", &mut settings.display_path_limited);
+    string_field("CustomCSSFilePath", &mut settings.custom_css_file_path);
+    bool_field("UseAttribute", &mut settings.use_attribute);
+    bool_field("CreateParseableJson", &mut settings.create_parseable_json);
+    settings
+}
+
 /// The name a file upload is sent under: the original file name, or the task's name
 /// pattern when `FileUploadUseNamePattern` is on (C# `WorkerTask` renames the upload
 /// the same way, keeping the original extension). The auto increment number advances
@@ -3842,13 +3904,19 @@ impl AppStore {
                 .set(format!("Queued folder index upload: {text}"));
             return true;
         }
-        // C# `IndexFolder` indexes on a background task with the task's indexer settings and
-        // the application binary-units setting; the task indexer settings are not typed here
-        // yet, so the defaults stand in, like the Directory Indexer tool's initial state.
-        let settings = sharex_tools::directory_indexer::IndexerSettings {
-            binary_units: crate::store_settings::load_app_config().binary_units,
-            ..Default::default()
-        };
+        // C# `IndexFolder` indexes on a background task with the task's saved indexer
+        // settings and the application binary-units setting, and the uploaded file name
+        // takes the extension of the indexer output the settings pick.
+        let settings = task_indexer_settings(
+            task,
+            crate::store_settings::load_app_config().binary_units,
+        );
+        let extension = sharex_tools::directory_indexer::output_choices()
+            .into_iter()
+            .find(|choice| choice.value == settings.output)
+            .map(|choice| choice.extension)
+            .unwrap_or("html");
+        let file_name = format!("TextUpload.{extension}");
         let folder = text.to_owned();
         let job = blocking(move || sharex_tools::directory_indexer::index(&folder, &settings));
         let store = *self;
@@ -3856,7 +3924,7 @@ impl AppStore {
         self.spawn_on_app_owner(async move {
             match job.await {
                 Ok(Ok(source)) if !source.is_empty() => {
-                    store.upload_text_value_named(source, task, "TextUpload.html");
+                    store.upload_text_value_named(source, task, &file_name);
                 }
                 Ok(Ok(_)) => {}
                 Ok(Err(err)) => store
@@ -7263,7 +7331,9 @@ mod tests {
                 store.upload_clipboard_folder_index_action("/no/such/folder", &task),
                 String::new(),
             ));
-            let long = format!("/{}/{}", "a".repeat(260), "b");
+            // An existing folder whose path is over 260 characters, so only the
+            // length limit keeps it a text upload.
+            let long = format!("{}{}", folder, "/.".repeat(140));
             out.push((
                 store.upload_clipboard_folder_index_action(&long, &task),
                 String::new(),
@@ -7291,6 +7361,48 @@ mod tests {
         assert!(!out[2].0, "{out:?}");
         assert!(!out[3].0, "{out:?}");
         assert!(!out[4].0, "{out:?}");
+    }
+
+    #[test]
+    fn saved_indexer_settings_limit_the_clipboard_folder_index() {
+        let dir = std::env::temp_dir().join("sharex-clipboard-folder-index-settings-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sub").join("deep")).unwrap();
+        std::fs::write(dir.join("top.txt"), "x").unwrap();
+        std::fs::write(dir.join("sub").join("deep").join("deep.txt"), "x").unwrap();
+
+        // A C# settings backup keeps IndexerSettings untyped in tools().other; the
+        // saved SkipFiles and MaxDepthLevel must limit what the index shares.
+        let mut task = TaskSettings::default();
+        task.tools_settings
+            .as_mut()
+            .unwrap()
+            .other
+            .insert(
+                "IndexerSettings".to_owned(),
+                serde_json::json!({
+                    "Output": "Txt",
+                    "SkipFiles": true,
+                    "MaxDepthLevel": 1,
+                    "SkipHiddenFolders": false,
+                    "SkipHiddenFiles": false,
+                    "AddFooter": false
+                }),
+            );
+        let settings = task_indexer_settings(&task, false);
+        assert!(settings.skip_files);
+        assert_eq!(settings.max_depth_level, 1);
+        assert!(!settings.skip_hidden_folders);
+        assert!(!settings.skip_hidden_files);
+        assert!(settings.show_size_info, "missing fields keep the default");
+
+        let index =
+            sharex_tools::directory_indexer::index(&dir.to_string_lossy(), &settings).unwrap();
+        assert!(index.contains("sub"), "{index}");
+        assert!(!index.contains("top.txt"), "{index}");
+        assert!(!index.contains("deep"), "{index}");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
