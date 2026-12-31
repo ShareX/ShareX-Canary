@@ -686,6 +686,7 @@ impl Ctx {
             "RecentTasksSave" => self.store.tray_recent.update(|s| s.save = on),
             "RecentTasksShowInTrayMenu" => self.store.tray_recent.update(|s| s.show = on),
             "RecentTasksTrayMenuMostRecentFirst" => self.store.tray_recent.update(|s| s.most_recent_first = on),
+            "ShowTray" => self.store.show_tray.set(on),
             _ => {}
         }
         if matches!(path, "AutoCheckUpdate" | "UpdateChannel") {
@@ -1645,6 +1646,44 @@ mod tests {
         assert!(at(1, "first.png").unwrap() < at(1, "second.png").unwrap());
         assert!(at(2, "second.png").unwrap() < at(2, "first.png").unwrap());
         assert_eq!(at(3, "first.png"), None);
+    }
+
+    /// Toggling `ShowTray` on the page reaches the store signal the tray effect reads, so the icon
+    /// appears and disappears without a restart.
+    #[test]
+    fn toggling_show_tray_reaches_the_store() {
+        #[component]
+        fn TrayProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let p = Ctx {
+                t: store.theme,
+                store,
+                doc: signal(serde_json::to_value(ApplicationConfig::default()).unwrap()),
+                updates: false,
+                reload: signal(0),
+                current: signal(SettingsSelection::App(0)),
+            };
+            view()
+                .child(action_button(p.t, "hide", ActionVariant::Secondary, move || {
+                    p.write("ShowTray", Value::Bool(false))
+                }))
+                .child(action_button(p.t, "show", ActionVariant::Secondary, move || {
+                    p.write("ShowTray", Value::Bool(true))
+                }))
+                .child(text(move || format!("tray {}", store.show_tray.get())))
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<TrayProbe>(),
+        ))
+        .unwrap();
+        // Shown by default.
+        app.wait_for("tray true").unwrap();
+        app.press("role:button[hide]").unwrap();
+        app.wait_for("tray false").unwrap();
+        app.press("role:button[show]").unwrap();
+        app.wait_for("tray true").unwrap();
     }
 
     /// A mistyped path or a value the config rejects would save nothing: every row must write a value that the

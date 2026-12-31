@@ -546,6 +546,8 @@ pub struct AppStore {
     pub recent_tasks: Signal<Vec<RecentTask>>,
     /// The tray menu's `Recent items` settings. Whoever saves `ApplicationConfig.json` with other values sets it.
     pub tray_recent: Signal<TrayRecentSettings>,
+    /// `ShowTray`: whether the tray icon is shown. Whoever saves `ApplicationConfig.json` with another value sets it.
+    pub show_tray: Signal<bool>,
     pub registered_hotkeys: Signal<Vec<usize>>,
     pub failed_hotkeys: Signal<Vec<usize>>,
     pub failed_hotkey_reasons: Signal<std::collections::BTreeMap<usize, String>>,
@@ -803,6 +805,7 @@ impl AppStore {
             delete_remote_url: signal(None),
             recent_tasks: signal(recent_list),
             tray_recent: signal(TrayRecentSettings::from(&app_cfg)),
+            show_tray: signal(app_cfg.show_tray),
             registered_hotkeys: signal(Vec::new()),
             failed_hotkeys: signal(Vec::new()),
             failed_hotkey_reasons: signal(std::collections::BTreeMap::new()),
