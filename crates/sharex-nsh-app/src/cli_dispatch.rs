@@ -449,18 +449,26 @@ mod tests {
     fn silent_start_hides_the_main_window_only_with_a_tray_icon() {
         #[component]
         fn SilentProbe() -> impl IntoElement {
-            let line = |show_tray: bool| {
-                let store = AppStore::with_history(false);
+            let line = |silent: bool, silent_run: bool, show_tray: bool| {
+                let mut store = AppStore::with_history(false);
+                store.silent_run = silent_run;
                 store.show_tray.set(show_tray);
                 set_startup(CliStartup {
-                    initial_args: vec!["-silent".to_owned()],
-                    silent: true,
+                    initial_args: if silent { vec!["-silent".to_owned()] } else { Vec::new() },
+                    silent,
                     ipc_rx: None,
                 });
                 install(store);
-                format!("tray {show_tray}: window {}", store.main_window_open.get_untracked())
+                let window = store.main_window_open.get_untracked();
+                text(format!("-silent {silent}, SilentRun {silent_run}, tray {show_tray}: window {window}"))
             };
-            view().child(text(line(true))).child(text(line(false)))
+            view()
+                .child(line(true, false, true))
+                .child(line(true, false, false))
+                .child(line(false, true, true))
+                .child(line(false, true, false))
+                .child(line(false, false, true))
+                .child(line(false, false, false))
         }
 
         let _startup = STARTUP_TESTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -469,8 +477,12 @@ mod tests {
             nsh_engine::Root::of::<SilentProbe>(),
         ))
         .unwrap();
-        app.wait_for("tray true: window false").unwrap();
-        app.wait_for("tray false: window true").unwrap();
+        app.wait_for("-silent true, SilentRun false, tray true: window false").unwrap();
+        app.wait_for("-silent true, SilentRun false, tray false: window true").unwrap();
+        app.wait_for("-silent false, SilentRun true, tray true: window false").unwrap();
+        app.wait_for("-silent false, SilentRun true, tray false: window true").unwrap();
+        app.wait_for("-silent false, SilentRun false, tray true: window true").unwrap();
+        app.wait_for("-silent false, SilentRun false, tray false: window true").unwrap();
     }
 
     #[test]
