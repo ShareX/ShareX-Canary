@@ -196,6 +196,17 @@ pub fn AppWithStagedUpdateForTests() -> impl IntoElement {
     app_root(state)
 }
 
+/// Headless test helper asking the C# takeover question with every registration, its longest form.
+#[doc(hidden)]
+#[component]
+pub fn TakeoverPromptForTests() -> impl IntoElement {
+    let state = store::AppStore::with_history(false);
+    state
+        .csharp_takeover_modal
+        .set(csharp_takeover::TakeoverModal::Ask(csharp_takeover::ALL.to_vec()));
+    view().child(csharp_takeover::takeover_dialog(state))
+}
+
 /// Headless test helper mounting the full `App` on About after GitHub reported its rate limit.
 #[doc(hidden)]
 #[component]

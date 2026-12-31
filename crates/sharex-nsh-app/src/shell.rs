@@ -1953,13 +1953,16 @@ fn sxcu_import_question(store: AppStore) -> impl IntoElement {
     }
     view()
         .flex_1()
+        .min_h(px(0.0))
         .gap_4()
+        // The uploader's name comes from the file: a long one scrolls, the buttons stay.
         .child(
-            text(prompt)
-                .text_size(px(14.0))
-                .text_color(move || t.text()),
+            scroll().flex_1().min_h(px(0.0)).child(
+                text(prompt)
+                    .text_size(px(14.0))
+                    .text_color(move || t.text()),
+            ),
         )
-        .child(view().flex_1())
         .child(buttons)
 }
 

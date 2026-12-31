@@ -559,7 +559,7 @@ pub(crate) fn takeover_dialog(store: AppStore) -> impl IntoElement {
     app_window()
         .id("csharp-takeover")
         .kind(WindowKind::Dialog)
-        .default_size(size(px(540.0), px(300.0)))
+        .default_size(size(px(540.0), px(420.0)))
         .title("ShareX")
         .open(move || !matches!(store.csharp_takeover_modal.get(), TakeoverModal::Closed))
         .on_open_change(move |change| {
@@ -571,7 +571,7 @@ pub(crate) fn takeover_dialog(store: AppStore) -> impl IntoElement {
             view()
                 .flex_1()
                 .items_center()
-                .justify_center()
+                .p(px(12.0))
                 .bg(move || t.bg_main())
                 .on_key_down(move |e: &KeyEvent| {
                     if e.key == "Escape" {
@@ -589,6 +589,8 @@ pub(crate) fn takeover_dialog(store: AppStore) -> impl IntoElement {
                         let found_yes = found.clone();
                         card(t)
                             .w(px(500.0))
+                            .flex_1()
+                            .min_h(px(0.0))
                             .gap(px(12.0))
                             .child(
                                 text("ShareX")
@@ -596,10 +598,13 @@ pub(crate) fn takeover_dialog(store: AppStore) -> impl IntoElement {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(move || t.text()),
                             )
+                            // The list grows with the registrations and the language: it scrolls, the buttons stay.
                             .child(
-                                text(body)
-                                    .text_size(px(13.0))
-                                    .text_color(move || t.text_secondary()),
+                                scroll().flex_1().min_h(px(0.0)).child(
+                                    text(body)
+                                        .text_size(px(13.0))
+                                        .text_color(move || t.text_secondary()),
+                                ),
                             )
                             .child(
                                 view()
@@ -654,6 +659,8 @@ pub(crate) fn takeover_dialog(store: AppStore) -> impl IntoElement {
                         let body = failed_text(&failed);
                         card(t)
                             .w(px(500.0))
+                            .flex_1()
+                            .min_h(px(0.0))
                             .gap(px(12.0))
                             .child(
                                 text("ShareX")
@@ -661,10 +668,13 @@ pub(crate) fn takeover_dialog(store: AppStore) -> impl IntoElement {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(move || t.text()),
                             )
+                            // The list grows with the registrations and the language: it scrolls, the buttons stay.
                             .child(
-                                text(body)
-                                    .text_size(px(13.0))
-                                    .text_color(move || t.text_secondary()),
+                                scroll().flex_1().min_h(px(0.0)).child(
+                                    text(body)
+                                        .text_size(px(13.0))
+                                        .text_color(move || t.text_secondary()),
+                                ),
                             )
                             .child(
                                 view()
