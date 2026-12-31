@@ -28,7 +28,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
-  # CI uses the `ci` profile (Cargo.toml): nothing optimised, no debug info. The dev profile optimises every dependency,
+  # CI uses the `ci` profile (Cargo.toml): almost nothing optimised, no debug info. The dev profile optimises every dependency,
   # which made cold runs take 35 to 43 minutes and a debug build about 22 GB (measured), more than the Linux runner has
   # free (rust-lld died with a bus error while linking tests).
 
