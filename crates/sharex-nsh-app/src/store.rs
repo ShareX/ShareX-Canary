@@ -3823,7 +3823,58 @@ impl AppStore {
         true
     }
 
+    /// C# `ProcessTextUpload`: with `ClipboardUploadAutoIndexFolder` on, clipboard text that
+    /// is a folder path (at most 260 characters, as in C#) is indexed and the index uploaded
+    /// instead of the path text. Returns false when the caller should upload the text as-is.
+    pub fn upload_clipboard_folder_index_action(&self, text: &str, task: &TaskSettings) -> bool {
+        if !task.upload().clipboard_upload_auto_index_folder
+            || text.encode_utf16().count() > 260
+            || !std::path::Path::new(text).is_dir()
+        {
+            return false;
+        }
+        self.active_flyout.set(None);
+        if !self.ensure_upload_allowed() {
+            return true;
+        }
+        if crate::store_settings::headless() {
+            self.status_line
+                .set(format!("Queued folder index upload: {text}"));
+            return true;
+        }
+        // C# `IndexFolder` indexes on a background task with the task's indexer settings and
+        // the application binary-units setting; the task indexer settings are not typed here
+        // yet, so the defaults stand in, like the Directory Indexer tool's initial state.
+        let settings = sharex_tools::directory_indexer::IndexerSettings {
+            binary_units: crate::store_settings::load_app_config().binary_units,
+            ..Default::default()
+        };
+        let folder = text.to_owned();
+        let job = blocking(move || sharex_tools::directory_indexer::index(&folder, &settings));
+        let store = *self;
+        let task = task.clone();
+        self.spawn_on_app_owner(async move {
+            match job.await {
+                Ok(Ok(source)) if !source.is_empty() => {
+                    store.upload_text_value_named(source, task, "TextUpload.html");
+                }
+                Ok(Ok(_)) => {}
+                Ok(Err(err)) => store
+                    .status_line
+                    .set(format!("Folder index failed: {err}")),
+                Err(err) => store
+                    .status_line
+                    .set(format!("Folder index failed: {err}")),
+            }
+        });
+        true
+    }
+
     pub fn upload_text_value(&self, text_value: String, task: TaskSettings) {
+        self.upload_text_value_named(text_value, task, "TextUpload.txt");
+    }
+
+    fn upload_text_value_named(&self, text_value: String, task: TaskSettings, file_name: &str) {
         self.active_flyout.set(None);
         if !self.ensure_upload_allowed() {
             return;
@@ -3835,14 +3886,14 @@ impl AppStore {
             None
         } else {
             let dir = text_task_output_dir(&crate::store_settings::load_app_config(), &task);
-            save_text_task_file(&task, &dir, "TextUpload.txt", &text_value)
+            save_text_task_file(&task, &dir, file_name, &text_value)
         };
         let id = self.next_id.get_untracked();
         self.next_id.set(id + 1);
         let cancel_flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let entry = CaptureEntry {
             id,
-            label: "TextUpload.txt".to_owned(),
+            label: file_name.to_owned(),
             dimensions: format!("{} chars", text_value.chars().count()),
             status: tr(m::UploadTask_DoUploadJob_Uploading).to_owned(),
             task_status: TaskStatus::Working,
@@ -3880,6 +3931,7 @@ impl AppStore {
         let interaction = self.uploader_interaction();
         let task_for_route = task.clone();
         let early_url = early_copy_url(&task);
+        let file_name = file_name.to_owned();
         let job = blocking(move || {
             let job = sharex_uploaders::Job {
                 cancel: cancel_flag,
@@ -3893,7 +3945,7 @@ impl AppStore {
                 Some(&task_for_route),
                 sharex_uploaders::DataKind::Text,
                 bytes,
-                "TextUpload.txt",
+                &file_name,
                 &interaction,
             )
         });
@@ -4331,7 +4383,9 @@ impl AppStore {
         if let Ok(txt) = cb.get_text()
             && !txt.trim().is_empty()
         {
-            if self.upload_clipboard_url_action(&txt, &task) {
+            if self.upload_clipboard_url_action(&txt, &task)
+                || self.upload_clipboard_folder_index_action(&txt, &task)
+            {
                 return;
             }
             // The text is already in memory, so clearing cannot lose the upload input.
@@ -7165,6 +7219,78 @@ mod tests {
         assert!(out[4].1.starts_with("Shorten URL ("), "{out:?}");
         assert!(out[5].0, "{out:?}");
         assert!(out[5].1.starts_with("Share URL ("), "{out:?}");
+    }
+
+    #[test]
+    fn clipboard_folder_path_is_indexed_when_the_setting_is_on() {
+        use std::sync::Mutex;
+
+        static OUT: Mutex<Vec<(bool, String)>> = Mutex::new(Vec::new());
+
+        #[component]
+        fn ClipboardFolderProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let dir = std::env::temp_dir().join("sharex-clipboard-folder-index-test");
+            std::fs::create_dir_all(&dir).unwrap();
+            let folder = dir.to_string_lossy().into_owned();
+            let file = dir.join("file.txt");
+            std::fs::write(&file, "x").unwrap();
+            let mut out = Vec::new();
+
+            // Setting off: the caller uploads the path text as-is.
+            let task = TaskSettings::default();
+            out.push((
+                store.upload_clipboard_folder_index_action(&folder, &task),
+                String::new(),
+            ));
+
+            let mut task = TaskSettings::default();
+            task.upload_settings
+                .as_mut()
+                .unwrap()
+                .clipboard_upload_auto_index_folder = true;
+            out.push((
+                store.upload_clipboard_folder_index_action(&folder, &task),
+                store.status_line.get_untracked(),
+            ));
+
+            // A file path, a missing path and an over-long path stay text uploads.
+            out.push((
+                store.upload_clipboard_folder_index_action(&file.to_string_lossy(), &task),
+                String::new(),
+            ));
+            out.push((
+                store.upload_clipboard_folder_index_action("/no/such/folder", &task),
+                String::new(),
+            ));
+            let long = format!("/{}/{}", "a".repeat(260), "b");
+            out.push((
+                store.upload_clipboard_folder_index_action(&long, &task),
+                String::new(),
+            ));
+
+            *OUT.lock().unwrap() = out;
+            text("clipboard-folder-probe-ready")
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<ClipboardFolderProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("clipboard-folder-probe-ready").unwrap();
+        drop(app);
+
+        let out = OUT.lock().unwrap().clone();
+        assert!(!out[0].0, "{out:?}");
+        assert!(out[1].0, "{out:?}");
+        assert!(
+            out[1].1.starts_with("Queued folder index upload: "),
+            "{out:?}"
+        );
+        assert!(!out[2].0, "{out:?}");
+        assert!(!out[3].0, "{out:?}");
+        assert!(!out[4].0, "{out:?}");
     }
 
     #[test]
