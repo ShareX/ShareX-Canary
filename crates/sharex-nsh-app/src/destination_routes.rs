@@ -21,7 +21,7 @@ use sharex_nsh_ui::{
     ActionVariant, Rgba8Ext, ShareXTheme, action_button, card, choice_chip, nav_item, section_heading, setting_toggle_row,
 };
 use sharex_uploaders::{
-    DataKind, Destinations, Job, UploaderService, UploadersConfig,
+    DataKind, Destinations, UploaderService, UploadersConfig,
     custom::CustomUploaderItem,
     instance_oauth::{self, SignedIn},
     instances::{self, FileTypeRef, MigrationReport, PremadeFileType, migrate_from_legacy},
@@ -1286,7 +1286,7 @@ fn instance_oauth_card(t: ShareXTheme, ui: RoutesUi, inst: &instances::Destinati
                                             return;
                                         }
                                     };
-                                    let job = Job::default();
+                                    let job = crate::store_settings::network_job();
                                     let up = inst_for_oauth.uploader.clone();
                                     ui.sign_in.set(Some((id_done.clone(), job.cancel.clone())));
                                     ui.status.set((StatusKind::Info, fill(m::DestinationRoutesWindow_RequestingAuthorization, &[&name])));
@@ -1327,7 +1327,7 @@ fn instance_oauth_card(t: ShareXTheme, ui: RoutesUi, inst: &instances::Destinati
                                         Err(e) => ui.status.set((StatusKind::Error, e)),
                                     }
                                 } else {
-                                    let job = Job::default();
+                                    let job = crate::store_settings::network_job();
                                     let up = inst_for_oauth.uploader.clone();
                                     ui.oauth_listener.begin(job.cancel.clone(), move || {
                                         ui.sign_in.set(None);
@@ -1454,7 +1454,7 @@ fn instance_oauth_card(t: ShareXTheme, ui: RoutesUi, inst: &instances::Destinati
                             return;
                         }
                         let code = ui.code_draft.get_untracked();
-                        let job = Job::default();
+                        let job = crate::store_settings::network_job();
                         ui.status.set((StatusKind::Info, tr(m::DestinationRoutesWindow_CheckingCodeWithProvider).into()));
                         let h = blocking(move || match pending {
                             PendingSignIn::OAuth2(p) => instance_oauth::complete_pasted_code(&job, &p, &code).map(CompletedSignIn::OAuth2),

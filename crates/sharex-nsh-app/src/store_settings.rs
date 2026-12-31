@@ -45,7 +45,16 @@ pub(crate) fn save_uploaders(cfg: &sharex_uploaders::config::UploadersConfig) {
 
 /// Builds the HTTP proxy settings from `ApplicationConfig.ProxySettings`, matching `crate::upload::job_proxy`.
 pub(crate) fn job_proxy() -> Option<sharex_uploaders::http::ProxySettings> {
-    let config = load_app_config();
+    proxy_from(&load_app_config())
+}
+
+/// The job for a request the app sends for the user: it goes through the proxy from the settings. A job without one
+/// goes direct.
+pub(crate) fn network_job() -> sharex_uploaders::Job {
+    sharex_uploaders::Job { proxy: job_proxy(), ..Default::default() }
+}
+
+pub(crate) fn proxy_from(config: &ApplicationConfig) -> Option<sharex_uploaders::http::ProxySettings> {
     Some(sharex_uploaders::http::ProxySettings {
         method: config.other_str("ProxySettings.ProxyMethod"),
         host: config.other_str("ProxySettings.Host"),

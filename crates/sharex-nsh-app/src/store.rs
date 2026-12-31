@@ -1880,7 +1880,7 @@ impl AppStore {
         let task_run = task_pin.clone();
         let fetch: sharex_nsh_editor::start_screen::FetchUrl = Arc::new(|url: &str| {
             sharex_uploaders::http::download_bytes(
-                &sharex_uploaders::Job::default(),
+                &crate::store_settings::network_job(),
                 url,
                 100 * 1024 * 1024,
             )
@@ -2209,7 +2209,7 @@ impl AppStore {
             && result.shortened_url.is_empty()
         {
             let dests = Self::destinations_from_task(task);
-            let job = sharex_uploaders::Job::default();
+            let job = crate::store_settings::network_job();
             let interaction: Arc<dyn sharex_uploaders::Interaction> =
                 Arc::new(sharex_uploaders::NoInteraction);
             let shortened = sharex_uploaders::shorten_url(&job, cfg, &dests, &url, &interaction);
@@ -2224,7 +2224,7 @@ impl AppStore {
         if after_upload.contains(AfterUploadTasks::ShareURL)
             && !task.url_sharing_service_destination.is_empty()
         {
-            let job = sharex_uploaders::Job::default();
+            let job = crate::store_settings::network_job();
             let interaction: Arc<dyn sharex_uploaders::Interaction> =
                 Arc::new(sharex_uploaders::NoInteraction);
             let _ = sharex_uploaders::share_url(
@@ -4297,7 +4297,7 @@ impl AppStore {
         let cfg = crate::uploaders_views::load_uploaders_config();
         let interaction = self.uploader_interaction();
         let job = blocking(move || {
-            let job = sharex_uploaders::Job::default();
+            let job = crate::store_settings::network_job();
             sharex_uploaders::shorten_url(&job, &cfg, &dests, &url, &interaction)
         });
         self.spawn_on_app_owner(async move {
@@ -4349,7 +4349,7 @@ impl AppStore {
         let cfg = crate::uploaders_views::load_uploaders_config();
         let interaction = self.uploader_interaction();
         let job = blocking(move || {
-            let job = sharex_uploaders::Job::default();
+            let job = crate::store_settings::network_job();
             sharex_uploaders::share_url(&job, &cfg, &service, &url, &interaction)
         });
         self.spawn_on_app_owner(async move {
@@ -4383,7 +4383,7 @@ impl AppStore {
             let Some(key) = sharex_uploaders::s3::try_get_object_key(&settings, &url) else {
                 return false;
             };
-            let job = sharex_uploaders::Job::default();
+            let job = crate::store_settings::network_job();
             sharex_uploaders::s3::delete_object(&job, &settings, &key).is_ok()
         });
         self.spawn_on_app_owner(async move {
@@ -4465,7 +4465,7 @@ impl AppStore {
             let interaction = self.uploader_interaction();
             let task_for_route = task.clone();
             let job = blocking(move || {
-                let job = sharex_uploaders::Job::default();
+                let job = crate::store_settings::network_job();
                 crate::uploaders_views::upload_routed(
                     &job,
                     &cfg,
@@ -4508,7 +4508,7 @@ impl AppStore {
                     &mut std::io::Cursor::new(&mut encoded),
                     image::ImageFormat::Png,
                 )?;
-                let job = sharex_uploaders::Job::default();
+                let job = crate::store_settings::network_job();
                 Ok(crate::uploaders_views::upload_routed(
                     &job,
                     &cfg,
@@ -4570,7 +4570,7 @@ impl AppStore {
         let dests = Self::destinations_from_task(&task);
         let interaction = self.uploader_interaction();
         let job = blocking(move || {
-            let job = sharex_uploaders::Job::default();
+            let job = crate::store_settings::network_job();
             sharex_uploaders::shorten_url(&job, &cfg, &dests, &trimmed, &interaction)
         });
         self.spawn_on_app_owner(async move {
