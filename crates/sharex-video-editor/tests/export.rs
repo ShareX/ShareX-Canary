@@ -256,6 +256,22 @@ fn the_player_shows_what_is_asked_for() {
     player.set_project(Arc::new(p));
     shows(59);
 
+    // How long this computer takes to draw a picture: what it can show while playing follows from that.
+    let picture_time = || {
+        player.peek(Some(rate.time_of(0)));
+        shows(0);
+        let start = Instant::now();
+        for n in 1..=8 {
+            player.peek(Some(rate.time_of(n)));
+            shows(n);
+        }
+        let taken = start.elapsed() / 8;
+        player.peek(None);
+        shows(59);
+        taken
+    };
+    let before = picture_time();
+
     // From the end it plays from the start, in step with the clock, to the end.
     player.play();
     assert!(player.is_playing());
@@ -272,8 +288,11 @@ fn the_player_shows_what_is_asked_for() {
         (!player.is_playing()).then_some(())
     });
     assert_eq!(player.position(), seconds(2.0));
-    // A computer that draws in software skips pictures to keep up, and each is that much later.
-    assert!(count > 15, "{count} of 60 pictures were shown");
+    // A computer that draws in software skips pictures to keep up, and each is that much later. At least half of what it
+    // can draw in the 2 seconds is shown. It is timed again, as it may have become busier.
+    let slowest = before.max(picture_time());
+    let able = 2.0 / slowest.as_secs_f64().max(1.0 / 30.0);
+    assert!(count as f64 >= able / 2.0, "{count} of 60 pictures were shown, at {slowest:?} for each");
     let late = 2 * ((60 + count - 1) / count);
     let shown = |color, from: i64, to| (from..=to).any(|n: i64| near(color, [grey(n.max(0)); 3], 3));
     let mut held_up = 0;
@@ -334,6 +353,28 @@ fn p_with(source: &Path, path: &Path) -> Project {
     let (mut p, _) = project(&[source]);
     p.media[0].path = path.to_path_buf();
     p
+}
+
+#[test]
+fn the_player_stops_at_the_end_when_no_picture_is_taken() {
+    if !available() {
+        return;
+    }
+    let folder = Folder::new("player-end");
+    let source = folder.file("source.mp4");
+    Video::default().write(&source);
+    let (p, _) = project(&[&source]);
+    let rate = p.canvas.rate;
+    // The picture thread steps two frames at a time once it has drawn ahead: an odd and an even length end differently.
+    for frames in [30, 31] {
+        let mut p = p.clone();
+        p.tracks[0].clips[0].length = rate.time_of(frames);
+        let player = Player::new(Arc::new(p), || {});
+        player.set_size((160, 90));
+        player.play();
+        wait("the end", || (!player.is_playing()).then_some(()));
+        assert_eq!(player.position(), rate.time_of(frames), "{frames} frames");
+    }
 }
 
 #[test]

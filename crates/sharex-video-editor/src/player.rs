@@ -349,7 +349,8 @@ fn draw_pictures(shared: &Shared) {
                 state.ready = state.epoch;
                 shared.changed.notify_all();
             }
-            if over && state.now() >= end {
+            // By the time alone: with the pictures drawn ahead and none taken, the next one may never pass the end.
+            if state.now() >= end {
                 state.position = end;
                 state.stop();
                 drop(state);

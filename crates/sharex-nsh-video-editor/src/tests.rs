@@ -125,6 +125,8 @@ impl Window {
             let clips = &e.project().tracks[0].clips;
             [clips[0].id, clips[1].id]
         });
+        // The first stage picture comes from another thread and builds the panels again: a press sent meanwhile is lost.
+        w.until(|e| e.picture.is_some() || e.player.error().is_some());
         (w, ids)
     }
 
@@ -601,6 +603,8 @@ fn dropped_files_are_imported() {
     w.app.drop_files("id:video-editor", vec![format!("file:///{}", file.display().to_string().replace('\\', "/").trim_start_matches('/')).replace(' ', "%20")]).unwrap();
     w.until(|e| !e.project().media.is_empty());
     assert_eq!(w.spans()[0].len(), 1);
+    // Its pictures come from other threads, and each builds the panels again: a press on a button being replaced is lost.
+    w.until(|e| e.first_picture(&e.project().media[0].path).is_some() && (e.picture.is_some() || e.player.error().is_some()));
     // The shelf has it now, with a button that puts it on the timeline again.
     w.press(&format!("role:button[{}]", tr(v::AddToTimeline)));
     assert_eq!(w.spans()[0].len(), 2);

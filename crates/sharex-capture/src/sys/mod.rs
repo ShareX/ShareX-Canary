@@ -253,6 +253,20 @@ pub(crate) fn compositor_all_windows() -> Option<Vec<crate::WindowInfo>> {
 #[cfg(target_os = "linux")]
 pub(crate) use linux::{compositor_activate, compositor_all_windows, compositor_window_summary};
 
+/// [`linux::compositor_draws_windows`]; only niri draws windows for us.
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn compositor_draws_windows() -> bool {
+    false
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn compositor_window_image(_handle: Option<u64>, _show_pointer: bool) -> anyhow::Result<(crate::WindowInfo, image::RgbaImage)> {
+    anyhow::bail!("this desktop does not draw windows for ShareX")
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) use linux::{compositor_draws_windows, compositor_window_image};
+
 /// [`linux::xcap_unsupported`]; on the other systems xcap's monitor calls cannot panic.
 #[cfg(not(target_os = "linux"))]
 pub(crate) fn xcap_unsupported() -> Option<String> {

@@ -142,9 +142,10 @@ pub(crate) fn should_save_task_history(
 }
 
 pub fn append_history_item(path: &std::path::Path, file_name: &str) -> Option<HistoryItem> {
+    let config = crate::store_settings::load_app_config();
     if crate::store_settings::headless()
         || history_is_sandboxed()
-        || !should_save_task_history(&crate::store_settings::load_app_config(), None)
+        || !should_save_task_history(&config, None)
     {
         return None;
     }
@@ -158,12 +159,46 @@ pub fn append_history_item(path: &std::path::Path, file_name: &str) -> Option<Hi
     match History::open(&history_db_path())
         .and_then(|mut history| history.append(std::slice::from_mut(&mut item)))
     {
-        Ok(()) => Some(item),
+        Ok(()) => {
+            if config.history_save_ocr_text {
+                save_history_ocr_text_in_background(item.id, path.to_path_buf());
+            }
+            Some(item)
+        }
         Err(error) => {
             log::warn!("could not record capture in history: {error}");
             None
         }
     }
+}
+
+/// `HistorySaveOCRText`: recognize the saved capture off the UI thread and store
+/// the text on its history row, so history search finds it, like C#
+/// `WorkerTask.StartHistoryOCR`. The text is kept on one line, so it stays one
+/// line in the history tag editor.
+fn save_history_ocr_text_in_background(id: i64, image_path: PathBuf) {
+    let db_path = history_db_path();
+    std::thread::spawn(move || {
+        let result = load_rgba_image(&image_path)
+            .and_then(|image| sharex_ocr::recognize(&image))
+            .map(|result| result.text(true, false, "\n"))
+            .and_then(|text| apply_history_ocr_text(&db_path, id, &text));
+        if let Err(error) = result {
+            log::warn!("could not save OCR text to history: {error}");
+        }
+    });
+}
+
+/// Writes `text` as the OCR tag of history row `id`. Empty text and a row that
+/// is already gone are not errors; both report `false`.
+fn apply_history_ocr_text(db_path: &std::path::Path, id: i64, text: &str) -> Result<bool> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(false);
+    }
+    // Tags only: a full-row edit here could overwrite the upload result
+    // written while recognition was running.
+    History::open(db_path)?.update_ocr_text(id, text)
 }
 
 /// Decodes an image file at `path` into RGBA pixels with guessed format.
@@ -195,6 +230,37 @@ mod tests {
         config.history_save_tasks = false;
         config.history_check_url = false;
         assert!(!should_save_task_history(&config, Some("https://a.b/c.png")));
+    }
+
+    #[test]
+    fn ocr_text_is_saved_on_the_history_row() {
+        let dir = std::env::temp_dir().join(format!(
+            "sharex-nsh-history-ocr-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("History.db");
+        let mut item = HistoryItem {
+            file_name: "capture.png".to_owned(),
+            kind: "Image".to_owned(),
+            ..Default::default()
+        };
+        History::open(&db)
+            .unwrap()
+            .append(std::slice::from_mut(&mut item))
+            .unwrap();
+
+        assert!(apply_history_ocr_text(&db, item.id, "  hello history  ").unwrap());
+        let saved = History::open(&db).unwrap().get(item.id).unwrap().unwrap();
+        assert_eq!(saved.ocr_text(), Some("hello history"));
+
+        assert!(!apply_history_ocr_text(&db, item.id, "   ").unwrap());
+        assert!(!apply_history_ocr_text(&db, item.id + 1, "gone").unwrap());
+        let saved = History::open(&db).unwrap().get(item.id).unwrap().unwrap();
+        assert_eq!(saved.ocr_text(), Some("hello history"));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
