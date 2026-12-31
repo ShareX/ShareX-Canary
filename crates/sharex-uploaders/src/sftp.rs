@@ -225,7 +225,10 @@ async fn connect(account: &FtpAccount, options: &TransferOptions) -> Result<Conn
             preferred.key = keep.into();
         }
     }
-    let config = Arc::new(client::Config { preferred, inactivity_timeout: Some(timeout.max(Duration::from_secs(60))), ..Default::default() });
+    let mut config = client::Config::default();
+    config.preferred = preferred;
+    config.inactivity_timeout = Some(timeout.max(Duration::from_secs(60)));
+    let config = Arc::new(config);
     let outcome = Arc::new(Mutex::new(KeyOutcome::default()));
     let handler = Client { id: id.clone(), store: options.known_hosts.clone(), outcome: outcome.clone() };
     let attempt = tokio::time::timeout(timeout, client::connect(config, (account.host(), port), handler)).await;
