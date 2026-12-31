@@ -8,7 +8,12 @@
 
 use std::path::{Path, PathBuf};
 
-use nsh_core::{color::hsla, prelude::*};
+use nsh_core::{
+    desktop::WindowKind,
+    element::desktop::window as app_window,
+    geometry::{px, size},
+    prelude::*,
+};
 use sharex_l10n::{main as m, tr};
 use sharex_nsh_ui::{ActionVariant, action_button, card};
 
@@ -546,21 +551,31 @@ pub fn offer_once(store: AppStore) {
         .set(TakeoverModal::Ask(found));
 }
 
-/// Modal dialog prompting the user to move C# ShareX registrations to ShareX Canary.
+/// Asks whether to move C# ShareX's registrations to ShareX Canary. A window of its own: a view in the app root is
+/// never shown on a desktop. Closing it is the same as Escape: nothing moves and nothing is recorded.
 pub(crate) fn takeover_dialog(store: AppStore) -> impl IntoElement {
     let t = store.theme;
-    when(
-        move || !matches!(store.csharp_takeover_modal.get(), TakeoverModal::Closed),
-        move || {
+    let close = move || store.csharp_takeover_modal.set(TakeoverModal::Closed);
+    app_window()
+        .id("csharp-takeover")
+        .kind(WindowKind::Dialog)
+        .default_size(size(px(540.0), px(420.0)))
+        .title("ShareX")
+        .open(move || !matches!(store.csharp_takeover_modal.get(), TakeoverModal::Closed))
+        .on_open_change(move |change| {
+            if !change.open {
+                close();
+            }
+        })
+        .content(move || {
             view()
-                .absolute()
-                .inset_0()
+                .flex_1()
                 .items_center()
-                .justify_center()
-                .bg(hsla(0.0, 0.0, 0.0, 0.55))
+                .p(px(12.0))
+                .bg(move || t.bg_main())
                 .on_key_down(move |e: &KeyEvent| {
                     if e.key == "Escape" {
-                        store.csharp_takeover_modal.set(TakeoverModal::Closed);
+                        close();
                     }
                 })
                 .child(when(
@@ -574,6 +589,8 @@ pub(crate) fn takeover_dialog(store: AppStore) -> impl IntoElement {
                         let found_yes = found.clone();
                         card(t)
                             .w(px(500.0))
+                            .flex_1()
+                            .min_h(px(0.0))
                             .gap(px(12.0))
                             .child(
                                 text("ShareX")
@@ -581,10 +598,13 @@ pub(crate) fn takeover_dialog(store: AppStore) -> impl IntoElement {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(move || t.text()),
                             )
+                            // The list grows with the registrations and the language: it scrolls, the buttons stay.
                             .child(
-                                text(body)
-                                    .text_size(px(13.0))
-                                    .text_color(move || t.text_secondary()),
+                                scroll().flex_1().min_h(px(0.0)).child(
+                                    text(body)
+                                        .text_size(px(13.0))
+                                        .text_color(move || t.text_secondary()),
+                                ),
                             )
                             .child(
                                 view()
@@ -639,6 +659,8 @@ pub(crate) fn takeover_dialog(store: AppStore) -> impl IntoElement {
                         let body = failed_text(&failed);
                         card(t)
                             .w(px(500.0))
+                            .flex_1()
+                            .min_h(px(0.0))
                             .gap(px(12.0))
                             .child(
                                 text("ShareX")
@@ -646,10 +668,13 @@ pub(crate) fn takeover_dialog(store: AppStore) -> impl IntoElement {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(move || t.text()),
                             )
+                            // The list grows with the registrations and the language: it scrolls, the buttons stay.
                             .child(
-                                text(body)
-                                    .text_size(px(13.0))
-                                    .text_color(move || t.text_secondary()),
+                                scroll().flex_1().min_h(px(0.0)).child(
+                                    text(body)
+                                        .text_size(px(13.0))
+                                        .text_color(move || t.text_secondary()),
+                                ),
                             )
                             .child(
                                 view()
@@ -669,8 +694,7 @@ pub(crate) fn takeover_dialog(store: AppStore) -> impl IntoElement {
                             )
                     },
                 ))
-        },
-    )
+        })
 }
 
 #[cfg(test)]
@@ -991,5 +1015,40 @@ mod tests {
             !move_one(Registration::Startup, Some(Path::new(OWN))),
             "headless move_one must fail immediately without touching OS startup settings"
         );
+    }
+
+    /// A view in the app root never shows on a desktop, so the question has to open a window.
+    #[test]
+    fn takeover_dialog_opens_its_own_window_and_closing_it_changes_nothing() {
+        #[component]
+        fn TakeoverWindowProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let ask = move || store.csharp_takeover_modal.set(TakeoverModal::Ask(vec![Registration::Startup]));
+            ask();
+            // Views outside a window never show on a desktop, the probe's included.
+            view()
+                .child(app_window().id("probe").content(move || {
+                    view().child(action_button(store.theme, "ask again", ActionVariant::Secondary, ask))
+                }))
+                .child(takeover_dialog(store))
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut config = nsh_engine::EngineConfig::new(nsh_engine::Root::of::<TakeoverWindowProbe>());
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = nsh_testing::Headless::start(config).unwrap();
+        app.wait_for(tr(m::TaskSettingsWindow_Yes)).unwrap();
+        assert_eq!(app.window_ids().unwrap(), ["probe", "csharp-takeover"]);
+
+        // A registration that was moved would fail headless and turn the window into the failure message.
+        app.press_window_close("csharp-takeover").unwrap();
+        assert_eq!(app.window_ids().unwrap(), ["probe"]);
+        assert!(!app.shows(&failed_text(&[Registration::Startup])));
+
+        app.press("role:button[ask again]").unwrap();
+        app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_Yes))).unwrap();
+        app.wait_for(&failed_text(&[Registration::Startup])).unwrap();
+        app.press_key("escape").unwrap();
+        assert_eq!(app.window_ids().unwrap(), ["probe"]);
     }
 }

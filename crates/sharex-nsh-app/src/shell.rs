@@ -1829,7 +1829,6 @@ fn restart_fx_overlay(store: AppStore) -> impl IntoElement {
     crate::update_fx::restart_fx_overlay(store)
 }
 
-/// Close-guard confirmation shown when exiting ShareX while a screen recording is active.
 /// Asks before quitting during a screen recording. A window of its own: a view in the app root is never shown on a
 /// desktop.
 pub(crate) fn recording_exit_confirm_dialog(store: AppStore) -> impl IntoElement {
@@ -1870,92 +1869,188 @@ pub(crate) fn recording_exit_confirm_dialog(store: AppStore) -> impl IntoElement
         })
 }
 
-/// Confirmation modal for importing a `.sxcu` custom uploader file (`TaskHelpers.ImportCustomUploader`).
+/// Confirmation for importing a `.sxcu` custom uploader file (`TaskHelpers.ImportCustomUploader`). A window of its own
+/// with no parent: it has to show while the main window is closed. Closing it cancels the import.
 pub(crate) fn sxcu_import_dialog(store: AppStore) -> impl IntoElement {
     let t = store.theme;
-    when(move || store.sxcu_import_pending.with(|p| p.is_some()), move || {
-        let pending = store.sxcu_import_pending.get_untracked();
-        let Some(pending) = pending else {
-            return view();
-        };
-        let has_destinations = pending.destinations.is_some();
-        let prompt = match &pending.destinations {
-            None => tr(m::TaskHelpers_AddCustomUploaderConfirmation).replace("{0}", &pending.label),
-            Some(d) => tr(m::TaskHelpers_SetActiveCustomUploaderConfirmation)
-                .replace("{0}", &pending.label)
-                .replace("{1}", d),
-        };
-        let mut buttons = view().flex_row().justify_end().gap(px(8.0));
-        if has_destinations {
-            buttons = buttons
-                .child(action_button(
-                    t,
-                    tr(m::MultiUploadConfirmationWindow_Cancel),
-                    ActionVariant::Secondary,
-                    move || store.sxcu_import_pending.set(None),
-                ))
-                .child(action_button(
-                    t,
-                    tr(m::TaskSettingsWindow_No),
-                    ActionVariant::Secondary,
-                    move || {
-                        store.confirm_import_custom_uploader(false);
-                    },
-                ))
-                .child(action_button(
-                    t,
-                    tr(m::TaskSettingsWindow_Yes),
-                    ActionVariant::Primary,
-                    move || {
-                        store.confirm_import_custom_uploader(true);
-                    },
-                ));
-        } else {
-            buttons = buttons
-                .child(action_button(
-                    t,
-                    tr(m::TaskSettingsWindow_No),
-                    ActionVariant::Secondary,
-                    move || store.sxcu_import_pending.set(None),
-                ))
-                .child(action_button(
-                    t,
-                    tr(m::TaskSettingsWindow_Yes),
-                    ActionVariant::Primary,
-                    move || {
-                        store.confirm_import_custom_uploader(false);
-                    },
-                ));
-        }
-        view()
-            .absolute()
-            .inset_0()
-            .items_center()
-            .justify_center()
-            .bg(hsla(0.0, 0.0, 0.0, 0.55))
-            .child(
-                card(t)
-                    .w(px(480.0))
-                    .gap(px(12.0))
-                    .child(
-                        text(tr(m::TaskHelpers_CustomUploaderConfirmationTitle))
-                            .text_size(px(16.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(move || t.text()),
-                    )
-                    .child(
-                        text(prompt)
-                            .text_size(px(13.0))
-                            .text_color(move || t.text_secondary()),
-                    )
-                    .child(buttons),
-            )
-    })
+    app_window()
+        .id("sxcu-import")
+        .kind(WindowKind::Dialog)
+        .default_size(size(px(520.0), px(240.0)))
+        .title(move || {
+            let _ = t.language.get();
+            tr(m::TaskHelpers_CustomUploaderConfirmationTitle)
+        })
+        .open(move || store.sxcu_import_pending.with(|p| p.is_some()))
+        .on_open_change(move |change| {
+            if !change.open {
+                store.sxcu_import_pending.set(None);
+            }
+        })
+        .content(move || {
+            view()
+                .flex_1()
+                .p_5()
+                .bg(move || t.bg_main())
+                // Follows `pending`: opening another file while the question is up changes what Yes imports.
+                .child(dynamic(move || sxcu_import_question(store)))
+        })
+}
+
+fn sxcu_import_question(store: AppStore) -> impl IntoElement {
+    let t = store.theme;
+    let Some(pending) = store.sxcu_import_pending.get() else {
+        return view();
+    };
+    let has_destinations = pending.destinations.is_some();
+    let prompt = match &pending.destinations {
+        None => tr(m::TaskHelpers_AddCustomUploaderConfirmation).replace("{0}", &pending.label),
+        Some(d) => tr(m::TaskHelpers_SetActiveCustomUploaderConfirmation)
+            .replace("{0}", &pending.label)
+            .replace("{1}", d),
+    };
+    let mut buttons = view().flex_row().justify_end().gap(px(8.0));
+    if has_destinations {
+        buttons = buttons
+            .child(action_button(
+                t,
+                tr(m::MultiUploadConfirmationWindow_Cancel),
+                ActionVariant::Secondary,
+                move || store.sxcu_import_pending.set(None),
+            ))
+            .child(action_button(
+                t,
+                tr(m::TaskSettingsWindow_No),
+                ActionVariant::Secondary,
+                move || {
+                    store.confirm_import_custom_uploader(false);
+                },
+            ))
+            .child(action_button(
+                t,
+                tr(m::TaskSettingsWindow_Yes),
+                ActionVariant::Primary,
+                move || {
+                    store.confirm_import_custom_uploader(true);
+                },
+            ));
+    } else {
+        buttons = buttons
+            .child(action_button(
+                t,
+                tr(m::TaskSettingsWindow_No),
+                ActionVariant::Secondary,
+                move || store.sxcu_import_pending.set(None),
+            ))
+            .child(action_button(
+                t,
+                tr(m::TaskSettingsWindow_Yes),
+                ActionVariant::Primary,
+                move || {
+                    store.confirm_import_custom_uploader(false);
+                },
+            ));
+    }
+    view()
+        .flex_1()
+        .min_h(px(0.0))
+        .gap_4()
+        // The uploader's name comes from the file: a long one scrolls, the buttons stay.
+        .child(
+            scroll().flex_1().min_h(px(0.0)).child(
+                text(prompt)
+                    .text_size(px(14.0))
+                    .text_color(move || t.text()),
+            ),
+        )
+        .child(buttons)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A second `.sxcu` file can arrive while the question is up, and Yes imports the latest one.
+    #[test]
+    fn custom_uploader_prompt_follows_a_second_file() {
+        fn pending(label: &str, destinations: Option<&str>) -> crate::store::SxcuImportPending {
+            crate::store::SxcuImportPending {
+                path: "prompt.sxcu".into(),
+                item: Default::default(),
+                label: label.to_owned(),
+                destinations: destinations.map(str::to_owned),
+            }
+        }
+
+        #[component]
+        fn SecondFileProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            store.sxcu_import_pending.set(Some(pending("First", Some("images"))));
+            view()
+                .child(app_window().id("probe").content(move || {
+                    view().child(action_button(store.theme, "second file", ActionVariant::Secondary, move || {
+                        store.sxcu_import_pending.set(Some(pending("Second", None)))
+                    }))
+                }))
+                .child(sxcu_import_dialog(store))
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut config = nsh_engine::EngineConfig::new(nsh_engine::Root::of::<SecondFileProbe>());
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = nsh_testing::Headless::start(config).unwrap();
+        let cancel = tr(m::MultiUploadConfirmationWindow_Cancel);
+        app.wait_for(cancel).unwrap();
+        app.press("role:button[second file]").unwrap();
+        app.wait_for(&tr(m::TaskHelpers_AddCustomUploaderConfirmation).replace("{0}", "Second")).unwrap();
+        assert!(!app.shows(cancel));
+    }
+
+    #[test]
+    fn custom_uploader_prompt_opens_its_own_window_and_closing_it_imports_nothing() {
+        #[component]
+        fn SxcuProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let ask = move || {
+                let path = std::env::temp_dir().join(format!("sharex-sxcu-prompt-{}.sxcu", std::process::id()));
+                std::fs::write(
+                    &path,
+                    r#"{"Version":"17.0.0","Name":"Prompt","DestinationType":"ImageUploader","RequestURL":"https://example.invalid"}"#,
+                )
+                .unwrap();
+                store.request_import_custom_uploader(&path);
+                let _ = std::fs::remove_file(&path);
+            };
+            ask();
+            // Views outside a window never show on a desktop, the probe's included.
+            view()
+                .child(app_window().id("probe").content(move || {
+                    view()
+                        .child(action_button(store.theme, "ask again", ActionVariant::Secondary, ask))
+                        .child(text(move || {
+                            let _ = store.sxcu_import_pending.get();
+                            format!("uploaders {}", store.destination_uploaders().custom_uploaders_list.len())
+                        }))
+                }))
+                .child(sxcu_import_dialog(store))
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut config = nsh_engine::EngineConfig::new(nsh_engine::Root::of::<SxcuProbe>());
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = nsh_testing::Headless::start(config).unwrap();
+        app.wait_for("uploaders 0").unwrap();
+        assert_eq!(app.window_ids().unwrap(), ["probe", "sxcu-import"]);
+
+        app.press_window_close("sxcu-import").unwrap();
+        assert_eq!(app.window_ids().unwrap(), ["probe"]);
+        app.wait_for("uploaders 0").unwrap();
+
+        app.press("role:button[ask again]").unwrap();
+        app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_Yes))).unwrap();
+        assert_eq!(app.window_ids().unwrap(), ["probe"]);
+        app.wait_for("uploaders 1").unwrap();
+    }
 
     /// A view in the app root never shows on a desktop, so the quit confirmation has to open a window.
     #[test]

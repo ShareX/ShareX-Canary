@@ -196,6 +196,17 @@ pub fn AppWithStagedUpdateForTests() -> impl IntoElement {
     app_root(state)
 }
 
+/// Headless test helper asking the C# takeover question with every registration, its longest form.
+#[doc(hidden)]
+#[component]
+pub fn TakeoverPromptForTests() -> impl IntoElement {
+    let state = store::AppStore::with_history(false);
+    state
+        .csharp_takeover_modal
+        .set(csharp_takeover::TakeoverModal::Ask(csharp_takeover::ALL.to_vec()));
+    view().child(csharp_takeover::takeover_dialog(state))
+}
+
 /// Headless test helper mounting the full `App` on About after GitHub reported its rate limit.
 #[doc(hidden)]
 #[component]
@@ -245,8 +256,11 @@ fn app_root(state: store::AppStore) -> impl IntoElement {
         )
         .child(tool_windows::lazy_window(move || state.update_dialog_open.get(), move || shell::update_message_dialog(state)))
         .child(tool_windows::lazy_window(move || state.recording_exit_confirm_open.get(), move || shell::recording_exit_confirm_dialog(state)))
-        .child(csharp_takeover::takeover_dialog(state))
-        .child(shell::sxcu_import_dialog(state))
+        .child(tool_windows::lazy_window(
+            move || !matches!(state.csharp_takeover_modal.get(), csharp_takeover::TakeoverModal::Closed),
+            move || csharp_takeover::takeover_dialog(state),
+        ))
+        .child(tool_windows::lazy_window(move || state.sxcu_import_pending.with(|p| p.is_some()), move || shell::sxcu_import_dialog(state)))
         .child(tool_windows::lazy_window(move || state.start_screen_open.get(), move || main_start_screen::start_screen_window(state)))
         .child(tool_windows::lazy_window(move || !state.pending_clear.with(Vec::is_empty), move || main_tasks_view::clear_view_dialog(state)))
         .child(tool_windows::lazy_window(move || main_tasks_view::delete_confirm_open(state, false), move || main_tasks_view::delete_confirm_dialog(state, false)))
@@ -405,5 +419,29 @@ mod main_window_close_tests {
         app.press_window_close("main").unwrap();
         app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_Yes))).unwrap();
         assert!(app.quit());
+    }
+
+    #[component]
+    fn ImportWithMainWindowClosed() -> impl IntoElement {
+        let store = store::AppStore::with_history(false);
+        store.main_window_open.set(false);
+        store.sxcu_import_pending.set(Some(store::SxcuImportPending {
+            path: "prompt.sxcu".into(),
+            item: Default::default(),
+            label: "Prompt".to_owned(),
+            destinations: None,
+        }));
+        app_root(store)
+    }
+
+    /// Opening a `.sxcu` file can reach ShareX while its main window is closed.
+    #[test]
+    fn custom_uploader_prompt_shows_with_the_main_window_closed() {
+        store_settings::set_headless_for_tests(true);
+        let mut config = nsh_engine::EngineConfig::new(nsh_engine::Root::of::<ImportWithMainWindowClosed>());
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = nsh_testing::Headless::start(config).unwrap();
+        app.wait_for(tr(m::TaskSettingsWindow_Yes)).unwrap();
+        assert_eq!(app.window_ids().unwrap(), ["sxcu-import"]);
     }
 }
