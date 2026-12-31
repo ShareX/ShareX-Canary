@@ -894,6 +894,19 @@ pub fn window_list_summary() -> Option<Vec<(u64, String)>> {
     }
 }
 
+/// Whether the compositor gives no window positions to crop a screen capture by, and draws each window itself
+/// (niri, #2139). Cheap: it asks the compositor nothing.
+pub fn compositor_draws_windows() -> bool {
+    sys::compositor_draws_windows()
+}
+
+/// The window `handle` ([`WindowInfo::handle`]), or the focused window for `None`, as the compositor draws it, where
+/// [`compositor_draws_windows`]. Blocks until the compositor has saved the image, so keep it off the UI thread. Such a
+/// window's [`WindowInfo::bounds`] has its size only, and [`window_by_handle`] callers must not crop by it.
+pub fn compositor_window_image(handle: Option<u64>, show_pointer: bool) -> Result<(WindowInfo, RgbaImage)> {
+    sys::compositor_window_image(handle, show_pointer)
+}
+
 /// A window's frame bounds and client area by its native handle ([`WindowInfo::handle`]), `None` when it is gone.
 pub fn window_by_handle(handle: u64) -> Option<(WindowInfo, PixelRect)> {
     #[cfg(target_os = "windows")]
