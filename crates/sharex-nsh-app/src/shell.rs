@@ -1829,7 +1829,6 @@ fn restart_fx_overlay(store: AppStore) -> impl IntoElement {
     crate::update_fx::restart_fx_overlay(store)
 }
 
-/// Close-guard confirmation shown when exiting ShareX while a screen recording is active.
 /// Asks before quitting during a screen recording. A window of its own: a view in the app root is never shown on a
 /// desktop.
 pub(crate) fn recording_exit_confirm_dialog(store: AppStore) -> impl IntoElement {
