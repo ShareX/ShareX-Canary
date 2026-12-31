@@ -437,11 +437,58 @@ fn a_windows_encrypted_passphrase_is_never_used() {
     assert!(!t.ok && t.message.contains("again"), "{}", t.message);
 }
 
-#[test]
-fn an_sftp_transfer_inside_an_async_runtime_is_an_error_not_a_panic() {
+/// Runs `work` on a tokio blocking thread, where the app's `blocking` runs uploads and remote storage calls.
+fn on_blocking_thread<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-    let t = rt.block_on(async { test_connection(&Job::default(), &account(1), &TransferOptions { known_hosts: Some(known_hosts("rt")), ..Default::default() }) });
-    assert!(!t.ok && t.message.contains("async runtime"), "{}", t.message);
+    rt.block_on(async { tokio::task::spawn_blocking(work).await.unwrap() })
+}
+
+#[test]
+fn a_blocking_thread_of_a_runtime_can_upload_and_test_the_connection() {
+    let hosts = known_hosts("blocking");
+    let s = start(20);
+    let (acct, options) = (account(s.port), opts(&hosts));
+    let (t, r) = on_blocking_thread(move || (test_connection(&Job::default(), &acct, &options), upload(&Job::default(), &acct, &options, b"from the app", "a.txt")));
+    assert!(t.ok, "{}", t.message);
+    assert!(r.is_success, "{:?}", r.errors);
+    assert_eq!(s.fs.lock().unwrap().files.get("up/sub/a.txt"), Some(&b"from the app".to_vec()));
+    let _ = std::fs::remove_file(hosts);
+}
+
+#[test]
+fn an_upload_from_a_blocking_thread_can_be_cancelled_during_the_transfer() {
+    let hosts = known_hosts("blocking-cancel");
+    let s = start(21);
+    let (acct, options) = (account(s.port), opts(&hosts));
+    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stop = cancel.clone();
+    let seen = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let position = seen.clone();
+    let job = Job {
+        cancel,
+        progress: Some(Arc::new(move |p| {
+            position.store(p.position, std::sync::atomic::Ordering::SeqCst);
+            stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        })),
+        ..Default::default()
+    };
+    let data = vec![7u8; 4_000_000];
+    let length = data.len() as u64;
+    let r = on_blocking_thread(move || upload(&job, &acct, &options, &data, "big.bin"));
+    assert!(!r.is_success && r.errors.is_empty() && r.url.is_empty(), "{:?}", r.errors);
+    let sent = seen.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(sent > 0 && sent < length, "{sent}");
+    let _ = std::fs::remove_file(hosts);
+}
+
+#[test]
+fn an_sftp_transfer_on_a_thread_driving_a_runtime_does_not_panic() {
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let hosts = known_hosts("rt");
+    let s = start(22);
+    let t = rt.block_on(async { test_connection(&Job::default(), &account(s.port), &opts(&hosts)) });
+    assert!(t.ok, "{}", t.message);
+    let _ = std::fs::remove_file(hosts);
 }
 
 /// A path as the fake keeps it: relative to the login folder, `.` (the root) as empty.
@@ -560,5 +607,21 @@ mod remote_storage {
             Err(RemoteStorageError::Failed(m)) => assert!(m.contains("known hosts"), "{m}"),
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn a_blocking_thread_of_a_runtime_can_browse_and_download() {
+        let hosts = known_hosts("storage-blocking");
+        let s = seeded(23);
+        let p = ftp_provider(account(s.port), opts(&hosts), true);
+        let (root, data) = on_blocking_thread(move || {
+            let job = Job::default();
+            let root = p.items(&job, "");
+            let mut out = Vec::new();
+            p.download(&job, &file("root.txt"), &mut out).map(|()| (root, out)).unwrap()
+        });
+        assert_eq!(names(&root.unwrap()), [("Docs", "Docs", true), ("pics", "pics", true), ("root.txt", "root.txt", false)]);
+        assert_eq!(data, b"hello");
+        let _ = std::fs::remove_file(hosts);
     }
 }

@@ -170,7 +170,7 @@ impl RemoteStorageProvider for S3Storage {
         Ok(items_from_listing(&prefix, &objects))
     }
 
-    fn download(&self, job: &Job, item: &RemoteStorageItem, destination: &mut dyn Write) -> Result<()> {
+    fn download(&self, job: &Job, item: &RemoteStorageItem, destination: &mut (dyn Write + Send)) -> Result<()> {
         validate_file(item)?;
         check_cancelled(job)?;
         s3::download_object(job, &self.settings, &item.path, destination).map_err(|e| self.failure(job, tr(s::RemoteStorage_Downloading_object), e))?;

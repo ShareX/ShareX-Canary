@@ -224,7 +224,7 @@ impl RemoteStorageProvider for FtpStorage {
         })
     }
 
-    fn download(&self, job: &Job, item: &RemoteStorageItem, destination: &mut dyn Write) -> Result<()> {
+    fn download(&self, job: &Job, item: &RemoteStorageItem, destination: &mut (dyn Write + Send)) -> Result<()> {
         validate_file(item)?;
         let remote = to_remote_path(&item.path);
         self.with_session(job, |this, session, _| {

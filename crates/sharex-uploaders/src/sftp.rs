@@ -1,5 +1,6 @@
 //! SFTP uploads (`SFTP.cs`), on `russh` and `russh-sftp` (pure Rust, no C library). Each call runs on its own
-//! single-threaded `tokio` runtime, so the upload API stays blocking like the other uploaders.
+//! single-threaded `tokio` runtime on its own thread, so the upload API stays blocking like the other uploaders and can
+//! be called from any thread, one that belongs to another runtime included.
 //!
 //! Host keys: the first key a host presents is remembered in the known hosts file the caller names (trust on first
 //! use), a later connection must present the same key, and a changed key is refused. A connection without a known hosts
@@ -147,18 +148,19 @@ impl client::Handler for Client {
     }
 }
 
-/// Runs a future on its own runtime and polls the job's cancel flag, so a cancel ends it. `None` is a cancel.
-fn run<T>(job: &Job, fut: impl Future<Output = T>) -> Result<Option<T>, String> {
-    // Checked before the runtime is made: a runtime dropped inside another one panics.
-    refuse_inside_runtime()?;
-    run_on(&runtime()?, job, fut)
+/// Runs `work` on a new thread and waits for it. A thread that already belongs to a `tokio` runtime (the app uploads
+/// from tokio's blocking threads) cannot always start or drop another one without a panic; a new thread always can.
+pub(crate) fn on_own_thread<T: Send>(work: impl FnOnce() -> T + Send) -> Result<T, String> {
+    std::thread::scope(|scope| {
+        let thread = std::thread::Builder::new().name("sharex-sftp".into()).spawn_scoped(scope, work).map_err(|e| format!("The SFTP thread could not start: {e}"))?;
+        Ok(thread.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+    })
 }
 
-fn refuse_inside_runtime() -> Result<(), String> {
-    if tokio::runtime::Handle::try_current().is_ok() {
-        return Err("An SFTP transfer cannot run inside an async runtime: start it on its own thread.".into());
-    }
-    Ok(())
+/// Runs the future `work` makes on its own thread and runtime, and polls the job's cancel flag, so a cancel ends it.
+/// `None` is a cancel.
+fn run<T: Send, F: Future<Output = T>>(job: &Job, work: impl FnOnce() -> F + Send) -> Result<Option<T>, String> {
+    on_own_thread(|| run_on(&runtime()?, job, work()))?
 }
 
 /// The single-threaded runtime an SFTP call runs on.
@@ -167,9 +169,8 @@ pub(crate) fn runtime() -> Result<tokio::runtime::Runtime, String> {
 }
 
 /// Runs a future on `rt` and polls the job's cancel flag, so a cancel ends it (the future is dropped). `None` is a
-/// cancel.
+/// cancel. Call it through [`on_own_thread`]: it panics on a thread that is driving a runtime.
 pub(crate) fn run_on<T>(rt: &tokio::runtime::Runtime, job: &Job, fut: impl Future<Output = T>) -> Result<Option<T>, String> {
-    refuse_inside_runtime()?;
     rt.block_on(async {
         let mut fut = std::pin::pin!(fut);
         loop {
@@ -356,7 +357,7 @@ impl SftpTransfer {
 impl RemoteTransfer for SftpTransfer {
     fn test_connection(&self, job: &Job) -> ConnectionTest {
         let a = &self.account;
-        let work = async {
+        let work = || async {
             let c = connect(a, &self.options).await?;
             let sftp = open_sftp(&c.handle, self.options.timeout).await?;
             let _ = sftp.close().await;
@@ -376,7 +377,7 @@ impl RemoteTransfer for SftpTransfer {
             Err(e) => return failure(&self.account, &e),
         };
         job.early_url_known(&plan.url);
-        match run(job, self.upload_async(job, data, &plan)) {
+        match run(job, || self.upload_async(job, data, &plan)) {
             Ok(Some(Ok(()))) if job.is_cancelled() => UploadResult::default(),
             Ok(Some(Ok(()))) => UploadResult { url: plan.url, is_success: true, ..Default::default() },
             Ok(Some(Err(e))) | Err(e) => failure(&self.account, &e),
