@@ -120,7 +120,11 @@ pub(crate) fn upload_routed_with_resolution_as(
     upload_file_name: &str,
     interaction: &Arc<dyn sharex_uploaders::Interaction>,
 ) -> sharex_uploaders::routes::RoutedUpload {
-    let job = &with_known_hosts(job, crate::store_settings::known_hosts_path());
+    let job = &with_app_settings(
+        job,
+        crate::store_settings::known_hosts_path(),
+        crate::store_settings::job_proxy(),
+    );
     let routes = crate::store_settings::open_route_store().snapshot();
     let secrets = crate::store_settings::secret_store();
     let overrides = task.map(|t| t.route_overrides.as_slice()).unwrap_or(&[]);
@@ -154,13 +158,18 @@ pub(crate) fn upload_routed_with_resolution_as(
     )
 }
 
-/// `job` with the file SFTP remembers host keys in, the one the connection test and the remote storage browser use.
-/// Without it every SFTP upload is refused. A file the caller set is kept.
-fn with_known_hosts(job: &Job, known_hosts: Option<std::path::PathBuf>) -> Job {
+/// `job` with what every app upload needs from the settings: the file SFTP remembers host keys in, the one the
+/// connection test and the remote storage browser use (without it every SFTP upload is refused), and the proxy
+/// (without it the upload goes direct). What the caller set is kept.
+fn with_app_settings(
+    job: &Job,
+    known_hosts: Option<std::path::PathBuf>,
+    proxy: Option<sharex_uploaders::http::ProxySettings>,
+) -> Job {
     Job {
         progress: job.progress.clone(),
         cancel: job.cancel.clone(),
-        proxy: job.proxy.clone(),
+        proxy: job.proxy.clone().or(proxy),
         known_hosts: job.known_hosts.clone().or(known_hosts),
         early_url: job.early_url.clone(),
     }
@@ -478,7 +487,7 @@ pub fn shorten_clipboard_url(store: AppStore) {
     }
     let cfg = load_uploaders_config();
     let dests = current_destinations(store);
-    let job = Job::default();
+    let job = crate::store_settings::network_job();
     let interaction: Arc<dyn sharex_uploaders::Interaction> = Arc::new(NoInteraction);
     let result = sharex_uploaders::shorten_url(&job, &cfg, &dests, url, &interaction);
     apply_shortened_result(store, "URL shortened", result);
@@ -737,13 +746,44 @@ mod tests {
     #[test]
     fn an_upload_job_gets_the_known_hosts_file_sftp_needs() {
         let job = Job::default();
-        let with = with_known_hosts(&job, Some("/settings/known_hosts".into()));
+        let with = with_app_settings(&job, Some("/settings/known_hosts".into()), None);
         assert_eq!(with.known_hosts, Some("/settings/known_hosts".into()));
         // The same cancel flag, so Stop still reaches the transfer.
         job.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
         assert!(with.is_cancelled());
         // Sandboxed: no file, and SFTP stays refused.
-        assert_eq!(with_known_hosts(&Job::default(), None).known_hosts, None);
+        assert_eq!(with_app_settings(&Job::default(), None, None).known_hosts, None);
+    }
+
+    #[test]
+    fn an_upload_job_goes_through_the_manual_proxy_from_the_settings() {
+        use std::io::{BufRead, BufReader, Write};
+
+        let proxy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = proxy.local_addr().unwrap().port();
+        let seen = std::thread::spawn(move || {
+            let (mut stream, _) = proxy.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut request = String::new();
+            reader.read_line(&mut request).unwrap();
+            let mut header = String::new();
+            while reader.read_line(&mut header).unwrap() > 2 {
+                header.clear();
+            }
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+                .unwrap();
+            request
+        });
+        let config: sharex_core::settings::ApplicationConfig = serde_json::from_value(serde_json::json!({
+            "ProxySettings": { "ProxyMethod": "Manual", "Host": "127.0.0.1", "Port": port }
+        }))
+        .unwrap();
+        let job = with_app_settings(&Job::default(), None, crate::store_settings::proxy_from(&config));
+        // A name that never resolves: only the proxy can answer for it.
+        let body = sharex_uploaders::http::download_bytes(&job, "http://upload.invalid/file", 16).unwrap();
+        assert_eq!(body, b"ok");
+        assert!(seen.join().unwrap().starts_with("GET http://upload.invalid/file "));
     }
 
     #[test]
