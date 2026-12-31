@@ -263,6 +263,32 @@ impl History {
         Ok(item.favorite())
     }
 
+    /// Stores OCR text on a row, updating only its tags, so an upload result
+    /// or favorite change landing at the same time is not overwritten.
+    /// Returns false when the row is already gone.
+    pub fn update_ocr_text(&mut self, id: i64, text: &str) -> Result<bool> {
+        let tx = self
+            .connection
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let item = tx
+            .query_row(
+                &format!("SELECT {HISTORY_COLUMNS} FROM History WHERE Id = ?"),
+                [id],
+                read_item,
+            )
+            .optional()?;
+        let Some(mut item) = item else {
+            return Ok(false);
+        };
+        item.set_ocr_text(text);
+        tx.execute(
+            "UPDATE History SET Tags = ? WHERE Id = ?",
+            params![Self::values(&item)[9], id],
+        )?;
+        tx.commit()?;
+        Ok(true)
+    }
+
     pub fn delete_entry(&mut self, id: i64) -> Result<bool> {
         Ok(self
             .connection
@@ -451,6 +477,27 @@ mod tests {
         assert_eq!(saved.thumbnail_url, upload.thumbnail_url);
         assert_eq!(saved.deletion_url, upload.deletion_url);
         assert_eq!(saved.host, upload.host);
+    }
+
+    #[test]
+    fn ocr_text_update_keeps_upload_fields_and_other_tags() {
+        let mut history = History::open(Path::new(":memory:")).unwrap();
+        let mut item = HistoryItem {
+            file_name: "capture.png".into(),
+            url: "https://example.com/capture.png".into(),
+            host: "Example".into(),
+            ..Default::default()
+        };
+        item.set_favorite(true);
+        history.append(std::slice::from_mut(&mut item)).unwrap();
+        assert!(history.update_ocr_text(item.id, "hello history").unwrap());
+        assert!(!history.update_ocr_text(item.id + 1, "gone").unwrap());
+        let saved = history.get(item.id).unwrap().unwrap();
+        assert_eq!(saved.ocr_text(), Some("hello history"));
+        assert!(saved.favorite());
+        assert_eq!(saved.url, item.url);
+        assert_eq!(saved.host, item.host);
+        assert_eq!(saved.file_name, item.file_name);
     }
 
     #[test]
