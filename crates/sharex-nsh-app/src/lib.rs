@@ -196,6 +196,15 @@ pub fn AppWithStagedUpdateForTests() -> impl IntoElement {
     app_root(state)
 }
 
+/// Headless test helper opening the welcome screen.
+#[doc(hidden)]
+#[component]
+pub fn WelcomeScreenForTests() -> impl IntoElement {
+    let state = store::AppStore::with_history(false);
+    state.start_screen_open.set(true);
+    view().child(main_start_screen::start_screen_window(state))
+}
+
 /// Headless test helper asking the C# takeover question with every registration, its longest form.
 #[doc(hidden)]
 #[component]
