@@ -687,6 +687,7 @@ impl Ctx {
             "RecentTasksShowInTrayMenu" => self.store.tray_recent.update(|s| s.show = on),
             "RecentTasksTrayMenuMostRecentFirst" => self.store.tray_recent.update(|s| s.most_recent_first = on),
             "ShowTray" => self.store.show_tray.set(on),
+            "UseWhiteShareXIcon" => self.store.use_white_share_x_icon.set(on),
             _ => {}
         }
         if matches!(path, "AutoCheckUpdate" | "UpdateChannel") {
@@ -1684,6 +1685,44 @@ mod tests {
         app.wait_for("tray false").unwrap();
         app.press("role:button[show]").unwrap();
         app.wait_for("tray true").unwrap();
+    }
+
+    /// Toggling `UseWhiteShareXIcon` on the page reaches the store signal the tray effect reads,
+    /// so the icon swaps without a restart.
+    #[test]
+    fn toggling_white_icon_reaches_the_store() {
+        #[component]
+        fn IconProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let p = Ctx {
+                t: store.theme,
+                store,
+                doc: signal(serde_json::to_value(ApplicationConfig::default()).unwrap()),
+                updates: false,
+                reload: signal(0),
+                current: signal(SettingsSelection::App(0)),
+            };
+            view()
+                .child(action_button(p.t, "white", ActionVariant::Secondary, move || {
+                    p.write("UseWhiteShareXIcon", Value::Bool(true))
+                }))
+                .child(action_button(p.t, "colored", ActionVariant::Secondary, move || {
+                    p.write("UseWhiteShareXIcon", Value::Bool(false))
+                }))
+                .child(text(move || format!("white {}", store.use_white_share_x_icon.get())))
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<IconProbe>(),
+        ))
+        .unwrap();
+        // Colored by default.
+        app.wait_for("white false").unwrap();
+        app.press("role:button[white]").unwrap();
+        app.wait_for("white true").unwrap();
+        app.press("role:button[colored]").unwrap();
+        app.wait_for("white false").unwrap();
     }
 
     /// A mistyped path or a value the config rejects would save nothing: every row must write a value that the

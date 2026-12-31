@@ -555,6 +555,9 @@ pub struct AppStore {
     pub tray_recent: Signal<TrayRecentSettings>,
     /// `ShowTray`: whether the tray icon is shown. Whoever saves `ApplicationConfig.json` with another value sets it.
     pub show_tray: Signal<bool>,
+    /// `UseWhiteShareXIcon`: the white tray icon instead of the colored logo. Whoever saves
+    /// `ApplicationConfig.json` with another value sets it.
+    pub use_white_share_x_icon: Signal<bool>,
     /// `SilentRun` as it was at startup. Changing it later applies to the next start.
     pub(crate) silent_run: bool,
     pub registered_hotkeys: Signal<Vec<usize>>,
@@ -814,6 +817,7 @@ impl AppStore {
             recent_tasks: signal(recent_list),
             tray_recent: signal(TrayRecentSettings::from(&app_cfg)),
             show_tray: signal(app_cfg.show_tray),
+            use_white_share_x_icon: signal(app_cfg.use_white_share_x_icon),
             silent_run: app_cfg.silent_run,
             registered_hotkeys: signal(Vec::new()),
             failed_hotkeys: signal(Vec::new()),
