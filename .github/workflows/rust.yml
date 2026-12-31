@@ -135,7 +135,7 @@ jobs:
       # packages until the next lock change. A new prefix starts a cache for the updated ci profile.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          prefix-key: v4-ci
+          prefix-key: v5-ci
           save-if: ${{ github.ref == 'refs/heads/develop' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
 
       # The C# app is not tracked: fetch it (scripts/legacy.rev) for the tests that compare with its sources. Linux
