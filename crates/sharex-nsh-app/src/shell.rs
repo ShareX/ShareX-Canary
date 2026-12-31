@@ -1834,7 +1834,7 @@ fn restart_fx_overlay(store: AppStore) -> impl IntoElement {
 /// desktop.
 pub(crate) fn recording_exit_confirm_dialog(store: AppStore) -> impl IntoElement {
     let t = store.theme;
-    let cancel = move || store.recording_exit_confirm_open.set(false);
+    let cancel = move || store.cancel_quit();
     app_window()
         .id("recording-exit-confirm")
         .kind(WindowKind::Dialog)

@@ -5702,6 +5702,30 @@ impl AppStore {
                 ))
     }
 
+    /// `-silent` keeps the main window closed only while the tray icon can bring it back, as C# `Program.cs` does.
+    pub(crate) fn starts_hidden(&self, silent: bool) -> bool {
+        silent && self.show_tray.get_untracked()
+    }
+
+    /// The user closed the main window. With no tray icon nothing could bring it back, so ShareX quits, as C#
+    /// `MainWindow.OnClosing` does.
+    pub(crate) fn main_window_closed(&self) {
+        self.hotkeys_suspended.set(false);
+        self.main_window_open.set(false);
+        self.set_main_window_ref(None);
+        if !self.show_tray.get_untracked() {
+            self.request_quit();
+        }
+    }
+
+    /// The user chose to keep recording. With no tray icon the main window has to come back.
+    pub(crate) fn cancel_quit(&self) {
+        self.recording_exit_confirm_open.set(false);
+        if !self.show_tray.get_untracked() {
+            self.show_main_window();
+        }
+    }
+
     pub fn request_quit(&self) {
         if self.is_screen_recording_active() {
             self.recording_exit_confirm_open.set(true);
@@ -5712,9 +5736,7 @@ impl AppStore {
 
     pub fn force_quit(&self) {
         self.recording_exit_confirm_open.set(false);
-        if !crate::store_settings::headless() {
-            nsh_core::element::desktop::quit();
-        }
+        nsh_core::element::desktop::quit();
     }
 
     pub fn open_update_release_page(&self) {

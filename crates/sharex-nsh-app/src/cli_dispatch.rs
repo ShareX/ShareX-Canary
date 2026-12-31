@@ -263,7 +263,7 @@ pub(crate) fn install(store: AppStore) {
         return;
     };
 
-    if startup.silent {
+    if store.starts_hidden(startup.silent) {
         store.main_window_open.set(false);
     }
 
@@ -442,8 +442,40 @@ mod tests {
         assert_eq!(f3.as_mut().poll(&mut cx), Poll::Ready(None));
     }
 
+    /// Held by the tests that use the process-wide pending startup.
+    static STARTUP_TESTS: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn silent_start_hides_the_main_window_only_with_a_tray_icon() {
+        #[component]
+        fn SilentProbe() -> impl IntoElement {
+            let line = |show_tray: bool| {
+                let store = AppStore::with_history(false);
+                store.show_tray.set(show_tray);
+                set_startup(CliStartup {
+                    initial_args: vec!["-silent".to_owned()],
+                    silent: true,
+                    ipc_rx: None,
+                });
+                install(store);
+                format!("tray {show_tray}: window {}", store.main_window_open.get_untracked())
+            };
+            view().child(text(line(true))).child(text(line(false)))
+        }
+
+        let _startup = STARTUP_TESTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<SilentProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("tray true: window false").unwrap();
+        app.wait_for("tray false: window true").unwrap();
+    }
+
     #[test]
     fn peek_silent_reflects_pending_startup_without_consuming_it() {
+        let _startup = STARTUP_TESTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         set_startup(CliStartup {
             initial_args: vec!["-silent".to_owned()],
             silent: true,
