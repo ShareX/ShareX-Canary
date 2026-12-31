@@ -4,6 +4,7 @@
 use crate::file_dialog_compat::{OpenDialog, SaveDialog, pick_paths, pick_save_path};
 use image::RgbaImage;
 use nsh_core::{
+    desktop::TrayStatus,
     element::{ImageSrc, desktop},
     
     prelude::*,
@@ -564,7 +565,9 @@ pub struct AppStore {
     pub status_line: Signal<String>,
     pub about_update_disabled: Signal<bool>,
     pub region_open: Signal<bool>,
-    pub omasnap_in_flight: Stored<std::cell::Cell<bool>>,
+    pub omasnap_in_flight: Signal<bool>,
+    /// Captures waiting on a delay or a window before they take their picture.
+    captures_waiting: Signal<u32>,
     pub region_backdrop: Signal<Option<RegionBackdrop>>,
     pub region_options: Signal<RegionOverlayOptions>,
     pub region_select_callback: Stored<RefCell<Option<Box<dyn FnOnce(sharex_capture::PixelRect)>>>>,
@@ -820,7 +823,8 @@ impl AppStore {
             status_line: signal(tr(m::AutoCaptureWindow_Ready).to_owned()),
             about_update_disabled: signal(false),
             region_open: signal(false),
-            omasnap_in_flight: stored(std::cell::Cell::new(false)),
+            omasnap_in_flight: signal(false),
+            captures_waiting: signal(0),
             region_backdrop: signal(None),
             region_options: signal(RegionOverlayOptions::default()),
             region_select_callback: stored(RefCell::new(None)),
@@ -2888,6 +2892,7 @@ impl AppStore {
             return;
         }
         let store = *self;
+        self.captures_waiting.update(|n| *n += 1);
         self.spawn_on_app_owner(async move {
             if !wait.is_zero() {
                 timer(wait).await;
@@ -2897,6 +2902,7 @@ impl AppStore {
                 timer(crate::notification::NOTIFICATION_GONE).await;
             }
             action(task);
+            store.captures_waiting.update(|n| *n -= 1);
         });
     }
 
@@ -3040,9 +3046,11 @@ impl AppStore {
             let (minimized, active) = sharex_capture::restore_and_activate_window(handle);
             let wait_ms = if minimized { 250 } else { 0 } + if !active { 100 } else { 0 };
             if wait_ms > 0 {
+                store.captures_waiting.update(|n| *n += 1);
                 store.spawn_on_app_owner(async move {
                     timer(Duration::from_millis(wait_ms)).await;
                     finish(task);
+                    store.captures_waiting.update(|n| *n -= 1);
                 });
             } else {
                 finish(task);
@@ -3104,6 +3112,7 @@ impl AppStore {
         let store = *self;
         let show_cursor = task.capture().show_cursor;
         let job = blocking(move || sharex_capture::compositor_window_image(handle, show_cursor));
+        self.captures_waiting.update(|n| *n += 1);
         self.spawn_on_app_owner(async move {
             match job.await {
                 Ok(result) => store.record_compositor_window(result, prefix, task),
@@ -3111,6 +3120,7 @@ impl AppStore {
                     .status_line
                     .set(format!("Window capture task error: {err}")),
             }
+            store.captures_waiting.update(|n| *n -= 1);
         });
     }
 
@@ -3404,7 +3414,7 @@ impl AppStore {
     }
 
     pub fn open_region_capture_with_task(&self, task: TaskSettings) {
-        if self.region_open.get_untracked() || self.omasnap_in_flight.with(|c| c.get()) {
+        if self.region_open.get_untracked() || self.omasnap_in_flight.get_untracked() {
             return;
         }
         // `SHAREX_PROFILE_STARTUP=1 RUST_LOG=info` traces hotkey to first overlay frame.
@@ -3420,17 +3430,16 @@ impl AppStore {
             && crate::omasnap::is_available();
         let store = *self;
         if use_omasnap {
-            self.omasnap_in_flight.with(|c| c.set(true));
+            self.omasnap_in_flight.set(true);
             self.schedule_capture_with_task(task, move |task| {
                 if store.region_open.get_untracked() {
-                    store.omasnap_in_flight.with(|c| c.set(false));
+                    store.omasnap_in_flight.set(false);
                     return;
                 }
                 let detect_windows = task.capture().region_capture_options.detect_windows;
                 let job = blocking(move || crate::omasnap::capture_region(detect_windows));
                 store.spawn_on_app_owner(async move {
                     let result = job.await;
-                    store.omasnap_in_flight.with(|c| c.set(false));
                     match result {
                         Ok(crate::omasnap::OmaSnapOutcome::Captured(img)) => {
                             store.record_captured_image_with_task(img, "Region", task, true);
@@ -3450,6 +3459,8 @@ impl AppStore {
                             store.open_builtin_region_capture_now(task);
                         }
                     }
+                    // Last, so there is no moment between this and the fallback overlay with neither open.
+                    store.omasnap_in_flight.set(false);
                 });
             });
             return;
@@ -3546,9 +3557,11 @@ impl AppStore {
         let general = self.default_task_settings().general();
         if crate::notification::close_before_capture(*self, &general) {
             let store = *self;
+            self.captures_waiting.update(|n| *n += 1);
             self.spawn_on_app_owner(async move {
                 timer(crate::notification::NOTIFICATION_GONE).await;
                 store.select_region_now(on_selected);
+                store.captures_waiting.update(|n| *n -= 1);
             });
         } else {
             self.select_region_now(on_selected);
@@ -5708,10 +5721,16 @@ impl AppStore {
                 ))
     }
 
+    /// Whether a tray icon can bring the main window back: "Show tray icon" is on and the desktop has a tray,
+    /// or may have one. Linux says `Unknown` until it has seen a tray or missed one for a few seconds.
+    pub(crate) fn tray_usable(&self) -> bool {
+        self.show_tray.get() && desktop::tray_status() != TrayStatus::Unavailable
+    }
+
     /// `-silent` or `SilentRun` keeps the main window closed at startup, only while the tray icon can bring it back,
     /// as C# `Program.cs` does.
     pub(crate) fn starts_hidden(&self, silent: bool) -> bool {
-        (silent || self.silent_run) && self.show_tray.get_untracked()
+        (silent || self.silent_run) && self.tray_usable()
     }
 
     /// The user closed the main window. With no tray icon nothing could bring it back, so ShareX quits, as C#
@@ -5720,7 +5739,7 @@ impl AppStore {
         self.hotkeys_suspended.set(false);
         self.main_window_open.set(false);
         self.set_main_window_ref(None);
-        if !self.show_tray.get_untracked() {
+        if !self.tray_usable() {
             self.request_quit();
         }
     }
@@ -5728,8 +5747,31 @@ impl AppStore {
     /// The user chose to keep recording. With no tray icon the main window has to come back.
     pub(crate) fn cancel_quit(&self) {
         self.recording_exit_confirm_open.set(false);
-        if !self.show_tray.get_untracked() {
+        if !self.tray_usable() {
             self.show_main_window();
+        }
+    }
+
+    /// A capture is waiting, selecting or recording, so a window opened now could be in the picture. Reading
+    /// subscribes.
+    fn capture_busy(&self) -> bool {
+        self.screen_record_window.with(|_| ());
+        self.captures_waiting.get() > 0
+            || self.omasnap_in_flight.get()
+            || self.region_open.get()
+            || self.is_screen_recording_active()
+    }
+
+    /// Opens the main window once the desktop turns out to have no tray, or loses it, while the window is closed.
+    /// For an effect: it follows the tray status and captures, not the window, so closing the window still quits.
+    pub(crate) fn reopen_without_tray(&self) {
+        if desktop::tray_status() == TrayStatus::Unavailable
+            && !self.capture_busy()
+            && !self.main_window_open.get_untracked()
+        {
+            let store = *self;
+            // Outside the effect: what opening the window starts must outlive the effect's next run.
+            self.spawn_on_app_owner(async move { store.show_main_window() });
         }
     }
 

@@ -142,14 +142,7 @@ pub fn App() -> impl IntoElement {
     let state = store::AppStore::with_history(!headless);
     if !headless {
         nsh_core::element::desktop::set_quit_mode(nsh_core::desktop::QuitMode::Explicit);
-        let silent = state.starts_hidden(cli_dispatch::peek_silent());
-        if silent {
-            state.main_window_open.set(false);
-            state.start_screen_open.set(false);
-            state.quick.icon_pack_open.set(false);
-        } else {
-            state.ensure_history_started();
-        }
+        apply_start(state, cli_dispatch::peek_silent());
         settings_app::apply_saved(state.theme);
         flow_upload_dialogs::install_upload_prompts(state);
         cli_dispatch::install(state);
@@ -159,6 +152,17 @@ pub fn App() -> impl IntoElement {
         state.ensure_history_started();
     }
     app_root(state)
+}
+
+/// Starts with the main window and the start-up questions closed, or gets the window's history going.
+fn apply_start(state: store::AppStore, silent: bool) {
+    if state.starts_hidden(silent) {
+        state.main_window_open.set(false);
+        state.start_screen_open.set(false);
+        state.quick.icon_pack_open.set(false);
+    } else {
+        state.ensure_history_started();
+    }
 }
 
 /// Headless test helper mounting the full `App` with a silently staged A/B update ready to restart.
@@ -220,6 +224,8 @@ pub fn AppWithRateLimitedUpdateCheckForTests() -> impl IntoElement {
 }
 
 fn app_root(state: store::AppStore) -> impl IntoElement {
+    // A desktop with no tray must not leave a hidden ShareX with no way back.
+    effect(move || state.reopen_without_tray());
     let content = move || {
         state.set_main_window_ref(Some(current_window()));
         view()
@@ -335,6 +341,7 @@ fn app_root(state: store::AppStore) -> impl IntoElement {
 #[cfg(test)]
 mod main_window_close_tests {
     use super::*;
+    use nsh_core::desktop::TrayStatus;
     use sharex_l10n::{main as m, tr};
 
     fn probe(show_tray: bool, recording: bool) -> impl IntoElement {
@@ -419,6 +426,146 @@ mod main_window_close_tests {
         app.press_window_close("main").unwrap();
         app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_Yes))).unwrap();
         assert!(app.quit());
+    }
+
+    fn started(silent: bool) -> impl IntoElement {
+        nsh_core::element::desktop::set_quit_mode(nsh_core::desktop::QuitMode::Explicit);
+        let store = store::AppStore::with_history(false);
+        store.show_tray.set(true);
+        apply_start(store, silent);
+        app_root(store)
+    }
+
+    #[component]
+    fn NormalStart() -> impl IntoElement {
+        started(false)
+    }
+
+    #[component]
+    fn SilentStart() -> impl IntoElement {
+        started(true)
+    }
+
+    /// Starts ShareX with the tray status still unknown, as Linux does.
+    fn start_tray(silent: bool) -> nsh_testing::Headless {
+        store_settings::set_headless_for_tests(true);
+        let root = if silent {
+            nsh_engine::Root::of::<SilentStart>()
+        } else {
+            nsh_engine::Root::of::<NormalStart>()
+        };
+        let mut config = nsh_engine::EngineConfig::new(root);
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = nsh_testing::Headless::start(config).unwrap();
+        if silent {
+            settle(&mut app);
+        } else {
+            app.wait_for("ShareX Canary").unwrap();
+        }
+        assert_eq!(open(&mut app, "main"), !silent, "unknown changes nothing");
+        app
+    }
+
+    /// Lets the app mount, or act on what just changed.
+    fn settle(app: &mut nsh_testing::Headless) {
+        app.wait(std::time::Duration::from_millis(100)).unwrap();
+    }
+
+    fn report(app: &mut nsh_testing::Headless, status: TrayStatus) {
+        app.set_tray_status(status).unwrap();
+        // A window the status opens comes from a task started by it.
+        settle(app);
+    }
+
+    /// Closing the window keeps ShareX running only behind a usable tray.
+    fn close_main(app: &mut nsh_testing::Headless, quits: bool) {
+        app.press_window_close("main").unwrap();
+        assert_eq!(app.quit(), quits);
+    }
+
+    #[test]
+    fn with_no_tray_the_window_opens_and_closing_it_quits() {
+        for silent in [false, true] {
+            let mut app = start_tray(silent);
+            report(&mut app, TrayStatus::Unavailable);
+            assert!(open(&mut app, "main"), "silent {silent}");
+            close_main(&mut app, true);
+        }
+    }
+
+    #[test]
+    fn with_a_tray_a_silent_start_stays_hidden_and_closing_keeps_running() {
+        for silent in [false, true] {
+            let mut app = start_tray(silent);
+            report(&mut app, TrayStatus::Available);
+            assert_eq!(open(&mut app, "main"), !silent);
+            if !silent {
+                close_main(&mut app, false);
+            }
+            assert!(!app.quit());
+        }
+    }
+
+    #[test]
+    fn a_tray_that_arrives_late_takes_over_without_closing_the_window() {
+        for silent in [false, true] {
+            let mut app = start_tray(silent);
+            report(&mut app, TrayStatus::Unavailable);
+            report(&mut app, TrayStatus::Available);
+            assert!(open(&mut app, "main"), "silent {silent}");
+            close_main(&mut app, false);
+        }
+    }
+
+    #[test]
+    fn a_tray_that_goes_away_brings_the_window_back_until_it_returns() {
+        for silent in [false, true] {
+            let mut app = start_tray(silent);
+            report(&mut app, TrayStatus::Available);
+            if !silent {
+                app.press_window_close("main").unwrap();
+            }
+            assert!(!open(&mut app, "main"));
+            report(&mut app, TrayStatus::Unavailable);
+            assert!(open(&mut app, "main"), "silent {silent}");
+            assert!(!app.quit());
+            report(&mut app, TrayStatus::Available);
+            assert!(open(&mut app, "main"));
+            close_main(&mut app, false);
+        }
+    }
+
+    #[test]
+    fn a_window_closed_while_the_tray_is_unknown_comes_back_without_one() {
+        let mut app = start_tray(false);
+        close_main(&mut app, false);
+        report(&mut app, TrayStatus::Unavailable);
+        assert!(open(&mut app, "main"));
+    }
+
+    #[component]
+    fn SilentStartSelectingARegion() -> impl IntoElement {
+        nsh_core::element::desktop::set_quit_mode(nsh_core::desktop::QuitMode::Explicit);
+        let store = store::AppStore::with_history(false);
+        store.show_tray.set(true);
+        apply_start(store, true);
+        store.region_open.set(true);
+        app_root(store)
+    }
+
+    #[test]
+    fn the_window_waits_for_a_capture_to_end() {
+        store_settings::set_headless_for_tests(true);
+        let mut config = nsh_engine::EngineConfig::new(nsh_engine::Root::of::<SilentStartSelectingARegion>());
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = nsh_testing::Headless::start(config).unwrap();
+        settle(&mut app);
+        report(&mut app, TrayStatus::Unavailable);
+        assert!(!open(&mut app, "main"));
+        let overlay = app.window_ids().unwrap().pop().expect("the region overlay");
+        app.press_window_close(&overlay).unwrap();
+        settle(&mut app);
+        assert!(open(&mut app, "main"));
     }
 
     #[component]
