@@ -681,6 +681,13 @@ impl Ctx {
                 .disable_upload
                 .set(value.as_bool().unwrap_or(false));
         }
+        let on = value.as_bool().unwrap_or(false);
+        match path {
+            "RecentTasksSave" => self.store.tray_recent.update(|s| s.save = on),
+            "RecentTasksShowInTrayMenu" => self.store.tray_recent.update(|s| s.show = on),
+            "RecentTasksTrayMenuMostRecentFirst" => self.store.tray_recent.update(|s| s.most_recent_first = on),
+            _ => {}
+        }
         if matches!(path, "AutoCheckUpdate" | "UpdateChannel") {
             self.store.on_update_settings_changed(path);
         }
@@ -1571,6 +1578,73 @@ mod tests {
             })
             .flatten()
             .flat_map(|c| c.rows.iter())
+    }
+
+    /// Changing a `Recent items` setting on the page rebuilds the tray menu: the effect here stands in for the
+    /// one `desktop_integration::install` builds the menu in.
+    #[test]
+    fn changing_a_recent_tasks_setting_changes_the_tray_menu() {
+        use std::sync::Mutex;
+
+        static DUMPS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+        #[component]
+        fn TrayProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            store.recent_tasks.set(
+                ["first.png", "second.png"]
+                    .map(|name| crate::main_recent_tasks::RecentTask {
+                        file_path: name.into(),
+                        ..Default::default()
+                    })
+                    .into(),
+            );
+            let p = Ctx {
+                t: store.theme,
+                store,
+                doc: signal(serde_json::to_value(ApplicationConfig::default()).unwrap()),
+                updates: false,
+                reload: signal(0),
+                current: signal(SettingsSelection::App(0)),
+            };
+            let step = signal(0);
+            effect(move || {
+                let dump = format!("{:?}", crate::desktop_integration::build_tray_menu(store));
+                DUMPS.lock().unwrap().push(dump);
+                step.update(|n| *n += 1);
+            });
+            view()
+                .child(action_button(p.t, "save", ActionVariant::Secondary, move || {
+                    p.write("RecentTasksSave", Value::Bool(true))
+                }))
+                .child(action_button(p.t, "order", ActionVariant::Secondary, move || {
+                    p.write("RecentTasksTrayMenuMostRecentFirst", Value::Bool(true))
+                }))
+                .child(action_button(p.t, "hide", ActionVariant::Secondary, move || {
+                    p.write("RecentTasksShowInTrayMenu", Value::Bool(false))
+                }))
+                .child(text(move || format!("builds {}", step.get())))
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<TrayProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("builds 1").unwrap();
+        for (button, builds) in [("save", "builds 2"), ("order", "builds 3"), ("hide", "builds 4")] {
+            app.press(&format!("role:button[{button}]")).unwrap();
+            app.wait_for(builds).unwrap();
+        }
+        drop(app);
+
+        let dumps = DUMPS.lock().unwrap().clone();
+        let at = |dump: usize, name: &str| dumps[dump].find(name);
+        // Saving is off by default.
+        assert_eq!(at(0, "first.png"), None);
+        assert!(at(1, "first.png").unwrap() < at(1, "second.png").unwrap());
+        assert!(at(2, "second.png").unwrap() < at(2, "first.png").unwrap());
+        assert_eq!(at(3, "first.png"), None);
     }
 
     /// A mistyped path or a value the config rejects would save nothing: every row must write a value that the

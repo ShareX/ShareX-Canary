@@ -385,9 +385,10 @@ pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() 
                 status.set(tr(m::ApplicationSettingsWindow_ImportingBackup).to_owned());
                 let secrets = PlatformSecretStore::for_personal_folder(&dir);
                 match prepare_import(&path).and_then(|p| apply_import_in(&dir, p, &secrets)) {
-                    Ok((outcome, _cfg, hk)) => {
+                    Ok((outcome, cfg, hk)) => {
                         crate::desktop_integration::warn_on_next_registration();
                         store.hotkeys.set(hk.hotkeys);
+                        store.tray_recent.set((&cfg).into());
                         crate::settings_app::apply_saved(t);
                         on_reload();
                         status.set(done_message(tr(m::ApplicationSettingsWindow_BackupImportedFrom).replace("{0}", &path.to_string_lossy()), &outcome));
@@ -441,15 +442,16 @@ pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() 
                         if headless() {
                             let cfg = ApplicationConfig::default();
                             store.hotkeys.set(HotkeysConfig::default().hotkeys);
-                            let _ = cfg;
+                            store.tray_recent.set((&cfg).into());
                             on_reload();
                             status.set(format!("{} {}", tr(m::ApplicationSettingsWindow_SettingsReset), tr(m::SettingsTransfer_ResetKeepsDestinations)));
                             return;
                         }
                         let Some(dir) = config_dir() else { return };
                         match reset_in(&dir) {
-                            Ok((outcome, _cfg, hk)) => {
+                            Ok((outcome, cfg, hk)) => {
                                 store.hotkeys.set(hk.hotkeys);
+                                store.tray_recent.set((&cfg).into());
                                 crate::settings_app::apply_saved(t);
                                 on_reload();
                                 let first = format!("{} {}", tr(m::ApplicationSettingsWindow_SettingsReset), tr(m::SettingsTransfer_ResetKeepsDestinations));

@@ -44,7 +44,7 @@ use std::time::Duration;
 
 use crate::{
     capture_service,
-    main_recent_tasks::{self, RecentTask},
+    main_recent_tasks::{self, RecentTask, TrayRecentSettings},
     main_tasks_view::TaskFilter,
     tools_views::ActiveTool,
     updater_service,
@@ -544,6 +544,8 @@ pub struct AppStore {
     pub delete_remote_confirm_open: Signal<bool>,
     pub delete_remote_url: Signal<Option<String>>,
     pub recent_tasks: Signal<Vec<RecentTask>>,
+    /// The tray menu's `Recent items` settings. Whoever saves `ApplicationConfig.json` with other values sets it.
+    pub tray_recent: Signal<TrayRecentSettings>,
     pub registered_hotkeys: Signal<Vec<usize>>,
     pub failed_hotkeys: Signal<Vec<usize>>,
     pub failed_hotkey_reasons: Signal<std::collections::BTreeMap<usize, String>>,
@@ -800,6 +802,7 @@ impl AppStore {
             delete_remote_confirm_open: signal(false),
             delete_remote_url: signal(None),
             recent_tasks: signal(recent_list),
+            tray_recent: signal(TrayRecentSettings::from(&app_cfg)),
             registered_hotkeys: signal(Vec::new()),
             failed_hotkeys: signal(Vec::new()),
             failed_hotkey_reasons: signal(std::collections::BTreeMap::new()),

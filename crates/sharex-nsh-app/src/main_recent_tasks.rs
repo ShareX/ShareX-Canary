@@ -202,6 +202,40 @@ pub fn load_from_config(config: &ApplicationConfig) -> Vec<RecentTask> {
         .unwrap_or_default()
 }
 
+/// The settings behind the tray menu's `Recent items` submenu, held in the store so that the menu is rebuilt
+/// when one changes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TrayRecentSettings {
+    pub save: bool,
+    pub show: bool,
+    pub most_recent_first: bool,
+}
+
+impl From<&ApplicationConfig> for TrayRecentSettings {
+    fn from(config: &ApplicationConfig) -> Self {
+        Self {
+            save: config.recent_tasks_save,
+            show: config.recent_tasks_show_in_tray_menu,
+            most_recent_first: config.recent_tasks_tray_menu_most_recent_first,
+        }
+    }
+}
+
+/// The recent tasks shown in the tray menu, in menu order. C# shows the
+/// `Recent items` submenu only when `RecentTasksSave` and
+/// `RecentTasksShowInTrayMenu` are both on, and reverses the list only when
+/// `RecentTasksTrayMenuMostRecentFirst` is on.
+pub fn for_tray_menu(tasks: Vec<RecentTask>, settings: TrayRecentSettings) -> Vec<RecentTask> {
+    if !settings.save || !settings.show {
+        return Vec::new();
+    }
+    if settings.most_recent_first {
+        tasks.into_iter().rev().collect()
+    } else {
+        tasks
+    }
+}
+
 pub fn save_to_config(tasks: &[RecentTask], config: &mut ApplicationConfig) {
     let value = if config.recent_tasks_save {
         Value::Array(tasks.iter().map(RecentTask::to_json).collect())
@@ -256,6 +290,29 @@ mod tests {
             task(r"C:\Shots\a.png", "https://i.example/a.png").icon(),
             i::LINK
         );
+    }
+
+    #[test]
+    fn tray_menu_recent_tasks_follow_the_settings() {
+        let tasks = vec![task("a.png", ""), task("b.png", "")];
+        let paths = |list: Vec<RecentTask>| {
+            list.into_iter().map(|t| t.file_path).collect::<Vec<_>>()
+        };
+
+        // Defaults: saving is off, so the tray menu shows no recent items.
+        let mut settings = TrayRecentSettings::from(&ApplicationConfig::default());
+        assert!(for_tray_menu(tasks.clone(), settings).is_empty());
+
+        settings.save = true;
+        settings.show = false;
+        assert!(for_tray_menu(tasks.clone(), settings).is_empty());
+
+        settings.show = true;
+        settings.most_recent_first = false;
+        assert_eq!(paths(for_tray_menu(tasks.clone(), settings)), ["a.png", "b.png"]);
+
+        settings.most_recent_first = true;
+        assert_eq!(paths(for_tray_menu(tasks, settings)), ["b.png", "a.png"]);
     }
 
     #[test]
