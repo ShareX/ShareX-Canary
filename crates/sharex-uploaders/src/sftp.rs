@@ -86,7 +86,8 @@ pub(crate) fn check_host_key(path: &Path, id: &str, algorithm: &str, fingerprint
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
         let mut f = options.open(path)?;
-        writeln!(f, "{id} {algorithm} {fingerprint}")?;
+        // One write: `writeln!` writes in pieces, which another first connection's line can land between.
+        f.write_all(format!("{id} {algorithm} {fingerprint}\n").as_bytes())?;
         return Ok(HostKeyCheck::New);
     }
     match known.iter().find(|(a, _)| family(a) == family(algorithm)) {
@@ -410,6 +411,29 @@ mod tests {
         assert_eq!(check_host_key(&path, &host_id("example.com", 2222), "ssh-ed25519", "SHA256:bbb").unwrap(), HostKeyCheck::New);
         // The file never held a password: only host, algorithm and fingerprint.
         assert_eq!(std::fs::read_to_string(&path).unwrap().lines().next().unwrap(), "[example.com]:22 ssh-ed25519 SHA256:aaa");
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn first_connections_at_the_same_moment_each_write_a_whole_line() {
+        const CONNECTIONS: usize = 8;
+        let path = temp("hosts-at-once");
+        let id = host_id("example.com", 22);
+        for round in 0..200 {
+            let _ = std::fs::remove_file(&path);
+            let start = std::sync::Barrier::new(CONNECTIONS);
+            std::thread::scope(|scope| {
+                for _ in 0..CONNECTIONS {
+                    scope.spawn(|| {
+                        start.wait();
+                        let check = check_host_key(&path, &id, "ssh-ed25519", "SHA256:aaa").unwrap();
+                        assert!(matches!(check, HostKeyCheck::New | HostKeyCheck::Trusted), "round {round}: {check:?}");
+                    });
+                }
+            });
+            let text = std::fs::read_to_string(&path).unwrap();
+            assert!(text.ends_with('\n') && text.lines().all(|l| l == "[example.com]:22 ssh-ed25519 SHA256:aaa"), "round {round}: {text:?}");
+        }
         let _ = std::fs::remove_file(path);
     }
 }
