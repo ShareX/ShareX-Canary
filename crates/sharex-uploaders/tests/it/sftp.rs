@@ -233,6 +233,10 @@ fn host_key(seed: u8) -> PrivateKey {
 }
 
 fn start(seed: u8) -> Server {
+    start_offering(seed, russh::Preferred::DEFAULT)
+}
+
+fn start_offering(seed: u8, preferred: russh::Preferred) -> Server {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -242,7 +246,10 @@ fn start(seed: u8) -> Server {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         rt.block_on(async move {
             let listener = tokio::net::TcpListener::from_std(listener).unwrap();
-            let config = Arc::new(russh::server::Config { keys: vec![host_key(seed)], ..Default::default() });
+            let mut config = russh::server::Config::default();
+            config.keys = vec![host_key(seed)];
+            config.preferred = preferred;
+            let config = Arc::new(config);
             let _ = server.run_on_socket(config, &listener).await;
         });
     });
@@ -327,6 +334,17 @@ fn uploads_a_file_creating_directories_and_builds_the_url() {
     assert_eq!(fs.files.get("up/sub/a.png"), Some(&data));
     assert!(fs.dirs.contains("up") && fs.dirs.contains("up/sub"));
     assert_eq!(seen.load(std::sync::atomic::Ordering::SeqCst), data.len() as u64);
+    let _ = std::fs::remove_file(hosts);
+}
+
+#[test]
+fn a_server_that_offers_only_a_sha512_dh_group_still_takes_uploads() {
+    let hosts = known_hosts("dh16");
+    let kex = vec![russh::kex::DH_G16_SHA512];
+    let s = start_offering(8, russh::Preferred { kex: kex.into(), ..russh::Preferred::DEFAULT });
+    let r = upload(&Job::default(), &account(s.port), &opts(&hosts), b"dh16", "a.txt");
+    assert!(r.is_success, "{:?}", r.errors);
+    assert_eq!(s.fs.lock().unwrap().files.get("up/sub/a.txt"), Some(&b"dh16".to_vec()));
     let _ = std::fs::remove_file(hosts);
 }
 
