@@ -1830,50 +1830,44 @@ fn restart_fx_overlay(store: AppStore) -> impl IntoElement {
 }
 
 /// Close-guard confirmation shown when exiting ShareX while a screen recording is active.
+/// Asks before quitting during a screen recording. A window of its own: a view in the app root is never shown on a
+/// desktop.
 pub(crate) fn recording_exit_confirm_dialog(store: AppStore) -> impl IntoElement {
     let t = store.theme;
-    when(move || store.recording_exit_confirm_open.get(), move || {
-        view()
-            .absolute()
-            .inset_0()
-            .items_center()
-            .justify_center()
-            .bg(hsla(0.0, 0.0, 0.0, 0.55))
-            .child(
-                card(t)
-                    .w(px(460.0))
-                    .gap(px(12.0))
-                    .child(
-                        text("ShareX")
-                            .text_size(px(16.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(move || t.text()),
-                    )
-                    .child(
-                        text(tr(m::ShareXCannotBeClosedWhileScreenRecordingIsActive))
-                            .text_size(px(13.0))
-                            .text_color(move || t.text_secondary()),
-                    )
-                    .child(
-                        view()
-                            .flex_row()
-                            .justify_end()
-                            .gap(px(8.0))
-                            .child(action_button(
-                                t,
-                                tr(m::TaskSettingsWindow_No),
-                                ActionVariant::Secondary,
-                                move || store.recording_exit_confirm_open.set(false),
-                            ))
-                            .child(action_button(
-                                t,
-                                tr(m::TaskSettingsWindow_Yes),
-                                ActionVariant::Primary,
-                                move || store.force_quit(),
-                            )),
-                    ),
-            )
-    })
+    let cancel = move || store.recording_exit_confirm_open.set(false);
+    app_window()
+        .id("recording-exit-confirm")
+        .kind(WindowKind::Dialog)
+        .default_size(size(px(480.0), px(190.0)))
+        .title("ShareX")
+        .open(move || store.recording_exit_confirm_open.get())
+        .on_open_change(move |change| {
+            if !change.open {
+                cancel();
+            }
+        })
+        .content(move || {
+            view()
+                .flex_1()
+                .p_5()
+                .gap_4()
+                .bg(move || t.bg_main())
+                .child(
+                    text(tr(m::ShareXCannotBeClosedWhileScreenRecordingIsActive))
+                        .text_size(px(14.0))
+                        .text_color(move || t.text()),
+                )
+                .child(view().flex_1())
+                .child(
+                    view()
+                        .flex_row()
+                        .justify_end()
+                        .gap_2()
+                        .child(action_button(t, tr(m::TaskSettingsWindow_No), ActionVariant::Secondary, cancel))
+                        .child(action_button(t, tr(m::TaskSettingsWindow_Yes), ActionVariant::Primary,
+                            move || store.force_quit())),
+                )
+        })
 }
 
 /// Confirmation modal for importing a `.sxcu` custom uploader file (`TaskHelpers.ImportCustomUploader`).
@@ -1962,6 +1956,27 @@ pub(crate) fn sxcu_import_dialog(store: AppStore) -> impl IntoElement {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A view in the app root never shows on a desktop, so the quit confirmation has to open a window.
+    #[test]
+    fn recording_exit_confirmation_opens_its_own_window() {
+        #[component]
+        fn ConfirmProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            store.recording_exit_confirm_open.set(true);
+            view().child(recording_exit_confirm_dialog(store))
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut config = nsh_engine::EngineConfig::new(nsh_engine::Root::of::<ConfirmProbe>());
+        // Headless has windows of the app's own only as a desktop.
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = nsh_testing::Headless::start(config).unwrap();
+        app.wait_for(tr(m::ShareXCannotBeClosedWhileScreenRecordingIsActive)).unwrap();
+        assert_eq!(app.window_ids().unwrap(), ["recording-exit-confirm"]);
+        app.press(&format!("role:button[{}]", tr(m::TaskSettingsWindow_No))).unwrap();
+        assert!(app.window_ids().unwrap().is_empty());
+    }
 
     fn sample_release() -> crate::updater_service::Release {
         crate::updater_service::Release {
