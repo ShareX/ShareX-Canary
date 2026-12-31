@@ -48,14 +48,26 @@ NESTED = {
     ("cosmic-text", "fonts/Inter-LICENSE"): False,
     ("cosmic-text", "fonts/NotoSans-LICENSE"): False,
     ("fontdb", "tests/fonts/LICENSE.txt"): False,
+    # Release builds link the system's FreeType and compile none of this copy; kept as credit to FreeType.
     ("freetype-sys", "freetype2/LICENSE.TXT"): True,
     ("freetype-sys", "freetype2/src/tools/no-copyright"): False,  # FreeType's maintenance scripts, here and below
     ("freetype-sys", "freetype2/src/tools/update-copyright"): False,
     ("freetype-sys", "freetype2/src/tools/update-copyright-year"): False,
+    ("freetype-sys", "freetype2/subprojects/dlg/LICENSE"): False,  # the `bundled` feature is off, here and below
+    ("freetype-sys", "libpng/LICENSE"): False,
+    ("freetype-sys", "libpng/ci/LICENSE_MIT.txt"): False,
+    ("freetype-sys", "libpng/contrib/gregbook/COPYING"): False,
+    ("freetype-sys", "libpng/contrib/gregbook/LICENSE"): False,
+    ("freetype-sys", "libpng/contrib/pngexif/LICENSE_MIT.txt"): False,
+    ("freetype-sys", "libpng/contrib/pngminus/LICENSE.txt"): False,
     ("json-escape-simd", "benches/generic/LICENSE"): False,  # benchmark only, not built into ShareX
     ("libsqlite3-sys", "sqlcipher/LICENSE"): False,  # the `sqlcipher` feature is off
     ("libwebp-sys", "vendor/COPYING"): True,
     ("libwebp-sys", "vendor/PATENTS"): True,
+    ("libz-sys", "src/zlib-ng/LICENSE.md"): False,  # the `zlib-ng` features are off
+    ("libz-sys", "src/zlib/LICENSE"): False,  # release builds find the system's zlib, so this copy is not compiled
+    ("libz-sys", "src/zlib/contrib/dotzlib/LICENSE_1_0.txt"): False,  # contrib code, never compiled, here and below
+    ("libz-sys", "src/zlib/contrib/minizip/LICENSE.Info-Zip"): False,
     ("markup5ever_rcdom", "html5lib-tests/LICENSE"): False,
     ("markup5ever_rcdom", "html5lib-tests/lint_lib/_vendor/funcparserlib/LICENSE"): False,
     ("markup5ever_rcdom", "xml5lib-tests/LICENSE"): False,
