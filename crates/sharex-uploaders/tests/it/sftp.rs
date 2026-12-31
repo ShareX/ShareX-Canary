@@ -24,6 +24,8 @@ struct Fs {
     dirs: BTreeSet<String>,
     /// SSH connections accepted.
     connections: usize,
+    /// Once a file holds this many bytes, sets the flag and never answers that write.
+    stall: Option<(usize, Arc<std::sync::atomic::AtomicBool>)>,
 }
 
 #[derive(Clone)]
@@ -113,13 +115,21 @@ impl russh_sftp::server::Handler for Files {
 
     async fn write(&mut self, id: u32, handle: SftpHandle, offset: u64, data: Vec<u8>) -> Result<Status, Self::Error> {
         let path = String::from_utf8_lossy(handle.as_bytes()).into_owned();
-        let mut fs = self.fs.lock().unwrap();
-        let file = fs.files.get_mut(&path).ok_or(StatusCode::NoSuchFile)?;
-        let end = offset as usize + data.len();
-        if file.len() < end {
-            file.resize(end, 0);
+        // The lock is released before the wait below.
+        let stall = {
+            let mut fs = self.fs.lock().unwrap();
+            let file = fs.files.get_mut(&path).ok_or(StatusCode::NoSuchFile)?;
+            let end = offset as usize + data.len();
+            if file.len() < end {
+                file.resize(end, 0);
+            }
+            file[offset as usize..end].copy_from_slice(&data);
+            fs.stall.clone().filter(|(after, _)| end >= *after)
+        };
+        if let Some((_, cancel)) = stall {
+            cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+            std::future::pending::<()>().await;
         }
-        file[offset as usize..end].copy_from_slice(&data);
         Ok(ok(id))
     }
 
@@ -460,24 +470,15 @@ fn an_upload_from_a_blocking_thread_can_be_cancelled_during_the_transfer() {
     let hosts = known_hosts("blocking-cancel");
     let s = start(21);
     let (acct, options) = (account(s.port), opts(&hosts));
-    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let stop = cancel.clone();
-    let seen = Arc::new(std::sync::atomic::AtomicU64::new(0));
-    let position = seen.clone();
-    let job = Job {
-        cancel,
-        progress: Some(Arc::new(move |p| {
-            position.store(p.position, std::sync::atomic::Ordering::SeqCst);
-            stop.store(true, std::sync::atomic::Ordering::SeqCst);
-        })),
-        ..Default::default()
-    };
+    // The server cancels once it holds part of the file and stops answering, so the upload cannot finish first.
+    let job = Job::default();
+    s.fs.lock().unwrap().stall = Some((100_000, job.cancel.clone()));
     let data = vec![7u8; 4_000_000];
-    let length = data.len() as u64;
+    let length = data.len();
     let r = on_blocking_thread(move || upload(&job, &acct, &options, &data, "big.bin"));
     assert!(!r.is_success && r.errors.is_empty() && r.url.is_empty(), "{:?}", r.errors);
-    let sent = seen.load(std::sync::atomic::Ordering::SeqCst);
-    assert!(sent > 0 && sent < length, "{sent}");
+    let received = s.fs.lock().unwrap().files.get("up/sub/big.bin").map_or(0, Vec::len);
+    assert!(received >= 100_000 && received < length, "{received}");
     let _ = std::fs::remove_file(hosts);
 }
 
