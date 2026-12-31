@@ -216,6 +216,11 @@ async fn connect(account: &FtpAccount, options: &TransferOptions) -> Result<Conn
 
     // A host that is known must present a key of the kind remembered.
     let mut preferred = russh::Preferred::DEFAULT;
+    // russh 0.67 dropped these from its defaults (their cost falls mainly on servers); some servers accept nothing else.
+    let mut kex = preferred.kex.to_vec();
+    let at = kex.iter().position(|k| *k == russh::kex::DH_G14_SHA256).unwrap_or(kex.len());
+    kex.splice(at..at, [russh::kex::DH_G18_SHA512, russh::kex::DH_G17_SHA512, russh::kex::DH_G16_SHA512, russh::kex::DH_G15_SHA512]);
+    preferred.kex = kex.into();
     if let Some(store) = &options.known_hosts
         && let Ok(known) = remembered(store, &id)
         && let Some((algo, _)) = known.first()
