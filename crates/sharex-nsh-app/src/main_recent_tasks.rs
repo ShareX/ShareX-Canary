@@ -202,6 +202,21 @@ pub fn load_from_config(config: &ApplicationConfig) -> Vec<RecentTask> {
         .unwrap_or_default()
 }
 
+/// The recent tasks shown in the tray menu, in menu order. C# shows the
+/// `Recent items` submenu only when `RecentTasksSave` and
+/// `RecentTasksShowInTrayMenu` are both on, and reverses the list only when
+/// `RecentTasksTrayMenuMostRecentFirst` is on.
+pub fn for_tray_menu(tasks: Vec<RecentTask>, config: &ApplicationConfig) -> Vec<RecentTask> {
+    if !config.recent_tasks_save || !config.recent_tasks_show_in_tray_menu {
+        return Vec::new();
+    }
+    if config.recent_tasks_tray_menu_most_recent_first {
+        tasks.into_iter().rev().collect()
+    } else {
+        tasks
+    }
+}
+
 pub fn save_to_config(tasks: &[RecentTask], config: &mut ApplicationConfig) {
     let value = if config.recent_tasks_save {
         Value::Array(tasks.iter().map(RecentTask::to_json).collect())
@@ -256,6 +271,28 @@ mod tests {
             task(r"C:\Shots\a.png", "https://i.example/a.png").icon(),
             i::LINK
         );
+    }
+
+    #[test]
+    fn tray_menu_recent_tasks_follow_the_settings() {
+        let tasks = vec![task("a.png", ""), task("b.png", "")];
+        let paths = |list: Vec<RecentTask>| {
+            list.into_iter().map(|t| t.file_path).collect::<Vec<_>>()
+        };
+
+        // Defaults: saving is off, so the tray menu shows no recent items.
+        let mut config = ApplicationConfig::default();
+        assert!(for_tray_menu(tasks.clone(), &config).is_empty());
+
+        config.recent_tasks_save = true;
+        config.recent_tasks_show_in_tray_menu = false;
+        assert!(for_tray_menu(tasks.clone(), &config).is_empty());
+
+        config.recent_tasks_show_in_tray_menu = true;
+        assert_eq!(paths(for_tray_menu(tasks.clone(), &config)), ["a.png", "b.png"]);
+
+        config.recent_tasks_tray_menu_most_recent_first = true;
+        assert_eq!(paths(for_tray_menu(tasks, &config)), ["b.png", "a.png"]);
     }
 
     #[test]

@@ -636,10 +636,13 @@ pub(crate) fn build_tray_menu(store: AppStore) -> Vec<MenuItem> {
             store.show_history_workspace(false);
         }),
     );
-    let recent = store.recent_tasks.get();
+    let recent = crate::main_recent_tasks::for_tray_menu(
+        store.recent_tasks.get(),
+        &crate::store_settings::load_app_config(),
+    );
     if !recent.is_empty() {
         let mut recent_items = Vec::with_capacity(recent.len());
-        for rt in recent.into_iter().rev() {
+        for rt in recent {
             let copy_rt = rt.clone();
             let open_rt = rt.clone();
             let label = rt.tray_menu_text();
