@@ -125,6 +125,8 @@ impl Window {
             let clips = &e.project().tracks[0].clips;
             [clips[0].id, clips[1].id]
         });
+        // The first stage picture comes from another thread and builds the panels again: a press sent meanwhile is lost.
+        w.until(|e| e.picture.is_some() || e.player.error().is_some());
         (w, ids)
     }
 
