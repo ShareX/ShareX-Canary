@@ -249,7 +249,7 @@ pub(crate) fn dispatch_action(store: AppStore, action: CliAction) {
             store.import_image_effect_file(&path);
         }
         CliAction::UploadFile(path) => {
-            store.upload_files_batch(vec![path], sharex_core::settings::TaskSettings::default());
+            store.upload_files_batch(vec![path], store.default_task_settings());
         }
         CliAction::ShowMainWindow => {
             store.show_main_window();
@@ -346,6 +346,34 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_from_the_command_line_uses_the_users_task_settings() {
+        use nsh_core::prelude::*;
+        use sharex_core::AfterCaptureTasks;
+
+        #[component]
+        fn CliUploadProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            // The before upload window keeps the task it was given, and sends nothing.
+            store.after_capture.set(AfterCaptureTasks::ShowBeforeUploadWindow);
+            store.file_dest.set("FTP".into());
+            let file = std::env::temp_dir().join(format!("sharex-cli-upload-{}.bin", std::process::id()));
+            std::fs::write(&file, [0u8, 1, 2]).unwrap();
+            dispatch_action(store, CliAction::UploadFile(file.clone()));
+            let session = store.flow.before_upload_slot.get_untracked().expect("the user's after capture tasks apply");
+            assert_eq!(session.task.file_destination, "FTP");
+            let _ = std::fs::remove_file(file);
+            text("cli-upload-ok")
+        }
+
+        crate::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<CliUploadProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("cli-upload-ok").unwrap();
     }
 
     #[test]
