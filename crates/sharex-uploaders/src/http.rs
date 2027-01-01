@@ -50,19 +50,22 @@ pub struct Job {
     /// Told the URL as soon as an uploader that knows it beforehand has it (S3, Azure, Google Cloud Storage, FTP and
     /// SFTP), for "Early copy URL".
     pub early_url: Option<EarlyUrlFn>,
+    /// How long each request may take, redirects included. None waits as long as the server does, which is what
+    /// uploads want; shortening and sharing a link set one.
+    pub time_limit: Option<Duration>,
 }
 
 impl Job {
     /// The job for a request whose progress isn't the upload's (a chunk, the calls before and after): the same cancel
     /// flag and proxy, no progress, no known hosts and no early URL.
     pub fn without_progress(&self) -> Job {
-        Job { progress: None, cancel: self.cancel.clone(), proxy: self.proxy.clone(), known_hosts: None, early_url: None }
+        Job { progress: None, cancel: self.cancel.clone(), proxy: self.proxy.clone(), known_hosts: None, early_url: None, time_limit: self.time_limit }
     }
 }
 
 impl Default for Job {
     fn default() -> Self {
-        Self { progress: None, cancel: Arc::new(AtomicBool::new(false)), proxy: None, known_hosts: None, early_url: None }
+        Self { progress: None, cancel: Arc::new(AtomicBool::new(false)), proxy: None, known_hosts: None, early_url: None, time_limit: None }
     }
 }
 
@@ -1039,7 +1042,7 @@ fn redirected_headers(headers: &[(String, String)], from: &str, to: &str) -> Vec
 /// caller's headers across redirects, also to another server, and the proxy decision (`BypassOnLocal`,
 /// the automatic method's scheme-based variable, `NO_PROXY`) has to be made per request URL.
 pub fn send(job: &Job, method: Method, url: &str, headers: &[(String, String)], body: Body) -> anyhow::Result<ResponseInfo> {
-    send_with_timeout(job, method, url, headers, body, None)
+    send_with_timeout(job, method, url, headers, body, job.time_limit)
 }
 
 /// [`send`] with an overall deadline for the request and its redirects (`None` waits as long as the server does,

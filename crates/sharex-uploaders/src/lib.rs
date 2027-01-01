@@ -359,23 +359,44 @@ pub fn upload_with_filters(
     result
 }
 
+/// How long shortening or sharing a link waits for its service. The upload is already done by then: a service that
+/// never answers must not keep the task from finishing and copying the link.
+const LINK_TIME_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// `job` for the requests that shorten or share a link: [`LINK_TIME_LIMIT`], unless the job brings its own.
+fn link_job(job: &Job) -> Job {
+    Job { time_limit: job.time_limit.or(Some(LINK_TIME_LIMIT)), ..job.clone() }
+}
+
 /// Shortens a URL with the task's URL shortener (`WorkerTask.ShortenURL`).
 pub fn shorten_url(job: &Job, config: &UploadersConfig, destinations: &Destinations, url: &str, interaction: &Arc<dyn Interaction>) -> UploadResult {
     if let Some(refused) = legacy_secrets::refuse(config, &destinations.url_shortener) {
         return refused;
     }
-    services::shorten(job, config, &destinations.url_shortener, url, interaction)
+    services::shorten(&link_job(job), config, &destinations.url_shortener, url, interaction)
 }
 
 /// Shares a URL with a `URLSharingServices` destination (`WorkerTask.ShareURL`).
 pub fn share_url(job: &Job, config: &UploadersConfig, service: &str, url: &str, interaction: &Arc<dyn Interaction>) -> UploadResult {
     let mut result = match legacy_secrets::refuse(config, service) {
         Some(refused) => refused,
-        None => services::share_url(job, config, service, url, interaction),
+        None => services::share_url(&link_job(job), config, service, url, interaction),
     };
     if !result.errors.is_empty() {
         let title = sharex_l10n::tr(sharex_l10n::main::WorkerTask_ErrorTitle).replace("{0}", &sharing_service_name(service));
         result.error_title = title;
     }
     result
+}
+
+#[cfg(test)]
+mod link_time_limit_tests {
+    use super::*;
+
+    #[test]
+    fn link_requests_get_thirty_seconds_and_uploads_none() {
+        let upload = Job::default();
+        assert_eq!(upload.time_limit, None);
+        assert_eq!(link_job(&upload).time_limit, Some(std::time::Duration::from_secs(30)));
+    }
 }

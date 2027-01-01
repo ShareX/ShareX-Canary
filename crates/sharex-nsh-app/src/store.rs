@@ -2191,7 +2191,7 @@ impl AppStore {
                 result.force_https();
             }
         }
-        let mut url = if !result.shortened_url.is_empty() {
+        let url = if !result.shortened_url.is_empty() {
             result.shortened_url.clone()
         } else {
             result.url.clone()
