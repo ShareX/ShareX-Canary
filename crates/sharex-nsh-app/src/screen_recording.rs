@@ -921,41 +921,6 @@ pub fn start_screen_recording_with_task(
     }
 }
 
-pub fn resolve_recording_output_dir(
-    config: &sharex_core::settings::ApplicationConfig,
-    task: &sharex_core::settings::TaskSettings,
-) -> PathBuf {
-    let custom_task = task.override_screenshots_folder && !task.screenshots_folder.trim().is_empty();
-    let custom_app = config.use_custom_screenshots_path
-        && (!config.custom_screenshots_path.trim().is_empty()
-            || config
-                .custom_screenshots_path2
-                .as_deref()
-                .is_some_and(|p| !p.trim().is_empty()));
-    if custom_task || custom_app {
-        let personal_folder = crate::store_settings::config_dir().unwrap_or_else(|| {
-            sharex_core::paths::personal_folder_preview(
-                &sharex_core::paths::read_personal_path_config(
-                    &sharex_core::paths::personal_path_config_file(),
-                ),
-                false,
-            )
-        });
-        let paths = sharex_core::paths::AppPaths {
-            personal_folder,
-            portable: false,
-            sandbox: false,
-        };
-        return sharex_core::task_helpers::get_screenshots_folder(
-            &paths,
-            config,
-            task,
-            &sharex_core::task_helpers::TaskMetadata::default(),
-        );
-    }
-    capture_service::screenshots_dir()
-}
-
 pub fn next_recording_output_path(
     dir: &Path,
     is_gif: bool,
@@ -1338,7 +1303,7 @@ pub fn restart_active_recording(store: AppStore) {
         return;
     }
     let dir = rec.output_dir.clone()
-        .unwrap_or_else(|| resolve_recording_output_dir(&load_app_config(), &store.default_task_settings()));
+        .unwrap_or_else(|| capture_service::task_screenshots_dir(&store.default_task_settings(), None));
     stop_recording_highlighter();
     let backend = store.screen_record_backend.with(|cell| cell.borrow_mut().take());
     let temporary = rec.temporary_output.take();
@@ -1423,7 +1388,7 @@ fn begin_recording_session(
     let cfg = load_app_config();
     let task = task.unwrap_or_else(|| store.default_task_settings());
     crate::notification::close_before_capture(store, &task.general());
-    let out_dir = resolve_recording_output_dir(&cfg, &task);
+    let out_dir = capture_service::screenshots_dir_for(&cfg, &task, None);
     let out_path = next_recording_output_path(&out_dir, is_gif, &capture, None);
     let next_session_id = store
         .screen_record_window
@@ -2997,13 +2962,13 @@ mod tests {
         cfg.custom_screenshots_path = custom_dir.to_string_lossy().into_owned();
         cfg.save_image_sub_folder_pattern = String::new();
         let task = sharex_core::settings::TaskSettings::default();
-        let dir = resolve_recording_output_dir(&cfg, &task);
+        let dir = capture_service::screenshots_dir_for(&cfg, &task, None);
         assert_eq!(dir, custom_dir);
 
         let mut override_task = sharex_core::settings::TaskSettings::default();
         override_task.override_screenshots_folder = true;
         override_task.screenshots_folder = override_expected.to_string_lossy().into_owned();
-        let override_dir = resolve_recording_output_dir(&cfg, &override_task);
+        let override_dir = capture_service::screenshots_dir_for(&cfg, &override_task, None);
         assert_eq!(override_dir, override_expected);
     }
 

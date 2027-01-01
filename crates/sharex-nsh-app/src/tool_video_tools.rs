@@ -762,7 +762,7 @@ fn thumb_loc_label(l: ThumbLocation) -> &'static str {
 /// The "Default screenshots folder" location: the configured screenshots folder, as for recordings,
 /// not the Pictures root.
 fn thumbnail_default_folder(config: &sharex_core::settings::ApplicationConfig) -> PathBuf {
-    crate::screen_recording::resolve_recording_output_dir(config, &config.default_task_settings)
+    crate::capture_service::screenshots_dir_for(config, &config.default_task_settings, None)
 }
 
 pub(crate) fn video_thumbnailer_window(store: AppStore) -> impl IntoElement {

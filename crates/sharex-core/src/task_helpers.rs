@@ -79,16 +79,18 @@ pub fn get_file_name(
     name
 }
 
-/// The folder a task saves to: the task's own folder, or the screenshots folder with the sub folder pattern.
+/// The folder a task saves to: the task's own folder, or the sub folder pattern inside the custom screenshots folder,
+/// else inside `default_parent`.
 pub fn get_screenshots_folder(
-    paths: &AppPaths,
+    default_parent: &Path,
     config: &ApplicationConfig,
     task: &TaskSettings,
     metadata: &TaskMetadata,
 ) -> PathBuf {
     let mut p = parser_for(NameParserType::FilePath, metadata);
-    if task.override_screenshots_folder && !task.screenshots_folder.is_empty() {
-        return absolute_path(&p.parse(&task.screenshots_folder));
+    let own = task.screenshots_folder.trim();
+    if task.override_screenshots_folder && !own.is_empty() {
+        return absolute_path(&p.parse(own));
     }
     let pattern =
         if window_pattern_usable(&config.save_image_sub_folder_pattern_window, &p) {
@@ -97,7 +99,8 @@ pub fn get_screenshots_folder(
             &config.save_image_sub_folder_pattern
         };
     let sub = p.parse(pattern);
-    let folder = paths.screenshots_parent_folder(config).join(sub);
+    let parent = AppPaths::custom_screenshots_folder(config);
+    let folder = parent.as_deref().unwrap_or(default_parent).join(sub);
     absolute_path(&folder.to_string_lossy())
 }
 
@@ -267,14 +270,14 @@ mod tests {
 
     #[test]
     fn window_sub_folder_falls_back_without_a_process_name() {
-        let paths = AppPaths { personal_folder: std::env::temp_dir().join("sharex-pn-test"), portable: false, sandbox: false };
+        let parent = std::env::temp_dir().join("sharex-pn-test");
         let mut config = ApplicationConfig::default();
         config.save_image_sub_folder_pattern_window = "%pn".into();
         let task = TaskSettings::default();
         let meta = TaskMetadata { window_title: Some("Page".into()), ..Default::default() };
-        let folder = get_screenshots_folder(&paths, &config, &task, &meta);
+        let folder = get_screenshots_folder(&parent, &config, &task, &meta);
         assert!(!folder.to_string_lossy().contains('%'), "{folder:?}");
         let meta = TaskMetadata { window_title: Some("Page".into()), process_name: Some("firefox".into()), ..Default::default() };
-        assert!(get_screenshots_folder(&paths, &config, &task, &meta).ends_with("firefox"));
+        assert!(get_screenshots_folder(&parent, &config, &task, &meta).ends_with("firefox"));
     }
 }

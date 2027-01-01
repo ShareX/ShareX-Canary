@@ -1155,11 +1155,9 @@ impl AppPaths {
         folder.join("FileTypeRoutes.json")
     }
 
-    /// `AppPaths.ScreenshotsParentFolder`.
-    pub fn screenshots_parent_folder(
-        &self,
-        config: &crate::settings::ApplicationConfig,
-    ) -> PathBuf {
+    /// The custom folder of `AppPaths.ScreenshotsParentFolder`: the first, or the second when the first is missing.
+    /// `None` when there is none to use, which means the app's default folder.
+    pub fn custom_screenshots_folder(config: &crate::settings::ApplicationConfig) -> Option<PathBuf> {
         if config.use_custom_screenshots_path {
             let primary = config.custom_screenshots_path.trim();
             let fallback = config
@@ -1169,18 +1167,18 @@ impl AppPaths {
                 .trim();
             if !primary.is_empty() {
                 let p = PathBuf::from(expand_folder_variables(primary));
-                if fallback.is_empty() || p.exists() {
-                    return p;
+                if fallback.is_empty() || p.is_dir() {
+                    return Some(p);
                 }
             }
             if !fallback.is_empty() {
                 let p = PathBuf::from(expand_folder_variables(fallback));
-                if p.exists() {
-                    return p;
+                if p.is_dir() {
+                    return Some(p);
                 }
             }
         }
-        self.personal_folder.join("Screenshots")
+        None
     }
 }
 

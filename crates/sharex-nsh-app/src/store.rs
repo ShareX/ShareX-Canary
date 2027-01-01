@@ -283,7 +283,7 @@ fn file_upload_name(path: &std::path::Path, task: &TaskSettings) -> String {
 /// writes the text into the screenshots folder before uploading it, so a clipboard or
 /// dialog text upload also leaves a local copy. An existing file is never overwritten.
 fn text_task_output_dir(config: &ApplicationConfig, task: &TaskSettings) -> PathBuf {
-    crate::screen_recording::resolve_recording_output_dir(config, task)
+    capture_service::screenshots_dir_for(config, task, None)
 }
 
 fn save_text_task_file(
@@ -2106,14 +2106,6 @@ impl AppStore {
         self.record_captured_image_with_task(img, "Edited", task, false);
     }
 
-    fn custom_screenshots_dir(task: &TaskSettings) -> Option<PathBuf> {
-        if task.override_screenshots_folder && !task.screenshots_folder.trim().is_empty() {
-            Some(PathBuf::from(task.screenshots_folder.trim()))
-        } else {
-            None
-        }
-    }
-
     pub fn uploader_interaction(&self) -> Arc<dyn sharex_uploaders::Interaction> {
         Arc::new(crate::flow_upload_dialogs::NshInteraction::new(
             self.flow.prompt_tx.get_untracked(),
@@ -2464,8 +2456,7 @@ impl AppStore {
 
         let copy = flags.contains(AfterCaptureTasks::CopyImageToClipboard);
         let save = flags.contains(AfterCaptureTasks::SaveImageToFile);
-        let custom_dir = Self::custom_screenshots_dir(&task);
-        let dir = custom_dir.clone().unwrap_or_else(capture_service::screenshots_dir);
+        let dir = capture_service::task_screenshots_dir(&task, Some(img.dimensions()));
         let target_path = if let Some(ref stem) = name_override {
             let trimmed = stem.trim();
             if trimmed.is_empty() {
@@ -2512,7 +2503,7 @@ impl AppStore {
         target: CaptureTarget,
     ) {
         let flags = pending.task.after_capture_job;
-        let dir = Self::custom_screenshots_dir(&pending.task).unwrap_or_else(capture_service::screenshots_dir);
+        let dir = capture_service::task_screenshots_dir(&pending.task, Some(pending.img.dimensions()));
         let (name, path, reason) = match target {
             CaptureTarget::Automatic => {
                 let name = capture_service::automatic_file_name(&pending.prefix);
@@ -2769,9 +2760,7 @@ impl AppStore {
                 {
                     // A capture that is not saved still gets its thumbnail, in the screenshots folder.
                     let saved = path.clone().unwrap_or_else(|| {
-                        Self::custom_screenshots_dir(&task)
-                            .unwrap_or_else(capture_service::screenshots_dir)
-                            .join(&file_name)
+                        capture_service::task_screenshots_dir(&task, Some((w, h))).join(&file_name)
                     });
                     crate::capture_thumbnail::start(*self, id, &pending.img, &saved, &task.image());
                 }
@@ -3033,8 +3022,8 @@ impl AppStore {
         let mut status = format!(
             "Captured {label_prefix} #{id} (clipboard={copy}, file={save}, upload={upload}, dest={dest})"
         );
-        if let Some(dir) = Self::custom_screenshots_dir(task) {
-            status.push_str(&format!(", dir={}", dir.display()));
+        if task.override_screenshots_folder && !task.screenshots_folder.trim().is_empty() {
+            status.push_str(&format!(", dir={}", capture_service::task_screenshots_dir(task, None).display()));
         }
         self.status_line.set(status);
     }
@@ -3112,7 +3101,7 @@ impl AppStore {
                 store.capture_compositor_window(Some(handle), "Window", task);
                 return;
             }
-            let finish = move |task: TaskSettings| {
+            let finish = move |mut task: TaskSettings| {
                 let Some((window, client)) = sharex_capture::window_by_handle(handle) else {
                     store.show_capture_error("Selected window is no longer available.", &task);
                     return;
@@ -3122,6 +3111,7 @@ impl AppStore {
                 } else {
                     window.bounds
                 };
+                task.captured_window = Some((window.title, window.app_name));
                 let shot = capture_service::capture_desktop_with_cursor(task.capture().show_cursor);
                 store.finish_capture("Window", shot, |shot| shot.crop(rect), task);
             };
@@ -3143,7 +3133,7 @@ impl AppStore {
     pub fn capture_active_window_with_task(&self, task: TaskSettings) {
         self.active_flyout.set(None);
         let store = *self;
-        self.schedule_capture_with_task(task, move |task| {
+        self.schedule_capture_with_task(task, move |mut task| {
             if crate::store_settings::headless() {
                 store.record_headless_capture_with_task(
                     "Active Window Capture",
@@ -3165,6 +3155,7 @@ impl AppStore {
             } else {
                 window.bounds
             };
+            task.captured_window = Some((window.title, window.app_name));
             let shot = capture_service::capture_desktop_with_cursor(task.capture().show_cursor);
             store.finish_capture("ActiveWindow", shot, |shot| shot.crop(rect), task);
         });
@@ -3190,10 +3181,13 @@ impl AppStore {
         &self,
         result: anyhow::Result<(sharex_capture::WindowInfo, image::RgbaImage)>,
         prefix: &str,
-        task: TaskSettings,
+        mut task: TaskSettings,
     ) {
         match result {
-            Ok((_, image)) => self.record_captured_image_with_task(image, prefix, task, true),
+            Ok((window, image)) => {
+                task.captured_window = Some((window.title, window.app_name));
+                self.record_captured_image_with_task(image, prefix, task, true);
+            }
             Err(err) => self.show_capture_error(&format!("Capture failed: {err:#}"), &task),
         }
     }
@@ -4030,7 +4024,7 @@ impl AppStore {
             return;
         }
         let store = *self;
-        let dir = capture_service::screenshots_dir();
+        let dir = capture_service::task_screenshots_dir(&task, None);
         let download_job = sharex_uploaders::Job {
             proxy: crate::store_settings::job_proxy(),
             ..Default::default()
@@ -5300,11 +5294,10 @@ impl AppStore {
 
     pub fn open_screenshots_folder_for(&self, task: &TaskSettings) {
         self.active_flyout.set(None);
-        let dir = Self::custom_screenshots_dir(task).unwrap_or_else(capture_service::screenshots_dir);
+        let dir = capture_service::task_screenshots_dir(task, None);
         if !crate::store_settings::headless() {
             let _ = std::fs::create_dir_all(&dir);
-            #[cfg(target_os = "linux")]
-            let _ = std::process::Command::new("xdg-open").arg(&dir).spawn();
+            sharex_core::shell::open_path(&dir);
         }
         self.status_line.set(format!("Opened {}", dir.display()));
     }
@@ -8055,8 +8048,8 @@ mod tests {
         assert_eq!(resolved.after_upload_job, custom.after_upload_job);
         assert_eq!(AppStore::destinations_from_task(&resolved).image, "Flickr");
         assert_eq!(
-            AppStore::custom_screenshots_dir(&resolved),
-            Some(PathBuf::from("/tmp/custom-shots"))
+            (resolved.override_screenshots_folder, resolved.screenshots_folder.as_str()),
+            (true, "/tmp/custom-shots")
         );
         assert!(!resolved.capture().show_cursor);
         assert!((resolved.capture().screenshot_delay - 3.0).abs() < 1e-6);
@@ -8064,7 +8057,7 @@ mod tests {
         let inherited = TaskSettings::for_job(HotkeyType::PrintScreen).resolved(&defaults);
         assert_eq!(inherited.after_capture_job, AfterCaptureTasks::SaveImageToFile);
         assert_eq!(AppStore::destinations_from_task(&inherited).image, "Imgur");
-        assert_eq!(AppStore::custom_screenshots_dir(&inherited), None);
+        assert!(!inherited.override_screenshots_folder);
     }
 
     #[test]
