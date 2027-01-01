@@ -2243,11 +2243,15 @@ fn print_settings_dialog_skipped(
 }
 
 pub fn open_print_window(store: AppStore, img: RgbaImage, preview_only: bool) {
+    let cfg = load_app_config();
+    if print_settings_dialog_skipped(&cfg, preview_only) {
+        execute_system_print(store, Arc::new(img));
+        return;
+    }
     let w = img.width();
     let h = img.height();
     let preview = ImageSrc::rgba(w, h, img.as_raw().clone());
-    let cfg = load_app_config();
-    let sess = PrintSession {
+    store.quick.print_slot.set(Some(PrintSession {
         rgba: Arc::new(img),
         preview,
         margin: cfg.other_i64("PrintSettings.Margin", 5).to_string(),
@@ -2256,12 +2260,7 @@ pub fn open_print_window(store: AppStore, img: RgbaImage, preview_only: bool) {
         allow_enlarge: cfg.other_bool("PrintSettings.AllowEnlargeImage", false),
         center_image: cfg.other_bool("PrintSettings.CenterImage", false),
         preview_only,
-    };
-    if print_settings_dialog_skipped(&cfg, preview_only) {
-        execute_system_print(store, &sess);
-        return;
-    }
-    store.quick.print_slot.set(Some(sess));
+    }));
     store.quick.print_rev.update(|n| *n += 1);
     store.quick.print_open.set(true);
 }
@@ -2291,66 +2290,69 @@ fn save_print_session_settings(sess: &PrintSession) {
     });
 }
 
-fn execute_system_print(store: AppStore, sess: &PrintSession) {
-    save_print_session_settings(sess);
+/// Prints with the saved print settings. Writing the image and starting the print command run in the
+/// background: the after capture tasks call this on the UI thread.
+fn execute_system_print(store: AppStore, rgba: Arc<RgbaImage>) {
     let cfg = load_app_config();
     let show_dialog = cfg.other_bool("PrintSettings.ShowPrintDialog", true);
-    let override_printer = cfg.other_str("PrintSettings.DefaultPrinterOverride");
+    let override_printer = cfg.other_str("PrintSettings.DefaultPrinterOverride").trim().to_owned();
+    let printer = (!show_dialog && !override_printer.is_empty()).then_some(override_printer);
     if headless() {
-        if !show_dialog && !override_printer.trim().is_empty() {
-            let title = tr(h::PrintHelper_Invalid_printer_name);
-            let msg = tr(h::PrintHelper_Invalid_printer_message).replace("{0}", override_printer.trim());
-            store.status_line.set(format!("{title}: {msg}"));
-        } else {
-            store.status_line.set("Printed image (headless).".to_owned());
-        }
+        store.status_line.set(match printer {
+            Some(printer) => invalid_printer_message(&printer),
+            None => "Printed image (headless).".to_owned(),
+        });
         return;
     }
+    let job = blocking(move || print_image(&rgba, printer));
+    store.spawn_on_app_owner(async move {
+        let status = job.await.unwrap_or_else(|err| format!("Print failed: {err}"));
+        store.status_line.set(status);
+    });
+}
+
+fn invalid_printer_message(printer: &str) -> String {
+    format!(
+        "{}: {}",
+        tr(h::PrintHelper_Invalid_printer_name),
+        tr(h::PrintHelper_Invalid_printer_message).replace("{0}", printer)
+    )
+}
+
+/// Blocking. Returns the text for the status line.
+fn print_image(img: &RgbaImage, printer: Option<String>) -> String {
     let tmp = std::env::temp_dir().join(format!(
         "sharex_print_{}.png",
         chrono::Local::now().format("%Y%m%d_%H%M%S_%3f")
     ));
-    if let Err(err) = image::DynamicImage::ImageRgba8((*sess.rgba).clone()).save(&tmp) {
-        store
-            .status_line
-            .set(format!("Print encode failed: {err}"));
-        return;
+    if let Err(err) = img.save(&tmp) {
+        return format!("Print encode failed: {err}");
     }
     #[cfg(target_os = "linux")]
     {
         let mut cmd = std::process::Command::new("lpr");
-        if !show_dialog && !override_printer.trim().is_empty() {
+        let mut sent = "Sent image to printer.".to_owned();
+        if let Some(printer) = printer {
             let exists = std::process::Command::new("lpstat")
-                .args(["-p", override_printer.trim()])
+                .args(["-p", &printer])
                 .output()
                 .map(|o| o.status.success())
                 .unwrap_or(false);
             if exists {
-                cmd.args(["-P", override_printer.trim()]);
+                cmd.args(["-P", &printer]);
             } else {
-                let title = tr(h::PrintHelper_Invalid_printer_name);
-                let msg = tr(h::PrintHelper_Invalid_printer_message).replace("{0}", override_printer.trim());
-                store.status_line.set(format!("{title}: {msg}"));
+                // As in C#, the image still goes to the default printer.
+                sent = invalid_printer_message(&printer);
             }
         }
-        match cmd.arg(&tmp).spawn() {
-            Ok(_) => store.status_line.set("Sent image to printer.".to_owned()),
-            Err(_) => {
-                sharex_core::shell::open_path(&tmp);
-                store
-                    .status_line
-                    .set("Opened image for printing.".to_owned());
-            }
+        if cmd.arg(&tmp).spawn().is_ok() {
+            return sent;
         }
     }
     #[cfg(not(target_os = "linux"))]
-    {
-        let _ = (show_dialog, override_printer);
-        sharex_core::shell::open_path(&tmp);
-        store
-            .status_line
-            .set("Opened image for printing.".to_owned());
-    }
+    let _ = printer;
+    sharex_core::shell::open_path(&tmp);
+    "Opened image for printing.".to_owned()
 }
 
 pub fn print_options_window(store: AppStore) -> impl IntoElement {
@@ -2544,7 +2546,8 @@ pub fn print_options_window(store: AppStore) -> impl IntoElement {
                                     move || {
                                         q.print_open.set(false);
                                         q.print_slot.set(None);
-                                        execute_system_print(store, &sess_ok);
+                                        save_print_session_settings(&sess_ok);
+                                        execute_system_print(store, sess_ok.rgba.clone());
                                     },
                                 )
                             },
