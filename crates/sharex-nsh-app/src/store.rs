@@ -1927,7 +1927,13 @@ impl AppStore {
                     crate::flow_quick_actions::open_print_window(store, img, false);
                 })),
                 upload: Some(std::rc::Rc::new(move |img| {
-                    store.record_captured_image_with_task(img, "Edited", task_up.clone(), true);
+                    // C# `UploadManager.UploadImage`: the button uploads whatever the after capture tasks say, and
+                    // runs none of the others. With uploads disabled they still run, so the image is not lost.
+                    let mut task = task_up.clone();
+                    if !store.uploads_disabled_untracked() {
+                        task.after_capture_job = AfterCaptureTasks::UploadImageToHost;
+                    }
+                    store.record_captured_image_with_task(img, "Edited", task, true);
                 })),
                 capture_region: None,
                 capture_fullscreen: Some(std::rc::Rc::new(move |done| {
@@ -7003,6 +7009,23 @@ mod tests {
         crate::set_headless_for_tests(true);
         let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(root)).unwrap();
         app.wait_for(expected).unwrap();
+    }
+
+    #[test]
+    fn the_editors_upload_button_uploads_without_the_after_capture_task() {
+        #[component]
+        fn Probe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            store.after_capture.set(AfterCaptureTasks::None);
+            let upload = store.build_editor_config(false, false).services.upload.unwrap();
+            upload(RgbaImage::new(4, 2));
+            let queued = store.status_line.get_untracked().starts_with("Queued capture upload: ShareX_Edited_");
+            text(if queued { "upload queued" } else { "upload not queued" })
+        }
+
+        crate::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<Probe>())).unwrap();
+        app.wait_for("upload queued").unwrap();
     }
 
     #[test]
