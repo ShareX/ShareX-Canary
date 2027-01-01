@@ -42,7 +42,7 @@ use sharex_uploaders::{
 
 use crate::{
     main_task_menu::{pattern, upload_info},
-    store::{AppStore, CaptureEntry},
+    store::{AppStore, CaptureEntry, CaptureTarget},
     store_settings::{LocalSlot, headless, load_app_config, load_uploaders},
 };
 
@@ -2461,7 +2461,10 @@ pub(crate) fn complete_file_exist(store: AppStore, answer: FileExistAnswer) {
     store.flow.file_exist_open.set(false);
     store.flow.file_exist_slot.set(None);
     match session.pending {
-        PendingSave::Capture(pending) => store.complete_pending_capture_after_file_exist(pending, resolved),
+        PendingSave::Capture(pending) => {
+            let target = resolved.map_or(CaptureTarget::Cancelled(session.info.path), CaptureTarget::File);
+            store.complete_pending_capture_after_file_exist(pending, target);
+        }
         PendingSave::Thumbnail(pending) => {
             if let Some(path) = resolved {
                 crate::capture_thumbnail::save(store, pending, path);
