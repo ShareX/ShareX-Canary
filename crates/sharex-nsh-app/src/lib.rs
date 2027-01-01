@@ -9,6 +9,7 @@ mod components;
 mod audio_editor;
 pub mod cli_dispatch;
 mod capture_service;
+mod capture_thumbnail;
 mod sound_service;
 mod update_fx;
 mod watch_folders_service;

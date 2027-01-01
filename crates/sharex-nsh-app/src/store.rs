@@ -2647,37 +2647,9 @@ impl AppStore {
                 if flags.contains(AfterCaptureTasks::SaveThumbnailImageToFile)
                     && let Some(ref saved) = path
                     && !crate::store_settings::headless()
-                    && should_create_thumbnail(
-                        task.image().thumbnail_check_size,
-                        img.width(),
-                        img.height(),
-                        task.image().thumbnail_width,
-                        task.image().thumbnail_height,
-                    )
                 {
-                    let tw = task.image().thumbnail_width.max(1) as u32;
-                    let th = task.image().thumbnail_height.max(1) as u32;
-                    let resized = image::imageops::resize(
-                        &img,
-                        tw,
-                        th,
-                        image::imageops::FilterType::Lanczos3,
-                    );
-                    let stem = sharex_core::files::file_stem(saved);
-                    let thumb_dir = saved
-                        .parent()
-                        .map(std::path::Path::to_path_buf)
-                        .unwrap_or_else(capture_service::screenshots_dir);
-                    let thumb_file = thumb_dir.join(format!(
-                        "{stem}{}.png",
-                        task.image().thumbnail_name
-                    ));
-                    if image::DynamicImage::ImageRgba8(resized)
-                        .save(&thumb_file)
-                        .is_ok()
-                    {
-                        thumb_path_str = Some(thumb_file.to_string_lossy().into_owned());
-                    }
+                    thumb_path_str = crate::capture_thumbnail::save(&img, saved, &task.image())
+                        .map(|path| path.to_string_lossy().into_owned());
                 }
                 if flags.contains(AfterCaptureTasks::PerformActions)
                     && let Some(ref saved) = path
@@ -5974,7 +5946,7 @@ impl AppStore {
 /// `ThumbnailCheckSize`: with the check on, a thumbnail is created only when the image is bigger
 /// than the thumbnail size. A thumbnail height of 0 keeps the aspect ratio, so only the width
 /// decides then.
-fn should_create_thumbnail(
+pub(crate) fn should_create_thumbnail(
     check_size: bool,
     image_width: u32,
     image_height: u32,
