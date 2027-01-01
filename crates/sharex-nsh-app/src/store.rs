@@ -5990,13 +5990,27 @@ pub(crate) async fn pick_upload_paths(dialog: OpenDialog) -> Option<Vec<PathBuf>
 }
 
 /// [`pick_upload_paths`] with its setting read by `load` and written by `save`. The folder is looked
-/// up on a worker thread, because a disconnected network folder can take long to answer.
+/// up on a worker thread, because a disconnected network folder can take long to answer. Until it
+/// does, another pick is ignored, so extra clicks do not each open a picker later.
 async fn pick_upload_paths_with(
     mut dialog: OpenDialog,
     load: impl FnOnce() -> String + Send + 'static,
     save: impl FnOnce(String),
 ) -> Option<Vec<PathBuf>> {
+    static LOOKING_UP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    /// Ends the lookup, also when the task is dropped while it waits.
+    struct Lookup;
+    impl Drop for Lookup {
+        fn drop(&mut self) {
+            LOOKING_UP.store(false, std::sync::atomic::Ordering::Release);
+        }
+    }
+    if LOOKING_UP.swap(true, std::sync::atomic::Ordering::Acquire) {
+        return None;
+    }
+    let lookup = Lookup;
     let initial = blocking(move || file_upload_initial_directory(&load(), dirs::desktop_dir())).await;
+    drop(lookup);
     if let Ok(Some(dir)) = initial {
         dialog = dialog.directory(dir);
     }
@@ -7309,6 +7323,9 @@ mod tests {
     /// The saved upload folder and what the last pick returned, for [`UploadPickerProbe`].
     static UPLOAD_PICKER: std::sync::Mutex<(String, Option<Vec<PathBuf>>)> = std::sync::Mutex::new((String::new(), None));
 
+    /// Held by the test to keep the folder lookup of [`UploadPickerProbe`] waiting.
+    static UPLOAD_LOOKUP: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     /// Picks files or a folder with the upload picker; the label counts the finished picks.
     #[component]
     fn UploadPickerProbe() -> impl IntoElement {
@@ -7319,7 +7336,10 @@ mod tests {
                 spawn(async move {
                     let paths = pick_upload_paths_with(
                         dialog(),
-                        move || saved,
+                        move || {
+                            drop(UPLOAD_LOOKUP.lock());
+                            saved
+                        },
                         |dir| UPLOAD_PICKER.lock().unwrap().0 = dir,
                     )
                     .await;
@@ -7343,7 +7363,7 @@ mod tests {
     }
 
     #[test]
-    fn upload_pickers_remember_the_last_folder() {
+    fn upload_pickers_remember_the_last_folder_and_open_once() {
         let root = std::env::temp_dir().join(format!("sharex-upload-last-{}", uuid::Uuid::new_v4()));
         let (first, second) = (root.join("first"), root.join("second"));
         std::fs::create_dir_all(&first).unwrap();
@@ -7355,10 +7375,17 @@ mod tests {
         ))
         .unwrap();
 
+        app.wait_for("picked 0").unwrap();
+
+        // No file dialogs on this platform yet: the pick fails, and the next one still opens.
+        app.press("role:button[Files]").unwrap();
+        app.wait_for("picked 1").unwrap();
+        assert!(app.screen().file_requests().is_empty());
+
         // Cancelled: it opened in the saved folder, which stays.
         app.on_open_dialog(Vec::new()).unwrap();
         app.press("role:button[Files]").unwrap();
-        app.wait_for("picked 1").unwrap();
+        app.wait_for("picked 2").unwrap();
         assert_eq!(last_dialog_directory(&app), Some(first.clone()));
         assert_eq!(UPLOAD_PICKER.lock().unwrap().1.clone(), None);
         assert_eq!(saved(), first);
@@ -7367,19 +7394,38 @@ mod tests {
         let files = vec![second.join("a.png"), second.join("b.png")];
         app.on_open_dialog(files.clone()).unwrap();
         app.press("role:button[Files]").unwrap();
-        app.wait_for("picked 2").unwrap();
+        app.wait_for("picked 3").unwrap();
         assert_eq!(UPLOAD_PICKER.lock().unwrap().1.clone(), Some(files));
         assert_eq!(saved(), second);
         app.press("role:button[Files]").unwrap();
-        app.wait_for("picked 3").unwrap();
+        app.wait_for("picked 4").unwrap();
         assert_eq!(last_dialog_directory(&app), Some(second.clone()));
 
         // The folder picker opens there too, and saves the picked folder itself.
         app.on_open_dialog(vec![first.clone()]).unwrap();
         app.press("role:button[Folder]").unwrap();
-        app.wait_for("picked 4").unwrap();
+        app.wait_for("picked 5").unwrap();
         assert_eq!(last_dialog_directory(&app), Some(second));
         assert_eq!(saved(), first);
+
+        // While the folder lookup waits, more clicks on either button end at once without a picker.
+        let waiting = UPLOAD_LOOKUP.lock().unwrap();
+        for button in ["Files", "Files", "Folder"] {
+            app.press(&format!("role:button[{button}]")).unwrap();
+        }
+        app.wait_for("picked 7").unwrap();
+        assert_eq!(app.screen().file_requests().len(), 4);
+        drop(waiting);
+        app.wait_for("picked 8").unwrap();
+        assert_eq!(app.screen().file_requests().len(), 5);
+
+        // Both buttons work again after that pick, and after a cancelled one.
+        app.on_open_dialog(Vec::new()).unwrap();
+        for (button, picks) in [("Files", 9), ("Folder", 10)] {
+            app.press(&format!("role:button[{button}]")).unwrap();
+            app.wait_for(&format!("picked {picks}")).unwrap();
+            assert_eq!(app.screen().file_requests().len(), picks - 3);
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 
