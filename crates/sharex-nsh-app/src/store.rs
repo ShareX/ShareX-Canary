@@ -104,14 +104,14 @@ pub enum DropKind {
     Text,
 }
 
-/// Where a finished capture is saved, when its task saves it.
+/// Where **Save image to file** saves a finished capture.
 pub(crate) enum CaptureTarget {
-    /// Under an automatic name in the screenshots folder.
+    /// Under an automatic name in the screenshots folder, if the task is on.
     Automatic,
     /// Exactly here: the file exists action has been applied already.
     File(PathBuf),
-    /// Nowhere, for this reason. The other tasks still run, and use this file name.
-    NotSaved { name: String, reason: String },
+    /// Nowhere, for this reason if it was to be saved. The other tasks still run, and use this file name.
+    NotSaved { name: String, reason: Option<String> },
 }
 
 impl CaptureTarget {
@@ -119,8 +119,29 @@ impl CaptureTarget {
     pub(crate) fn kept(path: &std::path::Path) -> Self {
         Self::NotSaved {
             name: sharex_core::files::file_name(path),
-            reason: "Save cancelled because file exists.".to_owned(),
+            reason: Some("Save cancelled because file exists.".to_owned()),
         }
+    }
+}
+
+/// A capture after its save tasks.
+struct SavedCapture {
+    name: String,
+    /// The file that the other tasks use, if one was saved.
+    path: Option<PathBuf>,
+    /// Why there is no file.
+    reason: Option<String>,
+    error: Option<anyhow::Error>,
+}
+
+impl SavedCapture {
+    fn save(&mut self, img: &RgbaImage, path: PathBuf) -> anyhow::Result<()> {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        sharex_imaging::save_image(img, &path)?;
+        *self = Self { name: sharex_core::files::file_name(&path), path: Some(path), reason: None, error: None };
+        Ok(())
     }
 }
 
@@ -2479,7 +2500,8 @@ impl AppStore {
                     return;
                 }
             },
-            _ => CaptureTarget::Automatic,
+            Some(path) => CaptureTarget::NotSaved { name: sharex_core::files::file_name(&path), reason: None },
+            None => CaptureTarget::Automatic,
         };
         self.complete_pending_capture_after_file_exist(pending, target);
     }
@@ -2489,57 +2511,80 @@ impl AppStore {
         pending: crate::flow_capture_upload::PendingCaptureSave,
         target: CaptureTarget,
     ) {
-        let task = &pending.task;
-        let flags = task.after_capture_job;
-        if flags.contains(AfterCaptureTasks::SaveImageToFile)
-            && flags.contains(AfterCaptureTasks::SaveImageToFileWithDialog)
-            && !matches!(target, CaptureTarget::File(_))
-            // The tests answer the dialog themselves.
-            && (cfg!(test) || !crate::store_settings::headless())
+        let flags = pending.task.after_capture_job;
+        let dir = Self::custom_screenshots_dir(&pending.task).unwrap_or_else(capture_service::screenshots_dir);
+        let (name, path, reason) = match target {
+            CaptureTarget::Automatic => {
+                let name = capture_service::automatic_file_name(&pending.prefix);
+                let path = flags.contains(AfterCaptureTasks::SaveImageToFile).then(|| dir.join(&name));
+                (name, path, None)
+            }
+            CaptureTarget::File(path) => (sharex_core::files::file_name(&path), Some(path), None),
+            CaptureTarget::NotSaved { name, reason } => (name, None, reason),
+        };
+        let mut saved = SavedCapture { name, path: None, reason, error: None };
+        if let Some(path) = path
+            && let Err(error) = saved.save(&pending.img, path)
         {
-            let store = *self;
-            let suggested = format!(
-                "ShareX_{}_{}.png",
-                pending.prefix,
-                chrono::Local::now().format("%Y%m%d_%H%M%S")
-            );
-            let dir = Self::custom_screenshots_dir(task)
-                .unwrap_or_else(capture_service::screenshots_dir);
-            let name = match target {
-                CaptureTarget::NotSaved { name, .. } => name,
-                _ => suggested.clone(),
-            };
+            saved.error = Some(error);
+        }
+        // The tests answer the dialog themselves.
+        let can_ask = cfg!(test) || !crate::store_settings::headless();
+        if !can_ask || !flags.contains(AfterCaptureTasks::SaveImageToFileWithDialog) {
+            self.run_after_capture_tasks(pending, saved);
+            return;
+        }
+        let store = *self;
+        self.spawn_on_app_owner(async move {
+            store.save_with_dialog(&pending, &mut saved, dir).await;
+            store.run_after_capture_tasks(pending, saved);
+        });
+    }
+
+    /// Asks where to save the capture, again if it can't be saved there. A cancel keeps what is saved already.
+    async fn save_with_dialog(
+        self,
+        pending: &crate::flow_capture_upload::PendingCaptureSave,
+        saved: &mut SavedCapture,
+        dir: PathBuf,
+    ) {
+        loop {
             let picked = pick_save_path(
                 SaveDialog::new()
                     .title(sharex_core::text::after_capture_task_description(
                         AfterCaptureTasks::SaveImageToFileWithDialog,
                     ))
-                    .file_name(suggested)
-                    .directory(dir),
+                    .file_name(saved.name.clone())
+                    .directory(dir.clone()),
             );
-            self.spawn_on_app_owner(async move {
-                let target = match picked.await {
-                    Ok(Some(chosen)) => CaptureTarget::File(chosen),
-                    Ok(None) => CaptureTarget::NotSaved { name, reason: "Save cancelled.".to_owned() },
-                    Err(error) => {
-                        log::warn!("The save dialog failed: {error}");
-                        CaptureTarget::NotSaved { name, reason: format!("The save dialog failed: {error}") }
-                    }
-                };
-                store.run_after_capture_tasks(pending, target);
-            });
-            return;
+            let chosen = match picked.await {
+                Ok(Some(chosen)) => chosen,
+                Ok(None) => {
+                    saved.reason = Some("Save cancelled.".to_owned());
+                    return;
+                }
+                Err(error) => {
+                    let message = format!("The save dialog failed: {error}");
+                    self.show_capture_error(&message, &pending.task);
+                    saved.reason = Some(message);
+                    return;
+                }
+            };
+            match saved.save(&pending.img, chosen.clone()) {
+                Ok(()) => return,
+                Err(error) => {
+                    self.show_capture_error(&format!("Could not save {}: {error:#}", chosen.display()), &pending.task);
+                }
+            }
         }
-        self.run_after_capture_tasks(pending, target);
     }
 
-    /// Saves the capture to `target` and runs its other after-capture tasks.
-    fn run_after_capture_tasks(&self, pending: crate::flow_capture_upload::PendingCaptureSave, target: CaptureTarget) {
+    /// Runs the after-capture tasks that follow the save.
+    fn run_after_capture_tasks(&self, pending: crate::flow_capture_upload::PendingCaptureSave, saved: SavedCapture) {
         let img = (*pending.img).clone();
         let task = pending.task;
         let flags = task.after_capture_job;
         let copy = pending.copy;
-        let save = flags.contains(AfterCaptureTasks::SaveImageToFile);
         let w = img.width();
         let h = img.height();
 
@@ -2603,41 +2648,21 @@ impl AppStore {
             }
         }
 
-        let not_saved = match &target {
-            CaptureTarget::NotSaved { name, reason } => Some((name.clone(), reason.clone())),
-            _ => None,
-        };
-        let saved_res = if let CaptureTarget::File(target) = target
-            && save
-        {
-            if let Some(parent) = target.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-            image::DynamicImage::ImageRgba8(img.clone())
-                .save(&target)
-                .map_err(anyhow::Error::from)
-                .map(|()| {
-                    if copy && !crate::store_settings::headless() {
-                        let _ = sharex_core::clipboard::copy_image(&img);
-                    }
-                    let name = sharex_core::files::file_name(&target);
-                    let item = capture_service::append_history_item(&target, &name);
-                    (Some(target), name, item)
-                })
-        } else {
-            let custom_dir = Self::custom_screenshots_dir(&task);
-            capture_service::finalize_capture_in_dir(
-                &img,
-                &pending.prefix,
-                copy,
-                save && not_saved.is_none(),
-                custom_dir.as_deref(),
-            )
-            .map(|(path, name, item)| (path, not_saved.as_ref().map_or(name, |(name, _)| name.clone()), item))
+        let SavedCapture { name: file_name, path, reason, error } = saved;
+        let copy_error = (copy && !crate::store_settings::headless())
+            .then(|| sharex_core::clipboard::copy_image(&img).err())
+            .flatten()
+            .map(|error| error.context("failed to copy image to clipboard"));
+        // A saved file is listed even when the copy failed.
+        let (result, copy_error) = match (error, copy_error) {
+            (Some(error), _) => (Err(error), None),
+            (None, Some(error)) if path.is_none() => (Err(error), None),
+            (None, copy_error) => (Ok(()), copy_error),
         };
 
-        match saved_res {
-            Ok((path, file_name, history_item)) => {
+        match result {
+            Ok(()) => {
+                let history_item = path.as_deref().and_then(|path| capture_service::append_history_item(path, &file_name));
                 #[cfg(test)]
                 if copy {
                     crate::uploaders_views::record_clipboard_event("copy");
@@ -2759,11 +2784,14 @@ impl AppStore {
                         .with(|thumbs| thumbs.store_session_image(id, Arc::new(img.clone())));
                 }
                 self.main_view.set(MainView::Tasks);
-                self.status_line.set(match (&path, not_saved) {
+                self.status_line.set(match (&path, reason) {
                     (Some(p), _) => format!("Saved {w}×{h} → {}", p.display()),
-                    (None, Some((_, reason))) => reason,
+                    (None, Some(reason)) => reason,
                     (None, None) => format!("Captured {w}×{h} to clipboard"),
                 });
+                if let Some(error) = copy_error {
+                    self.show_capture_error(&format!("Capture clipboard error: {error:#}"), &task);
+                }
 
                 let delete_after = flags.contains(AfterCaptureTasks::DeleteFile);
                 let path_to_delete = path.filter(|_| delete_after);
@@ -7974,19 +8002,20 @@ mod tests {
     }
 
     #[test]
-    fn a_cancelled_save_dialog_saves_nothing_and_runs_the_other_tasks() {
+    fn the_save_dialog_works_alone_and_beside_the_automatic_save() {
         use nsh_base::button;
+        use nsh_core::file_dialog::FileRequest;
 
         static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
         #[component]
         fn SaveDialogProbe() -> impl IntoElement {
             let store = AppStore::with_history(false);
-            let capture = move |name: Option<&str>| {
+            let capture = move |save: bool, name: Option<&str>| {
                 let mut task = TaskSettings::default();
-                task.after_capture_job = AfterCaptureTasks::SaveImageToFile
-                    | AfterCaptureTasks::SaveImageToFileWithDialog
-                    | AfterCaptureTasks::CopyImageToClipboard;
+                task.after_capture_job =
+                    AfterCaptureTasks::SaveImageToFileWithDialog | AfterCaptureTasks::CopyImageToClipboard;
+                task.after_capture_job.set(AfterCaptureTasks::SaveImageToFile, save);
                 task.override_screenshots_folder = true;
                 task.screenshots_folder = DIR.get().unwrap().to_string_lossy().into_owned();
                 task.image_settings.get_or_insert_default().file_exist_action = FileExistAction::Cancel;
@@ -7997,12 +8026,15 @@ mod tests {
             let show_entry = move || {
                 let entry = store.entries.with_untracked(|entries| entries[0].clone());
                 let events = crate::uploaders_views::take_clipboard_events();
-                store.status_line.set(format!("{} {:?} {events:?}", entry.label, entry.path));
+                let path = entry.path.map(|path| sharex_core::files::file_name(std::path::Path::new(&path)));
+                store.status_line.set(format!("entry {} {path:?} {events:?}", entry.label));
             };
             view()
                 .child(text(move || store.status_line.get()))
-                .child(button().on_press(move || capture(None)).child(text("Capture")))
-                .child(button().on_press(move || capture(Some("shot"))).child(text("Capture named")))
+                .child(button().on_press(move || capture(false, None)).child(text("Dialog")))
+                .child(button().on_press(move || capture(false, Some("shot"))).child(text("Dialog named")))
+                .child(button().on_press(move || capture(true, None)).child(text("Both")))
+                .child(button().on_press(move || capture(true, Some("shot"))).child(text("Both named")))
                 .child(button().on_press(show_entry).child(text("Show entry")))
         }
 
@@ -8010,34 +8042,41 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("shot.png"), "old").unwrap();
         DIR.set(dir.clone()).unwrap();
-        let files = || std::fs::read_dir(&dir).unwrap().count();
         crate::store_settings::set_headless_for_tests(true);
         let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
             nsh_engine::Root::of::<SaveDialogProbe>(),
         ))
         .unwrap();
 
-        // The second name is taken and its file kept: the dialog still asks, and the capture keeps that name.
-        app.on_save_dialog(None).unwrap();
-        for (press, entry) in [
-            ("Capture", r#"text:/^ShareX_Test_\d+_\d+\.png None \["copy"\]$/"#),
-            ("Capture named", r#"text:shot.png None ["copy"]"#),
-        ] {
+        let jpeg = dir.join("picked.jpg");
+        let png = dir.join("picked.png");
+        const AUTOMATIC: &str = r"ShareX_Test_\d+_\d+_\d+\.png";
+        // The button, the file picked, the status, the entry's name and file, and the number of files afterwards.
+        // `shot.png` is taken and kept, so only the dialog can save a capture of that name.
+        let cases = [
+            ("Dialog", None, "Save cancelled.", format!("{AUTOMATIC} None"), 1),
+            ("Dialog named", None, "Save cancelled.", r"shot\.png None".to_owned(), 1),
+            ("Both named", None, "Save cancelled.", r"shot\.png None".to_owned(), 1),
+            ("Dialog", Some(&jpeg), "/^Saved .*picked/", r#"picked\.jpg Some\("picked\.jpg"\)"#.to_owned(), 2),
+            ("Both", None, "/^Saved .*ShareX_Test/", format!(r#"{AUTOMATIC} Some\("{AUTOMATIC}"\)"#), 3),
+            ("Both", Some(&png), "/^Saved .*picked/", r#"picked\.png Some\("picked\.png"\)"#.to_owned(), 5),
+        ];
+        for (step, (press, picked, status, entry, files)) in cases.into_iter().enumerate() {
+            app.on_save_dialog(picked.cloned()).unwrap();
             app.press(press).unwrap();
-            app.wait_for("Save cancelled.").unwrap();
+            app.wait_for(&format!("text:{status}")).unwrap();
             app.press("Show entry").unwrap();
-            app.wait_for(entry).unwrap();
-            assert_eq!(files(), 1);
+            app.wait_for(&format!(r#"text:/^entry {entry} \["copy"\]$/"#)).unwrap();
+            assert_eq!(std::fs::read_dir(&dir).unwrap().count(), files, "{press}");
             assert_eq!(std::fs::read(dir.join("shot.png")).unwrap(), b"old");
+            let dialogs = app.screen().file_requests();
+            assert_eq!(dialogs.len(), step + 1);
+            if press.ends_with("named") {
+                assert!(matches!(&dialogs[step], FileRequest::SaveDialog(d) if d.file_name.as_deref() == Some("shot.png")));
+            }
         }
-
-        // A picked file is saved exactly there.
-        let picked = dir.join("picked.png");
-        app.on_save_dialog(Some(picked.clone())).unwrap();
-        app.press("Capture").unwrap();
-        app.wait_for(&format!("text:Saved 4×2 → {}", picked.display())).unwrap();
-        assert_eq!(image::image_dimensions(&picked).unwrap(), (4, 2));
-        assert_eq!(files(), 2);
+        assert_eq!(image::ImageReader::open(&jpeg).unwrap().with_guessed_format().unwrap().format(), Some(image::ImageFormat::Jpeg));
+        assert_eq!(image::image_dimensions(&png).unwrap(), (4, 2));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
