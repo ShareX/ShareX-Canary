@@ -2992,30 +2992,36 @@ impl AppStore {
         self.active_flyout.set(None);
         let store = *self;
         self.schedule_capture_with_task(task, move |task| {
-            let show_cursor = task.capture().show_cursor;
-            let headless = crate::store_settings::headless();
-            let desktop_shot = if headless {
-                Err(anyhow::anyhow!("headless mode"))
-            } else {
-                capture_service::capture_desktop_with_cursor(show_cursor)
-            };
-
-            match desktop_shot {
-                Ok(mut shot) => {
-                    if show_cursor {
-                        capture_service::draw_cursor(&mut shot);
-                    }
-                    store.record_captured_image_with_task(shot.image, "Fullscreen", task, true);
-                }
-                Err(_) => {
-                    store.record_headless_capture_with_task(
-                        "Fullscreen Capture",
-                        "Primary Monitor".to_owned(),
-                        &task,
-                    );
-                }
+            if crate::store_settings::headless() {
+                store.record_headless_capture_with_task(
+                    "Fullscreen Capture",
+                    "Primary Monitor".to_owned(),
+                    &task,
+                );
+                return;
             }
+            let shot = capture_service::capture_desktop_with_cursor(task.capture().show_cursor);
+            store.finish_fullscreen_capture(shot, task);
         });
+    }
+
+    fn finish_fullscreen_capture(&self, shot: anyhow::Result<Screenshot>, task: TaskSettings) {
+        match shot {
+            Ok(mut shot) => {
+                if task.capture().show_cursor {
+                    capture_service::draw_cursor(&mut shot);
+                }
+                self.record_captured_image_with_task(shot.image, "Fullscreen", task, true);
+            }
+            Err(err) => self.show_capture_error(&format!("Fullscreen capture failed: {err:#}"), &task),
+        }
+    }
+
+    /// Shows a failed capture in the status line and as a toast, because the main window may be hidden.
+    fn show_capture_error(&self, message: &str, task: &TaskSettings) {
+        log::warn!("{message}");
+        crate::notification::show_task_error_toast(*self, &task.general(), message);
+        self.status_line.set(message.to_owned());
     }
 
     pub fn capture_window(&self, handle: u64) {
@@ -3720,28 +3726,40 @@ impl AppStore {
             self.schedule_memory_reclaim();
             return;
         }
-        if !crate::store_settings::headless()
-            && let Ok(mut shot) =
-                capture_service::capture_desktop_with_cursor(task.capture().show_cursor)
-        {
-            if task.capture().show_cursor {
-                capture_service::draw_cursor(&mut shot);
-            }
-            if let Some(cropped) = capture_service::crop_screenshot(&shot, rect) {
-                self.pending_screenshot.replace(None);
-                self.record_captured_image_with_task(cut(cropped), "Transparent", task, true);
-                self.schedule_memory_reclaim();
-                return;
-            }
-        }
-
         self.pending_screenshot.replace(None);
-        self.record_headless_capture_with_task(
-            "Region Capture",
-            format!("{}×{} at ({}, {})", rect.width, rect.height, rect.x, rect.y),
-            &task,
-        );
+        if crate::store_settings::headless() {
+            self.record_headless_capture_with_task(
+                "Region Capture",
+                format!("{}×{} at ({}, {})", rect.width, rect.height, rect.x, rect.y),
+                &task,
+            );
+        } else {
+            let shot = capture_service::capture_desktop_with_cursor(task.capture().show_cursor);
+            self.finish_region_capture(shot, rect, cut, task);
+        }
         self.schedule_memory_reclaim();
+    }
+
+    /// Finishes a region selected without a screenshot under it, from `shot` taken afterwards.
+    fn finish_region_capture(
+        &self,
+        shot: anyhow::Result<Screenshot>,
+        rect: PixelRect,
+        cut: impl FnOnce(RgbaImage) -> RgbaImage,
+        task: TaskSettings,
+    ) {
+        match shot {
+            Ok(mut shot) => {
+                if task.capture().show_cursor {
+                    capture_service::draw_cursor(&mut shot);
+                }
+                match capture_service::crop_screenshot(&shot, rect) {
+                    Some(cropped) => self.record_captured_image_with_task(cut(cropped), "Transparent", task, true),
+                    None => self.show_capture_error("Region is outside the captured screen.", &task),
+                }
+            }
+            Err(err) => self.show_capture_error(&format!("Region capture failed: {err:#}"), &task),
+        }
     }
 
     pub fn open_external_url(&self, url: &str) {
@@ -7819,6 +7837,57 @@ mod tests {
         assert!(!index.contains("deep"), "{index}");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failed_capture_shows_an_error_and_adds_no_entry() {
+        #[component]
+        fn FailedCaptureProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let screen = || Screenshot {
+                image: RgbaImage::new(8, 6),
+                origin: (0, 0),
+                monitors: Vec::new(),
+                windows: Vec::new(),
+                pointer: None,
+            };
+            let task = || {
+                let mut task = TaskSettings::default();
+                task.after_capture_job = AfterCaptureTasks::None;
+                task.capture_settings.get_or_insert_default().show_cursor = false;
+                task
+            };
+            let inside = PixelRect { x: 1, y: 1, width: 4, height: 3 };
+            let outside = PixelRect { x: 50, y: 50, width: 4, height: 3 };
+            let assert_error = |message: &str| {
+                assert_eq!(store.status_line.get_untracked(), message);
+                assert!(store.entries.with_untracked(Vec::is_empty));
+                let toast = store.flow.toast_slot.get_untracked().expect("a toast");
+                assert!(toast.is_error);
+                store.flow.toast_slot.set(None);
+            };
+
+            store.finish_fullscreen_capture(Err(anyhow::anyhow!("no screen")), task());
+            assert_error("Fullscreen capture failed: no screen");
+            store.finish_region_capture(Err(anyhow::anyhow!("no screen")), inside, |image| image, task());
+            assert_error("Region capture failed: no screen");
+            store.finish_region_capture(Ok(screen()), outside, |image| image, task());
+            assert_error("Region is outside the captured screen.");
+
+            // A capture that works still adds its entry.
+            store.finish_fullscreen_capture(Ok(screen()), task());
+            store.finish_region_capture(Ok(screen()), inside, |image| image, task());
+            let sizes = store.entries.with_untracked(|list| list.iter().map(|e| e.dimensions.clone()).collect::<Vec<_>>());
+            assert_eq!(sizes, ["4×3", "8×6"]);
+            text("failed-capture-ok")
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<FailedCaptureProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("failed-capture-ok").unwrap();
     }
 
     #[test]
