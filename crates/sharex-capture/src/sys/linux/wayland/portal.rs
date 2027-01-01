@@ -168,7 +168,10 @@ fn take_file(uri: &str) -> Result<RgbaImage> {
     let file = Delete(local_file(uri).context("the screenshot portal did not return a local file")?);
     let reader = image::ImageReader::open(&file.0).context("opening the portal's screenshot")?;
     let image = reader.with_guessed_format().context("reading the portal's screenshot")?;
-    Ok(image.decode().context("decoding the portal's screenshot")?.into_rgba8())
+    let mut picture = image.decode().context("decoding the portal's screenshot")?.into_rgba8();
+    // GNOME leaves pixels partly transparent at window corners; a screen has none.
+    picture.pixels_mut().for_each(|pixel| pixel.0[3] = u8::MAX);
+    Ok(picture)
 }
 
 /// The path of a `file:` URI on this computer, when it names a regular file.
@@ -360,6 +363,14 @@ mod tests {
         assert!(take_file(&format!("file://{}", bad.display())).is_err());
         assert!(!bad.exists());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_portals_picture_is_read_opaque() {
+        let path = std::env::temp_dir().join(format!("sharex-portal-opaque-{}.png", std::process::id()));
+        RgbaImage::from_pixel(2, 2, Rgba([10, 20, 30, 40])).save(&path).unwrap();
+        let image = take_file(&format!("file://{}", path.display())).unwrap();
+        assert_eq!(image, RgbaImage::from_pixel(2, 2, Rgba([10, 20, 30, 255])));
     }
 
     #[test]
