@@ -111,13 +111,14 @@ mod tests {
         let mut capture = SoundCapture { streams: Box::new(Silent), clock, mixer: mixer.clone(), next_frame: 0 };
         // 200 ms louder than whole numbers go.
         mixer.write(AudioMixer::SOURCE_MICROPHONE, start, 9600, &vec![1.5; 9600 * 2], 1.0, true);
-        std::thread::sleep(Duration::from_millis(220));
+        // Stop the clock 220 ms in, so that a slow machine cannot change what has been recorded by now.
+        capture.clock.pause_at(start + 220_000_000);
         let mut out = Vec::new();
         capture.read(&mut out);
-        let early = out.len();
-        assert!(early > 0 && early < 9600 * 2);
+        // All but the last 150 ms.
+        assert_eq!(out.len(), 3360 * 2);
         capture.finish(&mut out);
-        assert!(out.len() >= 10_560 * 2);
+        assert_eq!(out.len(), 10_560 * 2);
         // The filter holds the last few.
         assert!(out[..9500 * 2].iter().all(|s| (s - 1.5).abs() < 1e-3));
         assert!(out[9600 * 2..].iter().all(|s| *s == 0.0));
