@@ -45,6 +45,23 @@ pub(crate) fn app_icon_src() -> Option<ImageSrc> {
     .clone()
 }
 
+/// The white variant (`UseWhiteShareXIcon`, `ShareX_White.ico` in C#), decoded and cached like
+/// [`app_icon_src`].
+pub(crate) fn white_icon_src() -> Option<ImageSrc> {
+    static ICON: std::sync::OnceLock<Option<ImageSrc>> = std::sync::OnceLock::new();
+    ICON.get_or_init(|| {
+        let decoded = image::load_from_memory_with_format(
+            include_bytes!("../assets/ShareX_White.ico"),
+            image::ImageFormat::Ico,
+        )
+        .ok()?
+        .to_rgba8();
+        let (w, h) = decoded.dimensions();
+        Some(ImageSrc::rgba(w, h, decoded.into_raw()))
+    })
+    .clone()
+}
+
 /// Sets `list` whenever the windows behind the Capture > Window menu change. The tray can't tell that its menu is being
 /// opened, so they are polled, only where asking is cheap ([`sharex_capture::window_list_summary`]).
 fn watch_window_list(list: Signal<Vec<(u64, String)>>) {
@@ -168,9 +185,9 @@ fn run_tray_click(store: AppStore, clicks: &Rc<RefCell<TrayClicks>>, owner: Owne
 /// and one-time C# takeover offer after the first frame commits so they never delay cold
 /// window or overlay opening.
 pub(crate) fn install(store: AppStore) {
-    let icon_job = blocking(app_icon_src);
+    let icon_job = blocking(|| (app_icon_src(), white_icon_src()));
     spawn(async move {
-        let tray_icon = icon_job.await.ok().flatten();
+        let (tray_icon, white_tray_icon) = icon_job.await.unwrap_or_default();
         let setup = move || {
             crate::watch_folders_service::install(store);
             if store.main_window_open.get_untracked() {
@@ -202,7 +219,13 @@ pub(crate) fn install(store: AppStore) {
                         let clicks = Rc::clone(&clicks);
                         move |e| run_tray_click(store, &clicks, owner, e.kind)
                     });
-                if let Some(icon) = tray_icon.clone() {
+                // `UseWhiteShareXIcon` swaps the colored logo for the white variant.
+                let icon = if store.use_white_share_x_icon.get() {
+                    white_tray_icon.clone().or_else(|| tray_icon.clone())
+                } else {
+                    tray_icon.clone()
+                };
+                if let Some(icon) = icon {
                     t = t.icon(icon);
                 }
                 set_tray(Some(t));
@@ -1464,6 +1487,13 @@ mod tests {
         let icon = app_icon_src().expect("embedded ShareX logo PNG should decode");
         assert!(!icon.is_empty());
         assert_eq!(icon, app_icon_src().unwrap());
+    }
+
+    #[test]
+    fn white_icon_decodes_for_tray() {
+        let icon = white_icon_src().expect("embedded white ShareX ICO should decode");
+        assert!(!icon.is_empty());
+        assert_ne!(icon, app_icon_src().unwrap());
     }
 
     #[test]
