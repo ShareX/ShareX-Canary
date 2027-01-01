@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use sharex_uploaders::extensions::{
     ExtensionDestinationDispatcher, ExtensionProviderMetadata, ExtensionUploadRequest,
 };
-use sharex_uploaders::http::{self, Body, Job, Method, Multipart};
+use sharex_uploaders::http::{self, Body, Job, Method, Multipart, ProxySettings};
 use sharex_uploaders::result::UploadResult;
 use tokio::sync::{mpsc, oneshot};
 
@@ -44,6 +44,10 @@ pub struct ExtensionActivationReport {
     pub error: Option<String>,
 }
 
+/// Reads the proxy the settings name now. The app and `sharexcli` give the runtime one, so that a request an
+/// extension makes on its own, without an upload's job, still goes through the user's proxy.
+type ProxyReader = Box<dyn Fn() -> Option<ProxySettings> + Send + Sync>;
+
 struct ActiveFileHandle {
     data: Arc<[u8]>,
     file_name: String,
@@ -52,6 +56,7 @@ struct ActiveFileHandle {
 }
 
 struct HostState {
+    proxy: ProxyReader,
     providers: RwLock<HashMap<String, ExtensionProviderMetadata>>,
     activations: RwLock<Vec<ExtensionActivationReport>>,
     pending_calls: Mutex<HashMap<u64, oneshot::Sender<UploadResult>>>,
@@ -64,9 +69,10 @@ struct HostState {
 }
 
 impl HostState {
-    fn new() -> Self {
+    fn new(proxy: ProxyReader) -> Self {
         let (tx, rx) = mpsc::unbounded_channel();
         Self {
+            proxy,
             providers: RwLock::new(HashMap::new()),
             activations: RwLock::new(Vec::new()),
             pending_calls: Mutex::new(HashMap::new()),
@@ -328,8 +334,9 @@ impl DestinationHost {
     pub async fn http_request(req_json: String) -> Result<String, String> {
         let req: HttpRequestOptions =
             serde_json::from_str(&req_json).map_err(|e| format!("Invalid request options: {e}"))?;
+        let host = active_host().ok_or_else(|| "Destination host is not active".to_string())?;
         blocking(move || {
-            let job = Job::default();
+            let job = Job { proxy: (host.proxy)(), ..Default::default() };
             let method = parse_method(req.method.as_deref(), Method::Get);
             let headers: Vec<(String, String)> = req.headers.into_iter().collect();
             let body = match req.body {
@@ -457,7 +464,11 @@ pub struct DestinationExtensionRuntime {
 
 impl DestinationExtensionRuntime {
     /// Starts the runtime with bundled first-party extensions plus any unpacked extensions in `extra_dir`.
-    pub fn start_default(extra_dir: Option<&Path>) -> Result<Arc<Self>, String> {
+    /// `proxy` is asked on each request that has no upload of its own.
+    pub fn start_default(
+        extra_dir: Option<&Path>,
+        proxy: impl Fn() -> Option<ProxySettings> + Send + Sync + 'static,
+    ) -> Result<Arc<Self>, String> {
         let mut exts = bundled_extensions();
         if let Some(dir) = extra_dir {
             for extra in discover_unpacked_extensions(dir) {
@@ -466,12 +477,15 @@ impl DestinationExtensionRuntime {
                 }
             }
         }
-        Self::start_with_extensions(exts)
+        Self::start_with_extensions(exts, proxy)
     }
 
     /// Starts the headless NSH 0.11 engine with the given extensions and waits for `Extensions.activate`.
-    pub fn start_with_extensions(extensions: Vec<LaunchedExtension>) -> Result<Arc<Self>, String> {
-        let host = Arc::new(HostState::new());
+    pub fn start_with_extensions(
+        extensions: Vec<LaunchedExtension>,
+        proxy: impl Fn() -> Option<ProxySettings> + Send + Sync + 'static,
+    ) -> Result<Arc<Self>, String> {
+        let host = Arc::new(HostState::new(Box::new(proxy)));
         if let Ok(mut guard) = ACTIVE_HOST.write() {
             *guard = Some(host.clone());
         }
@@ -698,7 +712,7 @@ mod tests {
     #[test]
     fn bundled_uguu_and_hastebin_extensions_activate_and_upload_end_to_end() {
         let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let rt = DestinationExtensionRuntime::start_default(None).expect("start runtime");
+        let rt = DestinationExtensionRuntime::start_default(None, || None).expect("start runtime");
         rt.install_global();
 
         let activations = rt.activations();
@@ -813,7 +827,7 @@ mod tests {
         let mut exts = bundled_extensions();
         exts.push(broken);
 
-        let rt = DestinationExtensionRuntime::start_with_extensions(exts).expect("start runtime");
+        let rt = DestinationExtensionRuntime::start_with_extensions(exts, || None).expect("start runtime");
         let activations = rt.activations();
         let bad = activations
             .iter()
@@ -823,5 +837,82 @@ mod tests {
         assert!(bad.error.as_deref().unwrap_or("").contains("boom"));
         assert!(rt.provider("com.getsharex.dest.uguu").is_some());
         assert!(rt.provider("com.getsharex.dest.hastebin").is_some());
+    }
+
+    /// A fake proxy on loopback that answers `answers` requests and reports each request line.
+    fn fake_proxy(answers: usize) -> (u16, std::sync::mpsc::Receiver<String>) {
+        use std::io::BufRead;
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind fake proxy");
+        let port = listener.local_addr().expect("local addr").port();
+        let (tx, rx) = std::sync::mpsc::channel();
+        thread::spawn(move || {
+            for _ in 0..answers {
+                let Ok((mut stream, _)) = listener.accept() else { return };
+                let mut reader = std::io::BufReader::new(&stream);
+                let (mut first, mut line) = (String::new(), String::new());
+                let _ = reader.read_line(&mut first);
+                while reader.read_line(&mut line).unwrap_or(0) > 0 && line != "\r\n" {
+                    line.clear();
+                }
+                let _ = tx.send(first.trim_end().to_owned());
+                let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
+            }
+        });
+        (port, rx)
+    }
+
+    #[test]
+    fn extension_requests_use_the_proxy_before_and_after_an_upload() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (first_port, first) = fake_proxy(1);
+        let (second_port, second) = fake_proxy(1);
+        let port = Arc::new(std::sync::atomic::AtomicU16::new(first_port));
+        let reader_port = port.clone();
+        let proxy = move || {
+            Some(ProxySettings {
+                method: "Manual".into(),
+                host: "127.0.0.1".into(),
+                port: reader_port.load(Ordering::Relaxed).into(),
+                ..Default::default()
+            })
+        };
+        // 192.0.2.1 is a documentation address: only the fake proxy can answer for it.
+        let mut extension = LaunchedExtension::default();
+        extension.id = "com.getsharex.dest.proxytest".to_owned();
+        extension.version = "1.0.0".to_owned();
+        extension.build = 1;
+        extension.api = nsh_engine::package::ApiVersion::new(1, 0);
+        extension.code = BundleCode::Source(
+            "export default async function (host) { \
+                 await host.http.request({ url: 'http://192.0.2.1:9/activate' }); \
+                 return host.registerDestination({ id: 'proxytest', name: 'Proxy test', upload: async () => { \
+                     await host.http.request({ url: 'http://192.0.2.1:9/upload' }); \
+                     return { ok: true }; \
+                 } }); \
+             }"
+            .to_owned(),
+        );
+
+        let rt = DestinationExtensionRuntime::start_with_extensions(vec![extension], proxy).expect("start runtime");
+        let wait = Duration::from_secs(5);
+        assert_eq!(first.recv_timeout(wait).as_deref(), Ok("GET http://192.0.2.1:9/activate HTTP/1.1"));
+
+        // A changed setting applies to the next request, without a restart.
+        port.store(second_port, Ordering::Relaxed);
+        let result = rt.upload(
+            &Job::default(),
+            ExtensionUploadRequest {
+                provider_id: "proxytest".into(),
+                instance_id: "i".into(),
+                instance_name: "n".into(),
+                data: Arc::from(&b"x"[..]),
+                file_name: "x.txt".into(),
+                mime_type: "text/plain".into(),
+                settings: Default::default(),
+                secrets: Default::default(),
+            },
+        );
+        assert!(result.is_success, "{:?}", result.errors);
+        assert_eq!(second.recv_timeout(wait).as_deref(), Ok("GET http://192.0.2.1:9/upload HTTP/1.1"));
     }
 }

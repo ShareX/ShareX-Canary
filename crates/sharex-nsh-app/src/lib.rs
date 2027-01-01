@@ -64,7 +64,7 @@ pub mod share_logs;
 mod shell;
 mod store;
 mod store_settings;
-pub use store_settings::set_headless_for_tests;
+pub use store_settings::{proxy_settings, set_headless_for_tests};
 mod tool_background_remover;
 mod tool_clipboard_viewer;
 mod tool_color_picker;

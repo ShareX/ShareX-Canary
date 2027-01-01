@@ -6226,7 +6226,6 @@ dependencies = [
  "sharex-updater",
  "sharex-uploaders",
  "sharex-video-editor",
- "ureq 3.5.2",
  "uuid",
  "windows-sys 0.101.0",
 ]

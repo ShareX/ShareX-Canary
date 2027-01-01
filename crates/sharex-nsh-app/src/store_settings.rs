@@ -45,7 +45,22 @@ pub(crate) fn save_uploaders(cfg: &sharex_uploaders::config::UploadersConfig) {
 
 /// Builds the HTTP proxy settings from `ApplicationConfig.ProxySettings`, matching `crate::upload::job_proxy`.
 pub(crate) fn job_proxy() -> Option<sharex_uploaders::http::ProxySettings> {
+    #[cfg(test)]
+    if let Some(proxy) = TEST_PROXY.with_borrow(Clone::clone) {
+        return Some(proxy);
+    }
     proxy_from(&load_app_config())
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Headless settings name no proxy; a test sets one here for its own thread.
+    pub(crate) static TEST_PROXY: std::cell::RefCell<Option<sharex_uploaders::http::ProxySettings>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The proxy the settings name now, for what the app starts outside this crate (the destination extensions).
+pub fn proxy_settings() -> Option<sharex_uploaders::http::ProxySettings> {
+    job_proxy()
 }
 
 /// The job for a request the app sends for the user: it goes through the proxy from the settings. A job without one
