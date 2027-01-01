@@ -5976,6 +5976,7 @@ name = "sharex-capture"
 version = "0.8.0"
 dependencies = [
  "anyhow",
+ "ashpd",
  "block2",
  "dispatch2",
  "futures-util",

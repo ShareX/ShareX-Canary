@@ -1,7 +1,7 @@
 //! Linux. The monitor list comes from xcap, which uses X11 on X11 sessions and the XDG desktop portal on Wayland
 //! for the pixels too; on compositors with wlr-screencopy [`wayland::wlr_screencopy`] grabs the pixels directly
-//! instead ([`direct_capture`]). The modules below are where the native backends of R002 P3's capability ladder go,
-//! one file per rung. Only `wlr_screencopy`, `hyprland_ipc`, `kwin_windows`, `niri_ipc` and `xdg_output` work today; the others are placeholders
+//! instead ([`direct_capture`]), and on the others the portal's screenshot comes before xcap ([`portal_capture`]).
+//! The modules below are where the native backends of R002 P3's capability ladder go, one file per rung. Only `wlr_screencopy`, `portal`, `hyprland_ipc`, `kwin_windows`, `niri_ipc` and `xdg_output` work today; the others are placeholders
 //! that say "Not implemented yet". `sharex-session` plans the order for the running session (`sharex --diagnose`
 //! prints it), but this crate doesn't read that plan yet: it tries wlr-screencopy and falls back to xcap.
 //!
@@ -79,6 +79,17 @@ pub(crate) fn direct_capture(monitors: &[MonitorInfo], include_cursor: bool) -> 
             None
         }
     }
+}
+
+/// The monitors' pixels from the desktop portal, on a Wayland compositor with no `wlr-screencopy` to grab them with
+/// (wlroots compositors have it, and keep their ways of capturing, which ask nothing). `None` when the portal isn't
+/// the way here, for the caller to use xcap; an error ends the capture ([`wayland::portal`]).
+pub(crate) fn portal_capture(monitors: &[MonitorInfo]) -> Option<anyhow::Result<Vec<image::RgbaImage>>> {
+    if !wayland_display() || wayland::wlr_screencopy::offered() {
+        return None;
+    }
+    let shot = wayland::portal::screenshot()?;
+    Some(shot.and_then(|desktop| wayland::portal::cut(desktop, monitors)))
 }
 
 /// [`direct_capture`] for a session where xcap can't list the monitors (no X server, #1423), so there is no xcap to fall

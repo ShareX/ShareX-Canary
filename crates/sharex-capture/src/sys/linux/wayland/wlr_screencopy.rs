@@ -158,6 +158,13 @@ pub(crate) fn match_outputs(monitors: &[&str], outputs: &[&str]) -> Option<Vec<u
     (seen.len() == order.len()).then_some(order)
 }
 
+/// Whether the compositor offers `wlr-screencopy` at all, as Sway and Hyprland do and KDE and GNOME don't.
+pub(crate) fn offered() -> bool {
+    let Ok(conn) = Connection::connect_to_env() else { return false };
+    let Ok((globals, _queue)) = registry_queue_init::<Probe>(&conn) else { return false };
+    globals.contents().clone_list().iter().any(|g| g.interface == "zwlr_screencopy_manager_v1")
+}
+
 /// What listing outputs through libwayshot needs, without which it panics or skips outputs.
 pub(crate) fn check_output_globals(conn: &Connection) -> Result<()> {
     let (globals, _queue) = registry_queue_init::<Probe>(conn).context("reading the Wayland registry")?;

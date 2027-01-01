@@ -491,11 +491,23 @@ pub fn capture_all_with_cursor(include_cursor: bool) -> Result<Screenshot> {
             }
         },
         // No xcap list (no X server, #1423): the compositor is the only source, or the capture fails saying why.
-        None => {
-            let direct = sys::direct_capture_required(&infos, include_cursor)?;
-            profile::mark("capture: monitors grabbed (direct, no xcap)");
-            (direct.images, direct.pointer)
-        }
+        None => match sys::direct_capture_required(&infos, include_cursor) {
+            Ok(direct) => {
+                profile::mark("capture: monitors grabbed (direct, no xcap)");
+                (direct.images, direct.pointer)
+            }
+            // The portal needs no X server either.
+            Err(error) => {
+                #[cfg(target_os = "linux")]
+                if let Some(shots) = sys::portal_capture(&infos) {
+                    (shots?, None)
+                } else {
+                    return Err(error);
+                }
+                #[cfg(not(target_os = "linux"))]
+                return Err(error);
+            }
+        },
     };
     for (info, shot) in infos.iter_mut().zip(&shots) {
         if should_adopt_captured_size(std::env::consts::OS, (info.bounds.width, info.bounds.height), shot.dimensions(), info.scale_factor) {

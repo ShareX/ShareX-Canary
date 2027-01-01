@@ -197,6 +197,15 @@ pub(crate) fn direct_capture_required(_monitors: &[crate::MonitorInfo], _include
 #[cfg(target_os = "linux")]
 pub(crate) use linux::direct_capture_required;
 
+/// [`linux::portal_capture`]; only Linux has a desktop portal.
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+pub(crate) fn portal_capture(_monitors: &[crate::MonitorInfo]) -> Option<anyhow::Result<Vec<image::RgbaImage>>> {
+    None
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) use linux::portal_capture;
+
 /// [`linux::wayland_display`]; only Linux has a Wayland session.
 #[cfg(not(target_os = "linux"))]
 pub(crate) fn wayland_display() -> bool {
@@ -302,6 +311,9 @@ pub(crate) use linux::window_rects;
 /// [`windows::grab_monitors`]; elsewhere xcap grabs one monitor after another, on macOS without the pointer's window.
 #[cfg(not(target_os = "windows"))]
 pub(crate) fn grab_monitors(list: &[xcap::Monitor], infos: &[crate::MonitorInfo]) -> anyhow::Result<Vec<image::RgbaImage>> {
+    if let Some(shots) = portal_capture(infos) {
+        return shots;
+    }
     crate::grab_monitors_in_turn(list, infos)
 }
 
