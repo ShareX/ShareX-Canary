@@ -313,7 +313,10 @@ fn start_extensions(paths: &sharex_core::AppPaths) -> Result<Arc<DestinationExte
         sharex_core::paths::default_personal_folder()
     };
     let extra = base.join("extensions").join("destinations");
-    let runtime = DestinationExtensionRuntime::start_default(Some(&extra))?;
+    let config_file = paths.application_config_file();
+    let runtime = DestinationExtensionRuntime::start_default(Some(&extra), move || {
+        ops::job_proxy(&sharex_core::settings::load(&config_file, None))
+    })?;
     runtime.install_global();
     Ok(runtime)
 }

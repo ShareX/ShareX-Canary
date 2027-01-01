@@ -20,7 +20,6 @@ nsh-core.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 sharex-updater.workspace = true
-ureq = "3"
 uuid.workspace = true
 sharex-annotate.workspace = true
 sharex-background-remover.workspace = true

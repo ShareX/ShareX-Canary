@@ -25,17 +25,18 @@ use sharex_core::diagnostics::{
 };
 use sharex_l10n::{main as m, tr};
 use sharex_nsh_ui::{ActionVariant, card, choice_chip};
+use sharex_uploaders::http::{Body, Method, ResponseInfo, send_with_timeout};
 use uuid::Uuid;
 
 use crate::{
     file_dialog_compat::{SaveDialog, pick_save_path},
     flow_capture_upload::{danger_color, flow_action_button},
     store::AppStore,
-    store_settings::{config_dir, headless},
+    store_settings::{config_dir, headless, network_job},
 };
 
 // =============================================================================
-// HTTP client (`ureq` 3.x)
+// HTTP client
 // =============================================================================
 
 #[derive(Clone, Debug)]
@@ -56,69 +57,42 @@ impl DiagnosticsClient {
         &self.endpoint
     }
 
-    fn agent(timeout: Duration) -> ureq::Agent {
-        ureq::Agent::config_builder()
-            .timeout_global(Some(timeout))
-            .http_status_as_error(false)
-            .build()
-            .into()
+    /// Sends a request through the proxy from the settings, as every other request the app sends.
+    fn send(method: Method, url: &str, headers: &[(&str, &str)], body: Body, seconds: u64) -> Result<ResponseInfo, String> {
+        let headers: Vec<(String, String)> = headers.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+        send_with_timeout(&network_job(), method, url, &headers, body, Some(Duration::from_secs(seconds)))
+            .map_err(|e| format!("Could not reach the diagnostics server: {e}"))
     }
 
     pub fn get_status(&self, install_id: Uuid) -> Result<DiagnosticsInstallStatus, String> {
         let url = format!("{}v1/installs/{install_id}/status", self.endpoint);
-        let agent = Self::agent(Duration::from_secs(15));
-        let mut resp = agent
-            .get(&url)
-            .call()
-            .map_err(|e| format!("Could not reach the diagnostics server: {e}"))?;
-        let status = resp.status().as_u16();
-        let body = resp
-            .body_mut()
-            .read_to_string()
-            .map_err(|e| format!("Could not read server response: {e}"))?;
-        if !(200..300).contains(&status) {
-            return Err(extract_error_message(status, &body));
+        let response = Self::send(Method::Get, &url, &[], Body::None, 15)?;
+        if !response.is_success() {
+            return Err(extract_error_message(response.status, &response.text));
         }
-        serde_json::from_str(&body)
+        serde_json::from_str(&response.text)
             .map_err(|e| format!("Invalid status response from server: {e}"))
     }
 
     pub fn submit(&self, gzip_json: &[u8]) -> Result<DiagnosticsSubmitResult, String> {
         let url = format!("{}v1/reports", self.endpoint);
-        let agent = Self::agent(Duration::from_secs(120));
-        let mut resp = agent
-            .post(&url)
-            .header("Content-Type", "application/json")
-            .header("Content-Encoding", "gzip")
-            .send(gzip_json)
-            .map_err(|e| format!("Could not reach the diagnostics server: {e}"))?;
-        let status = resp.status().as_u16();
-        let body = resp
-            .body_mut()
-            .read_to_string()
-            .map_err(|e| format!("Could not read server response: {e}"))?;
-        if !(200..300).contains(&status) {
-            return Err(extract_error_message(status, &body));
+        let body = Body::Bytes(gzip_json.to_vec(), Some("application/json".to_owned()));
+        let response = Self::send(Method::Post, &url, &[("Content-Encoding", "gzip")], body, 120)?;
+        if !response.is_success() {
+            return Err(extract_error_message(response.status, &response.text));
         }
-        serde_json::from_str(&body)
+        serde_json::from_str(&response.text)
             .map_err(|e| format!("Invalid submit response from server: {e}"))
     }
 
     pub fn delete(&self, report_id: Uuid, delete_token: &str) -> Result<bool, String> {
         let url = format!("{}v1/reports/{report_id}", self.endpoint);
-        let agent = Self::agent(Duration::from_secs(30));
-        let mut resp = agent
-            .delete(&url)
-            .header("X-Delete-Token", delete_token)
-            .call()
-            .map_err(|e| format!("Could not reach the diagnostics server: {e}"))?;
-        let status = resp.status().as_u16();
-        if status == 404 {
+        let response = Self::send(Method::Delete, &url, &[("X-Delete-Token", delete_token)], Body::None, 30)?;
+        if response.status == 404 {
             return Ok(false);
         }
-        let body = resp.body_mut().read_to_string().unwrap_or_default();
-        if !(200..300).contains(&status) {
-            return Err(extract_error_message(status, &body));
+        if !response.is_success() {
+            return Err(extract_error_message(response.status, &response.text));
         }
         Ok(true)
     }
@@ -902,4 +876,72 @@ pub fn share_logs_window(store: AppStore) -> impl IntoElement {
                 ))
                 .child(footer)
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{BufRead, BufReader, Read, Write};
+
+    /// A fake proxy on loopback: answers each request with the next reply and reports what it received.
+    fn fake_proxy(replies: Vec<(&'static str, String)>) -> (u16, std::sync::mpsc::Receiver<String>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for (status, body) in replies {
+                let Ok((mut stream, _)) = listener.accept() else { return };
+                let mut reader = BufReader::new(&stream);
+                let (mut head, mut length) = (String::new(), 0);
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                        break;
+                    }
+                    if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        length = value.trim().parse().unwrap_or(0);
+                    }
+                    head.push_str(&line);
+                }
+                let mut sent = vec![0; length];
+                let _ = reader.read_exact(&mut sent);
+                let _ = tx.send(head.to_ascii_lowercase());
+                let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        (port, rx)
+    }
+
+    #[test]
+    fn share_logs_requests_go_through_the_proxy() {
+        let error = r#"{"error":{"message":"made-up failure"}}"#.to_owned();
+        let (port, received) = fake_proxy(vec![
+            ("500 Internal Server Error", error.clone()),
+            ("500 Internal Server Error", error),
+            ("404 Not Found", String::new()),
+        ]);
+        let proxy = sharex_uploaders::http::ProxySettings {
+            method: "Manual".into(),
+            host: "127.0.0.1".into(),
+            port: port.into(),
+            ..Default::default()
+        };
+        crate::store_settings::TEST_PROXY.set(Some(proxy));
+        // A documentation address: only the fake proxy can answer for it, and nothing reaches the real server.
+        let client = DiagnosticsClient::new(Some("http://192.0.2.1:9".into()));
+        let status = client.get_status(Uuid::nil()).map(|_| ());
+        let submit = client.submit(b"made-up").map(|_| ());
+        let delete = client.delete(Uuid::nil(), "made-up-token");
+        crate::store_settings::TEST_PROXY.set(None);
+
+        assert_eq!(status, Err("made-up failure".to_owned()));
+        assert_eq!(submit, Err("made-up failure".to_owned()));
+        assert_eq!(delete, Ok(false));
+        let requests: Vec<String> = received.try_iter().collect();
+        assert!(requests[0].starts_with("get http://192.0.2.1:9/v1/installs/"), "{requests:?}");
+        assert!(requests[1].starts_with("post http://192.0.2.1:9/v1/reports "), "{requests:?}");
+        assert!(requests[1].contains("content-encoding: gzip"), "{requests:?}");
+        assert!(requests[2].starts_with("delete http://192.0.2.1:9/v1/reports/"), "{requests:?}");
+        assert!(requests[2].contains("x-delete-token: made-up-token"), "{requests:?}");
+    }
 }

@@ -114,7 +114,7 @@ fn task_destinations(task: &TaskSettings) -> sharex_uploaders::Destinations {
     }
 }
 
-fn job_proxy(config: &ApplicationConfig) -> Option<ProxySettings> {
+pub(crate) fn job_proxy(config: &ApplicationConfig) -> Option<ProxySettings> {
     Some(ProxySettings {
         method: config.other_str("ProxySettings.ProxyMethod"),
         host: config.other_str("ProxySettings.Host"),

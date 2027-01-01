@@ -196,7 +196,10 @@ fn main() -> impl std::process::Termination {
     .join("extensions")
     .join("destinations");
     let _destination_extensions =
-        match sharex_destination_extensions::DestinationExtensionRuntime::start_default(Some(&extra_ext_dir)) {
+        match sharex_destination_extensions::DestinationExtensionRuntime::start_default(
+            Some(&extra_ext_dir),
+            sharex_nsh_app::proxy_settings,
+        ) {
             Ok(rt) => {
                 rt.install_global();
                 Some(rt)
