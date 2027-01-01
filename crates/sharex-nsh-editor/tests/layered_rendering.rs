@@ -511,11 +511,11 @@ fn replacing_session_while_open_refreshes_canvas_and_layers() {
 
 static CLOSE_SAVE: Mutex<Option<RgbaImage>> = Mutex::new(None);
 
-fn close_host(edited: bool) -> impl IntoElement {
+fn close_host(edited: bool, path: Option<std::path::PathBuf>) -> impl IntoElement {
     let open = signal(true);
     // With the task buttons, as ShareX opens it.
     let config = EditorConfig { run_tasks: Some(std::rc::Rc::new(|_| {})), ..EditorConfig::default() };
-    let mut sess = EditorSession::with_options(gradient_image(640, 480), None, EditorOptions::default(), config);
+    let mut sess = EditorSession::with_options(gradient_image(640, 480), path, EditorOptions::default(), config);
     if edited {
         let mods = Modifiers::default();
         sess.editor.set_tool(EditorTool::Rectangle);
@@ -537,12 +537,12 @@ fn close_host(edited: bool) -> impl IntoElement {
 
 #[component]
 fn EditedCloseHost() -> impl IntoElement {
-    close_host(true)
+    close_host(true, None)
 }
 
 #[component]
 fn UneditedCloseHost() -> impl IntoElement {
-    close_host(false)
+    close_host(false, None)
 }
 
 #[test]
@@ -573,4 +573,20 @@ fn the_window_close_button_asks_about_unsaved_changes() {
     app.settle();
     assert!(!is_open(&mut app));
     assert!(CLOSE_SAVE.lock().unwrap().is_some(), "Yes saves them");
+}
+
+#[component]
+fn UnsavableCloseHost() -> impl IntoElement {
+    close_host(true, Some("/nonexistent-folder/image.png".into()))
+}
+
+#[test]
+fn a_failed_save_keeps_the_editor_open() {
+    const EDITOR: &str = "sharex-nsh-editor";
+    let mut app = start_headless(Root::of::<UnsavableCloseHost>());
+    app.press_window_close(EDITOR).unwrap();
+    app.settle();
+    app.press("role:button[Yes]").unwrap();
+    app.settle();
+    assert!(app.window_ids().unwrap().iter().any(|id| id == EDITOR));
 }

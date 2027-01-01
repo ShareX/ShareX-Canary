@@ -1693,7 +1693,8 @@ pub fn editor_window(
         });
     };
 
-    let save_image = move |save_as: bool| {
+    // `then_close` closes the editor once the image is saved. A cancelled or failed save keeps it open.
+    let save_image = move |save_as: bool, then_close: bool| {
         if export_in_flight.get_untracked() {
             return;
         }
@@ -1707,7 +1708,7 @@ pub fn editor_window(
             } else {
                 st.config.services.save.clone()
             };
-            let auto_close = st.editor.options.auto_close_editor_on_task;
+            let auto_close = then_close || st.editor.options.auto_close_editor_on_task;
             let edits_at_start = st.editor.edit_count();
             Some((snap, path, svc, auto_close, edits_at_start))
         });
@@ -1848,6 +1849,9 @@ pub fn editor_window(
         }
         if is_headless() {
             on_save(flatten_snapshot(snap));
+            if then_close {
+                close_now();
+            }
             return;
         }
         let mut dlg = file_dialog().file_name("image.png");
@@ -2332,8 +2336,8 @@ pub fn editor_window(
             open_recent_file,
             move || capture_new_image(true),
             move || capture_new_image(false),
-            move || save_image(false),
-            move || save_image(true),
+            move || save_image(false, false),
+            move || save_image(true, false),
             request_close,
         )
     };
@@ -3348,8 +3352,8 @@ pub fn editor_window(
                             continue_task,
                             request_close,
                             copy_image,
-                            move || save_image(false),
-                            move || save_image(true),
+                            move || save_image(false, false),
+                            move || save_image(true, false),
                             move || hand_to_host(HostAction::Pin),
                             move || hand_to_host(HostAction::Print),
                             move || hand_to_host(HostAction::Upload),
@@ -3747,8 +3751,7 @@ pub fn editor_window(
                             confirm_exit_open.set(false);
                             match ans {
                                 ExitAnswer::Yes => {
-                                    save_image(false);
-                                    close_now();
+                                    save_image(false, true);
                                 }
                                 ExitAnswer::No => close_now(),
                             }
@@ -3811,11 +3814,11 @@ pub fn editor_window(
                             Changes::NONE
                         }
                         (true, false, "s") => {
-                            save_image(false);
+                            save_image(false, false);
                             Changes::NONE
                         }
                         (true, true, "s") => {
-                            save_image(true);
+                            save_image(true, false);
                             Changes::NONE
                         }
                         (true, false, "n") => {
@@ -4358,8 +4361,7 @@ pub fn editor_window(
                     confirm_exit_open,
                     move |ans| match ans {
                         ExitAnswer::Yes => {
-                            save_image(false);
-                            close_now();
+                            save_image(false, true);
                         }
                         ExitAnswer::No => close_now(),
                     },
