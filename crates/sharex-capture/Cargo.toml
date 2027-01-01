@@ -12,7 +12,7 @@ anyhow.workspace = true
 log.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
-# Direct wlr-screencopy grab of each output on Wayland (the version xcap already builds), and the registry check that
+# Direct wlr-screencopy grab of each output on Wayland, and the registry check that
 # keeps libwayshot from panicking on compositors without xdg-output.
 libwayshot-xcap = "0.3.3"
 # Hyprland's window list.
