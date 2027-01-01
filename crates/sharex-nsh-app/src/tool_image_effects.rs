@@ -142,6 +142,25 @@ impl EffectsState {
     }
 }
 
+/// Runs `load` off the UI thread, then `then` on it. Does nothing while `loading` is set: the load under way ends with
+/// its own `then`.
+fn load_then(
+    store: AppStore,
+    loading: Signal<bool>,
+    load: impl FnOnce() + Send + 'static,
+    then: impl FnOnce() + 'static,
+) {
+    if loading.get_untracked() {
+        return;
+    }
+    loading.set(true);
+    store.spawn_on_app_owner(async move {
+        let _ = blocking(load).await;
+        loading.set(false);
+        then();
+    });
+}
+
 pub(crate) fn image_effects_window(store: AppStore) -> impl IntoElement {
     let t = store.theme;
     let tools = store.tools;
@@ -156,7 +175,7 @@ pub(crate) fn image_effects_window(store: AppStore) -> impl IntoElement {
     let validation_error = signal(String::new());
     let status = signal(String::new());
 
-    let refresh_preview = move || {
+    let show_preview = move || {
         let st = state.get_untracked();
         let src = source_img.get_untracked();
         if let Some(preset) = st.preset() {
@@ -175,6 +194,17 @@ pub(crate) fn image_effects_window(store: AppStore) -> impl IntoElement {
         } else {
             preview_img.set(Some((src, 0)));
             apply_failed.set(false);
+        }
+    };
+    let fonts_loading = signal(false);
+    let refresh_preview = move || {
+        if sharex_render::text::is_loaded() {
+            show_preview();
+        } else {
+            let load = || {
+                sharex_render::text::engine();
+            };
+            load_then(store, fonts_loading, load, show_preview);
         }
     };
 
@@ -1639,4 +1669,41 @@ pub(crate) fn image_effects_packager_window(store: AppStore) -> impl IntoElement
                 .into_element()
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{sync::mpsc, time::Duration};
+
+    use super::*;
+
+    #[test]
+    fn a_slow_font_load_leaves_the_window_usable() {
+        #[component]
+        fn SlowLoadProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let loading = signal(false);
+            let previews = signal(0);
+            let (release, wait) = mpsc::channel::<()>();
+            load_then(store, loading, move || wait.recv().unwrap(), move || previews.update(|n| *n += 1));
+            // A change made while the fonts load waits for the same load.
+            load_then(store, loading, || panic!("a second load"), move || previews.update(|n| *n += 100));
+            view()
+                .child(text(move || format!("loading {} previews {}", loading.get(), previews.get())))
+                .child(
+                    button()
+                        .on_press(move || release.send(()).unwrap())
+                        .child(text("Finish load")),
+                )
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<SlowLoadProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("loading true previews 0").unwrap();
+        app.press("Finish load").unwrap();
+        app.wait_for_within("loading false previews 1", Duration::from_secs(30)).unwrap();
+    }
 }

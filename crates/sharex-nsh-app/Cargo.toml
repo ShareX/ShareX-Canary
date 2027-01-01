@@ -44,6 +44,7 @@ sharex-nsh-ui.workspace = true
 sharex-ocr.workspace = true
 sharex-onnx.workspace = true
 sharex-record.workspace = true
+sharex-render.workspace = true
 sharex-session.workspace = true
 sharex-theme.workspace = true
 sharex-tools.workspace = true
