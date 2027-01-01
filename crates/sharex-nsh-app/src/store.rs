@@ -2643,14 +2643,6 @@ impl AppStore {
                     }
                 }
 
-                let mut thumb_path_str = None;
-                if flags.contains(AfterCaptureTasks::SaveThumbnailImageToFile)
-                    && let Some(ref saved) = path
-                    && !crate::store_settings::headless()
-                {
-                    thumb_path_str = crate::capture_thumbnail::save(&img, saved, &task.image())
-                        .map(|path| path.to_string_lossy().into_owned());
-                }
                 if flags.contains(AfterCaptureTasks::PerformActions)
                     && let Some(ref saved) = path
                     && let Some(ref actions) = task.external_programs
@@ -2696,7 +2688,7 @@ impl AppStore {
                     shortened_url: None,
                     thumbnail_url: None,
                     deletion_url: None,
-                    thumbnail_file: thumb_path_str,
+                    thumbnail_file: None,
                     error: None,
                     host: if should_upload {
                         task.image_destination.clone()
@@ -2722,6 +2714,12 @@ impl AppStore {
                         .with(|cell| *cell.borrow_mut() = None);
                 }
                 self.entries.update(|list| list.insert(0, entry.clone()));
+                if flags.contains(AfterCaptureTasks::SaveThumbnailImageToFile)
+                    && let Some(ref saved) = path
+                    && !crate::store_settings::headless()
+                {
+                    crate::capture_thumbnail::start(*self, id, &pending.img, saved, &task.image());
+                }
                 if !should_upload {
                     self.record_recent_task_from_entry(&entry);
                     let general = task.general();

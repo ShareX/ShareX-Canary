@@ -1,9 +1,12 @@
 //! The "Save thumbnail image to file" after capture task (C# `TaskHelpers.CreateThumbnail`).
 
+use crate::store::AppStore;
 use image::RgbaImage;
+use nsh_core::element::blocking;
 use sharex_core::settings::TaskSettingsImage;
 use sharex_tools::image_resizer;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// The thumbnail's size for an image of `width` x `height`, as C# `ApplyAspectRatio`: a side set to 0 follows the
 /// aspect ratio. `None` when the settings ask for no thumbnail: both sides at 0, or an image that is not bigger
@@ -31,22 +34,44 @@ fn thumbnail_size(settings: &TaskSettingsImage, width: u32, height: u32) -> Opti
     Some(if size.0 == 0 || size.1 == 0 { (width, height) } else { size })
 }
 
-/// Saves the thumbnail of `img` as a JPEG on white beside the capture saved at `saved` and returns its path, or `None` when the
-/// settings ask for no thumbnail or it cannot be written.
-pub(crate) fn save(img: &RgbaImage, saved: &Path, settings: &TaskSettingsImage) -> Option<PathBuf> {
-    let (width, height) = thumbnail_size(settings, img.width(), img.height())?;
-    let thumbnail = image::imageops::resize(img, width, height, image::imageops::FilterType::Lanczos3);
+/// Starts saving the thumbnail of the capture saved at `saved`, if the settings ask for one. The resize and the save
+/// run on a worker thread, and the task entry gets the path once the file is written.
+pub(crate) fn start(store: AppStore, entry_id: u64, img: &Arc<RgbaImage>, saved: &Path, settings: &TaskSettingsImage) {
+    let Some(size) = thumbnail_size(settings, img.width(), img.height()) else {
+        return;
+    };
+    let path = thumbnail_path(saved, settings);
+    let img = Arc::clone(img);
+    let job = blocking(move || write(&img, size, &path).map(|()| path));
+    store.spawn_on_app_owner(async move {
+        match job.await {
+            Ok(Ok(path)) => store.entries.update(|entries| {
+                if let Some(entry) = entries.iter_mut().find(|entry| entry.id == entry_id) {
+                    entry.thumbnail_file = Some(path.to_string_lossy().into_owned());
+                }
+            }),
+            Ok(Err(error)) => store.status_line.set(format!("Could not save the thumbnail: {error:#}")),
+            Err(error) => store.status_line.set(format!("Could not save the thumbnail: {error}")),
+        }
+    });
+}
+
+/// `<name>-thumbnail.jpg` beside the capture at `saved`.
+fn thumbnail_path(saved: &Path, settings: &TaskSettingsImage) -> PathBuf {
     let stem = sharex_core::files::file_stem(saved);
-    let path = saved.with_file_name(format!("{stem}{}.jpg", settings.thumbnail_name));
+    saved.with_file_name(format!("{stem}{}.jpg", settings.thumbnail_name))
+}
+
+/// Writes `img` at `size` as a JPEG on white.
+fn write(img: &RgbaImage, (width, height): (u32, u32), path: &Path) -> anyhow::Result<()> {
+    let thumbnail = image::imageops::resize(img, width, height, image::imageops::FilterType::Lanczos3);
     image_resizer::save(
         &thumbnail,
-        &path,
+        path,
         image_resizer::ImageResizeOutputFormat::Jpeg,
         image_resizer::DEFAULT_JPEG_QUALITY,
         image_resizer::DEFAULT_BACKGROUND_COLOR,
     )
-    .ok()?;
-    Some(path)
 }
 
 #[cfg(test)]
@@ -66,6 +91,13 @@ mod tests {
         let size = save(&img, &dir.join("shot.png"), settings).map(|path| image::image_dimensions(path).unwrap());
         std::fs::remove_dir_all(&dir).unwrap();
         size
+    }
+
+    fn save(img: &RgbaImage, saved: &Path, settings: &TaskSettingsImage) -> Option<PathBuf> {
+        let size = thumbnail_size(settings, img.width(), img.height())?;
+        let path = thumbnail_path(saved, settings);
+        write(img, size, &path).unwrap();
+        Some(path)
     }
 
     fn sized(width: i32, height: i32) -> TaskSettingsImage {
