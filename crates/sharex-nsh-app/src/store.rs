@@ -4488,11 +4488,14 @@ impl AppStore {
             return;
         }
         let store = *self;
-        let picked = pick_paths(
-            OpenDialog::files()
-                .multiple(true)
-                .title(upload_dialog_title(tr(m::UploadManager_UploadFile_File_upload))),
-        );
+        let mut dialog = OpenDialog::files()
+            .multiple(true)
+            .title(upload_dialog_title(tr(m::UploadManager_UploadFile_File_upload)));
+        let configured = crate::store_settings::load_app_config().file_upload_default_directory;
+        if let Some(dir) = file_upload_initial_directory(&configured, dirs::desktop_dir()) {
+            dialog = dialog.directory(dir);
+        }
+        let picked = pick_paths(dialog);
         self.spawn_on_app_owner(async move {
             let Ok(Some(paths)) = picked.await else { return };
             store.upload_files_batch(paths, task);
@@ -5966,6 +5969,20 @@ impl AppStore {
     }
 }
 
+/// Where the upload file picker opens: `FileUploadDefaultDirectory` when it still exists, else the
+/// desktop, as in C# `UploadManager.UploadFile`.
+pub(crate) fn file_upload_initial_directory(
+    configured: &str,
+    desktop: Option<PathBuf>,
+) -> Option<PathBuf> {
+    let configured = PathBuf::from(configured);
+    if configured.is_dir() {
+        Some(configured)
+    } else {
+        desktop
+    }
+}
+
 /// Title of the upload file and folder pickers (GPUI `upload_jobs.rs`).
 pub(crate) fn upload_dialog_title(label: &str) -> String {
     format!("ShareX - {label}")
@@ -7244,6 +7261,24 @@ mod tests {
             nsh_engine::Root::of::<AutoCloseProbe>(),
         )).unwrap();
         app.wait_for("after-upload-auto-close-ok").unwrap();
+    }
+
+    #[test]
+    fn file_upload_picker_opens_in_the_configured_directory() {
+        let dir = std::env::temp_dir().join(format!("sharex-upload-dir-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let desktop = PathBuf::from("/desktop");
+        assert_eq!(
+            file_upload_initial_directory(&dir.to_string_lossy(), Some(desktop.clone())),
+            Some(dir.clone())
+        );
+        // A missing configured directory falls back to the desktop, like C#.
+        assert_eq!(
+            file_upload_initial_directory("/no/such/dir", Some(desktop.clone())),
+            Some(desktop)
+        );
+        assert_eq!(file_upload_initial_directory("", None), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
