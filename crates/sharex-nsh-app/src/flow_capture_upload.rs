@@ -2462,7 +2462,7 @@ pub(crate) fn complete_file_exist(store: AppStore, answer: FileExistAnswer) {
     store.flow.file_exist_slot.set(None);
     match session.pending {
         PendingSave::Capture(pending) => {
-            let target = resolved.map_or(CaptureTarget::Cancelled(session.info.path), CaptureTarget::File);
+            let target = resolved.map_or_else(|| CaptureTarget::kept(&session.info.path), CaptureTarget::File);
             store.complete_pending_capture_after_file_exist(pending, target);
         }
         PendingSave::Thumbnail(pending) => {
