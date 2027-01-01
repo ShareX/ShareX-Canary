@@ -305,15 +305,7 @@ fn app_root(state: store::AppStore) -> impl IntoElement {
             state.region_backdrop,
             state.region_options,
             move |sel, drawn, shapes| state.record_region_capture(sel, drawn, shapes),
-            move || {
-                state.region_select_callback.with(|c| {
-                    c.borrow_mut().take();
-                });
-                state.region_open.set(false);
-                state.region_backdrop.set(None);
-                state.pending_screenshot.replace(None);
-                state.schedule_memory_reclaim();
-            },
+            move || state.cancel_region_selection(),
         ))
         .child(tool_windows::lazy_window(move || state.editor_open.get(), move || {
             sharex_nsh_editor::editor_window(

@@ -135,11 +135,11 @@ struct SavedCapture {
 }
 
 impl SavedCapture {
-    fn save(&mut self, img: &RgbaImage, path: PathBuf) -> anyhow::Result<()> {
+    fn save(&mut self, pending: &crate::flow_capture_upload::PendingCaptureSave, path: PathBuf) -> anyhow::Result<()> {
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        sharex_imaging::save_image(img, &path)?;
+        sharex_imaging::save_image_with_quality(&pending.img, &path, pending.task.image().image_jpeg_quality)?;
         *self = Self { name: sharex_core::files::file_name(&path), path: Some(path), reason: None, error: None };
         Ok(())
     }
@@ -2524,7 +2524,7 @@ impl AppStore {
         };
         let mut saved = SavedCapture { name, path: None, reason, error: None };
         if let Some(path) = path
-            && let Err(error) = saved.save(&pending.img, path)
+            && let Err(error) = saved.save(&pending, path)
         {
             saved.error = Some(error);
         }
@@ -2534,10 +2534,17 @@ impl AppStore {
             self.run_after_capture_tasks(pending, saved);
             return;
         }
+        let automatic_error = saved.error.as_ref().map(|error| format!("The automatic save failed: {error:#}"));
         let store = *self;
         self.spawn_on_app_owner(async move {
             store.save_with_dialog(&pending, &mut saved, dir).await;
+            let task = pending.task.clone();
+            // Without the dialog's file the after-capture tasks report it. With one, they go on, so it is shown after them.
+            let missed = automatic_error.filter(|_| saved.path.is_some());
             store.run_after_capture_tasks(pending, saved);
+            if let Some(error) = missed {
+                store.show_capture_error(&error, &task);
+            }
         });
     }
 
@@ -2570,7 +2577,7 @@ impl AppStore {
                     return;
                 }
             };
-            match saved.save(&pending.img, chosen.clone()) {
+            match saved.save(pending, chosen.clone()) {
                 Ok(()) => return,
                 Err(error) => {
                     self.show_capture_error(&format!("Could not save {}: {error:#}", chosen.display()), &pending.task);
@@ -3481,9 +3488,21 @@ impl AppStore {
         let show_cursor = task.capture().show_cursor;
         let detect_windows = rc.detect_windows;
         self.pending_task.with(|cell| *cell.borrow_mut() = Some(task));
-        if !crate::store_settings::headless()
-            && let Ok(shot) = capture_service::capture_desktop_with_cursor(show_cursor)
+        let shot = (!crate::store_settings::headless()).then(|| capture_service::capture_desktop_with_cursor(show_cursor));
+        self.show_region_selection(shot, detect_windows);
+    }
+
+    /// Opens the region selection over the captured screen, or over the live one when the capture failed. Cancelling the
+    /// system's prompt ends the region capture.
+    fn show_region_selection(&self, shot: Option<anyhow::Result<Screenshot>>, detect_windows: bool) {
+        if let Some(Err(err)) = &shot
+            && err.is::<sharex_capture::CaptureCancelled>()
         {
+            self.cancel_region_selection();
+            self.status_line.set("Capture cancelled.".to_owned());
+            return;
+        }
+        if let Some(Ok(shot)) = shot {
             let w = shot.image.width();
             let h = shot.image.height();
             let scale = shot
@@ -3532,6 +3551,17 @@ impl AppStore {
         self.status_line.set(tr(m::MainMenuBuilder_Region).to_owned());
     }
 
+    pub(crate) fn cancel_region_selection(&self) {
+        self.region_select_callback.with(|c| {
+            c.borrow_mut().take();
+        });
+        self.pending_task.with(|cell| cell.borrow_mut().take());
+        self.region_open.set(false);
+        self.region_backdrop.set(None);
+        self.pending_screenshot.replace(None);
+        self.schedule_memory_reclaim();
+    }
+
     pub fn start_select_region(
         &self,
         on_selected: impl FnOnce(sharex_capture::PixelRect) + 'static,
@@ -3576,53 +3606,8 @@ impl AppStore {
             magnifier_pixel_count: rc.magnifier_pixel_count.clamp(3, 35) as u32,
             editor_options: Default::default(),
         });
-        if !crate::store_settings::headless()
-            && let Ok(shot) = capture_service::capture_desktop_with_cursor(false)
-        {
-            let w = shot.image.width();
-            let h = shot.image.height();
-            let scale = shot
-                .monitors
-                .first()
-                .map(|m| m.pixels_per_point())
-                .unwrap_or(1.0);
-            let raw = Arc::new(shot.image.as_raw().clone());
-            let image = ImageSrc::rgba(w, h, SharedRgba(Arc::clone(&raw)));
-            let bounds = shot.bounds();
-            let snap_rects = if detect_windows {
-                shot.windows
-                    .iter()
-                    .filter(|win| win.kind.is_window())
-                    .map(|win| win.bounds.offset(-bounds.x, -bounds.y))
-                    .collect()
-            } else {
-                Vec::new()
-            };
-            let monitors = shot
-                .monitors
-                .iter()
-                .map(|mon| mon.bounds.offset(-bounds.x, -bounds.y))
-                .collect();
-            let initial_pointer = shot
-                .pointer()
-                .map(|(x, y)| (x - bounds.x, y - bounds.y));
-            self.region_backdrop.set(Some(RegionBackdrop {
-                image,
-                pixel_width: w,
-                pixel_height: h,
-                scale,
-                snap_rects,
-                monitors,
-                initial_pointer,
-                raw_rgba: raw,
-            }));
-            self.pending_screenshot.replace(Some(shot));
-        } else {
-            self.region_backdrop.set(None);
-            self.pending_screenshot.replace(None);
-        }
-        self.region_open.set(true);
-        self.status_line.set(tr(m::MainMenuBuilder_Region).to_owned());
+        let shot = (!crate::store_settings::headless()).then(|| capture_service::capture_desktop_with_cursor(false));
+        self.show_region_selection(shot, detect_windows);
     }
 
     /// `drawn`: the selection's pixels with the overlay's drawings, used in place of a crop of the screenshot.
@@ -7814,6 +7799,22 @@ mod tests {
             assert_eq!(store.status_line.get_untracked(), "Capture cancelled.");
             assert!(store.entries.with_untracked(Vec::is_empty));
 
+            // Cancelled before a region capture, it opens no selection and leaves nothing behind.
+            let cancelled = || Some(Err(anyhow::Error::from(sharex_capture::CaptureCancelled).context("desktop screen capture failed")));
+            store.status_line.set(String::new());
+            store.pending_task.with(|cell| *cell.borrow_mut() = Some(task()));
+            store.region_select_callback.with(|c| *c.borrow_mut() = Some(Box::new(|_| panic!("nothing was selected"))));
+            store.show_region_selection(cancelled(), true);
+            assert!(!store.region_open.get_untracked());
+            assert!(store.pending_task.with(|cell| cell.borrow().is_none()));
+            assert!(store.region_select_callback.with(|c| c.borrow().is_none()));
+            assert!(store.flow.toast_slot.with_untracked(Option::is_none));
+            assert_eq!(store.status_line.get_untracked(), "Capture cancelled.");
+            // Any other failure still selects on the live screen.
+            store.show_region_selection(Some(Err(anyhow::anyhow!("no screen"))), true);
+            assert!(store.region_open.get_untracked());
+            store.cancel_region_selection();
+
             // A capture that works still adds its entry.
             store.finish_capture("Test", Ok(screen()), |shot| Some(shot.image), task());
             store.finish_capture("Test", Ok(screen()), |shot| shot.crop(inside), task());
@@ -7899,6 +7900,7 @@ mod tests {
         use nsh_core::file_dialog::FileRequest;
 
         static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+        static BLOCKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
         #[component]
         fn SaveDialogProbe() -> impl IntoElement {
@@ -7909,8 +7911,11 @@ mod tests {
                     AfterCaptureTasks::SaveImageToFileWithDialog | AfterCaptureTasks::CopyImageToClipboard;
                 task.after_capture_job.set(AfterCaptureTasks::SaveImageToFile, save);
                 task.override_screenshots_folder = true;
-                task.screenshots_folder = DIR.get().unwrap().to_string_lossy().into_owned();
+                let blocked = BLOCKED.load(std::sync::atomic::Ordering::Relaxed);
+                let folder = DIR.get().unwrap().join(if blocked { "blocked" } else { "" });
+                task.screenshots_folder = folder.to_string_lossy().into_owned();
                 task.image_settings.get_or_insert_default().file_exist_action = FileExistAction::Cancel;
+                task.image_settings.get_or_insert_default().image_jpeg_quality = 35;
                 let _ = crate::uploaders_views::take_clipboard_events();
                 let image = RgbaImage::new(4, 2);
                 store.finish_captured_image_with_task(image, "Test", task, false, name.map(str::to_owned));
@@ -7967,7 +7972,18 @@ mod tests {
                 assert!(matches!(&dialogs[step], FileRequest::SaveDialog(d) if d.file_name.as_deref() == Some("shot.png")));
             }
         }
+        // The folder for the automatic save can't be made, because a file has its name. The dialog's file is still saved.
+        std::fs::write(dir.join("blocked"), "").unwrap();
+        BLOCKED.store(true, std::sync::atomic::Ordering::Relaxed);
+        app.on_save_dialog(Some(png.clone())).unwrap();
+        app.press("Both").unwrap();
+        app.wait_for("text:/^The automatic save failed: /").unwrap();
+        app.press("Show entry").unwrap();
+        app.wait_for(r#"text:/^entry picked\.png Some\("picked\.png"\)/"#).unwrap();
         assert_eq!(image::ImageReader::open(&jpeg).unwrap().with_guessed_format().unwrap().format(), Some(image::ImageFormat::Jpeg));
+        // Written with the task's quality, not the default one.
+        let expected = sharex_imaging::encode(&RgbaImage::new(4, 2), image::ImageFormat::Jpeg, 35).unwrap();
+        assert_eq!(std::fs::read(&jpeg).unwrap(), expected);
         assert_eq!(image::image_dimensions(&png).unwrap(), (4, 2));
         std::fs::remove_dir_all(&dir).unwrap();
     }

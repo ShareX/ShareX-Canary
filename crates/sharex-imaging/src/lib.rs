@@ -194,6 +194,14 @@ pub fn save_image(image: &RgbaImage, path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// [`save_image`] with the JPEG quality of a task's settings, for a path that names a JPEG.
+pub fn save_image_with_quality(image: &RgbaImage, path: &Path, jpeg_quality: i32) -> Result<()> {
+    match format_for(path) {
+        ImageFormat::Jpeg => Ok(std::fs::write(path, encode(image, ImageFormat::Jpeg, jpeg_quality.clamp(1, 100) as u8)?)?),
+        _ => save_image(image, path),
+    }
+}
+
 /// An encoded image and its format.
 pub struct Encoded {
     pub bytes: Vec<u8>,
