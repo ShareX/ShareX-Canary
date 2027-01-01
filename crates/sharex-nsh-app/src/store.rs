@@ -12,7 +12,7 @@ use nsh_core::{
 use sharex_annotate::EditorTool;
 use sharex_capture::{PixelRect, Screenshot};
 use sharex_core::{
-    AfterCaptureTasks, AfterUploadTasks, FileExistAction, HotkeyType, ImagePreviewLocation,
+    AfterCaptureTasks, AfterUploadTasks, HotkeyType, ImagePreviewLocation,
     ImagePreviewVisibility, TaskStatus, TaskViewMode, ThumbnailTitleLocation,
     ThumbnailViewClickAction,
     destinations_menu::DestinationSectionKind,
@@ -6124,7 +6124,7 @@ pub(crate) fn download_failed_text(err: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sharex_core::settings::TaskSettingsCapture;
+    use sharex_core::{FileExistAction, settings::TaskSettingsCapture};
 
     #[test]
     fn text_task_file_is_saved_only_with_the_setting() {
