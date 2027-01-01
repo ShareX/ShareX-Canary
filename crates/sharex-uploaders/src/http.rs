@@ -955,7 +955,7 @@ fn new_agent(proxy_url: Option<&str>, follow: bool, timeout: Option<Duration>) -
         builder = builder.timeout(timeout);
     }
     if !follow {
-        // `send` follows the redirect chain itself when a proxy is configured.
+        // `send` and `download_to_writer` follow the redirect chain themselves.
         builder = builder.redirects(0);
     }
     let Some(ClientProxy { kind, url, credentials, host, port, resolver }) = proxy_url.map(client_proxy).transpose()?.flatten() else {
@@ -996,35 +996,63 @@ fn is_https(address: &str) -> bool {
     url::strip_prefix_ignore_ascii_case(address, "https://").is_some()
 }
 
+/// Redirects followed before the last 3xx response is returned as it is.
+const MAX_REDIRECTS: usize = 10;
+
+/// The caller headers that still go to another server after a redirect. Anything else may hold a secret: a custom
+/// uploader can name its key header whatever the service wants.
+const HEADERS_FOR_ANY_SERVER: [&str; 3] = ["accept", "accept-language", "user-agent"];
+
+/// Whether a redirect stays on the same server: the same scheme, host and port, or the same host going from http on
+/// port 80 to https on port 443. Read with ureq's own parser, which is the one that decides where a request goes.
+fn same_server(from: &str, to: &str) -> bool {
+    let parts = |url: &str| {
+        let url = ureq::get(url).request_url().ok()?;
+        let url = url.as_url();
+        Some((url.scheme().to_string(), url.host_str()?.to_string(), url.port_or_known_default()?))
+    };
+    let (Some((from_scheme, from_host, from_port)), Some((to_scheme, to_host, to_port))) = (parts(from), parts(to)) else {
+        return false;
+    };
+    from_host == to_host
+        && ((from_scheme == to_scheme && from_port == to_port)
+            || (from_scheme == "http" && from_port == 80 && to_scheme == "https" && to_port == 443))
+}
+
+/// The caller headers for the request a redirect leads to. Cookies and credentials never follow a redirect, and the
+/// next request's length is not this one's. Each hop filters the previous hop's headers, so a header dropped on the
+/// way to another server stays dropped.
+fn redirected_headers(headers: &[(String, String)], from: &str, to: &str) -> Vec<(String, String)> {
+    let same = same_server(from, to);
+    headers
+        .iter()
+        .filter(|(name, _)| {
+            !["cookie", "authorization", "content-length"].iter().any(|h| name.eq_ignore_ascii_case(h))
+                && (same || HEADERS_FOR_ANY_SERVER.iter().any(|h| name.eq_ignore_ascii_case(h)))
+        })
+        .cloned()
+        .collect()
+}
+
 /// Sends a request. Returns the response, also for non-2xx statuses; `Err` only when no response came.
-/// With a proxy configured the redirect chain is followed here, one request at a time: ureq keeps
-/// both its one proxy and the request headers across redirects, and the proxy decision
-/// (`BypassOnLocal`, the automatic method's scheme-based variable, `NO_PROXY`) has to be made per
-/// request URL. Without one, ureq's own redirect following is used as-is.
+/// The redirect chain is followed here, one request at a time, with or without a proxy: ureq keeps the
+/// caller's headers across redirects, also to another server, and the proxy decision (`BypassOnLocal`,
+/// the automatic method's scheme-based variable, `NO_PROXY`) has to be made per request URL.
 pub fn send(job: &Job, method: Method, url: &str, headers: &[(String, String)], body: Body) -> anyhow::Result<ResponseInfo> {
     send_with_timeout(job, method, url, headers, body, None)
 }
 
-/// [`send`] with an overall deadline per request (`None` waits as long as the server does, which is what uploads
-/// want). For short calls that must not hang, such as the update check: a server that accepts and never answers ends
-/// in an error after `timeout` instead of holding the thread for ever.
+/// [`send`] with an overall deadline for the request and its redirects (`None` waits as long as the server does,
+/// which is what uploads want). For short calls that must not hang, such as the update check: a server that accepts
+/// and never answers ends in an error after `timeout` instead of holding the thread for ever.
 pub fn send_with_timeout(job: &Job, method: Method, url: &str, headers: &[(String, String)], body: Body, timeout: Option<Duration>) -> anyhow::Result<ResponseInfo> {
-    if job.proxy.is_none() {
-        return send_once(job, method, url, headers, body, true, timeout);
-    }
-    // Headers ureq itself drops on a redirect hop: cookies and credentials go to the host they
-    // were meant for, and the next request's length is not this one's.
-    let stripped: Vec<(String, String)> = headers
-        .iter()
-        .filter(|(k, _)| !k.eq_ignore_ascii_case("cookie") && !k.eq_ignore_ascii_case("authorization") && !k.eq_ignore_ascii_case("content-length"))
-        .cloned()
-        .collect();
+    let deadline = timeout.map(|timeout| (timeout, Instant::now() + timeout));
     let mut current = url.to_string();
     let mut method = method;
     let mut body = body;
-    let mut hop_headers = headers;
-    let mut info = send_once(job, method, &current, hop_headers, body, false, timeout)?;
-    for _ in 0..10 {
+    let mut headers = headers.to_vec();
+    let mut info = send_once(job, method, &current, &headers, body, deadline)?;
+    for _ in 0..MAX_REDIRECTS {
         if !(300..399).contains(&info.status) {
             break;
         }
@@ -1040,11 +1068,12 @@ pub fn send_with_timeout(job: &Job, method: Method, url: &str, headers: &[(Strin
             307 | 308 if method == Method::Get => Method::Get,
             _ => break,
         };
-        current = resolve_location(&current, location);
+        let target = resolve_location(&current, location);
+        headers = redirected_headers(&headers, &current, &target);
+        current = target;
         method = next;
-        hop_headers = &stripped;
         body = Body::None;
-        info = send_once(job, method, &current, hop_headers, body, false, timeout)?;
+        info = send_once(job, method, &current, &headers, body, deadline)?;
     }
     Ok(info)
 }
@@ -1059,23 +1088,35 @@ pub fn send_no_redirect_limited(
     max_bytes: usize,
     timeout: Duration,
 ) -> anyhow::Result<ResponseInfo> {
-    send_once_limited(job, method, url, headers, Body::None, false, Some(timeout), max_bytes as u64)
+    let deadline = Some((timeout, Instant::now() + timeout));
+    send_once_limited(job, method, url, headers, Body::None, deadline, max_bytes as u64)
 }
 
-fn send_once(job: &Job, method: Method, url: &str, headers: &[(String, String)], body: Body, follow: bool, timeout: Option<Duration>) -> anyhow::Result<ResponseInfo> {
+/// A request's time limit and the moment it runs out. The limit keys the kept agent; the moment bounds each hop of a
+/// redirect chain to what is left.
+type Deadline = Option<(Duration, Instant)>;
+
+fn send_once(job: &Job, method: Method, url: &str, headers: &[(String, String)], body: Body, deadline: Deadline) -> anyhow::Result<ResponseInfo> {
     const MAX_RESPONSE: u64 = 64 * 1024 * 1024;
-    send_once_limited(job, method, url, headers, body, follow, timeout, MAX_RESPONSE)
+    send_once_limited(job, method, url, headers, body, deadline, MAX_RESPONSE)
 }
 
 #[allow(clippy::too_many_arguments)]
-fn send_once_limited(job: &Job, method: Method, url: &str, headers: &[(String, String)], body: Body, follow: bool, timeout: Option<Duration>, max_response: u64) -> anyhow::Result<ResponseInfo> {
+fn send_once_limited(job: &Job, method: Method, url: &str, headers: &[(String, String)], body: Body, deadline: Deadline, max_response: u64) -> anyhow::Result<ResponseInfo> {
     let proxy_url = job.proxy.as_ref().and_then(|p| p.url_for(url));
-    let client = agent(proxy_url.as_deref(), follow, timeout)?;
+    let client = agent(proxy_url.as_deref(), false, deadline.map(|(timeout, _)| timeout))?;
     if let Some(relay) = &client.relay {
         // An earlier request's failure is not this one's.
         relay.take_failure();
     }
     let mut request = client.agent.request(method.as_str(), url);
+    if let Some((_, end)) = deadline {
+        let left = end.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            anyhow::bail!(std::io::Error::new(std::io::ErrorKind::TimedOut, "timed out reading response"));
+        }
+        request = request.timeout(left);
+    }
     let mut cookie_header = None;
     for (k, v) in headers {
         if k.eq_ignore_ascii_case("cookie") {
@@ -1302,6 +1343,14 @@ pub fn download_file(job: &Job, url: &str, path: &std::path::Path) -> anyhow::Re
     Ok(())
 }
 
+/// A download answered with a status that is not a success, with the server's reply in the error.
+fn download_status_error(code: u16, response: ureq::Response) -> anyhow::Error {
+    let status_text = response.status_text().to_string();
+    let mut body = String::new();
+    let _ = response.into_reader().take(64 * 1024).read_to_string(&mut body);
+    anyhow::anyhow!("Response status code does not indicate success: {code} ({status_text}).{}{}", if body.trim().is_empty() { "" } else { "\n" }, body.trim())
+}
+
 /// `SendRequestDownloadAsync`: a GET with `headers` (a signed request) whose body is written to `destination` as it
 /// arrives, without reporting progress and without a size limit, stopping when the job is cancelled. A status that is
 /// not a success is an error with the server's reply in it.
@@ -1309,24 +1358,44 @@ pub fn download_to_writer(job: &Job, url: &str, headers: &[(String, String)], de
     if job.is_cancelled() {
         anyhow::bail!("cancelled");
     }
-    let mut request = download_request(job, "GET", url)?;
-    for (k, v) in headers {
-        request = request.set(k, v);
-    }
-    let response = match request.call() {
-        Ok(r) => r,
-        Err(ureq::Error::Status(code, r)) => {
-            let status_text = r.status_text().to_string();
-            let mut body = String::new();
-            let _ = r.into_reader().take(64 * 1024).read_to_string(&mut body);
-            anyhow::bail!("Response status code does not indicate success: {code} ({status_text}).{}{}", if body.trim().is_empty() { "" } else { "\n" }, body.trim());
+    let mut current = url.to_string();
+    let mut headers = headers.to_vec();
+    let mut redirects = 0;
+    let response = loop {
+        // Redirects are followed here, so that the headers are filtered as `send` filters them.
+        let proxy_url = job.proxy.as_ref().and_then(|p| p.url_for(&current));
+        let client = agent(proxy_url.as_deref(), false, None)?;
+        let mut request = client.agent.get(&current);
+        if is_http(&current) && let Some(auth) = client.relay_authorization() {
+            request = request.set("Proxy-Authorization", &auth);
         }
-        Err(e) => {
-            if job.is_cancelled() {
-                anyhow::bail!("cancelled");
+        for (k, v) in &headers {
+            request = request.set(k, v);
+        }
+        let response = match request.call() {
+            Ok(r) => r,
+            Err(ureq::Error::Status(code, r)) => return Err(download_status_error(code, r)),
+            Err(e) => {
+                if job.is_cancelled() {
+                    anyhow::bail!("cancelled");
+                }
+                return Err(e.into());
             }
-            return Err(e.into());
+        };
+        if !(300..399).contains(&response.status()) {
+            break response;
         }
+        let location = response.header("location").filter(|_| matches!(response.status(), 301..=303 | 307 | 308) && redirects < MAX_REDIRECTS);
+        let Some(location) = location else {
+            return Err(download_status_error(response.status(), response));
+        };
+        if job.is_cancelled() {
+            anyhow::bail!("cancelled");
+        }
+        let target = resolve_location(&current, location);
+        headers = redirected_headers(&headers, &current, &target);
+        current = target;
+        redirects += 1;
     };
     let mut reader = ProgressReader::new(response.into_reader(), job, (0, 0));
     let mut buffer = vec![0u8; buffer_size()];
@@ -2182,5 +2251,163 @@ mod tests {
         let dbg = format!("{proxy:?}");
         assert!(dbg.contains("proxy.example.com") && dbg.contains("alice"));
         assert!(!dbg.contains("PROXY-SECRET-PASSWORD"), "{dbg}");
+    }
+
+    /// A plain http server on loopback that answers each request with the next of `replies` (status line and extra
+    /// headers) after `delay`, and keeps the request heads it read, lower-cased. As a proxy it answers for any target.
+    fn replying_server(replies: Vec<String>, delay: Duration) -> (u16, Arc<std::sync::Mutex<Vec<String>>>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        (port, serve_replies(listener, replies, delay))
+    }
+
+    fn serve_replies(listener: std::net::TcpListener, replies: Vec<String>, delay: Duration) -> Arc<std::sync::Mutex<Vec<String>>> {
+        use std::io::{BufRead, Write};
+        let received = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let store = received.clone();
+        std::thread::spawn(move || {
+            for reply in replies {
+                let Ok((mut socket, _)) = listener.accept() else { return };
+                let mut reader = std::io::BufReader::new(&socket);
+                let mut head = String::new();
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                        break;
+                    }
+                    head.push_str(&line);
+                }
+                store.lock().unwrap().push(head.to_ascii_lowercase());
+                std::thread::sleep(delay);
+                let _ = write!(socket, "HTTP/1.1 {reply}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            }
+        });
+        received
+    }
+
+    fn redirect_to(location: &str) -> String {
+        format!("302 Found\r\nLocation: {location}")
+    }
+
+    fn proxied_job(port: u16) -> Job {
+        let settings = ProxySettings { method: "Manual".into(), host: "127.0.0.1".into(), port: port.into(), ..Default::default() };
+        Job { proxy: Some(settings), ..Default::default() }
+    }
+
+    fn made_up_headers() -> Vec<(String, String)> {
+        [("X-Api-Key", "made-up-key"), ("Accept", "text/plain"), ("Authorization", "Bearer made-up"), ("Cookie", "made-up=1")]
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .to_vec()
+    }
+
+    /// What the first, second and third request of A, B, A must carry: the key only before leaving the first server.
+    fn assert_dropped_for_good(seen: &[String]) {
+        assert!(seen[0].contains("x-api-key: made-up-key"), "{}", seen[0]);
+        for later in &seen[1..] {
+            assert!(!later.contains("made-up"), "{later}");
+            assert!(later.contains("accept: text/plain"), "{later}");
+        }
+    }
+
+    #[test]
+    fn redirect_through_a_proxy_to_another_port_drops_the_callers_headers_for_good() {
+        let replies = vec![redirect_to("http://192.0.2.1:10/b"), redirect_to("http://192.0.2.1:9/c"), "200 OK".into()];
+        let (port, seen) = replying_server(replies, Duration::ZERO);
+        let response = send(&proxied_job(port), Method::Get, "http://192.0.2.1:9/a", &made_up_headers(), Body::None).unwrap();
+        assert_eq!(response.status, 200);
+        assert_dropped_for_good(&seen.lock().unwrap());
+    }
+
+    #[test]
+    fn redirect_to_another_port_drops_the_callers_headers_for_good() {
+        let first = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let first_base = format!("http://127.0.0.1:{}", first.local_addr().unwrap().port());
+        let (second_port, second_seen) = replying_server(vec![redirect_to(&format!("{first_base}/c"))], Duration::ZERO);
+        let first_seen = serve_replies(first, vec![redirect_to(&format!("http://127.0.0.1:{second_port}/b")), "200 OK".into()], Duration::ZERO);
+        let response = send(&Job::default(), Method::Post, &format!("{first_base}/a"), &made_up_headers(), Body::None).unwrap();
+        assert_eq!(response.status, 200);
+        let (first, second) = (first_seen.lock().unwrap(), second_seen.lock().unwrap());
+        assert_dropped_for_good(&[first[0].clone(), second[0].clone(), first[1].clone()]);
+    }
+
+    #[test]
+    fn redirect_on_the_same_server_keeps_the_callers_headers_but_not_the_credentials() {
+        for proxied in [false, true] {
+            let (port, seen) = replying_server(vec![redirect_to("next"), "200 OK".into()], Duration::ZERO);
+            let (job, url) = match proxied {
+                true => (proxied_job(port), "http://192.0.2.1:9/dir/a".to_string()),
+                false => (Job::default(), format!("http://127.0.0.1:{port}/dir/a")),
+            };
+            assert_eq!(send(&job, Method::Get, &url, &made_up_headers(), Body::None).unwrap().status, 200);
+            let seen = seen.lock().unwrap();
+            assert!(seen[1].lines().next().unwrap().ends_with("/dir/next http/1.1"), "{}", seen[1]);
+            assert!(seen[1].contains("x-api-key: made-up-key"), "proxied {proxied}: {}", seen[1]);
+            assert!(!seen[1].contains("bearer made-up") && !seen[1].contains("made-up=1"), "proxied {proxied}: {}", seen[1]);
+        }
+    }
+
+    #[test]
+    fn the_deadline_covers_the_whole_redirect_chain() {
+        for proxied in [false, true] {
+            let mut replies = vec![redirect_to("next"); 5];
+            replies.push("200 OK".into());
+            let (port, _) = replying_server(replies, Duration::from_millis(200));
+            let (job, url) = match proxied {
+                true => (proxied_job(port), "http://192.0.2.1:9/a".to_string()),
+                false => (Job::default(), format!("http://127.0.0.1:{port}/a")),
+            };
+            let started = Instant::now();
+            let result = send_with_timeout(&job, Method::Get, &url, &[], Body::None, Some(Duration::from_millis(500)));
+            assert!(result.is_err(), "proxied {proxied}: {result:?}");
+            assert!(started.elapsed() < Duration::from_millis(1000), "proxied {proxied}: {:?}", started.elapsed());
+        }
+    }
+
+    #[test]
+    fn an_endless_redirect_ends_with_the_last_response() {
+        for proxied in [false, true] {
+            let (port, seen) = replying_server(vec![redirect_to("again"); 20], Duration::ZERO);
+            let (job, url) = match proxied {
+                true => (proxied_job(port), "http://192.0.2.1:9/a".to_string()),
+                false => (Job::default(), format!("http://127.0.0.1:{port}/a")),
+            };
+            assert_eq!(send(&job, Method::Get, &url, &[], Body::None).unwrap().status, 302);
+            assert_eq!(seen.lock().unwrap().len(), 11, "proxied {proxied}");
+        }
+    }
+
+    #[test]
+    fn download_to_writer_drops_the_callers_headers_on_another_port() {
+        for proxied in [false, true] {
+            let (job, url, seen) = if proxied {
+                let (port, seen) = replying_server(vec![redirect_to("http://192.0.2.1:10/b"), "200 OK".into()], Duration::ZERO);
+                (proxied_job(port), "http://192.0.2.1:9/a".to_string(), (seen.clone(), seen))
+            } else {
+                let (second_port, second_seen) = replying_server(vec!["200 OK".into()], Duration::ZERO);
+                let (port, seen) = replying_server(vec![redirect_to(&format!("http://127.0.0.1:{second_port}/b"))], Duration::ZERO);
+                (Job::default(), format!("http://127.0.0.1:{port}/a"), (seen, second_seen))
+            };
+            download_to_writer(&job, &url, &made_up_headers(), &mut Vec::new()).unwrap();
+            assert!(seen.0.lock().unwrap()[0].contains("x-api-key: made-up-key"));
+            let last = seen.1.lock().unwrap().last().unwrap().clone();
+            assert!(!last.contains("made-up"), "proxied {proxied}: {last}");
+        }
+    }
+
+    #[test]
+    fn only_an_https_upgrade_on_the_default_ports_counts_as_the_same_server() {
+        assert!(same_server("http://example.com/a", "http://EXAMPLE.com:80/b"));
+        assert!(same_server("http://example.com/a", "https://example.com/a"));
+        assert!(same_server("https://example.com:443/a", "https://example.com/b"));
+        for (from, to) in [
+            ("https://example.com/a", "http://example.com/a"),
+            ("http://example.com:8080/a", "https://example.com/a"),
+            ("http://example.com/a", "https://example.com:8443/a"),
+            ("https://example.com/a", "https://www.example.com/a"),
+            ("https://example.com/a", "https://example.com@example.org/a"),
+            ("https://example.com/a", "not a url"),
+        ] {
+            assert!(!same_server(from, to), "{from} -> {to}");
+        }
     }
 }
