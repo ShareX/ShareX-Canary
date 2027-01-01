@@ -2647,6 +2647,13 @@ impl AppStore {
                 if flags.contains(AfterCaptureTasks::SaveThumbnailImageToFile)
                     && let Some(ref saved) = path
                     && !crate::store_settings::headless()
+                    && should_create_thumbnail(
+                        task.image().thumbnail_check_size,
+                        img.width(),
+                        img.height(),
+                        task.image().thumbnail_width,
+                        task.image().thumbnail_height,
+                    )
                 {
                     let tw = task.image().thumbnail_width.max(1) as u32;
                     let th = task.image().thumbnail_height.max(1) as u32;
@@ -5964,6 +5971,21 @@ impl AppStore {
     }
 }
 
+/// `ThumbnailCheckSize`: with the check on, a thumbnail is created only when the image is bigger
+/// than the thumbnail size. A thumbnail height of 0 keeps the aspect ratio, so only the width
+/// decides then.
+fn should_create_thumbnail(
+    check_size: bool,
+    image_width: u32,
+    image_height: u32,
+    thumbnail_width: i32,
+    thumbnail_height: i32,
+) -> bool {
+    !check_size
+        || (image_width > thumbnail_width.max(0) as u32
+            && (thumbnail_height <= 0 || image_height > thumbnail_height as u32))
+}
+
 /// Where the upload file picker opens: `FileUploadDefaultDirectory` when it still exists, else the
 /// desktop, as in C# `UploadManager.UploadFile`.
 pub(crate) fn file_upload_initial_directory(
@@ -7300,6 +7322,20 @@ mod tests {
             nsh_engine::Root::of::<AutoCloseProbe>(),
         )).unwrap();
         app.wait_for("after-upload-auto-close-ok").unwrap();
+    }
+
+    #[test]
+    fn thumbnail_check_size_skips_images_not_bigger_than_the_thumbnail() {
+        // Check off: always create, as before.
+        assert!(should_create_thumbnail(false, 100, 100, 200, 150));
+        // Check on: only when the image is bigger than the thumbnail size.
+        assert!(should_create_thumbnail(true, 800, 600, 200, 150));
+        assert!(!should_create_thumbnail(true, 200, 600, 200, 150));
+        assert!(!should_create_thumbnail(true, 800, 150, 200, 150));
+        assert!(!should_create_thumbnail(true, 100, 100, 200, 150));
+        // Height 0 keeps the aspect ratio: the width alone decides.
+        assert!(should_create_thumbnail(true, 800, 100, 200, 0));
+        assert!(!should_create_thumbnail(true, 100, 100, 200, 0));
     }
 
     #[test]
