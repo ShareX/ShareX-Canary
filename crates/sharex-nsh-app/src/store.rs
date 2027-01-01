@@ -3042,6 +3042,9 @@ impl AppStore {
         });
         match image {
             Ok(image) => self.record_captured_image_with_task(image, name, task, true),
+            Err(err) if err.is::<sharex_capture::CaptureCancelled>() => {
+                self.status_line.set("Capture cancelled.".to_owned());
+            }
             Err(err) => self.show_capture_error(&format!("Capture failed: {err:#}"), &task),
         }
     }
@@ -7775,6 +7778,13 @@ mod tests {
             assert_error("Custom region has zero size.");
             store.capture_custom_window_with_task(task());
             assert_error(tr(m::UnableToFindAWindowWithSpecifiedWindowTitle));
+
+            // Cancelling the system's screenshot prompt is no error.
+            let cancelled = anyhow::Error::from(sharex_capture::CaptureCancelled).context("desktop screen capture failed");
+            store.finish_capture("Test", Err(cancelled), |shot| Some(shot.image), task());
+            assert!(store.flow.toast_slot.with_untracked(Option::is_none));
+            assert_eq!(store.status_line.get_untracked(), "Capture cancelled.");
+            assert!(store.entries.with_untracked(Vec::is_empty));
 
             // A capture that works still adds its entry.
             store.finish_capture("Test", Ok(screen()), |shot| Some(shot.image), task());

@@ -129,7 +129,7 @@ async fn request(runtime: &zruntime::SharedRuntime, send: mpsc::SyncSender<Step>
         let step = match runtime.timeout(ANSWER_DEADLINE + LATE_DEADLINE, ask).await {
             Ok(Ok(shot)) => Step::Answered(take_file(shot.uri().as_str())),
             Ok(Err(e)) => match refusal(&e) {
-                Some(why) => Step::Answered(Err(anyhow::anyhow!(why))),
+                Some(why) => Step::Answered(Err(why)),
                 None => Step::NoPortal(e.to_string()),
             },
             Err(_) => Step::Answered(Err(anyhow::anyhow!("the screenshot portal never answered"))),
@@ -141,13 +141,13 @@ async fn request(runtime: &zruntime::SharedRuntime, send: mpsc::SyncSender<Step>
 /// Why the portal's answer ends the capture, or `None` when the request never got one. The portal answers "other"
 /// both for a refused permission and for its own failures, so neither goes on to xcap. Nor does an answer that can't
 /// be read, such as a "yes" with no file address: the user may already have been asked.
-fn refusal(error: &ashpd::Error) -> Option<&'static str> {
+fn refusal(error: &ashpd::Error) -> Option<anyhow::Error> {
     use ashpd::desktop::ResponseError;
     match error {
-        ashpd::Error::Response(ResponseError::Cancelled) => Some("the screenshot was cancelled"),
-        ashpd::Error::Response(ResponseError::Other) => Some("the screenshot was refused, or the portal could not take it"),
+        ashpd::Error::Response(ResponseError::Cancelled) => Some(crate::CaptureCancelled.into()),
+        ashpd::Error::Response(ResponseError::Other) => Some(anyhow::anyhow!("the screenshot was refused, or the portal could not take it")),
         // The ways zbus says a message did not hold what was expected. A failed call is another variant.
-        ashpd::Error::Zbus(zbus::Error::Failure(_) | zbus::Error::IncorrectType | zbus::Error::SignatureMismatch(..)) => Some("the screenshot portal's answer could not be read"),
+        ashpd::Error::Zbus(zbus::Error::Failure(_) | zbus::Error::IncorrectType | zbus::Error::SignatureMismatch(..)) => Some(anyhow::anyhow!("the screenshot portal's answer could not be read")),
         _ => None,
     }
 }
@@ -317,8 +317,10 @@ mod tests {
     #[test]
     fn an_answer_from_the_portal_never_goes_on_to_xcap() {
         use ashpd::desktop::ResponseError;
-        assert!(refusal(&ashpd::Error::Response(ResponseError::Cancelled)).is_some());
-        assert!(refusal(&ashpd::Error::Response(ResponseError::Other)).is_some());
+        let cancelled = refusal(&ashpd::Error::Response(ResponseError::Cancelled)).unwrap();
+        assert!(cancelled.is::<crate::CaptureCancelled>());
+        let refused = refusal(&ashpd::Error::Response(ResponseError::Other)).unwrap();
+        assert!(!refused.is::<crate::CaptureCancelled>());
         assert!(refusal(&ashpd::Error::NoResponse).is_none());
     }
 
