@@ -4488,13 +4488,11 @@ impl AppStore {
             return;
         }
         let store = *self;
-        let picked = pick_paths(
-            OpenDialog::files()
-                .multiple(true)
-                .title(upload_dialog_title(tr(m::UploadManager_UploadFile_File_upload))),
-        );
+        let dialog = OpenDialog::files()
+            .multiple(true)
+            .title(upload_dialog_title(tr(m::UploadManager_UploadFile_File_upload)));
         self.spawn_on_app_owner(async move {
-            let Ok(Some(paths)) = picked.await else { return };
+            let Some(paths) = pick_upload_paths(dialog).await else { return };
             store.upload_files_batch(paths, task);
         });
     }
@@ -5966,6 +5964,50 @@ impl AppStore {
     }
 }
 
+/// Where the upload file picker opens: `FileUploadDefaultDirectory` when it still exists, else the
+/// desktop, as in C# `UploadManager.UploadFile`.
+pub(crate) fn file_upload_initial_directory(
+    configured: &str,
+    desktop: Option<PathBuf>,
+) -> Option<PathBuf> {
+    let configured = PathBuf::from(configured);
+    if configured.is_dir() {
+        Some(configured)
+    } else {
+        desktop
+    }
+}
+
+/// Shows an upload picker in the folder of the last upload, and saves the folder of this one: the
+/// folder of the first picked file, or the picked folder itself.
+pub(crate) async fn pick_upload_paths(dialog: OpenDialog) -> Option<Vec<PathBuf>> {
+    pick_upload_paths_with(
+        dialog,
+        || crate::store_settings::load_app_config().file_upload_default_directory,
+        |dir| crate::store_settings::update_app_config(|cfg| cfg.file_upload_default_directory = dir),
+    )
+    .await
+}
+
+/// [`pick_upload_paths`] with its setting read by `load` and written by `save`. The folder is looked
+/// up on a worker thread, because a disconnected network folder can take long to answer.
+async fn pick_upload_paths_with(
+    mut dialog: OpenDialog,
+    load: impl FnOnce() -> String + Send + 'static,
+    save: impl FnOnce(String),
+) -> Option<Vec<PathBuf>> {
+    let initial = blocking(move || file_upload_initial_directory(&load(), dirs::desktop_dir())).await;
+    if let Ok(Some(dir)) = initial {
+        dialog = dialog.directory(dir);
+    }
+    let folders = dialog.folders;
+    let paths = pick_paths(dialog).await.ok().flatten()?;
+    if let Some(dir) = paths.first().and_then(|path| if folders { Some(path.as_path()) } else { path.parent() }) {
+        save(dir.to_string_lossy().into_owned());
+    }
+    Some(paths)
+}
+
 /// Title of the upload file and folder pickers (GPUI `upload_jobs.rs`).
 pub(crate) fn upload_dialog_title(label: &str) -> String {
     format!("ShareX - {label}")
@@ -7244,6 +7286,101 @@ mod tests {
             nsh_engine::Root::of::<AutoCloseProbe>(),
         )).unwrap();
         app.wait_for("after-upload-auto-close-ok").unwrap();
+    }
+
+    #[test]
+    fn file_upload_picker_opens_in_the_configured_directory() {
+        let dir = std::env::temp_dir().join(format!("sharex-upload-dir-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let desktop = PathBuf::from("/desktop");
+        assert_eq!(
+            file_upload_initial_directory(&dir.to_string_lossy(), Some(desktop.clone())),
+            Some(dir.clone())
+        );
+        // A missing configured directory falls back to the desktop, like C#.
+        assert_eq!(
+            file_upload_initial_directory("/no/such/dir", Some(desktop.clone())),
+            Some(desktop)
+        );
+        assert_eq!(file_upload_initial_directory("", None), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The saved upload folder and what the last pick returned, for [`UploadPickerProbe`].
+    static UPLOAD_PICKER: std::sync::Mutex<(String, Option<Vec<PathBuf>>)> = std::sync::Mutex::new((String::new(), None));
+
+    /// Picks files or a folder with the upload picker; the label counts the finished picks.
+    #[component]
+    fn UploadPickerProbe() -> impl IntoElement {
+        let done = signal(0);
+        let pick = move |label: &'static str, dialog: fn() -> OpenDialog| {
+            nsh_base::button().child(text(label)).on_press(move || {
+                let saved = UPLOAD_PICKER.lock().unwrap().0.clone();
+                spawn(async move {
+                    let paths = pick_upload_paths_with(
+                        dialog(),
+                        move || saved,
+                        |dir| UPLOAD_PICKER.lock().unwrap().0 = dir,
+                    )
+                    .await;
+                    UPLOAD_PICKER.lock().unwrap().1 = paths;
+                    done.update(|n| *n += 1);
+                });
+            })
+        };
+        view()
+            .child(text(move || format!("picked {}", done.get())))
+            .child(pick("Files", || OpenDialog::files().multiple(true)))
+            .child(pick("Folder", OpenDialog::folders))
+    }
+
+    /// The folder that the last file dialog opened in.
+    fn last_dialog_directory(app: &nsh_testing::Headless) -> Option<PathBuf> {
+        match app.screen().file_requests().last() {
+            Some(nsh_core::file_dialog::FileRequest::OpenDialog(dialog)) => dialog.directory.clone(),
+            other => panic!("no open dialog: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn upload_pickers_remember_the_last_folder() {
+        let root = std::env::temp_dir().join(format!("sharex-upload-last-{}", uuid::Uuid::new_v4()));
+        let (first, second) = (root.join("first"), root.join("second"));
+        std::fs::create_dir_all(&first).unwrap();
+        std::fs::create_dir_all(&second).unwrap();
+        let saved = || PathBuf::from(&UPLOAD_PICKER.lock().unwrap().0);
+        *UPLOAD_PICKER.lock().unwrap() = (first.to_string_lossy().into_owned(), None);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<UploadPickerProbe>(),
+        ))
+        .unwrap();
+
+        // Cancelled: it opened in the saved folder, which stays.
+        app.on_open_dialog(Vec::new()).unwrap();
+        app.press("role:button[Files]").unwrap();
+        app.wait_for("picked 1").unwrap();
+        assert_eq!(last_dialog_directory(&app), Some(first.clone()));
+        assert_eq!(UPLOAD_PICKER.lock().unwrap().1.clone(), None);
+        assert_eq!(saved(), first);
+
+        // Picked: the folder of the first file is saved, and the next picker opens there.
+        let files = vec![second.join("a.png"), second.join("b.png")];
+        app.on_open_dialog(files.clone()).unwrap();
+        app.press("role:button[Files]").unwrap();
+        app.wait_for("picked 2").unwrap();
+        assert_eq!(UPLOAD_PICKER.lock().unwrap().1.clone(), Some(files));
+        assert_eq!(saved(), second);
+        app.press("role:button[Files]").unwrap();
+        app.wait_for("picked 3").unwrap();
+        assert_eq!(last_dialog_directory(&app), Some(second.clone()));
+
+        // The folder picker opens there too, and saves the picked folder itself.
+        app.on_open_dialog(vec![first.clone()]).unwrap();
+        app.press("role:button[Folder]").unwrap();
+        app.wait_for("picked 4").unwrap();
+        assert_eq!(last_dialog_directory(&app), Some(second));
+        assert_eq!(saved(), first);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
