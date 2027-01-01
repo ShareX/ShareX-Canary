@@ -508,3 +508,67 @@ fn replacing_session_while_open_refreshes_canvas_and_layers() {
     assert_eq!(saved.dimensions(), (500, 300));
     assert_eq!(diff_pixel_count(&replacement, &saved), 0);
 }
+
+static CLOSE_SAVE: Mutex<Option<RgbaImage>> = Mutex::new(None);
+
+fn close_host(edited: bool) -> impl IntoElement {
+    let open = signal(true);
+    let mut sess = EditorSession::new(gradient_image(640, 480));
+    if edited {
+        let mods = Modifiers::default();
+        sess.editor.set_tool(EditorTool::Rectangle);
+        sess.editor.press(AnnotPoint::new(120.0, 120.0), mods);
+        sess.editor.drag(AnnotPoint::new(280.0, 220.0), mods);
+        sess.editor.release(AnnotPoint::new(280.0, 220.0), mods);
+        assert!(sess.dirty());
+    }
+    view().flex_1().child(editor_window(
+        ShareXTheme::new(true),
+        open,
+        stored(RefCell::new(Some(sess))),
+        signal(None),
+        signal(EditorTool::Rectangle),
+        |img| *CLOSE_SAVE.lock().unwrap() = Some(img),
+        move || open.set(false),
+    ))
+}
+
+#[component]
+fn EditedCloseHost() -> impl IntoElement {
+    close_host(true)
+}
+
+#[component]
+fn UneditedCloseHost() -> impl IntoElement {
+    close_host(false)
+}
+
+#[test]
+fn the_window_close_button_asks_about_unsaved_changes() {
+    const EDITOR: &str = "sharex-nsh-editor";
+    let is_open = |app: &mut Headless| app.window_ids().unwrap().iter().any(|id| id == EDITOR);
+
+    let mut app = start_headless(Root::of::<UneditedCloseHost>());
+    app.press_window_close(EDITOR).unwrap();
+    app.settle();
+    assert!(!is_open(&mut app), "nothing to lose");
+
+    let mut app = start_headless(Root::of::<EditedCloseHost>());
+    for _ in 0..2 {
+        app.press_window_close(EDITOR).unwrap();
+        app.settle();
+        assert!(is_open(&mut app), "the question is open");
+    }
+    app.press("role:button[No]").unwrap();
+    app.settle();
+    assert!(!is_open(&mut app));
+    assert!(CLOSE_SAVE.lock().unwrap().is_none(), "No drops the changes");
+
+    let mut app = start_headless(Root::of::<EditedCloseHost>());
+    app.press_window_close(EDITOR).unwrap();
+    app.settle();
+    app.press("role:button[Yes]").unwrap();
+    app.settle();
+    assert!(!is_open(&mut app));
+    assert!(CLOSE_SAVE.lock().unwrap().is_some(), "Yes saves them");
+}

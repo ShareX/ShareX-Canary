@@ -43,7 +43,7 @@ use gpu_state::{
 use gpu_viewport::EditorGpuRenderer;
 use image::RgbaImage;
 use nsh_core::{
-    desktop::WindowKind,
+    desktop::{WindowAttributes, WindowKind},
     element::{
         FileDropEvent, ImageSrc, KeyEvent, MouseButton, MouseEvent, PinchEvent, PressEvent,
         WheelEvent, canvas,
@@ -2435,6 +2435,13 @@ pub fn editor_window(
     app_window()
         .id("sharex-nsh-editor")
         .kind(WindowKind::Normal)
+        .attributes({
+            let mut a = WindowAttributes::default();
+            a.close_on_press = Some(false);
+            a
+        })
+        // The window's X asks about unsaved changes too, as C# `EditorWindow.OnClosing` does.
+        .on_close_press(move |_| request_close())
         .default_size(size(px(1120.0), px(740.0)))
         .title(move || {
             let _ = editor_ver.get();
