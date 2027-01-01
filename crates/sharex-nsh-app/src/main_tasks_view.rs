@@ -2358,4 +2358,69 @@ mod tests {
         let (w4, h4) = preview_fit_size(64, 64, max_w, max_h);
         assert_eq!((w4, h4), (64.0, 64.0));
     }
+
+    /// `ShowThumbnailTitle` on the drawn cards: with it off the title goes from either place and the card closes up
+    /// around the picture, also for cards already on screen.
+    #[test]
+    fn thumbnail_cards_close_up_without_their_title() {
+        #[component]
+        fn GridProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let rows = [2, 1].map(|id| CaptureEntry { id, path: None, ..entry(&format!("shot {id}"), None) });
+            store.entries.set(rows.to_vec());
+            let show = store.show_thumbnail_title;
+            let location = store.thumbnail_title_location;
+            view()
+                .w_full()
+                .h_full()
+                .child(action_button(store.theme, "show", ActionVariant::Secondary, move || show.set(true)))
+                .child(action_button(store.theme, "hide", ActionVariant::Secondary, move || show.set(false)))
+                .child(action_button(store.theme, "top", ActionVariant::Secondary, move || {
+                    location.set(ThumbnailTitleLocation::Top)
+                }))
+                .child(action_button(store.theme, "bottom", ActionVariant::Secondary, move || {
+                    location.set(ThumbnailTitleLocation::Bottom)
+                }))
+                .child(text(move || format!("title {} {:?}", show.get(), location.get())))
+                .child(thumbnail_grid(store, computed(move || store.entries.get()), signal(None)))
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut config = nsh_engine::EngineConfig::new(nsh_engine::Root::of::<GridProbe>());
+        // One column, so the second card lies under the first.
+        config.viewport = Size::new(Points(300.0), Points(900.0));
+        let mut app = nsh_testing::Headless::start(config).unwrap();
+        app.wait_for("title true Top").unwrap();
+
+        // The two picture boxes (200 x 150 by default), top to bottom.
+        let pictures = |app: &nsh_testing::Headless| -> Vec<f32> {
+            let mut tops: Vec<f32> = app
+                .screen()
+                .layout_nodes()
+                .iter()
+                .filter(|n| n.bounds.size == Size::new(Points(200.0), Points(150.0)))
+                .map(|n| n.bounds.origin.y.0)
+                .collect();
+            tops.sort_by(f32::total_cmp);
+            tops
+        };
+        // The title is 22 high with a gap of 4; without it only the cards' padding, borders and row gap are left.
+        let (with_title, without) = (204.0, 178.0);
+        for (place, name) in [("top", "Top"), ("bottom", "Bottom")] {
+            app.press(&format!("role:button[{place}]")).unwrap();
+            for (button, shown, pitch) in [("show", true, with_title), ("hide", false, without), ("show", true, with_title)] {
+                app.press(&format!("role:button[{button}]")).unwrap();
+                app.wait_for(&format!("title {shown} {name}")).unwrap();
+                app.settle();
+                assert_eq!(app.screen().count("text:shot 1").unwrap(), usize::from(shown), "{name}, title {shown}");
+                let tops = pictures(&app);
+                assert_eq!(tops.len(), 2, "{name}, title {shown}: {tops:?}");
+                assert!((tops[1] - tops[0] - pitch).abs() < 0.5, "{name}, title {shown}: {tops:?}, expected {pitch} apart");
+                if shown {
+                    let title = app.screen().layout("text:shot 2").unwrap().expect("title has layout").bounds.origin.y.0;
+                    assert_eq!(title < tops[0], place == "top", "{name}: title at {title}, picture at {}", tops[0]);
+                }
+            }
+        }
+    }
 }
