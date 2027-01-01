@@ -204,7 +204,7 @@ pub(crate) fn portal_capture(_monitors: &[crate::MonitorInfo]) -> Option<anyhow:
 }
 
 #[cfg(target_os = "linux")]
-pub(crate) use linux::portal_capture;
+pub(crate) use linux::{mark_primary, portal_capture};
 
 /// [`linux::wayland_display`]; only Linux has a Wayland session.
 #[cfg(not(target_os = "linux"))]
