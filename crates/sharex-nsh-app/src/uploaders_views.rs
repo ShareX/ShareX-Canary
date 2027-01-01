@@ -536,10 +536,35 @@ mod tests {
     }
 
     #[test]
-    fn buffer_size_power_reaches_the_uploader() {
+    fn an_upload_applies_the_buffer_size_setting() {
+        crate::store_settings::set_headless_for_tests(true);
+        // Headless, the settings are the defaults: buffer size power 5, 32 KiB.
         sharex_uploaders::http::set_buffer_size_power(0);
-        assert_eq!(sharex_uploaders::http::buffer_size(), 1024);
-        sharex_uploaders::http::set_buffer_size_power(5);
+        // Cancelled, and for a destination nobody has signed in to, so that nothing is sent.
+        let job = Job::default();
+        job.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        let dropbox = || "Dropbox".to_string();
+        let dests = Destinations {
+            image: dropbox(),
+            image_file: dropbox(),
+            text: dropbox(),
+            text_file: dropbox(),
+            file: dropbox(),
+            url_shortener: String::new(),
+        };
+        let interaction: Arc<dyn sharex_uploaders::Interaction> = Arc::new(NoInteraction);
+        let routed = upload_routed_with_resolution_as(
+            &job,
+            &UploadersConfig::default(),
+            &dests,
+            None,
+            DataKind::File,
+            Arc::from(&b"x"[..]),
+            "buffer-size.bin",
+            "buffer-size.bin",
+            &interaction,
+        );
+        assert!(routed.result.is_error());
         assert_eq!(sharex_uploaders::http::buffer_size(), 32 * 1024);
     }
 
