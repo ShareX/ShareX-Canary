@@ -148,31 +148,29 @@ pub fn unlocked_size(path: &Path) -> Option<u64> {
 /// is replaced only when `action` says so; with `Ask`, which has nobody to ask, the moved file gets a new name. On
 /// `Cancel` and when the move fails, the file stays where it is.
 pub fn move_to_folder(file: &Path, folder: &Path, action: FileExistAction) -> PathBuf {
-    let wanted = folder.join(file.file_name().unwrap_or_default());
-    let taken = wanted.exists();
-    if wanted == file || taken && action == FileExistAction::Cancel {
-        return file.to_path_buf();
-    }
-    let replace = taken && action == FileExistAction::Overwrite;
     let run = || -> std::io::Result<PathBuf> {
         std::fs::create_dir_all(folder)?;
-        // An empty file takes the name first, so that no file that appears meanwhile is replaced.
-        let target = loop {
-            let target = if replace { wanted.clone() } else { unique_file_path(&wanted) };
-            match std::fs::OpenOptions::new().write(true).create_new(!replace).open(&target) {
-                Ok(_) => break target,
-                Err(error) if !replace && error.kind() == std::io::ErrorKind::AlreadyExists => {}
-                Err(error) => return Err(error),
-            }
-        };
-        let moved = std::fs::rename(file, &target).or_else(|error| match error.kind() {
-            std::io::ErrorKind::CrossesDevices => std::fs::copy(file, &target).and_then(|_| std::fs::remove_file(file)),
-            _ => Err(error),
-        });
-        if moved.is_err() && !replace && file.exists() {
-            let _ = std::fs::remove_file(&target);
+        // The same folder can have several paths, through a link for example.
+        if let Some(parent) = file.parent()
+            && parent.canonicalize()? == folder.canonicalize()?
+        {
+            return Ok(file.to_path_buf());
         }
-        moved.map(|()| target)
+        let wanted = folder.join(file.file_name().unwrap_or_default());
+        let target = match action {
+            FileExistAction::Overwrite => wanted,
+            FileExistAction::Cancel if wanted.exists() => return Ok(file.to_path_buf()),
+            _ => unique_file_path(&wanted),
+        };
+        // A plain rename, because a new file here starts the watcher again when `folder` is watched too.
+        match std::fs::rename(file, &target) {
+            Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {
+                std::fs::copy(file, &target)?;
+                std::fs::remove_file(file)?;
+            }
+            renamed => renamed?,
+        }
+        Ok(target)
     };
     run().unwrap_or_else(|error| {
         log::warn!("cannot move {} to {}: {error}", file.display(), folder.display());
@@ -210,6 +208,18 @@ mod tests {
         std::fs::write(&file, "6").unwrap();
         assert_eq!(move_to_folder(&file, &watched, FileExistAction::UniqueName), file);
         assert_eq!(read(&file), "6");
+        #[cfg(unix)]
+        {
+            let link = root.join("link");
+            std::os::unix::fs::symlink(&watched, &link).unwrap();
+            assert_eq!(move_to_folder(&file, &link, FileExistAction::UniqueName), file);
+            // A broken link with the file's name does not stop the move.
+            let linked = root.join("broken");
+            std::fs::create_dir_all(&linked).unwrap();
+            std::os::unix::fs::symlink(root.join("gone"), linked.join("a.png")).unwrap();
+            assert_eq!(read(&move_to_folder(&file, &linked, FileExistAction::Ask)), "6");
+            std::fs::write(&file, "6").unwrap();
+        }
 
         // Another volume, where there is one.
         #[cfg(target_os = "linux")]
