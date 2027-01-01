@@ -658,6 +658,15 @@ fn history_worker_result<T, E: std::fmt::Display>(
     result.map_err(|error| error.to_string())?.map_err(|error| error.to_string())
 }
 
+/// Keeps a saved capture's preview in the completion UI, outside the task list.
+fn with_preview(mut entry: CaptureEntry, capture_preview: Option<RgbaImage>) -> CaptureEntry {
+    if let Some(preview) = capture_preview {
+        let (width, height) = preview.dimensions();
+        entry.image_preview = Some((ImageSrc::rgba(width, height, preview.into_raw()), width, height));
+    }
+    entry
+}
+
 /// Entry carrying the fresh upload result, for expanding the After upload clipboard and open URL formats.
 /// The stored entry only gains its URLs further down `apply_clipboard_and_after_upload`, after copy and open.
 pub(crate) fn after_upload_format_entry(
@@ -2153,19 +2162,6 @@ impl AppStore {
             crate::notification::show_task_error_toast(*self, &task.general(), &summary);
             return;
         }
-        // A capture that was not saved has only its picture in memory to act on.
-        let session_image = |entry: &CaptureEntry| {
-            entry.path.is_none().then(|| self.thumbs.with(|thumbs| thumbs.session_image(entry.id))).flatten()
-        };
-        // Keep saved capture previews in the completion UI, outside the task list.
-        let with_preview = |mut entry: CaptureEntry| {
-            if let Some(preview) = capture_preview {
-                let (width, height) = preview.dimensions();
-                entry.image_preview =
-                    Some((ImageSrc::rgba(width, height, preview.into_raw()), width, height));
-            }
-            entry
-        };
         // "Replace result URL using a regular expression" (`UploadSettings.URLRegexReplace`).
         let upload = task.upload();
         let regex_replace = |url: &str| {
@@ -2208,7 +2204,7 @@ impl AppStore {
             }
             self.status_line
                 .set(format!("{label} completed (no URL returned)."));
-            if let Some(entry) = recorded.map(with_preview) {
+            if let Some(entry) = recorded.map(|entry| with_preview(entry, capture_preview)) {
                 if task
                     .after_upload_job
                     .contains(AfterUploadTasks::ShowAfterUploadWindow)
@@ -2219,42 +2215,78 @@ impl AppStore {
                         task.advanced().auto_close_after_upload_form,
                     );
                 }
-                crate::notification::show_task_completed_toast(*self, &task.general(), &task.advanced().balloon_tip_content_format, &entry, session_image(&entry));
+                crate::notification::show_task_completed_toast(*self, &task.general(), &task.advanced().balloon_tip_content_format, &entry, self.session_image(&entry));
             }
             return;
         }
         let after_upload = task.after_upload_job;
-        let mut final_short = result.shortened_url.clone();
-        if Self::should_shorten_url(after_upload, task.advanced().auto_shorten_url_length, &url)
-            && result.shortened_url.is_empty()
-        {
-            let dests = Self::destinations_from_task(task);
-            let job = crate::store_settings::network_job();
+        let final_short = result.shortened_url.clone();
+        let shorten = Self::should_shorten_url(after_upload, task.advanced().auto_shorten_url_length, &url)
+            && result.shortened_url.is_empty();
+        let share = after_upload.contains(AfterUploadTasks::ShareURL)
+            && !task.url_sharing_service_destination.is_empty();
+        if !shorten && !share {
+            self.finish_result(label, result, task, entry_id, capture_preview, url, final_short);
+            return;
+        }
+        // The shortener and the sharing service are network requests: the UI thread does not wait for them, and what
+        // follows them (clipboard, opening the link, history, window, toast) still runs after them.
+        let dests = Self::destinations_from_task(task);
+        let service = task.url_sharing_service_destination.clone();
+        let cfg = cfg.clone();
+        let (long_url, short_url) = (url.clone(), final_short.clone());
+        let links = blocking(move || {
+            let (mut url, mut final_short) = (long_url, short_url);
             let interaction: Arc<dyn sharex_uploaders::Interaction> =
                 Arc::new(sharex_uploaders::NoInteraction);
-            let shortened = sharex_uploaders::shorten_url(&job, cfg, &dests, &url, &interaction);
-            if !shortened.shortened_url.is_empty() {
-                final_short = shortened.shortened_url.clone();
-                url = final_short.clone();
-            } else if !shortened.url.is_empty() {
-                final_short = shortened.url.clone();
-                url = final_short.clone();
+            if shorten {
+                let job = crate::store_settings::network_job();
+                let shortened = sharex_uploaders::shorten_url(&job, &cfg, &dests, &url, &interaction);
+                if !shortened.shortened_url.is_empty() {
+                    final_short = shortened.shortened_url.clone();
+                    url = final_short.clone();
+                } else if !shortened.url.is_empty() {
+                    final_short = shortened.url.clone();
+                    url = final_short.clone();
+                }
             }
-        }
-        if after_upload.contains(AfterUploadTasks::ShareURL)
-            && !task.url_sharing_service_destination.is_empty()
-        {
-            let job = crate::store_settings::network_job();
-            let interaction: Arc<dyn sharex_uploaders::Interaction> =
-                Arc::new(sharex_uploaders::NoInteraction);
-            let _ = sharex_uploaders::share_url(
-                &job,
-                cfg,
-                &task.url_sharing_service_destination,
-                &url,
-                &interaction,
-            );
-        }
+            if share {
+                let job = crate::store_settings::network_job();
+                let _ = sharex_uploaders::share_url(&job, &cfg, &service, &url, &interaction);
+            }
+            (url, final_short)
+        });
+        let store = *self;
+        let label = label.to_owned();
+        let task = task.clone();
+        self.spawn_on_app_owner(async move {
+            // A worker that panicked still leaves a finished upload, with its own link.
+            let (url, final_short) = links.await.unwrap_or_else(|error| {
+                log::warn!("{label}: shortening or sharing the link failed: {error}");
+                (url, final_short)
+            });
+            store.finish_result(&label, result, &task, entry_id, capture_preview, url, final_short);
+        });
+    }
+
+    /// A capture that was not saved has only its picture in memory to act on.
+    fn session_image(&self, entry: &CaptureEntry) -> Option<Arc<RgbaImage>> {
+        entry.path.is_none().then(|| self.thumbs.with(|thumbs| thumbs.session_image(entry.id))).flatten()
+    }
+
+    /// The part of an upload's completion that follows the shortener and the sharing service.
+    #[allow(clippy::too_many_arguments)]
+    fn finish_result(
+        &self,
+        label: &str,
+        result: sharex_uploaders::UploadResult,
+        task: &TaskSettings,
+        entry_id: Option<u64>,
+        capture_preview: Option<RgbaImage>,
+        url: String,
+        final_short: String,
+    ) {
+        let after_upload = task.after_upload_job;
         let advanced = task.advanced();
         let format_entry = after_upload_format_entry(
             entry_id.and_then(|id| {
@@ -2307,7 +2339,7 @@ impl AppStore {
                     recorded = Some(e.clone());
                 }
             });
-            if let Some(entry) = recorded.map(with_preview) {
+            if let Some(entry) = recorded.map(|entry| with_preview(entry, capture_preview)) {
                 self.persist_history_upload(&entry);
                 self.record_recent_task_from_entry(&entry);
                 if after_upload.contains(AfterUploadTasks::ShowAfterUploadWindow) {
@@ -2317,7 +2349,7 @@ impl AppStore {
                         task.advanced().auto_close_after_upload_form,
                     );
                 }
-                crate::notification::show_task_completed_toast(*self, &task.general(), &task.advanced().balloon_tip_content_format, &entry, session_image(&entry));
+                crate::notification::show_task_completed_toast(*self, &task.general(), &task.advanced().balloon_tip_content_format, &entry, self.session_image(&entry));
             }
         }
         self.status_line.set(format!("{label}: {url}"));
@@ -6910,6 +6942,89 @@ mod tests {
             nsh_engine::Root::of::<PendingCaptureProbe>(),
         )).unwrap();
         app.wait_for("pending-capture-ok").unwrap();
+    }
+
+    /// A local URL shortener that answers after `delay` with `status`.
+    fn slow_shortener(status: &'static str, delay: Duration) -> String {
+        use std::io::{BufRead, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let Ok((mut stream, _)) = listener.accept() else { return };
+            let mut reader = std::io::BufReader::new(&stream);
+            let mut line = String::new();
+            while reader.read_line(&mut line).unwrap_or(0) > 0 && line != "\r\n" {
+                line.clear();
+            }
+            std::thread::sleep(delay);
+            let body = "https://short.invalid/x";
+            let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+        });
+        address
+    }
+
+    /// Completes a made-up upload that asks for the shortener at `address`, and shows the status line.
+    fn shortening_probe(address: &str) -> impl IntoElement {
+        use sharex_uploaders::custom::{CustomUploaderDestinationType, CustomUploaderItem};
+        let store = AppStore::with_history(false);
+        let mut task = TaskSettings::default();
+        task.after_upload_job = AfterUploadTasks::UseURLShortener;
+        task.url_shortener_destination = "CustomURLShortener".into();
+        task.general_settings = Some(sharex_core::settings::TaskSettingsGeneral {
+            show_toast_notification_after_task_completed: false,
+            ..Default::default()
+        });
+        let mut cfg = sharex_uploaders::UploadersConfig::default();
+        cfg.custom_uploaders_list.push(CustomUploaderItem {
+            version: "18.0.0".into(),
+            name: "Local".into(),
+            destination_type: CustomUploaderDestinationType::URLShortener,
+            request_url: address.to_owned(),
+            url: "{response}".into(),
+            ..Default::default()
+        });
+        store.record_headless_capture_with_task("capture.png", "4x2".into(), &task);
+        let id = store.entries.with_untracked(|rows| rows[0].id);
+        let started = std::time::Instant::now();
+        store.apply_clipboard_and_after_upload(
+            "File upload",
+            sharex_uploaders::UploadResult { url: "https://example.invalid/capture.png".into(), ..Default::default() },
+            &task,
+            &cfg,
+            Some(id),
+            None,
+        );
+        let held = started.elapsed();
+        assert!(held < Duration::from_millis(500), "the UI thread waited {held:?} for the shortener");
+        text(move || store.status_line.get())
+    }
+
+    fn run_shortening(root: nsh_engine::Root, expected: &str) {
+        crate::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(root)).unwrap();
+        app.wait_for(expected).unwrap();
+    }
+
+    #[test]
+    fn shortening_after_an_upload_leaves_the_ui_thread_free() {
+        static ADDRESS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        #[component]
+        fn Probe() -> impl IntoElement {
+            shortening_probe(ADDRESS.get().unwrap())
+        }
+        ADDRESS.set(slow_shortener("200 OK", Duration::from_millis(1500))).unwrap();
+        run_shortening(nsh_engine::Root::of::<Probe>(), "File upload: https://short.invalid/x");
+    }
+
+    #[test]
+    fn a_failed_shortening_completes_the_upload_with_its_own_link() {
+        static ADDRESS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        #[component]
+        fn Probe() -> impl IntoElement {
+            shortening_probe(ADDRESS.get().unwrap())
+        }
+        ADDRESS.set(slow_shortener("500 Internal Server Error", Duration::from_millis(800))).unwrap();
+        run_shortening(nsh_engine::Root::of::<Probe>(), "File upload: https://example.invalid/capture.png");
     }
 
     #[test]
