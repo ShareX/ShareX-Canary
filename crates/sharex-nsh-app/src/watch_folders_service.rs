@@ -154,33 +154,31 @@ pub(crate) fn install(store: AppStore) {
                         let Some(task) = owner_task(owner, store) else {
                             continue;
                         };
-                        let (done_tx, done_rx) = mpsc::channel::<bool>();
-                        let file = path.clone();
+                        let (done_tx, done_rx) = mpsc::channel::<PathBuf>();
+                        let move_to = folder.move_files_to_screenshots_folder.then(|| {
+                            let dir = crate::capture_service::task_screenshots_dir(&task, None);
+                            (dir, task.image().file_exist_action)
+                        });
                         std::thread::spawn(move || {
-                            let ok = watch_folder::wait_until_complete(
-                                || watch_folder::unlocked_size(&file),
+                            let complete = watch_folder::wait_until_complete(
+                                || watch_folder::unlocked_size(&path),
                                 std::thread::sleep,
                             );
-                            let _ = done_tx.send(ok);
+                            if complete {
+                                let _ = done_tx.send(match move_to {
+                                    Some((dir, action)) => watch_folder::move_to_folder(&path, &dir, action),
+                                    None => path,
+                                });
+                            }
                         });
                         spawn(async move {
                             loop {
                                 match done_rx.try_recv() {
-                                    Ok(true) => {
-                                        if folder.move_files_to_screenshots_folder {
-                                            let dest_dir =
-                                                crate::capture_service::task_screenshots_dir(&task, None);
-                                            let _ = std::fs::create_dir_all(&dest_dir);
-                                            let dest = dest_dir.join(file_name(&path));
-                                            if std::fs::rename(&path, &dest).is_ok() {
-                                                store.upload_files_batch(vec![dest], task);
-                                                return;
-                                            }
-                                        }
+                                    Ok(path) => {
                                         store.upload_files_batch(vec![path], task);
                                         return;
                                     }
-                                    Ok(false) | Err(mpsc::TryRecvError::Disconnected) => return,
+                                    Err(mpsc::TryRecvError::Disconnected) => return,
                                     Err(mpsc::TryRecvError::Empty) => {
                                         timer(Duration::from_millis(100)).await;
                                     }

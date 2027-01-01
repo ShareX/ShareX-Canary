@@ -2,7 +2,9 @@
 //! watches, which files there count, and when a new file is complete enough to upload. The watcher itself is the
 //! app's (`sharex-app/src/watch_folders.rs`).
 
+use crate::FileExistAction;
 use crate::external_program::null_as_empty;
+use crate::task_helpers::unique_file_path;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
@@ -142,9 +144,84 @@ pub fn unlocked_size(path: &Path) -> Option<u64> {
     std::fs::metadata(path).ok().map(|m| m.len())
 }
 
+/// Moves a watched file into `folder`, also to another volume, and returns where it is now. A file of the same name there
+/// is replaced only when `action` says so; with `Ask`, which has nobody to ask, the moved file gets a new name. On
+/// `Cancel` and when the move fails, the file stays where it is.
+pub fn move_to_folder(file: &Path, folder: &Path, action: FileExistAction) -> PathBuf {
+    let wanted = folder.join(file.file_name().unwrap_or_default());
+    let taken = wanted.exists();
+    if wanted == file || taken && action == FileExistAction::Cancel {
+        return file.to_path_buf();
+    }
+    let replace = taken && action == FileExistAction::Overwrite;
+    let run = || -> std::io::Result<PathBuf> {
+        std::fs::create_dir_all(folder)?;
+        // An empty file takes the name first, so that no file that appears meanwhile is replaced.
+        let target = loop {
+            let target = if replace { wanted.clone() } else { unique_file_path(&wanted) };
+            match std::fs::OpenOptions::new().write(true).create_new(!replace).open(&target) {
+                Ok(_) => break target,
+                Err(error) if !replace && error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(error),
+            }
+        };
+        let moved = std::fs::rename(file, &target).or_else(|error| match error.kind() {
+            std::io::ErrorKind::CrossesDevices => std::fs::copy(file, &target).and_then(|_| std::fs::remove_file(file)),
+            _ => Err(error),
+        });
+        if moved.is_err() && !replace && file.exists() {
+            let _ = std::fs::remove_file(&target);
+        }
+        moved.map(|()| target)
+    };
+    run().unwrap_or_else(|error| {
+        log::warn!("cannot move {} to {}: {error}", file.display(), folder.display());
+        file.to_path_buf()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_moved_file_replaces_another_only_when_asked_to() {
+        let root = crate::test_support::temp_dir("watch-move");
+        let (watched, shots) = (root.join("watched"), root.join("shots"));
+        std::fs::create_dir_all(&watched).unwrap();
+        let file = watched.join("a.png");
+        let moved = |text: &str, action| {
+            std::fs::write(&file, text).unwrap();
+            move_to_folder(&file, &shots, action)
+        };
+        let read = |path: &Path| std::fs::read_to_string(path).unwrap();
+
+        // The folder is made for the first file.
+        assert_eq!(moved("1", FileExistAction::Cancel), shots.join("a.png"));
+        assert!(!file.exists());
+        assert_eq!(moved("2", FileExistAction::Ask), shots.join("a (2).png"));
+        assert_eq!(moved("3", FileExistAction::UniqueName), shots.join("a (3).png"));
+        assert_eq!(moved("4", FileExistAction::Cancel), file);
+        assert_eq!((read(&file), read(&shots.join("a.png"))), ("4".into(), "1".into()));
+        assert_eq!(moved("5", FileExistAction::Overwrite), shots.join("a.png"));
+        assert_eq!((read(&shots.join("a.png")), read(&shots.join("a (2).png"))), ("5".into(), "2".into()));
+
+        // A watched folder that is the screenshots folder keeps the file's name.
+        std::fs::write(&file, "6").unwrap();
+        assert_eq!(move_to_folder(&file, &watched, FileExistAction::UniqueName), file);
+        assert_eq!(read(&file), "6");
+
+        // Another volume, where there is one.
+        #[cfg(target_os = "linux")]
+        if let Ok(other) = std::env::var("CARGO_MANIFEST_DIR") {
+            let other = Path::new(&other).join(format!("../../target/watch-move-{}", std::process::id()));
+            std::fs::create_dir_all(&other).unwrap();
+            let target = move_to_folder(&file, &other, FileExistAction::Ask);
+            assert_eq!((read(&target), file.exists()), ("6".into(), false));
+            std::fs::remove_dir_all(&other).unwrap();
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn filters_match_like_file_system_watcher() {
