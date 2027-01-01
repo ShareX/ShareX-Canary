@@ -104,7 +104,8 @@ pub(crate) fn auto_capture_window(store: AppStore) -> impl IntoElement {
             let mut next_due = Instant::now() + Duration::from_secs_f64(interval);
             while running.get_untracked() && hub.auto_capture_open.get_untracked() {
                 let now = Instant::now();
-                if now >= next_due {
+                // Another capture is on its way: the desktop portal would turn this one away.
+                if now >= next_due && !store.reading_screen() {
                     if !fullscreen.get_untracked()
                         && let Some((x, y, w, h)) = custom_rect.get_untracked()
                         && w > 0

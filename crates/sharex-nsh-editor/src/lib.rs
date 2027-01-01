@@ -2261,7 +2261,17 @@ pub fn editor_window(
             }
         });
         let Some(cap) = cap else { return };
+        let current = move || {
+            session.with(|c| {
+                c.borrow().as_ref().map(|st| (st.session_id, st.loaded_images, st.editor.edit_count()))
+            })
+        };
+        let asked_for = current();
         cap(Box::new(move |maybe_img| {
+            // Closed, edited or replaced while the capture waited: the picture would take the place of that work.
+            if !open.get_untracked() || current() != asked_for {
+                return;
+            }
             if let Some(img) = maybe_img {
                 session.with(|c| {
                     if let Some(st) = c.borrow_mut().as_mut() {

@@ -554,6 +554,12 @@ pub fn capture_all_with_cursor(include_cursor: bool) -> Result<Screenshot> {
     Ok(Screenshot { image, origin: (bounds.x, bounds.y), monitors: infos, windows, pointer })
 }
 
+/// Whether a capture can take long enough to freeze the thread it runs on: on Wayland it may go through the desktop
+/// portal, which takes a second or more on GNOME and may first ask the user. Callers keep it off the UI thread then.
+pub fn capture_may_wait() -> bool {
+    sys::wayland_display()
+}
+
 /// The virtual screen `bounds` from one image per monitor (`shots[i]` for `infos[i]`), resized to its bounds where
 /// needed. A single monitor whose image already covers the whole virtual screen is moved in, not copied.
 fn compose(bounds: PixelRect, infos: &[MonitorInfo], mut shots: Vec<RgbaImage>) -> RgbaImage {

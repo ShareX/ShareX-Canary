@@ -537,7 +537,8 @@ pub fn show_task_error_toast(store: AppStore, general: &TaskSettingsGeneral, err
 }
 
 /// Shows a toast in place of the one on screen. A picture that only exists as a file or a full-size capture is made
-/// small in the background first; a newer toast, or [`close_before_capture`], in the meantime wins.
+/// small in the background first; a newer toast, or [`close_before_capture`], in the meantime wins. While a capture is
+/// reading the screen nothing is shown, so that it stays out of the picture.
 fn show_toast_session(store: AppStore, session: ToastSession) {
     if !session.style.is_valid() {
         return;
@@ -545,12 +546,35 @@ fn show_toast_session(store: AppStore, session: ToastSession) {
     let flow = store.flow;
     let generation = flow.toast_gen.get_untracked().wrapping_add(1);
     flow.toast_gen.set(generation);
-    if headless() {
-        present(store, session);
+    if store.reading_screen() {
+        store.spawn_on_app_owner(async move {
+            screen_read(store).await;
+            show_now(store, session, generation);
+        });
+    } else {
+        show_now(store, session, generation);
+    }
+}
+
+/// Waits until no capture is reading the screen.
+async fn screen_read(store: AppStore) {
+    while store.reading_screen() {
+        timer(NOTIFICATION_GONE).await;
+    }
+}
+
+fn show_now(store: AppStore, session: ToastSession, generation: u64) {
+    let flow = store.flow;
+    // The desktop shows its notifications beside each other, so a newer one takes no one's place.
+    if !headless() && presentation() == ToastPresentation::Desktop {
+        send_desktop_notification(&session);
         return;
     }
-    if presentation() == ToastPresentation::Desktop {
-        send_desktop_notification(&session);
+    if flow.toast_gen.get_untracked() != generation {
+        return;
+    }
+    if headless() {
+        present(store, session);
         return;
     }
     let file = session.file().filter(|p| sharex_core::files::is_image_file(p)).map(Path::to_path_buf);
@@ -585,6 +609,7 @@ fn show_toast_session(store: AppStore, session: ToastSession) {
     });
     store.spawn_on_app_owner(async move {
         let small = job.await.ok().flatten();
+        screen_read(store).await;
         if flow.toast_gen.get_untracked() != generation {
             return;
         }
@@ -1296,5 +1321,35 @@ mod tests {
         let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<CaptureProbe>())).unwrap();
         app.wait_for("capture-toast-ready").unwrap();
         assert_eq!(*SEEN.lock().unwrap(), vec!["quiet false".to_owned(), "Some((6, 3)) Some((6, 3))".to_owned()]);
+    }
+
+    /// What the capture of [`ToastDuringCapture`] waits for, as one waits for the desktop portal.
+    static PORTAL: std::sync::Mutex<Option<std::sync::mpsc::Receiver<()>>> = std::sync::Mutex::new(None);
+
+    #[component]
+    fn ToastDuringCapture() -> impl IntoElement {
+        let store = AppStore::with_history(false);
+        let portal = PORTAL.lock().unwrap().take().expect("a portal");
+        store.grab_screen_on(true, move || Ok(portal.recv()?), |_| {});
+        let general = TaskSettingsGeneral::default();
+        show_task_tip(store, &general, "older");
+        show_task_tip(store, &general, "newer");
+        text(move || {
+            let _ = store.flow.toast_rev.get();
+            let shown = store.flow.toast_slot.with_untracked(|slot| slot.as_ref().map(|s| s.text.clone()));
+            format!("toast: {}", shown.unwrap_or_else(|| "none".to_owned()))
+        })
+    }
+
+    #[test]
+    fn a_text_toast_waits_until_the_screen_is_read_and_the_newest_wins() {
+        crate::store_settings::set_headless_for_tests(true);
+        let (answer, portal) = std::sync::mpsc::channel();
+        *PORTAL.lock().unwrap() = Some(portal);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<ToastDuringCapture>())).unwrap();
+        app.wait(Duration::from_millis(200)).unwrap();
+        assert!(app.screen().shows("toast: none"), "{:?}", app.screen().texts());
+        answer.send(()).unwrap();
+        app.wait_for("text:toast: newer").unwrap();
     }
 }

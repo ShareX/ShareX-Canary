@@ -1,5 +1,5 @@
-//! "Load image from URL" on the start screen: the download runs off the UI thread, and a late result never replaces
-//! anything the user has moved on to.
+//! "Load image from URL" and a full screen capture on the start screen: both run off the UI thread, and a late result
+//! never replaces anything the user has moved on to.
 
 use nsh_core::{
     geometry::{Points, Size},
@@ -7,10 +7,12 @@ use nsh_core::{
 };
 use nsh_engine::{EngineConfig, Root};
 use nsh_testing::Headless;
+use sharex_annotate::{Modifiers, Point};
 use sharex_l10n::{image_editor as s, tr};
-use sharex_nsh_editor::{EditorConfig, EditorSession, editor_window};
+use sharex_nsh_editor::{EditorConfig, EditorSession, HostServices, editor_window};
 use sharex_nsh_ui::ShareXTheme;
 use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
@@ -27,10 +29,18 @@ static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 enum Host {
     Close,
     LoadAnotherImage,
+    Edit,
+    /// Hands the editor the screenshot it asked for.
+    Captured,
     ImageSize(mpsc::Sender<(u32, u32)>),
 }
 
 static HOST: Mutex<Option<mpsc::Sender<Host>>> = Mutex::new(None);
+
+thread_local! {
+    /// The editor's request for a screenshot, until the host answers it.
+    static CAPTURE: RefCell<Option<Box<dyn FnOnce(Option<image::RgbaImage>)>>> = const { RefCell::new(None) };
+}
 
 fn ask_host(command: Host) {
     HOST.lock().unwrap().as_ref().unwrap().send(command).unwrap();
@@ -62,6 +72,10 @@ fn Window() -> impl IntoElement {
             let answer = server.as_ref().unwrap().recv_timeout(Duration::from_secs(3));
             answer.unwrap_or(Err("nobody answered")).map_err(anyhow::Error::msg)
         })),
+        services: HostServices {
+            capture_fullscreen: Some(Rc::new(|done| CAPTURE.set(Some(done)))),
+            ..Default::default()
+        },
         ..Default::default()
     };
     let blank = image::RgbaImage::from_pixel(960, 540, image::Rgba([28, 32, 40, 255]));
@@ -86,12 +100,21 @@ fn Window() -> impl IntoElement {
                 open.set(false);
                 continue;
             }
+            if matches!(command, Host::Captured) {
+                CAPTURE.take().expect("a request")(Some(image::RgbaImage::new(123, 45)));
+                continue;
+            }
             session.with(|c| {
                 let mut session = c.borrow_mut();
                 let session = session.as_mut().unwrap();
                 match command {
-                    Host::Close => unreachable!(),
+                    Host::Close | Host::Captured => unreachable!(),
                     Host::LoadAnotherImage => session.load_image(image::RgbaImage::new(100, 50), None),
+                    Host::Edit => {
+                        session.editor.press(Point::new(10.0, 10.0), Modifiers::default());
+                        session.editor.drag(Point::new(50.0, 40.0), Modifiers::default());
+                        session.editor.release(Point::new(50.0, 40.0), Modifiers::default());
+                    }
                     Host::ImageSize(reply) => {
                         let document = &session.editor.document;
                         reply.send((document.width(), document.height())).unwrap();
@@ -216,5 +239,25 @@ fn a_result_nobody_is_waiting_for_is_ignored() {
         };
         assert_eq!(image_size(&mut app), kept, "{leave}: {:?}", app.screen().texts());
         assert!(!downloading(&app) || leave == "another image", "{leave}");
+    }
+}
+
+#[test]
+fn a_late_screenshot_never_replaces_later_work() {
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    for (meanwhile, kept) in [
+        (None, (123, 45)),
+        (Some(Host::Edit), (960, 540)),
+        (Some(Host::LoadAnotherImage), (100, 50)),
+        (Some(Host::Close), (960, 540)),
+    ] {
+        let (mut app, _server) = start();
+        app.press(&button(s::StartScreenDialogView_Cancel)).unwrap();
+        app.press(&button(s::EditorView_NewFromScreenshotFullScreen)).unwrap();
+        if let Some(command) = meanwhile {
+            ask_host(command);
+        }
+        ask_host(Host::Captured);
+        assert_eq!(image_size(&mut app), kept);
     }
 }
