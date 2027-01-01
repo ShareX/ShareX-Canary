@@ -1917,9 +1917,9 @@ fn thumbnail_card(
             append_history_menu(&mut items, store, id, modal);
             let _ = popup_menu_at(items, e.page_position);
         })
-        .child(when(title_top, title_bar))
+        .child(when(move || store.show_thumbnail_title.get() && title_top(), title_bar))
         .child(image_box)
-        .child(when(move || !title_top(), title_bar))
+        .child(when(move || store.show_thumbnail_title.get() && !title_top(), title_bar))
 }
 
 fn run_thumbnail_click(store: AppStore, entry: CaptureEntry) {
