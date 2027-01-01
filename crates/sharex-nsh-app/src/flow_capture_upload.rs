@@ -2487,13 +2487,17 @@ pub fn file_exist_window(store: AppStore) -> impl IntoElement {
             complete_file_exist(store, FileExistAnswer::Cancel);
         })
         .content(move || {
-            let Some(session) = flow.file_exist_slot.get_untracked() else {
+            if flow.file_exist_slot.with_untracked(Option::is_none) {
                 return view().flex_1();
+            }
+            // Read live: an answer can open the next question while the window stays open.
+            let file_text = move |read: fn(&FileExistInfo) -> String| {
+                move || {
+                    let _ = flow.file_exist_rev.get();
+                    flow.file_exist_slot
+                        .with_untracked(|slot| slot.as_ref().map(|s| read(&s.info)).unwrap_or_default())
+                }
             };
-            let info = session.info.clone();
-            let existing_display = info.path.to_string_lossy().into_owned();
-            let overwrite_name = path_file_name(&info.path);
-            let unique_name = path_file_name(&info.unique);
             let can_new = move || {
                 let _ = flow.file_exist_rev.get();
                 flow.file_exist_slot.with_untracked(|slot| {
@@ -2503,11 +2507,10 @@ pub fn file_exist_window(store: AppStore) -> impl IntoElement {
             };
 
             let file_btn = move |title: &'static str,
-                                 subtitle: String,
+                                 subtitle: Option<fn(&FileExistInfo) -> String>,
                                  enabled: bool,
                                  variant: ActionVariant,
                                  on_press: Box<dyn Fn()>| {
-                let has_sub = !subtitle.is_empty();
                 button()
                     .disabled(move || !enabled)
                     .on_press(move || {
@@ -2541,17 +2544,14 @@ pub fn file_exist_window(store: AppStore) -> impl IntoElement {
                                 _ => t.text(),
                             }),
                     )
-                    .child(when(
-                        move || has_sub,
-                        move || {
-                            text(subtitle.clone())
-                                .text_size(px(11.0))
-                                .text_color(move || match variant {
-                                    ActionVariant::Primary => t.accent_fg(),
-                                    _ => t.text_secondary(),
-                                })
-                        },
-                    ))
+                    .children(subtitle.map(|read| {
+                        text(file_text(read))
+                            .text_size(px(11.0))
+                            .text_color(move || match variant {
+                                ActionVariant::Primary => t.accent_fg(),
+                                _ => t.text_secondary(),
+                            })
+                    }))
             };
 
             let use_new_name_btn = button()
@@ -2615,7 +2615,7 @@ pub fn file_exist_window(store: AppStore) -> impl IntoElement {
                         .gap(px(10.0))
                         .child(
                             card(t).child(
-                                text(existing_display)
+                                text(file_text(|info| info.path.to_string_lossy().into_owned()))
                                     .text_size(px(12.0))
                                     .text_color(move || t.text_secondary()),
                             ),
@@ -2658,14 +2658,14 @@ pub fn file_exist_window(store: AppStore) -> impl IntoElement {
                         .child(use_new_name_btn)
                         .child(file_btn(
                             tr(m::FileExistWindow_Overwrite),
-                            overwrite_name,
+                            Some(|info| path_file_name(&info.path)),
                             true,
                             ActionVariant::Secondary,
                             Box::new(move || complete_file_exist(store, FileExistAnswer::Overwrite)),
                         ))
                         .child(file_btn(
                             tr(m::FileExistWindow_UseUniqueName),
-                            unique_name,
+                            Some(|info| path_file_name(&info.unique)),
                             true,
                             ActionVariant::Secondary,
                             Box::new(move || {
@@ -2674,7 +2674,7 @@ pub fn file_exist_window(store: AppStore) -> impl IntoElement {
                         ))
                         .child(file_btn(
                             tr(m::FileExistWindow_Cancel),
-                            String::new(),
+                            None,
                             true,
                             ActionVariant::Ghost,
                             Box::new(move || complete_file_exist(store, FileExistAnswer::Cancel)),
@@ -2895,6 +2895,53 @@ mod tests {
             Some(PathBuf::from("/tmp/renamed.png"))
         );
         assert_eq!(info.resolve(&FileExistAnswer::Cancel, |_| false), None);
+    }
+
+    #[test]
+    fn file_exist_window_names_the_file_of_a_question_opened_by_the_last_answer() {
+        use nsh_core::geometry::{Points, Size};
+        use nsh_engine::{EngineConfig, Root};
+        use nsh_testing::Headless;
+
+        crate::set_headless_for_tests(true);
+
+        fn ask(store: AppStore, name: &str) {
+            let mut task = TaskSettings::default();
+            task.after_capture_job = AfterCaptureTasks::None;
+            let pending = PendingCaptureSave {
+                img: Arc::new(RgbaImage::new(4, 4)),
+                prefix: "Test".to_owned(),
+                task,
+                copy: false,
+            };
+            let path = Path::new("/sharex-missing").join(name);
+            open_file_exist_window(store, path, PendingSave::Capture(pending));
+        }
+
+        #[component]
+        fn FileExistProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            ask(store, "first.png");
+            view()
+                .flex_1()
+                .child(button().child(text("answer and ask again")).on_press(move || {
+                    complete_file_exist(store, FileExistAnswer::Cancel);
+                    ask(store, "second.jpg");
+                }))
+                .child(file_exist_window(store))
+        }
+
+        let mut config = EngineConfig::new(Root::of::<FileExistProbe>());
+        config.viewport = Size::new(Points(1280.0), Points(820.0));
+        let mut app = Headless::start(config).unwrap();
+        let full_path = |name: &str| Path::new("/sharex-missing").join(name).to_string_lossy().into_owned();
+
+        app.wait_for(&full_path("first.png")).unwrap();
+        app.press("text:answer and ask again").unwrap();
+        // The window stays open for the second question, so every name must follow it.
+        app.wait_for(&full_path("second.jpg")).unwrap();
+        app.wait_for("text:second.jpg").unwrap();
+        assert!(!app.shows("first.png"));
     }
 
     #[test]
