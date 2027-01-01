@@ -175,6 +175,7 @@ fn with_app_settings(
         proxy: job.proxy.clone().or(proxy),
         known_hosts: job.known_hosts.clone().or(known_hosts),
         early_url: job.early_url.clone(),
+        time_limit: job.time_limit,
     }
 }
 

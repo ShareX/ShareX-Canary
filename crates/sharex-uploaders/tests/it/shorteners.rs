@@ -102,3 +102,53 @@ fn firebase_dynamic_links_shorten_and_validation() {
     let missing = sharex_uploaders::shorten_url(&Job::default(), &UploadersConfig::default(), &dests, "https://getsharex.com", &interaction);
     assert!(!missing.is_success && missing.shortened_url.is_empty() && !missing.errors.is_empty());
 }
+
+/// A service that takes the request and never answers: the connection stays open, so only a time limit ends the call.
+#[test]
+fn shortening_and_sharing_a_link_give_up_on_a_silent_service() {
+    use sharex_uploaders::custom::{CustomUploaderDestinationType, CustomUploaderItem};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let mut held = Vec::new();
+        for stream in listener.incoming() {
+            held.push(stream);
+        }
+    });
+    let mut cfg = UploadersConfig::default();
+    for destination_type in [CustomUploaderDestinationType::URLShortener, CustomUploaderDestinationType::URLSharingService] {
+        cfg.custom_uploaders_list.push(CustomUploaderItem {
+            version: "18.0.0".into(),
+            name: "Silent".into(),
+            destination_type,
+            request_url: address.clone(),
+            url: "{response}".into(),
+            ..Default::default()
+        });
+    }
+    cfg.custom_url_sharing_service_selected = 1;
+    let dests = Destinations {
+        image: "Imgur".into(),
+        image_file: "Dropbox".into(),
+        text: "Hastebin".into(),
+        text_file: "Dropbox".into(),
+        file: "Dropbox".into(),
+        url_shortener: "CustomURLShortener".into(),
+    };
+
+    // A short limit of the caller's own stands in for the 30 second one. The calls run on their own thread, so that
+    // without a limit the test fails instead of hanging.
+    let (done, waited) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let job = Job { time_limit: Some(std::time::Duration::from_millis(300)), ..Job::default() };
+        let interaction: Arc<dyn sharex_uploaders::Interaction> = Arc::new(NoInteraction);
+        let link = "https://example.invalid/capture.png";
+        let shortened = sharex_uploaders::shorten_url(&job, &cfg, &dests, link, &interaction);
+        let shared = sharex_uploaders::share_url(&job, &cfg, "CustomURLSharingService", link, &interaction);
+        let _ = done.send((shortened, shared));
+    });
+    let (shortened, shared) = waited.recv_timeout(std::time::Duration::from_secs(20)).expect("a silent service held the call");
+    assert_eq!(shortened.url, "https://example.invalid/capture.png");
+    assert!(shortened.shortened_url.is_empty() && !shortened.errors.is_empty(), "{:?}", shortened.errors);
+    assert!(!shared.errors.is_empty());
+}
