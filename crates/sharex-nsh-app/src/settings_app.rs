@@ -688,6 +688,7 @@ impl Ctx {
             "RecentTasksTrayMenuMostRecentFirst" => self.store.tray_recent.update(|s| s.most_recent_first = on),
             "ShowTray" => self.store.show_tray.set(on),
             "UseWhiteShareXIcon" => self.store.use_white_share_x_icon.set(on),
+            "TrayAutoExpandCaptureMenu" => self.store.tray_auto_expand_capture_menu.set(on),
             "ShowThumbnailTitle" => self.store.show_thumbnail_title.set(on),
             _ => {}
         }
