@@ -402,6 +402,32 @@ mod main_window_close_tests {
         assert!(app.quit());
     }
 
+    #[component]
+    fn TrayHiddenEditing() -> impl IntoElement {
+        nsh_core::element::desktop::set_quit_mode(nsh_core::desktop::QuitMode::Explicit);
+        let store = store::AppStore::with_history(false);
+        store.show_tray.set(false);
+        store.open_editor_sample();
+        app_root(store)
+    }
+
+    #[test]
+    fn closing_the_main_window_keeps_an_open_editor() {
+        const EDITOR: &str = "sharex-nsh-editor";
+        let mut app = start(nsh_engine::Root::of::<TrayHiddenEditing>());
+        app.press_window_close("main").unwrap();
+        settle(&mut app);
+        assert!(!app.quit());
+        assert!(!open(&mut app, "main"));
+        assert!(open(&mut app, EDITOR));
+        // With no tray icon the main window comes back after the editor.
+        app.press_window_close(EDITOR).unwrap();
+        settle(&mut app);
+        assert!(!open(&mut app, EDITOR));
+        assert!(open(&mut app, "main"));
+        close_main(&mut app, true);
+    }
+
     #[test]
     fn closing_the_main_window_while_recording_asks_first_and_no_brings_it_back() {
         let mut app = start(nsh_engine::Root::of::<TrayHiddenRecording>());
