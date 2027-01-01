@@ -2232,11 +2232,25 @@ pub struct PrintSession {
     pub preview_only: bool,
 }
 
+/// Whether a print job skips the print settings dialog and prints with the
+/// saved settings. `DontShowPrintSettingsDialog` is shown in Application
+/// settings, Print; the settings page itself (`preview_only`) always opens.
+fn print_settings_dialog_skipped(
+    cfg: &sharex_core::settings::ApplicationConfig,
+    preview_only: bool,
+) -> bool {
+    !preview_only && cfg.other_bool("DontShowPrintSettingsDialog", false)
+}
+
 pub fn open_print_window(store: AppStore, img: RgbaImage, preview_only: bool) {
+    let cfg = load_app_config();
+    if print_settings_dialog_skipped(&cfg, preview_only) {
+        execute_system_print(store, Arc::new(img));
+        return;
+    }
     let w = img.width();
     let h = img.height();
     let preview = ImageSrc::rgba(w, h, img.as_raw().clone());
-    let cfg = load_app_config();
     store.quick.print_slot.set(Some(PrintSession {
         rgba: Arc::new(img),
         preview,
@@ -2276,66 +2290,80 @@ fn save_print_session_settings(sess: &PrintSession) {
     });
 }
 
-fn execute_system_print(store: AppStore, sess: &PrintSession) {
-    save_print_session_settings(sess);
+/// Prints with the saved print settings. Writing the image and starting the print command run in the
+/// background: the after capture tasks call this on the UI thread.
+fn execute_system_print(store: AppStore, rgba: Arc<RgbaImage>) {
     let cfg = load_app_config();
     let show_dialog = cfg.other_bool("PrintSettings.ShowPrintDialog", true);
-    let override_printer = cfg.other_str("PrintSettings.DefaultPrinterOverride");
+    let override_printer = cfg.other_str("PrintSettings.DefaultPrinterOverride").trim().to_owned();
+    let printer = (!show_dialog && !override_printer.is_empty()).then_some(override_printer);
     if headless() {
-        if !show_dialog && !override_printer.trim().is_empty() {
-            let title = tr(h::PrintHelper_Invalid_printer_name);
-            let msg = tr(h::PrintHelper_Invalid_printer_message).replace("{0}", override_printer.trim());
-            store.status_line.set(format!("{title}: {msg}"));
-        } else {
-            store.status_line.set("Printed image (headless).".to_owned());
-        }
+        store.status_line.set(match printer {
+            Some(printer) => invalid_printer_message(&printer),
+            None => "Printed image (headless).".to_owned(),
+        });
         return;
     }
+    let job = blocking(move || print_image(&rgba, printer));
+    store.spawn_on_app_owner(async move {
+        let status = job.await.unwrap_or_else(|err| format!("Print failed: {err}"));
+        store.status_line.set(status);
+    });
+}
+
+fn invalid_printer_message(printer: &str) -> String {
+    format!(
+        "{}: {}",
+        tr(h::PrintHelper_Invalid_printer_name),
+        tr(h::PrintHelper_Invalid_printer_message).replace("{0}", printer)
+    )
+}
+
+/// Blocking. Returns the text for the status line.
+fn print_image(img: &RgbaImage, printer: Option<String>) -> String {
     let tmp = std::env::temp_dir().join(format!(
         "sharex_print_{}.png",
         chrono::Local::now().format("%Y%m%d_%H%M%S_%3f")
     ));
-    if let Err(err) = image::DynamicImage::ImageRgba8((*sess.rgba).clone()).save(&tmp) {
-        store
-            .status_line
-            .set(format!("Print encode failed: {err}"));
-        return;
+    if let Err(err) = img.save(&tmp) {
+        return format!("Print encode failed: {err}");
     }
     #[cfg(target_os = "linux")]
     {
-        let mut cmd = std::process::Command::new("lpr");
-        if !show_dialog && !override_printer.trim().is_empty() {
+        let mut lpr = std::process::Command::new("lpr");
+        let mut sent = "Sent image to printer.".to_owned();
+        if let Some(printer) = printer {
             let exists = std::process::Command::new("lpstat")
-                .args(["-p", override_printer.trim()])
+                .args(["-p", &printer])
                 .output()
                 .map(|o| o.status.success())
                 .unwrap_or(false);
             if exists {
-                cmd.args(["-P", override_printer.trim()]);
+                lpr.args(["-P", &printer]);
             } else {
-                let title = tr(h::PrintHelper_Invalid_printer_name);
-                let msg = tr(h::PrintHelper_Invalid_printer_message).replace("{0}", override_printer.trim());
-                store.status_line.set(format!("{title}: {msg}"));
+                // As in C#, the image still goes to the default printer.
+                sent = invalid_printer_message(&printer);
             }
         }
-        match cmd.arg(&tmp).spawn() {
-            Ok(_) => store.status_line.set("Sent image to printer.".to_owned()),
-            Err(_) => {
-                sharex_core::shell::open_path(&tmp);
-                store
-                    .status_line
-                    .set("Opened image for printing.".to_owned());
-            }
+        if spool_and_delete(lpr, &tmp) {
+            return sent;
         }
     }
     #[cfg(not(target_os = "linux"))]
-    {
-        let _ = (show_dialog, override_printer);
-        sharex_core::shell::open_path(&tmp);
-        store
-            .status_line
-            .set("Opened image for printing.".to_owned());
+    let _ = printer;
+    sharex_core::shell::open_path(&tmp);
+    "Opened image for printing.".to_owned()
+}
+
+/// Blocking. Runs `lpr` on `png` and deletes the file once it is spooled: `lpr` copies it before it exits.
+/// False, with the file kept, when it could not be sent.
+#[cfg(target_os = "linux")]
+fn spool_and_delete(mut lpr: std::process::Command, png: &std::path::Path) -> bool {
+    let sent = lpr.arg(png).status().is_ok_and(|status| status.success());
+    if sent && let Err(err) = std::fs::remove_file(png) {
+        log::warn!("cannot delete {}: {err}", png.display());
     }
+    sent
 }
 
 pub fn print_options_window(store: AppStore) -> impl IntoElement {
@@ -2529,7 +2557,8 @@ pub fn print_options_window(store: AppStore) -> impl IntoElement {
                                     move || {
                                         q.print_open.set(false);
                                         q.print_slot.set(None);
-                                        execute_system_print(store, &sess_ok);
+                                        save_print_session_settings(&sess_ok);
+                                        execute_system_print(store, sess_ok.rgba.clone());
                                     },
                                 )
                             },
@@ -2806,6 +2835,33 @@ pub(crate) fn pin_image_filter() -> nsh_core::file_dialog::FileFilter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dont_show_print_settings_dialog_skips_the_dialog() {
+        let mut cfg = sharex_core::settings::ApplicationConfig::default();
+        assert!(!print_settings_dialog_skipped(&cfg, false));
+
+        cfg.set_other(
+            "DontShowPrintSettingsDialog",
+            serde_json::Value::Bool(true),
+        );
+        assert!(print_settings_dialog_skipped(&cfg, false));
+        // The Image print settings button in Application settings still opens it.
+        assert!(!print_settings_dialog_skipped(&cfg, true));
+    }
+
+    /// Stand-ins for `lpr`, so nothing is printed.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_printed_image_is_deleted_and_an_unsent_one_is_kept() {
+        let png = std::env::temp_dir().join(format!("sharex-print-test-{}.png", std::process::id()));
+        for (program, sent) in [("true", true), ("false", false), ("sharex-no-such-lpr", false)] {
+            std::fs::write(&png, b"png").unwrap();
+            assert_eq!(spool_and_delete(std::process::Command::new(program), &png), sent, "{program}");
+            assert_eq!(png.exists(), !sent, "{program}");
+        }
+        let _ = std::fs::remove_file(&png);
+    }
 
     #[test]
     fn the_pin_picker_filters_to_image_files() {
