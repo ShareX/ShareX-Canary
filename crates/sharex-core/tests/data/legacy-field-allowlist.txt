@@ -25,7 +25,7 @@ ApplicationConfig.AutoCleanupLogFiles # Auto cleanup of backup and log files is 
 ApplicationConfig.CheckPreReleaseUpdates # C# keeps it only for backward compatibility (TEMP in ApplicationConfig.cs); kept through `other`
 ApplicationConfig.CleanupKeepFileCount # Auto cleanup of backup and log files is not ported yet; kept through `other`
 ApplicationConfig.DefaultClipboardCopyImageFillBackground # Clipboard copy and get image options are Windows specific; kept through `other`
-ApplicationConfig.DontShowPrintSettingsDialog # Print image feature is not ported yet; kept through `other`
+ApplicationConfig.DontShowPrintSettingsDialog # Not a typed field: the app reads it from `other` (flow_quick_actions); kept through `other`
 ApplicationConfig.DropAlignment # Drop window (Drop to upload) is not ported yet; kept through `other`
 ApplicationConfig.DropHoverOpacity # Drop window (Drop to upload) is not ported yet; kept through `other`
 ApplicationConfig.DropOffset # Drop window (Drop to upload) is not ported yet; kept through `other`
@@ -33,7 +33,7 @@ ApplicationConfig.DropOpacity # Drop window (Drop to upload) is not ported yet; 
 ApplicationConfig.DropSize # Drop window (Drop to upload) is not ported yet; kept through `other`
 ApplicationConfig.FirstTimeRunDate # Rust does not use the first run date; kept through `other`
 ApplicationConfig.PNGStripColorSpaceInformation # Not modelled yet; kept through `other`
-ApplicationConfig.PrintSettings # Print image feature is not ported yet; kept through `other`
+ApplicationConfig.PrintSettings # Not a typed field: the app reads it from `other` (flow_quick_actions); kept through `other`
 ApplicationConfig.ProxySettings # Not a typed field: the app reads it from `other` (job_proxy); kept through `other`
 ApplicationConfig.RotateImageByExifOrientationData # Not modelled yet; kept through `other`
 ApplicationConfig.URLEncodeIgnoreEmoji # Not modelled yet; kept through `other`
