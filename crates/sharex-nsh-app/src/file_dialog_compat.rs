@@ -8,7 +8,7 @@ use nsh_core::file_dialog::{FileDialog, FileFilter};
 #[derive(Clone, Debug)]
 pub(crate) struct OpenDialog {
     dialog: FileDialog,
-    folders: bool,
+    pub(crate) folders: bool,
     multiple: bool,
 }
 

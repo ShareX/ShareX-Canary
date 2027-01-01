@@ -5978,7 +5978,8 @@ pub(crate) fn file_upload_initial_directory(
     }
 }
 
-/// Shows an upload picker in the folder of the last upload, and saves the folder of this one.
+/// Shows an upload picker in the folder of the last upload, and saves the folder of this one: the
+/// folder of the first picked file, or the picked folder itself.
 pub(crate) async fn pick_upload_paths(dialog: OpenDialog) -> Option<Vec<PathBuf>> {
     pick_upload_paths_with(
         dialog,
@@ -5999,8 +6000,9 @@ async fn pick_upload_paths_with(
     if let Ok(Some(dir)) = initial {
         dialog = dialog.directory(dir);
     }
+    let folders = dialog.folders;
     let paths = pick_paths(dialog).await.ok().flatten()?;
-    if let Some(dir) = paths.first().and_then(|path| path.parent()) {
+    if let Some(dir) = paths.first().and_then(|path| if folders { Some(path.as_path()) } else { path.parent() }) {
         save(dir.to_string_lossy().into_owned());
     }
     Some(paths)
@@ -7307,17 +7309,16 @@ mod tests {
     /// The saved upload folder and what the last pick returned, for [`UploadPickerProbe`].
     static UPLOAD_PICKER: std::sync::Mutex<(String, Option<Vec<PathBuf>>)> = std::sync::Mutex::new((String::new(), None));
 
-    /// Picks files with the upload picker; the label counts the finished picks.
+    /// Picks files or a folder with the upload picker; the label counts the finished picks.
     #[component]
     fn UploadPickerProbe() -> impl IntoElement {
         let done = signal(0);
-        view()
-            .child(text(move || format!("picked {}", done.get())))
-            .child(nsh_base::button().child(text("Files")).on_press(move || {
+        let pick = move |label: &'static str, dialog: fn() -> OpenDialog| {
+            nsh_base::button().child(text(label)).on_press(move || {
                 let saved = UPLOAD_PICKER.lock().unwrap().0.clone();
                 spawn(async move {
                     let paths = pick_upload_paths_with(
-                        OpenDialog::files().multiple(true),
+                        dialog(),
                         move || saved,
                         |dir| UPLOAD_PICKER.lock().unwrap().0 = dir,
                     )
@@ -7325,7 +7326,12 @@ mod tests {
                     UPLOAD_PICKER.lock().unwrap().1 = paths;
                     done.update(|n| *n += 1);
                 });
-            }))
+            })
+        };
+        view()
+            .child(text(move || format!("picked {}", done.get())))
+            .child(pick("Files", || OpenDialog::files().multiple(true)))
+            .child(pick("Folder", OpenDialog::folders))
     }
 
     /// The folder that the last file dialog opened in.
@@ -7337,7 +7343,7 @@ mod tests {
     }
 
     #[test]
-    fn file_upload_picker_remembers_the_last_folder() {
+    fn upload_pickers_remember_the_last_folder() {
         let root = std::env::temp_dir().join(format!("sharex-upload-last-{}", uuid::Uuid::new_v4()));
         let (first, second) = (root.join("first"), root.join("second"));
         std::fs::create_dir_all(&first).unwrap();
@@ -7366,7 +7372,14 @@ mod tests {
         assert_eq!(saved(), second);
         app.press("role:button[Files]").unwrap();
         app.wait_for("picked 3").unwrap();
+        assert_eq!(last_dialog_directory(&app), Some(second.clone()));
+
+        // The folder picker opens there too, and saves the picked folder itself.
+        app.on_open_dialog(vec![first.clone()]).unwrap();
+        app.press("role:button[Folder]").unwrap();
+        app.wait_for("picked 4").unwrap();
         assert_eq!(last_dialog_directory(&app), Some(second));
+        assert_eq!(saved(), first);
         let _ = std::fs::remove_dir_all(&root);
     }
 
