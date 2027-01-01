@@ -181,6 +181,14 @@ pub fn start_screen_modal(
                                     .text_size(px(12.0))
                                     .text_color(move || t.text()),
                             )
+                            .child(when(
+                                move || state.with(|st| st.loading),
+                                move || {
+                                    text(tr(sharex_l10n::helpers::DownloaderForm_StartDownload_Downloading_))
+                                        .text_size(px(12.0))
+                                        .text_color(move || t.text_secondary())
+                                },
+                            ))
                             .child(
                                 view()
                                     .flex_row()

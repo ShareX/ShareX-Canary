@@ -309,6 +309,8 @@ enum DragMode {
 /// rendering state, host configuration, background framing, effect preview, and resize/text state.
 pub struct EditorSession {
     session_id: u64,
+    /// How many images have been loaded into this session, so a late download can tell that it is not wanted.
+    loaded_images: u64,
     pub editor: Editor,
     pub renderer: Renderer,
     pub layers: AnnotationLayers,
@@ -385,6 +387,7 @@ impl EditorSession {
         let has_image = !config.show_start_screen || file_path.is_some();
         Self {
             session_id: next_session_id(),
+            loaded_images: 0,
             editor,
             renderer: Renderer::new(),
             layers: AnnotationLayers::default(),
@@ -994,6 +997,7 @@ impl EditorSession {
         ed.set_cursor_images(Box::new(cursors::cursor_image));
         ed.set_tool(tool);
         self.editor = ed;
+        self.loaded_images += 1;
         self.layers.clear_all();
         self.effect_textures.clear();
         self.tiled_base_key = None;
@@ -1151,6 +1155,8 @@ pub fn editor_window(
     let toast = signal(Option::<ToastNotification>::None);
     let new_image_state = signal(NewImageState::default());
     let start_screen_state = signal(StartScreenState::default());
+    // Which "load from URL" is the latest, so a cancelled one cannot answer for the next.
+    let url_load = signal(0u64);
     let confirm_exit_open = signal(false);
     let pending_insert = signal(Option::<PendingInsertImage>::None);
     let customize_open = signal(false);
@@ -4223,14 +4229,23 @@ pub fn editor_window(
                         }
                     },
                     move |url| {
+                        // A second click, or Enter, while the first download is still running.
+                        if start_screen_state.with(|ss| ss.loading) {
+                            return;
+                        }
                         if !is_web_url(&url) {
                             start_screen_state.update(|ss| {
                                 ss.status = Some(tr(s::StartScreenDialogView_InvalidURL).to_owned());
                             });
                             return;
                         }
-                        let fetch = session.with(|c| {
-                            c.borrow().as_ref().and_then(|st| st.config.fetch_url.clone())
+                        let (fetch, asked_for) = session.with(|c| {
+                            let b = c.borrow();
+                            let st = b.as_ref();
+                            (
+                                st.and_then(|st| st.config.fetch_url.clone()),
+                                st.map(|st| (st.session_id, st.loaded_images)),
+                            )
                         });
                         let Some(fetch) = fetch else {
                             start_screen_state.update(|ss| {
@@ -4241,10 +4256,43 @@ pub fn editor_window(
                             });
                             return;
                         };
-                        match fetch(&url) {
-                            Ok(bytes) => match image::load_from_memory(&bytes) {
-                                Ok(dyn_img) => {
-                                    let rgba = dyn_img.to_rgba8();
+                        let ticket = url_load.get_untracked() + 1;
+                        url_load.set(ticket);
+                        start_screen_state.update(|ss| {
+                            ss.loading = true;
+                            ss.status = None;
+                        });
+                        spawn(async move {
+                            let loaded = blocking(move || {
+                                let bytes = fetch(&url).map_err(|e| {
+                                    tr(s::EditorView_FailedToDownloadImageFormat)
+                                        .replace("{0}", &e.to_string())
+                                })?;
+                                image::load_from_memory(&bytes)
+                                    .map(|image| image.to_rgba8())
+                                    .map_err(|_| tr(s::EditorView_UrlDoesNotPointToValidImage).to_owned())
+                            })
+                            .await
+                            .unwrap_or_else(|e| {
+                                Err(tr(s::EditorView_FailedToDownloadImageFormat)
+                                    .replace("{0}", &e.to_string()))
+                            });
+                            // Closed, cancelled or replaced meanwhile: the user has moved on.
+                            let showing = open.get_untracked()
+                                && url_load.get_untracked() == ticket
+                                && start_screen_state.with(|ss| ss.open && ss.loading);
+                            if !showing {
+                                return;
+                            }
+                            start_screen_state.update(|ss| ss.loading = false);
+                            let now = session.with(|c| {
+                                c.borrow().as_ref().map(|st| (st.session_id, st.loaded_images))
+                            });
+                            if now != asked_for {
+                                return;
+                            }
+                            match loaded {
+                                Ok(rgba) => {
                                     session.with(|c| {
                                         if let Some(st) = c.borrow_mut().as_mut() {
                                             st.load_image(rgba, None);
@@ -4253,19 +4301,9 @@ pub fn editor_window(
                                     start_screen_state.update(|ss| ss.open = false);
                                     refresh();
                                 }
-                                Err(_) => start_screen_state.update(|ss| {
-                                    ss.status = Some(
-                                        tr(s::EditorView_UrlDoesNotPointToValidImage).to_owned(),
-                                    );
-                                }),
-                            },
-                            Err(e) => start_screen_state.update(|ss| {
-                                ss.status = Some(
-                                    tr(s::EditorView_FailedToDownloadImageFormat)
-                                        .replace("{0}", &e.to_string()),
-                                );
-                            }),
-                        }
+                                Err(status) => start_screen_state.update(|ss| ss.status = Some(status)),
+                            }
+                        });
                     },
                     move || capture_new_image(true),
                     move || capture_new_image(false),
