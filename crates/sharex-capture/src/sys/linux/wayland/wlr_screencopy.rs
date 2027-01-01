@@ -9,7 +9,7 @@
 //! the xcap path, so this rung can only make a capture faster, never different.
 //!
 //! Known gap: libwayshot ignores the frame's `flags` event, so a compositor that sends the frame upside down
-//! (`y_invert`) would give an upside-down screenshot. the wlroots compositors
+//! (`y_invert`) would give an upside-down screenshot. The wlroots compositors
 //! and Hyprland send shared memory frames upright. libwayshot also waits for the compositor without a timeout, so
 //! [`super::super::direct_capture`] runs this on a thread with a deadline.
 //!

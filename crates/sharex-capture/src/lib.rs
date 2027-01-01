@@ -274,8 +274,8 @@ pub fn monitors() -> Result<Vec<MonitorInfo>> {
 enum MonitorSource {
     /// xcap's list, as everywhere xcap can list them (X11, Wayland with Xwayland, Windows, macOS).
     Xcap,
-    /// The compositor's outputs: xcap's Linux `Monitor::all` asks XCB and RandR even on Wayland, so with no X server it
-    /// fails and the session is still a working Wayland one (#1423).
+    /// The compositor's outputs, where xcap can't list the monitors: on a Wayland session that is still a working one
+    /// (#1423).
     WaylandOutputs,
     /// Nothing else to ask: xcap's own error is the answer.
     XcapError,
