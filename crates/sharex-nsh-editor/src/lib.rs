@@ -1559,9 +1559,7 @@ pub fn editor_window(
     let request_close = move || {
         let should_confirm = session.with(|c| {
             c.borrow().as_ref().is_some_and(|st| {
-                st.dirty()
-                    && st.editor.options.show_exit_confirmation
-                    && !st.shows_task_buttons()
+                st.dirty() && st.editor.options.show_exit_confirmation
             })
         });
         if should_confirm {

@@ -513,7 +513,9 @@ static CLOSE_SAVE: Mutex<Option<RgbaImage>> = Mutex::new(None);
 
 fn close_host(edited: bool) -> impl IntoElement {
     let open = signal(true);
-    let mut sess = EditorSession::new(gradient_image(640, 480));
+    // With the task buttons, as ShareX opens it.
+    let config = EditorConfig { run_tasks: Some(std::rc::Rc::new(|_| {})), ..EditorConfig::default() };
+    let mut sess = EditorSession::with_options(gradient_image(640, 480), None, EditorOptions::default(), config);
     if edited {
         let mods = Modifiers::default();
         sess.editor.set_tool(EditorTool::Rectangle);
