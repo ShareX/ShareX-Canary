@@ -45,7 +45,7 @@ use image::RgbaImage;
 use nsh_core::{
     desktop::{WindowAttributes, WindowKind},
     element::{
-        FileDropEvent, ImageSrc, KeyEvent, MouseButton, MouseEvent, PinchEvent, PressEvent,
+        FileDropEvent, ImageSrc, KeyEvent, MouseButton, MouseEvent, Owner, PinchEvent, PressEvent,
         WheelEvent, canvas,
         desktop::{MenuItem, popup_menu, window as app_window},
         gpu_view, pixel_ratio, set_timeout,
@@ -1900,6 +1900,10 @@ pub fn editor_window(
             }
         });
     };
+
+    // The exit question is gone by the time its answer saves, so the save belongs to the editor.
+    let editor_owner = Owner::current();
+    let save_image = move |save_as: bool, then_close: bool| editor_owner.run(|| save_image(save_as, then_close));
 
     let open_image_file = move || {
         if is_headless() {
