@@ -5,6 +5,8 @@ use chrono::Local;
 use image::RgbaImage;
 use sharex_capture::{PixelRect, Screenshot};
 use sharex_core::paths::AppPaths;
+use sharex_core::settings::{ApplicationConfig, TaskSettings};
+use sharex_core::task_helpers::{TaskMetadata, get_screenshots_folder};
 use sharex_history::{History, HistoryItem, HistoryPage, HistoryPageQuery};
 use std::path::PathBuf;
 
@@ -17,23 +19,50 @@ pub(crate) fn process_app_settings() -> &'static AppPaths {
     })
 }
 
-fn screenshots_dir_for(settings: &AppPaths) -> PathBuf {
-    let base = if settings.portable || settings.sandbox {
+/// Where screenshots go without a custom folder: `~/Pictures/ShareX-Canary`, or `<personal_folder>/Screenshots` in
+/// portable and sandbox mode, so a sandboxed run writes no data files outside its temp folder.
+fn default_screenshots_parent(settings: &AppPaths) -> PathBuf {
+    if settings.portable || settings.sandbox {
         settings.personal_folder.join("Screenshots")
     } else {
         dirs::picture_dir()
             .or_else(dirs::home_dir)
             .unwrap_or_else(|| PathBuf::from("."))
             .join("ShareX-Canary")
-    };
-    base.join(Local::now().format("%Y-%m").to_string())
+    }
 }
 
-/// Returns ShareX Canary's screenshots folder (`~/Pictures/ShareX-Canary/YYYY-MM`, or
-/// `<personal_folder>/Screenshots/YYYY-MM` in portable and sandbox mode, so a sandboxed
-/// run writes no data files outside its temp folder).
+fn screenshots_dir_in(settings: &AppPaths, config: &ApplicationConfig, task: &TaskSettings, image_size: Option<(u32, u32)>) -> PathBuf {
+    let (title, process) = task.captured_window.as_ref().map(|(title, process)| (folder_part(title), folder_part(process))).unwrap_or_default();
+    let metadata = TaskMetadata { image_size, window_title: title, process_name: process };
+    get_screenshots_folder(&default_screenshots_parent(settings), config, task, &metadata)
+}
+
+/// A window's title or process as part of a folder name: short enough for a file system, and never `..`.
+fn folder_part(text: &str) -> Option<String> {
+    let text = sharex_core::name_parser::sanitize_file_name(text);
+    let mut end = text.len().min(200);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    let part = text[..end].trim_matches(|c: char| c == '.' || c.is_whitespace());
+    (!part.is_empty()).then(|| part.to_owned())
+}
+
+/// The folder `task` saves to, as C# `TaskHelpers.GetScreenshotsFolder`: the task's own folder, or the sub folder
+/// pattern inside the custom screenshots folder or the default one. `image_size` is for `%width` and `%height`.
+pub(crate) fn screenshots_dir_for(config: &ApplicationConfig, task: &TaskSettings, image_size: Option<(u32, u32)>) -> PathBuf {
+    screenshots_dir_in(process_app_settings(), config, task, image_size)
+}
+
+/// [`screenshots_dir_for`] with the saved settings.
+pub(crate) fn task_screenshots_dir(task: &TaskSettings, image_size: Option<(u32, u32)>) -> PathBuf {
+    screenshots_dir_for(&crate::store_settings::load_app_config(), task, image_size)
+}
+
+/// The app's screenshots folder, for what runs without a task of its own.
 pub fn screenshots_dir() -> PathBuf {
-    screenshots_dir_for(process_app_settings())
+    task_screenshots_dir(&TaskSettings::default(), None)
 }
 
 pub(crate) fn history_is_sandboxed() -> bool {
@@ -267,6 +296,53 @@ mod tests {
     }
 
     #[test]
+    fn screenshots_follow_the_folder_settings() {
+        let root = std::env::temp_dir().join(format!("sharex-screenshots-folder-{}", uuid::Uuid::new_v4()));
+        let (first, second) = (root.join("first"), root.join("second"));
+        let settings = AppPaths { personal_folder: root.join("personal"), portable: true, sandbox: false };
+        let default = settings.personal_folder.join("Screenshots");
+        let month = Local::now().format("%Y-%m").to_string();
+        let mut task = TaskSettings::default();
+        let mut config = ApplicationConfig { save_image_sub_folder_pattern_window: "%pn".into(), ..Default::default() };
+        config.custom_screenshots_path = first.to_string_lossy().into_owned();
+        let dir = |config: &ApplicationConfig, task: &TaskSettings| screenshots_dir_in(&settings, config, task, Some((800, 600)));
+
+        assert_eq!(dir(&config, &task), default.join(&month), "a folder that is not turned on");
+        config.use_custom_screenshots_path = true;
+        assert_eq!(dir(&config, &task), first.join(&month), "created by the save");
+        config.custom_screenshots_path2 = Some(second.to_string_lossy().into_owned());
+        assert_eq!(dir(&config, &task), default.join(&month), "neither folder exists");
+        std::fs::create_dir_all(&second).unwrap();
+        assert_eq!(dir(&config, &task), second.join(&month));
+        std::fs::create_dir_all(&first).unwrap();
+        assert_eq!(dir(&config, &task), first.join(&month));
+
+        config.save_image_sub_folder_pattern = "shots/%width".into();
+        assert_eq!(dir(&config, &task), first.join("shots").join("800"));
+        task.captured_window = Some(("Page".into(), "firefox".into()));
+        assert_eq!(dir(&config, &task), first.join("firefox"));
+        task.captured_window = Some(("Page".into(), String::new()));
+        assert_eq!(dir(&config, &task), first.join("shots").join("800"), "a window with no known process");
+
+        // A window's title never leads out of the folder, and is never too long for one.
+        config.save_image_sub_folder_pattern_window = "%t".into();
+        task.captured_window = Some(("../..".into(), String::new()));
+        assert_eq!(dir(&config, &task).parent(), Some(first.join("shots").as_path()));
+        task.captured_window = Some(("é".repeat(300), String::new()));
+        assert_eq!(dir(&config, &task), first.join("é".repeat(100)));
+
+        task.override_screenshots_folder = true;
+        task.screenshots_folder = format!(" {} ", root.join("own").join("%y").join("%height").display());
+        assert_eq!(dir(&config, &task), root.join("own").join(&month[..4]).join("600"));
+        #[cfg(not(windows))]
+        {
+            task.screenshots_folder = "%UserProfile%/own".into();
+            assert_eq!(dir(&config, &task), dirs::home_dir().unwrap().join("own"));
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn portable_and_sandbox_settings_isolate_history_and_screenshots() {
         let dir = std::env::temp_dir().join(format!(
             "sharex-nsh-portable-paths-{}",
@@ -284,8 +360,14 @@ mod tests {
         let via_flag = AppPaths::app_settings_with_base(&["-portable".to_owned()], Some(local.clone()), &base);
         assert_eq!(via_flag.history_file(), base.join("ShareX").join("History.db"));
         assert!(via_flag.portable);
+        let default_dir = |settings| screenshots_dir_in(settings, &ApplicationConfig::default(), &TaskSettings::default(), None);
+        let pictures = dirs::picture_dir().or_else(dirs::home_dir).unwrap();
         assert_eq!(
-            screenshots_dir_for(&via_flag),
+            default_dir(&installed),
+            pictures.join("ShareX-Canary").join(Local::now().format("%Y-%m").to_string())
+        );
+        assert_eq!(
+            default_dir(&via_flag),
             base.join("ShareX")
                 .join("Screenshots")
                 .join(Local::now().format("%Y-%m").to_string())
@@ -302,7 +384,7 @@ mod tests {
         assert!(sandboxed.history_file().starts_with(std::env::temp_dir()));
         assert!(sandboxed.history_file().to_string_lossy().contains("sharex-canary-sandbox-"));
         assert_eq!(
-            screenshots_dir_for(&sandboxed),
+            default_dir(&sandboxed),
             sandboxed
                 .personal_folder
                 .join("Screenshots")

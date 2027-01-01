@@ -169,7 +169,7 @@ pub(crate) fn install(store: AppStore) {
                                     Ok(true) => {
                                         if folder.move_files_to_screenshots_folder {
                                             let dest_dir =
-                                                crate::capture_service::screenshots_dir();
+                                                crate::capture_service::task_screenshots_dir(&task, None);
                                             let _ = std::fs::create_dir_all(&dest_dir);
                                             let dest = dest_dir.join(file_name(&path));
                                             if std::fs::rename(&path, &dest).is_ok() {

@@ -28,7 +28,7 @@ pub(crate) fn is_video(path: &Path) -> bool {
 fn services(store: AppStore) -> VideoEditorServices {
     let task = store.default_task_settings();
     VideoEditorServices {
-        default_folder: Some(crate::screen_recording::resolve_recording_output_dir(&load_app_config(), &task)),
+        default_folder: Some(crate::capture_service::task_screenshots_dir(&task, None)),
         import_folder: Some(Rc::new(|| {
             let folder = load_app_config().video_editor_import_directory;
             (!folder.is_empty()).then(|| PathBuf::from(folder))

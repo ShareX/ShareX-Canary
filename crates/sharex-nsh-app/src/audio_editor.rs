@@ -29,7 +29,7 @@ fn recordings_folder() -> Option<PathBuf> {
 fn services(store: AppStore) -> AudioEditorServices {
     let task = store.default_task_settings();
     AudioEditorServices {
-        default_folder: Some(crate::screen_recording::resolve_recording_output_dir(&load_app_config(), &task)),
+        default_folder: Some(crate::capture_service::task_screenshots_dir(&task, None)),
         recordings_folder: recordings_folder(),
         import_folder: Some(Rc::new(|| {
             let folder = load_app_config().audio_editor_import_directory;

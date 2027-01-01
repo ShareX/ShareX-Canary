@@ -755,28 +755,10 @@ fn pick_folder(title: Key, apply: impl Fn(String) + 'static) {
     });
 }
 
-/// The personal folder the program runs in, or the one the saved path names.
-fn paths_now(personal_text: &str) -> sharex_core::paths::AppPaths {
-    let settings = crate::capture_service::process_app_settings();
-    let personal_folder = crate::store_settings::config_dir()
-        .unwrap_or_else(|| sharex_core::paths::personal_folder_preview(personal_text, settings.portable));
-    sharex_core::paths::AppPaths {
-        personal_folder,
-        portable: settings.portable,
-        sandbox: settings.sandbox,
-    }
-}
-
 /// `UpdateScreenshotsFolderPreview`: the screenshots folder with the sub folder pattern, or the error prefix and
 /// the message when the path cannot be built.
 fn screenshots_folder_preview(config: &ApplicationConfig, error_prefix: &str) -> String {
-    let paths = paths_now(&sharex_core::paths::read_personal_path_config(&sharex_core::paths::personal_path_config_file()));
-    let folder = sharex_core::task_helpers::get_screenshots_folder(
-        &paths,
-        config,
-        &sharex_core::settings::TaskSettings::default(),
-        &sharex_core::task_helpers::TaskMetadata::default(),
-    );
+    let folder = crate::capture_service::screenshots_dir_for(config, &sharex_core::settings::TaskSettings::default(), None);
     // `Path.GetFullPath` throws on a null character, which the preview shows instead of a path.
     if folder.to_string_lossy().contains('\0') {
         return format!("{error_prefix} Null character in path.");

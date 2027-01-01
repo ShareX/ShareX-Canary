@@ -127,6 +127,9 @@ pub struct TaskSettings {
     /// Per-task/hotkey route overrides (ShareX#8868, R008 §3.4). Omitted when empty so legacy JSON stays unchanged.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub route_overrides: Vec<TaskRouteOverride>,
+    /// The title and process of the window this task captured (`TaskMetadata`), for the window patterns. Never saved.
+    #[serde(skip)]
+    pub captured_window: Option<(String, String)>,
     #[serde(flatten)]
     pub other: Other,
 }
@@ -172,6 +175,7 @@ impl Default for TaskSettings {
             watch_folder_enabled: false,
             watch_folder_list: Vec::new(),
             route_overrides: Vec::new(),
+            captured_window: None,
             other: Other::new(),
         }
     }
@@ -1711,6 +1715,7 @@ impl TaskSettings {
             watch_folder_enabled: self.watch_folder_enabled,
             watch_folder_list: Vec::new(),
             route_overrides: self.route_overrides.clone(),
+            captured_window: None,
             other: self.other.clone(),
         }
     }
