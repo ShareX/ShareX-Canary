@@ -689,6 +689,7 @@ impl Ctx {
             "ShowTray" => self.store.show_tray.set(on),
             "UseWhiteShareXIcon" => self.store.use_white_share_x_icon.set(on),
             "ShowThumbnailTitle" => self.store.show_thumbnail_title.set(on),
+            "ShowMostRecentTaskFirst" => self.store.show_most_recent_task_first.set(on),
             _ => {}
         }
         if matches!(path, "AutoCheckUpdate" | "UpdateChannel") {

@@ -578,6 +578,9 @@ pub struct AppStore {
     /// `ShowThumbnailTitle`: whether thumbnail cards show their title bar. Whoever saves
     /// `ApplicationConfig.json` with another value sets it.
     pub show_thumbnail_title: Signal<bool>,
+    /// `ShowMostRecentTaskFirst`: whether the task list shows the newest task first.
+    /// Whoever saves `ApplicationConfig.json` with another value sets it.
+    pub show_most_recent_task_first: Signal<bool>,
     pub thumbnail_click_action: Signal<ThumbnailViewClickAction>,
     pub binary_units: Signal<bool>,
     pub drop_overlay_kind: Signal<Option<DropKind>>,
@@ -853,6 +856,7 @@ impl AppStore {
             thumbnail_size: signal(app_cfg.thumbnail_size),
             thumbnail_title_location: signal(app_cfg.thumbnail_title_location),
             show_thumbnail_title: signal(app_cfg.show_thumbnail_title),
+            show_most_recent_task_first: signal(app_cfg.show_most_recent_task_first),
             thumbnail_click_action: signal(app_cfg.thumbnail_click_action),
             binary_units: signal(app_cfg.binary_units),
             drop_overlay_kind: signal(None),

@@ -529,7 +529,8 @@ pub(crate) fn visible_entries(store: AppStore) -> Vec<CaptureEntry> {
         let by_id: std::collections::HashMap<_, _> =
             history.iter().map(|item| (item.id, item)).collect();
         let wildcard = sharex_history::Wildcard::new(query.trim());
-        store.entries.with(|list| {
+        let most_recent_first = store.show_most_recent_task_first.get();
+        let mut visible = store.entries.with(|list| {
             list.iter()
                 .filter(|entry| {
                     let history_id = store.history_row_id(entry.id);
@@ -580,7 +581,12 @@ pub(crate) fn visible_entries(store: AppStore) -> Vec<CaptureEntry> {
                 })
                 .cloned()
                 .collect::<Vec<_>>()
-        })
+        });
+        // Entries are kept newest first; with the setting off the list reads oldest first.
+        if !most_recent_first {
+            visible.reverse();
+        }
+        visible
 }
 
 /// Full Tasks workspace: TaskBar + HotkeyPanel (when empty) or List/Thumbnail view + Context menu + Drop overlay.
@@ -2293,6 +2299,19 @@ mod tests {
             upload_result: None,
             image_preview: None,
         }
+    }
+
+    #[test]
+    fn task_order_follows_show_most_recent_task_first() {
+        let store = AppStore::with_history(false);
+        // Entries are kept newest first, as every insert puts the new task at the front.
+        let rows = [2, 1].map(|id| CaptureEntry { id, ..entry(&format!("shot {id}"), None) });
+        store.entries.set(rows.to_vec());
+        let ids = |store: AppStore| visible_entries(store).iter().map(|e| e.id).collect::<Vec<_>>();
+        store.show_most_recent_task_first.set(true);
+        assert_eq!(ids(store), [2, 1]);
+        store.show_most_recent_task_first.set(false);
+        assert_eq!(ids(store), [1, 2]);
     }
 
     #[test]
