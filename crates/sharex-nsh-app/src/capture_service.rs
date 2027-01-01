@@ -97,37 +97,9 @@ pub fn crop_screenshot(screenshot: &Screenshot, rect: PixelRect) -> Option<RgbaI
     screenshot.crop(shifted)
 }
 
-/// Saves `image` to PNG in `custom_dir` (or [`screenshots_dir`] when `None`), copies to
-/// clipboard when `copy_clipboard`, and appends a `HistoryItem` to `History.db`.
-pub fn finalize_capture_in_dir(
-    image: &RgbaImage,
-    label_prefix: &str,
-    copy_clipboard: bool,
-    save_file: bool,
-    custom_dir: Option<&std::path::Path>,
-) -> Result<(Option<PathBuf>, String, Option<HistoryItem>)> {
-    let timestamp = Local::now().format("%Y%m%d_%H%M%S_%3f");
-    let file_name = format!("ShareX_{label_prefix}_{timestamp}.png");
-    let mut saved_path = None;
-
-    if save_file {
-        let dir = custom_dir
-            .map(PathBuf::from)
-            .unwrap_or_else(screenshots_dir);
-        std::fs::create_dir_all(&dir)?;
-        let path = dir.join(&file_name);
-        image.save(&path).with_context(|| format!("failed to save {}", path.display()))?;
-        saved_path = Some(path);
-    }
-
-    if copy_clipboard && !crate::store_settings::headless() {
-        sharex_core::clipboard::copy_image(image).context("failed to copy image to clipboard")?;
-    }
-
-    let item = saved_path
-        .as_deref()
-        .and_then(|path| append_history_item(path, &file_name));
-    Ok((saved_path, file_name, item))
+/// The file name of a capture that the user gave no name.
+pub fn automatic_file_name(prefix: &str) -> String {
+    format!("ShareX_{prefix}_{}.png", Local::now().format("%Y%m%d_%H%M%S_%3f"))
 }
 
 /// Whether a task belongs in history under `HistorySaveTasks` and
