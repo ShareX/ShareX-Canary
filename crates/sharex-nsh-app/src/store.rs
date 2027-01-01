@@ -2447,7 +2447,7 @@ impl AppStore {
             crate::flow_capture_upload::open_file_exist_window(
                 *self,
                 p.clone(),
-                Some(crate::flow_capture_upload::PendingCaptureSave {
+                crate::flow_capture_upload::PendingSave::Capture(crate::flow_capture_upload::PendingCaptureSave {
                     img: Arc::new(img),
                     prefix: prefix.to_owned(),
                     task,
@@ -2643,42 +2643,6 @@ impl AppStore {
                     }
                 }
 
-                let mut thumb_path_str = None;
-                if flags.contains(AfterCaptureTasks::SaveThumbnailImageToFile)
-                    && let Some(ref saved) = path
-                    && !crate::store_settings::headless()
-                    && should_create_thumbnail(
-                        task.image().thumbnail_check_size,
-                        img.width(),
-                        img.height(),
-                        task.image().thumbnail_width,
-                        task.image().thumbnail_height,
-                    )
-                {
-                    let tw = task.image().thumbnail_width.max(1) as u32;
-                    let th = task.image().thumbnail_height.max(1) as u32;
-                    let resized = image::imageops::resize(
-                        &img,
-                        tw,
-                        th,
-                        image::imageops::FilterType::Lanczos3,
-                    );
-                    let stem = sharex_core::files::file_stem(saved);
-                    let thumb_dir = saved
-                        .parent()
-                        .map(std::path::Path::to_path_buf)
-                        .unwrap_or_else(capture_service::screenshots_dir);
-                    let thumb_file = thumb_dir.join(format!(
-                        "{stem}{}.png",
-                        task.image().thumbnail_name
-                    ));
-                    if image::DynamicImage::ImageRgba8(resized)
-                        .save(&thumb_file)
-                        .is_ok()
-                    {
-                        thumb_path_str = Some(thumb_file.to_string_lossy().into_owned());
-                    }
-                }
                 if flags.contains(AfterCaptureTasks::PerformActions)
                     && let Some(ref saved) = path
                     && let Some(ref actions) = task.external_programs
@@ -2724,7 +2688,7 @@ impl AppStore {
                     shortened_url: None,
                     thumbnail_url: None,
                     deletion_url: None,
-                    thumbnail_file: thumb_path_str,
+                    thumbnail_file: None,
                     error: None,
                     host: if should_upload {
                         task.image_destination.clone()
@@ -2750,6 +2714,17 @@ impl AppStore {
                         .with(|cell| *cell.borrow_mut() = None);
                 }
                 self.entries.update(|list| list.insert(0, entry.clone()));
+                if flags.contains(AfterCaptureTasks::SaveThumbnailImageToFile)
+                    && !crate::store_settings::headless()
+                {
+                    // A capture that is not saved still gets its thumbnail, in the screenshots folder.
+                    let saved = path.clone().unwrap_or_else(|| {
+                        Self::custom_screenshots_dir(&task)
+                            .unwrap_or_else(capture_service::screenshots_dir)
+                            .join(&file_name)
+                    });
+                    crate::capture_thumbnail::start(*self, id, &pending.img, &saved, &task.image());
+                }
                 if !should_upload {
                     self.record_recent_task_from_entry(&entry);
                     let general = task.general();
@@ -5974,7 +5949,7 @@ impl AppStore {
 /// `ThumbnailCheckSize`: with the check on, a thumbnail is created only when the image is bigger
 /// than the thumbnail size. A thumbnail height of 0 keeps the aspect ratio, so only the width
 /// decides then.
-fn should_create_thumbnail(
+pub(crate) fn should_create_thumbnail(
     check_size: bool,
     image_width: u32,
     image_height: u32,
