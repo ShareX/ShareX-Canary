@@ -117,12 +117,15 @@ async fn request(runtime: &zruntime::SharedRuntime, send: mpsc::SyncSender<Step>
 }
 
 /// Why the portal's answer ends the capture, or `None` when the request never got one. The portal answers "other"
-/// both for a refused permission and for its own failures, so neither goes on to xcap.
+/// both for a refused permission and for its own failures, so neither goes on to xcap. Nor does an answer that can't
+/// be read, such as a "yes" with no file address: the user may already have been asked.
 fn refusal(error: &ashpd::Error) -> Option<&'static str> {
     use ashpd::desktop::ResponseError;
     match error {
         ashpd::Error::Response(ResponseError::Cancelled) => Some("the screenshot was cancelled"),
         ashpd::Error::Response(ResponseError::Other) => Some("the screenshot was refused, or the portal could not take it"),
+        // The ways zbus says a message did not hold what was expected. A failed call is another variant.
+        ashpd::Error::Zbus(zbus::Error::Failure(_) | zbus::Error::IncorrectType | zbus::Error::SignatureMismatch(..)) => Some("the screenshot portal's answer could not be read"),
         _ => None,
     }
 }
@@ -292,6 +295,16 @@ mod tests {
         assert!(refusal(&ashpd::Error::Response(ResponseError::Cancelled)).is_some());
         assert!(refusal(&ashpd::Error::Response(ResponseError::Other)).is_some());
         assert!(refusal(&ashpd::Error::NoResponse).is_none());
+    }
+
+    #[test]
+    fn a_yes_with_no_file_address_ends_the_capture() {
+        use ashpd::desktop::screenshot::Screenshot;
+        let answer = zbus::Message::method_call("/", "Response")
+            .build(&(0u32, std::collections::HashMap::<&str, zbus::Variant>::new()))
+            .unwrap();
+        let error = answer.body().deserialize::<ashpd::desktop::Response<Screenshot>>().unwrap_err();
+        assert!(refusal(&ashpd::Error::from(error)).is_some());
     }
 
     #[test]
