@@ -10,7 +10,7 @@ use image::RgbaImage;
 use nsh_core::{
     desktop::{WindowAttributes, WindowKind},
     element::{
-        ImageSrc,
+        ImageSrc, Owner,
         desktop::{MenuItem, popup_menu, window as app_window},
         dynamic,
     },
@@ -35,6 +35,8 @@ struct Handle {
     paint: Signal<u64>,
     t: ShareXTheme,
     close: Stored<Box<dyn Fn()>>,
+    /// The window's: a file dialog outlives the button or dialog that asked for it.
+    owner: Owner,
 }
 impl Handle {
     fn edit<R>(self, f: impl FnOnce(&mut PhotoEditor) -> R) -> R {
@@ -64,7 +66,7 @@ impl Handle {
             self.close.with(|cb| cb())
         }
         if let Some(r) = req {
-            self.pick(r)
+            self.owner.run(|| self.pick(r))
         }
     }
     fn pick(self, r: FileRequest) {
@@ -269,6 +271,7 @@ pub fn photo_editor_window_with_services(
         paint: signal(0),
         t,
         close: stored(Box::new(on_close) as Box<dyn Fn()>),
+        owner: Owner::current(),
     };
     set_interval(std::time::Duration::from_millis(30), move || {
         if open.get_untracked() && h.edit(|e| !e.tools.timers.is_empty() || e.awaiting_capture()) {

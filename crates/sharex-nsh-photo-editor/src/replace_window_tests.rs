@@ -8,7 +8,7 @@ pub fn ReplaceHost() -> impl IntoElement {
     let mut e = PhotoEditor::new(Default::default());
     e.open_image(image::RgbaImage::from_fn(240, 135, |x, _| if x < 120 { image::Rgba([255, 0, 0, 255]) } else { image::Rgba([0, 0, 255, 255]) }), None);
     e.execute("image.adjust.ReplaceColor");
-    let h = Handle { ed: stored(RefCell::new(e)), rev: signal(0), paint: signal(0), t: ShareXTheme::new(true), close: stored(Box::new(|| {}) as Box<dyn Fn()>) };
+    let h = Handle { ed: stored(RefCell::new(e)), rev: signal(0), paint: signal(0), t: ShareXTheme::new(true), close: stored(Box::new(|| {}) as Box<dyn Fn()>), owner: Owner::current() };
     // The dialog is drawn in a row inside a column, as the window draws it, so its scroll has the window's height.
     view()
         .flex_1()
@@ -70,6 +70,7 @@ fn LockedLayerHost() -> impl IntoElement {
         paint: signal(0),
         t: ShareXTheme::new(true),
         close: stored(Box::new(|| {}) as Box<dyn Fn()>),
+        owner: Owner::current(),
     };
     workspace(h, |_| {})
 }
@@ -157,4 +158,37 @@ fn inspector_panels_and_full_value_sliders_fit_at_1280_by_800() {
         assert!(!slider.clipped, "{label}: {slider:?}");
         assert!(slider.bounds.origin.x.0 + slider.bounds.size.width.0 <= panel.origin.x.0 + panel.size.width.0 - 12., "{label}: slider={slider:?}, panel={panel:?}");
     }
+}
+
+#[component]
+fn ChangedDocumentHost() -> impl IntoElement {
+    let mut editor = PhotoEditor::new(Default::default());
+    editor.open_image(RgbaImage::from_pixel(40, 30, image::Rgba([64, 64, 64, 255])), None);
+    editor.execute("image.adjust.Invert");
+    editor.request_window_close();
+    let h = Handle {
+        ed: stored(RefCell::new(editor)),
+        rev: signal(0),
+        paint: signal(0),
+        t: ShareXTheme::new(true),
+        close: stored(Box::new(|| {}) as Box<dyn Fn()>),
+        owner: Owner::current(),
+    };
+    workspace(h, |_| {})
+}
+
+#[test]
+fn save_in_the_unsaved_changes_question_writes_the_file() {
+    let path = std::env::temp_dir().join(format!("sharex-photo-save-{}.png", std::process::id()));
+    let mut config = EngineConfig::new(nsh_testing::windowed_root::<ChangedDocumentHost>());
+    config.viewport = size(px(1180.), px(760.));
+    config.environment.os = nsh_core::platform::Os::Linux;
+    let mut app = Headless::start(config).unwrap();
+    app.on_save_dialog(Some(path.clone())).unwrap();
+    app.settle();
+    app.press(&format!("role:button[{}]", tr(s::EditorCommands_Save))).unwrap();
+    app.wait(std::time::Duration::from_millis(200)).unwrap();
+    assert_eq!(app.screen().file_requests().len(), 1);
+    assert!(path.exists(), "texts={:?}", app.screen().texts());
+    std::fs::remove_file(&path).unwrap();
 }
