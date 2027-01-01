@@ -1,9 +1,11 @@
 //! The "Save thumbnail image to file" after capture task (C# `TaskHelpers.CreateThumbnail`).
 
+use crate::flow_capture_upload::{PendingSave, open_file_exist_window};
 use crate::store::AppStore;
 use image::RgbaImage;
 use nsh_core::element::blocking;
 use sharex_core::settings::TaskSettingsImage;
+use sharex_core::task_helpers::{ExistingFile, handle_exists_file, unique_file_path};
 use sharex_tools::image_resizer;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -34,14 +36,35 @@ fn thumbnail_size(settings: &TaskSettingsImage, width: u32, height: u32) -> Opti
     Some(if size.0 == 0 || size.1 == 0 { (width, height) } else { size })
 }
 
-/// Starts saving the thumbnail of the capture saved at `saved`, if the settings ask for one. The resize and the save
-/// run on a worker thread, and the task entry gets the path once the file is written.
+/// A thumbnail waiting for its path, which the File exists window can hold.
+#[derive(Clone)]
+pub(crate) struct PendingThumbnail {
+    entry_id: u64,
+    img: Arc<RgbaImage>,
+    size: (u32, u32),
+}
+
+/// Starts saving the thumbnail of the capture saved at `saved`, if the settings ask for one. A thumbnail of the same
+/// name follows the task's file exists action, as in C#.
 pub(crate) fn start(store: AppStore, entry_id: u64, img: &Arc<RgbaImage>, saved: &Path, settings: &TaskSettingsImage) {
     let Some(size) = thumbnail_size(settings, img.width(), img.height()) else {
         return;
     };
-    let path = thumbnail_path(saved, settings);
-    let img = Arc::clone(img);
+    let pending = PendingThumbnail { entry_id, img: Arc::clone(img), size };
+    match handle_exists_file(thumbnail_path(saved, settings), settings.file_exist_action) {
+        ExistingFile::Use(path) => save(store, pending, path),
+        // The window holds one question, and replacing it would lose the capture it may be asking about.
+        ExistingFile::Ask(path) if store.flow.file_exist_open.get_untracked() => {
+            save(store, pending, unique_file_path(&path));
+        }
+        ExistingFile::Ask(path) => open_file_exist_window(store, path, PendingSave::Thumbnail(pending)),
+        ExistingFile::Cancel => {}
+    }
+}
+
+/// Resizes and saves the thumbnail on a worker thread. The task entry gets the path once the file is written.
+pub(crate) fn save(store: AppStore, pending: PendingThumbnail, path: PathBuf) {
+    let PendingThumbnail { entry_id, img, size } = pending;
     let job = blocking(move || write(&img, size, &path).map(|()| path));
     store.spawn_on_app_owner(async move {
         match job.await {
@@ -88,12 +111,12 @@ mod tests {
     fn saved_size(source: (u32, u32), settings: &TaskSettingsImage) -> Option<(u32, u32)> {
         let dir = temp_dir();
         let img = RgbaImage::from_pixel(source.0, source.1, image::Rgba([10, 120, 200, 255]));
-        let size = save(&img, &dir.join("shot.png"), settings).map(|path| image::image_dimensions(path).unwrap());
+        let size = save_now(&img, &dir.join("shot.png"), settings).map(|path| image::image_dimensions(path).unwrap());
         std::fs::remove_dir_all(&dir).unwrap();
         size
     }
 
-    fn save(img: &RgbaImage, saved: &Path, settings: &TaskSettingsImage) -> Option<PathBuf> {
+    fn save_now(img: &RgbaImage, saved: &Path, settings: &TaskSettingsImage) -> Option<PathBuf> {
         let size = thumbnail_size(settings, img.width(), img.height())?;
         let path = thumbnail_path(saved, settings);
         write(img, size, &path).unwrap();
@@ -121,12 +144,75 @@ mod tests {
     fn a_thumbnail_is_a_jpeg_on_white() {
         let dir = temp_dir();
         let img = RgbaImage::from_pixel(80, 60, image::Rgba([0, 0, 0, 0]));
-        let path = save(&img, &dir.join("shot.png"), &sized(40, 0)).unwrap();
+        let path = save_now(&img, &dir.join("shot.png"), &sized(40, 0)).unwrap();
         assert_eq!(path, dir.join("shot-thumbnail.jpg"));
         let bytes = std::fs::read(&path).unwrap();
         assert_eq!(image::guess_format(&bytes).unwrap(), image::ImageFormat::Jpeg);
         let saved = image::load_from_memory(&bytes).unwrap().to_rgb8();
         assert!(saved.pixels().all(|pixel| pixel.0.iter().all(|&channel| channel >= 250)));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_existing_thumbnail_follows_the_file_exists_action() {
+        use crate::flow_capture_upload::{FileExistAnswer, complete_file_exist};
+        use nsh_core::prelude::*;
+        use sharex_core::enums::FileExistAction;
+
+        #[component]
+        fn Probe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let dir = temp_dir();
+            let shot = |name: &str, action| {
+                let saved = dir.join(format!("{name}.png"));
+                let thumbnail = dir.join(format!("{name}-thumbnail.jpg"));
+                std::fs::write(&thumbnail, "old").unwrap();
+                let img = Arc::new(RgbaImage::new(80, 60));
+                let settings = TaskSettingsImage { file_exist_action: action, ..sized(40, 0) };
+                start(store, 0, &img, &saved, &settings);
+                thumbnail
+            };
+            let is_open = || store.flow.file_exist_open.get_untracked();
+
+            let overwritten = shot("overwrite", FileExistAction::Overwrite);
+            let kept = shot("unique", FileExistAction::UniqueName);
+            let cancelled = shot("cancel", FileExistAction::Cancel);
+            assert!(!is_open());
+
+            let refused = shot("ask-cancel", FileExistAction::Ask);
+            assert!(is_open());
+            // A second question does not replace the first one.
+            let second = shot("ask-second", FileExistAction::Ask);
+            complete_file_exist(store, FileExistAnswer::Cancel);
+            assert!(!is_open());
+            let replaced = shot("ask-overwrite", FileExistAction::Ask);
+            complete_file_exist(store, FileExistAnswer::Overwrite);
+
+            let done = signal(false);
+            spawn(async move {
+                let size = |path: &Path| image::image_dimensions(path).ok();
+                let unique = |path: &Path| {
+                    let stem = path.file_stem().unwrap().to_string_lossy();
+                    path.with_file_name(format!("{stem} (2).jpg"))
+                };
+                let written = [overwritten, unique(&kept), unique(&second), replaced];
+                while written.iter().any(|path| size(path) != Some((40, 30))) {
+                    blocking(|| std::thread::sleep(std::time::Duration::from_millis(10))).await.unwrap();
+                }
+                for old in [&kept, &cancelled, &refused, &second] {
+                    assert_eq!(std::fs::read(old).unwrap(), b"old", "{}", old.display());
+                }
+                for path in [&cancelled, &refused] {
+                    assert!(!unique(path).exists());
+                }
+                std::fs::remove_dir_all(&dir).unwrap();
+                done.set(true);
+            });
+            text(move || if done.get() { "thumbnails-ok" } else { "saving" })
+        }
+
+        let mut app =
+            nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<Probe>())).unwrap();
+        app.wait_for("thumbnails-ok").unwrap();
     }
 }

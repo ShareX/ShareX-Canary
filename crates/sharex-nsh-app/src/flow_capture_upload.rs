@@ -2422,17 +2422,24 @@ pub struct PendingCaptureSave {
     pub copy: bool,
 }
 
+/// What the File exists window saves once it has an answer.
+#[derive(Clone)]
+pub(crate) enum PendingSave {
+    Capture(PendingCaptureSave),
+    Thumbnail(crate::capture_thumbnail::PendingThumbnail),
+}
+
 #[derive(Clone)]
 pub struct FileExistSession {
     pub info: FileExistInfo,
     pub name_input: String,
-    pub pending: Option<PendingCaptureSave>,
+    pub(crate) pending: PendingSave,
 }
 
-pub fn open_file_exist_window(
+pub(crate) fn open_file_exist_window(
     store: AppStore,
     path: PathBuf,
-    pending: Option<PendingCaptureSave>,
+    pending: PendingSave,
 ) {
     let info = FileExistInfo::new(path);
     let session = FileExistSession {
@@ -2446,23 +2453,19 @@ pub fn open_file_exist_window(
     store.status_line.set("File exists prompt open.".to_owned());
 }
 
-fn complete_file_exist(store: AppStore, answer: FileExistAnswer) {
+pub(crate) fn complete_file_exist(store: AppStore, answer: FileExistAnswer) {
     let Some(session) = store.flow.file_exist_slot.get_untracked() else {
         return;
     };
     let resolved = session.info.resolve(&answer, |p| p.exists());
     store.flow.file_exist_open.set(false);
     store.flow.file_exist_slot.set(None);
-    if let Some(pending) = session.pending {
-        store.complete_pending_capture_after_file_exist(pending, resolved);
-    } else {
-        match resolved {
-            Some(p) => store
-                .status_line
-                .set(format!("Selected file target: {}", p.display())),
-            None => store
-                .status_line
-                .set("Save cancelled because file exists.".to_owned()),
+    match session.pending {
+        PendingSave::Capture(pending) => store.complete_pending_capture_after_file_exist(pending, resolved),
+        PendingSave::Thumbnail(pending) => {
+            if let Some(path) = resolved {
+                crate::capture_thumbnail::save(store, pending, path);
+            }
         }
     }
 }

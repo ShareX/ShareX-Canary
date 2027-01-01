@@ -2447,7 +2447,7 @@ impl AppStore {
             crate::flow_capture_upload::open_file_exist_window(
                 *self,
                 p.clone(),
-                Some(crate::flow_capture_upload::PendingCaptureSave {
+                crate::flow_capture_upload::PendingSave::Capture(crate::flow_capture_upload::PendingCaptureSave {
                     img: Arc::new(img),
                     prefix: prefix.to_owned(),
                     task,
