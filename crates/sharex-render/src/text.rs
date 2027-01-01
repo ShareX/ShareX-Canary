@@ -45,6 +45,12 @@ pub fn engine() -> &'static Mutex<TextEngine> {
     })
 }
 
+/// Whether the system fonts are loaded, so that [`engine`] answers at once. The first load reads every font file: 1.3 to
+/// 2 s on an idle Windows PC, longer on a busy one.
+pub fn is_loaded() -> bool {
+    ENGINE.get().is_some()
+}
+
 /// A copy of the system font database the shared engine loaded, so another crate (the Photo editor's text layers) can
 /// look fonts up without scanning and parsing every font file a second time (#701). The faces keep their ids.
 pub fn font_database() -> cosmic_text::fontdb::Database {

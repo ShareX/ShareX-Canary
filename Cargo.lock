@@ -6220,6 +6220,7 @@ dependencies = [
  "sharex-ocr",
  "sharex-onnx",
  "sharex-record",
+ "sharex-render",
  "sharex-session",
  "sharex-theme",
  "sharex-tools",
