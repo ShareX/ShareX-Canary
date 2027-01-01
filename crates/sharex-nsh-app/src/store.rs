@@ -3049,19 +3049,31 @@ impl AppStore {
                 return;
             }
             let shot = capture_service::capture_desktop_with_cursor(task.capture().show_cursor);
-            store.finish_fullscreen_capture(shot, task);
+            store.finish_capture("Fullscreen", shot, |shot| Some(shot.image), task);
         });
     }
 
-    fn finish_fullscreen_capture(&self, shot: anyhow::Result<Screenshot>, task: TaskSettings) {
-        match shot {
-            Ok(mut shot) => {
-                if task.capture().show_cursor {
-                    capture_service::draw_cursor(&mut shot);
-                }
-                self.record_captured_image_with_task(shot.image, "Fullscreen", task, true);
+    /// Draws the cursor into `shot`, cuts the capture out of it and runs the after-capture tasks. `name` starts the
+    /// file name.
+    fn finish_capture(
+        &self,
+        name: &str,
+        shot: anyhow::Result<Screenshot>,
+        cut: impl FnOnce(Screenshot) -> Option<RgbaImage>,
+        task: TaskSettings,
+    ) {
+        let image = shot.and_then(|mut shot| {
+            if task.capture().show_cursor {
+                capture_service::draw_cursor(&mut shot);
             }
-            Err(err) => self.show_capture_error(&format!("Fullscreen capture failed: {err:#}"), &task),
+            cut(shot).ok_or_else(|| anyhow::anyhow!("the area is outside the captured screen"))
+        });
+        match image {
+            Ok(image) => self.record_captured_image_with_task(image, name, task, true),
+            Err(err) if err.is::<sharex_capture::CaptureCancelled>() => {
+                self.status_line.set("Capture cancelled.".to_owned());
+            }
+            Err(err) => self.show_capture_error(&format!("Capture failed: {err:#}"), &task),
         }
     }
 
@@ -3094,11 +3106,8 @@ impl AppStore {
                 return;
             }
             let finish = move |task: TaskSettings| {
-                let show_cursor = task.capture().show_cursor;
                 let Some((window, client)) = sharex_capture::window_by_handle(handle) else {
-                    store
-                        .status_line
-                        .set("Selected window is no longer available.".to_owned());
+                    store.show_capture_error("Selected window is no longer available.", &task);
                     return;
                 };
                 let rect = if task.capture().capture_client_area {
@@ -3106,23 +3115,8 @@ impl AppStore {
                 } else {
                     window.bounds
                 };
-                match capture_service::capture_desktop_with_cursor(show_cursor) {
-                    Ok(mut shot) => {
-                        if show_cursor {
-                            capture_service::draw_cursor(&mut shot);
-                        }
-                        if let Some(cropped) = shot.crop(rect) {
-                            store.record_captured_image_with_task(cropped, "Window", task, true);
-                        } else {
-                            store
-                                .status_line
-                                .set("Window is outside the captured screen.".to_owned());
-                        }
-                    }
-                    Err(err) => {
-                        store.status_line.set(format!("Window capture failed: {err}"));
-                    }
-                }
+                let shot = capture_service::capture_desktop_with_cursor(task.capture().show_cursor);
+                store.finish_capture("Window", shot, |shot| shot.crop(rect), task);
             };
             let (minimized, active) = sharex_capture::restore_and_activate_window(handle);
             let wait_ms = if minimized { 250 } else { 0 } + if !active { 100 } else { 0 };
@@ -3156,34 +3150,16 @@ impl AppStore {
                 return;
             }
             let Some((window, client)) = sharex_capture::active_window() else {
-                store.status_line.set("No active window found.".to_owned());
+                store.show_capture_error("No active window found.", &task);
                 return;
             };
-            let show_cursor = task.capture().show_cursor;
             let rect = if task.capture().capture_client_area {
                 client
             } else {
                 window.bounds
             };
-            match capture_service::capture_desktop_with_cursor(show_cursor) {
-                Ok(mut shot) => {
-                    if show_cursor {
-                        capture_service::draw_cursor(&mut shot);
-                    }
-                    if let Some(cropped) = shot.crop(rect) {
-                        store.record_captured_image_with_task(cropped, "ActiveWindow", task, true);
-                    } else {
-                        store
-                            .status_line
-                            .set("Active window is outside the captured screen.".to_owned());
-                    }
-                }
-                Err(err) => {
-                    store
-                        .status_line
-                        .set(format!("Active window capture failed: {err}"));
-                }
-            }
+            let shot = capture_service::capture_desktop_with_cursor(task.capture().show_cursor);
+            store.finish_capture("ActiveWindow", shot, |shot| shot.crop(rect), task);
         });
     }
 
@@ -3197,9 +3173,7 @@ impl AppStore {
         self.spawn_on_app_owner(async move {
             match job.await {
                 Ok(result) => store.record_compositor_window(result, prefix, task),
-                Err(err) => store
-                    .status_line
-                    .set(format!("Window capture task error: {err}")),
+                Err(err) => store.show_capture_error(&format!("Capture failed: {err}"), &task),
             }
             store.captures_waiting.update(|n| *n -= 1);
         });
@@ -3213,18 +3187,14 @@ impl AppStore {
     ) {
         match result {
             Ok((_, image)) => self.record_captured_image_with_task(image, prefix, task, true),
-            Err(err) => self
-                .status_line
-                .set(format!("Window capture failed: {err:#}")),
+            Err(err) => self.show_capture_error(&format!("Capture failed: {err:#}"), &task),
         }
     }
 
     pub fn capture_custom_window_with_task(&self, task: TaskSettings) {
         let title = task.capture().capture_custom_window.clone();
         if title.is_empty() {
-            self.status_line.set(
-                tr(m::UnableToFindAWindowWithSpecifiedWindowTitle).to_owned(),
-            );
+            self.show_capture_error(tr(m::UnableToFindAWindowWithSpecifiedWindowTitle), &task);
             return;
         }
         if crate::store_settings::headless() {
@@ -3237,9 +3207,7 @@ impl AppStore {
         }
         match sharex_capture::find_window(&title) {
             Some(handle) => self.capture_window_with_task(handle, task),
-            None => self.status_line.set(
-                tr(m::UnableToFindAWindowWithSpecifiedWindowTitle).to_owned(),
-            ),
+            None => self.show_capture_error(tr(m::UnableToFindAWindowWithSpecifiedWindowTitle), &task),
         }
     }
 
@@ -3251,7 +3219,6 @@ impl AppStore {
         self.active_flyout.set(None);
         let store = *self;
         self.schedule_capture_with_task(task, move |task| {
-            let show_cursor = task.capture().show_cursor;
             if crate::store_settings::headless() {
                 store.record_headless_capture_with_task(
                     &format!("Monitor {} Capture", index + 1),
@@ -3260,29 +3227,9 @@ impl AppStore {
                 );
                 return;
             }
-            match capture_service::capture_desktop_with_cursor(show_cursor) {
-                Ok(mut shot) => {
-                    if show_cursor {
-                        capture_service::draw_cursor(&mut shot);
-                    }
-                    let bounds = shot.monitors.get(index).map(|m| m.bounds);
-                    if let Some(cropped) = bounds.and_then(|r| shot.crop(r)) {
-                        store.record_captured_image_with_task(
-                            cropped,
-                            &format!("Monitor{}", index + 1),
-                            task,
-                            true,
-                        );
-                    } else {
-                        store
-                            .status_line
-                            .set("Selected monitor could not be captured.".to_owned());
-                    }
-                }
-                Err(err) => {
-                    store.status_line.set(format!("Monitor capture failed: {err}"));
-                }
-            }
+            let shot = capture_service::capture_desktop_with_cursor(task.capture().show_cursor);
+            let cut = |shot: Screenshot| shot.crop(shot.monitors.get(index)?.bounds);
+            store.finish_capture(&format!("Monitor{}", index + 1), shot, cut, task);
         });
     }
 
@@ -3290,7 +3237,6 @@ impl AppStore {
         self.active_flyout.set(None);
         let store = *self;
         self.schedule_capture_with_task(task, move |task| {
-            let show_cursor = task.capture().show_cursor;
             if crate::store_settings::headless() {
                 store.record_headless_capture_with_task(
                     "Active Monitor Capture",
@@ -3299,25 +3245,13 @@ impl AppStore {
                 );
                 return;
             }
-            match capture_service::capture_desktop_with_cursor(show_cursor) {
-                Ok(mut shot) => {
-                    let cursor = shot.pointer();
-                    if show_cursor {
-                        capture_service::draw_cursor(&mut shot);
-                    }
-                    let (x, y) = cursor.unwrap_or(shot.origin);
-                    let cropped = shot
-                        .monitor_at(x, y)
-                        .and_then(|m| shot.crop(m.bounds))
-                        .unwrap_or(shot.image);
-                    store.record_captured_image_with_task(cropped, "ActiveMonitor", task, true);
-                }
-                Err(err) => {
-                    store
-                        .status_line
-                        .set(format!("Active monitor capture failed: {err}"));
-                }
-            }
+            let shot = capture_service::capture_desktop_with_cursor(task.capture().show_cursor);
+            let cut = |shot: Screenshot| {
+                let (x, y) = shot.pointer().unwrap_or(shot.origin);
+                let monitor = shot.monitor_at(x, y).and_then(|m| shot.crop(m.bounds));
+                Some(monitor.unwrap_or(shot.image))
+            };
+            store.finish_capture("ActiveMonitor", shot, cut, task);
         });
     }
 
@@ -3331,7 +3265,7 @@ impl AppStore {
             height: r.height.max(0) as u32,
         };
         if rect.width == 0 || rect.height == 0 {
-            self.status_line.set("Custom region has zero size.".to_owned());
+            self.show_capture_error("Custom region has zero size.", &task);
             return;
         }
         let store = *self;
@@ -3344,26 +3278,8 @@ impl AppStore {
                 );
                 return;
             }
-            let show_cursor = task.capture().show_cursor;
-            match capture_service::capture_desktop_with_cursor(show_cursor) {
-                Ok(mut shot) => {
-                    if show_cursor {
-                        capture_service::draw_cursor(&mut shot);
-                    }
-                    if let Some(cropped) = shot.crop(rect) {
-                        store.record_captured_image_with_task(cropped, "CustomRegion", task, true);
-                    } else {
-                        store
-                            .status_line
-                            .set("Custom region is outside the captured screen.".to_owned());
-                    }
-                }
-                Err(err) => {
-                    store
-                        .status_line
-                        .set(format!("Custom region capture failed: {err}"));
-                }
-            }
+            let shot = capture_service::capture_desktop_with_cursor(task.capture().show_cursor);
+            store.finish_capture("CustomRegion", shot, |shot| shot.crop(rect), task);
         });
     }
 
@@ -3380,7 +3296,6 @@ impl AppStore {
         self.active_flyout.set(None);
         let store = *self;
         self.schedule_capture_with_task(task, move |task| {
-            let show_cursor = task.capture().show_cursor;
             if crate::store_settings::headless() {
                 store.record_headless_capture_with_task(
                     "Last Region Capture",
@@ -3389,40 +3304,27 @@ impl AppStore {
                 );
                 return;
             }
-            match capture_service::capture_desktop_with_cursor(show_cursor) {
-                Ok(mut shot) => {
-                    if show_cursor {
-                        capture_service::draw_cursor(&mut shot);
-                    }
-                    if let Some(mut cropped) = capture_service::crop_screenshot(&shot, rect) {
-                        // Several rectangles keep their gaps transparent, as C# ShareX does.
-                        if regions.len() > 1 {
-                            let in_crop: Vec<_> = regions
-                                .iter()
-                                .map(|r| {
-                                    CaptureRegion::rectangle(RectD::new(
-                                        f64::from(r.x - rect.x),
-                                        f64::from(r.y - rect.y),
-                                        f64::from(r.width),
-                                        f64::from(r.height),
-                                    ))
-                                })
-                                .collect();
-                            mask_region(&mut cropped, &in_crop);
-                        }
-                        store.record_captured_image_with_task(cropped, "Region", task, true);
-                    } else {
-                        store
-                            .status_line
-                            .set("Last region is outside the captured screen.".to_owned());
-                    }
+            let shot = capture_service::capture_desktop_with_cursor(task.capture().show_cursor);
+            let cut = |shot: Screenshot| {
+                let mut cropped = capture_service::crop_screenshot(&shot, rect)?;
+                // Several rectangles keep their gaps transparent, as C# ShareX does.
+                if regions.len() > 1 {
+                    let in_crop: Vec<_> = regions
+                        .iter()
+                        .map(|r| {
+                            CaptureRegion::rectangle(RectD::new(
+                                f64::from(r.x - rect.x),
+                                f64::from(r.y - rect.y),
+                                f64::from(r.width),
+                                f64::from(r.height),
+                            ))
+                        })
+                        .collect();
+                    mask_region(&mut cropped, &in_crop);
                 }
-                Err(err) => {
-                    store
-                        .status_line
-                        .set(format!("Last region capture failed: {err}"));
-                }
-            }
+                Some(cropped)
+            };
+            store.finish_capture("Region", shot, cut, task);
         });
     }
 
@@ -3783,31 +3685,10 @@ impl AppStore {
             );
         } else {
             let shot = capture_service::capture_desktop_with_cursor(task.capture().show_cursor);
-            self.finish_region_capture(shot, rect, cut, task);
+            let cut = |shot: Screenshot| capture_service::crop_screenshot(&shot, rect).map(cut);
+            self.finish_capture("Transparent", shot, cut, task);
         }
         self.schedule_memory_reclaim();
-    }
-
-    /// Finishes a region selected without a screenshot under it, from `shot` taken afterwards.
-    fn finish_region_capture(
-        &self,
-        shot: anyhow::Result<Screenshot>,
-        rect: PixelRect,
-        cut: impl FnOnce(RgbaImage) -> RgbaImage,
-        task: TaskSettings,
-    ) {
-        match shot {
-            Ok(mut shot) => {
-                if task.capture().show_cursor {
-                    capture_service::draw_cursor(&mut shot);
-                }
-                match capture_service::crop_screenshot(&shot, rect) {
-                    Some(cropped) => self.record_captured_image_with_task(cut(cropped), "Transparent", task, true),
-                    None => self.show_capture_error("Region is outside the captured screen.", &task),
-                }
-            }
-            Err(err) => self.show_capture_error(&format!("Region capture failed: {err:#}"), &task),
-        }
     }
 
     pub fn open_external_url(&self, url: &str) {
@@ -7915,16 +7796,27 @@ mod tests {
                 store.flow.toast_slot.set(None);
             };
 
-            store.finish_fullscreen_capture(Err(anyhow::anyhow!("no screen")), task());
-            assert_error("Fullscreen capture failed: no screen");
-            store.finish_region_capture(Err(anyhow::anyhow!("no screen")), inside, |image| image, task());
-            assert_error("Region capture failed: no screen");
-            store.finish_region_capture(Ok(screen()), outside, |image| image, task());
-            assert_error("Region is outside the captured screen.");
+            store.finish_capture("Test", Err(anyhow::anyhow!("no screen")), |shot| Some(shot.image), task());
+            assert_error("Capture failed: no screen");
+            store.finish_capture("Test", Ok(screen()), |shot| shot.crop(outside), task());
+            assert_error("Capture failed: the area is outside the captured screen");
+            store.record_compositor_window(Err(anyhow::anyhow!("no window")), "Window", task());
+            assert_error("Capture failed: no window");
+            store.capture_custom_region_with_task(task());
+            assert_error("Custom region has zero size.");
+            store.capture_custom_window_with_task(task());
+            assert_error(tr(m::UnableToFindAWindowWithSpecifiedWindowTitle));
+
+            // Cancelling the system's screenshot prompt is no error.
+            let cancelled = anyhow::Error::from(sharex_capture::CaptureCancelled).context("desktop screen capture failed");
+            store.finish_capture("Test", Err(cancelled), |shot| Some(shot.image), task());
+            assert!(store.flow.toast_slot.with_untracked(Option::is_none));
+            assert_eq!(store.status_line.get_untracked(), "Capture cancelled.");
+            assert!(store.entries.with_untracked(Vec::is_empty));
 
             // A capture that works still adds its entry.
-            store.finish_fullscreen_capture(Ok(screen()), task());
-            store.finish_region_capture(Ok(screen()), inside, |image| image, task());
+            store.finish_capture("Test", Ok(screen()), |shot| Some(shot.image), task());
+            store.finish_capture("Test", Ok(screen()), |shot| shot.crop(inside), task());
             let sizes = store.entries.with_untracked(|list| list.iter().map(|e| e.dimensions.clone()).collect::<Vec<_>>());
             assert_eq!(sizes, ["4×3", "8×6"]);
             text("failed-capture-ok")

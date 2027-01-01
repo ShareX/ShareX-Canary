@@ -133,6 +133,18 @@ impl WindowKind {
     }
 }
 
+/// The error of a capture that the user cancelled in the system's own screenshot prompt (the Linux desktop portal).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CaptureCancelled;
+
+impl std::fmt::Display for CaptureCancelled {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the screenshot was cancelled")
+    }
+}
+
+impl std::error::Error for CaptureCancelled {}
+
 /// A frozen image of every monitor.
 pub struct Screenshot {
     /// The composed virtual screen.
