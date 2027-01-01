@@ -133,7 +133,10 @@ pub(crate) fn upload_routed_with_resolution_as(
         .map(|u| u.uploader_filters.as_slice())
         .unwrap_or(&[]);
     let upload_file_name = upload_file_name_for_task(task, upload_file_name);
-    let max_retry = crate::store_settings::load_app_config().max_upload_fail_retry;
+    let app_config = crate::store_settings::load_app_config();
+    // `BufferSizePower`: C# `WorkerTask.UploadData` sets `uploader.BufferSize` from it before every upload.
+    sharex_uploaders::http::set_buffer_size_power(app_config.buffer_size_power);
+    let max_retry = app_config.max_upload_fail_retry;
     retry_failed_upload(
         max_retry,
         job,
@@ -530,6 +533,14 @@ mod tests {
             *SEEN.lock().unwrap(),
             "Image upload failed: Response status code does not indicate success: 429 (Too Many Requests)."
         );
+    }
+
+    #[test]
+    fn buffer_size_power_reaches_the_uploader() {
+        sharex_uploaders::http::set_buffer_size_power(0);
+        assert_eq!(sharex_uploaders::http::buffer_size(), 1024);
+        sharex_uploaders::http::set_buffer_size_power(5);
+        assert_eq!(sharex_uploaders::http::buffer_size(), 32 * 1024);
     }
 
     #[test]
