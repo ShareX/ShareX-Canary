@@ -2232,12 +2232,22 @@ pub struct PrintSession {
     pub preview_only: bool,
 }
 
+/// Whether a print job skips the print settings dialog and prints with the
+/// saved settings. `DontShowPrintSettingsDialog` is shown in Application
+/// settings, Print; the settings page itself (`preview_only`) always opens.
+fn print_settings_dialog_skipped(
+    cfg: &sharex_core::settings::ApplicationConfig,
+    preview_only: bool,
+) -> bool {
+    !preview_only && cfg.other_bool("DontShowPrintSettingsDialog", false)
+}
+
 pub fn open_print_window(store: AppStore, img: RgbaImage, preview_only: bool) {
     let w = img.width();
     let h = img.height();
     let preview = ImageSrc::rgba(w, h, img.as_raw().clone());
     let cfg = load_app_config();
-    store.quick.print_slot.set(Some(PrintSession {
+    let sess = PrintSession {
         rgba: Arc::new(img),
         preview,
         margin: cfg.other_i64("PrintSettings.Margin", 5).to_string(),
@@ -2246,7 +2256,12 @@ pub fn open_print_window(store: AppStore, img: RgbaImage, preview_only: bool) {
         allow_enlarge: cfg.other_bool("PrintSettings.AllowEnlargeImage", false),
         center_image: cfg.other_bool("PrintSettings.CenterImage", false),
         preview_only,
-    }));
+    };
+    if print_settings_dialog_skipped(&cfg, preview_only) {
+        execute_system_print(store, &sess);
+        return;
+    }
+    store.quick.print_slot.set(Some(sess));
     store.quick.print_rev.update(|n| *n += 1);
     store.quick.print_open.set(true);
 }
@@ -2806,6 +2821,20 @@ pub(crate) fn pin_image_filter() -> nsh_core::file_dialog::FileFilter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dont_show_print_settings_dialog_skips_the_dialog() {
+        let mut cfg = sharex_core::settings::ApplicationConfig::default();
+        assert!(!print_settings_dialog_skipped(&cfg, false));
+
+        cfg.set_other(
+            "DontShowPrintSettingsDialog",
+            serde_json::Value::Bool(true),
+        );
+        assert!(print_settings_dialog_skipped(&cfg, false));
+        // The Image print settings button in Application settings still opens it.
+        assert!(!print_settings_dialog_skipped(&cfg, true));
+    }
 
     #[test]
     fn the_pin_picker_filters_to_image_files() {
