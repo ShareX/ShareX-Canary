@@ -2330,7 +2330,7 @@ fn print_image(img: &RgbaImage, printer: Option<String>) -> String {
     }
     #[cfg(target_os = "linux")]
     {
-        let mut cmd = std::process::Command::new("lpr");
+        let mut lpr = std::process::Command::new("lpr");
         let mut sent = "Sent image to printer.".to_owned();
         if let Some(printer) = printer {
             let exists = std::process::Command::new("lpstat")
@@ -2339,13 +2339,13 @@ fn print_image(img: &RgbaImage, printer: Option<String>) -> String {
                 .map(|o| o.status.success())
                 .unwrap_or(false);
             if exists {
-                cmd.args(["-P", &printer]);
+                lpr.args(["-P", &printer]);
             } else {
                 // As in C#, the image still goes to the default printer.
                 sent = invalid_printer_message(&printer);
             }
         }
-        if cmd.arg(&tmp).spawn().is_ok() {
+        if spool_and_delete(lpr, &tmp) {
             return sent;
         }
     }
@@ -2353,6 +2353,17 @@ fn print_image(img: &RgbaImage, printer: Option<String>) -> String {
     let _ = printer;
     sharex_core::shell::open_path(&tmp);
     "Opened image for printing.".to_owned()
+}
+
+/// Blocking. Runs `lpr` on `png` and deletes the file once it is spooled: `lpr` copies it before it exits.
+/// False, with the file kept, when it could not be sent.
+#[cfg(target_os = "linux")]
+fn spool_and_delete(mut lpr: std::process::Command, png: &std::path::Path) -> bool {
+    let sent = lpr.arg(png).status().is_ok_and(|status| status.success());
+    if sent && let Err(err) = std::fs::remove_file(png) {
+        log::warn!("cannot delete {}: {err}", png.display());
+    }
+    sent
 }
 
 pub fn print_options_window(store: AppStore) -> impl IntoElement {
@@ -2837,6 +2848,19 @@ mod tests {
         assert!(print_settings_dialog_skipped(&cfg, false));
         // The Image print settings button in Application settings still opens it.
         assert!(!print_settings_dialog_skipped(&cfg, true));
+    }
+
+    /// Stand-ins for `lpr`, so nothing is printed.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_printed_image_is_deleted_and_an_unsent_one_is_kept() {
+        let png = std::env::temp_dir().join(format!("sharex-print-test-{}.png", std::process::id()));
+        for (program, sent) in [("true", true), ("false", false), ("sharex-no-such-lpr", false)] {
+            std::fs::write(&png, b"png").unwrap();
+            assert_eq!(spool_and_delete(std::process::Command::new(program), &png), sent, "{program}");
+            assert_eq!(png.exists(), !sent, "{program}");
+        }
+        let _ = std::fs::remove_file(&png);
     }
 
     #[test]
