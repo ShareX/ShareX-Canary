@@ -6018,6 +6018,7 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-foundation",
  "objc2-screen-capture-kit",
+ "rayon",
  "serde",
  "serde_json",
  "wayland-client",

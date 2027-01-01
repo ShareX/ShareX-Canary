@@ -10,6 +10,7 @@ image.workspace = true
 xcap.workspace = true
 anyhow.workspace = true
 log.workspace = true
+rayon.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Direct wlr-screencopy grab of each output on Wayland, and the registry check that
