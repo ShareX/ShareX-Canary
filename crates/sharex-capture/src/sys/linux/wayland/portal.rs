@@ -27,6 +27,30 @@ const LATE_DEADLINE: Duration = Duration::from_secs(240);
 /// Set while a request is out, which may have a question on the screen.
 static ASKING: AtomicBool = AtomicBool::new(false);
 
+/// Holds [`ASKING`] while a request is out, and clears it when dropped, a panic included.
+struct Asking;
+
+impl Asking {
+    /// `None` while another request is out.
+    fn claim() -> Option<Self> {
+        (!ASKING.swap(true, Ordering::AcqRel)).then(|| Self)
+    }
+
+    /// Hands over the request's outcome. The flag is cleared first, so that a capture started as soon as this one has
+    /// its answer can ask again.
+    fn answer(self, send: &mpsc::SyncSender<Step>, step: Step) {
+        drop(self);
+        // Nobody takes it when the capture stopped waiting; the file is gone either way.
+        let _ = send.send(step);
+    }
+}
+
+impl Drop for Asking {
+    fn drop(&mut self) {
+        ASKING.store(false, Ordering::Release);
+    }
+}
+
 /// What the portal thread tells the capture.
 enum Step {
     /// The portal is there; the request follows.
@@ -96,10 +120,10 @@ async fn request(runtime: &zruntime::SharedRuntime, send: mpsc::SyncSender<Step>
         }
         Err(_) => return,
     }
-    if ASKING.swap(true, Ordering::AcqRel) {
+    let Some(asking) = Asking::claim() else {
         let _ = send.send(Step::Answered(Err(anyhow::anyhow!("another screenshot request is waiting for an answer"))));
         return;
-    }
+    };
     if send.send(Step::Reached).is_ok() {
         let ask = async { Screenshot::request().connection(Some(connection)).interactive(false).send().await?.response() };
         let step = match runtime.timeout(ANSWER_DEADLINE + LATE_DEADLINE, ask).await {
@@ -110,19 +134,20 @@ async fn request(runtime: &zruntime::SharedRuntime, send: mpsc::SyncSender<Step>
             },
             Err(_) => Step::Answered(Err(anyhow::anyhow!("the screenshot portal never answered"))),
         };
-        // Nobody takes it when the capture stopped waiting; the file is gone either way.
-        let _ = send.send(step);
+        asking.answer(&send, step);
     }
-    ASKING.store(false, Ordering::Release);
 }
 
 /// Why the portal's answer ends the capture, or `None` when the request never got one. The portal answers "other"
-/// both for a refused permission and for its own failures, so neither goes on to xcap.
+/// both for a refused permission and for its own failures, so neither goes on to xcap. Nor does an answer that can't
+/// be read, such as a "yes" with no file address: the user may already have been asked.
 fn refusal(error: &ashpd::Error) -> Option<&'static str> {
     use ashpd::desktop::ResponseError;
     match error {
         ashpd::Error::Response(ResponseError::Cancelled) => Some("the screenshot was cancelled"),
         ashpd::Error::Response(ResponseError::Other) => Some("the screenshot was refused, or the portal could not take it"),
+        // The ways zbus says a message did not hold what was expected. A failed call is another variant.
+        ashpd::Error::Zbus(zbus::Error::Failure(_) | zbus::Error::IncorrectType | zbus::Error::SignatureMismatch(..)) => Some("the screenshot portal's answer could not be read"),
         _ => None,
     }
 }
@@ -292,6 +317,33 @@ mod tests {
         assert!(refusal(&ashpd::Error::Response(ResponseError::Cancelled)).is_some());
         assert!(refusal(&ashpd::Error::Response(ResponseError::Other)).is_some());
         assert!(refusal(&ashpd::Error::NoResponse).is_none());
+    }
+
+    #[test]
+    fn a_yes_with_no_file_address_ends_the_capture() {
+        use ashpd::desktop::screenshot::Screenshot;
+        let answer = zbus::Message::method_call("/", "Response")
+            .build(&(0u32, std::collections::HashMap::<&str, zbus::Variant>::new()))
+            .unwrap();
+        let error = answer.body().deserialize::<ashpd::desktop::Response<Screenshot>>().unwrap_err();
+        assert!(refusal(&ashpd::Error::from(error)).is_some());
+    }
+
+    #[test]
+    fn the_asking_flag_is_free_before_the_answer_arrives_and_after_a_panic() {
+        let first = Asking::claim().unwrap();
+        assert!(Asking::claim().is_none());
+        let (send, receive) = mpsc::sync_channel(0);
+        let thread = std::thread::spawn(move || first.answer(&send, Step::Reached));
+        assert!(receive.recv().is_ok());
+        drop(Asking::claim().expect("cleared before the answer was sent"));
+        thread.join().unwrap();
+        let panicked = std::thread::spawn(|| {
+            let _asking = Asking::claim();
+            panic!("the portal thread dies");
+        });
+        assert!(panicked.join().is_err());
+        assert!(Asking::claim().is_some());
     }
 
     #[test]
