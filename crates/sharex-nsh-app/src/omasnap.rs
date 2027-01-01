@@ -274,7 +274,9 @@ fn capture_region_with_exe(exe: &Path, detect_windows: bool) -> OmaSnapOutcome {
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
+    use std::io::Write;
     use std::os::unix::fs::PermissionsExt;
+    use std::process::{Command, Stdio};
     use std::sync::atomic::{AtomicU64, Ordering};
 
     fn test_temp_dir(label: &str) -> PathBuf {
@@ -289,7 +291,16 @@ mod tests {
     }
 
     fn write_script(path: &Path, body: &str, executable: bool) {
-        std::fs::write(path, body).unwrap();
+        // A child process writes the file. If this process held it open for writing, a test starting a program at that
+        // moment would copy the handle, and running the script would then fail with "Text file busy".
+        let mut writer = Command::new("sh")
+            .args(["-c", "cat > \"$1\"", "sh"])
+            .arg(path)
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        writer.stdin.take().unwrap().write_all(body.as_bytes()).unwrap();
+        assert!(writer.wait().unwrap().success());
         let mode = if executable { 0o755 } else { 0o644 };
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
     }
