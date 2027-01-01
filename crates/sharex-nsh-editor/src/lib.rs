@@ -43,9 +43,9 @@ use gpu_state::{
 use gpu_viewport::EditorGpuRenderer;
 use image::RgbaImage;
 use nsh_core::{
-    desktop::WindowKind,
+    desktop::{WindowAttributes, WindowKind},
     element::{
-        FileDropEvent, ImageSrc, KeyEvent, MouseButton, MouseEvent, PinchEvent, PressEvent,
+        FileDropEvent, ImageSrc, KeyEvent, MouseButton, MouseEvent, Owner, PinchEvent, PressEvent,
         WheelEvent, canvas,
         desktop::{MenuItem, popup_menu, window as app_window},
         gpu_view, pixel_ratio, set_timeout,
@@ -1559,9 +1559,7 @@ pub fn editor_window(
     let request_close = move || {
         let should_confirm = session.with(|c| {
             c.borrow().as_ref().is_some_and(|st| {
-                st.dirty()
-                    && st.editor.options.show_exit_confirmation
-                    && !st.shows_task_buttons()
+                st.dirty() && st.editor.options.show_exit_confirmation
             })
         });
         if should_confirm {
@@ -1695,7 +1693,8 @@ pub fn editor_window(
         });
     };
 
-    let save_image = move |save_as: bool| {
+    // `then_close` closes the editor once the image is saved. A cancelled or failed save keeps it open.
+    let save_image = move |save_as: bool, then_close: bool| {
         if export_in_flight.get_untracked() {
             return;
         }
@@ -1709,7 +1708,7 @@ pub fn editor_window(
             } else {
                 st.config.services.save.clone()
             };
-            let auto_close = st.editor.options.auto_close_editor_on_task;
+            let auto_close = then_close || st.editor.options.auto_close_editor_on_task;
             let edits_at_start = st.editor.edit_count();
             Some((snap, path, svc, auto_close, edits_at_start))
         });
@@ -1850,6 +1849,9 @@ pub fn editor_window(
         }
         if is_headless() {
             on_save(flatten_snapshot(snap));
+            if then_close {
+                close_now();
+            }
             return;
         }
         let mut dlg = file_dialog().file_name("image.png");
@@ -1898,6 +1900,10 @@ pub fn editor_window(
             }
         });
     };
+
+    // The exit question is gone by the time its answer saves, so the save belongs to the editor.
+    let editor_owner = Owner::current();
+    let save_image = move |save_as: bool, then_close: bool| editor_owner.run(|| save_image(save_as, then_close));
 
     let open_image_file = move || {
         if is_headless() {
@@ -2334,8 +2340,8 @@ pub fn editor_window(
             open_recent_file,
             move || capture_new_image(true),
             move || capture_new_image(false),
-            move || save_image(false),
-            move || save_image(true),
+            move || save_image(false, false),
+            move || save_image(true, false),
             request_close,
         )
     };
@@ -2435,6 +2441,13 @@ pub fn editor_window(
     app_window()
         .id("sharex-nsh-editor")
         .kind(WindowKind::Normal)
+        .attributes({
+            let mut a = WindowAttributes::default();
+            a.close_on_press = Some(false);
+            a
+        })
+        // The window's X asks about unsaved changes too, as C# `EditorWindow.OnClosing` does.
+        .on_close_press(move |_| request_close())
         .default_size(size(px(1120.0), px(740.0)))
         .title(move || {
             let _ = editor_ver.get();
@@ -3343,8 +3356,8 @@ pub fn editor_window(
                             continue_task,
                             request_close,
                             copy_image,
-                            move || save_image(false),
-                            move || save_image(true),
+                            move || save_image(false, false),
+                            move || save_image(true, false),
                             move || hand_to_host(HostAction::Pin),
                             move || hand_to_host(HostAction::Print),
                             move || hand_to_host(HostAction::Upload),
@@ -3742,8 +3755,7 @@ pub fn editor_window(
                             confirm_exit_open.set(false);
                             match ans {
                                 ExitAnswer::Yes => {
-                                    save_image(false);
-                                    close_now();
+                                    save_image(false, true);
                                 }
                                 ExitAnswer::No => close_now(),
                             }
@@ -3806,11 +3818,11 @@ pub fn editor_window(
                             Changes::NONE
                         }
                         (true, false, "s") => {
-                            save_image(false);
+                            save_image(false, false);
                             Changes::NONE
                         }
                         (true, true, "s") => {
-                            save_image(true);
+                            save_image(true, false);
                             Changes::NONE
                         }
                         (true, false, "n") => {
@@ -4353,8 +4365,7 @@ pub fn editor_window(
                     confirm_exit_open,
                     move |ans| match ans {
                         ExitAnswer::Yes => {
-                            save_image(false);
-                            close_now();
+                            save_image(false, true);
                         }
                         ExitAnswer::No => close_now(),
                     },

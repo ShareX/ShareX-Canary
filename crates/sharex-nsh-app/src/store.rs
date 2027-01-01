@@ -5683,13 +5683,23 @@ impl AppStore {
         (silent || self.silent_run) && self.tray_usable()
     }
 
+    /// An editor that can hold unsaved work is open. Reading subscribes.
+    fn editor_window_open(&self) -> bool {
+        self.editor_open.get()
+            || self.photo_open.get()
+            || self.tools.video_editor_open.get()
+            || self.tools.audio_editor_open.get()
+            || self.tools.image_effects_open.get()
+    }
+
     /// The user closed the main window. With no tray icon nothing could bring it back, so ShareX quits, as C#
-    /// `MainWindow.OnClosing` does.
+    /// `MainWindow.OnClosing` does. An open editor keeps it running, so its unsaved work isn't lost;
+    /// [`reopen_without_tray`](Self::reopen_without_tray) opens the main window again after it closes.
     pub(crate) fn main_window_closed(&self) {
         self.hotkeys_suspended.set(false);
         self.main_window_open.set(false);
         self.set_main_window_ref(None);
-        if !self.tray_usable() {
+        if !self.tray_usable() && !self.editor_window_open() {
             self.request_quit();
         }
     }
@@ -5713,10 +5723,11 @@ impl AppStore {
     }
 
     /// Opens the main window once the desktop turns out to have no tray, or loses it, while the window is closed.
-    /// For an effect: it follows the tray status and captures, not the window, so closing the window still quits.
+    /// For an effect: it follows the tray, captures and editors, not the window, so closing the window still quits.
     pub(crate) fn reopen_without_tray(&self) {
-        if desktop::tray_status() == TrayStatus::Unavailable
+        if !self.tray_usable()
             && !self.capture_busy()
+            && !self.editor_window_open()
             && !self.main_window_open.get_untracked()
         {
             let store = *self;
