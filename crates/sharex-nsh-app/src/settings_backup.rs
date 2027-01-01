@@ -391,6 +391,7 @@ pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() 
                         store.tray_recent.set((&cfg).into());
                         store.show_tray.set(cfg.show_tray);
                         store.use_white_share_x_icon.set(cfg.use_white_share_x_icon);
+                        store.show_thumbnail_title.set(cfg.show_thumbnail_title);
                         crate::settings_app::apply_saved(t);
                         on_reload();
                         status.set(done_message(tr(m::ApplicationSettingsWindow_BackupImportedFrom).replace("{0}", &path.to_string_lossy()), &outcome));
@@ -447,6 +448,7 @@ pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() 
                             store.tray_recent.set((&cfg).into());
                             store.show_tray.set(cfg.show_tray);
                             store.use_white_share_x_icon.set(cfg.use_white_share_x_icon);
+                            store.show_thumbnail_title.set(cfg.show_thumbnail_title);
                             on_reload();
                             status.set(format!("{} {}", tr(m::ApplicationSettingsWindow_SettingsReset), tr(m::SettingsTransfer_ResetKeepsDestinations)));
                             return;
@@ -458,6 +460,7 @@ pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() 
                                 store.tray_recent.set((&cfg).into());
                                 store.show_tray.set(cfg.show_tray);
                                 store.use_white_share_x_icon.set(cfg.use_white_share_x_icon);
+                                store.show_thumbnail_title.set(cfg.show_thumbnail_title);
                                 crate::settings_app::apply_saved(t);
                                 on_reload();
                                 let first = format!("{} {}", tr(m::ApplicationSettingsWindow_SettingsReset), tr(m::SettingsTransfer_ResetKeepsDestinations));

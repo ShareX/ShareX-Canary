@@ -533,6 +533,9 @@ pub struct AppStore {
     pub image_preview_height: Signal<i32>,
     pub thumbnail_size: Signal<DSize>,
     pub thumbnail_title_location: Signal<ThumbnailTitleLocation>,
+    /// `ShowThumbnailTitle`: whether thumbnail cards show their title bar. Whoever saves
+    /// `ApplicationConfig.json` with another value sets it.
+    pub show_thumbnail_title: Signal<bool>,
     pub thumbnail_click_action: Signal<ThumbnailViewClickAction>,
     pub binary_units: Signal<bool>,
     pub drop_overlay_kind: Signal<Option<DropKind>>,
@@ -807,6 +810,7 @@ impl AppStore {
             image_preview_height: signal(app_cfg.image_preview_height),
             thumbnail_size: signal(app_cfg.thumbnail_size),
             thumbnail_title_location: signal(app_cfg.thumbnail_title_location),
+            show_thumbnail_title: signal(app_cfg.show_thumbnail_title),
             thumbnail_click_action: signal(app_cfg.thumbnail_click_action),
             binary_units: signal(app_cfg.binary_units),
             drop_overlay_kind: signal(None),

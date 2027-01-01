@@ -688,6 +688,7 @@ impl Ctx {
             "RecentTasksTrayMenuMostRecentFirst" => self.store.tray_recent.update(|s| s.most_recent_first = on),
             "ShowTray" => self.store.show_tray.set(on),
             "UseWhiteShareXIcon" => self.store.use_white_share_x_icon.set(on),
+            "ShowThumbnailTitle" => self.store.show_thumbnail_title.set(on),
             _ => {}
         }
         if matches!(path, "AutoCheckUpdate" | "UpdateChannel") {
@@ -1723,6 +1724,44 @@ mod tests {
         app.wait_for("white true").unwrap();
         app.press("role:button[colored]").unwrap();
         app.wait_for("white false").unwrap();
+    }
+
+    /// Toggling `ShowThumbnailTitle` on the page reaches the store signal the thumbnail
+    /// cards read, so titles hide without a restart.
+    #[test]
+    fn toggling_thumbnail_title_reaches_the_store() {
+        #[component]
+        fn TitleProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let p = Ctx {
+                t: store.theme,
+                store,
+                doc: signal(serde_json::to_value(ApplicationConfig::default()).unwrap()),
+                updates: false,
+                reload: signal(0),
+                current: signal(SettingsSelection::App(0)),
+            };
+            view()
+                .child(action_button(p.t, "hide title", ActionVariant::Secondary, move || {
+                    p.write("ShowThumbnailTitle", Value::Bool(false))
+                }))
+                .child(action_button(p.t, "show title", ActionVariant::Secondary, move || {
+                    p.write("ShowThumbnailTitle", Value::Bool(true))
+                }))
+                .child(text(move || format!("title {}", store.show_thumbnail_title.get())))
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<TitleProbe>(),
+        ))
+        .unwrap();
+        // Shown by default.
+        app.wait_for("title true").unwrap();
+        app.press("role:button[hide title]").unwrap();
+        app.wait_for("title false").unwrap();
+        app.press("role:button[show title]").unwrap();
+        app.wait_for("title true").unwrap();
     }
 
     /// A mistyped path or a value the config rejects would save nothing: every row must write a value that the
