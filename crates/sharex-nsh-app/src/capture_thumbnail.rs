@@ -44,8 +44,8 @@ pub(crate) struct PendingThumbnail {
     size: (u32, u32),
 }
 
-/// Starts saving the thumbnail of the capture saved at `saved`, if the settings ask for one. A thumbnail of the same
-/// name follows the task's file exists action, as in C#.
+/// Starts saving the thumbnail of a capture, if the settings ask for one. `saved` is where the capture is, or would be
+/// when it is not saved itself. A thumbnail of the same name follows the task's file exists action, as in C#.
 pub(crate) fn start(store: AppStore, entry_id: u64, img: &Arc<RgbaImage>, saved: &Path, settings: &TaskSettingsImage) {
     let Some(size) = thumbnail_size(settings, img.width(), img.height()) else {
         return;
@@ -85,7 +85,7 @@ fn thumbnail_path(saved: &Path, settings: &TaskSettingsImage) -> PathBuf {
     saved.with_file_name(format!("{stem}{}.jpg", settings.thumbnail_name))
 }
 
-/// Writes `img` at `size` as a JPEG on white.
+/// Writes `img` at `size` as a JPEG on white, creating the folder if it is missing.
 fn write(img: &RgbaImage, (width, height): (u32, u32), path: &Path) -> anyhow::Result<()> {
     let thumbnail = image::imageops::resize(img, width, height, image::imageops::FilterType::Lanczos3);
     image_resizer::save(
@@ -144,8 +144,9 @@ mod tests {
     fn a_thumbnail_is_a_jpeg_on_white() {
         let dir = temp_dir();
         let img = RgbaImage::from_pixel(80, 60, image::Rgba([0, 0, 0, 0]));
-        let path = save_now(&img, &dir.join("shot.png"), &sized(40, 0)).unwrap();
-        assert_eq!(path, dir.join("shot-thumbnail.jpg"));
+        // The folder is missing when the capture itself is not saved.
+        let path = save_now(&img, &dir.join("new/shot.png"), &sized(40, 0)).unwrap();
+        assert_eq!(path, dir.join("new/shot-thumbnail.jpg"));
         let bytes = std::fs::read(&path).unwrap();
         assert_eq!(image::guess_format(&bytes).unwrap(), image::ImageFormat::Jpeg);
         let saved = image::load_from_memory(&bytes).unwrap().to_rgb8();

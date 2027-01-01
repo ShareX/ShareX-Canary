@@ -2715,10 +2715,15 @@ impl AppStore {
                 }
                 self.entries.update(|list| list.insert(0, entry.clone()));
                 if flags.contains(AfterCaptureTasks::SaveThumbnailImageToFile)
-                    && let Some(ref saved) = path
                     && !crate::store_settings::headless()
                 {
-                    crate::capture_thumbnail::start(*self, id, &pending.img, saved, &task.image());
+                    // A capture that is not saved still gets its thumbnail, in the screenshots folder.
+                    let saved = path.clone().unwrap_or_else(|| {
+                        Self::custom_screenshots_dir(&task)
+                            .unwrap_or_else(capture_service::screenshots_dir)
+                            .join(&file_name)
+                    });
+                    crate::capture_thumbnail::start(*self, id, &pending.img, &saved, &task.image());
                 }
                 if !should_upload {
                     self.record_recent_task_from_entry(&entry);
