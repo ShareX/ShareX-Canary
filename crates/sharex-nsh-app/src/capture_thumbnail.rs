@@ -2,6 +2,7 @@
 
 use image::RgbaImage;
 use sharex_core::settings::TaskSettingsImage;
+use sharex_tools::image_resizer;
 use std::path::{Path, PathBuf};
 
 /// The thumbnail's size for an image of `width` x `height`, as C# `ApplyAspectRatio`: a side set to 0 follows the
@@ -30,14 +31,21 @@ fn thumbnail_size(settings: &TaskSettingsImage, width: u32, height: u32) -> Opti
     Some(if size.0 == 0 || size.1 == 0 { (width, height) } else { size })
 }
 
-/// Saves the thumbnail of `img` beside the capture saved at `saved` and returns its path, or `None` when the
+/// Saves the thumbnail of `img` as a JPEG on white beside the capture saved at `saved` and returns its path, or `None` when the
 /// settings ask for no thumbnail or it cannot be written.
 pub(crate) fn save(img: &RgbaImage, saved: &Path, settings: &TaskSettingsImage) -> Option<PathBuf> {
     let (width, height) = thumbnail_size(settings, img.width(), img.height())?;
     let thumbnail = image::imageops::resize(img, width, height, image::imageops::FilterType::Lanczos3);
     let stem = sharex_core::files::file_stem(saved);
-    let path = saved.with_file_name(format!("{stem}{}.png", settings.thumbnail_name));
-    thumbnail.save(&path).ok()?;
+    let path = saved.with_file_name(format!("{stem}{}.jpg", settings.thumbnail_name));
+    image_resizer::save(
+        &thumbnail,
+        &path,
+        image_resizer::ImageResizeOutputFormat::Jpeg,
+        image_resizer::DEFAULT_JPEG_QUALITY,
+        image_resizer::DEFAULT_BACKGROUND_COLOR,
+    )
+    .ok()?;
     Some(path)
 }
 
@@ -75,5 +83,18 @@ mod tests {
         assert_eq!(saved_size((800, 600), &sized(0, 0)), None);
         // A side that rounds to 0 keeps the image as it is, as C# `ResizeImage` does.
         assert_eq!(saved_size((4000, 4), &sized(200, 0)), Some((4000, 4)));
+    }
+
+    #[test]
+    fn a_thumbnail_is_a_jpeg_on_white() {
+        let dir = temp_dir();
+        let img = RgbaImage::from_pixel(80, 60, image::Rgba([0, 0, 0, 0]));
+        let path = save(&img, &dir.join("shot.png"), &sized(40, 0)).unwrap();
+        assert_eq!(path, dir.join("shot-thumbnail.jpg"));
+        let bytes = std::fs::read(&path).unwrap();
+        assert_eq!(image::guess_format(&bytes).unwrap(), image::ImageFormat::Jpeg);
+        let saved = image::load_from_memory(&bytes).unwrap().to_rgb8();
+        assert!(saved.pixels().all(|pixel| pixel.0.iter().all(|&channel| channel >= 250)));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
