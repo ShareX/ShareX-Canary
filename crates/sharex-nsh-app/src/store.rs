@@ -135,11 +135,11 @@ struct SavedCapture {
 }
 
 impl SavedCapture {
-    fn save(&mut self, img: &RgbaImage, path: PathBuf) -> anyhow::Result<()> {
+    fn save(&mut self, pending: &crate::flow_capture_upload::PendingCaptureSave, path: PathBuf) -> anyhow::Result<()> {
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        sharex_imaging::save_image(img, &path)?;
+        sharex_imaging::save_image_with_quality(&pending.img, &path, pending.task.image().image_jpeg_quality)?;
         *self = Self { name: sharex_core::files::file_name(&path), path: Some(path), reason: None, error: None };
         Ok(())
     }
@@ -2524,7 +2524,7 @@ impl AppStore {
         };
         let mut saved = SavedCapture { name, path: None, reason, error: None };
         if let Some(path) = path
-            && let Err(error) = saved.save(&pending.img, path)
+            && let Err(error) = saved.save(&pending, path)
         {
             saved.error = Some(error);
         }
@@ -2570,7 +2570,7 @@ impl AppStore {
                     return;
                 }
             };
-            match saved.save(&pending.img, chosen.clone()) {
+            match saved.save(pending, chosen.clone()) {
                 Ok(()) => return,
                 Err(error) => {
                     self.show_capture_error(&format!("Could not save {}: {error:#}", chosen.display()), &pending.task);
@@ -7905,6 +7905,7 @@ mod tests {
                 task.override_screenshots_folder = true;
                 task.screenshots_folder = DIR.get().unwrap().to_string_lossy().into_owned();
                 task.image_settings.get_or_insert_default().file_exist_action = FileExistAction::Cancel;
+                task.image_settings.get_or_insert_default().image_jpeg_quality = 35;
                 let _ = crate::uploaders_views::take_clipboard_events();
                 let image = RgbaImage::new(4, 2);
                 store.finish_captured_image_with_task(image, "Test", task, false, name.map(str::to_owned));
@@ -7962,6 +7963,9 @@ mod tests {
             }
         }
         assert_eq!(image::ImageReader::open(&jpeg).unwrap().with_guessed_format().unwrap().format(), Some(image::ImageFormat::Jpeg));
+        // Written with the task's quality, not the default one.
+        let expected = sharex_imaging::encode(&RgbaImage::new(4, 2), image::ImageFormat::Jpeg, 35).unwrap();
+        assert_eq!(std::fs::read(&jpeg).unwrap(), expected);
         assert_eq!(image::image_dimensions(&png).unwrap(), (4, 2));
         std::fs::remove_dir_all(&dir).unwrap();
     }
