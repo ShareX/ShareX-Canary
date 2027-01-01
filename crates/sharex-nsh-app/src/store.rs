@@ -110,8 +110,18 @@ pub(crate) enum CaptureTarget {
     Automatic,
     /// Exactly here: the file exists action has been applied already.
     File(PathBuf),
-    /// Nowhere, because this file exists and was to be kept. The other tasks still run.
-    Cancelled(PathBuf),
+    /// Nowhere, for this reason. The other tasks still run, and use this file name.
+    NotSaved { name: String, reason: String },
+}
+
+impl CaptureTarget {
+    /// This file exists and is to be kept.
+    pub(crate) fn kept(path: &std::path::Path) -> Self {
+        Self::NotSaved {
+            name: sharex_core::files::file_name(path),
+            reason: "Save cancelled because file exists.".to_owned(),
+        }
+    }
 }
 
 /// One captured or uploaded item shown in the Task List / Thumbnail Grid.
@@ -2459,7 +2469,7 @@ impl AppStore {
         let target = match target_path {
             Some(path) if save => match handle_exists_file(path.clone(), pending.task.image().file_exist_action) {
                 ExistingFile::Use(path) => CaptureTarget::File(path),
-                ExistingFile::Cancel => CaptureTarget::Cancelled(path),
+                ExistingFile::Cancel => CaptureTarget::kept(&path),
                 ExistingFile::Ask(path) => {
                     crate::flow_capture_upload::open_file_exist_window(
                         *self,
@@ -2479,15 +2489,13 @@ impl AppStore {
         pending: crate::flow_capture_upload::PendingCaptureSave,
         target: CaptureTarget,
     ) {
-        let img = (*pending.img).clone();
-        let task = pending.task;
+        let task = &pending.task;
         let flags = task.after_capture_job;
-        let copy = pending.copy;
-        let save = flags.contains(AfterCaptureTasks::SaveImageToFile);
-        if save
+        if flags.contains(AfterCaptureTasks::SaveImageToFile)
             && flags.contains(AfterCaptureTasks::SaveImageToFileWithDialog)
             && !matches!(target, CaptureTarget::File(_))
-            && !crate::store_settings::headless()
+            // The tests answer the dialog themselves.
+            && (cfg!(test) || !crate::store_settings::headless())
         {
             let store = *self;
             let suggested = format!(
@@ -2495,8 +2503,12 @@ impl AppStore {
                 pending.prefix,
                 chrono::Local::now().format("%Y%m%d_%H%M%S")
             );
-            let dir = Self::custom_screenshots_dir(&task)
+            let dir = Self::custom_screenshots_dir(task)
                 .unwrap_or_else(capture_service::screenshots_dir);
+            let name = match target {
+                CaptureTarget::NotSaved { name, .. } => name,
+                _ => suggested.clone(),
+            };
             let picked = pick_save_path(
                 SaveDialog::new()
                     .title(sharex_core::text::after_capture_task_description(
@@ -2505,21 +2517,29 @@ impl AppStore {
                     .file_name(suggested)
                     .directory(dir),
             );
-            let pending_for_save = crate::flow_capture_upload::PendingCaptureSave {
-                img: Arc::clone(&pending.img),
-                prefix: pending.prefix.clone(),
-                task,
-                copy,
-            };
             self.spawn_on_app_owner(async move {
-                if let Ok(Some(chosen)) = picked.await {
-                    store.complete_pending_capture_after_file_exist(pending_for_save, CaptureTarget::File(chosen));
-                } else {
-                    store.status_line.set(tr(m::DebugLogWindow_Cancel).to_owned());
-                }
+                let target = match picked.await {
+                    Ok(Some(chosen)) => CaptureTarget::File(chosen),
+                    Ok(None) => CaptureTarget::NotSaved { name, reason: "Save cancelled.".to_owned() },
+                    Err(error) => {
+                        log::warn!("The save dialog failed: {error}");
+                        CaptureTarget::NotSaved { name, reason: format!("The save dialog failed: {error}") }
+                    }
+                };
+                store.run_after_capture_tasks(pending, target);
             });
             return;
         }
+        self.run_after_capture_tasks(pending, target);
+    }
+
+    /// Saves the capture to `target` and runs its other after-capture tasks.
+    fn run_after_capture_tasks(&self, pending: crate::flow_capture_upload::PendingCaptureSave, target: CaptureTarget) {
+        let img = (*pending.img).clone();
+        let task = pending.task;
+        let flags = task.after_capture_job;
+        let copy = pending.copy;
+        let save = flags.contains(AfterCaptureTasks::SaveImageToFile);
         let w = img.width();
         let h = img.height();
 
@@ -2583,8 +2603,8 @@ impl AppStore {
             }
         }
 
-        let cancelled_name = match &target {
-            CaptureTarget::Cancelled(path) => Some(sharex_core::files::file_name(path)),
+        let not_saved = match &target {
+            CaptureTarget::NotSaved { name, reason } => Some((name.clone(), reason.clone())),
             _ => None,
         };
         let saved_res = if let CaptureTarget::File(target) = target
@@ -2610,10 +2630,10 @@ impl AppStore {
                 &img,
                 &pending.prefix,
                 copy,
-                save && cancelled_name.is_none(),
+                save && not_saved.is_none(),
                 custom_dir.as_deref(),
             )
-            .map(|(path, name, item)| (path, cancelled_name.clone().unwrap_or(name), item))
+            .map(|(path, name, item)| (path, not_saved.as_ref().map_or(name, |(name, _)| name.clone()), item))
         };
 
         match saved_res {
@@ -2739,10 +2759,10 @@ impl AppStore {
                         .with(|thumbs| thumbs.store_session_image(id, Arc::new(img.clone())));
                 }
                 self.main_view.set(MainView::Tasks);
-                self.status_line.set(match path {
-                    Some(ref p) => format!("Saved {w}×{h} → {}", p.display()),
-                    None if cancelled_name.is_some() => "Save cancelled because file exists.".to_owned(),
-                    None => format!("Captured {w}×{h} to clipboard"),
+                self.status_line.set(match (&path, not_saved) {
+                    (Some(p), _) => format!("Saved {w}×{h} → {}", p.display()),
+                    (None, Some((_, reason))) => reason,
+                    (None, None) => format!("Captured {w}×{h} to clipboard"),
                 });
 
                 let delete_after = flags.contains(AfterCaptureTasks::DeleteFile);
@@ -7951,6 +7971,74 @@ mod tests {
         ))
         .unwrap();
         app.wait_for("cancel-save-ok").unwrap();
+    }
+
+    #[test]
+    fn a_cancelled_save_dialog_saves_nothing_and_runs_the_other_tasks() {
+        use nsh_base::button;
+
+        static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+        #[component]
+        fn SaveDialogProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let capture = move |name: Option<&str>| {
+                let mut task = TaskSettings::default();
+                task.after_capture_job = AfterCaptureTasks::SaveImageToFile
+                    | AfterCaptureTasks::SaveImageToFileWithDialog
+                    | AfterCaptureTasks::CopyImageToClipboard;
+                task.override_screenshots_folder = true;
+                task.screenshots_folder = DIR.get().unwrap().to_string_lossy().into_owned();
+                task.image_settings.get_or_insert_default().file_exist_action = FileExistAction::Cancel;
+                let _ = crate::uploaders_views::take_clipboard_events();
+                let image = RgbaImage::new(4, 2);
+                store.finish_captured_image_with_task(image, "Test", task, false, name.map(str::to_owned));
+            };
+            let show_entry = move || {
+                let entry = store.entries.with_untracked(|entries| entries[0].clone());
+                let events = crate::uploaders_views::take_clipboard_events();
+                store.status_line.set(format!("{} {:?} {events:?}", entry.label, entry.path));
+            };
+            view()
+                .child(text(move || store.status_line.get()))
+                .child(button().on_press(move || capture(None)).child(text("Capture")))
+                .child(button().on_press(move || capture(Some("shot"))).child(text("Capture named")))
+                .child(button().on_press(show_entry).child(text("Show entry")))
+        }
+
+        let dir = std::env::temp_dir().join(format!("sharex-save-dialog-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("shot.png"), "old").unwrap();
+        DIR.set(dir.clone()).unwrap();
+        let files = || std::fs::read_dir(&dir).unwrap().count();
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<SaveDialogProbe>(),
+        ))
+        .unwrap();
+
+        // The second name is taken and its file kept: the dialog still asks, and the capture keeps that name.
+        app.on_save_dialog(None).unwrap();
+        for (press, entry) in [
+            ("Capture", r#"text:/^ShareX_Test_\d+_\d+\.png None \["copy"\]$/"#),
+            ("Capture named", r#"text:shot.png None ["copy"]"#),
+        ] {
+            app.press(press).unwrap();
+            app.wait_for("Save cancelled.").unwrap();
+            app.press("Show entry").unwrap();
+            app.wait_for(entry).unwrap();
+            assert_eq!(files(), 1);
+            assert_eq!(std::fs::read(dir.join("shot.png")).unwrap(), b"old");
+        }
+
+        // A picked file is saved exactly there.
+        let picked = dir.join("picked.png");
+        app.on_save_dialog(Some(picked.clone())).unwrap();
+        app.press("Capture").unwrap();
+        app.wait_for(&format!("text:Saved 4×2 → {}", picked.display())).unwrap();
+        assert_eq!(image::image_dimensions(&picked).unwrap(), (4, 2));
+        assert_eq!(files(), 2);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
