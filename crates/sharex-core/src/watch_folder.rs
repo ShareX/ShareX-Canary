@@ -8,6 +8,7 @@ use crate::task_helpers::unique_file_path;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 /// One watched folder (`WatchFolderSettings`), as ShareX writes it in the task settings' `WatchFolderList`.
@@ -148,6 +149,9 @@ pub fn unlocked_size(path: &Path) -> Option<u64> {
 /// is replaced only when `action` says so; with `Ask`, which has nobody to ask, the moved file gets a new name. On
 /// `Cancel` and when the move fails, the file stays where it is.
 pub fn move_to_folder(file: &Path, folder: &Path, action: FileExistAction) -> PathBuf {
+    // Each watched file is moved on a thread of its own: two of the same name must not both find it free.
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
     let run = || -> std::io::Result<PathBuf> {
         std::fs::create_dir_all(folder)?;
         // The same folder can have several paths, through a link for example.
@@ -229,6 +233,34 @@ mod tests {
             let target = move_to_folder(&file, &other, FileExistAction::Ask);
             assert_eq!((read(&target), file.exists()), ("6".into(), false));
             std::fs::remove_dir_all(&other).unwrap();
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn files_of_the_same_name_moved_at_once_are_all_kept() {
+        const FILES: usize = 8;
+        let root = crate::test_support::temp_dir("watch-move-at-once");
+        for round in 0..50 {
+            let shots = root.join(format!("shots-{round}"));
+            let start = std::sync::Barrier::new(FILES);
+            std::thread::scope(|scope| {
+                for i in 0..FILES {
+                    let (root, shots, start) = (&root, &shots, &start);
+                    scope.spawn(move || {
+                        let folder = root.join(format!("watched-{i}"));
+                        std::fs::create_dir_all(&folder).unwrap();
+                        let file = folder.join("a.png");
+                        std::fs::write(&file, i.to_string()).unwrap();
+                        start.wait();
+                        let moved = move_to_folder(&file, shots, FileExistAction::Ask);
+                        assert!(moved.starts_with(shots));
+                    });
+                }
+            });
+            let mut kept: Vec<_> = std::fs::read_dir(&shots).unwrap().map(|f| std::fs::read_to_string(f.unwrap().path()).unwrap()).collect();
+            kept.sort();
+            assert_eq!(kept, (0..FILES).map(|i| i.to_string()).collect::<Vec<_>>(), "round {round}");
         }
         let _ = std::fs::remove_dir_all(&root);
     }
