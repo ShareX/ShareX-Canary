@@ -2534,10 +2534,17 @@ impl AppStore {
             self.run_after_capture_tasks(pending, saved);
             return;
         }
+        let automatic_error = saved.error.as_ref().map(|error| format!("The automatic save failed: {error:#}"));
         let store = *self;
         self.spawn_on_app_owner(async move {
             store.save_with_dialog(&pending, &mut saved, dir).await;
+            let task = pending.task.clone();
+            // Without the dialog's file the after-capture tasks report it. With one, they go on, so it is shown after them.
+            let missed = automatic_error.filter(|_| saved.path.is_some());
             store.run_after_capture_tasks(pending, saved);
+            if let Some(error) = missed {
+                store.show_capture_error(&error, &task);
+            }
         });
     }
 
@@ -7893,6 +7900,7 @@ mod tests {
         use nsh_core::file_dialog::FileRequest;
 
         static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+        static BLOCKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
         #[component]
         fn SaveDialogProbe() -> impl IntoElement {
@@ -7903,7 +7911,9 @@ mod tests {
                     AfterCaptureTasks::SaveImageToFileWithDialog | AfterCaptureTasks::CopyImageToClipboard;
                 task.after_capture_job.set(AfterCaptureTasks::SaveImageToFile, save);
                 task.override_screenshots_folder = true;
-                task.screenshots_folder = DIR.get().unwrap().to_string_lossy().into_owned();
+                let blocked = BLOCKED.load(std::sync::atomic::Ordering::Relaxed);
+                let folder = DIR.get().unwrap().join(if blocked { "blocked" } else { "" });
+                task.screenshots_folder = folder.to_string_lossy().into_owned();
                 task.image_settings.get_or_insert_default().file_exist_action = FileExistAction::Cancel;
                 task.image_settings.get_or_insert_default().image_jpeg_quality = 35;
                 let _ = crate::uploaders_views::take_clipboard_events();
@@ -7962,6 +7972,14 @@ mod tests {
                 assert!(matches!(&dialogs[step], FileRequest::SaveDialog(d) if d.file_name.as_deref() == Some("shot.png")));
             }
         }
+        // The folder for the automatic save can't be made, because a file has its name. The dialog's file is still saved.
+        std::fs::write(dir.join("blocked"), "").unwrap();
+        BLOCKED.store(true, std::sync::atomic::Ordering::Relaxed);
+        app.on_save_dialog(Some(png.clone())).unwrap();
+        app.press("Both").unwrap();
+        app.wait_for("text:/^The automatic save failed: /").unwrap();
+        app.press("Show entry").unwrap();
+        app.wait_for(r#"text:/^entry picked\.png Some\("picked\.png"\)/"#).unwrap();
         assert_eq!(image::ImageReader::open(&jpeg).unwrap().with_guessed_format().unwrap().format(), Some(image::ImageFormat::Jpeg));
         // Written with the task's quality, not the default one.
         let expected = sharex_imaging::encode(&RgbaImage::new(4, 2), image::ImageFormat::Jpeg, 35).unwrap();
