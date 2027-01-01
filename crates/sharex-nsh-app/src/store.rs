@@ -5312,8 +5312,7 @@ impl AppStore {
         let dir = capture_service::task_screenshots_dir(task, None);
         if !crate::store_settings::headless() {
             let _ = std::fs::create_dir_all(&dir);
-            #[cfg(target_os = "linux")]
-            let _ = std::process::Command::new("xdg-open").arg(&dir).spawn();
+            sharex_core::shell::open_path(&dir);
         }
         self.status_line.set(format!("Opened {}", dir.display()));
     }
