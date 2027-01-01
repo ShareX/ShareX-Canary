@@ -616,6 +616,10 @@ pub struct AppStore {
     pub omasnap_in_flight: Signal<bool>,
     /// Captures waiting on a delay or a window before they take their picture.
     captures_waiting: Signal<u32>,
+    /// Captures reading the screen on a thread of their own, until what follows them has run.
+    screen_grabs: Signal<u32>,
+    /// A region capture is reading the screen for its selection, which opens next.
+    region_grabbing: Signal<bool>,
     pub region_backdrop: Signal<Option<RegionBackdrop>>,
     pub region_options: Signal<RegionOverlayOptions>,
     pub region_select_callback: Stored<RefCell<Option<Box<dyn FnOnce(sharex_capture::PixelRect)>>>>,
@@ -884,6 +888,8 @@ impl AppStore {
             region_open: signal(false),
             omasnap_in_flight: signal(false),
             captures_waiting: signal(0),
+            screen_grabs: signal(0),
+            region_grabbing: signal(false),
             region_backdrop: signal(None),
             region_options: signal(RegionOverlayOptions::default()),
             region_select_callback: stored(RefCell::new(None)),
@@ -1983,12 +1989,11 @@ impl AppStore {
                 })),
                 capture_region: None,
                 capture_fullscreen: Some(std::rc::Rc::new(move |done| {
-                    let img = crate::capture_service::capture_desktop_with_cursor(
-                        store.show_cursor.get_untracked(),
-                    )
-                    .ok()
-                    .map(|s| s.image);
-                    done(img);
+                    let show_cursor = store.show_cursor.get_untracked();
+                    store.grab_screen(
+                        move || capture_service::capture_desktop_with_cursor(show_cursor),
+                        move |shot| done(shot.ok().map(|s| s.image)),
+                    );
                 })),
                 copy: None,
                 save: None,
@@ -3044,9 +3049,63 @@ impl AppStore {
                 );
                 return;
             }
-            let shot = capture_service::capture_desktop_with_cursor(task.capture().show_cursor);
-            store.finish_capture("Fullscreen", shot, |shot| Some(shot.image), task);
+            store.take_capture("Fullscreen", |shot| Some(shot.image), task);
         });
+    }
+
+    /// Runs `grab`, which reads the screen, and hands what it got to `then`: before this returns where a capture can't
+    /// wait ([`sharex_capture::capture_may_wait`]), later where it can, so the app goes on meanwhile.
+    pub(crate) fn grab_screen<T: Send + 'static>(
+        &self,
+        grab: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
+        then: impl FnOnce(anyhow::Result<T>) + 'static,
+    ) {
+        self.grab_screen_on(sharex_capture::capture_may_wait(), grab, then);
+    }
+
+    pub(crate) fn grab_screen_on<T: Send + 'static>(
+        &self,
+        own_thread: bool,
+        grab: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
+        then: impl FnOnce(anyhow::Result<T>) + 'static,
+    ) {
+        if !own_thread {
+            then(grab());
+            return;
+        }
+        // The desktop portal turns a second request away while one is out.
+        static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        self.screen_grabs.update(|n| *n += 1);
+        let store = *self;
+        let job = blocking(move || {
+            let _one = ONE_AT_A_TIME.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            grab()
+        });
+        self.spawn_on_app_owner(async move {
+            then(job.await.unwrap_or_else(|err| Err(err.into())));
+            store.screen_grabs.update(|n| *n -= 1);
+        });
+    }
+
+    /// Whether a capture is reading the screen on a thread of its own. Never where a capture can't wait.
+    pub(crate) fn reading_screen(&self) -> bool {
+        self.screen_grabs.get_untracked() > 0
+    }
+
+    /// Reads the screen, then [`finish_capture`](Self::finish_capture).
+    fn take_capture(
+        &self,
+        name: impl Into<String>,
+        cut: impl FnOnce(Screenshot) -> Option<RgbaImage> + 'static,
+        task: TaskSettings,
+    ) {
+        let store = *self;
+        let name = name.into();
+        let show_cursor = task.capture().show_cursor;
+        self.grab_screen(
+            move || capture_service::capture_desktop_with_cursor(show_cursor),
+            move |shot| store.finish_capture(&name, shot, cut, task),
+        );
     }
 
     /// Draws the cursor into `shot`, cuts the capture out of it and runs the after-capture tasks. `name` starts the
@@ -3112,8 +3171,7 @@ impl AppStore {
                     window.bounds
                 };
                 task.captured_window = Some((window.title, window.app_name));
-                let shot = capture_service::capture_desktop_with_cursor(task.capture().show_cursor);
-                store.finish_capture("Window", shot, |shot| shot.crop(rect), task);
+                store.take_capture("Window", move |shot| shot.crop(rect), task);
             };
             let (minimized, active) = sharex_capture::restore_and_activate_window(handle);
             let wait_ms = if minimized { 250 } else { 0 } + if !active { 100 } else { 0 };
@@ -3156,8 +3214,7 @@ impl AppStore {
                 window.bounds
             };
             task.captured_window = Some((window.title, window.app_name));
-            let shot = capture_service::capture_desktop_with_cursor(task.capture().show_cursor);
-            store.finish_capture("ActiveWindow", shot, |shot| shot.crop(rect), task);
+            store.take_capture("ActiveWindow", move |shot| shot.crop(rect), task);
         });
     }
 
@@ -3228,9 +3285,8 @@ impl AppStore {
                 );
                 return;
             }
-            let shot = capture_service::capture_desktop_with_cursor(task.capture().show_cursor);
-            let cut = |shot: Screenshot| shot.crop(shot.monitors.get(index)?.bounds);
-            store.finish_capture(&format!("Monitor{}", index + 1), shot, cut, task);
+            let cut = move |shot: Screenshot| shot.crop(shot.monitors.get(index)?.bounds);
+            store.take_capture(format!("Monitor{}", index + 1), cut, task);
         });
     }
 
@@ -3246,13 +3302,12 @@ impl AppStore {
                 );
                 return;
             }
-            let shot = capture_service::capture_desktop_with_cursor(task.capture().show_cursor);
             let cut = |shot: Screenshot| {
                 let (x, y) = shot.pointer().unwrap_or(shot.origin);
                 let monitor = shot.monitor_at(x, y).and_then(|m| shot.crop(m.bounds));
                 Some(monitor.unwrap_or(shot.image))
             };
-            store.finish_capture("ActiveMonitor", shot, cut, task);
+            store.take_capture("ActiveMonitor", cut, task);
         });
     }
 
@@ -3279,8 +3334,7 @@ impl AppStore {
                 );
                 return;
             }
-            let shot = capture_service::capture_desktop_with_cursor(task.capture().show_cursor);
-            store.finish_capture("CustomRegion", shot, |shot| shot.crop(rect), task);
+            store.take_capture("CustomRegion", move |shot| shot.crop(rect), task);
         });
     }
 
@@ -3305,8 +3359,7 @@ impl AppStore {
                 );
                 return;
             }
-            let shot = capture_service::capture_desktop_with_cursor(task.capture().show_cursor);
-            let cut = |shot: Screenshot| {
+            let cut = move |shot: Screenshot| {
                 let mut cropped = capture_service::crop_screenshot(&shot, rect)?;
                 // Several rectangles keep their gaps transparent, as C# ShareX does.
                 if regions.len() > 1 {
@@ -3325,7 +3378,7 @@ impl AppStore {
                 }
                 Some(cropped)
             };
-            store.finish_capture("Region", shot, cut, task);
+            store.take_capture("Region", cut, task);
         });
     }
 
@@ -3398,7 +3451,10 @@ impl AppStore {
     }
 
     pub fn open_region_capture_with_task(&self, task: TaskSettings) {
-        if self.region_open.get_untracked() || self.omasnap_in_flight.get_untracked() {
+        if self.region_open.get_untracked()
+            || self.omasnap_in_flight.get_untracked()
+            || self.region_grabbing.get_untracked()
+        {
             return;
         }
         // `SHAREX_PROFILE_STARTUP=1 RUST_LOG=info` traces hotkey to first overlay frame.
@@ -3455,12 +3511,9 @@ impl AppStore {
     }
 
     fn open_builtin_region_capture_now(&self, task: TaskSettings) {
-        if self.region_open.get_untracked() {
+        if self.region_open.get_untracked() || self.region_grabbing.get_untracked() {
             return;
         }
-        self.region_select_callback.with(|c| {
-            c.borrow_mut().take();
-        });
         let rc = &task.capture().region_capture_options;
         let opts = RegionOverlayOptions {
             select_only: false,
@@ -3478,12 +3531,39 @@ impl AppStore {
             magnifier_pixel_count: rc.magnifier_pixel_count.clamp(3, 35) as u32,
             editor_options: task.image_editor_options(),
         };
-        self.region_options.set(opts);
         let show_cursor = task.capture().show_cursor;
         let detect_windows = rc.detect_windows;
-        self.pending_task.with(|cell| *cell.borrow_mut() = Some(task));
-        let shot = (!crate::store_settings::headless()).then(|| capture_service::capture_desktop_with_cursor(show_cursor));
-        self.show_region_selection(shot, detect_windows);
+        let store = *self;
+        self.grab_for_selection(show_cursor, move |shot| {
+            // Another selection may have opened meanwhile.
+            if store.region_open.get_untracked() {
+                return;
+            }
+            store.region_select_callback.with(|c| {
+                c.borrow_mut().take();
+            });
+            store.region_options.set(opts);
+            store.pending_task.with(|cell| *cell.borrow_mut() = Some(task));
+            store.show_region_selection(shot, detect_windows);
+        });
+    }
+
+    /// Reads the screen a region selection opens over, and hands it to `show`, which sets the selection up. Until then
+    /// no other region capture starts. `None` when headless.
+    fn grab_for_selection(&self, show_cursor: bool, show: impl FnOnce(Option<anyhow::Result<Screenshot>>) + 'static) {
+        if crate::store_settings::headless() {
+            show(None);
+            return;
+        }
+        let store = *self;
+        self.region_grabbing.set(true);
+        self.grab_screen(
+            move || capture_service::capture_desktop_with_cursor(show_cursor),
+            move |shot| {
+                store.region_grabbing.set(false);
+                show(Some(shot));
+            },
+        );
     }
 
     /// Opens the region selection over the captured screen, or over the live one when the capture failed. Cancelling the
@@ -3579,12 +3659,9 @@ impl AppStore {
         &self,
         on_selected: impl FnOnce(sharex_capture::PixelRect) + 'static,
     ) {
-        self.region_select_callback.with(|c| {
-            *c.borrow_mut() = Some(Box::new(on_selected));
-        });
         let rc = &self.default_task_settings().capture().region_capture_options;
         let detect_windows = rc.detect_windows;
-        self.region_options.set(RegionOverlayOptions {
+        let opts = RegionOverlayOptions {
             select_only: true,
             transparent_region: false,
             enable_annotations: false,
@@ -3599,16 +3676,23 @@ impl AppStore {
             magnifier_size: rc.magnifier_size.clamp(50, 500) as u32,
             magnifier_pixel_count: rc.magnifier_pixel_count.clamp(3, 35) as u32,
             editor_options: Default::default(),
+        };
+        let store = *self;
+        self.grab_for_selection(false, move |shot| {
+            store.region_select_callback.with(|c| {
+                *c.borrow_mut() = Some(Box::new(on_selected));
+            });
+            store.region_options.set(opts);
+            store.show_region_selection(shot, detect_windows);
         });
-        let shot = (!crate::store_settings::headless()).then(|| capture_service::capture_desktop_with_cursor(false));
-        self.show_region_selection(shot, detect_windows);
     }
 
     /// `drawn`: the selection's pixels with the overlay's drawings, used in place of a crop of the screenshot.
     pub fn record_region_capture(&self, sel: RegionSelection, drawn: Option<RgbaImage>, shapes: Vec<CaptureRegion>) {
         // `drawn` is cut to its regions already; a crop made here is not.
-        let cut = |mut image: RgbaImage| {
-            mask_region(&mut image, &shapes);
+        let masks = shapes.clone();
+        let cut = move |mut image: RgbaImage| {
+            mask_region(&mut image, &masks);
             image
         };
         self.region_open.set(false);
@@ -3648,7 +3732,7 @@ impl AppStore {
         if let Some(cropped) = drawn.or_else(|| {
             self.pending_screenshot
                 .with(|slot| slot.as_ref().and_then(|shot| capture_service::crop_screenshot(shot, rect)))
-                .map(cut)
+                .map(&cut)
         }) {
             self.pending_screenshot.replace(None);
             self.record_captured_image_with_task(cropped, "Region", task, true);
@@ -3663,9 +3747,8 @@ impl AppStore {
                 &task,
             );
         } else {
-            let shot = capture_service::capture_desktop_with_cursor(task.capture().show_cursor);
-            let cut = |shot: Screenshot| capture_service::crop_screenshot(&shot, rect).map(cut);
-            self.finish_capture("Transparent", shot, cut, task);
+            let cut = move |shot: Screenshot| capture_service::crop_screenshot(&shot, rect).map(cut);
+            self.take_capture("Transparent", cut, task);
         }
         self.schedule_memory_reclaim();
     }
@@ -5693,13 +5776,14 @@ impl AppStore {
     }
 
     /// The user closed the main window. With no tray icon nothing could bring it back, so ShareX quits, as C#
-    /// `MainWindow.OnClosing` does. An open editor keeps it running, so its unsaved work isn't lost;
-    /// [`reopen_without_tray`](Self::reopen_without_tray) opens the main window again after it closes.
+    /// `MainWindow.OnClosing` does. An open editor keeps it running, so its unsaved work isn't lost, and so does a
+    /// capture still reading the screen, which would be dropped;
+    /// [`reopen_without_tray`](Self::reopen_without_tray) opens the main window again afterwards.
     pub(crate) fn main_window_closed(&self) {
         self.hotkeys_suspended.set(false);
         self.main_window_open.set(false);
         self.set_main_window_ref(None);
-        if !self.tray_usable() && !self.editor_window_open() {
+        if !self.tray_usable() && !self.editor_window_open() && !self.reading_screen() {
             self.request_quit();
         }
     }
@@ -5717,6 +5801,7 @@ impl AppStore {
     fn capture_busy(&self) -> bool {
         self.screen_record_window.with(|_| ());
         self.captures_waiting.get() > 0
+            || self.screen_grabs.get() > 0
             || self.omasnap_in_flight.get()
             || self.region_open.get()
             || self.is_screen_recording_active()
@@ -7833,6 +7918,42 @@ mod tests {
         ))
         .unwrap();
         app.wait_for("failed-capture-ok").unwrap();
+    }
+
+    #[test]
+    fn a_screen_grab_comes_back_in_place_or_from_its_own_thread_even_when_it_fails() {
+        #[component]
+        fn GrabProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            let here = std::thread::current().id();
+            let got = signal(Vec::<String>::new());
+            store.grab_screen_on(false, || Ok(std::thread::current().id()), move |id| {
+                assert_eq!(id.unwrap(), here);
+                got.update(|list| list.push("in place".into()));
+            });
+            assert!(!store.reading_screen());
+            assert_eq!(got.get_untracked(), ["in place"]);
+
+            let note = move |what: &'static str, result: anyhow::Result<std::thread::ThreadId>| {
+                assert!(store.reading_screen(), "until what follows has run");
+                assert!(result.as_ref().map_or(true, |id| *id != here));
+                got.update(|list| list.push(format!("{what} {}", if result.is_ok() { "worked" } else { "failed" })));
+            };
+            store.grab_screen_on(true, || Ok(std::thread::current().id()), move |r| note("grab", r));
+            store.grab_screen_on(true, || anyhow::bail!("refused"), move |r| note("refusal", r));
+            store.grab_screen_on(true, || panic!("a test's panic"), move |r| note("panic", r));
+            assert!(store.reading_screen());
+            assert_eq!(got.get_untracked().len(), 1, "the others come later");
+            text(move || {
+                let mut list = got.get();
+                list.sort();
+                format!("{} / {}", list.join(", "), store.screen_grabs.get())
+            })
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<GrabProbe>())).unwrap();
+        app.wait_for("grab worked, in place, panic failed, refusal failed / 0").unwrap();
     }
 
     #[test]

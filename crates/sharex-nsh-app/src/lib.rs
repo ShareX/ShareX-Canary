@@ -428,6 +428,48 @@ mod main_window_close_tests {
         close_main(&mut app, true);
     }
 
+    /// What the capture of [`TrayHiddenCapturing`] waits for, as one waits for the desktop portal.
+    static PORTAL: std::sync::Mutex<Option<std::sync::mpsc::Receiver<()>>> = std::sync::Mutex::new(None);
+
+    #[component]
+    fn TrayHiddenCapturing() -> impl IntoElement {
+        nsh_core::element::desktop::set_quit_mode(nsh_core::desktop::QuitMode::Explicit);
+        let store = store::AppStore::with_history(false);
+        store.show_tray.set(false);
+        let portal = PORTAL.lock().unwrap().take().expect("a portal");
+        store.grab_screen_on(true, move || Ok(portal.recv()?), move |got| {
+            assert!(got.is_ok());
+            store.open_editor_sample();
+        });
+        assert!(store.reading_screen());
+        app_root(store)
+    }
+
+    /// Were the capture made on the app's thread, the window would never open: the portal answers after that.
+    #[test]
+    fn the_app_goes_on_while_a_capture_waits_and_closing_the_main_window_keeps_it() {
+        const EDITOR: &str = "sharex-nsh-editor";
+        let (answer, portal) = std::sync::mpsc::channel();
+        *PORTAL.lock().unwrap() = Some(portal);
+        let mut app = start(nsh_engine::Root::of::<TrayHiddenCapturing>());
+        app.press_window_close("main").unwrap();
+        settle(&mut app);
+        assert!(!app.quit());
+        assert!(!open(&mut app, "main"));
+        answer.send(()).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !open(&mut app, EDITOR) {
+            assert!(std::time::Instant::now() < deadline, "the capture never came back");
+            settle(&mut app);
+        }
+        // With no tray icon the main window comes back after what the capture opened.
+        assert!(!open(&mut app, "main"));
+        app.press_window_close(EDITOR).unwrap();
+        settle(&mut app);
+        assert!(open(&mut app, "main"));
+        close_main(&mut app, true);
+    }
+
     #[test]
     fn closing_the_main_window_while_recording_asks_first_and_no_brings_it_back() {
         let mut app = start(nsh_engine::Root::of::<TrayHiddenRecording>());

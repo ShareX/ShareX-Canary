@@ -585,6 +585,10 @@ fn show_toast_session(store: AppStore, session: ToastSession) {
     });
     store.spawn_on_app_owner(async move {
         let small = job.await.ok().flatten();
+        // Not into the picture of a capture on its way.
+        while store.reading_screen() {
+            timer(NOTIFICATION_GONE).await;
+        }
         if flow.toast_gen.get_untracked() != generation {
             return;
         }

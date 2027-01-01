@@ -441,16 +441,18 @@ pub(crate) fn color_picker_window(store: AppStore) -> impl IntoElement {
                             ActionVariant::Secondary,
                             || true,
                             move || {
-                                if let Ok(shot) = sharex_capture::capture_all() {
-                                    let cx = shot.image.width() / 2;
-                                    let cy = shot.image.height() / 2;
-                                    let px_c = shot.image.get_pixel(cx, cy).0;
-                                    pick_color([px_c[0], px_c[1], px_c[2], 255]);
-                                    recent_colors.update(|list| model::add_recent_color(list, [px_c[0], px_c[1], px_c[2], 255]));
-                                    status.set(field_value(ColorField::Hex, [px_c[0], px_c[1], px_c[2], 255]));
-                                } else {
-                                    status.set("Screen capture unavailable in this session.".to_owned());
-                                }
+                                store.grab_screen(sharex_capture::capture_all, move |shot| {
+                                    if let Ok(shot) = shot {
+                                        let cx = shot.image.width() / 2;
+                                        let cy = shot.image.height() / 2;
+                                        let px_c = shot.image.get_pixel(cx, cy).0;
+                                        pick_color([px_c[0], px_c[1], px_c[2], 255]);
+                                        recent_colors.update(|list| model::add_recent_color(list, [px_c[0], px_c[1], px_c[2], 255]));
+                                        status.set(field_value(ColorField::Hex, [px_c[0], px_c[1], px_c[2], 255]));
+                                    } else {
+                                        status.set("Screen capture unavailable in this session.".to_owned());
+                                    }
+                                });
                             },
                         ))
                         .child(tool_btn(
