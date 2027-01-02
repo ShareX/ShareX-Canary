@@ -1,3 +1,4 @@
+; The script of the Windows setup, in the language of Inno Setup. NSH Setup compiles it (get-nsh-setup.ps1).
 #define MyAppName "ShareX Canary"
 #define MyPackagePrefix "ShareX-Canary"
 #ifndef Platform
@@ -49,6 +50,11 @@ LicenseFile={#MyAppRootDirectory}\LICENSE.txt
 MinVersion=10.0.14393
 OutputBaseFilename={#MyPackagePrefix}-{#MyAppVersion}-windows-{#Platform}-setup
 OutputDir={#MyAppOutputDirectory}
+#if Platform == "x64"
+; The 32-bit Setup of NSH Setup 0.1.2 refuses x64 apps on Windows on Arm (huacnlee/nsh-setup#1). The arm64 setup stays
+; 32-bit, which Windows 10 on Arm can run.
+SetupArchitecture=x64
+#endif
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog commandline
 SolidCompression=yes
@@ -58,8 +64,10 @@ VersionInfoCompany={#MyAppPublisher}
 VersionInfoTextVersion={#MyAppVersion}
 VersionInfoProductTextVersion={#MyAppVersion}
 VersionInfoVersion={#MyAppNumericVersion}
+; Follows the light or dark mode of Windows.
+WizardStyle=modern dynamic
 #ifdef SignSetup
-; package-windows.ps1 -Sign defines the "artifact" sign tool. Inno Setup signs the uninstaller before it goes into
+; package-windows.ps1 -Sign defines the "artifact" sign tool. NSH Setup signs the uninstaller before it goes into
 ; the setup, then the setup itself.
 SignTool=artifact
 SignedUninstaller=yes
