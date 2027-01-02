@@ -481,7 +481,7 @@ const ADVANCED: &[Card] = &[
         m::ApplicationSettingsWindow_AdvancedApplication,
         &[
             check(m::ApplicationSettingsWindow_BinaryUnits, "BinaryUnits"),
-            check(m::ApplicationSettingsWindow_ShowMostRecentTaskFirst, "ShowMostRecentTaskFirst"),
+            check_on(m::ApplicationSettingsWindow_ShowMostRecentTaskFirst, "ShowMostRecentTaskFirst"),
             check(m::ApplicationSettingsWindow_WorkflowsOnlyShowEdited, "WorkflowsOnlyShowEdited"),
             check(m::ApplicationSettingsWindow_TrayAutoExpandCaptureMenu, "TrayAutoExpandCaptureMenu"),
             check(m::ApplicationSettingsWindow_ShowFileDeleteConfirmation, "ShowFileDeleteConfirmation"),
@@ -690,6 +690,7 @@ impl Ctx {
             "UseWhiteShareXIcon" => self.store.use_white_share_x_icon.set(on),
             "TrayAutoExpandCaptureMenu" => self.store.tray_auto_expand_capture_menu.set(on),
             "ShowThumbnailTitle" => self.store.show_thumbnail_title.set(on),
+            "ShowMostRecentTaskFirst" => self.store.set_most_recent_task_first(on),
             _ => {}
         }
         if matches!(path, "AutoCheckUpdate" | "UpdateChannel") {

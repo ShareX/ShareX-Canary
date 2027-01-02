@@ -226,6 +226,7 @@ pub(crate) fn apply_import_in(dir: &Path, prepared: PreparedImport, secrets: &dy
     let upload_disabled = sharex_core::sys::disable_upload_policy();
     let mut final_cfg = application.map(|(c, _)| c).unwrap_or(current_cfg);
     sharex_core::settings::compat::application_config(&mut final_cfg, upload_disabled);
+    sharex_core::settings::compat::upgrade_task_order(&mut final_cfg);
     let mut final_hk = prepared.hotkeys.map(|(h, _)| h).unwrap_or(current_hk);
     sharex_core::settings::compat::hotkeys_config(&mut final_hk, &final_cfg.application_version, upload_disabled);
     Ok((outcome, final_cfg, final_hk))
@@ -393,6 +394,7 @@ pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() 
                         store.use_white_share_x_icon.set(cfg.use_white_share_x_icon);
                         store.tray_auto_expand_capture_menu.set(cfg.tray_auto_expand_capture_menu);
                         store.show_thumbnail_title.set(cfg.show_thumbnail_title);
+                        store.set_most_recent_task_first(cfg.show_most_recent_task_first);
                         crate::settings_app::apply_saved(t);
                         on_reload();
                         status.set(done_message(tr(m::ApplicationSettingsWindow_BackupImportedFrom).replace("{0}", &path.to_string_lossy()), &outcome));
@@ -451,6 +453,7 @@ pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() 
                             store.use_white_share_x_icon.set(cfg.use_white_share_x_icon);
                             store.tray_auto_expand_capture_menu.set(cfg.tray_auto_expand_capture_menu);
                             store.show_thumbnail_title.set(cfg.show_thumbnail_title);
+                            store.set_most_recent_task_first(cfg.show_most_recent_task_first);
                             on_reload();
                             status.set(format!("{} {}", tr(m::ApplicationSettingsWindow_SettingsReset), tr(m::SettingsTransfer_ResetKeepsDestinations)));
                             return;
@@ -464,6 +467,7 @@ pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() 
                                 store.use_white_share_x_icon.set(cfg.use_white_share_x_icon);
                                 store.tray_auto_expand_capture_menu.set(cfg.tray_auto_expand_capture_menu);
                                 store.show_thumbnail_title.set(cfg.show_thumbnail_title);
+                                store.set_most_recent_task_first(cfg.show_most_recent_task_first);
                                 crate::settings_app::apply_saved(t);
                                 on_reload();
                                 let first = format!("{} {}", tr(m::ApplicationSettingsWindow_SettingsReset), tr(m::SettingsTransfer_ResetKeepsDestinations));
