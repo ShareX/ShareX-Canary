@@ -672,6 +672,7 @@
   "RecentTasksTrayMenuMostRecentFirst": false,
   "BinaryUnits": false,
   "ShowMostRecentTaskFirst": false,
+  "TaskOrderUpgraded": true,
   "WorkflowsOnlyShowEdited": false,
   "TrayAutoExpandCaptureMenu": false,
   "BrowserPath": null,
