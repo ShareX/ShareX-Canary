@@ -1,6 +1,6 @@
 # Tries the Windows setup on this computer, with small stand-ins for ShareX's programs: it updates a published ShareX
-# Canary that Inno Setup installed, updates itself while ShareX runs, uninstalls, goes through the windows as a user
-# does, and installs for all users. It installs and removes ShareX Canary for real, so it is for a CI computer: it stops
+# Canary that Inno Setup installed for all users, updates itself while ShareX runs, uninstalls, and does the same for one
+# user after going through the windows as that user does. It installs and removes ShareX Canary for real, so it is for a CI computer: it stops
 # when ShareX Canary is already installed.
 param(
     [Parameter(Mandatory)][ValidateSet("x64", "arm64")][string]$Arch,
@@ -14,6 +14,7 @@ $ProgressPreference = "SilentlyContinue"
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $entryName = "Software\Microsoft\Windows\CurrentVersion\Uninstall\496DEB47-1E8B-4F09-ABB9-11018836D983_is1"
 $userEntry = "HKCU:\$entryName"
+$allUsersEntry = "HKLM:\$entryName"
 $userDir = Join-Path $env:LOCALAPPDATA "Programs\ShareX Canary"
 $allUsersDir = Join-Path $env:ProgramFiles "ShareX Canary"
 $silent = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORUN")
@@ -32,11 +33,6 @@ function Wait-Until([scriptblock]$Test, [int]$Seconds = 20) {
         Start-Sleep -Milliseconds 200
     }
     $true
-}
-
-function Get-AllUsersEntry {
-    # A 64-bit install, whether the setup itself is 32-bit or 64-bit.
-    Get-ItemProperty "HKLM:\$entryName" -ErrorAction SilentlyContinue
 }
 
 function Invoke-Program([string]$Path, [string[]]$Arguments, [string]$What) {
@@ -96,36 +92,38 @@ static class Stub {
     Join-Path $Output "ShareX-Canary-$Version-windows-$PackageArch-setup.exe"
 }
 
-foreach ($path in $userEntry, "HKLM:\$entryName", $userDir, $allUsersDir) {
+foreach ($path in $userEntry, $allUsersEntry, $userDir, $allUsersDir) {
     if (Test-Path -LiteralPath $path) { throw "ShareX Canary is installed here ($path). This test would replace it." }
 }
 New-Item -ItemType Directory -Path $Output -Force | Out-Null
 $Output = (Resolve-Path $Output).Path
 $first = New-Package "90.0.1"
 $second = New-Package "90.0.2"
-$exe = Join-Path $userDir "sharex.exe"
-function Get-Running { Get-Process sharex -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } }
+function Get-Running([string]$Directory) {
+    Get-Process sharex -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $Directory "sharex.exe") }
+}
 
-Write-Host "== Update a published ShareX Canary, as its updater does"
-Invoke-Program $PublishedSetup ($silent + "/CURRENTUSER") "install the published release"
-$published = (Get-ItemProperty $userEntry).DisplayVersion
-Invoke-Program $first $updater "update from $published"
-Assert ((Get-ItemProperty $userEntry).DisplayVersion -eq "90.0.1") "Windows lists the new version instead of $published"
-Assert (-not (Get-AllUsersEntry)) "the update stays in the user's install"
-Assert ((Get-Item $exe).VersionInfo.FileVersion -eq "90.0.1") "sharex.exe is the new one"
-Assert (Wait-Until { Get-Running }) "ShareX starts after the update"
+# What the updater does: the setup finds the install that is there, closes ShareX and starts it again.
+function Update([string]$Setup, [string]$Version, [string]$Directory, [string]$Entry, [string]$What) {
+    $before = @(Get-Running $Directory).Id
+    Invoke-Program $Setup $updater $What
+    Assert ((Get-ItemProperty $Entry).DisplayVersion -eq $Version) "Windows lists $Version"
+    Assert (@($userEntry, $allUsersEntry | Where-Object { Test-Path $_ }).Count -eq 1) "there is one install"
+    Assert ((Get-Item "$Directory\sharex.exe").VersionInfo.FileVersion -eq $Version) "sharex.exe is $Version"
+    if ($before) { Assert (-not (Get-Process -Id $before -ErrorAction SilentlyContinue)) "the old ShareX was closed" }
+    Assert (Wait-Until { Get-Running $Directory }) "ShareX runs after it"
+    Assert (Wait-Until { (Get-Running $Directory | Select-Object -First 1).MainWindowHandle -ne 0 }) "ShareX has its window"
+}
 
-Write-Host "== Update while ShareX runs"
-Assert (Wait-Until { (Get-Running | Select-Object -First 1).MainWindowHandle -ne 0 }) "ShareX has its window"
-$before = @(Get-Running).Id
-Invoke-Program $second $updater "update a running ShareX"
-Assert ((Get-Item $exe).VersionInfo.FileVersion -eq "90.0.2") "sharex.exe was replaced"
-Assert (-not (Get-Process -Id $before -ErrorAction SilentlyContinue)) "the old ShareX was closed"
-Assert (Wait-Until { Get-Running }) "ShareX runs again"
-Uninstall $userDir $userEntry
+Write-Host "== Update the published ShareX Canary, which is installed for all users"
+Invoke-Program $PublishedSetup $silent "install the published release"
+Write-Host "published: $((Get-ItemProperty $allUsersEntry).DisplayVersion)"
+Update $first "90.0.1" $allUsersDir $allUsersEntry "update the published release"
+Update $second "90.0.2" $allUsersDir $allUsersEntry "update a running ShareX"
+Uninstall $allUsersDir $allUsersEntry
 
-Write-Host "== Through the windows"
-$shown = Start-Process -FilePath $second -ArgumentList "/CURRENTUSER" -PassThru
+Write-Host "== Through the windows, for one user"
+$shown = Start-Process -FilePath $first -ArgumentList "/CURRENTUSER" -PassThru
 Start-Sleep -Seconds 8
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -134,20 +132,15 @@ $picture = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
 $picture.Save((Join-Path $Output "setup.png"))
 & taskkill.exe /F /T /PID $shown.Id | Out-Null
 $testSetup = Join-Path (Split-Path (& (Join-Path $PSScriptRoot "get-nsh-setup.ps1"))) "Test-Setup.ps1"
-& $testSetup $second -Arguments "/CURRENTUSER" -Log (Join-Path $Output "windows.log")
-Assert ((Get-Item $exe).VersionInfo.FileVersion -eq "90.0.2") "the windows installed ShareX"
+& $testSetup $first -Arguments "/CURRENTUSER" -Log (Join-Path $Output "windows.log")
+Assert (Test-Path -LiteralPath "$userDir\sharex.exe") "ShareX is in the user's folder"
+Update $second "90.0.2" $userDir $userEntry "update the user's ShareX"
 Uninstall $userDir $userEntry
-
-Write-Host "== For all users"
-Invoke-Program $second ($silent + "/ALLUSERS") "install for all users"
-Assert (Test-Path -LiteralPath (Join-Path $allUsersDir "sharex.exe")) "ShareX is in Program Files"
-Assert ((Get-AllUsersEntry).DisplayVersion -eq "90.0.2") "Windows lists it for all users"
-Uninstall $allUsersDir "HKLM:\$entryName"
 
 if ($Arch -eq "arm64") {
     Write-Host "== The x64 setup on Windows on Arm"
     $x64 = New-Package "90.0.3" "x64"
     Invoke-Program $x64 ($silent + "/CURRENTUSER") "install the x64 setup"
-    Assert (Test-Path -LiteralPath $exe) "ShareX is installed"
+    Assert (Test-Path -LiteralPath "$userDir\sharex.exe") "ShareX is installed"
     Uninstall $userDir $userEntry
 }
