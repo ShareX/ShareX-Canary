@@ -210,17 +210,33 @@ pub(crate) fn load_app_config() -> ApplicationConfig {
 
 /// Loads `ApplicationConfig.json`, lets `edit` change it and saves it. Does nothing when headless.
 pub(crate) fn update_app_config(edit: impl FnOnce(&mut ApplicationConfig)) {
+    update_app_config_inner(
+        move |cfg| {
+            edit(cfg);
+            true
+        },
+        true,
+    );
+}
+
+/// Like [`update_app_config`], but saves only when `edit` reports a change.
+pub(crate) fn update_app_config_if_changed(edit: impl FnOnce(&mut ApplicationConfig) -> bool) {
+    update_app_config_inner(edit, false);
+}
+
+fn update_app_config_inner(edit: impl FnOnce(&mut ApplicationConfig) -> bool, always: bool) {
     if headless() {
         return;
     }
     let Some(dir) = config_dir() else { return };
-    let _ = std::fs::create_dir_all(&dir);
     let path = dir.join("ApplicationConfig.json");
     let mut cfg: ApplicationConfig = sharex_core::settings::load(&path, None);
     sharex_core::settings::compat::upgrade_ocr_service_links(&mut cfg.default_task_settings);
     sharex_core::settings::compat::upgrade_task_order(&mut cfg);
-    edit(&mut cfg);
-    let _ = sharex_core::settings::save(&cfg, &path, None);
+    if edit(&mut cfg) || always {
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = sharex_core::settings::save(&cfg, &path, None);
+    }
 }
 
 impl AppStore {

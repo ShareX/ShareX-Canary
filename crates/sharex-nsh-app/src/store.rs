@@ -172,23 +172,30 @@ pub struct CaptureEntry {
 
 pub(crate) const HISTORY_ID_BIT: u64 = 1 << 63;
 
-/// The size the main window opens at: `MainFormSize` when `RememberMainFormSize` is on and a
-/// size was saved, else the default.
-pub(crate) fn main_window_default_size(config: &ApplicationConfig) -> (f32, f32) {
+/// The outer bounds to restore the main window to when it opens: each half the matching
+/// remember setting asks for (`MainFormPosition`, `MainFormSize`) over the bounds it opened
+/// with, so the other half keeps the centered default. `None` when nothing is remembered or
+/// saved yet. Like C#, the empty position (0, 0) is no position. A saved size is capped so a
+/// corrupt config cannot open a window larger than any display.
+pub(crate) fn main_window_restore_bounds(
+    config: &ApplicationConfig,
+    current: (i32, i32, i32, i32),
+) -> Option<(i32, i32, i32, i32)> {
+    const MAX_SIZE: i32 = 16384;
+    let (mut x, mut y, mut width, mut height) = current;
+    let mut restore = false;
+    let position = config.main_form_position;
+    if config.remember_main_form_position && (position.x != 0 || position.y != 0) {
+        (x, y) = (position.x, position.y);
+        restore = true;
+    }
     let saved = config.main_form_size;
     if config.remember_main_form_size && saved.width > 0 && saved.height > 0 {
-        (saved.width as f32, saved.height as f32)
-    } else {
-        (1280.0, 820.0)
+        width = saved.width.min(MAX_SIZE);
+        height = saved.height.min(MAX_SIZE);
+        restore = true;
     }
-}
-
-/// Where the main window opens: `MainFormPosition` when `RememberMainFormPosition` is on and a
-/// position was saved, else centered (`None`). Like C#, the empty position (0, 0) is no position.
-pub(crate) fn main_window_default_position(config: &ApplicationConfig) -> Option<(f32, f32)> {
-    let saved = config.main_form_position;
-    (config.remember_main_form_position && (saved.x != 0 || saved.y != 0))
-        .then_some((saved.x as f32, saved.y as f32))
+    restore.then_some((x, y, width, height))
 }
 
 /// Writes the main window's normal bounds (x, y, width, height) into the settings each
@@ -4636,12 +4643,8 @@ impl AppStore {
         let Some(bounds) = self.main_window_bounds.with(|cell| *cell.borrow()) else {
             return;
         };
-        let config = crate::store_settings::load_app_config();
-        if !config.remember_main_form_position && !config.remember_main_form_size {
-            return;
-        }
-        crate::store_settings::update_app_config(move |config| {
-            apply_main_window_bounds(config, bounds);
+        crate::store_settings::update_app_config_if_changed(move |config| {
+            apply_main_window_bounds(config, bounds)
         });
     }
 
@@ -5884,6 +5887,8 @@ impl AppStore {
     }
 
     fn start_staged_update_apply(&self, staged_apply: updater_service::StagedUpdate) {
+        // The apply can exit the process directly, without a close or quit to save in.
+        self.save_main_window_placement();
         if crate::store_settings::headless() {
             return;
         }
@@ -6113,29 +6118,50 @@ mod tests {
 
     #[test]
     fn main_window_placement_follows_the_remember_settings() {
+        // The bounds the window opens with before any restore: centered default.
+        let opened = (100, 80, 1280, 820);
         let mut config = ApplicationConfig::default();
-        // Both off by default: centered at the default size, and bounds save nothing.
-        assert_eq!(main_window_default_size(&config), (1280.0, 820.0));
-        assert_eq!(main_window_default_position(&config), None);
+        // Both off by default: nothing to restore, and bounds save nothing.
+        assert_eq!(main_window_restore_bounds(&config, opened), None);
         assert!(!apply_main_window_bounds(&mut config, (10, 20, 900, 600)));
 
         config.remember_main_form_position = true;
         config.remember_main_form_size = true;
-        // On, but nothing saved yet: still centered at the default size.
-        assert_eq!(main_window_default_size(&config), (1280.0, 820.0));
-        assert_eq!(main_window_default_position(&config), None);
+        // On, but nothing saved yet: still nothing to restore.
+        assert_eq!(main_window_restore_bounds(&config, opened), None);
 
+        // Close, then reopen: the saved outer bounds come back whole, not the
+        // startup placement, and saving them again changes nothing.
         assert!(apply_main_window_bounds(&mut config, (10, 20, 900, 600)));
-        assert_eq!(main_window_default_size(&config), (900.0, 600.0));
-        assert_eq!(main_window_default_position(&config), Some((10.0, 20.0)));
-        // The same bounds again change nothing.
+        assert_eq!(
+            main_window_restore_bounds(&config, opened),
+            Some((10, 20, 900, 600))
+        );
         assert!(!apply_main_window_bounds(&mut config, (10, 20, 900, 600)));
 
-        // Each setting gates its own half.
+        // Each setting gates its own half: the other keeps the opened bounds.
         config.remember_main_form_size = false;
         assert!(apply_main_window_bounds(&mut config, (30, 40, 700, 500)));
-        assert_eq!(main_window_default_position(&config), Some((30.0, 40.0)));
-        assert_eq!(main_window_default_size(&config), (1280.0, 820.0));
+        assert_eq!(
+            main_window_restore_bounds(&config, opened),
+            Some((30, 40, 1280, 820))
+        );
+        config.remember_main_form_position = false;
+        config.remember_main_form_size = true;
+        assert_eq!(
+            main_window_restore_bounds(&config, opened),
+            Some((100, 80, 900, 600))
+        );
+
+        // A corrupt saved size is capped instead of opening an enormous window.
+        config.main_form_size = DSize {
+            width: 999_999,
+            height: 999_999,
+        };
+        assert_eq!(
+            main_window_restore_bounds(&config, opened),
+            Some((100, 80, 16384, 16384))
+        );
     }
 
     #[test]
