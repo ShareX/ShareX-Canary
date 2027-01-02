@@ -8,8 +8,8 @@ param(
     # Take Licenses\ThirdPartyNotices.txt from the prebuilt folder as it is instead of writing it: the release
     # workflow writes it where the Rust toolchain is and packages (and signs) in a job that has none.
     [switch]$UsePrebuiltNotices,
-    # Sign the setup and the uninstaller it carries with the ShareX certificate, through sign-file.ps1 as Inno Setup's
-    # sign tool. The release workflow's packaging job passes it once it has signed the executables.
+    # Sign the setup and the uninstaller it carries with the ShareX certificate, through sign-file.ps1 as the sign
+    # tool of NSH Setup. The release workflow's packaging job passes it once it has signed the executables.
     [switch]$Sign
 )
 
@@ -171,22 +171,7 @@ try {
     Write-Host "Portable zip: $portableZip"
 
     if (-not $SkipSetup) {
-        $iscc = Get-Command "ISCC.exe" -ErrorAction SilentlyContinue
-        if (-not $iscc) {
-            foreach ($candidate in @(
-                "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
-                "${env:ProgramFiles}\Inno Setup 6\ISCC.exe",
-                "C:\ProgramData\chocolatey\bin\ISCC.exe"
-            )) {
-                if (Test-Path -LiteralPath $candidate) {
-                    $iscc = Get-Command $candidate
-                    break
-                }
-            }
-        }
-        if (-not $iscc) {
-            throw "Inno Setup 6 compiler (ISCC.exe) not found."
-        }
+        $iscc = & (Join-Path $PSScriptRoot "get-nsh-setup.ps1")
 
         $issPath = Join-Path $PSScriptRoot "ShareX-setup.iss"
         $isccArgs = @(
@@ -198,12 +183,12 @@ try {
             "/DMyAppRootDirectory=$repoRoot"
         )
         if ($Sign) {
-            # Inno Setup puts the quoted file name for $f and a quote for $q.
+            # ISCC puts the quoted file name for $f and a quote for $q.
             $signScript = Join-Path $PSScriptRoot "sign-file.ps1"
             $isccArgs += '/Sartifact=pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $q' + $signScript + '$q $f'
             $isccArgs += "/DSignSetup"
         }
-        & $iscc.Source @isccArgs $issPath
+        & $iscc @isccArgs $issPath
         if ($LASTEXITCODE -ne 0) {
             throw "ISCC.exe failed with exit code $LASTEXITCODE"
         }

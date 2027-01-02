@@ -330,13 +330,10 @@ jobs:
             Write-Host "${name}: signed by $subject"
           }
 
-      - name: Ensure Inno Setup 6 is installed
+      # Before the Azure login. Packaging below uses this download, and checks its hash again.
+      - name: Download NSH Setup
         shell: pwsh
-        run: |
-          $iscc = Get-Command "ISCC.exe" -ErrorAction SilentlyContinue
-          if (-not $iscc -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
-            choco install innosetup -y --no-progress
-          }
+        run: .\packaging\windows\get-nsh-setup.ps1
 
       - name: Azure login
         if: env.SIGN == 'true'
@@ -363,7 +360,7 @@ jobs:
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
 
-      # When signing, Inno Setup signs the uninstaller it puts in the setup, then the setup, with the module the step
+      # When signing, NSH Setup signs the uninstaller it puts in the setup, then the setup, with the module the step
       # above installed and the Azure login above (packaging/windows/sign-file.ps1).
       - name: Package portable zip and setup installer
         shell: pwsh
@@ -423,7 +420,7 @@ jobs:
               $null = Get-NonEmptyFile (Join-Path $app $asset)
             }
             $setupInfo = (Get-NonEmptyFile "$package-setup.exe").VersionInfo
-            # Inno Setup pads its version strings with trailing spaces.
+            # The compiler pads the version strings with trailing spaces.
             $setupProduct = "$($setupInfo.ProductVersion)".TrimEnd()
             $setupFile = "$($setupInfo.FileVersion)".TrimEnd()
             if ($setupProduct -cne $version -or $setupFile -cne $version) {
