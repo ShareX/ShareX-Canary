@@ -647,8 +647,8 @@ struct Ctx {
     doc: Signal<Value>,
     /// The update check is not disabled by the system's options.
     updates: bool,
-    reload: Signal<u64>,
-    current: Signal<SettingsSelection>,
+    /// What the last export, import or reset did.
+    backup_status: Signal<String>,
 }
 
 impl Ctx {
@@ -1048,12 +1048,7 @@ fn row_view(p: Ctx, row: Row) -> View {
                 }))
         }
         Kind::Spacing => spacing_view(p),
-        Kind::Backup => crate::settings_backup::backup_card(t, p.store, move || {
-            let next = serde_json::to_value(load_app_config()).unwrap_or(Value::Null);
-            p.doc.set(next);
-            p.current.set(SettingsSelection::App(0));
-            p.reload.update(|n| *n += 1);
-        }),
+        Kind::Backup => crate::settings_backup::backup_card(t, p.store, p.backup_status),
         Kind::PrintSettings => view().flex_row().py_1().child(action_button(
             t,
             tr(row.label),
@@ -1366,12 +1361,20 @@ pub(crate) fn app_settings_view(store: AppStore) -> impl IntoElement {
     let t = store.theme;
     let config = load_app_config();
     let doc = signal(serde_json::to_value(&config).unwrap_or(Value::Null));
-    let current = signal(SettingsSelection::App(0));
+    // An import or a reset reapplies the language, which builds the window again: open its page with its message.
+    let restored = store.settings_restored.get_untracked();
+    let first_page = restored.as_ref().and_then(|_| {
+        PAGES.iter().position(|page| matches!(page.body, PageBody::Cards(cards) if cards.iter().any(|c| c.rows.iter().any(|r| matches!(r.kind, Kind::Backup)))))
+    });
+    if restored.is_some() {
+        store.settings_restored.set(None);
+    }
+    let backup_status = signal(restored.unwrap_or_default());
+    let current = signal(SettingsSelection::App(first_page.unwrap_or(0)));
     let app_expanded = signal(true);
     let task_expanded = signal(true);
     let search_query = signal(String::new());
-    let reload = signal(0u64);
-    let p = Ctx { t, store, doc, updates: !config.disable_update_check(), reload, current };
+    let p = Ctx { t, store, doc, updates: !config.disable_update_check(), backup_status };
     let ts = crate::settings_task::default_task_ctx(store);
     let task_pages = crate::settings_task_pages::PAGES;
 
@@ -1455,7 +1458,6 @@ pub(crate) fn app_settings_view(store: AppStore) -> impl IntoElement {
             },
         ));
         body = body.child(when(move || current.get() == SettingsSelection::App(n), move || {
-            let _ = reload.get();
             let q = search_query.get();
             let terms = search_terms(&q);
             match page.body {
@@ -1529,7 +1531,6 @@ pub(crate) fn app_settings_view(store: AppStore) -> impl IntoElement {
             },
         ));
         body = body.child(when(move || current.get() == SettingsSelection::Task(idx), move || {
-            let _ = reload.get();
             let q = search_query.get();
             let terms = search_terms(&q);
             crate::settings_task::render_default_task_tab(store, ts, idx, tab, &terms)
@@ -1591,8 +1592,7 @@ mod tests {
                 store,
                 doc: signal(serde_json::to_value(ApplicationConfig::default()).unwrap()),
                 updates: false,
-                reload: signal(0),
-                current: signal(SettingsSelection::App(0)),
+                backup_status: signal(String::new()),
             };
             let step = signal(0);
             effect(move || {
@@ -1634,6 +1634,31 @@ mod tests {
         assert_eq!(at(3, "first.png"), None);
     }
 
+    /// An import or a reset reapplies the language, which builds the window and this page again (the probe stands in
+    /// for the shell, which does so in `lib.rs`). The page must stay where it was and show what happened.
+    #[test]
+    fn a_reset_shows_its_message_on_the_page_built_again() {
+        #[component]
+        fn ShellProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            view().child(dynamic(move || {
+                let _ = store.theme.language.get();
+                app_settings_view(store)
+            }))
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<ShellProbe>(),
+        ))
+        .unwrap();
+        app.wait_for(tr(m::ApplicationSettingsWindow_General)).unwrap();
+        app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_BackupAndReset))).unwrap();
+        app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_ResetSettings))).unwrap();
+        app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_Reset))).unwrap();
+        app.wait_for(&format!("{} {}", tr(m::ApplicationSettingsWindow_SettingsReset), tr(m::SettingsTransfer_ResetKeepsDestinations))).unwrap();
+    }
+
     /// Toggling `ShowTray` on the page reaches the store signal the tray effect reads, so the icon
     /// appears and disappears without a restart.
     #[test]
@@ -1646,8 +1671,7 @@ mod tests {
                 store,
                 doc: signal(serde_json::to_value(ApplicationConfig::default()).unwrap()),
                 updates: false,
-                reload: signal(0),
-                current: signal(SettingsSelection::App(0)),
+                backup_status: signal(String::new()),
             };
             view()
                 .child(action_button(p.t, "hide", ActionVariant::Secondary, move || {
@@ -1684,8 +1708,7 @@ mod tests {
                 store,
                 doc: signal(serde_json::to_value(ApplicationConfig::default()).unwrap()),
                 updates: false,
-                reload: signal(0),
-                current: signal(SettingsSelection::App(0)),
+                backup_status: signal(String::new()),
             };
             view()
                 .child(action_button(p.t, "white", ActionVariant::Secondary, move || {
@@ -1722,8 +1745,7 @@ mod tests {
                 store,
                 doc: signal(serde_json::to_value(ApplicationConfig::default()).unwrap()),
                 updates: false,
-                reload: signal(0),
-                current: signal(SettingsSelection::App(0)),
+                backup_status: signal(String::new()),
             };
             view()
                 .child(action_button(p.t, "hide title", ActionVariant::Secondary, move || {

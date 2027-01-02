@@ -9,7 +9,7 @@ use nsh_core::{
     prelude::*,
 };
 use sharex_core::settings::{
-    self, ApplicationConfig, HotkeysConfig, SHAREX_VERSION,
+    self, ApplicationConfig, HotkeySettings, HotkeysConfig, SHAREX_VERSION,
     transfer::{
         self, APPLICATION_CONFIG_NAME, ARCHIVE_EXTENSION, FILE_TYPE_ROUTES_NAME, HISTORY_NAME,
         HOTKEYS_CONFIG_NAME, ImportPackage, TransferError, UPLOADERS_CONFIG_NAME,
@@ -27,7 +27,7 @@ use crate::{
     capture_service,
     settings_task::hint_text,
     store::AppStore,
-    store_settings::{config_dir, headless, load_app_config},
+    store_settings::{config_dir, headless},
 };
 
 #[derive(Debug, Default)]
@@ -294,13 +294,26 @@ fn suggested_name() -> String {
     format!("ShareX-{SHAREX_VERSION}-{machine}backup.{ARCHIVE_EXTENSION}")
 }
 
+/// Shows the settings an import or a reset has saved. Reapplying the language builds the window again, and the
+/// settings page with it, so the message is left for the new page and the caller must not touch the old one after.
+fn show_restored(t: ShareXTheme, store: AppStore, cfg: &ApplicationConfig, hotkeys: Vec<HotkeySettings>, message: String) {
+    store.hotkeys.set(hotkeys);
+    store.tray_recent.set(cfg.into());
+    store.show_tray.set(cfg.show_tray);
+    store.use_white_share_x_icon.set(cfg.use_white_share_x_icon);
+    store.tray_auto_expand_capture_menu.set(cfg.tray_auto_expand_capture_menu);
+    store.show_thumbnail_title.set(cfg.show_thumbnail_title);
+    store.set_most_recent_task_first(cfg.show_most_recent_task_first);
+    store.settings_restored.set(Some(message));
+    crate::settings_app::apply_saved(t);
+}
+
 /// The Export and import card on the Settings page.
-pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() + Copy + 'static) -> View {
+pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, status: Signal<String>) -> View {
     let export_settings = signal(true);
     let export_history = signal(true);
     let busy = signal(false);
     let confirm_reset = signal(false);
-    let status = signal(String::new());
 
     let can_export = move || !busy.get() && (export_settings.get() || export_history.get());
     let can_other = move || !busy.get();
@@ -388,16 +401,8 @@ pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() 
                 match prepare_import(&path).and_then(|p| apply_import_in(&dir, p, &secrets)) {
                     Ok((outcome, cfg, hk)) => {
                         crate::desktop_integration::warn_on_next_registration();
-                        store.hotkeys.set(hk.hotkeys);
-                        store.tray_recent.set((&cfg).into());
-                        store.show_tray.set(cfg.show_tray);
-                        store.use_white_share_x_icon.set(cfg.use_white_share_x_icon);
-                        store.tray_auto_expand_capture_menu.set(cfg.tray_auto_expand_capture_menu);
-                        store.show_thumbnail_title.set(cfg.show_thumbnail_title);
-                        store.set_most_recent_task_first(cfg.show_most_recent_task_first);
-                        crate::settings_app::apply_saved(t);
-                        on_reload();
-                        status.set(done_message(tr(m::ApplicationSettingsWindow_BackupImportedFrom).replace("{0}", &path.to_string_lossy()), &outcome));
+                        let first = tr(m::ApplicationSettingsWindow_BackupImportedFrom).replace("{0}", &path.to_string_lossy());
+                        show_restored(t, store, &cfg, hk.hotkeys, done_message(first, &outcome));
                     }
                     Err(e) => {
                         let detail = tr(m::SettingManager_ImportBackupError).replace("{0}", &e.to_string());
@@ -412,9 +417,10 @@ pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() 
                                 unhandled_exception: false,
                             },
                         );
+                        // Only here: an import that worked has built this page again.
+                        busy.set(false);
                     }
                 }
-                busy.set(false);
             });
         }));
 
@@ -446,32 +452,15 @@ pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() 
                     .child(action_button(t, tr(m::ApplicationSettingsWindow_Reset), ActionVariant::Primary, move || {
                         confirm_reset.set(false);
                         if headless() {
-                            let cfg = ApplicationConfig::default();
-                            store.hotkeys.set(HotkeysConfig::default().hotkeys);
-                            store.tray_recent.set((&cfg).into());
-                            store.show_tray.set(cfg.show_tray);
-                            store.use_white_share_x_icon.set(cfg.use_white_share_x_icon);
-                            store.tray_auto_expand_capture_menu.set(cfg.tray_auto_expand_capture_menu);
-                            store.show_thumbnail_title.set(cfg.show_thumbnail_title);
-                            store.set_most_recent_task_first(cfg.show_most_recent_task_first);
-                            on_reload();
-                            status.set(format!("{} {}", tr(m::ApplicationSettingsWindow_SettingsReset), tr(m::SettingsTransfer_ResetKeepsDestinations)));
+                            let message = format!("{} {}", tr(m::ApplicationSettingsWindow_SettingsReset), tr(m::SettingsTransfer_ResetKeepsDestinations));
+                            show_restored(t, store, &ApplicationConfig::default(), HotkeysConfig::default().hotkeys, message);
                             return;
                         }
                         let Some(dir) = config_dir() else { return };
                         match reset_in(&dir) {
                             Ok((outcome, cfg, hk)) => {
-                                store.hotkeys.set(hk.hotkeys);
-                                store.tray_recent.set((&cfg).into());
-                                store.show_tray.set(cfg.show_tray);
-                                store.use_white_share_x_icon.set(cfg.use_white_share_x_icon);
-                                store.tray_auto_expand_capture_menu.set(cfg.tray_auto_expand_capture_menu);
-                                store.show_thumbnail_title.set(cfg.show_thumbnail_title);
-                                store.set_most_recent_task_first(cfg.show_most_recent_task_first);
-                                crate::settings_app::apply_saved(t);
-                                on_reload();
                                 let first = format!("{} {}", tr(m::ApplicationSettingsWindow_SettingsReset), tr(m::SettingsTransfer_ResetKeepsDestinations));
-                                status.set(done_message(first, &outcome));
+                                show_restored(t, store, &cfg, hk.hotkeys, done_message(first, &outcome));
                             }
                             Err(e) => status.set(e.to_string()),
                         }
@@ -479,7 +468,6 @@ pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() 
             )
     };
 
-    let _ = load_app_config;
     card(t)
         .child(section_heading(t, tr(m::ApplicationSettingsWindow_ExportAndImport)))
         .child(hint_text(t, || tr(m::ApplicationSettingsWindow_DoNotShareAnExportedBackupItCanContainPrivateInformationSuchAsAccountDetailsAndUploadHistory).to_owned()))
