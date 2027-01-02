@@ -1433,13 +1433,7 @@ impl AppStore {
                 self.status_line
                     .set(sharex_core::text::hotkey_type_description(HotkeyType::ToggleTrayMenu).to_owned());
             }
-            HotkeyType::ExitShareX => {
-                if !crate::store_settings::headless() {
-                    desktop::quit();
-                } else {
-                    self.status_line.set(tr(m::MainMenuBuilder_Exit).to_owned());
-                }
-            }
+            HotkeyType::ExitShareX => self.request_quit(),
         }
     }
 
@@ -8943,5 +8937,67 @@ mod tests {
 
         assert_eq!(TICKS.load(Ordering::SeqCst), 2);
         assert_eq!(AFTER_STOP_TICKS.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn exit_hotkey_asks_before_quitting_during_recording() {
+        #[component]
+        fn ExitHotkeyRecordingProbe() -> impl IntoElement {
+            nsh_core::element::desktop::set_quit_mode(nsh_core::desktop::QuitMode::Explicit);
+            let store = AppStore::with_history(false);
+            store.screen_record_window.update(|w| {
+                w.open = true;
+                w.status = crate::screen_recording::ScreenRecordingStatus::Recording;
+            });
+            view()
+                .child(
+                    nsh_core::element::desktop::window().id("main").open(true).content(move || {
+                        nsh_base::button()
+                            .on_press(move || store.run_hotkey_job(HotkeyType::ExitShareX))
+                            .child(text("Trigger exit hotkey"))
+                    }),
+                )
+                .child(crate::tool_windows::lazy_window(
+                    move || store.recording_exit_confirm_open.get(),
+                    move || crate::shell::recording_exit_confirm_dialog(store),
+                ))
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut config = nsh_engine::EngineConfig::new(nsh_engine::Root::of::<ExitHotkeyRecordingProbe>());
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = nsh_testing::Headless::start(config).unwrap();
+        app.wait_for("Trigger exit hotkey").unwrap();
+        app.press("role:button[Trigger exit hotkey]").unwrap();
+        assert!(!app.quit());
+        assert!(
+            app.window_ids()
+                .unwrap()
+                .iter()
+                .any(|id| id == "recording-exit-confirm")
+        );
+    }
+
+    #[test]
+    fn exit_hotkey_quits_when_not_recording() {
+        #[component]
+        fn ExitHotkeyIdleProbe() -> impl IntoElement {
+            nsh_core::element::desktop::set_quit_mode(nsh_core::desktop::QuitMode::Explicit);
+            let store = AppStore::with_history(false);
+            nsh_core::element::desktop::window().id("main").open(true).content(move || {
+                nsh_base::button()
+                    .on_press(move || store.run_hotkey_job(HotkeyType::ExitShareX))
+                    .child(text("Trigger exit hotkey"))
+            })
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut config = nsh_engine::EngineConfig::new(nsh_engine::Root::of::<ExitHotkeyIdleProbe>());
+        config.environment.os = nsh_core::platform::Os::Linux;
+        let mut app = nsh_testing::Headless::start(config).unwrap();
+        app.wait_for("Trigger exit hotkey").unwrap();
+        assert!(!app.quit());
+        app.press("role:button[Trigger exit hotkey]").unwrap();
+        assert!(app.quit());
     }
 }
