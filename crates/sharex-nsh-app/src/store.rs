@@ -579,7 +579,7 @@ pub struct AppStore {
     /// `ApplicationConfig.json` with another value sets it.
     pub show_thumbnail_title: Signal<bool>,
     /// `ShowMostRecentTaskFirst`: whether the task list shows the newest task first.
-    /// Whoever saves `ApplicationConfig.json` with another value sets it.
+    /// Whoever saves `ApplicationConfig.json` with another value calls `set_most_recent_task_first`.
     pub show_most_recent_task_first: Signal<bool>,
     pub thumbnail_click_action: Signal<ThumbnailViewClickAction>,
     pub binary_units: Signal<bool>,
@@ -4673,6 +4673,7 @@ impl AppStore {
             uploaded_only: self.uploaded_only.get(),
             favorites_only: self.favorites_only.get(),
             advanced: self.advanced_filters.get(),
+            oldest_first: !self.show_most_recent_task_first.get(),
             offset,
             ..Default::default()
         }
@@ -4724,6 +4725,14 @@ impl AppStore {
     pub fn set_history_advanced(&self, edit: impl FnOnce(&mut AdvancedHistoryQuery)) {
         self.advanced_filters.update(edit);
         self.schedule_history_page(0, Duration::from_millis(120));
+    }
+
+    /// Changes the order of the task list. History is read again from the other end, as only part of it is loaded.
+    pub(crate) fn set_most_recent_task_first(&self, on: bool) {
+        if self.show_most_recent_task_first.get_untracked() != on {
+            self.show_most_recent_task_first.set(on);
+            self.schedule_history_page(0, Duration::ZERO);
+        }
     }
 
     pub fn load_next_history_page(&self) {
@@ -5886,6 +5895,7 @@ impl AppStore {
         let mut cfg: ApplicationConfig =
             sharex_core::settings::load(&dir.join("ApplicationConfig.json"), None);
         sharex_core::settings::compat::upgrade_ocr_service_links(&mut cfg.default_task_settings);
+        sharex_core::settings::compat::upgrade_task_order(&mut cfg);
         cfg
     }
 }
@@ -5895,7 +5905,6 @@ impl AppStore {
 /// decides then.
 pub(crate) fn should_create_thumbnail(
     check_size: bool,
-        sharex_core::settings::compat::upgrade_task_order(&mut cfg);
     image_width: u32,
     image_height: u32,
     thumbnail_width: i32,
@@ -6396,6 +6405,60 @@ mod tests {
             >()))
             .unwrap();
         app.wait_for("60 loaded of 65").unwrap();
+        drop(app);
+        drop(history);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    /// With `ShowMostRecentTaskFirst` off, history is paged from its oldest row, later pages go below the earlier
+    /// ones, and the session's own tasks come last.
+    #[test]
+    fn history_pages_follow_show_most_recent_task_first() {
+        static DB: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+        #[component]
+        fn HistoryOrderProbe() -> impl IntoElement {
+            let mut store = AppStore::with_history(false);
+            store.history_db_enabled = true;
+            store.history_path = stored(DB.get().unwrap().clone());
+            let session = [(2, "session-2"), (1, "session-1")].map(|(id, name)| {
+                let mut entry = history_capture_entry(&HistoryItem { file_name: name.into(), ..Default::default() });
+                entry.id = id;
+                entry
+            });
+            store.entries.set(session.to_vec());
+            store.start_history();
+            let button = |label: &'static str, run: fn(AppStore)| {
+                sharex_nsh_ui::action_button(store.theme, label, sharex_nsh_ui::ActionVariant::Secondary, move || run(store))
+            };
+            view()
+                .child(button("oldest", |store| store.set_most_recent_task_first(false)))
+                .child(button("newest", |store| store.set_most_recent_task_first(true)))
+                .child(button("more", |store| store.load_next_history_page()))
+                .child(text(move || {
+                    let rows = crate::main_tasks_view::visible_entries(store);
+                    let names: Vec<_> = rows.iter().map(|row| row.label.as_str()).collect();
+                    let edge = |names: &[&str]| names.join(",");
+                    let n = names.len();
+                    if n < 6 { return format!("{n} rows") }
+                    format!("{n} rows {} .. {}", edge(&names[..3]), edge(&names[n - 3..]))
+                }))
+        }
+
+        let path = std::env::temp_dir().join(format!("sharex-history-order-{}.db", std::process::id()));
+        DB.set(path.clone()).unwrap();
+        let mut history = sharex_history::History::open(&path).unwrap();
+        let mut items: Vec<_> =
+            (0..65).map(|index| HistoryItem { file_name: format!("h{index}"), ..Default::default() }).collect();
+        history.append(&mut items).unwrap();
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<HistoryOrderProbe>())).unwrap();
+        app.wait_for("62 rows session-2,session-1,h64 .. h7,h6,h5").unwrap();
+        app.press("role:button[oldest]").unwrap();
+        app.wait_for("62 rows h0,h1,h2 .. h59,session-1,session-2").unwrap();
+        app.press("role:button[more]").unwrap();
+        app.wait_for("67 rows h0,h1,h2 .. h64,session-1,session-2").unwrap();
+        app.press("role:button[newest]").unwrap();
+        app.wait_for("62 rows session-2,session-1,h64 .. h7,h6,h5").unwrap();
         drop(app);
         drop(history);
         std::fs::remove_file(path).unwrap();

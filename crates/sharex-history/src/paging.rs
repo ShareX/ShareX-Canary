@@ -33,6 +33,8 @@ pub struct HistoryPageQuery {
     pub favorites_only: bool,
     pub uploaded_only: bool,
     pub advanced: AdvancedHistoryQuery,
+    /// Pages run from the oldest row to the newest, instead of newest first.
+    pub oldest_first: bool,
     pub limit: usize,
     pub offset: usize,
 }
@@ -45,6 +47,7 @@ impl Default for HistoryPageQuery {
             favorites_only: false,
             uploaded_only: false,
             advanced: AdvancedHistoryQuery::default(),
+            oldest_first: false,
             limit: 60,
             offset: 0,
         }
@@ -165,8 +168,9 @@ impl History {
     pub fn query_page(&self, query: &HistoryPageQuery) -> Result<HistoryPage> {
         let wildcard = query.search.contains(['*', '?']);
         let (filter, mut params) = query.sql_filters(wildcard);
+        let order = if query.oldest_first { "ASC" } else { "DESC" };
         let select = format!(
-            "SELECT {HISTORY_COLUMNS} FROM History{filter} ORDER BY DateTime DESC, Id DESC"
+            "SELECT {HISTORY_COLUMNS} FROM History{filter} ORDER BY DateTime {order}, Id {order}"
         );
         // A single read transaction keeps COUNT and the page consistent when another process writes.
         let tx = self.connection.unchecked_transaction()?;
@@ -440,6 +444,15 @@ mod tests {
             })
             .unwrap();
         assert_eq!(page.items[0].id, 9_940);
+        let page = history
+            .query_page(&HistoryPageQuery {
+                oldest_first: true,
+                offset: 60,
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(page.items[0].id, 61);
+        assert_eq!(page.items[59].id, 120);
         drop(history);
         std::fs::remove_file(path).unwrap();
     }

@@ -394,7 +394,7 @@ pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() 
                         store.use_white_share_x_icon.set(cfg.use_white_share_x_icon);
                         store.tray_auto_expand_capture_menu.set(cfg.tray_auto_expand_capture_menu);
                         store.show_thumbnail_title.set(cfg.show_thumbnail_title);
-                        store.show_most_recent_task_first.set(cfg.show_most_recent_task_first);
+                        store.set_most_recent_task_first(cfg.show_most_recent_task_first);
                         crate::settings_app::apply_saved(t);
                         on_reload();
                         status.set(done_message(tr(m::ApplicationSettingsWindow_BackupImportedFrom).replace("{0}", &path.to_string_lossy()), &outcome));
@@ -453,7 +453,7 @@ pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() 
                             store.use_white_share_x_icon.set(cfg.use_white_share_x_icon);
                             store.tray_auto_expand_capture_menu.set(cfg.tray_auto_expand_capture_menu);
                             store.show_thumbnail_title.set(cfg.show_thumbnail_title);
-                            store.show_most_recent_task_first.set(cfg.show_most_recent_task_first);
+                            store.set_most_recent_task_first(cfg.show_most_recent_task_first);
                             on_reload();
                             status.set(format!("{} {}", tr(m::ApplicationSettingsWindow_SettingsReset), tr(m::SettingsTransfer_ResetKeepsDestinations)));
                             return;
@@ -467,7 +467,7 @@ pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() 
                                 store.use_white_share_x_icon.set(cfg.use_white_share_x_icon);
                                 store.tray_auto_expand_capture_menu.set(cfg.tray_auto_expand_capture_menu);
                                 store.show_thumbnail_title.set(cfg.show_thumbnail_title);
-                                store.show_most_recent_task_first.set(cfg.show_most_recent_task_first);
+                                store.set_most_recent_task_first(cfg.show_most_recent_task_first);
                                 crate::settings_app::apply_saved(t);
                                 on_reload();
                                 let first = format!("{} {}", tr(m::ApplicationSettingsWindow_SettingsReset), tr(m::SettingsTransfer_ResetKeepsDestinations));

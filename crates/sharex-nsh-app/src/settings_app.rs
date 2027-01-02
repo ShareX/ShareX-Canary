@@ -690,7 +690,7 @@ impl Ctx {
             "UseWhiteShareXIcon" => self.store.use_white_share_x_icon.set(on),
             "TrayAutoExpandCaptureMenu" => self.store.tray_auto_expand_capture_menu.set(on),
             "ShowThumbnailTitle" => self.store.show_thumbnail_title.set(on),
-            "ShowMostRecentTaskFirst" => self.store.show_most_recent_task_first.set(on),
+            "ShowMostRecentTaskFirst" => self.store.set_most_recent_task_first(on),
             _ => {}
         }
         if matches!(path, "AutoCheckUpdate" | "UpdateChannel") {

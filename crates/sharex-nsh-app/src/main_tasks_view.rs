@@ -582,9 +582,17 @@ pub(crate) fn visible_entries(store: AppStore) -> Vec<CaptureEntry> {
                 .cloned()
                 .collect::<Vec<_>>()
         });
-        // Entries are kept newest first; with the setting off the list reads oldest first.
+        // Entries are kept newest first, this session's before history. With the setting off the list reads oldest
+        // first: history pages from the database already come in that order, and the session's tasks go last.
         if !most_recent_first {
             visible.reverse();
+            if store.history_db_enabled() {
+                let (mut ordered, session): (Vec<_>, Vec<_>) =
+                    visible.into_iter().partition(|entry| entry.id >= crate::store::HISTORY_ID_BIT);
+                ordered.reverse();
+                ordered.extend(session);
+                visible = ordered;
+            }
         }
         visible
 }
@@ -2303,15 +2311,25 @@ mod tests {
 
     #[test]
     fn task_order_follows_show_most_recent_task_first() {
-        let store = AppStore::with_history(false);
-        // Entries are kept newest first, as every insert puts the new task at the front.
-        let rows = [2, 1].map(|id| CaptureEntry { id, ..entry(&format!("shot {id}"), None) });
-        store.entries.set(rows.to_vec());
-        let ids = |store: AppStore| visible_entries(store).iter().map(|e| e.id).collect::<Vec<_>>();
-        store.show_most_recent_task_first.set(true);
-        assert_eq!(ids(store), [2, 1]);
-        store.show_most_recent_task_first.set(false);
-        assert_eq!(ids(store), [1, 2]);
+        #[component]
+        fn OrderProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            // Entries are kept newest first, as every insert puts the new task at the front.
+            let rows = [2, 1].map(|id| CaptureEntry { id, ..entry(&format!("shot {id}"), None) });
+            store.entries.set(rows.to_vec());
+            let ids = || visible_entries(store).iter().map(|e| e.id).collect::<Vec<_>>();
+            // Newest first by default.
+            assert_eq!(ids(), [2, 1]);
+            store.set_most_recent_task_first(false);
+            assert_eq!(ids(), [1, 2]);
+            store.set_most_recent_task_first(true);
+            assert_eq!(ids(), [2, 1]);
+            text("order-checked")
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(nsh_engine::Root::of::<OrderProbe>())).unwrap();
+        app.wait_for("order-checked").unwrap();
     }
 
     #[test]
