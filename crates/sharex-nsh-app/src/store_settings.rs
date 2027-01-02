@@ -201,6 +201,7 @@ pub(crate) fn load_app_config() -> ApplicationConfig {
             let mut cfg: ApplicationConfig =
                 sharex_core::settings::load(&dir.join("ApplicationConfig.json"), None);
             sharex_core::settings::compat::upgrade_ocr_service_links(&mut cfg.default_task_settings);
+            sharex_core::settings::compat::upgrade_task_order(&mut cfg);
             cfg
         }
         None => ApplicationConfig::default(),
@@ -217,6 +218,7 @@ pub(crate) fn update_app_config(edit: impl FnOnce(&mut ApplicationConfig)) {
     let path = dir.join("ApplicationConfig.json");
     let mut cfg: ApplicationConfig = sharex_core::settings::load(&path, None);
     sharex_core::settings::compat::upgrade_ocr_service_links(&mut cfg.default_task_settings);
+    sharex_core::settings::compat::upgrade_task_order(&mut cfg);
     edit(&mut cfg);
     let _ = sharex_core::settings::save(&cfg, &path, None);
 }

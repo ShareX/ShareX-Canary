@@ -226,6 +226,7 @@ pub(crate) fn apply_import_in(dir: &Path, prepared: PreparedImport, secrets: &dy
     let upload_disabled = sharex_core::sys::disable_upload_policy();
     let mut final_cfg = application.map(|(c, _)| c).unwrap_or(current_cfg);
     sharex_core::settings::compat::application_config(&mut final_cfg, upload_disabled);
+    sharex_core::settings::compat::upgrade_task_order(&mut final_cfg);
     let mut final_hk = prepared.hotkeys.map(|(h, _)| h).unwrap_or(current_hk);
     sharex_core::settings::compat::hotkeys_config(&mut final_hk, &final_cfg.application_version, upload_disabled);
     Ok((outcome, final_cfg, final_hk))

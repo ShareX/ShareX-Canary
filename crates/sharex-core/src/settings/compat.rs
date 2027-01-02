@@ -61,6 +61,15 @@ pub fn upgrade_ocr_service_links(task: &mut TaskSettings) {
     }
 }
 
+/// Turns `ShowMostRecentTaskFirst` on in settings saved before the task list followed it: it used to default to off
+/// and do nothing, so a saved "off" was not a choice. Settings saved since then keep theirs.
+pub fn upgrade_task_order(config: &mut ApplicationConfig) {
+    if !config.task_order_upgraded {
+        config.show_most_recent_task_first = true;
+        config.task_order_upgraded = true;
+    }
+}
+
 /// `ApplicationConfigBackwardCompatibilityTasks`. `upload_disabled` is the `DisableUpload` system policy
 /// (`SystemOptions.DisableUpload`); the upgrades follow the settings' own `ApplicationVersion`.
 pub fn application_config(config: &mut ApplicationConfig, upload_disabled: bool) {
@@ -156,6 +165,22 @@ mod tests {
         let capture = config.default_task_settings.capture_settings.as_ref().unwrap();
         assert_eq!(capture.scrolling_capture_options.scroll_amount, 9);
         assert_eq!(capture.ffmpeg_options.video_source, "GDI grab");
+    }
+
+    #[test]
+    fn an_ignored_task_order_becomes_newest_first_once() {
+        for saved in [r#"{"ShowMostRecentTaskFirst":false}"#, "{}"] {
+            let mut config: ApplicationConfig = serde_json::from_str(saved).unwrap();
+            upgrade_task_order(&mut config);
+            assert!(config.show_most_recent_task_first);
+
+            // Turned off afterwards, it stays off.
+            config.show_most_recent_task_first = false;
+            let mut config: ApplicationConfig = serde_json::from_str(&serde_json::to_string(&config).unwrap()).unwrap();
+            upgrade_task_order(&mut config);
+            assert!(!config.show_most_recent_task_first);
+        }
+        assert!(ApplicationConfig::default().show_most_recent_task_first);
     }
 
     #[test]

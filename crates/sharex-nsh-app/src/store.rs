@@ -784,6 +784,7 @@ impl AppStore {
             let mut app: ApplicationConfig =
                 sharex_core::settings::load(&dir.join("ApplicationConfig.json"), None);
             sharex_core::settings::compat::upgrade_ocr_service_links(&mut app.default_task_settings);
+            sharex_core::settings::compat::upgrade_task_order(&mut app);
             let mut hk: HotkeysConfig =
                 sharex_core::settings::load(&dir.join("HotkeysConfig.json"), None);
             for h in &mut hk.hotkeys {
@@ -5894,6 +5895,7 @@ impl AppStore {
 /// decides then.
 pub(crate) fn should_create_thumbnail(
     check_size: bool,
+        sharex_core::settings::compat::upgrade_task_order(&mut cfg);
     image_width: u32,
     image_height: u32,
     thumbnail_width: i32,
