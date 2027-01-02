@@ -298,6 +298,7 @@ fn suggested_name() -> String {
 /// settings page with it, so the message is left for the new page and the caller must not touch the old one after.
 fn show_restored(t: ShareXTheme, store: AppStore, cfg: &ApplicationConfig, hotkeys: Vec<HotkeySettings>, message: String) {
     store.hotkeys.set(hotkeys);
+    store.disable_hotkeys.set(cfg.disable_hotkeys);
     store.tray_recent.set(cfg.into());
     store.show_tray.set(cfg.show_tray);
     store.use_white_share_x_icon.set(cfg.use_white_share_x_icon);
