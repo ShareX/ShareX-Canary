@@ -5684,6 +5684,7 @@ impl AppStore {
                 || matches!(
                     st.status,
                     crate::screen_recording::ScreenRecordingStatus::Working
+                        | crate::screen_recording::ScreenRecordingStatus::Recording
                         | crate::screen_recording::ScreenRecordingStatus::Paused
                         | crate::screen_recording::ScreenRecordingStatus::Waiting
                 ))
