@@ -15,7 +15,8 @@ use nsh_core::{
 };
 use sharex_core::drawing::DColor;
 use sharex_core::settings::{
-    MouseHighlightMode, MouseHighlighterOptions, ScrollMethod, ScrollingCaptureOptions,
+    ApplicationConfig, MouseHighlightMode, MouseHighlighterOptions, ScrollMethod,
+    ScrollingCaptureOptions,
 };
 use sharex_icons::app as i;
 use sharex_l10n::{helpers as h, main as m, screen_capture as sc, tools as tl, tr};
@@ -69,14 +70,64 @@ fn parse_dcolor(s: &str) -> Option<DColor> {
 // 1. Auto Capture (`auto_capture_window.rs`, 14 labels)
 // =============================================================================
 
+/// The Auto capture window's controls, as kept in `ApplicationConfig`
+/// (`AutoCaptureRegion`, `AutoCaptureRepeatTime`, `AutoCaptureMinimizeToTray`,
+/// `AutoCaptureWaitUpload`): an empty region means fullscreen.
+#[derive(Clone, Copy, PartialEq)]
+struct AutoCaptureSettings {
+    region: Option<(i32, i32, i32, i32)>,
+    repeat_secs: f64,
+    minimize_to_tray: bool,
+    wait_upload: bool,
+}
+
+fn auto_capture_settings(cfg: &ApplicationConfig) -> AutoCaptureSettings {
+    let r = cfg.auto_capture_region;
+    AutoCaptureSettings {
+        region: (r.width > 0 && r.height > 0).then_some((r.x, r.y, r.width, r.height)),
+        repeat_secs: cfg.auto_capture_repeat_time,
+        minimize_to_tray: cfg.auto_capture_minimize_to_tray,
+        wait_upload: cfg.auto_capture_wait_upload,
+    }
+}
+
+fn apply_auto_capture_settings(cfg: &mut ApplicationConfig, settings: AutoCaptureSettings) {
+    cfg.auto_capture_region = match settings.region {
+        Some((x, y, width, height)) => sharex_core::drawing::DRect { x, y, width, height },
+        None => sharex_core::drawing::DRect::default(),
+    };
+    cfg.auto_capture_repeat_time = settings.repeat_secs;
+    cfg.auto_capture_minimize_to_tray = settings.minimize_to_tray;
+    cfg.auto_capture_wait_upload = settings.wait_upload;
+}
+
 pub(crate) fn auto_capture_window(store: AppStore) -> impl IntoElement {
     let t = store.theme;
     let hub = store.tools;
-    let fullscreen = signal(true);
-    let custom_rect: Signal<Option<(i32, i32, i32, i32)>> = signal(None);
-    let repeat_secs = signal("60".to_owned());
-    let auto_minimize = signal(true);
-    let wait_tasks = signal(true);
+    let saved = auto_capture_settings(&load_app_config());
+    let fullscreen = signal(saved.region.is_none());
+    let custom_rect: Signal<Option<(i32, i32, i32, i32)>> = signal(saved.region);
+    let repeat_secs = signal(format!("{}", saved.repeat_secs));
+    let auto_minimize = signal(saved.minimize_to_tray);
+    let wait_tasks = signal(saved.wait_upload);
+    let save_settings = move || {
+        let settings = AutoCaptureSettings {
+            region: if fullscreen.get_untracked() {
+                None
+            } else {
+                custom_rect.get_untracked()
+            },
+            repeat_secs: repeat_secs
+                .get_untracked()
+                .trim()
+                .parse::<f64>()
+                .unwrap_or(60.0)
+                .max(1.0),
+            minimize_to_tray: auto_minimize.get_untracked(),
+            wait_upload: wait_tasks.get_untracked(),
+        };
+        update_app_config(move |cfg| apply_auto_capture_settings(cfg, settings));
+    };
     let running = hub.auto_capture_running;
     let total_captures = signal(0u64);
     let time_left = signal(0.0_f64);
@@ -86,6 +137,7 @@ pub(crate) fn auto_capture_window(store: AppStore) -> impl IntoElement {
         if running.get_untracked() {
             return;
         }
+        save_settings();
         let interval = repeat_secs.get_untracked().trim().parse::<f64>().unwrap_or(60.0).max(1.0);
         running.set(true);
         total_captures.set(0);
@@ -147,6 +199,7 @@ pub(crate) fn auto_capture_window(store: AppStore) -> impl IntoElement {
         360.0,
         hub.auto_capture_open,
         move || {
+            save_settings();
             running.set(false);
             status.set(tr(m::AutoCaptureWindow_Ready).to_owned());
         },
@@ -1329,4 +1382,31 @@ pub(crate) fn screen_color_picker_window(store: AppStore) -> impl IntoElement {
                 .into_element()
         },
     )
+}
+
+#[cfg(test)]
+mod auto_capture_tests {
+    use super::*;
+
+    #[test]
+    fn auto_capture_settings_round_trip_through_the_config() {
+        let mut cfg = ApplicationConfig::default();
+        // Nothing saved yet: fullscreen at the default repeat time.
+        let saved = auto_capture_settings(&cfg);
+        assert_eq!(saved.region, None);
+        assert_eq!(saved.repeat_secs, 60.0);
+
+        let picked = AutoCaptureSettings {
+            region: Some((10, 20, 300, 200)),
+            repeat_secs: 5.5,
+            minimize_to_tray: false,
+            wait_upload: false,
+        };
+        apply_auto_capture_settings(&mut cfg, picked);
+        assert_eq!(auto_capture_settings(&cfg), picked);
+
+        // Back to fullscreen clears the saved region.
+        apply_auto_capture_settings(&mut cfg, AutoCaptureSettings { region: None, ..picked });
+        assert_eq!(auto_capture_settings(&cfg).region, None);
+    }
 }
