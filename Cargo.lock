@@ -3565,8 +3565,8 @@ dependencies = [
 
 [[package]]
 name = "nsh-base"
-version = "0.11.0+sharex.4"
-source = "git+https://github.com/ShareX/nsh?rev=e8f397deeeea3eb5f98202834a320a5c74fd0891#e8f397deeeea3eb5f98202834a320a5c74fd0891"
+version = "0.11.0+sharex.5"
+source = "git+https://github.com/ShareX/nsh?rev=92c7d124efa1fc11bbc07698df0d58c911e50e15#92c7d124efa1fc11bbc07698df0d58c911e50e15"
 dependencies = [
  "chrono",
  "html5ever",
@@ -3584,8 +3584,8 @@ dependencies = [
 
 [[package]]
 name = "nsh-core"
-version = "0.11.0+sharex.4"
-source = "git+https://github.com/ShareX/nsh?rev=e8f397deeeea3eb5f98202834a320a5c74fd0891#e8f397deeeea3eb5f98202834a320a5c74fd0891"
+version = "0.11.0+sharex.5"
+source = "git+https://github.com/ShareX/nsh?rev=92c7d124efa1fc11bbc07698df0d58c911e50e15#92c7d124efa1fc11bbc07698df0d58c911e50e15"
 dependencies = [
  "cap-std",
  "crc32fast",
@@ -3624,8 +3624,8 @@ dependencies = [
 
 [[package]]
 name = "nsh-engine"
-version = "0.11.0+sharex.4"
-source = "git+https://github.com/ShareX/nsh?rev=e8f397deeeea3eb5f98202834a320a5c74fd0891#e8f397deeeea3eb5f98202834a320a5c74fd0891"
+version = "0.11.0+sharex.5"
+source = "git+https://github.com/ShareX/nsh?rev=92c7d124efa1fc11bbc07698df0d58c911e50e15#92c7d124efa1fc11bbc07698df0d58c911e50e15"
 dependencies = [
  "block2",
  "crossbeam-channel",
@@ -3654,8 +3654,8 @@ dependencies = [
 
 [[package]]
 name = "nsh-gpu"
-version = "0.11.0+sharex.4"
-source = "git+https://github.com/ShareX/nsh?rev=e8f397deeeea3eb5f98202834a320a5c74fd0891#e8f397deeeea3eb5f98202834a320a5c74fd0891"
+version = "0.11.0+sharex.5"
+source = "git+https://github.com/ShareX/nsh?rev=92c7d124efa1fc11bbc07698df0d58c911e50e15#92c7d124efa1fc11bbc07698df0d58c911e50e15"
 dependencies = [
  "js-sys",
  "log",
@@ -3669,13 +3669,13 @@ dependencies = [
 
 [[package]]
 name = "nsh-i18n"
-version = "0.11.0+sharex.4"
-source = "git+https://github.com/ShareX/nsh?rev=e8f397deeeea3eb5f98202834a320a5c74fd0891#e8f397deeeea3eb5f98202834a320a5c74fd0891"
+version = "0.11.0+sharex.5"
+source = "git+https://github.com/ShareX/nsh?rev=92c7d124efa1fc11bbc07698df0d58c911e50e15#92c7d124efa1fc11bbc07698df0d58c911e50e15"
 
 [[package]]
 name = "nsh-js"
-version = "0.11.0+sharex.4"
-source = "git+https://github.com/ShareX/nsh?rev=e8f397deeeea3eb5f98202834a320a5c74fd0891#e8f397deeeea3eb5f98202834a320a5c74fd0891"
+version = "0.11.0+sharex.5"
+source = "git+https://github.com/ShareX/nsh?rev=92c7d124efa1fc11bbc07698df0d58c911e50e15#92c7d124efa1fc11bbc07698df0d58c911e50e15"
 dependencies = [
  "getrandom 0.4.4",
  "icu_normalizer",
@@ -3696,8 +3696,8 @@ dependencies = [
 
 [[package]]
 name = "nsh-macros"
-version = "0.11.0+sharex.4"
-source = "git+https://github.com/ShareX/nsh?rev=e8f397deeeea3eb5f98202834a320a5c74fd0891#e8f397deeeea3eb5f98202834a320a5c74fd0891"
+version = "0.11.0+sharex.5"
+source = "git+https://github.com/ShareX/nsh?rev=92c7d124efa1fc11bbc07698df0d58c911e50e15#92c7d124efa1fc11bbc07698df0d58c911e50e15"
 dependencies = [
  "imagesize",
  "proc-macro2",
@@ -3709,8 +3709,8 @@ dependencies = [
 
 [[package]]
 name = "nsh-package"
-version = "0.11.0+sharex.4"
-source = "git+https://github.com/ShareX/nsh?rev=e8f397deeeea3eb5f98202834a320a5c74fd0891#e8f397deeeea3eb5f98202834a320a5c74fd0891"
+version = "0.11.0+sharex.5"
+source = "git+https://github.com/ShareX/nsh?rev=92c7d124efa1fc11bbc07698df0d58c911e50e15#92c7d124efa1fc11bbc07698df0d58c911e50e15"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -3724,8 +3724,8 @@ dependencies = [
 
 [[package]]
 name = "nsh-platform-apple"
-version = "0.11.0+sharex.4"
-source = "git+https://github.com/ShareX/nsh?rev=e8f397deeeea3eb5f98202834a320a5c74fd0891#e8f397deeeea3eb5f98202834a320a5c74fd0891"
+version = "0.11.0+sharex.5"
+source = "git+https://github.com/ShareX/nsh?rev=92c7d124efa1fc11bbc07698df0d58c911e50e15#92c7d124efa1fc11bbc07698df0d58c911e50e15"
 dependencies = [
  "block2",
  "cc",
@@ -3750,8 +3750,8 @@ dependencies = [
 
 [[package]]
 name = "nsh-platform-linux"
-version = "0.11.0+sharex.4"
-source = "git+https://github.com/ShareX/nsh?rev=e8f397deeeea3eb5f98202834a320a5c74fd0891#e8f397deeeea3eb5f98202834a320a5c74fd0891"
+version = "0.11.0+sharex.5"
+source = "git+https://github.com/ShareX/nsh?rev=92c7d124efa1fc11bbc07698df0d58c911e50e15#92c7d124efa1fc11bbc07698df0d58c911e50e15"
 dependencies = [
  "crossbeam-channel",
  "gtk4",
@@ -3770,8 +3770,8 @@ dependencies = [
 
 [[package]]
 name = "nsh-platform-macos"
-version = "0.11.0+sharex.4"
-source = "git+https://github.com/ShareX/nsh?rev=e8f397deeeea3eb5f98202834a320a5c74fd0891#e8f397deeeea3eb5f98202834a320a5c74fd0891"
+version = "0.11.0+sharex.5"
+source = "git+https://github.com/ShareX/nsh?rev=92c7d124efa1fc11bbc07698df0d58c911e50e15#92c7d124efa1fc11bbc07698df0d58c911e50e15"
 dependencies = [
  "block2",
  "crossbeam-channel",
@@ -3799,8 +3799,8 @@ dependencies = [
 
 [[package]]
 name = "nsh-platform-windows"
-version = "0.11.0+sharex.4"
-source = "git+https://github.com/ShareX/nsh?rev=e8f397deeeea3eb5f98202834a320a5c74fd0891#e8f397deeeea3eb5f98202834a320a5c74fd0891"
+version = "0.11.0+sharex.5"
+source = "git+https://github.com/ShareX/nsh?rev=92c7d124efa1fc11bbc07698df0d58c911e50e15#92c7d124efa1fc11bbc07698df0d58c911e50e15"
 dependencies = [
  "cc",
  "crossbeam-channel",
@@ -3822,8 +3822,8 @@ dependencies = [
 
 [[package]]
 name = "nsh-testing"
-version = "0.11.0+sharex.4"
-source = "git+https://github.com/ShareX/nsh?rev=e8f397deeeea3eb5f98202834a320a5c74fd0891#e8f397deeeea3eb5f98202834a320a5c74fd0891"
+version = "0.11.0+sharex.5"
+source = "git+https://github.com/ShareX/nsh?rev=92c7d124efa1fc11bbc07698df0d58c911e50e15#92c7d124efa1fc11bbc07698df0d58c911e50e15"
 dependencies = [
  "crossbeam-channel",
  "log",
@@ -3835,8 +3835,8 @@ dependencies = [
 
 [[package]]
 name = "nsh-updater"
-version = "0.11.0+sharex.4"
-source = "git+https://github.com/ShareX/nsh?rev=e8f397deeeea3eb5f98202834a320a5c74fd0891#e8f397deeeea3eb5f98202834a320a5c74fd0891"
+version = "0.11.0+sharex.5"
+source = "git+https://github.com/ShareX/nsh?rev=92c7d124efa1fc11bbc07698df0d58c911e50e15#92c7d124efa1fc11bbc07698df0d58c911e50e15"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
