@@ -73,7 +73,7 @@ fn parse_dcolor(s: &str) -> Option<DColor> {
 /// The Auto capture window's controls, as kept in `ApplicationConfig`
 /// (`AutoCaptureRegion`, `AutoCaptureRepeatTime`, `AutoCaptureMinimizeToTray`,
 /// `AutoCaptureWaitUpload`): an empty region means fullscreen.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct AutoCaptureSettings {
     region: Option<(i32, i32, i32, i32)>,
     repeat_secs: f64,
