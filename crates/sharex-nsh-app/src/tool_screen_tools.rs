@@ -15,7 +15,8 @@ use nsh_core::{
 };
 use sharex_core::drawing::DColor;
 use sharex_core::settings::{
-    MouseHighlightMode, MouseHighlighterOptions, ScrollMethod, ScrollingCaptureOptions,
+    ApplicationConfig, MouseHighlightMode, MouseHighlighterOptions, ScrollMethod,
+    ScrollingCaptureOptions,
 };
 use sharex_icons::app as i;
 use sharex_l10n::{helpers as h, main as m, screen_capture as sc, tools as tl, tr};
@@ -69,14 +70,92 @@ fn parse_dcolor(s: &str) -> Option<DColor> {
 // 1. Auto Capture (`auto_capture_window.rs`, 14 labels)
 // =============================================================================
 
+/// The Auto capture window's controls, as kept in `ApplicationConfig`
+/// (`AutoCaptureRegion`, `AutoCaptureRepeatTime`, `AutoCaptureMinimizeToTray`,
+/// `AutoCaptureWaitUpload`): an empty region means fullscreen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct AutoCaptureSettings {
+    region: Option<(i32, i32, i32, i32)>,
+    repeat_secs: f64,
+    minimize_to_tray: bool,
+    wait_upload: bool,
+}
+
+/// C# allows a repeat time of 1 to 86400 seconds; anything else (a hand-edited
+/// config, `inf`, a huge value) falls back or clamps instead of panicking in
+/// `Duration::from_secs_f64` on Start.
+fn auto_capture_repeat_secs(value: f64) -> f64 {
+    if value.is_finite() {
+        value.clamp(1.0, 86400.0)
+    } else {
+        60.0
+    }
+}
+
+fn parse_auto_capture_repeat_secs(text: &str) -> f64 {
+    auto_capture_repeat_secs(text.trim().parse::<f64>().unwrap_or(60.0))
+}
+
+fn auto_capture_settings(cfg: &ApplicationConfig) -> AutoCaptureSettings {
+    let r = cfg.auto_capture_region;
+    AutoCaptureSettings {
+        region: (r.width > 0 && r.height > 0).then_some((r.x, r.y, r.width, r.height)),
+        repeat_secs: auto_capture_repeat_secs(cfg.auto_capture_repeat_time),
+        minimize_to_tray: cfg.auto_capture_minimize_to_tray,
+        wait_upload: cfg.auto_capture_wait_upload,
+    }
+}
+
+fn apply_auto_capture_settings(cfg: &mut ApplicationConfig, settings: AutoCaptureSettings) {
+    cfg.auto_capture_region = match settings.region {
+        Some((x, y, width, height)) => sharex_core::drawing::DRect { x, y, width, height },
+        None => sharex_core::drawing::DRect::default(),
+    };
+    cfg.auto_capture_repeat_time = auto_capture_repeat_secs(settings.repeat_secs);
+    cfg.auto_capture_minimize_to_tray = settings.minimize_to_tray;
+    cfg.auto_capture_wait_upload = settings.wait_upload;
+}
+
 pub(crate) fn auto_capture_window(store: AppStore) -> impl IntoElement {
     let t = store.theme;
     let hub = store.tools;
-    let fullscreen = signal(true);
-    let custom_rect: Signal<Option<(i32, i32, i32, i32)>> = signal(None);
-    let repeat_secs = signal("60".to_owned());
-    let auto_minimize = signal(true);
-    let wait_tasks = signal(true);
+    let saved = auto_capture_settings(&load_app_config());
+    let fullscreen = signal(saved.region.is_none());
+    let custom_rect: Signal<Option<(i32, i32, i32, i32)>> = signal(saved.region);
+    let repeat_secs = signal(format!("{}", saved.repeat_secs));
+    let auto_minimize = signal(saved.minimize_to_tray);
+    let wait_tasks = signal(saved.wait_upload);
+    let save_settings = move || {
+        let settings = AutoCaptureSettings {
+            region: if fullscreen.get_untracked() {
+                None
+            } else {
+                custom_rect.get_untracked()
+            },
+            repeat_secs: parse_auto_capture_repeat_secs(&repeat_secs.get_untracked()),
+            minimize_to_tray: auto_minimize.get_untracked(),
+            wait_upload: wait_tasks.get_untracked(),
+        };
+        if auto_capture_settings(&load_app_config()) != settings {
+            update_app_config(move |cfg| apply_auto_capture_settings(cfg, settings));
+        }
+    };
+    // This window is mounted once and kept for the session, so reload the
+    // controls from the config on each open: settings imported or reset while
+    // it was closed must not be overwritten by the stale signals.
+    let was_open = signal(false);
+    effect(move || {
+        let open = hub.auto_capture_open.get();
+        if open && !was_open.get_untracked() {
+            let saved = auto_capture_settings(&load_app_config());
+            fullscreen.set(saved.region.is_none());
+            custom_rect.set(saved.region);
+            repeat_secs.set(format!("{}", saved.repeat_secs));
+            auto_minimize.set(saved.minimize_to_tray);
+            wait_tasks.set(saved.wait_upload);
+        }
+        was_open.set(open);
+    });
     let running = hub.auto_capture_running;
     let total_captures = signal(0u64);
     let time_left = signal(0.0_f64);
@@ -86,7 +165,8 @@ pub(crate) fn auto_capture_window(store: AppStore) -> impl IntoElement {
         if running.get_untracked() {
             return;
         }
-        let interval = repeat_secs.get_untracked().trim().parse::<f64>().unwrap_or(60.0).max(1.0);
+        save_settings();
+        let interval = parse_auto_capture_repeat_secs(&repeat_secs.get_untracked());
         running.set(true);
         total_captures.set(0);
         time_left.set(interval);
@@ -147,6 +227,7 @@ pub(crate) fn auto_capture_window(store: AppStore) -> impl IntoElement {
         360.0,
         hub.auto_capture_open,
         move || {
+            save_settings();
             running.set(false);
             status.set(tr(m::AutoCaptureWindow_Ready).to_owned());
         },
@@ -188,7 +269,10 @@ pub(crate) fn auto_capture_window(store: AppStore) -> impl IntoElement {
                                     },
                                     ActionVariant::Secondary,
                                     move || !running.get(),
-                                    move || fullscreen.set(true),
+                                    move || {
+                                        fullscreen.set(true);
+                                        save_settings();
+                                    },
                                 ))
                                 .child(tool_btn(
                                     t,
@@ -199,7 +283,10 @@ pub(crate) fn auto_capture_window(store: AppStore) -> impl IntoElement {
                                     },
                                     ActionVariant::Secondary,
                                     move || !running.get(),
-                                    move || fullscreen.set(false),
+                                    move || {
+                                        fullscreen.set(false);
+                                        save_settings();
+                                    },
                                 )),
                         )
                         .child(
@@ -223,6 +310,7 @@ pub(crate) fn auto_capture_window(store: AppStore) -> impl IntoElement {
                                                 rect.width as i32,
                                                 rect.height as i32,
                                             )));
+                                            save_settings();
                                         });
                                     },
                                 )),
@@ -240,7 +328,10 @@ pub(crate) fn auto_capture_window(store: AppStore) -> impl IntoElement {
                                 .child(view().w(px(90.0)).child(tool_input_fn(
                                     t,
                                     move || repeat_secs.get(),
-                                    move |v| repeat_secs.set(v.to_owned()),
+                                    move |v| {
+                                        repeat_secs.set(v.to_owned());
+                                        save_settings();
+                                    },
                                     "60",
                                     move || running.get(),
                                 )))
@@ -250,13 +341,19 @@ pub(crate) fn auto_capture_window(store: AppStore) -> impl IntoElement {
                             t,
                             tr(m::AutoCaptureWindow_AutoMinimize),
                             move || auto_minimize.get(),
-                            move |v| auto_minimize.set(v),
+                            move |v| {
+                                auto_minimize.set(v);
+                                save_settings();
+                            },
                         ))
                         .child(tool_checkbox(
                             t,
                             tr(m::AutoCaptureWindow_WaitTasks),
                             move || wait_tasks.get(),
-                            move |v| wait_tasks.set(v),
+                            move |v| {
+                                wait_tasks.set(v);
+                                save_settings();
+                            },
                         )),
                 )
                 .child(
@@ -1329,4 +1426,41 @@ pub(crate) fn screen_color_picker_window(store: AppStore) -> impl IntoElement {
                 .into_element()
         },
     )
+}
+
+#[cfg(test)]
+mod auto_capture_tests {
+    use super::*;
+
+    #[test]
+    fn auto_capture_settings_round_trip_through_the_config() {
+        let mut cfg = ApplicationConfig::default();
+        // Nothing saved yet: fullscreen at the default repeat time.
+        let saved = auto_capture_settings(&cfg);
+        assert_eq!(saved.region, None);
+        assert_eq!(saved.repeat_secs, 60.0);
+
+        let picked = AutoCaptureSettings {
+            region: Some((10, 20, 300, 200)),
+            repeat_secs: 5.5,
+            minimize_to_tray: false,
+            wait_upload: false,
+        };
+        apply_auto_capture_settings(&mut cfg, picked);
+        assert_eq!(auto_capture_settings(&cfg), picked);
+
+        // A hand-edited repeat time cannot panic Start or persist as null.
+        for (value, expected) in [(f64::NAN, 60.0), (f64::INFINITY, 60.0), (1e20, 86400.0), (0.5, 1.0)] {
+            cfg.auto_capture_repeat_time = value;
+            assert_eq!(auto_capture_settings(&cfg).repeat_secs, expected);
+            apply_auto_capture_settings(&mut cfg, AutoCaptureSettings { repeat_secs: value, ..picked });
+            assert_eq!(cfg.auto_capture_repeat_time, expected);
+        }
+        assert_eq!(parse_auto_capture_repeat_secs("inf"), 60.0);
+        assert_eq!(parse_auto_capture_repeat_secs("1e20"), 86400.0);
+
+        // Back to fullscreen clears the saved region.
+        apply_auto_capture_settings(&mut cfg, AutoCaptureSettings { region: None, ..picked });
+        assert_eq!(auto_capture_settings(&cfg).region, None);
+    }
 }
