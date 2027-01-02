@@ -365,7 +365,7 @@ mod main_window_close_tests {
         if recording {
             store.screen_record_window.update(|w| {
                 w.open = true;
-                w.status = screen_recording::ScreenRecordingStatus::Working;
+                w.status = screen_recording::ScreenRecordingStatus::Recording;
             });
         }
         app_root(store)
