@@ -91,9 +91,9 @@ mod uploaders_views;
 mod video_editor;
 
 use nsh_core::{
-    desktop::WindowPosition,
+    desktop::{WindowPlacement, WindowPosition},
     element::desktop::{current_window, window as app_window},
-    geometry::{px, size},
+    geometry::{bounds, point, px, size},
     prelude::*,
 };
 
@@ -228,7 +228,69 @@ fn app_root(state: store::AppStore) -> impl IntoElement {
     // A desktop with no tray must not leave a hidden ShareX with no way back.
     effect(move || state.reopen_without_tray());
     let content = move || {
-        state.set_main_window_ref(Some(current_window()));
+        let window = current_window();
+        state.set_main_window_ref(Some(window.clone()));
+        // `RememberMainFormPosition` and `RememberMainFormSize`, read on each open (the
+        // content is made again then) so reopening from the tray, or enabling a setting
+        // mid-session, restores the last saved bounds instead of the startup placement.
+        // `set_placement` takes the outer bounds that were saved, where `default_size`
+        // would take a content size and grow the window by its title bar each restart;
+        // it also fits the bounds back onto the displays there are now. The phase keeps
+        // the bounds the window opened with from being noted (and then saved on a fast
+        // close) before the restored bounds are reported: 0 restore pending, 1 restore
+        // issued, 2 done.
+        let phase = signal(if crate::store_settings::headless() { 2 } else { 0 });
+        if phase.get_untracked() == 0 {
+            let config = crate::store_settings::load_app_config();
+            let window = window.clone();
+            let phase = phase;
+            effect(move || {
+                let Some(window_state) = window.state() else {
+                    return;
+                };
+                match phase.get_untracked() {
+                    0 => {
+                        let opened = window_state.placement.bounds;
+                        let current = (
+                            opened.origin.x.0.round() as i32,
+                            opened.origin.y.0.round() as i32,
+                            opened.size.width.0.round() as i32,
+                            opened.size.height.0.round() as i32,
+                        );
+                        match store::main_window_restore_bounds(&config, current) {
+                            Some((x, y, width, height)) => {
+                                window.set_placement(WindowPlacement::new(
+                                    window_state.placement.mode,
+                                    bounds(
+                                        point(px(x as f32), px(y as f32)),
+                                        size(px(width as f32), px(height as f32)),
+                                    ),
+                                ));
+                                phase.set(1);
+                            }
+                            None => phase.set(2),
+                        }
+                    }
+                    1 => phase.set(2),
+                    _ => {}
+                }
+            });
+        }
+        // The normal bounds, so closing can save them for the remember settings.
+        effect(move || {
+            if phase.get() != 2 {
+                return;
+            }
+            if let Some(window_state) = window.state() {
+                let bounds = window_state.placement.bounds;
+                state.note_main_window_bounds((
+                    bounds.origin.x.0.round() as i32,
+                    bounds.origin.y.0.round() as i32,
+                    bounds.size.width.0.round() as i32,
+                    bounds.size.height.0.round() as i32,
+                ));
+            }
+        });
         view()
             .flex_1()
             .bg(move || state.theme.bg_main())
@@ -243,6 +305,8 @@ fn app_root(state: store::AppStore) -> impl IntoElement {
     // Headless tests size the viewport themselves; a default size here would override it.
     let mut main_window = app_window().id("main");
     if !crate::store_settings::headless() {
+        // Centered at the default size; the content restores the remembered placement
+        // over this on each open.
         main_window = main_window
             .default_size(size(px(1280.0), px(820.0)))
             .default_position(WindowPosition::Center);

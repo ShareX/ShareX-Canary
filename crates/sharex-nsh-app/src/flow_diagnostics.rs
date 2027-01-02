@@ -743,6 +743,7 @@ pub fn error_window(store: AppStore) -> impl IntoElement {
                                                         move || {
                                                             flow.error_open.set(false);
                                                             if !headless() {
+                                                                store.save_main_window_placement();
                                                                 nsh_core::element::desktop::quit();
                                                             }
                                                         },
