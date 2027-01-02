@@ -1659,6 +1659,33 @@ mod tests {
         app.wait_for(&format!("{} {}", tr(m::ApplicationSettingsWindow_SettingsReset), tr(m::SettingsTransfer_ResetKeepsDestinations))).unwrap();
     }
 
+    /// A reset turns hotkeys back on in the running app too, not only in the saved settings.
+    #[test]
+    fn a_reset_enables_disabled_hotkeys() {
+        #[component]
+        fn HotkeysProbe() -> impl IntoElement {
+            let store = AppStore::with_history(false);
+            store.disable_hotkeys.set(true);
+            view()
+                .child(text(move || format!("disabled {}", store.disable_hotkeys.get())))
+                .child(dynamic(move || {
+                    let _ = store.theme.language.get();
+                    app_settings_view(store)
+                }))
+        }
+
+        crate::store_settings::set_headless_for_tests(true);
+        let mut app = nsh_testing::Headless::start(nsh_engine::EngineConfig::new(
+            nsh_engine::Root::of::<HotkeysProbe>(),
+        ))
+        .unwrap();
+        app.wait_for("disabled true").unwrap();
+        app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_BackupAndReset))).unwrap();
+        app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_ResetSettings))).unwrap();
+        app.press(&format!("role:button[{}]", tr(m::ApplicationSettingsWindow_Reset))).unwrap();
+        app.wait_for("disabled false").unwrap();
+    }
+
     /// Toggling `ShowTray` on the page reaches the store signal the tray effect reads, so the icon
     /// appears and disappears without a restart.
     #[test]
