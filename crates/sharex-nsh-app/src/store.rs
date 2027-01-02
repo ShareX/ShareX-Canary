@@ -578,6 +578,8 @@ pub struct AppStore {
     /// `ShowThumbnailTitle`: whether thumbnail cards show their title bar. Whoever saves
     /// `ApplicationConfig.json` with another value sets it.
     pub show_thumbnail_title: Signal<bool>,
+    /// The message of an import or a reset, until the Backup & reset page built after it shows it.
+    pub settings_restored: Signal<Option<String>>,
     /// `ShowMostRecentTaskFirst`: whether the task list shows the newest task first.
     /// Whoever saves `ApplicationConfig.json` with another value calls `set_most_recent_task_first`.
     pub show_most_recent_task_first: Signal<bool>,
@@ -860,6 +862,7 @@ impl AppStore {
             thumbnail_size: signal(app_cfg.thumbnail_size),
             thumbnail_title_location: signal(app_cfg.thumbnail_title_location),
             show_thumbnail_title: signal(app_cfg.show_thumbnail_title),
+            settings_restored: signal(None),
             show_most_recent_task_first: signal(app_cfg.show_most_recent_task_first),
             thumbnail_click_action: signal(app_cfg.thumbnail_click_action),
             binary_units: signal(app_cfg.binary_units),
