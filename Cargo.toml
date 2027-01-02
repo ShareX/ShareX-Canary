@@ -9,16 +9,16 @@ edition = "2024"
 license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
-# Native Shell (NSH) — pinned to ShareX/nsh `sharex` (`fork/v0.11.0`) commit (`v0.11.0+sharex.4`, see ShareX/nsh PATCHES.md).
+# Native Shell (NSH) — pinned to a ShareX/nsh `fork/v0.11.0-sharex.5` commit (`v0.11.0+sharex.5`, see ShareX/nsh PATCHES.md).
 # `nsh-engine` enables `js` + `net` for the headless NSH 0.11 Destination Extension host (`Extensions.activate` / `.nshpkg`).
-nsh-core = { git = "https://github.com/ShareX/nsh", rev = "e8f397deeeea3eb5f98202834a320a5c74fd0891" }
-nsh-base = { git = "https://github.com/ShareX/nsh", rev = "e8f397deeeea3eb5f98202834a320a5c74fd0891", default-features = false }
-nsh-gpu = { git = "https://github.com/ShareX/nsh", rev = "e8f397deeeea3eb5f98202834a320a5c74fd0891" }
-nsh-engine = { git = "https://github.com/ShareX/nsh", rev = "e8f397deeeea3eb5f98202834a320a5c74fd0891", default-features = false, features = ["js-core", "net", "shader"] }
-nsh-testing = { git = "https://github.com/ShareX/nsh", rev = "e8f397deeeea3eb5f98202834a320a5c74fd0891", default-features = false }
-nsh-platform-linux = { git = "https://github.com/ShareX/nsh", rev = "e8f397deeeea3eb5f98202834a320a5c74fd0891", default-features = false, features = ["shader", "svg", "webp", "sound", "layer-shell"] }
-nsh-platform-macos = { git = "https://github.com/ShareX/nsh", rev = "e8f397deeeea3eb5f98202834a320a5c74fd0891", default-features = false, features = ["shader", "svg"] }
-nsh-platform-windows = { git = "https://github.com/ShareX/nsh", rev = "e8f397deeeea3eb5f98202834a320a5c74fd0891", default-features = false, features = ["shader", "svg"] }
+nsh-core = { git = "https://github.com/ShareX/nsh", rev = "92c7d124efa1fc11bbc07698df0d58c911e50e15" }
+nsh-base = { git = "https://github.com/ShareX/nsh", rev = "92c7d124efa1fc11bbc07698df0d58c911e50e15", default-features = false }
+nsh-gpu = { git = "https://github.com/ShareX/nsh", rev = "92c7d124efa1fc11bbc07698df0d58c911e50e15" }
+nsh-engine = { git = "https://github.com/ShareX/nsh", rev = "92c7d124efa1fc11bbc07698df0d58c911e50e15", default-features = false, features = ["js-core", "net", "shader"] }
+nsh-testing = { git = "https://github.com/ShareX/nsh", rev = "92c7d124efa1fc11bbc07698df0d58c911e50e15", default-features = false }
+nsh-platform-linux = { git = "https://github.com/ShareX/nsh", rev = "92c7d124efa1fc11bbc07698df0d58c911e50e15", default-features = false, features = ["shader", "svg", "webp", "sound", "layer-shell"] }
+nsh-platform-macos = { git = "https://github.com/ShareX/nsh", rev = "92c7d124efa1fc11bbc07698df0d58c911e50e15", default-features = false, features = ["shader", "svg"] }
+nsh-platform-windows = { git = "https://github.com/ShareX/nsh", rev = "92c7d124efa1fc11bbc07698df0d58c911e50e15", default-features = false, features = ["shader", "svg"] }
 
 # Internal crates.
 sharex-nsh-audio-editor = { path = "crates/sharex-nsh-audio-editor" }
