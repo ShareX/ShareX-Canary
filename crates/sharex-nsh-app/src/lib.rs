@@ -93,7 +93,7 @@ mod video_editor;
 use nsh_core::{
     desktop::WindowPosition,
     element::desktop::{current_window, window as app_window},
-    geometry::{px, size},
+    geometry::{point, px, size},
     prelude::*,
 };
 
@@ -228,7 +228,20 @@ fn app_root(state: store::AppStore) -> impl IntoElement {
     // A desktop with no tray must not leave a hidden ShareX with no way back.
     effect(move || state.reopen_without_tray());
     let content = move || {
-        state.set_main_window_ref(Some(current_window()));
+        let window = current_window();
+        state.set_main_window_ref(Some(window.clone()));
+        // The normal bounds, so closing can save them for the remember settings.
+        effect(move || {
+            if let Some(window_state) = window.state() {
+                let bounds = window_state.placement.bounds;
+                state.note_main_window_bounds((
+                    bounds.origin.x.0.round() as i32,
+                    bounds.origin.y.0.round() as i32,
+                    bounds.size.width.0.round() as i32,
+                    bounds.size.height.0.round() as i32,
+                ));
+            }
+        });
         view()
             .flex_1()
             .bg(move || state.theme.bg_main())
@@ -243,9 +256,17 @@ fn app_root(state: store::AppStore) -> impl IntoElement {
     // Headless tests size the viewport themselves; a default size here would override it.
     let mut main_window = app_window().id("main");
     if !crate::store_settings::headless() {
+        // `RememberMainFormPosition` and `RememberMainFormSize`: open where the window was
+        // left, else centered at the default size.
+        let config = crate::store_settings::load_app_config();
+        let (width, height) = store::main_window_default_size(&config);
+        let position = match store::main_window_default_position(&config) {
+            Some((x, y)) => WindowPosition::At(point(px(x), px(y))),
+            None => WindowPosition::Center,
+        };
         main_window = main_window
-            .default_size(size(px(1280.0), px(820.0)))
-            .default_position(WindowPosition::Center);
+            .default_size(size(px(width), px(height)))
+            .default_position(position);
     }
 
     view()

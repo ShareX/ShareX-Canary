@@ -172,6 +172,47 @@ pub struct CaptureEntry {
 
 pub(crate) const HISTORY_ID_BIT: u64 = 1 << 63;
 
+/// The size the main window opens at: `MainFormSize` when `RememberMainFormSize` is on and a
+/// size was saved, else the default.
+pub(crate) fn main_window_default_size(config: &ApplicationConfig) -> (f32, f32) {
+    let saved = config.main_form_size;
+    if config.remember_main_form_size && saved.width > 0 && saved.height > 0 {
+        (saved.width as f32, saved.height as f32)
+    } else {
+        (1280.0, 820.0)
+    }
+}
+
+/// Where the main window opens: `MainFormPosition` when `RememberMainFormPosition` is on and a
+/// position was saved, else centered (`None`). Like C#, the empty position (0, 0) is no position.
+pub(crate) fn main_window_default_position(config: &ApplicationConfig) -> Option<(f32, f32)> {
+    let saved = config.main_form_position;
+    (config.remember_main_form_position && (saved.x != 0 || saved.y != 0))
+        .then_some((saved.x as f32, saved.y as f32))
+}
+
+/// Writes the main window's normal bounds (x, y, width, height) into the settings each
+/// remember setting asks for. Returns whether anything changed.
+fn apply_main_window_bounds(config: &mut ApplicationConfig, bounds: (i32, i32, i32, i32)) -> bool {
+    let (x, y, width, height) = bounds;
+    let mut changed = false;
+    if config.remember_main_form_position
+        && (config.main_form_position.x != x || config.main_form_position.y != y)
+    {
+        config.main_form_position = sharex_core::drawing::DPoint { x, y };
+        changed = true;
+    }
+    if config.remember_main_form_size
+        && width > 0
+        && height > 0
+        && (config.main_form_size.width != width || config.main_form_size.height != height)
+    {
+        config.main_form_size = DSize { width, height };
+        changed = true;
+    }
+    changed
+}
+
 /// `AdvancedSettings.EarlyCopyURL` ("Copy URL before upload"): the callback an uploader
 /// that knows the result URL beforehand (FTP, SFTP, S3, Google Cloud Storage, Azure
 /// Storage) calls before sending the file, copying that URL to the clipboard at once.
@@ -627,6 +668,9 @@ pub struct AppStore {
     pub region_select_callback: Stored<RefCell<Option<Box<dyn FnOnce(sharex_capture::PixelRect)>>>>,
     pub main_window_open: Signal<bool>,
     pub main_window_ref: Stored<RefCell<Option<desktop::WindowRef>>>,
+    /// The main window's normal bounds (x, y, width, height) as last reported, for
+    /// `RememberMainFormPosition` and `RememberMainFormSize`.
+    pub main_window_bounds: Stored<RefCell<Option<(i32, i32, i32, i32)>>>,
     pub history_started: Stored<std::cell::Cell<bool>>,
     pub reclaim_gen: Stored<std::cell::Cell<u64>>,
     pub restart_fx_active: Signal<bool>,
@@ -898,6 +942,7 @@ impl AppStore {
             region_select_callback: stored(RefCell::new(None)),
             main_window_open: signal(true),
             main_window_ref: stored(RefCell::new(None)),
+            main_window_bounds: stored(RefCell::new(None)),
             history_started: stored(std::cell::Cell::new(false)),
             reclaim_gen: stored(std::cell::Cell::new(0)),
             restart_fx_active: signal(false),
@@ -4580,6 +4625,29 @@ impl AppStore {
         self.main_window_ref.with(|cell| *cell.borrow_mut() = win);
     }
 
+    /// Notes the main window's normal bounds as the platform reports them.
+    pub fn note_main_window_bounds(&self, bounds: (i32, i32, i32, i32)) {
+        self.main_window_bounds.with(|cell| *cell.borrow_mut() = Some(bounds));
+    }
+
+    /// Saves the noted main window bounds to `MainFormPosition` and `MainFormSize`, each only
+    /// while its remember setting is on, as C# `MainWindow` does on closing.
+    pub(crate) fn save_main_window_placement(&self) {
+        if crate::store_settings::headless() {
+            return;
+        }
+        let Some(bounds) = self.main_window_bounds.with(|cell| *cell.borrow()) else {
+            return;
+        };
+        let config = crate::store_settings::load_app_config();
+        if !config.remember_main_form_position && !config.remember_main_form_size {
+            return;
+        }
+        crate::store_settings::update_app_config(move |config| {
+            apply_main_window_bounds(config, bounds);
+        });
+    }
+
     /// Opens (if closed after `-silent` or hide-to-tray) and focuses the `"main"` window.
     pub fn show_main_window(&self) {
         self.ensure_history_started();
@@ -5714,6 +5782,7 @@ impl AppStore {
     /// `MainWindow.OnClosing` does. An open editor keeps it running, so its unsaved work isn't lost;
     /// [`reopen_without_tray`](Self::reopen_without_tray) opens the main window again after it closes.
     pub(crate) fn main_window_closed(&self) {
+        self.save_main_window_placement();
         self.hotkeys_suspended.set(false);
         self.main_window_open.set(false);
         self.set_main_window_ref(None);
@@ -5763,6 +5832,7 @@ impl AppStore {
     }
 
     pub fn force_quit(&self) {
+        self.save_main_window_placement();
         self.recording_exit_confirm_open.set(false);
         nsh_core::element::desktop::quit();
     }
@@ -6042,6 +6112,33 @@ pub(crate) fn download_failed_text(err: &str) -> String {
 mod tests {
     use super::*;
     use sharex_core::{FileExistAction, settings::TaskSettingsCapture};
+
+    #[test]
+    fn main_window_placement_follows_the_remember_settings() {
+        let mut config = ApplicationConfig::default();
+        // Both off by default: centered at the default size, and bounds save nothing.
+        assert_eq!(main_window_default_size(&config), (1280.0, 820.0));
+        assert_eq!(main_window_default_position(&config), None);
+        assert!(!apply_main_window_bounds(&mut config, (10, 20, 900, 600)));
+
+        config.remember_main_form_position = true;
+        config.remember_main_form_size = true;
+        // On, but nothing saved yet: still centered at the default size.
+        assert_eq!(main_window_default_size(&config), (1280.0, 820.0));
+        assert_eq!(main_window_default_position(&config), None);
+
+        assert!(apply_main_window_bounds(&mut config, (10, 20, 900, 600)));
+        assert_eq!(main_window_default_size(&config), (900.0, 600.0));
+        assert_eq!(main_window_default_position(&config), Some((10.0, 20.0)));
+        // The same bounds again change nothing.
+        assert!(!apply_main_window_bounds(&mut config, (10, 20, 900, 600)));
+
+        // Each setting gates its own half.
+        config.remember_main_form_size = false;
+        assert!(apply_main_window_bounds(&mut config, (30, 40, 700, 500)));
+        assert_eq!(main_window_default_position(&config), Some((30.0, 40.0)));
+        assert_eq!(main_window_default_size(&config), (1280.0, 820.0));
+    }
 
     #[test]
     fn text_task_file_is_saved_only_with_the_setting() {
