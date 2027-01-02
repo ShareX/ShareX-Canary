@@ -606,6 +606,9 @@ pub struct AppStore {
     /// `UseWhiteShareXIcon`: the white tray icon instead of the colored logo. Whoever saves
     /// `ApplicationConfig.json` with another value sets it.
     pub use_white_share_x_icon: Signal<bool>,
+    /// `TrayAutoExpandCaptureMenu`: the tray menu lists the capture items expanded instead of
+    /// under a Capture submenu. Whoever saves `ApplicationConfig.json` with another value sets it.
+    pub tray_auto_expand_capture_menu: Signal<bool>,
     /// `SilentRun` as it was at startup. Changing it later applies to the next start.
     pub(crate) silent_run: bool,
     pub registered_hotkeys: Signal<Vec<usize>>,
@@ -877,6 +880,7 @@ impl AppStore {
             tray_recent: signal(TrayRecentSettings::from(&app_cfg)),
             show_tray: signal(app_cfg.show_tray),
             use_white_share_x_icon: signal(app_cfg.use_white_share_x_icon),
+            tray_auto_expand_capture_menu: signal(app_cfg.tray_auto_expand_capture_menu),
             silent_run: app_cfg.silent_run,
             registered_hotkeys: signal(Vec::new()),
             failed_hotkeys: signal(Vec::new()),

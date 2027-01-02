@@ -71,7 +71,7 @@ use sharex_render::{EngineMeasure, Renderer};
 use start_screen::{FetchUrl, StartScreenState, is_web_url, start_screen_modal};
 use std::cell::{Cell, RefCell};
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::rc::Rc;
 use std::sync::{
@@ -356,6 +356,15 @@ pub struct EditorSession {
     auto_fit_active: bool,
     // The Start Screen session keeps an internal seed until the first image arrives.
     has_image: bool,
+}
+
+/// The image an editor held, and its edits, when a save or another background job took it.
+#[derive(Clone, PartialEq)]
+struct ImageStamp {
+    image: (u64, u64),
+    edits: u64,
+    /// The open text box: what is typed into it only counts as an edit once it closes.
+    text: Option<(uuid::Uuid, String)>,
 }
 
 impl EditorSession {
@@ -912,6 +921,30 @@ impl EditorSession {
         self.fallback_active_move = false;
         self.last_canvas_point = None;
         self.editor.cancel_interaction()
+    }
+
+    /// Tells this image from any other the editor shows before or after it. The edit count can't: it starts again with
+    /// every image.
+    fn image_id(&self) -> (u64, u64) {
+        (self.session_id, self.loaded_images)
+    }
+
+    fn stamp(&self) -> ImageStamp {
+        ImageStamp {
+            image: self.image_id(),
+            edits: self.editor.edit_count(),
+            text: self.text_editing.clone(),
+        }
+    }
+
+    /// Records that the image of `taken` is now in the file `path`. An image that replaced it meanwhile stays unsaved
+    /// and keeps its own file.
+    fn mark_saved(&mut self, taken: &ImageStamp, path: &Path) {
+        add_recent_file(&mut self.editor.options, &path.to_string_lossy());
+        if self.image_id() == taken.image {
+            self.file_path = Some(path.to_owned());
+            self.saved_edits = taken.edits;
+        }
     }
 
     pub fn dirty(&self) -> bool {
@@ -1556,6 +1589,16 @@ pub fn editor_window(
         on_close();
     };
 
+    // Closes the editor after a background job, unless its image was replaced or edited while the job ran: closing would
+    // lose that work. Returns whether it closed.
+    let close_if_unchanged = move |taken: &ImageStamp| {
+        let unchanged = session.with(|c| c.borrow().as_ref().is_some_and(|st| st.stamp() == *taken));
+        if unchanged {
+            close_now();
+        }
+        unchanged
+    };
+
     let request_close = move || {
         let should_confirm = session.with(|c| {
             c.borrow().as_ref().is_some_and(|st| {
@@ -1645,9 +1688,10 @@ pub fn editor_window(
                 st.flatten_snapshot(),
                 st.config.services.copy.clone(),
                 st.editor.options.auto_close_editor_on_task,
+                st.stamp(),
             ))
         });
-        let Some((snap, host_copy, auto_close)) = info else {
+        let Some((snap, host_copy, auto_close, taken)) = info else {
             return;
         };
         if is_headless() {
@@ -1655,13 +1699,11 @@ pub fn editor_window(
             if let Some(cb) = host_copy {
                 cb(img);
             }
-            if !auto_close {
+            if !(auto_close && close_if_unchanged(&taken)) {
                 show_toast(
                     Some(ia::CLIPBOARD),
                     tr(s::MainViewModel_ImageCopiedToClipboard).to_owned(),
                 );
-            } else {
-                close_now();
             }
             return;
         }
@@ -1682,18 +1724,31 @@ pub fn editor_window(
                 .await;
                 export_in_flight.set(false);
             }
-            if !auto_close {
+            if !(auto_close && close_if_unchanged(&taken)) {
                 show_toast(
                     Some(ia::CLIPBOARD),
                     tr(s::MainViewModel_ImageCopiedToClipboard).to_owned(),
                 );
-            } else {
-                close_now();
             }
         });
     };
 
-    // `then_close` closes the editor once the image is saved. A cancelled or failed save keeps it open.
+    let image_saved = move |taken: &ImageStamp, path: &Path, auto_close: bool| {
+        session.with(|c| {
+            if let Some(st) = c.borrow_mut().as_mut() {
+                st.mark_saved(taken, path);
+            }
+        });
+        if !(auto_close && close_if_unchanged(taken)) {
+            show_toast(
+                Some(ia::SAVE),
+                format_file_path_notification(tr(s::MainViewModel_ImageSavedToFile), path),
+            );
+        }
+    };
+
+    // `then_close` closes the editor once the image is saved. A cancelled or failed save keeps it open, and so does an
+    // image that was replaced or edited meanwhile.
     let save_image = move |save_as: bool, then_close: bool| {
         if export_in_flight.get_untracked() {
             return;
@@ -1709,75 +1764,26 @@ pub fn editor_window(
                 st.config.services.save.clone()
             };
             let auto_close = then_close || st.editor.options.auto_close_editor_on_task;
-            let edits_at_start = st.editor.edit_count();
-            Some((snap, path, svc, auto_close, edits_at_start))
+            Some((snap, path, svc, auto_close, st.stamp()))
         });
-        let Some((snap, path, svc, auto_close, edits_at_start)) = info else {
+        let Some((snap, path, svc, auto_close, taken)) = info else {
             return;
         };
         if let Some(host_save) = svc {
+            let done = Box::new(move |saved_path: Option<PathBuf>| {
+                if let Some(p) = saved_path {
+                    image_saved(&taken, &p, auto_close);
+                }
+            });
             if is_headless() {
-                let img = flatten_snapshot(snap);
-                host_save(
-                    img,
-                    path,
-                    Box::new(move |saved_path| {
-                        if let Some(p) = saved_path {
-                            session.with(|c| {
-                                if let Some(st) = c.borrow_mut().as_mut() {
-                                    st.file_path = Some(p.clone());
-                                    st.saved_edits = edits_at_start;
-                                    add_recent_file(&mut st.editor.options, &p.to_string_lossy());
-                                }
-                            });
-                            if !auto_close {
-                                show_toast(
-                                    Some(ia::SAVE),
-                                    format_file_path_notification(
-                                        tr(s::MainViewModel_ImageSavedToFile),
-                                        &p,
-                                    ),
-                                );
-                            }
-                            if auto_close {
-                                close_now();
-                            }
-                        }
-                    }),
-                );
+                host_save(flatten_snapshot(snap), path, done);
                 return;
             }
             export_in_flight.set(true);
             spawn(async move {
                 let img = run_blocking(move || flatten_snapshot(snap)).await;
                 export_in_flight.set(false);
-                host_save(
-                    img,
-                    path,
-                    Box::new(move |saved_path| {
-                        if let Some(p) = saved_path {
-                            session.with(|c| {
-                                if let Some(st) = c.borrow_mut().as_mut() {
-                                    st.file_path = Some(p.clone());
-                                    st.saved_edits = edits_at_start;
-                                    add_recent_file(&mut st.editor.options, &p.to_string_lossy());
-                                }
-                            });
-                            if !auto_close {
-                                show_toast(
-                                    Some(ia::SAVE),
-                                    format_file_path_notification(
-                                        tr(s::MainViewModel_ImageSavedToFile),
-                                        &p,
-                                    ),
-                                );
-                            }
-                            if auto_close {
-                                close_now();
-                            }
-                        }
-                    }),
-                );
+                host_save(img, path, done);
             });
             return;
         }
@@ -1791,23 +1797,7 @@ pub fn editor_window(
                     );
                     return;
                 }
-                session.with(|c| {
-                    if let Some(st) = c.borrow_mut().as_mut() {
-                        st.saved_edits = edits_at_start;
-                    }
-                });
-                if !auto_close {
-                    show_toast(
-                        Some(ia::SAVE),
-                        format_file_path_notification(
-                            tr(s::MainViewModel_ImageSavedToFile),
-                            &existing,
-                        ),
-                    );
-                }
-                if auto_close {
-                    close_now();
-                }
+                image_saved(&taken, &existing, auto_close);
                 return;
             }
             export_in_flight.set(true);
@@ -1824,25 +1814,7 @@ pub fn editor_window(
                         Some(ia::CIRCLE_X),
                         tr(s::EditorView_FailedToSaveImageFormat).replace("{0}", &e),
                     ),
-                    Ok(()) => {
-                        session.with(|c| {
-                            if let Some(st) = c.borrow_mut().as_mut() {
-                                st.saved_edits = edits_at_start;
-                            }
-                        });
-                        if !auto_close {
-                            show_toast(
-                                Some(ia::SAVE),
-                                format_file_path_notification(
-                                    tr(s::MainViewModel_ImageSavedToFile),
-                                    &existing,
-                                ),
-                            );
-                        }
-                        if auto_close {
-                            close_now();
-                        }
-                    }
+                    Ok(()) => image_saved(&taken, &existing, auto_close),
                 }
             });
             return;
@@ -1878,25 +1850,7 @@ pub fn editor_window(
                     tr(s::EditorView_FailedToSaveImageFormat).replace("{0}", &e),
                 );
             } else {
-                session.with(|c| {
-                    if let Some(st) = c.borrow_mut().as_mut() {
-                        st.file_path = Some(dest.clone());
-                        st.saved_edits = edits_at_start;
-                        add_recent_file(&mut st.editor.options, &dest.to_string_lossy());
-                    }
-                });
-                if !auto_close {
-                    show_toast(
-                        Some(ia::SAVE),
-                        format_file_path_notification(
-                            tr(s::MainViewModel_ImageSavedToFile),
-                            &dest,
-                        ),
-                    );
-                }
-                if auto_close {
-                    close_now();
-                }
+                image_saved(&taken, &dest, auto_close);
             }
         });
     };
@@ -2218,9 +2172,10 @@ pub fn editor_window(
                 svc,
                 st.flatten_snapshot(),
                 st.editor.options.auto_close_editor_on_task,
+                st.stamp(),
             ))
         });
-        let Some((svc, snap, auto_close)) = info else {
+        let Some((svc, snap, auto_close, taken)) = info else {
             return;
         };
         let (icon_k, msg) = match action {
@@ -2230,9 +2185,7 @@ pub fn editor_window(
         };
         if is_headless() {
             svc(flatten_snapshot(snap));
-            if auto_close {
-                close_now();
-            } else {
+            if !(auto_close && close_if_unchanged(&taken)) {
                 show_toast(Some(icon_k), msg.to_owned());
             }
             return;
@@ -2242,9 +2195,7 @@ pub fn editor_window(
             let img = run_blocking(move || flatten_snapshot(snap)).await;
             export_in_flight.set(false);
             svc(img);
-            if auto_close {
-                close_now();
-            } else {
+            if !(auto_close && close_if_unchanged(&taken)) {
                 show_toast(Some(icon_k), msg.to_owned());
             }
         });
@@ -4256,7 +4207,7 @@ pub fn editor_window(
                             let st = b.as_ref();
                             (
                                 st.and_then(|st| st.config.fetch_url.clone()),
-                                st.map(|st| (st.session_id, st.loaded_images)),
+                                st.map(EditorSession::image_id),
                             )
                         });
                         let Some(fetch) = fetch else {
@@ -4298,7 +4249,7 @@ pub fn editor_window(
                             }
                             start_screen_state.update(|ss| ss.loading = false);
                             let now = session.with(|c| {
-                                c.borrow().as_ref().map(|st| (st.session_id, st.loaded_images))
+                                c.borrow().as_ref().map(EditorSession::image_id)
                             });
                             if now != asked_for {
                                 return;

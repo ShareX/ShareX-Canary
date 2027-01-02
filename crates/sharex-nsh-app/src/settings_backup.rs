@@ -391,6 +391,7 @@ pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() 
                         store.tray_recent.set((&cfg).into());
                         store.show_tray.set(cfg.show_tray);
                         store.use_white_share_x_icon.set(cfg.use_white_share_x_icon);
+                        store.tray_auto_expand_capture_menu.set(cfg.tray_auto_expand_capture_menu);
                         store.show_thumbnail_title.set(cfg.show_thumbnail_title);
                         store.show_most_recent_task_first.set(cfg.show_most_recent_task_first);
                         crate::settings_app::apply_saved(t);
@@ -449,6 +450,7 @@ pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() 
                             store.tray_recent.set((&cfg).into());
                             store.show_tray.set(cfg.show_tray);
                             store.use_white_share_x_icon.set(cfg.use_white_share_x_icon);
+                            store.tray_auto_expand_capture_menu.set(cfg.tray_auto_expand_capture_menu);
                             store.show_thumbnail_title.set(cfg.show_thumbnail_title);
                             store.show_most_recent_task_first.set(cfg.show_most_recent_task_first);
                             on_reload();
@@ -462,6 +464,7 @@ pub(crate) fn backup_card(t: ShareXTheme, store: AppStore, on_reload: impl Fn() 
                                 store.tray_recent.set((&cfg).into());
                                 store.show_tray.set(cfg.show_tray);
                                 store.use_white_share_x_icon.set(cfg.use_white_share_x_icon);
+                                store.tray_auto_expand_capture_menu.set(cfg.tray_auto_expand_capture_menu);
                                 store.show_thumbnail_title.set(cfg.show_thumbnail_title);
                                 store.show_most_recent_task_first.set(cfg.show_most_recent_task_first);
                                 crate::settings_app::apply_saved(t);

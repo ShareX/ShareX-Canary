@@ -596,10 +596,18 @@ pub(crate) fn build_tray_menu(store: AppStore) -> Vec<MenuItem> {
         _ => {}
     }
 
-    items.push(MenuItem::submenu(
-        tr(m::MainMenuBuilder_Capture),
-        tray_capture_menu(store),
-    ));
+    // `TrayAutoExpandCaptureMenu`: C# opens the Capture submenu as soon as the tray menu
+    // shows; the native tray menu has no auto-open, so the capture items are listed expanded
+    // at the top instead.
+    if store.tray_auto_expand_capture_menu.get() {
+        items.extend(tray_capture_menu(store));
+        items.push(MenuItem::separator());
+    } else {
+        items.push(MenuItem::submenu(
+            tr(m::MainMenuBuilder_Capture),
+            tray_capture_menu(store),
+        ));
+    }
     if uploads {
         items.push(MenuItem::submenu(
             tr(m::MainMenuBuilder_Upload),
@@ -1404,7 +1412,8 @@ mod tests {
     fn tray_menu_matches_gpui_structure() {
         use std::sync::Mutex;
 
-        static DUMP: Mutex<(String, String)> = Mutex::new((String::new(), String::new()));
+        static DUMP: Mutex<(String, String, String)> =
+            Mutex::new((String::new(), String::new(), String::new()));
 
         #[component]
         fn TrayProbe() -> impl IntoElement {
@@ -1413,7 +1422,9 @@ mod tests {
             store.disable_upload.set(true);
             store.disable_hotkeys.set(true);
             let restricted_dump = format!("{:?}", build_tray_menu(store));
-            *DUMP.lock().unwrap() = (full_dump, restricted_dump);
+            store.tray_auto_expand_capture_menu.set(true);
+            let expanded_dump = format!("{:?}", build_tray_menu(store));
+            *DUMP.lock().unwrap() = (full_dump, restricted_dump, expanded_dump);
             text("tray-probe-ready")
         }
 
@@ -1425,7 +1436,7 @@ mod tests {
         app.wait_for("tray-probe-ready").unwrap();
         drop(app);
 
-        let (debug_dump, restricted_dump) = DUMP.lock().unwrap().clone();
+        let (debug_dump, restricted_dump, expanded_dump) = DUMP.lock().unwrap().clone();
 
         for expected in [
             tr(m::MainMenuBuilder_Capture),
@@ -1480,6 +1491,20 @@ mod tests {
         assert!(!restricted_dump.contains(&format!("Submenu {{ label: {:?}", tr(m::MainMenuBuilder_AfterUploadTasks))));
         assert!(!restricted_dump.contains(&format!("Submenu {{ label: {:?}", tr(m::MainMenuBuilder_Destinations))));
         assert!(restricted_dump.contains(tr(m::MainMenuBuilder_EnableHotkeys)));
+
+        // With `TrayAutoExpandCaptureMenu` on, the capture items are expanded at the top of
+        // the tray menu instead of sitting under a Capture submenu.
+        assert!(
+            !expanded_dump.contains(&format!(
+                "Submenu {{ label: {:?}",
+                tr(m::MainMenuBuilder_Capture)
+            )),
+            "expanded tray menu should not nest the capture items under Capture"
+        );
+        assert!(
+            expanded_dump.contains(tr(m::MainMenuBuilder_Fullscreen)),
+            "expanded tray menu should still list the capture items"
+        );
     }
 
     #[test]
