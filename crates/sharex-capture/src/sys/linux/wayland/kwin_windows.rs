@@ -12,6 +12,7 @@ use anyhow::{Context as _, Result};
 use futures_util::StreamExt as _;
 use zbus::OwnedVariant;
 use zbus::{Connection, MessageStream};
+use zruntime::SharedRuntime;
 
 const KWIN: &str = "org.kde.KWin";
 /// Where the script sends its report: a method call on ShareX's own connection.
@@ -67,7 +68,7 @@ pub(crate) fn windows() -> Option<Vec<Window>> {
 
 /// The listed windows' ids and titles, without running a script: for noticing changes.
 pub(crate) fn summary() -> Option<Vec<(u64, String)>> {
-    on_bus("summary", async |conn| {
+    on_bus("summary", async |conn, _: &SharedRuntime| {
         let mut list: Vec<(u64, String)> = matches(&conn).await?.into_iter().map(|(id, title)| (handle_of(window_id(&id)), title)).collect();
         list.sort();
         Ok(list)
@@ -76,7 +77,7 @@ pub(crate) fn summary() -> Option<Vec<(u64, String)>> {
 
 /// Restores and raises the window `handle`, switching to its desktop. Whether KWin was asked to.
 pub(crate) fn activate(handle: u64) -> bool {
-    on_bus("activate", async move |conn| {
+    on_bus("activate", async move |conn, _: &SharedRuntime| {
         let (id, _) = matches(&conn).await?.into_iter().find(|(id, _)| handle_of(window_id(id)) == handle).context("no such window")?;
         conn.call_method(Some(KWIN), "/WindowsRunner", Some("org.kde.krunner1"), "Run", &(id.as_str(), "")).await?;
         Ok(())
@@ -84,8 +85,12 @@ pub(crate) fn activate(handle: u64) -> bool {
     .is_some()
 }
 
-/// Runs `job` on the session bus, on a thread of its own so the caller's async runtime, if any, is not involved.
-fn on_bus<T: Send + 'static>(what: &'static str, job: impl AsyncFnOnce(Connection) -> Result<T> + Send + 'static) -> Option<T> {
+/// Runs `job` on the session bus, on a thread of its own so the caller's async runtime, if any, is not involved. The
+/// runtime is made here and handed to `job`: `SharedRuntime::running()` can find none while `block_on` is starting.
+fn on_bus<T: Send + 'static>(
+    what: &'static str,
+    job: impl AsyncFnOnce(Connection, &SharedRuntime) -> Result<T> + Send + 'static,
+) -> Option<T> {
     if !available() {
         return None;
     }
@@ -93,7 +98,9 @@ fn on_bus<T: Send + 'static>(what: &'static str, job: impl AsyncFnOnce(Connectio
     std::thread::Builder::new()
         .name(format!("kwin-{what}"))
         .spawn(move || {
-            let result = zruntime::block_on(async { job(Connection::session().await?).await });
+            let result = SharedRuntime::new()
+                .context("no D-Bus runtime")
+                .and_then(|runtime| runtime.block_on(async { job(Connection::session().await?, &runtime).await }));
             let _ = tx.send(result);
         })
         .ok()?;
@@ -143,7 +150,7 @@ callDBus("{name}", "{REPORT_PATH}", "{REPORT_INTERFACE}", "{REPORT_MEMBER}", JSO
 }
 
 /// Loads the script, waits for its report and unloads it.
-async fn query(conn: Connection) -> Result<Vec<Window>> {
+async fn query(conn: Connection, runtime: &SharedRuntime) -> Result<Vec<Window>> {
     static COUNT: AtomicU32 = AtomicU32::new(0);
     let plugin = format!("sharex-windows-{}-{}", std::process::id(), COUNT.fetch_add(1, Ordering::Relaxed));
     let name = conn.unique_name().context("no bus name")?.to_string();
@@ -172,7 +179,6 @@ async fn query(conn: Connection) -> Result<Vec<Window>> {
         }
         anyhow::bail!("the bus closed before KWin reported")
     };
-    let runtime = zruntime::SharedRuntime::running().context("no runtime")?;
     let result = runtime.timeout(DEADLINE - Duration::from_millis(200), run).await;
     let _ = conn.call_method(Some(KWIN), "/Scripting", Some("org.kde.kwin.Scripting"), "unloadScript", &plugin.as_str()).await;
     let _ = std::fs::remove_file(&path);
